@@ -32,7 +32,8 @@ instance : DecidablePred refFallible := fun r => by unfold refFallible; infer_in
 
 /-- Realization parameters where the realization of the fallible requests is available exactly for
 the contexts satisfying `ok` (B1.3.5): availability is a parameter of the execution context. -/
-def availFor (ks : KShared) (L : MutexLayout) (ok : Nat → Bool) : RealParams (refInterface ks L) where
+def availFor (ks : KShared) (L : MutexLayout) (ok : Nat → Bool) :
+    RealParams (refInterface ks L) where
   fallible := refFallible
   avail _ c _ := ok c = true
   fallible_kind _ h := h

@@ -70,7 +70,8 @@ def final (ms : List (Move (refInterface kFrames mutexLayout))) (pol : TrapPolic
 /-- The schedule of the twin: no realization fails; both created contexts terminate, the parent
 takes both `join`s and writes the buffer. -/
 def twinSched : List (Move (refInterface kFrames mutexLayout)) :=
-  toJoin ++ mvs kFrames mutexLayout 1 2 ++ mvs kFrames mutexLayout 2 7 ++ mvs kFrames mutexLayout 0 6
+  toJoin ++ mvs kFrames mutexLayout 1 2 ++ mvs kFrames mutexLayout 2 7 ++
+    mvs kFrames mutexLayout 0 6
 
 /-- The last configuration of the twin. -/
 def twinFinal (pol : TrapPolicy) : Config (refInterface kFrames mutexLayout) :=

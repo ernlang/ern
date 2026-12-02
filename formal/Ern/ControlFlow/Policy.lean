@@ -71,7 +71,8 @@ theorem mem_keys_of_getT {c : Nat} {th : Thread I} :
 /-- `SomeTrapped` read on the listed contexts. -/
 theorem someTrapped_iff (cfg : Config I) : cfg.SomeTrapped ↔
     ∃ c ∈ cfg.threads.map (·.1), ∃ th, cfg.thr c = some th ∧ th.trapped = true :=
-  ⟨fun ⟨c, th, h, ht⟩ => ⟨c, mem_keys_of_getT h, th, h, ht⟩, fun ⟨c, _, th, h, ht⟩ => ⟨c, th, h, ht⟩⟩
+  ⟨fun ⟨c, th, h, ht⟩ => ⟨c, mem_keys_of_getT h, th, h, ht⟩,
+   fun ⟨c, _, th, h, ht⟩ => ⟨c, th, h, ht⟩⟩
 
 /-- Whether a context has trapped. -/
 def Config.trappedB (cfg : Config I) (c : Nat) : Bool :=

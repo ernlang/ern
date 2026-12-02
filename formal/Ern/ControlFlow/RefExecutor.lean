@@ -28,7 +28,8 @@ def isAtomicB : Option Discipline → Bool
   | _ => false
 
 theorem isAtomicB_iff (ks : KShared) (l : Nat) :
-    isAtomicB (ks.SharedDiscipline l) = true ↔ ∃ sz al, ks.SharedDiscipline l = some (.atomic sz al) := by
+    isAtomicB (ks.SharedDiscipline l) = true ↔
+      ∃ sz al, ks.SharedDiscipline l = some (.atomic sz al) := by
   cases ks.SharedDiscipline l with
   | none => simp [isAtomicB]
   | some d => cases d <;> simp [isAtomicB]

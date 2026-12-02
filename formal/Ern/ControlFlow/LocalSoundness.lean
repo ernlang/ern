@@ -297,7 +297,8 @@ theorem kstep_single {I : OpInterface} {P : RealParams I} {cfg cfg' : Config I}
 in the control layer of the reference instance. -/
 theorem plain_no_fail {P : RealParams (refInterface ks L)} {r : RefReq} {c : Nat}
     {o : RefObs r} {st : RefState} (hk : refKind r = .plain)
-    (hna : ∀ pr ow ls, r ≠ .kernel (.alloc pr ow ls)) (hni : ∀ i region dst, r ≠ .issue i region dst) :
+    (hna : ∀ pr ow ls, r ≠ .kernel (.alloc pr ow ls))
+    (hni : ∀ i region dst, r ≠ .issue i region dst) :
     ¬ P.Fail r c o st := by
   intro hf
   rcases P.fail_origin hf with h | ⟨-, h | h⟩
