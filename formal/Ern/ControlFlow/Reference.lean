@@ -415,6 +415,49 @@ theorem casStep_excl {ks : KShared} {s : SC} {c a l : Nat} {succ fail : MemOrder
         | success v => exact guarded_excl.2.2.2 _ _ h₁ h₂
         | failure v => exact guarded_excl.2.2.2 _ _ h₁ h₂
 
+/-- C39, C40: the `reject` class of a compare-and-exchange does not depend on the branch nor on
+the observed value: under legal orders, the preconditions of the success branch (the concurrent
+`writeShared` RMW on the leaf) and of the failure branch (the `readShared` observation) hold
+together. Fragment: every state, every contract `K_C`. -/
+theorem casStep_reject_branch {ks : KShared} {s : SC} {c a l : Nat} {succ fail : MemOrder}
+    (br br' : CasBranch) :
+    CasStep ks s c a l succ fail br .reject → CasStep ks s c a l succ fail br' .reject := by
+  have key : ∀ v v' : Nat, CasOrdersOK succ fail →
+      (WriteSharedCPre ks s c a [l] (some succ) (.rmw v) ↔ ReadSharedPre ks s c a l fail) := by
+    intro v v' ho
+    constructor
+    · intro h
+      obtain ⟨l', sz, al, hl, hd, hsz, -⟩ := h.discipline
+      cases hl
+      refine ⟨⟨h.o11.usable, h.rmwInit (by simp), h.o11.exercisable, h.o11.effectivePresent,
+        h.o11.depsValid⟩, h.o11.shared l (List.mem_singleton_self _), ⟨sz, al, hd⟩, ?_, ?_⟩
+      · rintro ⟨al', hd'⟩
+        rw [hd] at hd'
+        cases hd'
+        exact hsz rfl
+      · cases fail <;> first | trivial | exact ho.2
+    · intro h
+      obtain ⟨sz, al, hd⟩ := h.atomic
+      refine ⟨⟨h.read.usable, fun l' hl' => by rw [List.mem_singleton.1 hl']; exact h.shared,
+        h.read.exercisable, h.read.effectivePresent, h.read.anchorsValid⟩,
+        ⟨l, sz, al, rfl, hd, fun e => h.nonzero ⟨al, by rw [hd, e]⟩, ho.1⟩,
+        fun _ => h.read.init⟩
+  rintro (⟨hn, -⟩ | ⟨ho, h⟩)
+  · exact .inl ⟨hn, rfl⟩
+  · refine .inr ⟨ho, ?_⟩
+    cases br with
+    | success v =>
+      have hnp := Guarded.reject_iff.1 h
+      cases br' with
+      | success v' =>
+        exact .reject fun hp => hnp ((key v v' ho).2 ((key v' v ho).1 hp))
+      | failure v' => exact .reject fun hp => hnp ((key v v' ho).2 hp)
+    | failure v =>
+      have hnp := Guarded.reject_iff.1 h
+      cases br' with
+      | success v' => exact .reject fun hp => hnp ((key v' v ho).1 hp)
+      | failure v' => exact .reject hnp
+
 /-! ## The partition (B1.2.4) -/
 
 /-- **B1.2.4 on the reference machine**: for every request, requesting context, observation and
@@ -526,6 +569,16 @@ theorem refClasses (ks : KShared) (L : MutexLayout) (r : RefReq) (c : Nat) (o : 
       (hcas a l succ fail o)
       ⟨fun ⟨_, h⟩ => by cases h with | cas h => exact ⟨_, h⟩, fun ⟨_, h⟩ => ⟨_, .cas h⟩⟩
       ⟨False.elim, e2⟩ Iff.rfl e1 (fun _ _ => e2) (fun _ => e2)
+
+/-- B1.2.4 on the reference machine: the class `reject` of a request does not depend on the
+observation supplied to its step: the observed value of a `readShared` is not read by its
+preconditions (C37), and the two branches of a compare-and-exchange are rejected together
+(`casStep_reject_branch`, C39). Fragment: every state, every registry. -/
+theorem refReject_obs {ks : KShared} {L : MutexLayout} {r : RefReq} {c : Nat} (o o' : RefObs r)
+    {st : RefState} (h : refReject ks L r c o st) : refReject ks L r c o' st := by
+  cases r with
+  | cas a l succ fail => exact casStep_reject_branch o o' h
+  | _ => exact h
 
 /-! ## The successful step is functional (B1.1.7) -/
 
