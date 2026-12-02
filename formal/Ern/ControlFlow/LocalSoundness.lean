@@ -216,6 +216,50 @@ theorem witness_w10_c (pol : TrapPolicy) :
   exact ⟨hpr, by cases pol <;> decide, fun h => h _ _ hrun 0 hpr, by cases pol <;> decide,
     legalWait_of hf1 (by show JoinNotEnabled _ 0 1; unfold JoinNotEnabled; cases pol <;> decide)⟩
 
+/-! ## Program (c) under `SoundPriorWrite`: bounded evidence, not a proof -/
+
+namespace W10
+
+/-- The moves of the creator between its `spawn` and its `join`, the read observing the written
+value 1. -/
+def afterSpawn : List (Move (refInterface kA mutexLayout)) :=
+  List.replicate 7 (mv kA mutexLayout 0 1)
+
+/-- The schedule where the two moves of the created context (its body, then `terminate`) come
+after `i` and `j` of those moves of the creator. -/
+def interleaving (i j : Nat) : List (Move (refInterface kA mutexLayout)) :=
+  mvs kA mutexLayout 0 2 ++ afterSpawn.take i ++ [mv kA mutexLayout 1] ++
+    (afterSpawn.drop i).take (j - i) ++ [mv kA mutexLayout 1] ++ afterSpawn.drop j ++
+    [mv kA mutexLayout 0 1]
+
+/-- The 36 complete interleavings of program (c) in which the read observes the written value. -/
+def interleavings : List (List (Move (refInterface kA mutexLayout))) :=
+  (List.range 8).flatMap fun i =>
+    ((List.range 8).filter fun j => decide (i ≤ j)).map fun j => interleaving i j
+
+/-- One interleaving is a run satisfying `PriorWrite` in which every scheduled request is taken and
+both contexts finish. -/
+def interleavingOK (pol : TrapPolicy) (ms : List (Move (refInterface kA mutexLayout))) : Bool :=
+  (refIExec kA mutexLayout).ok (availAll kA mutexLayout) pol (refInit kA mutexLayout statics progC)
+      ms &&
+    decide (PriorWrite (trace progC ms pol)) &&
+    decide ((final progC ms pol).status? 0 = some .finished) &&
+    decide ((final progC ms pol).status? 1 = some .finished)
+
+end W10
+
+/-- **Program (c) under `SoundPriorWrite`: bounded evidence** (B1.1.9; C7, C8). The statement
+`SoundPriorWrite` for program (c) is not proved. What is checked: each of the 36 complete
+interleavings of program (c) in which the read observes the written value is a pre-execution
+satisfying `PriorWrite`, in which every request is taken when its context is scheduled, the `join`
+included, and both contexts finish. That these interleavings and their prefixes are all the
+pre-executions of the domain is not established. Fragment: both readings of the scope of a
+trap. -/
+theorem evidence_w10_c (pol : TrapPolicy) :
+    W10.interleavings.length = 36 ∧
+    W10.interleavings.all (W10.interleavingOK pol) = true := by
+  cases pol <;> exact ⟨by decide, by decide⟩
+
 /-! ## Program (a) under `SoundAll` -/
 
 /-- The steps of a configuration with one control state (B1.3.8). -/
