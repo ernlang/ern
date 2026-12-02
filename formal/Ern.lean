@@ -71,7 +71,13 @@ import Ern.ConcurrencyModel.WitnessSafe
 import Ern.ConcurrencyModel.WitnessSafeExec
 import Ern.ConcurrencyModel.WitnessSafeShared
 import Ern.ControlFlow.Interface
+import Ern.ControlFlow.Machine
+import Ern.ControlFlow.Policy
 import Ern.ControlFlow.Reference
+import Ern.ControlFlow.Scope
+import Ern.ControlFlow.Status
+import Ern.ControlFlow.Steps
+import Ern.ControlFlow.Syntax
 import Ern.Corpus.ConcurrencyEncap
 import Ern.Corpus.ConcurrencyExec
 import Ern.Corpus.ConcurrencyFrames
