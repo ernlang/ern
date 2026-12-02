@@ -71,6 +71,7 @@ import Ern.ConcurrencyModel.WitnessSafe
 import Ern.ConcurrencyModel.WitnessSafeExec
 import Ern.ConcurrencyModel.WitnessSafeShared
 import Ern.ControlFlow.Behavior
+import Ern.ControlFlow.Counterexamples
 import Ern.ControlFlow.Exec
 import Ern.ControlFlow.Interface
 import Ern.ControlFlow.LocalSoundness

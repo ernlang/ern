@@ -221,6 +221,7 @@ def Config.setThr (cfg : Config I) (c : Nat) (t : Thread I) : Config I :=
 def Config.init (st : I.State) (c₀ : Nat) (p : Prog I) : Config I :=
   ⟨st, [(c₀, ⟨.run p, [], Env.empty, false⟩)]⟩
 
+/-- The control state of `c` after its replacement, when `c` has one. -/
 theorem getT_setT_self {c : Nat} {t u : Thread I} :
     ∀ {l : List (Nat × Thread I)}, getT c l = some u → getT c (setT c t l) = some t
   | [], h => by cases h
@@ -230,6 +231,7 @@ theorem getT_setT_self {c : Nat} {t u : Thread I} :
     · simp only [setT, getT, hd, ↓reduceIte] at h ⊢
       exact getT_setT_self h
 
+/-- Replacing the control state of `c` keeps the control state of every other context. -/
 theorem getT_setT_ne {c d : Nat} {t : Thread I} (hne : d ≠ c) :
     ∀ l : List (Nat × Thread I), getT d (setT c t l) = getT d l
   | [] => rfl

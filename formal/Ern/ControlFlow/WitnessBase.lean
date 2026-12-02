@@ -28,6 +28,7 @@ variable {ks : KShared} {L : MutexLayout}
 `spawn` (B1.3.5; Spec 1 §72; C4, C5). -/
 def refFallible (r : RefReq) : Prop := refKind r = .enter ∨ refKind r = .create
 
+/-- Decidability of `refFallible` (B1.3.5). -/
 instance : DecidablePred refFallible := fun r => by unfold refFallible; infer_instance
 
 /-- Realization parameters where the realization of the fallible requests is available exactly for
@@ -38,9 +39,11 @@ def availFor (ks : KShared) (L : MutexLayout) (ok : Nat → Bool) :
   avail _ c _ := ok c = true
   fallible_kind _ h := h
 
+/-- Decidability of the fallible requests of `availFor` (B1.3.5). -/
 instance (ok : Nat → Bool) : DecidablePred (availFor ks L ok).fallible :=
   fun r => inferInstanceAs (Decidable (refFallible r))
 
+/-- Decidability of the availability of `availFor` (B1.3.5). -/
 instance (ok : Nat → Bool) : ∀ r c st, Decidable ((availFor ks L ok).avail r c st) :=
   fun _ c _ => inferInstanceAs (Decidable (ok c = true))
 

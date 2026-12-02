@@ -66,6 +66,7 @@ the trace, which is not a memory order (C26). -/
 def PriorWrite (tr : List (StepLabel (refInterface ks L) × Config (refInterface ks L))) : Prop :=
   PriorWriteFrom [] tr
 
+/-- Decidability of `PriorWriteFrom` on a trace (device for B1.1.9). -/
 instance instDecidablePriorWriteFrom : (ws : List (Nat × Nat)) →
     (tr : List (StepLabel (refInterface ks L) × Config (refInterface ks L))) →
     Decidable (PriorWriteFrom ws tr)
@@ -78,6 +79,7 @@ instance instDecidablePriorWriteFrom : (ws : List (Nat × Nat)) →
       cases readOf l <;> infer_instance
     inferInstanceAs (Decidable (_ ∧ _))
 
+/-- Decidability of `PriorWrite` on a trace (device for B1.1.9). -/
 instance (tr : List (StepLabel (refInterface ks L) × Config (refInterface ks L))) :
     Decidable (PriorWrite tr) := by unfold PriorWrite; infer_instance
 
@@ -356,12 +358,15 @@ inductive StageA (v : Nat) : Thread (refInterface kA mutexLayout) → RefState �
   | s7 (x : Nat) : StageA v (a7 x) st1
   | s8 (x : Nat) (st : RefState) : StageA v (a8 x) st
 
+/-- The control step of the test of program (a) (B1.2.2): the branch on `x < 2`. -/
 theorem a6_ctl (x : Nat) : (a6 x).ctlStep = a7 x := by
   by_cases hx : x < 2 <;> simp [a6, a7, guardA, Thread.ctlStep, envA, Env.bind, Env.set, hx]
 
+/-- After the test of program (a) with `x < 2`: in front of the read of the buffer. -/
 theorem a7_lt {x : Nat} (hx : x < 2) :
     a7 x = ⟨.run readBuf, [], envA x, false⟩ := by simp [a7, hx]
 
+/-- After the test of program (a) with `x ≥ 2`: the buffer is not read. -/
 theorem a7_ge {x : Nat} (hx : ¬ x < 2) :
     a7 x = ⟨.run .skip, [], envA x, false⟩ := by simp [a7, hx]
 

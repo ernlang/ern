@@ -384,6 +384,20 @@ theorem witness_w6 (pol : TrapPolicy) :
   cases List.mem_singleton.1 hc
   exact .inr (.inr (.inl hpr))
 
+/-- **The second form rule on the programs of W6** (B1.2.2). The transfer of `W6.progFree` targets
+the named boundary that encloses it: the program satisfies `Prog.wf`, so every configuration of its
+runs satisfies `Config.Scoped` (`init_scoped`, `run_scoped`). Twin: the same transfer without the
+boundary does not satisfy it, and after its emission the control state is in front of an
+unresolved transfer, which is none of the statuses of `head_status`. -/
+theorem witness_w6_scope (pol : TrapPolicy) :
+    W6.progFree.wf [] = true ∧
+    (W6.final W6.progFree (mvs kFrames mutexLayout 0 5) pol).Scoped ∧
+    (Prog.xfer (.named 0) : Prog (refInterface kFrames mutexLayout)).wf [] = false ∧
+    (W6.final (.xfer (.named 0)) (mvs kFrames mutexLayout 0 1) pol).status? 0 =
+      some .unresolved := by
+  refine ⟨by decide, ?_, by decide, by cases pol <;> decide⟩
+  exact run_scoped (IExec.run_of_ok _ _ (by cases pol <;> decide)) (init_scoped (by decide))
+
 /-! ## W7: a compare-and-exchange whose comparison fails (C39) -/
 
 namespace W7

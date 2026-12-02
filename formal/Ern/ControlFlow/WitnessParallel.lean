@@ -131,6 +131,33 @@ theorem witness_w9_local :
   · exact (ended_not_blocked (.inl h1)).1 hpr
   · exact legalWait_not_pendingReject (refInterface_regular _ _) hw hpr
 
+/-- **The four situations on W9** (B1.2.5, B1.3.9). The last configuration of `witness_w9_local`
+satisfies the hypotheses of `noStep_cases` together: the reference instance satisfies
+`OpInterface.Regular`, the program satisfies the second form rule, the realization parameters are
+decidable, and the configuration has no step. Of the four situations it is in the third,
+`Deadlock`, and in none of the three others. -/
+theorem witness_w9_situations :
+    W9.prog.wf [] = true ∧
+    (W9.final (W9.toJoin ++ W9.trap₂ ++ W9.others) .localStop).Scoped ∧
+    ExactlyOne4
+      (TrapPolicy.localStop.Halts (W9.final (W9.toJoin ++ W9.trap₂ ++ W9.others) .localStop))
+      (¬ TrapPolicy.localStop.Halts (W9.final (W9.toJoin ++ W9.trap₂ ++ W9.others) .localStop) ∧
+        ∃ c, (W9.final (W9.toJoin ++ W9.trap₂ ++ W9.others) .localStop).PendingReject c)
+      ((W9.final (W9.toJoin ++ W9.trap₂ ++ W9.others) .localStop).Deadlock W9.P₂ .localStop)
+      (¬ TrapPolicy.localStop.Halts (W9.final (W9.toJoin ++ W9.trap₂ ++ W9.others) .localStop) ∧
+        (W9.final (W9.toJoin ++ W9.trap₂ ++ W9.others) .localStop).AllEnded) ∧
+    ¬ (W9.final (W9.toJoin ++ W9.trap₂ ++ W9.others) .localStop).AllEnded := by
+  have hsc : (W9.final (W9.toJoin ++ W9.trap₂ ++ W9.others) .localStop).Scoped :=
+    run_scoped (IExec.run_of_ok _ _ (by decide)) (init_scoped (by decide))
+  have hd := witness_w9_local.2.2.2.2.2.2.1
+  have hex := noStep_cases (refInterface_regular kFrames mutexLayout) hsc hd.1
+  refine ⟨by decide, hsc, hex, ?_⟩
+  rcases hex with ⟨-, -, hnd, -⟩ | ⟨-, -, hnd, -⟩ | ⟨-, -, -, hna⟩ | ⟨-, -, hnd, -⟩
+  · exact absurd hd hnd
+  · exact absurd hd hnd
+  · exact fun ha => hna ⟨not_halts_localStop _, ha⟩
+  · exact absurd hd hnd
+
 /-- **Witness W9, reading `globalStop`** (B1.2.8, B1.3.9). The same program; context 2 traps while
 context 1 has not yet run and the parent waits for it. Expected: a stop by the policy; no step
 after the trap; this is not a deadlock. Obtained: the schedule to the trap is a run; its last
