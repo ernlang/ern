@@ -420,6 +420,22 @@ def Config.Deadlock (P : RealParams I) (pol : TrapPolicy) (cfg : Config I) : Pro
 def Config.AllEnded (cfg : Config I) : Prop :=
   ∀ c th, cfg.thr c = some th → th.head = .finished ∨ th.head = .trapped
 
+/-- B1.2.5: a context that waits legally has no pending request of class `reject`: the two
+statuses of a blocked context exclude each other. Fragment: interfaces whose requests have an
+observation (`OpInterface.Regular`). -/
+theorem legalWait_not_pendingReject (hreg : I.Regular) {cfg : Config I} {c : Nat}
+    (hw : cfg.LegalWait c) : ¬ cfg.PendingReject c := by
+  obtain ⟨r, ⟨th, hd, hth, hhd⟩, hn⟩ := hw
+  rintro ⟨r', ⟨th', hd', hth', hhd'⟩, hr⟩
+  rw [hth] at hth'; cases hth'
+  rw [hhd] at hhd'; cases hhd'
+  obtain ⟨o⟩ := hreg.obsInhabited r
+  rcases I.classes r c o cfg.st with ⟨-, -, -, x⟩ | ⟨-, -, -, x⟩ | ⟨-, -, -, x⟩ | ⟨-, -, x, -⟩
+  · exact x (hn o)
+  · exact x (hn o)
+  · exact x (hn o)
+  · exact x (hr o)
+
 /-- A listed context has a control state. -/
 theorem getT_of_mem_keys {c : Nat} :
     ∀ {l : List (Nat × Thread I)}, c ∈ l.map (·.1) → ∃ th, getT c l = some th
@@ -487,16 +503,8 @@ theorem noStep_cases [DecidablePred P.fallible] [∀ r c st, Decidable (P.avail 
           exact ⟨r, th, hd, hth, hhd⟩
       obtain ⟨r, th, hd, hth, hhd⟩ := this
       rcases hall th hth with e | e <;> (rw [hhd] at e; cases e)
-    have hwr : ∀ c, cfg.LegalWait c → ¬ cfg.PendingReject c := by
-      rintro c ⟨r, ⟨th, hd, hth, hhd⟩, hn⟩ ⟨r', ⟨th', hd', hth', hhd'⟩, hr⟩
-      rw [hth] at hth'; cases hth'
-      rw [hhd] at hhd'; cases hhd'
-      obtain ⟨o⟩ := hreg.obsInhabited r
-      rcases I.classes r c o cfg.st with ⟨-, -, -, x⟩ | ⟨-, -, -, x⟩ | ⟨-, -, -, x⟩ | ⟨-, -, x, -⟩
-      · exact x (hn o)
-      · exact x (hn o)
-      · exact x (hn o)
-      · exact x (hr o)
+    have hwr : ∀ c, cfg.LegalWait c → ¬ cfg.PendingReject c :=
+      fun _ => legalWait_not_pendingReject hreg
     have key := list_three (A := fun c => cfg.PendingReject c) (B := fun c => cfg.LegalWait c)
       (C := fun c => ∀ th, cfg.thr c = some th → th.head = .finished ∨ th.head = .trapped)
       hwr (fun c hC hA => hreq (.inl hA) hC) (cfg.threads.map (·.1)) (by
