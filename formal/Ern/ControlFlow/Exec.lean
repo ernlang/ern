@@ -181,6 +181,7 @@ def Thread.front? (th : Thread I) : Option I.Req :=
 /-- The request context `c` is in front of, if any. -/
 def Config.front? (cfg : Config I) (c : Nat) : Option I.Req := (cfg.thr c).bind Thread.front?
 
+/-- A context whose `front?` is the request `r` is in front of `r` (B1.2.5). -/
 theorem fronts_of_front? {cfg : Config I} {c : Nat} {r : I.Req} (h : cfg.front? c = some r) :
     cfg.Fronts c r := by
   unfold Config.front? at h
@@ -216,6 +217,7 @@ def Head.kind : Head I → HeadKind
 def Config.status? (cfg : Config I) (c : Nat) : Option HeadKind :=
   (cfg.thr c).map fun th => th.head.kind
 
+/-- A context whose status is `finished` has finished (B1.2.1). -/
 theorem finished_of_status {cfg : Config I} {c : Nat} (h : cfg.status? c = some .finished) :
     cfg.Finished c := by
   unfold Config.status? at h
@@ -227,6 +229,7 @@ theorem finished_of_status {cfg : Config I} {c : Nat} (h : cfg.status? c = some 
     cases hh : th.head <;> simp [hh, Head.kind] at h
     rfl
 
+/-- A context whose status is `trapped` has trapped (B1.2.8). -/
 theorem trapped_of_status {cfg : Config I} {c : Nat} (h : cfg.status? c = some .trapped) :
     cfg.Trapped c := by
   unfold Config.status? at h
@@ -284,9 +287,11 @@ def StepLabel.tag : StepLabel I → StepTag
 def tags (tr : List (StepLabel I × Config I)) : List (Nat × StepTag) :=
   tr.map fun x => (x.1.ctx, x.1.tag)
 
+/-- Decidability of `StepLabel.IsCreate` (C4, C5). -/
 instance (l : StepLabel I) : Decidable l.IsCreate := by
   cases l <;> unfold StepLabel.IsCreate <;> infer_instance
 
+/-- Decidability of `NoCreate` on a trace. -/
 instance instDecidableNoCreate : (tr : List (StepLabel I × Config I)) → Decidable (NoCreate tr)
   | [] => isTrue trivial
   | (l, _) :: tr =>

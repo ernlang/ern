@@ -80,6 +80,7 @@ def Config.trappedB (cfg : Config I) (c : Nat) : Bool :=
   | some th => th.trapped
   | none => false
 
+/-- `Config.trappedB` reads the trap of a context (B1.2.8). -/
 theorem trappedB_iff (cfg : Config I) (c : Nat) :
     cfg.trappedB c = true ↔ ∃ th, cfg.thr c = some th ∧ th.trapped = true := by
   unfold Config.trappedB

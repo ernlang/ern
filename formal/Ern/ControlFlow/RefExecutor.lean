@@ -27,6 +27,7 @@ def isAtomicB : Option Discipline → Bool
   | some (.atomic _ _) => true
   | _ => false
 
+/-- `isAtomicB` reads the discipline `Atomic(size, align)` of a leaf (C35). -/
 theorem isAtomicB_iff (ks : KShared) (l : Nat) :
     isAtomicB (ks.SharedDiscipline l) = true ↔
       ∃ sz al, ks.SharedDiscipline l = some (.atomic sz al) := by
@@ -51,6 +52,7 @@ def rmwOKB (ks : KShared) (region : List Nat) (ord : Option MemOrder) (v : Nat) 
       | _ => false) && decide (AnnotatedOK (.rmw v) ord)
   | _ => false
 
+/-- `rmwOKB` reads the discipline acceptance of an RMW (C39). -/
 theorem rmwOKB_iff (ks : KShared) (region : List Nat) (ord : Option MemOrder) (v : Nat) :
     WriteDisciplineOK ks region ord (.rmw v) ↔ rmwOKB ks region ord v = true := by
   constructor

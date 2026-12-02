@@ -329,6 +329,15 @@ theorem kstep_other_ref {cfg cfg' : Config (refInterface ks L)}
   (kstep_other h hd fun _ _ _ _ _ _ =>
     Nat.ne_of_gt ((hi.ctxs d).1 (by rw [hth]; rfl))).trans hth
 
+/-- B1.2.4, B1.2.5 on the reference instance: a context has a pending request of class `reject`,
+whatever observation is supplied, exactly when it is in front of a request that some observation
+makes `reject`: the class `reject` does not read the observation (`refReject_obs`). The two
+readings of "a pending request of class `reject`" coincide on this instance. -/
+theorem pendingReject_iff_exists {cfg : Config (refInterface ks L)} {c : Nat} :
+    cfg.PendingReject c ↔ ∃ r, cfg.Fronts c r ∧ ∃ o, refReject ks L r c o cfg.st :=
+  ⟨fun ⟨r, hf, hr⟩ => ⟨r, hf, refObs0 r, hr (refObs0 r)⟩,
+   fun ⟨r, hf, o, hr⟩ => ⟨r, hf, fun o' => refReject_obs o o' hr⟩⟩
+
 /-! ## After a trap (B1.2.8; C7, C8) -/
 
 /-- B1.3.4, B1.3.5; C2: the context of a failure step is live in `S_C`: a context that is not live
