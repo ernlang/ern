@@ -1,0 +1,41 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M8V178F5BKQDCMJEW6PQBKJX",
+  "strategy": "manual-commit",
+  "branch": "docs/concurrency-clause-locations",
+  "checkpoints_count": 10,
+  "files_touched": [
+    "formal/reports/spec2-doc-citations.md",
+    "formal/reports/spec2-gel-integration.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 340,
+    "cache_creation_tokens": 616949,
+    "cache_read_tokens": 42675212,
+    "output_tokens": 157901,
+    "api_call_count": 158
+  },
+  "redaction": {
+    "replacements": 68,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 282,
+      "key_context": 6,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
