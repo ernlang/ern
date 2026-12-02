@@ -87,6 +87,7 @@ import Ern.ControlFlow.Steps
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessOutcomes
+import Ern.ControlFlow.WitnessParallel
 import Ern.Corpus.ConcurrencyEncap
 import Ern.Corpus.ConcurrencyExec
 import Ern.Corpus.ConcurrencyFrames
