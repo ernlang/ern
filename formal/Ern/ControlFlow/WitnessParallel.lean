@@ -84,8 +84,9 @@ on: context 1 terminates, the parent takes its first `join` and requests the sec
 trapped context stays live in `S_C` (a trap is not a `terminate`, C7), so the `join` that targets
 it is never enabled (C8): the parent waits legally and the last configuration is a deadlock, not a
 stop by the policy. Obtained: the schedule is a run; in its last configuration the parent waits
-legally, context 1 has finished, context 2 has trapped and is live, and the configuration is a
-`Deadlock` not stopped by the policy. This statement needs the reading `localStop`. Twin:
+legally, context 1 has finished, context 2 has trapped and is live, the root authority of the
+buffer has no effective mode on the leaf of context 2 (its `Modify` authority stays active: no
+cleanup, B1.2.8; Spec 1 §43), and the configuration is a `Deadlock` not stopped by the policy. This statement needs the reading `localStop`. Twin:
 `witness_w9_twin`. -/
 theorem witness_w9_local :
     (refIExec kFrames mutexLayout).ok W9.P₂ .localStop W9.init
@@ -94,6 +95,7 @@ theorem witness_w9_local :
     (W9.final (W9.toJoin ++ W9.trap₂ ++ W9.others) .localStop).Finished 1 ∧
     (W9.final (W9.toJoin ++ W9.trap₂ ++ W9.others) .localStop).Trapped 2 ∧
     lifeOf (W9.final (W9.toJoin ++ W9.trap₂ ++ W9.others) .localStop).st.1 2 = some .live ∧
+    effective (W9.final (W9.toJoin ++ W9.trap₂ ++ W9.others) .localStop).st.1.flat 0 2 = none ∧
     (W9.final (W9.toJoin ++ W9.trap₂ ++ W9.others) .localStop).Deadlock W9.P₂ .localStop ∧
     ¬ TrapPolicy.localStop.Halts (W9.final (W9.toJoin ++ W9.trap₂ ++ W9.others) .localStop) := by
   have hf : (W9.final (W9.toJoin ++ W9.trap₂ ++ W9.others) .localStop).front? 0 =
@@ -118,7 +120,7 @@ theorem witness_w9_local :
     · exact .inr (.inl h2)
     · exact .inl h1
     · exact .inr (.inr (.inr hw))
-  refine ⟨by decide, hw, h1, h2, by decide, ⟨noStep_of_all hall, not_halts_localStop _,
+  refine ⟨by decide, hw, h1, h2, by decide, by decide, ⟨noStep_of_all hall, not_halts_localStop _,
     fun c hpr => ?_, 0, hw⟩, not_halts_localStop _⟩
   obtain ⟨r, ⟨th, hd, hth, hh⟩, -⟩ := id hpr
   have hc := mem_keys_of_getT hth

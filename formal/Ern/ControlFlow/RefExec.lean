@@ -147,6 +147,14 @@ structure IsExecution {E U V S : Type} (st₀ : RefState)
   finitePast : G.FiniteCausalPast
   corresponds : Corresponds G (namedStates st₀ tr) (projLabels tr) K
 
+/-- B1.1.7 on the reference instance: the successful step is functional (`lstep_det`), so a
+context has at most one successor at a fixed configuration, context and observation
+(`kstep_det`), with equality and no renaming: the identities the machine creates are determined by
+its state. -/
+theorem refInterface_stepFunctional (ks : KShared) (L : MutexLayout) :
+    (refInterface ks L).StepFunctional :=
+  fun _ _ _ _ _ _ h₁ h₂ => lstep_det h₁ h₂
+
 /-! ## Contexts and frames (B1.1.3) -/
 
 /-- The correspondence between control states and `S_C` (B1.1.3): the contexts that have a control
