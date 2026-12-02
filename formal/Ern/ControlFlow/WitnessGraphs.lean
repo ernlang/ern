@@ -94,8 +94,16 @@ theorem witness_w11 :
   refine ⟨preExec_of_ok (by decide), by decide, hex true, hex false, by decide, by decide,
     (witness_w3 .localStop).2.1, rfl, ⟨2, .relaxed, .read 1, rfl⟩, fun i h => ?_, fun c h => ?_,
     fun c h => ?_⟩
-  · have := List.mem_of_getElem? h
-    revert this; decide
+  · have h' := congrArg (Option.map Fin.val) (show ([0, 1, 2, 3, 4, 6] : List (Fin 8))[i]? = some 7
+      from h)
+    match i, h' with
+    | 0, h' => exact absurd h' (by decide)
+    | 1, h' => exact absurd h' (by decide)
+    | 2, h' => exact absurd h' (by decide)
+    | 3, h' => exact absurd h' (by decide)
+    | 4, h' => exact absurd h' (by decide)
+    | 5, h' => exact absurd h' (by decide)
+    | n + 6, h' => cases h'
   · have h' : lookupL c [((1 : Nat), (5 : Fin 8))] = some 7 := h
     unfold lookupL at h'
     split at h'
