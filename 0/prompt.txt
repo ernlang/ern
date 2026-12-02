@@ -1,0 +1,115 @@
+@"/Users/guygouri/Downloads/ERN_Spec_3_Control_Flow_B1.1-B1.3_Consolidated_v2.md"
+
+<pasted_content id="9aca">
+# Brief Claude Code — ERN Spec 3, jalon 1 : annexe des énoncés
+
+## Cadre
+
+Branche `formal/spec3-m1`, telle qu'elle est. Formalisation exploratoire, jamais mergée. Pas de push, pas de PR, pas d'étiquette.
+
+Ce travail est **documentaire**. Tu complètes `formal/reports/spec3-m1.md` par une annexe, et rien d'autre :
+
+- aucun fichier `.lean` n'est créé, modifié ou supprimé dans le dépôt ;
+- aucune définition, aucun énoncé, aucune preuve ne change ;
+- les sections 1 à 10 du rapport restent telles quelles ;
+- `specs/`, `AGENTS.md`, `CLAUDE.md`, `formal/DESIGN.md` ne sont pas touchés.
+
+Un fichier Lean temporaire, hors dépôt ou non commité, est permis pour obtenir les sorties demandées (`lake env lean`, comme pour le script de provenance).
+
+Décisions du propriétaire du 2 décembre 2026, pour information ; elles ne changent rien à ce travail :
+
+- B1-D01 : le `trap` est global, terminal et sans nettoyage. Le paramétrage de la branche reste tel quel, comme résultat exploratoire ;
+- la convention axiomatique du jalon couvre toutes les constantes de la référence de `main`, instances de décision comprises.
+
+## Objet
+
+L'annexe sert à contrôler les énoncés eux-mêmes : hypothèses exactes, portée des quantificateurs, domaine des configurations. Elle reproduit ce qui existe. Elle ne résume pas, ne reformule pas, ne simplifie pas et ne corrige pas.
+
+## Contenu de l'annexe
+
+Titre : « Annexe A — Énoncés Lean ». Six parties, dans cet ordre.
+
+### A.1. État de la branche
+
+- La tête de la branche (`git rev-parse HEAD`) et le nombre de commits depuis `9cc731c0ce9666904e888d265b0bab341c6c0f7f`.
+- La sortie de `git status --short`.
+- La sortie de `git diff --stat 9cc731c0ce9666904e888d265b0bab341c6c0f7f HEAD`.
+- La sortie de `git diff --stat 9cc731c0ce9666904e888d265b0bab341c6c0f7f HEAD -- specs AGENTS.md CLAUDE.md formal/DESIGN.md formal/Ern/MemoryModel formal/Ern/ConcurrencyModel formal/Ern/Lib formal/Ern/Corpus`. Elle doit être vide : c'est ce qui établit que les modules de référence sont inchangés, donc que le script de provenance classe bien comme « référence » la référence de `main`.
+
+Ces sorties sont prises avant de modifier le rapport.
+
+### A.2. Définitions
+
+Reproduites en entier, docstring comprise :
+
+- D1 : `OpInterface`, `OpInterface.Regular`, `OpInterface.StepFunctional`, et ce dont leurs champs dépendent (`ExactlyOne4`, `ReqKind`) ;
+- D3 : `RealParams`, `RealParams.Ok`, `RealParams.Fail` ;
+- D5, D6 : `Thread`, `Thread.head`, `Config`, `KStep` ;
+- D7 : `TrapPolicy`, `TrapPolicy.Halts`, `Step`, `Run` ;
+- D8 : `PendingReject`, `LegalWait`, `NoStep`, `Deadlock`, `PreExec`, `IsExecution`, `CtxInv` ;
+- H3 : `SoundAll`, `SoundPriorWrite`, et le prédicat sur les écritures antérieures que `SoundPriorWrite` utilise ;
+- contre-exemples : les interfaces `exitFails` et `staleIdentity`.
+
+**Règle de fermeture.** Toute constante de `Ern.ControlFlow` qui apparaît dans un énoncé de A.3 à A.5 ou dans une définition déjà reproduite est reproduite aussi, jusqu'aux constantes de la référence et de Lean. Si la fermeture fait entrer une définition très longue (`Prog`, par exemple), reproduis-la quand même.
+
+### A.3. Les quatorze énoncés
+
+Pour chaque énoncé du brief, tous les théorèmes que la table du §4 du rapport lui associe :
+
+| N° | Théorèmes |
+|---|---|
+| 1 | `kstep_ctl_state` |
+| 2 | `proj_lrun`, `proj_named` |
+| 3 | `RealParams.classes`, `refClasses` |
+| 4 | `RealParams.reject_not_ok_fail`, `reject_no_step` |
+| 5 | `legalWait_no_step`, `kstep_other`, `kstep_other_ref` |
+| 6 | `kstep_fail_state`, `kstep_changes_isOp` |
+| 7 | `head_status`, `noStepOf_iff` |
+| 8 | `kstep_det`, `kstep_same_req`, `lstep_det`, `refInterface_stepFunctional` |
+| 9 | `preExec_ctxInv`, `kstep_ctxInv`, `lstep_stk` |
+| 10 | `trap_passage`, `trapped_no_step`, `trapped_stays`, `trap_terminal` |
+| 11 | `globalStop_no_step`, `localStop_step_iff`, `run_no_create`, `policies_agree_no_create` |
+| 12 | `witness_w11` |
+| 13 | `noStep_cases` |
+| 14 | `fail_step_origin`, `fail_step_ref`, `refFail_iff` |
+
+Et aussi : `refInterface_regular`, `legalWait_not_pendingReject`, `pendingReject_iff_exists`, `refReject_obs`.
+
+### A.4. Contre-exemples
+
+`exitFails_counterexample`, `staleIdentity_counterexample`, `witness_w8_overlap`.
+
+### A.5. H3 et W9
+
+- H3 : `soundAll_a`, `soundPriorWrite_c`, `SoundAll.priorWrite`, `witness_w10_b`, `witness_w10_c`, `witness_w10_c_domain`.
+- W9 : `witness_w9_local`, `witness_w9_global`, `witness_w9_situations`, `witness_w9_twin`.
+
+### A.6. Écarts constatés
+
+Si, en recopiant, tu constates qu'une phrase du rapport ne correspond pas à l'énoncé Lean (hypothèse non mentionnée, fragment plus étroit, nom différent), note-le ici : la phrase du rapport, l'énoncé, l'écart. Ne corrige ni le rapport ni le Lean. S'il n'y en a aucun, écris « aucun ».
+
+## Forme de chaque entrée
+
+Pour un **théorème** (A.3 à A.5), trois éléments :
+
+1. le fichier source et la ligne ;
+2. le **texte source** de l'énoncé, copié tel quel dans un bloc de code : de la docstring jusqu'au `:=` ou au `where` qui ouvre la preuve, preuve exclue ;
+3. la **signature élaborée**, sortie de `#check @nom`, dans un second bloc de code.
+
+La signature élaborée est demandée parce qu'une hypothèse portée par une ligne `variable` de section n'apparaît pas dans le texte source d'un théorème. Si les deux formes diffèrent autrement que par des binders implicites, c'est un écart à noter en A.6.
+
+Pour une **définition** (A.2) : le fichier source, la ligne, et la déclaration entière copiée telle quelle.
+
+Si un nom listé ici n'existe pas sous cette forme, dis-le et donne la déclaration qui en tient lieu. Ne renomme rien.
+
+## Règles
+
+- L'annexe est en français pour son texte ; les blocs de code sont recopiés sans changement, donc en anglais.
+- Un seul commit, sur la branche, au format Conventional Commits, en anglais, sans `Co-Authored-By`. Il ne contient que `formal/reports/spec3-m1.md`.
+- Pas de `lake build` à refaire : aucun fichier construit ne change. Vérifie seulement, après le commit, que `git status --short` est vide et que le commit ne touche qu'un fichier.
+- Aucune question n'est attendue. Si un élément demandé est impossible à produire, dis lequel et pourquoi dans l'annexe, et continue.
+
+## Retour attendu
+
+Le fichier `formal/reports/spec3-m1.md` complété, et en une ligne : la tête de la branche après le commit.
+</pasted_content id="9aca">
