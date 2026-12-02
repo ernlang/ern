@@ -25,7 +25,8 @@ Three programs (W10):
 * (b) the same without the test, with `v = 5`: `SoundAll` and `SoundPriorWrite` both fail
   (`witness_w10_b`): the out-of-bounds value is really written (Spec 1 §66);
 * (c) creates a context, writes its identity, reads `x` and requests `join(x)`: `SoundAll` fails
-  (`witness_w10_c`: an unknown identifier is `reject`, C8).
+  (`witness_w10_c`: an unknown identifier is `reject`, C8) and `SoundPriorWrite` holds
+  (`soundPriorWrite_c`).
 -/
 
 set_option autoImplicit false
@@ -218,7 +219,7 @@ theorem witness_w10_c (pol : TrapPolicy) :
   exact ⟨hpr, by cases pol <;> decide, fun h => h _ _ hrun 0 hpr, by cases pol <;> decide,
     legalWait_of hf1 (by show JoinNotEnabled _ 0 1; unfold JoinNotEnabled; cases pol <;> decide)⟩
 
-/-! ## Program (c) under `SoundPriorWrite`: bounded evidence, not a proof -/
+/-! ## Program (c): the domain of `SoundPriorWrite` is inhabited -/
 
 namespace W10
 
@@ -250,14 +251,13 @@ def interleavingOK (pol : TrapPolicy) (ms : List (Move (refInterface kA mutexLay
 
 end W10
 
-/-- **Program (c) under `SoundPriorWrite`: bounded evidence** (B1.1.9; C7, C8). The statement
-`SoundPriorWrite` for program (c) is not proved. What is checked: each of the 36 complete
+/-- **Non-vacuity of `SoundPriorWrite` on program (c)** (B1.1.9; C7, C8). Each of the 36 complete
 interleavings of program (c) in which the read observes the written value is a pre-execution
 satisfying `PriorWrite`, in which every request is taken when its context is scheduled, the `join`
-included, and both contexts finish. That these interleavings and their prefixes are all the
-pre-executions of the domain is not established. Fragment: both readings of the scope of a
-trap. -/
-theorem evidence_w10_c (pol : TrapPolicy) :
+included, and both contexts finish: the domain over which `soundPriorWrite_c` ranges holds complete
+pre-executions, in both orders of the write and of the `terminate`. A witness, not the general
+statement. Fragment: both readings of the scope of a trap. -/
+theorem witness_w10_c_domain (pol : TrapPolicy) :
     W10.interleavings.length = 36 ∧
     W10.interleavings.all (W10.interleavingOK pol) = true := by
   cases pol <;> exact ⟨by decide, by decide⟩
@@ -505,5 +505,356 @@ theorem soundAll_a (v : Nat) (P : RealParams (refInterface W10.kA mutexLayout)) 
   obtain ⟨th', st', e, hs⟩ := key h _ _ rfl .s0
   subst e
   exact W10.stageA_no_reject hs
+
+/-! ## Program (c) under `SoundPriorWrite` -/
+
+/-- What a kernel step is: the context that steps, its control state, and one of the three kinds
+of step with its label and its resulting configuration (B1.3.8). -/
+theorem kstep_inv {I : OpInterface} {P : RealParams I} {cfg cfg' : Config I} {l : StepLabel I}
+    (h : KStep P cfg l cfg') :
+    ∃ c th, cfg.thr c = some th ∧
+      ((l = .ctl c ∧ th.head = .ctl ∧ cfg' = cfg.setThr c th.ctlStep) ∨
+       (∃ r hd, ∃ o : I.Obs r, ∃ st', l = .op c r o th.wval ∧ th.head = .req r hd ∧
+          I.step r c o cfg.st st' ∧ cfg' = cfg.afterOk c th r o st') ∨
+       (∃ r hd, ∃ o : I.Obs r, l = .fail c r o ∧ th.head = .req r (some hd) ∧
+          P.Fail r c o cfg.st ∧ cfg' = cfg.setThr c (th.failStep hd))) := by
+  cases h with
+  | ctl hth hh e => exact ⟨_, _, hth, .inl ⟨rfl, hh, e⟩⟩
+  | op hth hh hs _ hw e => subst hw; exact ⟨_, _, hth, .inr (.inl ⟨_, _, _, _, rfl, hh, hs, e⟩)⟩
+  | fail hth hh hf e => exact ⟨_, _, hth, .inr (.inr ⟨_, _, _, rfl, hh, hf, e⟩)⟩
+
+namespace W10
+
+/-- The pieces of program (c): the creation, the write of the identity, the read, the `join`. -/
+def spawnC : Prog (refInterface kA mutexLayout) := sp kA mutexLayout [] [] .trap .skip (some 0)
+/-- `writeShared(u, d)`. -/
+def writeC : Prog (refInterface kA mutexLayout) := write fun env => env 0
+/-- `join(x)`. -/
+def joinC : Prog (refInterface kA mutexLayout) :=
+  .op (fun env => ⟨.join (env 1), rfl⟩) (fun _ => 0) none .trap
+/-- The read and the `join`. -/
+def restR2 : Prog (refInterface kA mutexLayout) := .seq (read 1) joinC
+/-- The write, the read and the `join`. -/
+def restR1 : Prog (refInterface kA mutexLayout) := .seq writeC restR2
+
+/-- The environment of the creator after the creation: `d = 1`. -/
+def e1 : Env := Env.empty.bind (some 0) 1
+/-- Its environment after a read of the written value: `x = 1`. -/
+def e11 : Env := e1.bind (some 1) 1
+
+/-- The control states of the creator of program (c), in order. -/
+def c0 : Thread (refInterface kA mutexLayout) := ⟨.run progC, [], Env.empty, false⟩
+/-- In front of the creation. -/
+def c1 : Thread (refInterface kA mutexLayout) := ⟨.run spawnC, [.seq restR1], Env.empty, false⟩
+/-- Trapped on a failed realization of the creation (B1.3.5, B1.2.8). -/
+def c1T : Thread (refInterface kA mutexLayout) := ⟨.run spawnC, [.seq restR1], Env.empty, true⟩
+/-- After the creation. -/
+def c2 : Thread (refInterface kA mutexLayout) := ⟨.ret, [.seq restR1], e1, false⟩
+/-- Before the write. -/
+def c3 : Thread (refInterface kA mutexLayout) := ⟨.run restR1, [], e1, false⟩
+/-- In front of the write. -/
+def c4 : Thread (refInterface kA mutexLayout) := ⟨.run writeC, [.seq restR2], e1, false⟩
+/-- After the write. -/
+def c5 : Thread (refInterface kA mutexLayout) := ⟨.ret, [.seq restR2], e1, false⟩
+/-- Before the read. -/
+def c6 : Thread (refInterface kA mutexLayout) := ⟨.run restR2, [], e1, false⟩
+/-- In front of the read. -/
+def c7 : Thread (refInterface kA mutexLayout) := ⟨.run (read 1), [.seq joinC], e1, false⟩
+/-- After the read of the written value. -/
+def c8 : Thread (refInterface kA mutexLayout) := ⟨.ret, [.seq joinC], e11, false⟩
+/-- In front of the `join`. -/
+def c9 : Thread (refInterface kA mutexLayout) := ⟨.run joinC, [], e11, false⟩
+/-- At the end. -/
+def c10 : Thread (refInterface kA mutexLayout) := ⟨.ret, [], e11, false⟩
+
+/-- The control states of the created context: its body, in front of `terminate`, finished. -/
+def k0 : Thread (refInterface kA mutexLayout) := ⟨.run .skip, [.finish], Env.empty, false⟩
+/-- In front of `terminate` (C7). -/
+def k1 : Thread (refInterface kA mutexLayout) := ⟨.ret, [.finish], Env.empty, false⟩
+/-- Finished. -/
+def k2 : Thread (refInterface kA mutexLayout) := ⟨.ret, [], Env.empty, false⟩
+
+/-- The state after the creation (C4). -/
+def sS : RefState := (spawnEff st0.1 0 [] [], [], [])
+/-- After the creation and the write (Spec 1 §68). -/
+def sW : RefState := (writeSharedCEff sS.1 0 [0], [], [])
+/-- After the creation and the `terminate` of the created context (C7). -/
+def sT : RefState := (termEffC sS.1 1, [], [])
+/-- After the write, then the `terminate`. -/
+def sWT : RefState := (termEffC sW.1 1, [], [])
+/-- After the `terminate`, then the write. -/
+def sTW : RefState := (writeSharedCEff sT.1 0 [0], [], [])
+
+/-- The stages of the creator after the creation, with whether it has written. -/
+inductive PStage : Thread (refInterface kA mutexLayout) → Bool → Prop where
+  | p2 : PStage c2 false
+  | p3 : PStage c3 false
+  | p4 : PStage c4 false
+  | p5 : PStage c5 true
+  | p6 : PStage c6 true
+  | p7 : PStage c7 true
+  | p8 : PStage c8 true
+  | p9 : PStage c9 true
+  | p10 : PStage c10 true
+
+/-- The stages of the created context, with whether it has terminated. -/
+inductive CStage : Thread (refInterface kA mutexLayout) → Bool → Prop where
+  | k0 : CStage k0 false
+  | k1 : CStage k1 false
+  | k2 : CStage k2 true
+
+/-- The state after the creation, by whether the write and the `terminate` have happened; when
+both have, in either order. -/
+inductive StateOf : Bool → Bool → RefState → Prop where
+  | ff : StateOf false false sS
+  | tf : StateOf true false sW
+  | ft : StateOf false true sT
+  | tt₁ : StateOf true true sWT
+  | tt₂ : StateOf true true sTW
+
+/-- The writes of the trace so far: the identity 1 on `u`, once the creator has written. -/
+def wsOf : Bool → List (Nat × Nat)
+  | false => []
+  | true => [(0, 1)]
+
+/-- The configurations of the pre-executions of program (c) that satisfy `PriorWrite`, with the
+writes of their trace. -/
+inductive InvC : List (Nat × Nat) → Config (refInterface kA mutexLayout) → Prop where
+  | i0 : InvC [] ⟨st0, [(0, c0)]⟩
+  | i1 : InvC [] ⟨st0, [(0, c1)]⟩
+  | iT : InvC [] ⟨st0, [(0, c1T)]⟩
+  | two {p k : Thread (refInterface kA mutexLayout)} {s : RefState} {w t : Bool} :
+      PStage p w → CStage k t → StateOf w t s → InvC (wsOf w) ⟨s, [(1, k), (0, p)]⟩
+
+/-- The steps of the reference machine that program (c) takes (C4, C7; Spec 1 §68). -/
+theorem spawn_step : LStep kA mutexLayout (.spawn 0 [] []) st0 sS := .spawn (.ok (by decide))
+/-- The write before the `terminate`. -/
+theorem write_sS : LStep kA mutexLayout (.writeShared 0 0 [0] (some .relaxed) .store) sS sW :=
+  .writeShared (.ok (by decide))
+/-- The write after the `terminate`. -/
+theorem write_sT : LStep kA mutexLayout (.writeShared 0 0 [0] (some .relaxed) .store) sT sTW :=
+  .writeShared (.ok (by decide))
+/-- The `terminate` before the write. -/
+theorem term_sS : LStep kA mutexLayout (.terminate 1) sS sT := .terminate (.ok (by decide))
+/-- The `terminate` after the write. -/
+theorem term_sW : LStep kA mutexLayout (.terminate 1) sW sWT := .terminate (.ok (by decide))
+
+/-- The control state of a context of a configuration with one control state. -/
+theorem thr_one {st : RefState} {th th' : Thread (refInterface kA mutexLayout)} {c : Nat}
+    (h : (⟨st, [(0, th)]⟩ : Config (refInterface kA mutexLayout)).thr c = some th') :
+    c = 0 ∧ th' = th := by
+  have h' : getT c [((0 : Nat), th)] = some th' := h
+  by_cases hc : 0 = c
+  · simp only [getT, hc, ↓reduceIte, Option.some.injEq] at h'
+    exact ⟨hc.symm, h'.symm⟩
+  · simp [getT, hc] at h'
+
+/-- The control state of a context of a configuration with the two control states of program
+(c). -/
+theorem thr_two {st : RefState} {k p th : Thread (refInterface kA mutexLayout)} {c : Nat}
+    (h : (⟨st, [(1, k), (0, p)]⟩ : Config (refInterface kA mutexLayout)).thr c = some th) :
+    (c = 1 ∧ th = k) ∨ (c = 0 ∧ th = p) := by
+  have h' : getT c [((1 : Nat), k), (0, p)] = some th := h
+  by_cases h1 : 1 = c
+  · simp only [getT, h1, ↓reduceIte, Option.some.injEq] at h'
+    exact .inl ⟨h1.symm, h'.symm⟩
+  · by_cases h0 : 0 = c
+    · simp only [getT, h1, h0, ↓reduceIte, Option.some.injEq] at h'
+      exact .inr ⟨h0.symm, h'.symm⟩
+    · simp [getT, h1, h0] at h'
+
+/-- Every kernel step of program (c) whose read, if it is one, observes a value written earlier in
+the trace leads from a configuration of `InvC` to one, with the writes of the trace. -/
+theorem invC_step {P : RealParams (refInterface kA mutexLayout)} {ws : List (Nat × Nat)}
+    {cfg cfg' : Config (refInterface kA mutexLayout)} {l : StepLabel (refInterface kA mutexLayout)}
+    (hi : InvC ws cfg) (h : KStep P cfg l cfg')
+    (hr : match readOf l with
+      | some lv => lv ∈ ws
+      | none => True) : InvC (writesOf l ++ ws) cfg' := by
+  obtain ⟨c, th, hth, hcase⟩ := kstep_inv h
+  cases hi with
+  | i0 =>
+    obtain ⟨rfl, rfl⟩ := thr_one hth
+    rcases hcase with ⟨rfl, -, e⟩ | ⟨r, hd, o, st', -, hh, -⟩ | ⟨r, hd, o, -, hh, -⟩
+    · subst e; exact .i1
+    · cases hh
+    · cases hh
+  | i1 =>
+    obtain ⟨rfl, rfl⟩ := thr_one hth
+    rcases hcase with ⟨-, hh, -⟩ | ⟨r, hd, o, st', rfl, hh, hstep, e⟩ | ⟨r, hd, o, rfl, hh, -, e⟩
+    · cases hh
+    · cases hh
+      have := lstep_det (show LStep kA mutexLayout _ st0 st' from hstep) spawn_step
+      subst this
+      subst e
+      exact .two .p2 .k0 .ff
+    · cases hh
+      subst e
+      exact .iT
+  | iT =>
+    obtain ⟨rfl, rfl⟩ := thr_one hth
+    rcases hcase with ⟨-, hh, -⟩ | ⟨r, hd, o, st', -, hh, -⟩ | ⟨r, hd, o, -, hh, -⟩ <;> cases hh
+  | @two p k s w t hp hk hs =>
+    rcases thr_two hth with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · rcases hcase with ⟨rfl, hh, e⟩ | ⟨r, hd, o, st', rfl, hh, hstep, e⟩ |
+        ⟨r, hd, o, rfl, hh, -, -⟩
+      · cases hk with
+        | k0 => subst e; exact .two hp .k1 hs
+        | k1 => cases hh
+        | k2 => cases hh
+      · cases hk with
+        | k0 => cases hh
+        | k1 =>
+          cases hh
+          cases hs with
+          | ff =>
+            have := lstep_det (show LStep kA mutexLayout _ sS st' from hstep) term_sS
+            subst this; subst e
+            exact .two hp .k2 .ft
+          | tf =>
+            have := lstep_det (show LStep kA mutexLayout _ sW st' from hstep) term_sW
+            subst this; subst e
+            exact .two hp .k2 .tt₁
+        | k2 => cases hh
+      · cases hk <;> cases hh
+    · rcases hcase with ⟨rfl, hh, e⟩ | ⟨r, hd, o, st', rfl, hh, hstep, e⟩ |
+        ⟨r, hd, o, rfl, hh, hf, -⟩
+      · cases hp with
+        | p2 => subst e; exact .two .p3 hk hs
+        | p3 => subst e; exact .two .p4 hk hs
+        | p4 => cases hh
+        | p5 => subst e; exact .two .p6 hk hs
+        | p6 => subst e; exact .two .p7 hk hs
+        | p7 => cases hh
+        | p8 => subst e; exact .two .p9 hk hs
+        | p9 => cases hh
+        | p10 => cases hh
+      · cases hp with
+        | p2 => cases hh
+        | p3 => cases hh
+        | p4 =>
+          cases hh
+          cases hs with
+          | ff =>
+            have := lstep_det (show LStep kA mutexLayout _ sS st' from hstep) write_sS
+            subst this; subst e
+            exact .two .p5 hk .tf
+          | ft =>
+            have := lstep_det (show LStep kA mutexLayout _ sT st' from hstep) write_sT
+            subst this; subst e
+            exact .two .p5 hk .tt₂
+        | p5 => cases hh
+        | p6 => cases hh
+        | p7 =>
+          cases hh
+          have hx : ((0 : Nat), (o : Nat)) ∈ [((0 : Nat), (1 : Nat))] := hr
+          have ho : (o : Nat) = (1 : Nat) := (Prod.mk.inj (List.mem_singleton.1 hx)).2
+          subst ho
+          have hst : st' = s := by
+            have h' : LStep kA mutexLayout (.readShared 0 0 0 .relaxed 1) s st' := hstep
+            cases hs <;> (cases h' with | readShared _ => rfl)
+          subst hst; subst e
+          exact .two .p8 hk hs
+        | p8 => cases hh
+        | p9 =>
+          cases hh
+          have hst : st' = s := by
+            have h' : LStep kA mutexLayout (.join 0 (e11 1)) s st' := hstep
+            cases hs <;> (cases h' with | join hj => cases hj; rfl)
+          subst hst; subst e
+          exact .two .p10 hk hs
+        | p10 => cases hh
+      · exfalso
+        cases hp with
+        | p2 => cases hh
+        | p3 => cases hh
+        | p4 => cases hh; exact plain_no_fail rfl (by simp) (by simp) hf
+        | p5 => cases hh
+        | p6 => cases hh
+        | p7 => cases hh; exact plain_no_fail rfl (by simp) (by simp) hf
+        | p8 => cases hh
+        | p9 => cases hh; exact plain_no_fail rfl (by simp) (by simp) hf
+        | p10 => cases hh
+
+/-- No configuration of `InvC` has a pending request of class `reject`: the creation, the write,
+the read and the `terminate` are legal in each state where they are requested, and the `join`
+targets the created context, which the execution knows (C8). -/
+theorem invC_no_reject {ws : List (Nat × Nat)} {cfg : Config (refInterface kA mutexLayout)}
+    (hi : InvC ws cfg) (c : Nat) : ¬ cfg.PendingReject c := by
+  rintro ⟨r, ⟨th, hd, hth, hh⟩, hr⟩
+  cases hi with
+  | i0 => obtain ⟨rfl, rfl⟩ := thr_one hth; cases hh
+  | i1 =>
+    obtain ⟨rfl, rfl⟩ := thr_one hth
+    cases hh
+    exact Guarded.reject_iff.1 (hr ()) (by decide : SpawnPre st0.1 0 [] [])
+  | iT => obtain ⟨rfl, rfl⟩ := thr_one hth; cases hh
+  | @two p k s w t hp hk hs =>
+    rcases thr_two hth with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · cases hk with
+      | k0 => cases hh
+      | k1 =>
+        cases hh
+        have h : TermStep kA.toK s.1 1 .reject := hr ()
+        cases hs with
+        | ff => exact Guarded.reject_iff.1 h (by decide : TermPre kA.toK sS.1 1)
+        | tf => exact Guarded.reject_iff.1 h (by decide : TermPre kA.toK sW.1 1)
+      | k2 => cases hh
+    · cases hp with
+      | p2 => cases hh
+      | p3 => cases hh
+      | p4 =>
+        cases hh
+        have h : WriteSharedCStep kA s.1 0 0 [0] (some .relaxed) .store .reject := hr ()
+        cases hs with
+        | ff =>
+          exact Guarded.reject_iff.1 h
+            (by decide : WriteSharedCPre kA sS.1 0 0 [0] (some .relaxed) .store)
+        | ft =>
+          exact Guarded.reject_iff.1 h
+            (by decide : WriteSharedCPre kA sT.1 0 0 [0] (some .relaxed) .store)
+      | p5 => cases hh
+      | p6 => cases hh
+      | p7 =>
+        cases hh
+        have h : ReadSharedStep kA s.1 0 0 0 .relaxed .reject := hr (0 : Nat)
+        cases hs with
+        | tf => exact Guarded.reject_iff.1 h (by decide : ReadSharedPre kA sW.1 0 0 0 .relaxed)
+        | tt₁ => exact Guarded.reject_iff.1 h (by decide : ReadSharedPre kA sWT.1 0 0 0 .relaxed)
+        | tt₂ => exact Guarded.reject_iff.1 h (by decide : ReadSharedPre kA sTW.1 0 0 0 .relaxed)
+      | p8 => cases hh
+      | p9 =>
+        cases hh
+        have h : JoinReject s.1 0 (e11 1) := hr ()
+        cases hs with
+        | tf => exact absurd h (by unfold JoinReject; decide)
+        | tt₁ => exact absurd h (by unfold JoinReject; decide)
+        | tt₂ => exact absurd h (by unfold JoinReject; decide)
+      | p10 => cases hh
+
+end W10
+
+/-- **Program (c) under `SoundPriorWrite`** (B1.1.9; C4, C7, C8). No pre-execution of program (c)
+in which each value observed by a `readShared` was written by an earlier step on the same leaf
+reaches a pending request of class `reject`: the read observes the identity of the created
+context, which the execution knows, so the `join` is legal (C8), in both orders of the write and of
+the `terminate` of the created context. Over all pre-executions the statement fails
+(`witness_w10_c`). This rests on the order of the trace, not on a memory order (C26): it is the
+intermediate device, not the formulation on executions. Fragment: program (c) on the reference
+instance, every realization parameters, both readings of the scope of a trap. -/
+theorem soundPriorWrite_c (P : RealParams (refInterface W10.kA mutexLayout)) (pol : TrapPolicy) :
+    SoundPriorWrite P pol W10.statics W10.progC := by
+  intro tr cfg h hpw
+  have key : ∀ {cfg₀ cfg : Config (refInterface W10.kA mutexLayout)}
+      {tr : List (StepLabel (refInterface W10.kA mutexLayout) ×
+        Config (refInterface W10.kA mutexLayout))},
+      Run P pol cfg₀ tr cfg → ∀ ws, W10.InvC ws cfg₀ → PriorWriteFrom ws tr →
+        ∃ ws', W10.InvC ws' cfg := by
+    intro cfg₀ cfg tr h
+    induction h with
+    | nil => exact fun ws hi _ => ⟨ws, hi⟩
+    | cons hstep _ ih => exact fun ws hi hpw => ih _ (W10.invC_step hi hstep.2 hpw.1) hpw.2
+  obtain ⟨ws', hi⟩ := key h [] .i0 hpw
+  exact W10.invC_no_reject hi
 
 end Ern.ControlFlow
