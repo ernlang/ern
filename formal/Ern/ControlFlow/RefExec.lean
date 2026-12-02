@@ -309,6 +309,18 @@ theorem preExec_ctxInv {pol : TrapPolicy} {statics : Statics} {p : Prog (refInte
     | cons hs _ ih => exact fun hi => ih (kstep_ctxInv hs.2 hi)
   exact key h (ctxInv_init statics p)
 
+/-- **B1.3.3 on the reference instance**: in a configuration satisfying `CtxInv`, hence in every
+configuration of a pre-execution, a step of another context changes neither the control state nor
+the environment of a context: the identity of a created context is not that of an existing one
+(C4). Fragment: the reference instance, every realization parameters; the statement does not read
+the policy. -/
+theorem kstep_other_ref {cfg cfg' : Config (refInterface ks L)}
+    {l : StepLabel (refInterface ks L)} (h : KStep P cfg l cfg') (hi : CtxInv cfg) {d : Nat}
+    {th : Thread (refInterface ks L)} (hth : cfg.thr d = some th) (hd : d ≠ l.ctx) :
+    cfg'.thr d = some th :=
+  (kstep_other h hd fun _ _ _ _ _ _ =>
+    Nat.ne_of_gt ((hi.ctxs d).1 (by rw [hth]; rfl))).trans hth
+
 /-! ## After a trap (B1.2.8; C7, C8) -/
 
 /-- B1.3.4, B1.3.5; C2: the context of a failure step is live in `S_C`: a context that is not live
