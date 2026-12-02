@@ -1,31 +1,38 @@
 # ERN — Spec 3, jalon 1 : infrastructure du contrôle — rapport
 
 Formalisation exploratoire. Branche `formal/spec3-m1`, créée depuis `main`
-(`9cc731c0ce9666904e888d265b0bab341c6c0f7f`), 12 commits, tête `35ab9a2` avant ce rapport. Ni push,
+(`9cc731c0ce9666904e888d265b0bab341c6c0f7f`), 15 commits, tête `8848566`, avant la mise à jour
+finale de ce rapport. Ni push,
 ni PR, ni étiquette. Le document joint (`ERN_Spec_3_Control_Flow_B1.1-B1.3_Consolidated.md`) n'est
 pas commité.
 
 ## Résumé
 
-- **Énoncés.** 1 à 7, 9 à 11, 13 et 14 sont prouvés ; 8 est prouvé avec l'égalité stricte ; 12 est
-  établi par témoin. Trois énoncés ne tiennent que sous une forme précisée, ci-dessous.
+| Catégorie | Énoncés |
+|---|---|
+| Prouvés tels qu'écrits | 1, 2, 3, 4, 6, 9, 10, 11, 14 |
+| Prouvé avec l'égalité stricte, sur toute interface dont le pas réussi est fonctionnel, dont l'instance de référence | 8 |
+| Établi par témoin | 12 |
+| Faux tels qu'écrits, prouvés sous forme précisée | 5 (seconde phrase), 7 (seconde phrase), 13 |
+| Ouverts | aucun |
+
 - **Témoins.** W1 à W11 donnent le verdict attendu. W9 est fait avec deux enfants.
-- **Ouvert.** Le programme (c) de W10 sous F-priorWrite n'est pas prouvé (§4, H3).
+- **H3.** Les deux énoncés positifs sont prouvés : (a) sous F-all, (c) sous F-priorWrite.
 - **Aucun cas d'arrêt** n'a été rencontré.
 
-Trois énoncés ne tiennent pas tels qu'écrits, et sont prouvés sous une forme précisée :
+Les trois énoncés faux tels qu'écrits ont chacun un contre-exemple en Lean :
 
-| Énoncé | Ce qui ne tient pas | Forme prouvée |
-|---|---|---|
-| 7, seconde phrase | Faux pour l'interface D1 nue (problème P1) | Sous `OpInterface.Regular` |
-| 13 | Les situations 1 et 4 se recouvrent (témoin `witness_w8_overlap`) | Situation 4 lue « hors arrêt global » |
-| 5, seconde phrase | Faux si l'interface donne à un contexte créé une identité déjà prise | Avec une prémisse de fraîcheur ; sans prémisse sur l'instance de référence |
+| Énoncé | Ce qui ne tient pas | Contre-exemple | Forme prouvée |
+|---|---|---|---|
+| 7, seconde phrase | faux pour l'interface D1 nue (P1) | `exitFails_counterexample` | sous `OpInterface.Regular` |
+| 13 | faux pour D1 nue (P1) ; situations 1 et 4 non disjointes (P2) | `exitFails_counterexample`, `witness_w8_overlap` | sous `Regular`, situation 4 lue « hors arrêt global » |
+| 5, seconde phrase | faux si un contexte créé reçoit une identité déjà prise (P3) | `staleIdentity_counterexample` | avec une prémisse de fraîcheur ; sans prémisse sur l'instance de référence |
 
 Contrôles à la tête de la branche :
 
 | Contrôle | Résultat |
 |---|---|
-| `lake build` dans `formal/` | réussi, 134 jobs, aucun avertissement |
+| `lake build` dans `formal/` | réussi, 135 jobs, aucun avertissement |
 | `grep` d'`AGENTS.md` | n'imprime rien |
 | `noncomputable` sous `Ern/ControlFlow` | aucun |
 | Axiomes | voir §2 : aucune dépendance hors convention |
@@ -98,19 +105,19 @@ Non formalisés, conformément au périmètre : B1.1.1, B1.1.2, B1.1.6, B1.2.6.
 
 ### Théorèmes nouveaux
 
-Comptés dans les sources : 158 théorèmes sous `Ern/ControlFlow`.
+Comptés dans les sources : 174 théorèmes sous `Ern/ControlFlow`.
 
 | Ensemble d'axiomes | Nombre | Lesquels |
 |---|---|---|
-| inclus dans `{propext, Quot.sound}` | 114 | tous les énoncés génériques sur l'interface D1, et tous les lemmes sur les définitions de référence |
-| `{propext, Classical.choice, Quot.sound}` | 44 | ceux dont l'énoncé ou la preuve mentionne l'instance `refInterface` |
+| inclus dans `{propext, Quot.sound}` | 122 | tous les énoncés génériques sur l'interface D1, et tous les lemmes sur les définitions de référence |
+| `{propext, Classical.choice, Quot.sound}` | 52 | ceux dont l'énoncé ou la preuve mentionne l'instance `refInterface` |
 
 Aucun autre axiome (`sorryAx`, `Lean.ofReduceBool`, `Lean.trustCompiler` : absents).
 
 ### Provenance de `Classical.choice`
 
 `#print axioms` ne donne pas l'origine. Elle est établie par un parcours de l'environnement : pour
-chaque constante nouvelle (1687, auxiliaires compris), les constantes que son type et sa valeur
+chaque constante nouvelle (1789, auxiliaires compris), les constantes que son type et sa valeur
 utilisent directement et dont les axiomes contiennent `Classical.choice` sont classées par module.
 
 | Origine directe | Nombre | Détail |
@@ -127,7 +134,7 @@ utilisent directement et dont les axiomes contiennent `Classical.choice` sont cl
 `refClasses` suit la règle de provenance : il applique aux théorèmes de référence des lemmes
 nouveaux sans `Classical.choice` (`exactlyOne_of_outcome`, `exactlyOne_of_pre`,
 `exactlyOne_of_guarded`, et les exclusions `opStepC_excl`, `issueStepC_excl`, `resetStepC_excl`,
-`casStep_excl`). Il est le champ `classes` de `refInterface` ; les 42 autres théorèmes héritent par
+`casStep_excl`). Il est le champ `classes` de `refInterface` ; les 50 autres théorèmes héritent par
 cette constante.
 
 `witness_w11` : la séparation n'est pas praticable. Les trois constantes sont les instances de
@@ -137,12 +144,71 @@ utilise par `decide`, comme les témoins de référence (`witness_w7`).
 Le parcours a trouvé deux défauts pendant le travail, corrigés : un `omega` sur une équivalence
 (`kstep_ctxInv`) et une appartenance à une liste de `Fin` décidée par `decide` (`witness_w11`).
 
-Les 44 théorèmes : `refClasses`, `refInterface_regular`, `refInterface_stepFunctional`,
+Les 52 théorèmes : `refClasses`, `refInterface_regular`, `refInterface_stepFunctional`,
 `namedStates_zero`, `proj_lrun`, `proj_named`, `ctxInv_init`, `ctxInv_afterOk`, `kstep_ctxInv`,
-`preExec_ctxInv`, `kstep_other_ref`, `fail_step_live`, `trapped_stays`, `trap_terminal`,
-`fail_step_ref`, `pendingReject_of`, `legalWait_of`, `preExec_of_ok`, `plain_no_fail`,
-`SoundAll.priorWrite`, `soundAll_a`, `W10.a6_ctl`, `W10.a7_lt`, `W10.a7_ge`, `W10.stageA_step`,
-`W10.stageA_no_reject`, `evidence_w10_c`, et les 17 témoins `witness_*`.
+`preExec_ctxInv`, `kstep_other_ref`, `pendingReject_iff_exists`, `fail_step_live`,
+`trapped_stays`, `trap_terminal`, `fail_step_ref`, `pendingReject_of`, `legalWait_of`,
+`preExec_of_ok`, `plain_no_fail`, `SoundAll.priorWrite`, `soundAll_a`, `soundPriorWrite_c`,
+`W10.a6_ctl`, `W10.a7_lt`, `W10.a7_ge`, `W10.stageA_step`, `W10.stageA_no_reject`, `W10.thr_one`,
+`W10.thr_two`, `W10.invC_step`, `W10.invC_no_reject`, et les 20 témoins `witness_*`.
+
+### Script de provenance
+
+Le script n'est pas commité (tout fichier `.lean` sous `formal/` entre dans la cible de build). Il
+se lance par `lake env lean` depuis `formal/`. Sortie à la tête : `new constants: 1789; with
+Classical.choice: 275`, `violations: 0`, puis les huit origines du tableau ci-dessus.
+
+```lean
+import Lean
+import Ern
+open Lean Elab Command in
+elab "#prov" : command => do
+  let env ← getEnv
+  let modOf (n : Name) : Option Name :=
+    (env.getModuleIdxFor? n).map fun idx => env.header.moduleNames[idx.toNat]!
+  let mut cache : Std.HashMap Name Bool := {}
+  let mut viol : Array String := #[]
+  let mut origins : Std.HashMap Name (Array Name) := {}
+  let mut nNew := 0
+  let mut nChoice := 0
+  for (n, ci) in env.constants.toList do
+    match modOf n with
+    | none => pure ()
+    | some m =>
+      if (`Ern.ControlFlow).isPrefixOf m then
+        nNew := nNew + 1
+        let axs ← liftCoreM <| collectAxioms n
+        if axs.contains ``Classical.choice then nChoice := nChoice + 1
+        let val? : Option Expr := match ci with
+          | .thmInfo t => some t.value
+          | .defnInfo d => some d.value
+          | .opaqueInfo o => some o.value
+          | _ => none
+        let used := ci.type.getUsedConstants ++ (match val? with | some v => v.getUsedConstants | none => #[])
+        for u in used do
+          let hasC ← match cache[u]? with
+            | some b => pure b
+            | none => do
+              let a ← liftCoreM <| collectAxioms u
+              pure (a.contains ``Classical.choice)
+          cache := cache.insert u hasC
+          if hasC then
+            match modOf u with
+            | some mu =>
+              if (`Ern.ControlFlow).isPrefixOf mu then pure ()
+              else if (`Ern).isPrefixOf mu then
+                origins := origins.insert u ((origins.getD u #[]).push n)
+              else viol := viol.push s!"{n} uses {u} ({mu})"
+            | none => viol := viol.push s!"{n} uses {u} (no module)"
+  IO.println s!"new constants: {nNew}; with Classical.choice: {nChoice}"
+  IO.println s!"violations: {viol.size}"
+  for v in viol do IO.println v
+  IO.println "reference origins of Classical.choice (reference constant <- new constants using it directly):"
+  for (u, ns) in origins.toList do
+    let parents := (ns.toList.map fun n => if n.isInternal then n.getPrefix else n).eraseDups
+    IO.println s!"  {u} <- {parents}"
+#prov
+```
 
 ## 3. Définitions D1 à D8 et décisions de représentation
 
@@ -162,6 +228,7 @@ truth », dernier point), sauf celles signalées au §7.
 
 `OpInterface.Regular` est une structure séparée (problème P1). Elle n'est prise en hypothèse que
 par `blocked_of_no_kstep`, `noStepOf_iff`, `legalWait_not_pendingReject` et `noStep_cases`.
+`exitFails_counterexample` montre qu'elle est nécessaire.
 
 ### D2 — `refInterface` (`Reference.lean`)
 
@@ -247,15 +314,15 @@ jamais l'absence de pas : ces faits viennent des énoncés de `Status.lean`.
 | 2 | prouvé | `proj_lrun`, `proj_named` | tout `Run` de l'instance de référence, tous paramètres, toute politique |
 | 3 | prouvé | `RealParams.classes`, `refClasses` | toute interface, paramètres décidables ; instance : tout état |
 | 4 | prouvé | `RealParams.reject_not_ok_fail`, `reject_no_step` | toute interface, tous paramètres |
-| 5 | prouvé, seconde phrase précisée | `legalWait_no_step`, `kstep_other`, `kstep_other_ref` | voir ci-dessous |
+| 5 | prouvé, seconde phrase précisée | `legalWait_no_step`, `kstep_other`, `kstep_other_ref` ; contre-exemple `staleIdentity_counterexample` | voir ci-dessous |
 | 6 | prouvé | `kstep_fail_state`, `kstep_changes_isOp` | toute interface |
-| 7 | prouvé, seconde phrase sous hypothèse | `head_status`, `noStepOf_iff` | voir ci-dessous |
+| 7 | prouvé, seconde phrase précisée | `head_status`, `noStepOf_iff` ; contre-exemple `exitFails_counterexample` | voir ci-dessous |
 | 8 | prouvé, égalité stricte | `kstep_det`, `kstep_same_req`, `lstep_det`, `refInterface_stepFunctional` | voir ci-dessous |
 | 9 | prouvé | `preExec_ctxInv`, `kstep_ctxInv`, `lstep_stk` | pré-exécutions de l'instance de référence, toute politique |
 | 10 | prouvé | `trap_passage`, `trapped_no_step`, `trapped_stays`, `trap_terminal` | les deux politiques |
 | 11 | prouvé | `globalStop_no_step`, `localStop_step_iff`, `run_no_create`, `policies_agree_no_create` | toute interface |
 | 12 | établi par témoin | `witness_w11` | une pré-exécution |
-| 13 | prouvé sous forme précisée | `noStep_cases`, `witness_w8_overlap` | voir ci-dessous |
+| 13 | prouvé sous forme précisée | `noStep_cases` ; contre-exemples `exitFails_counterexample`, `witness_w8_overlap` | voir ci-dessous |
 | 14 | prouvé | `fail_step_origin`, `fail_step_ref`, `refFail_iff` | toute interface ; instance de référence |
 
 ### Énoncé 5
@@ -263,6 +330,7 @@ jamais l'absence de pas : ces faits viennent des énoncés de `Status.lean`.
 - Première phrase : `legalWait_no_step`, sur `KStep`, donc pour les deux politiques.
 - Seconde phrase : `kstep_other` porte une prémisse. Si le pas crée un contexte, l'identité que
   l'interface lui donne n'est pas celle du contexte considéré. D1 ne dit rien de la fraîcheur.
+- Sans la prémisse, l'énoncé est faux : `staleIdentity_counterexample`.
 - Sur l'instance de référence, `kstep_other_ref` n'a pas cette prémisse : elle vient de l'énoncé 9
   (`CtxInv`), donc vaut dans toute configuration d'une pré-exécution.
 
@@ -272,6 +340,9 @@ jamais l'absence de pas : ces faits viennent des énoncés de `Status.lean`.
   et `RealParams.classes` pour les quatre classes à observation fixée.
 - Seconde phrase : `noStepOf_iff`, sous `OpInterface.Regular`, règle de forme 2, paramètres
   décidables. L'instance de référence satisfait `Regular` (`refInterface_regular`).
+- Sans `Regular`, l'énoncé est faux : `exitFails_counterexample`.
+- Sans la règle de forme 2, un transfert sans frontière n'a aucun des quatre statuts :
+  `witness_w6_scope`.
 
 ### Énoncé 8
 
@@ -303,6 +374,10 @@ La quatrième situation porte « hors arrêt global ». Lue sans, elle recouvre 
 `witness_w8_overlap` exhibe une configuration à la fois arrêtée par la politique `globalStop` et
 dont tous les contextes sont finis ou en `trap`.
 
+Les hypothèses de `noStep_cases` sont réunies sur un cas concret : `witness_w9_situations`
+l'applique à la configuration finale de W9 sous `localStop`, qui tombe dans la troisième situation
+et dans aucune autre.
+
 ## 5. Témoins W1 à W11
 
 Tous dans `WitnessOutcomes.lean`, sauf mention. Les verdicts attendus viennent des clauses citées.
@@ -314,10 +389,10 @@ Tous dans `WitnessOutcomes.lean`, sauf mention. Les verdicts attendus viennent d
 | W3 | `witness_w3` | attente légale (C16.2) | `LegalWait 0` | mutex libre : pas pris (C16.3) |
 | W4 | `witness_w4` | `reject`, aucun pas d'échec (Spec 1 §72 ; B1.3.5) | `PendingReject`, `NoStep` | légal indisponible : `[fail, ctl]`, pile `[0]` ; disponible : `[op, ctl, op]` |
 | W5 | `witness_w5` | `fail`, état inchangé, source `Moved` (Spec 1 §58, §71 ; B1.3.6) | pas d'échec ; `I 0 = moved`, `I 1 = init`, 3 places | satisfiable : 4 places |
-| W6 | `witness_w6` | `reject` avec transfert en cours (Spec 1 §73) | devant `exit`, `xfer? = named 0`, `PendingReject`, `NoStep` | sortie légale ; variante avec un pas du contexte 1 entre l'émission et la sortie |
+| W6 | `witness_w6`, `witness_w6_scope` | `reject` avec transfert en cours (Spec 1 §73) | devant `exit`, `xfer? = named 0`, `PendingReject`, `NoStep` | sortie légale ; variante avec un pas du contexte 1 entre l'émission et la sortie |
 | W7 | `witness_w7` | pas réussi, état inchangé, pas une attente (C39) | un pas d'opération ; `cas_failure_case` ; fini | branche de succès |
 | W8 | `witness_w8` | même configuration terminale, ni `exit` ni `terminate` (B1.2.8) | même `Run` sous les deux politiques ; `Trapped`, pile `[1, 0]`, `NoStep` | `witness_w8_twin` |
-| W9 | `witness_w9_local`, `witness_w9_global` (`WitnessParallel.lean`) | locale : attente légale, interblocage ; globale : arrêt global, pas un interblocage (C7, C8 ; B1.2.8, B1.3.9) | conformes, ci-dessous | `witness_w9_twin` |
+| W9 | `witness_w9_local`, `witness_w9_global`, `witness_w9_situations` (`WitnessParallel.lean`) | locale : attente légale, interblocage ; globale : arrêt global, pas un interblocage (C7, C8 ; B1.2.8, B1.3.9) | conformes, ci-dessous | `witness_w9_twin` |
 | W10 | `LocalSoundness.lean` | voir H3 | voir H3 | voir H3 |
 | W11 | `witness_w11` (`WitnessGraphs.lean`) | deux graphes ; un événement d'aucun pas (C26, C34) | conforme, ci-dessous | — |
 
@@ -393,26 +468,21 @@ fonctionnalité de `LStep` à étiquette fixée, et l'effet d'un pas sur la haut
 | (a) | F-all | tient, pour tout `v` | **prouvé** : `soundAll_a`, pour tout `v`, tous paramètres, toute politique |
 | (b), `v = 5` | F-all et F-priorWrite | échouent | **témoin** : `witness_w10_b` |
 | (c) | F-all | échoue | **témoin** : `witness_w10_c` (`join(9)` : `reject`) |
-| (c) | F-priorWrite | tient | **ouvert** |
+| (c) | F-priorWrite | tient | **prouvé** : `soundPriorWrite_c`, tous paramètres, toute politique |
 
-**(c) sous F-priorWrite, état du but.** L'énoncé est
-`SoundPriorWrite (availAll W10.kA mutexLayout) pol W10.statics W10.progC`, c'est-à-dire :
+Les deux preuves positives sont des invariants sur les configurations atteintes :
 
-```
-∀ tr cfg, PreExec P pol W10.statics W10.progC tr cfg → PriorWrite tr →
-  ∀ c, ¬ cfg.PendingReject c
-```
+- (a) : neuf états de contrôle d'un seul contexte (`W10.StageA`), l'observation `x` restant
+  quelconque. Le test `x < 2` porte sur un `Nat` : la lecture du tampon n'est demandée que pour
+  `x = 0` ou `x = 1`.
+- (c) : les états de contrôle des deux contextes et cinq états de l'interface (`W10.InvC`).
+  L'écriture du parent et le `terminate` de l'enfant arrivent dans les deux ordres et donnent deux
+  termes d'état distincts (`sWT`, `sTW`). `PriorWrite` force la lecture à observer l'identité
+  écrite, donc `join(1)`, que l'exécution connaît.
 
-La preuve de (a) énumère neuf états de contrôle d'un seul contexte. Pour (c), l'invariant porte
-sur deux contextes entrelacés et sur cinq états de l'interface, parce que l'écriture du parent et
-le `terminate` de l'enfant arrivent dans les deux ordres et donnent deux termes d'état distincts.
-L'invariant n'a pas été écrit.
-
-Ce qui est établi à la place, et qui n'est pas une preuve : `evidence_w10_c`. Les 36
-entrelacements complets où la lecture observe la valeur écrite sont des pré-exécutions qui
-satisfont `PriorWrite`, où chaque requête est prise quand son contexte est ordonnancé, et où les
-deux contextes finissent. Il manque que ces entrelacements et leurs préfixes soient toutes les
-pré-exécutions du domaine.
+Non-vacuité du domaine de (c) : `witness_w10_c_domain`. Les 36 entrelacements complets où la
+lecture observe la valeur écrite sont des pré-exécutions qui satisfont `PriorWrite` et où les deux
+contextes finissent.
 
 **Formulation événementielle : ce qu'il faudrait.** Constat vérifié sur la référence :
 
@@ -491,10 +561,13 @@ Trois conditions manquent. Elles sont dans `OpInterface.Regular` :
 | `notEnabled_obs` | l'activabilité est déterminée par l'état (B1.1.7), mais D1 donne l'observation à la classe |
 | `obsInhabited` | une requête sans observation possible n'a aucun pas |
 
-Exemple : une interface où la sortie de frame est de classe `fail`. Un contexte devant cette
-sortie n'a aucun pas, et n'est ni fini, ni en `trap`, ni devant un `reject`, ni en attente
-légale. Cet exemple n'est pas construit en Lean : la preuve de `blocked_of_no_kstep` utilise
-l'hypothèse à cet endroit précis.
+Exemple, construit en Lean : l'interface `exitFails`, où la sortie de frame est de classe `fail`.
+Un contexte devant cette sortie n'a aucun pas, et n'est ni fini, ni en `trap`, ni devant un
+`reject`, ni en attente légale ; sa configuration n'est dans aucune des quatre situations de
+l'énoncé 13 (`exitFails_counterexample`).
+
+Le contre-exemple porte sur `exit_noFail`. La nécessité de `notEnabled_obs` et d'`obsInhabited`
+n'a pas de contre-exemple : la preuve de `noStepOf_iff` les utilise, rien de plus n'est établi.
 
 L'instance de référence satisfait les trois conditions (`refInterface_regular`).
 
@@ -510,9 +583,10 @@ global et tous ses contextes sont finis ou en `trap` (`witness_w8_overlap`).
 
 Passage : D1 du brief (« création de contexte avec l'identité du contexte créé »).
 
-Exemple : une interface dont `newCtx` rend l'identité d'un contexte en attente. Le pas de création
-d'un autre contexte remplace alors son état de contrôle. C4.2 demande des identités fraîches ; sur
-la référence, la fraîcheur découle de l'énoncé 9.
+Exemple, construit en Lean : l'interface `staleIdentity`, dont `newCtx` rend toujours 0. Le pas
+de création du contexte 1 remplace l'état de contrôle du contexte 0
+(`staleIdentity_counterexample`). C4.2 demande des identités fraîches ; sur la référence, la
+fraîcheur découle de l'énoncé 9.
 
 ### P4 — une classe est fixée à observation fixée, les statuts de D8 n'ont pas d'observation
 
@@ -523,7 +597,8 @@ requête serait `reject` pour une observation et `ok` pour une autre, le context
 n'est pas `PendingReject`, alors qu'une observation illégale existe. B1.2.5 ne dit pas laquelle
 des deux lectures compte pour la soundness locale.
 
-Sur l'instance de référence la question ne se pose pas (`refReject_obs`).
+Sur l'instance de référence les deux lectures coïncident : `pendingReject_iff_exists`, par
+`refReject_obs`.
 
 ### P5 — B1.3.5 : le schéma rapproche deux notions
 
@@ -566,7 +641,6 @@ Ce que `formal/DESIGN.md` ne règle pas pour le contrôle :
   ne conclut pas que l'interface suffit à cette instance.
 - **Événements des tentatives** : au-delà de l'unique lecture de W11, rien.
 - **Formulation événementielle de H3** : non construite.
-- **(c) sous F-priorWrite** : ouvert.
 - **Jugement d'acceptation, soundness, élaboration, expressions, blocs, `defer`, invocation,
   magasin de valeurs, contextes externes** : hors périmètre.
 - **Branche d'un `cas`** : non liable à une variable ; seule la valeur observée l'est.
@@ -574,11 +648,11 @@ Ce que `formal/DESIGN.md` ne règle pas pour le contrôle :
   `newArena`, `issue`, `reset`, ni le `fail` d'`issue`. Les énoncés généraux les couvrent ; aucun
   témoin ne les exerce. Parmi les requêtes de l'énoncé 14, seuls `alloc` (W5, W8) et `enter`
   (W4, W9) ont un témoin de pas d'échec.
-- **Contre-exemple de P1** : décrit, non construit en Lean.
+- **Nécessité de `notEnabled_obs` et d'`obsInhabited`** (P1) : sans contre-exemple.
 
 ## 10. Modules
 
-Sous `formal/Ern/ControlFlow/`, 18 fichiers, 5 411 lignes.
+Sous `formal/Ern/ControlFlow/`, 19 fichiers, 5 999 lignes.
 
 | Fichier | Contenu |
 |---|---|
@@ -599,3 +673,4 @@ Sous `formal/Ern/ControlFlow/`, 18 fichiers, 5 411 lignes.
 | `WitnessParallel.lean` | W9 |
 | `LocalSoundness.lean` | H3, W10 |
 | `WitnessGraphs.lean` | énoncé 12, W11 |
+| `Counterexamples.lean` | contre-exemples de P1 et P3 |
