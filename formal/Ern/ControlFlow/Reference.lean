@@ -576,7 +576,7 @@ theorem lstep_det {ks : KShared} {L : MutexLayout} {lbl : Label} {st st₁ st₂
 ArenaReg`, successful step `LStep ks L`, classes `refFail`, `refReject`, `refNotEnabled`; the
 identity of a created context is the one the machine gives it, the length of its context list
 (C4). -/
-def refInterface (ks : KShared) (L : MutexLayout) : OpInterface where
+abbrev refInterface (ks : KShared) (L : MutexLayout) : OpInterface where
   State := RefState
   Req := RefReq
   Obs := RefObs
