@@ -42,7 +42,8 @@ def final (l n : Nat) (pol : TrapPolicy) : Config (refInterface kFrames mutexLay
 end W1
 
 /-- **Witness W1** (Spec 1 §63 effect, §66.1; B1.2.5). After a legal `transfer(x, y)`, the request
-`read(x)` is pending. Expected: class `reject`, since the leaf of `x` is `Moved` (§63 effect, §66.1);
+`read(x)` is pending. Expected: class `reject`, since the leaf of `x` is `Moved` (§63 effect,
+§66.1);
 the context is neither waiting nor finished. Obtained: `PendingReject`, not `LegalWait`, not
 `Finished`, and the configuration has no step, under both readings of the scope of a trap. Twin:
 `witness_w1_twin`. -/
@@ -358,8 +359,8 @@ theorem witness_w6 (pol : TrapPolicy) :
     W6.steps W6.progFree (mvs kFrames mutexLayout 0 5) pol =
       [(0, .ctl), (0, .op), (0, .ctl), (0, .op), (0, .ctl)] ∧
     (W6.final W6.progFree (mvs kFrames mutexLayout 0 5) pol).Finished 0 ∧
-    (W6.final W6.progOther (mvs kFrames mutexLayout 0 6 ++ mvs kFrames mutexLayout 1 1) pol).xfer? 0 =
-      some (.named 0) ∧
+    (W6.final W6.progOther (mvs kFrames mutexLayout 0 6 ++ mvs kFrames mutexLayout 1 1)
+      pol).xfer? 0 = some (.named 0) ∧
     W6.steps W6.progOther
         (mvs kFrames mutexLayout 0 6 ++ mvs kFrames mutexLayout 1 1 ++ mvs kFrames mutexLayout 0 2)
         pol =
