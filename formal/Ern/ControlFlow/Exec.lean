@@ -250,6 +250,16 @@ theorem not_ended_of_front? {cfg : Config I} {c : Nat} {r : I.Req} (h : cfg.fron
     rw [hth] at hth'; cases hth'
     rw [hh] at hh'; cases hh'
 
+/-- A context that has finished or trapped has no pending request of class `reject` and does not
+wait (B1.2.5). -/
+theorem ended_not_blocked {cfg : Config I} {c : Nat} (h : cfg.Finished c ∨ cfg.Trapped c) :
+    ¬ cfg.PendingReject c ∧ ¬ cfg.LegalWait c := by
+  have key : ∀ r, ¬ cfg.Fronts c r := by
+    rintro r ⟨th, hd, hth, hh⟩
+    rcases h with ⟨th', hth', hh'⟩ | ⟨th', hth', hh'⟩ <;>
+      (rw [hth] at hth'; cases hth'; rw [hh] at hh'; cases hh')
+  exact ⟨fun ⟨r, hf, _⟩ => key r hf, fun ⟨r, hf, _⟩ => key r hf⟩
+
 /-- The transfer in progress in the control state of context `c`, if any (B1.2.3). -/
 def Config.xfer? (cfg : Config I) (c : Nat) : Option Target :=
   (cfg.thr c).bind fun th =>
