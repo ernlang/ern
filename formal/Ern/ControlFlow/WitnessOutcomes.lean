@@ -496,4 +496,23 @@ theorem witness_w8_twin (pol : TrapPolicy) :
   ⟨by cases pol <;> decide, by cases pol <;> decide,
     finished_of_status (by cases pol <;> decide)⟩
 
+/-- **B1.3.9, the four situations of a configuration without a step**: the last configuration of
+`witness_w8`, under the reading `globalStop`, is both stopped by the policy and such that every
+context is finished or trapped. The fourth situation of `noStep_cases` is therefore stated with
+"not stopped by the policy": read without it, the four situations would not exclude one
+another. -/
+theorem witness_w8_overlap :
+    TrapPolicy.globalStop.Halts (W8.final .trap 5 .localStop) ∧
+    (W8.final .trap 5 .localStop).AllEnded := by
+  have htr : (W8.final .trap 5 .localStop).Trapped 0 := trapped_of_status (by decide)
+  obtain ⟨th, hth, hh⟩ := htr
+  have hk : (W8.final .trap 5 .localStop).threads.map (·.1) = [0] := by decide
+  refine ⟨⟨rfl, 0, th, hth, head_trapped_iff.1 hh⟩, fun c th' hth' => ?_⟩
+  have hc := mem_keys_of_getT hth'
+  rw [hk] at hc
+  cases List.mem_singleton.1 hc
+  rw [hth] at hth'
+  cases hth'
+  exact .inr hh
+
 end Ern.ControlFlow
