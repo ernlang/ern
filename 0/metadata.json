@@ -1,0 +1,39 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M90GFX6RKFC2C8MS1S2PPF3T",
+  "session_id": "603eb3e8-9b2f-4ba0-9473-a5591e5364e1",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-04T12:29:32.957735Z",
+  "branch": "formal/spec2-causal-cycle",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "formal/reports/spec2-causal-cycle.md"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5-2",
+  "turn_id": "03e88cda1108",
+  "checkpoint_transcript_start": 807,
+  "transcript_lines_at_start": 807,
+  "compact_transcript_start": 70,
+  "token_usage": {
+    "input_tokens": 28,
+    "cache_creation_tokens": 74093,
+    "cache_read_tokens": 3841540,
+    "output_tokens": 38709,
+    "api_call_count": 14
+  },
+  "redaction": {
+    "replacements": 102,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 199,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
