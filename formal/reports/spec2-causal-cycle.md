@@ -16,7 +16,9 @@ Résultat, en trois lignes :
   `witness_cc_safe` et `witness_cc_safe_drf` sont prouvés, avec des écritures initiales
   représentées.
 
-Aucun cas d'arrêt ne s'est présenté. Aucun énoncé n'est réfuté, modifié ou laissé ouvert.
+Aucun cas d'arrêt ne s'est présenté. Aucun énoncé n'est réfuté, modifié ou laissé ouvert. Un point
+de lecture de C26 est signalé en 6.3 : le verdict de l'objectif 3 vaut pour la correspondance de la
+référence, qui ne relie pas `rf` à l'ordre des étapes.
 
 ## 1. État Git et build
 
@@ -24,13 +26,16 @@ Aucun cas d'arrêt ne s'est présenté. Aucun énoncé n'est réfuté, modifié 
 |---|---|
 | Commit de base | `9cc731c0ce9666904e888d265b0bab341c6c0f7f` (`main`, étiquette `concurrency-model-v0`) |
 | Tête du dernier commit de code de l'objectif 1 | `992c1fa1769f4a579aee3da4a0126038a7f0d378` |
-| Tête du dernier commit de code | `b372273a10ced924aeb3a7dc0b81ef896ee2846c` |
+| Tête du dernier commit de code | `0d9bebc62ea8843ab7031827ea82b1640546076e` |
 
 Commits de la branche, dans l'ordre : `992c1fa` (code de l'objectif 1), `3bcc83b` (rapport, sections
-1 à 3), `7ff36c8` (code de l'objectif 2), `b372273` (code de l'objectif 3), puis le commit de ce
-rapport, qui ne touche que `formal/reports/spec2-causal-cycle.md`.
+1 à 3), `7ff36c8` (code de l'objectif 2), `b372273` (code de l'objectif 3), `1f186fc` (rapport,
+sections 1 à 8), `0d9bebc` (clauses citées dans les docstrings de `scSid` et de `ccEv` ; aucun
+énoncé, aucune définition, aucune preuve touchés), puis le commit de ce rapport, qui ne touche que
+`formal/reports/spec2-causal-cycle.md`. Le build, les deux `grep` et l'audit ci-dessous sont ceux
+de `0d9bebc`.
 
-`git diff --name-status 9cc731c0ce9666904e888d265b0bab341c6c0f7f b372273` :
+`git diff --name-status 9cc731c0ce9666904e888d265b0bab341c6c0f7f 0d9bebc` :
 
 ```
 A	formal/Ern/CausalCycle/Graph.lean
@@ -41,7 +46,7 @@ A	formal/reports/spec2-causal-cycle.md
 
 Aucun fichier présent à `9cc731c` n'est modifié ; `formal/Ern.lean` ne reçoit aucun import.
 
-`git status --short` à `b372273`, après le build et au moment du script d'audit : sortie vide.
+`git status --short` à `0d9bebc`, après le build et au moment du script d'audit : sortie vide.
 
 Build : `~/.elan/bin/lake build`, lancé dans `formal/`.
 
@@ -49,14 +54,14 @@ Build : `~/.elan/bin/lake build`, lancé dans `formal/`.
 |---|---|---|---|
 | À `9cc731c` (avant tout fichier nouveau) | `Build completed successfully` | 116 | 0 |
 | À `992c1fa` (objectif 1) | `Build completed successfully` | 117 | 0 |
-| À `b372273` (objectifs 1 à 3) | `Build completed successfully` | 119 | 0 |
+| À `0d9bebc` (objectifs 1 à 3) | `Build completed successfully` | 119 | 0 |
 
 Les trois modules nouveaux sont construits par `lake build` sans import dans `formal/Ern.lean`
 (`globs = ["Ern.*"]`) : le nombre de travaux passe de 116 à 119, et les lignes
 `Built Ern.CausalCycle.Graph`, `Built Ern.CausalCycle.Inventory` et `Built Ern.CausalCycle.Trace`
 figurent au journal. Le cas d'arrêt 2 ne se présente pas.
 
-Les deux `grep`, à `b372273` :
+Les deux `grep`, à `0d9bebc` :
 
 - `grep -rnE '\b(sorry|admit|native_decide)\b|^\s*axiom\b' --include='*.lean' --exclude-dir=.lake .` : aucune ligne ;
 - `grep -rn 'noncomputable' formal/Ern/CausalCycle/` : aucune ligne.
@@ -78,7 +83,7 @@ Identité de la base : `git diff --name-status` ci-dessus ne montre que des lign
 `formal/Ern/CausalCycle/` ou `formal/reports/` ; `git status --short` est vide au moment du script ;
 `lake build` vient d'être relancé (119 travaux, 0 avertissement).
 
-Sortie complète du script à `b372273` :
+Sortie complète du script à `0d9bebc` :
 
 ```
 new constants: 217; with Classical.choice: 169
@@ -436,6 +441,26 @@ Les deux listes viennent d'un parcours de l'environnement (deux scripts Lean lan
   théorèmes généraux et `Rc11.gc_proj`, paramétré par `f : Bool`, traité comme une famille de deux
   graphes. Les théorèmes « par `Verdict` » sont lus à la main : chacun a au moins un conjoint à
   `false`, aucun ne prouve `EventConsistent`.
+
+Contrôles de complétude du parcours :
+
+- *Domaine.* Les 114 modules `Ern.*` présents à `9cc731c` (`git ls-tree`) sont tous dans
+  l'environnement de `import Ern` : aucun module de la référence n'échappe au parcours.
+- *Recherche de texte.* `grep -rlE 'EventConsistent|NoThinAir'` sous `formal/Ern/`, hors
+  `CausalCycle`, donne 21 fichiers. Seize ont un théorème en liste (b). Les cinq autres n'en ont
+  pas : `EventGraph` (les deux définitions), `EventDecide` (deux instances de décision, qui sont
+  des définitions), `Controller` et `ExportedObligations` (mentions en docstring seulement),
+  `Rc11` (l'homonyme ci-dessous).
+- *Mentions imbriquées.* Dans les 96 conclusions, toute occurrence de `EventConsistent` ou de
+  `SafeConcurrentTrace` qui n'est pas un conjoint de tête est sous une négation (19 théorèmes :
+  `¬ SafeConcurrentTrace …`) ou dans une équivalence (`erasePure_consistent_iff`). Aucune
+  occurrence positive sous un `∀` ou un `∃` interne : l'extraction des graphes n'en manque aucun.
+- *Homonyme.* Le modèle RC11 de la référence a son propre `Rc11.Graph.NoThinAir`
+  (`acyclic(sb ∪ rf)` sur un graphe RC11, module `Rc11`), porté par `Rc11.Graph.ConsistentPub` et
+  `Rc11.Graph.ConsistentAm`. Ce n'est pas la constante de C34 : les théorèmes qui le concluent ne
+  sont pas en liste (b). Ce sont cinq théorèmes de `Rc11Witnesses` : `Rc11.ga_rc11`,
+  `Rc11.gc_rc11`, `Rc11.gp_rc11`, `Rc11.gpt_rc11` et `Rc11.gp_b` (ce dernier est en liste (b) pour
+  son conjoint `EventConsistent`).
 
 Fichiers du brief, complétés par la recherche : `EventErasure` (le graphe
 `NecessityMo.W.toGraph.erasePure`), `Corpus.ConcurrencyExec` et `Corpus.ConcurrencySafe` (21
@@ -1099,7 +1124,8 @@ of each created context. -/
 def scK : StepEvents (Fin 16) :=
   listK [2, 3, 4, 6, 7, 9, 10, 12, 13, 15] [(1, 5), (2, 8), (3, 11), (4, 14)] []
 
-/-- The storage identity of an access event (reading 9): the place of the accessed leaf. -/
+/-- The storage identity of an access event (reading 9; C27, C29, C50): the place of the accessed
+leaf. -/
 def scSid (e : Fin 16) : Nat :=
   if e.val = 0 ∨ e.val = 6 ∨ e.val = 15 then 1 else if e.val = 1 ∨ e.val = 9 ∨ e.val = 12 then 2
   else 0
@@ -1178,7 +1204,8 @@ theorem sc_noConflictPair (i j : Nat) (x y : LeafAccess) :
     ¬ ConflictPair kAtomic mutexLayout refOrders scσ scL i j x y :=
   forall_conflictPairs (P := fun _ _ _ _ => False) (by decide +kernel) i j x y
 
-/-- The events of `CC` in the graph of the execution. -/
+/-- The events of `CC` in the graph of the execution (C27, C28): the event of `CC` of index `a` is
+the event `ccEv a` of `scG`. -/
 def ccEv (a : Fin 14) : Fin 16 :=
   [0, 1, 4, 10, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15].getD a.val 0
 
@@ -1390,7 +1417,7 @@ la lecture de `c3` précéderait l'écriture de `c2`.
 
 ## 6. Constats sur les specs gelées
 
-Deux constats. Passage et exemple concret ; aucune proposition de rédaction.
+Trois constats. Passage et exemple concret ; aucune proposition de rédaction.
 
 ### 6.1 C34 : les conjoints 5 et 6 et le passé causal fini admettent un cycle de `po ∪ sw ∪ rf`
 
@@ -1438,6 +1465,28 @@ conditions de graphe que C34 énonce. C51 ne nomme pas d'autre condition de grap
 (c), (d) et la partie `HandoffOrdered` de (f) portent sur des paires dont un accès est non atomique
 : l'exécution n'en a aucune (`sc_noConflictPair`), elles ne la contraignent pas.
 
+### 6.3 C26 et C37 : aucun passage ne relie `rf` à l'ordre des transitions
+
+**Passage.** C26 item 3 : le graphe est « induced by the abstract steps and their concrete
+realizations », avec les relations `po`, `rf`, `mo` et `sw`. C26, paragraphe « The ordering of
+transitions… » : l'ordre des transitions est un entrelacement abstrait, « not a hardware memory
+order », et il n'implique pas `hb` entre événements de contextes distincts. C37, effet `ok` : la
+source `rf` d'une observation relève de `EventConsistent`, pas des préconditions de la transition.
+C26 ne dit pas si la source `rf` d'une lecture doit être l'événement d'une transition antérieure ;
+aucune clause de C26 à C34 ne l'énonce.
+
+**Exemple concret.** Dans l'exécution de la section 5, l'événement de l'étape 3 lit par `rf`
+l'événement de l'étape 9. La correspondance K1–K4 de la référence (`Corresponds`, qui cite C26 à
+C28, C32 et C47) relie les étapes à `po` et aux rôles de cycle de vie ; aucune de ses clauses ne
+relie `rf` à l'ordre des étapes, et `sc_corresponds` tient.
+
+**Portée.** Le verdict de l'objectif 3 vaut pour la référence telle qu'elle est gelée à `9cc731c`.
+Il dépend de ce point : si C26 était lu comme demandant que la source `rf` d'une lecture soit
+l'événement d'une transition antérieure, la remarque de 5.8 (non formalisée) indique qu'aucun
+entrelacement ne le permettrait pour ce graphe. Cette investigation ne choisit pas de lecture : la
+lecture est celle de la référence, fixée au commit de base. Le constat 6.1, sur le graphe seul, ne
+dépend pas de ce point.
+
 ## 7. Ce que l'investigation n'établit pas
 
 - **Niveau programme.** Aucun programme ERN n'est exhibé. Les valeurs sont des données du graphe et
@@ -1455,6 +1504,8 @@ conditions de graphe que C34 énonce. C51 ne nomme pas d'autre condition de grap
   référence prouve cohérents, et sur eux seuls. Elle ne dit rien des graphes en général, ni des
   théorèmes généraux de la liste (b), qui ne sont pas redémontrés.
 - **La remarque de 5.8** sur les entrelacements n'est pas formalisée.
+- **Fidélité de la correspondance à C26.** L'investigation ne dit pas si C26 demande davantage de
+  la correspondance que K1–K4 (constat 6.3).
 - **Énoncé laissé ouvert.** Aucun.
 
 ## 8. Décisions de représentation prises, et suggestions
