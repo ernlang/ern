@@ -102,7 +102,8 @@ of each created context. -/
 def scK : StepEvents (Fin 16) :=
   listK [2, 3, 4, 6, 7, 9, 10, 12, 13, 15] [(1, 5), (2, 8), (3, 11), (4, 14)] []
 
-/-- The storage identity of an access event (reading 9): the place of the accessed leaf. -/
+/-- The storage identity of an access event (reading 9; C27, C29, C50): the place of the accessed
+leaf. -/
 def scSid (e : Fin 16) : Nat :=
   if e.val = 0 ∨ e.val = 6 ∨ e.val = 15 then 1 else if e.val = 1 ∨ e.val = 9 ∨ e.val = 12 then 2
   else 0
@@ -181,7 +182,8 @@ theorem sc_noConflictPair (i j : Nat) (x y : LeafAccess) :
     ¬ ConflictPair kAtomic mutexLayout refOrders scσ scL i j x y :=
   forall_conflictPairs (P := fun _ _ _ _ => False) (by decide +kernel) i j x y
 
-/-- The events of `CC` in the graph of the execution. -/
+/-- The events of `CC` in the graph of the execution (C27, C28): the event of `CC` of index `a` is
+the event `ccEv a` of `scG`. -/
 def ccEv (a : Fin 14) : Fin 16 :=
   [0, 1, 4, 10, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15].getD a.val 0
 
