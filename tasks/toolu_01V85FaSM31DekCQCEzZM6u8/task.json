@@ -1,0 +1,22 @@
+{
+  "tool_use_id": "toolu_01V85FaSM31DekCQCEzZM6u8",
+  "agent_id": "a2250178e3ffe549a",
+  "subagent_type": "general-purpose",
+  "task_description": "Replay exploratory counterexamples against spec v0",
+  "files": [
+    "formal/Ern/ConcurrencyModel/Contract.lean",
+    "formal/Ern/ConcurrencyModel/DeriveSync.lean",
+    "formal/Ern/ConcurrencyModel/SpawnValue.lean",
+    "formal/Ern/ConcurrencyModel/State.lean",
+    "formal/Ern/ConcurrencyModel/Steps.lean"
+  ],
+  "token_usage": {
+    "input_tokens": 38,
+    "cache_creation_tokens": 326662,
+    "cache_read_tokens": 3696640,
+    "output_tokens": 25831,
+    "api_call_count": 18
+  },
+  "started_at": "2026-11-16T15:22:39.889324+01:00",
+  "completed_at": "2026-11-16T15:29:50.315331+01:00"
+}

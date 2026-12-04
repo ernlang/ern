@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01EtYv4WNwhFhAKF6JCZSj2s",
+  "agent_id": "aa88cc022781ecffa",
+  "subagent_type": "general-purpose",
+  "task_description": "Draft clause coverage table",
+  "token_usage": {
+    "input_tokens": 102,
+    "cache_creation_tokens": 351678,
+    "cache_read_tokens": 10277401,
+    "output_tokens": 93537,
+    "api_call_count": 48
+  },
+  "started_at": "2026-11-16T16:42:05.405484+01:00",
+  "completed_at": "2026-11-16T17:02:30.836998+01:00"
+}

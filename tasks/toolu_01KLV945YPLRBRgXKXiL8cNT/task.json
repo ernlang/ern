@@ -1,0 +1,18 @@
+{
+  "tool_use_id": "toolu_01KLV945YPLRBRgXKXiL8cNT",
+  "agent_id": "a7c05be23a6afc37f",
+  "subagent_type": "general-purpose",
+  "task_description": "Port C22.4/C22.6 definitions into Encapsulation.lean",
+  "files": [
+    "formal/Ern/ConcurrencyModel/Encapsulation.lean"
+  ],
+  "token_usage": {
+    "input_tokens": 106,
+    "cache_creation_tokens": 570984,
+    "cache_read_tokens": 10188116,
+    "output_tokens": 87616,
+    "api_call_count": 50
+  },
+  "started_at": "2026-11-16T15:47:38.164845+01:00",
+  "completed_at": "2026-11-16T16:20:33.51686+01:00"
+}
