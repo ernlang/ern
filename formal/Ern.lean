@@ -69,6 +69,7 @@ import Ern.ConcurrencyModel.WitnessMutex
 import Ern.ConcurrencyModel.WitnessRefinement
 import Ern.ConcurrencyModel.WitnessRoles
 import Ern.ConcurrencyModel.WitnessSafe
+import Ern.ConcurrencyModel.WitnessSafeCycle
 import Ern.ConcurrencyModel.WitnessSafeExec
 import Ern.ConcurrencyModel.WitnessSafeShared
 import Ern.Corpus.ConcurrencyEncap
