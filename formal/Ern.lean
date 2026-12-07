@@ -15,6 +15,7 @@ import Ern.ConcurrencyModel.ControllerGraph
 import Ern.ConcurrencyModel.Correspondence
 import Ern.ConcurrencyModel.DeriveSync
 import Ern.ConcurrencyModel.Encapsulation
+import Ern.ConcurrencyModel.EventCausalCycle
 import Ern.ConcurrencyModel.EventDecide
 import Ern.ConcurrencyModel.EventErasure
 import Ern.ConcurrencyModel.EventFinitePast
