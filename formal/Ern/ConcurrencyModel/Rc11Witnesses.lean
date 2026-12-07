@@ -8,8 +8,9 @@ import Ern.ConcurrencyModel.EventDecide
 `rc11.cat` of herdtools7 7.58 and the corrigendum named by C34.
 
 * (a) **The published model is not included**: `Ga`, the example of the corrigendum with its
-  non-atomic read removed, is consistent for the published `rc11.cat`, its projection is rejected
-  by conjunct 7 alone, and it is inconsistent for RC11 amended (check `SC`).
+  non-atomic read removed, is consistent for the published `rc11.cat`, its projection fails
+  conjunct 7 while conjuncts 1 to 5 and the comparative condition `NoThinAir_RC11` of C34 hold, and
+  it is inconsistent for RC11 amended (check `SC`).
 * (c) **No converse**: the projection of `Gc` satisfies `EventConsistent`, while `Gc` is
   inconsistent for RC11 in both forms (check `coherence1`): `rs` lets the `relaxed` write of the
   same thread enter the release sequence (`(sb & loc)?`), which C48 does not. This is the difference
@@ -17,7 +18,8 @@ import Ern.ConcurrencyModel.EventDecide
 * (b) **A graph with a pair**: `Gp`, message passing through an `acq/rel` RMW, satisfies the
   hypotheses of (b) and its projection the conclusion; it exercises the pair branch of `π`. Its
   twin `Gpt`, whose last read returns the initial value, is inconsistent for RC11 in both forms and
-  its projection is rejected by conjunct 4 alone.
+  its projection fails conjunct 4 while conjuncts 1 to 3, 5 and 7 and the comparative condition
+  `NoThinAir_RC11` hold.
 
 Each location has its initial write of value `0`. Both witnesses are given without and with `sb`
 edges from the initial writes to every event of a thread (`fromInit`); the expected verdicts hold in
@@ -257,9 +259,9 @@ theorem ga_rc11 (f : Bool) : (Ga f).toGraph.ConsistentPub ∧ ¬ (Ga f).toGraph.
     ¬ (Ga f).toGraph.SCCheck (Ga f).toGraph.scbAm := by
   cases f <;> decide +kernel
 
-/-- **(a)**, ERN side: the projection of `Ga` is rejected by conjunct 7 alone: conjuncts 1 to 6
-hold, `SCConsistent` fails (the middle term `po ; hb ; po` from `W(x,1)` to `R(y)=0`, through the
-`sw` edge from `W(x,2)` to `R(x)=2`, closes a `psc` cycle). -/
+/-- **(a)**, ERN side: on the projection of `Ga`, conjuncts 1 to 5 and the comparative condition
+`NoThinAir_RC11` of C34 hold, and `SCConsistent` fails (the middle term `po ; hb ; po` from
+`W(x,1)` to `R(y)=0`, through the `sw` edge from `W(x,2)` to `R(x)=2`, closes a `psc` cycle). -/
 theorem ga_proj (f : Bool) :
     ((Ga f).toGraph.proj (ga_frag f)).RfWF ∧ ((Ga f).toGraph.proj (ga_frag f)).MoTotal ∧
     ((Ga f).toGraph.proj (ga_frag f)).RmwAtomic ∧ ((Ga f).toGraph.proj (ga_frag f)).Coherence ∧
@@ -421,7 +423,8 @@ and the read reads an earlier modification). -/
 theorem gpt_rc11 : ¬ Gpt.Coherence1 ∧ ¬ Gpt.ConsistentAm ∧ ¬ Gpt.ConsistentPub :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-/-- **Twin of `Gp`**: the projection of `Gpt` is rejected by conjunct 4 alone. -/
+/-- **Twin of `Gp`**: on the projection of `Gpt`, conjunct 4 fails, while conjuncts 1 to 3, 5 and 7
+and the comparative condition `NoThinAir_RC11` of C34 hold. -/
 theorem gpt_proj :
     (Gpt.proj gpt_frag).RfWF ∧ (Gpt.proj gpt_frag).MoTotal ∧ (Gpt.proj gpt_frag).RmwAtomic ∧
     ¬ (Gpt.proj gpt_frag).Coherence ∧ (Gpt.proj gpt_frag).HbIrrefl ∧

@@ -5,7 +5,8 @@ import Ern.ConcurrencyModel.EventGraph
 
 Lemmas on the event graph of `EventGraph`, each with its clause and with its hypotheses explicit:
 `hb` (C33); pure authority markers and `sw` (C29, C32); conflicts (C30); races (C33); conjunct 4
-entails conjunct 5 (C34); the total order `S` on a finite graph (C34); the consequences of `psc`
+entails conjunct 5 (C34); conjunct 6 entails conjunct 5 and the comparative condition
+`NoThinAir_RC11` (C34); the total order `S` on a finite graph (C34); the consequences of `psc`
 (C34); `rb` (C34); the segment of C48 and the `rf` chains of the release sequence (C31, C48).
 
 The release sequence is `RSMember`, retained reading 5 (a formalization hypothesis; on a graph with
