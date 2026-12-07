@@ -532,7 +532,7 @@ theorem rsMember_iff_chain (hfin : Finite E) (h1 : G.RfWF) (h2 : G.MoTotal) (h3 
 
 /-! ## Conjunct 6 and the comparative condition (C34) -/
 
-/-- A path of a relation contained in `po ∪ sw ∪ rf` is a path of `po ∪ sw ∪ rf`. -/
+/-- A path of a relation contained in `po ∪ sw ∪ rf` (C34) is a path of `po ∪ sw ∪ rf`. -/
 theorem tg_poSwRf {R : E → E → Prop} (hR : ∀ a b, R a b → G.PoSwRf a b) {a b : E}
     (h : Relation.TransGen R a b) : Relation.TransGen G.PoSwRf a b := by
   induction h with

@@ -1378,8 +1378,9 @@ theorem R60 :
     ctlAtomic_of_check (by decide), by decide +kernel, fun h => hno h.consistent⟩
 
 /-- **R60, twin** (safe). The steps of `R60`, each read reading by `rf` the initial write of its
-unit, every value `0`. Expected: a safe trace. Obtained: `SafeConcurrentTrace`, Q1–Q4 and reading
-12 hold; 14d applies: no pair of events races (`witness_cct_safe`). -/
+unit, every value `0`. Expected (C34; C51 item 2; C52): a safe trace. Obtained:
+`SafeConcurrentTrace`, Q1–Q4 and reading 12 hold; 14d applies: no pair of events races
+(`witness_cct_safe`). -/
 theorem R60_twin :
     SafeConcurrentTrace pm kAtomic mutexLayout refOrders scσ sctL sctG.toGraph scK sctD ∧
     CorrQ1 sctG.toGraph sctL scK sctD ∧

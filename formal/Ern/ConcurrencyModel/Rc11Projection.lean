@@ -682,8 +682,8 @@ theorem proj_scConsistent (hfin : Events.Finite E) (hcr : G.CoherenceRmw) (hat :
     | tail _ h ih => exact TransGen.trans ih (edge h)
   exact hsc _ (key h)
 
-/-- An `sw` edge of RC11 is an `(sb | rf)+` path on the fragment: the release sequence goes by
-`(sb & loc)?` and `(rf; myrmw)*`, and an `rmw` edge is an `sb` edge. -/
+/-- An `sw` edge of RC11 is an `(sb | rf)+` path on the fragment (C34, comparison with RC11): the
+release sequence goes by `(sb & loc)?` and `(rf; myrmw)*`, and an `rmw` edge is an `sb` edge. -/
 theorem sw_sbrf {a b : E} (h : G.sw a b) : TransGen G.sbrf a b := by
   obtain ⟨-, ⟨c, ⟨-, c', hac', -, -, hc'c⟩, hrf⟩, -⟩ := h
   have hmy : ∀ {x y}, G.rfMy x y → TransGen G.sbrf x y := by

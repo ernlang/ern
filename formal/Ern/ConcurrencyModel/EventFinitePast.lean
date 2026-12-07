@@ -358,7 +358,7 @@ theorem noThinAirERN_iff_noThinAir (h1 : G.RfWF) (h2 : G.MoTotal) (h3 : G.RmwAto
   exact h a (key ha)
 
 /-- An element whose predecessors by a transitive irreflexive relation are among the elements of a
-list of length at most `n` is accessible. -/
+list of length at most `n` is accessible; used for the well-foundedness of C34 (`wf_causal`). -/
 theorem acc_of_bounded {α : Type} {R : α → α → Prop} (htr : ∀ a b c, R a b → R b c → R a c)
     (hirr : ∀ a, ¬ R a a) :
     ∀ (n : Nat) (e : α) (l : List α), l.length ≤ n → (∀ d, R d e → d ∈ l) → _root_.Acc R e
