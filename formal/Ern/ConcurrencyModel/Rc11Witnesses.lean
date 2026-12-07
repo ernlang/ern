@@ -1,5 +1,6 @@
 import Ern.ConcurrencyModel.Rc11Projection
 import Ern.ConcurrencyModel.EventDecide
+import Ern.ConcurrencyModel.EventFinitePast
 
 /-!
 # Theorem 10e: the witnesses of statements (a) and (c) (C34; `OB-C23`, `OB-C26`)
@@ -8,9 +9,9 @@ import Ern.ConcurrencyModel.EventDecide
 `rc11.cat` of herdtools7 7.58 and the corrigendum named by C34.
 
 * (a) **The published model is not included**: `Ga`, the example of the corrigendum with its
-  non-atomic read removed, is consistent for the published `rc11.cat`, its projection fails
-  conjunct 7 while conjuncts 1 to 5 and the comparative condition `NoThinAir_RC11` of C34 hold, and
-  it is inconsistent for RC11 amended (check `SC`).
+  non-atomic read removed, is consistent for the published `rc11.cat`, its projection is rejected
+  by conjunct 7 alone (`ga_proj`, `ga_proj_noThinAirERN`), and it is inconsistent for RC11 amended
+  (check `SC`).
 * (c) **No converse**: the projection of `Gc` satisfies `EventConsistent`, while `Gc` is
   inconsistent for RC11 in both forms (check `coherence1`): `rs` lets the `relaxed` write of the
   same thread enter the release sequence (`(sb & loc)?`), which C48 does not. This is the difference
@@ -18,12 +19,12 @@ import Ern.ConcurrencyModel.EventDecide
 * (b) **A graph with a pair**: `Gp`, message passing through an `acq/rel` RMW, satisfies the
   hypotheses of (b) and its projection the conclusion; it exercises the pair branch of `π`. Its
   twin `Gpt`, whose last read returns the initial value, is inconsistent for RC11 in both forms and
-  its projection fails conjunct 4 while conjuncts 1 to 3, 5 and 7 and the comparative condition
-  `NoThinAir_RC11` hold.
+  its projection is rejected by conjunct 4 alone (`gpt_proj`, `gpt_proj_noThinAirERN`).
 
 Each location has its initial write of value `0`. Both witnesses are given without and with `sb`
 edges from the initial writes to every event of a thread (`fromInit`); the expected verdicts hold in
-both cases. Verdicts are computed by evaluation (`decide +kernel`).
+both cases. Verdicts are computed by evaluation (`decide +kernel`), except conjunct 6 on the
+projections of `Ga` and `Gpt`, obtained by the restricted comparison of C34.
 -/
 
 namespace Ern.ConcurrencyModel.Rc11
@@ -269,6 +270,16 @@ theorem ga_proj (f : Bool) :
     ¬ ((Ga f).toGraph.proj (ga_frag f)).SCConsistent := by
   cases f <;> refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
+/-- **(a)**, ERN side, conjunct 6 (C34.6): `NoThinAirERN` holds on the projection of `Ga`, from the
+conjuncts of `ga_proj` by the restricted comparison of C34 (`Graph.noThinAirERN_iff_noThinAir`):
+the projection is finite and has no `sync` event. With `ga_proj`, the projection is rejected by
+conjunct 7 alone. -/
+theorem ga_proj_noThinAirERN (f : Bool) : ((Ga f).toGraph.proj (ga_frag f)).NoThinAirERN :=
+  let ⟨h1, h2, h3, _, _, h6, _⟩ := ga_proj f
+  (Events.Graph.noThinAirERN_iff_noThinAir _ h1 h2 h3
+    (Events.Graph.finiteCausalPast_of_finite _ ⟨Enum.elems, Enum.complete⟩)
+    (fun _ _ => ⟨nofun, nofun⟩)).2 h6
+
 /-! ## The witness of (c) -/
 
 /-- `Gc`. Thread 0: `W(d,1)` `RLX`; `W(f,1)` `REL`; `W(f,2)` `RLX`. Thread 1: `R(f)=2` `ACQ`, which
@@ -430,5 +441,15 @@ theorem gpt_proj :
     ¬ (Gpt.proj gpt_frag).Coherence ∧ (Gpt.proj gpt_frag).HbIrrefl ∧
     (Gpt.proj gpt_frag).NoThinAir ∧ (Gpt.proj gpt_frag).SCConsistent := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
+/-- **Twin of `Gp`**, conjunct 6 (C34.6): `NoThinAirERN` holds on the projection of `Gpt`, from the
+conjuncts of `gpt_proj` by the restricted comparison of C34 (`Graph.noThinAirERN_iff_noThinAir`):
+the projection is finite and has no `sync` event. With `gpt_proj`, the projection is rejected by
+conjunct 4 alone. -/
+theorem gpt_proj_noThinAirERN : (Gpt.proj gpt_frag).NoThinAirERN :=
+  let ⟨h1, h2, h3, _, _, h6, _⟩ := gpt_proj
+  (Events.Graph.noThinAirERN_iff_noThinAir _ h1 h2 h3
+    (Events.Graph.finiteCausalPast_of_finite _ ⟨Enum.elems, Enum.complete⟩)
+    (fun _ _ => ⟨nofun, nofun⟩)).2 h6
 
 end Ern.ConcurrencyModel.Rc11
