@@ -17,7 +17,11 @@ conjuncts. The verification targets of C34:
   graph induced on such a set is `EventConsistent`, and `sw`, `hb` and the races between its events
   are those of the whole graph (`induced_judgments`);
 * 10i: erasing the pure authority markers keeps a finite causal past (`erasePure_finiteCausalPast`);
-  no converse is claimed (C34).
+  no converse is claimed (C34);
+* the restricted comparison target: under conjuncts 1 to 3 and a finite causal past, without
+  `spawn` or `complete` event, conjunct 6 and the comparative condition `NoThinAir_RC11` are
+  equivalent (`noThinAirERN_iff_noThinAir`);
+* under conjunct 6 and a finite causal past, `(po ∪ sw ∪ rf)⁺` is well-founded (`wf_causal`).
 
 What is not proved: that the graph of an execution has a finite causal past. It is an admissibility
 condition, stated as a predicate (`FiniteCausalPast`), not derived; its feasibility on each target
@@ -318,6 +322,68 @@ theorem erasePure_finiteCausalPast (hf : G.FiniteCausalPast) : G.erasePure.Finit
     · exact .inr (.inl ((G.erase_sw_iff (fun _ h => h) x y).1 h))
     · exact .inr (.inr h)) hd
   exact List.mem_filterMap.2 ⟨d.1, hl _ hd', by simp [d.2]⟩
+
+/-! ## Conjunct 6: the restricted comparison and well-foundedness (C34; `OB-C23`) -/
+
+/-- A chain of atomic RMWs (C48, `Chain`) is a path of `rf`. -/
+theorem tg_rf_of_chain {u : U} {h m : E} (hc : G.Chain u h m) : TransGen G.rf h m := by
+  induction hc with
+  | one _ hrf => exact .single hrf
+  | step _ _ hrf ih => exact .tail ih hrf
+
+/-- **Restricted comparison target** (C34; `OB-C23`): under conjuncts 1 to 3 and a finite causal
+past, on a graph without `spawn` or `complete` event, `NoThinAir_ERN` and `NoThinAir_RC11` are
+equivalent. The sources of `sw` are those of C32 (`SW`). -/
+theorem noThinAirERN_iff_noThinAir (h1 : G.RfWF) (h2 : G.MoTotal) (h3 : G.RmwAtomic)
+    (hf : G.FiniteCausalPast)
+    (hno : ∀ e c, G.sync? e ≠ some (.spawn c) ∧ G.sync? e ≠ some (.complete c)) :
+    G.NoThinAirERN ↔ G.NoThinAir := by
+  refine ⟨G.noThinAir_of_noThinAirERN, fun h a ha => ?_⟩
+  have edge : ∀ {x y}, G.PoSwRf x y → TransGen G.PoRf x y := by
+    rintro x y (hp | (⟨u, m, -, -, hm, hrf⟩ | ⟨c, hs, -⟩ | ⟨c, hs, -⟩) | hr)
+    · exact .single (.inl hp)
+    · rcases id hm with rfl | ⟨-, hmo, -⟩
+      · exact .single (.inr hrf)
+      · have hne : m ≠ x := fun e => G.mo_irrefl h2 x (e ▸ hmo)
+        exact .tail (tg_map id (fun _ _ h => .inr h)
+          (G.tg_rf_of_chain ((G.rsMember_iff_chain_fcp h1 h2 h3 hf hne).1 hm))) (.inr hrf)
+    · exact ((hno x c).1 hs).elim
+    · exact ((hno x c).2 hs).elim
+    · exact .single (.inr hr)
+  have key : ∀ {b}, TransGen G.PoSwRf a b → TransGen G.PoRf a b := by
+    intro b hb
+    induction hb with
+    | single hb => exact edge hb
+    | tail _ hb ih => exact TransGen.trans ih (edge hb)
+  exact h a (key ha)
+
+/-- An element whose predecessors by a transitive irreflexive relation are among the elements of a
+list of length at most `n` is accessible. -/
+theorem acc_of_bounded {α : Type} {R : α → α → Prop} (htr : ∀ a b c, R a b → R b c → R a c)
+    (hirr : ∀ a, ¬ R a a) :
+    ∀ (n : Nat) (e : α) (l : List α), l.length ≤ n → (∀ d, R d e → d ∈ l) → _root_.Acc R e
+  | 0, e, l, hn, hl => .intro e fun d hd => by
+    have := hl d hd
+    rw [List.eq_nil_of_length_eq_zero (Nat.le_zero.1 hn)] at this
+    exact absurd this List.not_mem_nil
+  | n + 1, e, l, hn, hl => .intro e fun d hd => by
+    obtain ⟨s, t, rfl⟩ := List.append_of_mem (hl d hd)
+    refine acc_of_bounded htr hirr n d (s ++ t) ?_ fun c hc => ?_
+    · simp only [List.length_append, List.length_cons] at hn ⊢
+      omega
+    · rcases List.mem_append.1 (hl c (htr c d e hc hd)) with h | h
+      · exact List.mem_append.2 (.inl h)
+      · rcases List.mem_cons.1 h with rfl | h
+        · exact absurd hc (hirr c)
+        · exact List.mem_append.2 (.inr h)
+
+/-- **Well-foundedness of the causal past** (C34; `OB-C23`): under `NoThinAir_ERN` and a finite
+causal past, `(po ∪ sw ∪ rf)⁺`, oriented from predecessor to successor, is well-founded. -/
+theorem wf_causal (h6 : G.NoThinAirERN) (hf : G.FiniteCausalPast) :
+    WellFounded (Relation.TransGen G.PoSwRf) :=
+  ⟨fun e => by
+    obtain ⟨l, hl⟩ := hf e
+    exact acc_of_bounded (fun _ _ _ => TransGen.trans) h6 l.length e l (Nat.le_refl _) hl⟩
 
 end Graph
 
