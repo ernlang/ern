@@ -529,6 +529,36 @@ theorem rsMember_iff_chain (hfin : Finite E) (h1 : G.RfWF) (h2 : G.MoTotal) (h3 
     subst e
     exact G.mo_irrefl h2 _ (G.chain_mo h2 h3 hc).1
 
+/-! ## Conjunct 6 and the comparative condition (C34) -/
+
+/-- A path of a relation contained in `po ∪ sw ∪ rf` is a path of `po ∪ sw ∪ rf`. -/
+theorem tg_poSwRf {R : E → E → Prop} (hR : ∀ a b, R a b → G.PoSwRf a b) {a b : E}
+    (h : Relation.TransGen R a b) : Relation.TransGen G.PoSwRf a b := by
+  induction h with
+  | single h => exact .single (hR _ _ h)
+  | tail _ h ih => exact .tail ih (hR _ _ h)
+
+/-- **`NoThinAir_ERN` implies `NoThinAir_RC11`** (C34): conjunct 6 implies the comparative
+condition. -/
+theorem noThinAir_of_noThinAirERN (h : G.NoThinAirERN) : G.NoThinAir := fun a ha =>
+  h a (G.tg_poSwRf (fun _ _ h => h.elim .inl (fun h => .inr (.inr h))) ha)
+
+/-- **Conjunct 6 implies conjunct 5** (C34, C33): an `hb` cycle is a cycle of `po ∪ sw ∪ rf`. -/
+theorem hbIrrefl_of_noThinAirERN (h : G.NoThinAirERN) : G.HbIrrefl := fun a ha =>
+  h a (G.tg_poSwRf (fun _ _ h => h.elim .inl (fun h => .inr (.inl h))) ha)
+
+/-- When `sw` is empty, a path of `po ∪ sw ∪ rf` (C34) is a path of `po ∪ rf`. -/
+theorem tg_poRf_of_not_sw (hsw : ∀ a b, ¬ G.SW a b) {a b : E}
+    (h : Relation.TransGen G.PoSwRf a b) : Relation.TransGen G.PoRf a b := by
+  have edge : ∀ a b, G.PoSwRf a b → G.PoRf a b := fun a b h => by
+    rcases h with h | h | h
+    · exact .inl h
+    · exact absurd h (hsw a b)
+    · exact .inr h
+  induction h with
+  | single h => exact .single (edge _ _ h)
+  | tail _ h ih => exact .tail ih (edge _ _ h)
+
 end Graph
 
 end Ern.ConcurrencyModel.Events

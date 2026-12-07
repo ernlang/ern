@@ -598,7 +598,8 @@ theorem proj_coherence (hfin : Events.Finite E) (hc1 : G.Coherence1) (hcr : G.Co
   · subst e; exact proj_hbIrrefl hF hfin hc1 hcr hat _ hab
   · exact hc1 _ _ (proj_hb_wc hF hfin hcr hat hab) (.inr (proj_eco hF hcr hat heco))
 
-/-- **Conjunct 6 of the image** (C34.6): from the fragment and `no-thin-air`. -/
+/-- **The comparative condition `NoThinAir_RC11` of the image** (C34): from the fragment and
+`no-thin-air`. -/
 theorem proj_noThinAir (hnta : G.NoThinAir) : (G.proj hF).NoThinAir := by
   have edge : ∀ {x y : G.PE}, (G.proj hF).PoRf x y → TransGen G.sbrf (G.wc x.1) (G.wc y.1) := by
     intro x y h
@@ -681,6 +682,53 @@ theorem proj_scConsistent (hfin : Events.Finite E) (hcr : G.CoherenceRmw) (hat :
     | tail _ h ih => exact TransGen.trans ih (edge h)
   exact hsc _ (key h)
 
+/-- An `sw` edge of RC11 is an `(sb | rf)+` path on the fragment: the release sequence goes by
+`(sb & loc)?` and `(rf; myrmw)*`, and an `rmw` edge is an `sb` edge. -/
+theorem sw_sbrf {a b : E} (h : G.sw a b) : TransGen G.sbrf a b := by
+  obtain ⟨-, ⟨c, ⟨-, c', hac', -, -, hc'c⟩, hrf⟩, -⟩ := h
+  have hmy : ∀ {x y}, G.rfMy x y → TransGen G.sbrf x y := by
+    rintro x y ⟨z, hxz, ⟨-, rfl⟩ | hzy⟩
+    · exact .single (.inr hxz)
+    · exact .tail (.single (.inr hxz)) (.inl (hF.rmw_sb _ _ hzy))
+  have hmys : ∀ {x y}, TransGen G.rfMy x y → TransGen G.sbrf x y := by
+    intro x y h
+    induction h with
+    | single h => exact hmy h
+    | tail _ h ih => exact TransGen.trans ih (hmy h)
+  have hc'b : TransGen G.sbrf c' b := by
+    rcases hc'c with rfl | hc'c
+    · exact .single (.inr hrf)
+    · exact .tail (hmys hc'c) (.inr hrf)
+  rcases hac' with rfl | ⟨hsb, -⟩
+  · exact hc'b
+  · exact TransGen.trans (.single (.inl hsb)) hc'b
+
+/-- **Conjunct 6 of the image** (C34.6): on a finite graph, from `coherencermw`, `atomicity` and
+`no-thin-air`. An `sw` edge of the image is an `sw` edge of RC11 from the write component
+(`proj_sw`, which uses finiteness, `coherencermw` and `atomicity`), hence an `(sb | rf)+` path
+(`sw_sbrf`). -/
+theorem proj_noThinAirERN (hfin : Events.Finite E) (hcr : G.CoherenceRmw) (hat : G.Atomicity)
+    (hnta : G.NoThinAir) : (G.proj hF).NoThinAirERN := by
+  have edge : ∀ {x y : G.PE}, (G.proj hF).PoSwRf x y →
+      TransGen G.sbrf (G.wc x.1) (G.wc y.1) := by
+    intro x y h
+    have h1 : TransGen G.sbrf (G.wc x.1) y.1 := by
+      rcases h with h | h | h
+      · exact .single (.inl (proj_po_sb hF h))
+      · exact sw_sbrf hF (proj_sw hF hfin hcr hat h)
+      · exact .single (.inr h)
+    rcases sb_wc hF y.1 with e | e
+    · rw [← e]; exact h1
+    · exact .tail h1 (.inl e)
+  intro a h
+  have key : ∀ {b}, TransGen (G.proj hF).PoSwRf a b →
+      TransGen G.sbrf (G.wc a.1) (G.wc b.1) := by
+    intro b h
+    induction h with
+    | single h => exact edge h
+    | tail _ h ih => exact TransGen.trans ih (edge h)
+  exact hnta _ (key h)
+
 /-! ## Statement (b) -/
 
 /-- **Statement (b) of 10e** (C34, `OB-C23`, `OB-C26`): on the declared fragment, for every finite
@@ -688,15 +736,15 @@ graph consistent for RC11 with the amended `psc` of the corrigendum, the canonic
 satisfies `EventConsistent`. Proved, not posed. Finiteness serves the atomic `sw` edges only
 (statement 3 of `EventLemmas`, retained reading 5 coinciding with the chains of `rc11.cat` on a
 finite graph). The checks used, conjunct by conjunct: 1 and 2, none (the fragment); 3,
-`coherencermw` and `atomicity`; 4 and 5, also `coherence1`; 6, `no-thin-air`; 7, `coherencermw`,
-`atomicity` and the `SC` check. The representation of an RMW by one event is outside the
-fragment. -/
+`coherencermw` and `atomicity`; 4 and 5, also `coherence1`; 6, `coherencermw`, `atomicity` and
+`no-thin-air`; 7, `coherencermw`, `atomicity` and the `SC` check. The representation of an RMW by
+one event is outside the fragment. -/
 theorem proj_consistent (hfin : Events.Finite E) (hc : G.ConsistentAm) :
     (G.proj hF).EventConsistent := by
   obtain ⟨hc1, hcr, hat, hsc, hnta⟩ := hc
   exact ⟨proj_rfWF hF, proj_moTotal hF, proj_rmwAtomic hF hcr hat,
     proj_coherence hF hfin hc1 hcr hat, proj_hbIrrefl hF hfin hc1 hcr hat,
-    proj_noThinAir hF hnta, proj_scConsistent hF hfin hcr hat hsc⟩
+    proj_noThinAirERN hF hfin hcr hat hnta, proj_scConsistent hF hfin hcr hat hsc⟩
 
 end Graph
 

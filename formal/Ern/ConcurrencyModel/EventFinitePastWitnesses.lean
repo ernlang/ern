@@ -138,6 +138,11 @@ theorem eco_mo {x y : Ev} (h : G.ECO x y) : mo x y := by
 
 end G2
 
+/-- `sw` being empty on G2 (`not_sw`), a `po ∪ sw ∪ rf` cycle through `a` is a `po ∪ rf` cycle, which
+`key` maps to `po`; used for conjunct 6 of `witness_g2` (C34). -/
+theorem G2.po_of_poSwRf_cycle (key : ∀ a b, TransGen G2.G.PoRf a b → G2.po a b) (a : G2.Ev)
+    (h : TransGen G2.G.PoSwRf a a) : G2.po a a := key a a (G2.G.tg_poRf_of_not_sw G2.not_sw h)
+
 /-- **Witness G2** (C34): `EventConsistent`; finite causal past; `mo` is not prefix-finite (the
 write of `A` has every write of `B` before it in `mo`); no race. -/
 theorem witness_g2 : G2.G.EventConsistent ∧ G2.G.FiniteCausalPast ∧ ¬ PrefixFinite G2.G.mo ∧
@@ -172,7 +177,7 @@ theorem witness_g2 : G2.G.EventConsistent ∧ G2.G.FiniteCausalPast ∧ ¬ Prefi
         induction h with
         | single h => rcases h with h | h; exact h; exact h.elim
         | tail _ h ih => rcases h with h | h; exact G2.G.po_trans ih h; exact h.elim
-      exact key x x h
+      exact G2.po_of_poSwRf_cycle key x h
     exact G2.G.po_irrefl _ this
   · have : ∀ a b, TransGen G2.G.PSC a b → False := by
       intro a b h
@@ -285,7 +290,20 @@ theorem witness_g3 : G3.G.EventConsistent ∧ PrefixFinite (TransGen G3.G.PoRf) 
     · exact Nat.lt_irrefl _ (G3.rank_hb hab)
     · exact heco _ _ h
   · exact Nat.lt_irrefl _ (G3.rank_hb h)
-  · exact G3.G.po_irrefl _ (hporf a a h)
+  · have key : ∀ a b, TransGen G3.G.PoSwRf a b → G3.rank b < G3.rank a := by
+      intro a b h
+      induction h with
+      | single h =>
+        rcases h with h | h | h
+        · exact G3.rank_posw (.inl h)
+        · exact G3.rank_posw (.inr h)
+        · exact h.elim
+      | tail _ h ih =>
+        rcases h with h | h | h
+        · exact Nat.lt_trans (G3.rank_posw (.inl h)) ih
+        · exact Nat.lt_trans (G3.rank_posw (.inr h)) ih
+        · exact h.elim
+    exact Nat.lt_irrefl _ (key a a h)
   · have : ∀ a b, TransGen G3.G.PSC a b → False := by
       intro a b h
       induction h with
@@ -387,11 +405,19 @@ theorem consistent : G.EventConsistent := by
       | single h => rcases h with h | h | ⟨⟨_, h, _⟩, _⟩ <;> exact h.elim
       | tail _ h => rcases h with h | h | ⟨⟨_, h, _⟩, _⟩ <;> exact h.elim
   · exact G.po_irrefl _ (hb_po h)
-  · have key : ∀ a b, TransGen G.PoRf a b → po a b := by
+  · have key : ∀ a b, TransGen G.PoSwRf a b → po a b := by
       intro a b h
       induction h with
-      | single h => rcases h with h | h; exact h; exact h.elim
-      | tail _ h ih => rcases h with h | h; exact G.po_trans ih h; exact h.elim
+      | single h =>
+        rcases h with h | h | h
+        · exact h
+        · exact absurd h (not_sw _ _)
+        · exact h.elim
+      | tail _ h ih =>
+        rcases h with h | h | h
+        · exact G.po_trans ih h
+        · exact absurd h (not_sw _ _)
+        · exact h.elim
     exact G.po_irrefl _ (key a a h)
   · have : ∀ a b, TransGen G.PSC a b → False := by
       intro a b h

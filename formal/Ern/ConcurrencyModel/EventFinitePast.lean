@@ -35,9 +35,6 @@ namespace Graph
 
 variable {E C U V S : Type} (G : Graph E C U V S)
 
-/-- `po ∪ sw ∪ rf` (C34), with `sw` the relation of C32 (`SW`). -/
-def PoSwRf (a b : E) : Prop := G.po a b ∨ G.SW a b ∨ G.rf a b
-
 /-- Finite causal past (C34): `PrefixFinite((po ∪ sw ∪ rf)⁺)`. An admissibility condition separate
 from `EventConsistent`, which it does not change; an admissible graph satisfies both. -/
 def FiniteCausalPast : Prop := PrefixFinite (TransGen G.PoSwRf)
@@ -289,9 +286,10 @@ theorem induced_judgments (hc : G.EventConsistent) {P : E → Prop}
       · exact .inr (heco b a h)),
     fun a h => h5 a.1 ((hhb a a).1 h),
     fun a h => h6 a.1 (tg_map Subtype.val (fun x y h => by
-      rcases h with h | h
+      rcases h with h | h | h
       · exact .inl h
-      · exact .inr h) h),
+      · exact .inr (.inl ((hsw x y).1 h))
+      · exact .inr (.inr h)) h),
     fun a h => h7 a.1 (tg_map Subtype.val (fun x y h => by
       obtain ⟨hx, hs, hy⟩ := h
       refine ⟨hx, ?_, hy⟩
