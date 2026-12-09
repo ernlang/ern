@@ -1,0 +1,890 @@
+@"/Users/guygouri/Downloads/ERN_Spec_3_Control_Flow_B1.1-B1.3_Consolidated.md"
+
+<pasted_content id="9aca">
+# Brief Claude Code — ERN Spec 3, jalon 1 : infrastructure du contrôle
+
+## Nature du travail
+
+Formalisation exploratoire. Branche `formal/spec3-m1`, créée depuis `main` (`9cc731c0ce9666904e888d265b0bab341c6c0f7f`). Jamais mergée. Pas de push, pas de PR, pas d'étiquette.
+
+Document joint, **non normatif et jamais commité** : `ERN_Spec_3_Control_Flow_B1.1-B1.3_Consolidated.md` (sections B1.1.1 à B1.3.9). C'est un texte de conception, pas une candidate de spec.
+
+Le jalon correspond au premier élément de « Construction order » de `formal/DESIGN.md` : infrastructure du contrôle, sans théorème de sûreté. Il sert à éprouver la forme proposée par B1.1 à B1.3 sur la machine de référence de la Spec 2. Un énoncé réfuté, une définition impossible à écrire ou une hypothèse intenable sont des résultats attendus : rapporte-les, ne les contourne pas.
+
+## Sources de sémantique
+
+1. `specs/`, normatif. À lire en entier avant de coder :
+   - `ERN_Memory_Model_Specification_v0.1.md` : §§3–7, 20, 45, 47, 58, 60–75, 76–78 ;
+   - `ERN_Concurrency_Model_Specification_v0.md` : C1–C8, C10, C12–C19, C22, C23, C26–C29, C34, C37, C39, C40, C51.
+2. Le document joint, pour ce que les specs gelées délèguent à la Spec 3.
+3. `formal/DESIGN.md`, pour la manière de formaliser.
+
+Règle : les specs gelées l'emportent. Là où le document joint est silencieux, ambigu ou en contradiction avec une spec gelée, et où le choix changerait un programme accepté ou un comportement, **arrête-toi et rapporte** le passage avec un exemple concret. Ne choisis jamais une interprétation.
+
+Modules de référence à lire avant de coder, dans `formal/Ern/ConcurrencyModel/` : `State`, `Steps`, `SpawnValue`, `Atomic`, `AtomicCases`, `Library` (`Label`, `LStep`, `LRun`), `Outcomes`, `RefinementFail`, `Reachable` (état initial), `Correspondence` (`lifeOf`, `lstep_life`, `Corresponds`), `EventGraph`, `EventFinitePast`, et les modules `Witness*` dont tu réutilises des états.
+
+## Style de formalisation
+
+`formal/DESIGN.md` : « Representation » (relation de pas, syntaxe abstraite construite au plus juste, pas de Mathlib) ; « Main theorems », Scope ; « Milestone 4 », Semantic style. En particulier : le pas abstrait, les événements et leur correspondance restent trois objets distincts ; l'activabilité est un prédicat séparé, jamais une issue ; `Outcome3` ne reçoit aucun constructeur. Les hypothèses d'une interface sont des champs de structure, et leur non-vacuité est établie par une instance.
+
+## Arbitrage B1-D01 : ouvert
+
+Décision du propriétaire, 2 décembre 2026 : « Je maintiens B1-D01 ouvert. La formalisation exploratoire doit rester paramétrée sur ce point. »
+
+Acquis comme orientation : un `trap` est un comportement défini, distinct de l'UB ; il est terminal pour le contexte concerné ; il ne déclenche aucun nettoyage (ni action différée, ni sortie de frame, ni `terminate`, ni `release`, ni `unlock`, ni `free`). Ouvert : sa portée, **globale** (plus aucun contexte ne progresse) ou **locale** (seul le contexte concerné s'arrête).
+
+B1.2.8 se lit ainsi : l'absence de continuation concerne le contexte en `trap` ; pour les autres contextes, elle dépend de la politique.
+
+Exigences :
+
+- la politique de `trap` est isolée du noyau commun du contrôle ; tout ce qui n'en dépend pas est défini une seule fois ;
+- les propriétés indépendantes de la politique sont établies une seule fois, pour les deux ;
+- chaque propriété qui exige l'une des deux politiques la porte en hypothèse explicite ;
+- l'état de `trap` vit dans l'état de contrôle. Tu n'ajoutes aucun état de cycle de vie à `SC`, tu ne modifies ni C7 ni C8, et un `trap` n'est pas un `terminate` ;
+- la représentation Lean du paramétrage est ton choix ; dis lequel et pourquoi dans le rapport ;
+- le jalon éclaire l'arbitrage, il ne le tranche pas. Aucune définition, aucun nom, aucune docstring ne présente une politique comme retenue.
+
+## Ce que tu modifies, ce que tu ne modifies pas
+
+Tu peux :
+
+- créer des fichiers sous `formal/Ern/ControlFlow/` ;
+- compléter la liste d'imports de `formal/Ern.lean` ;
+- créer `formal/reports/spec3-m1.md`.
+
+Tu ne modifies pas : `specs/`, `AGENTS.md`, `CLAUDE.md`, `formal/DESIGN.md`, `formal/Ern/MemoryModel/`, `formal/Ern/ConcurrencyModel/`, `formal/Ern/Lib/`, `formal/Ern/Corpus/`. Si un énoncé du jalon exige de changer une définition ou un énoncé de référence, c'est un cas d'arrêt. Un lemme manquant sur une définition de référence se prouve dans un fichier nouveau.
+
+## Hors périmètre
+
+- Jugement d'acceptation, théorème de soundness, élaboration (B1.1.1).
+- Expressions, ordre d'évaluation (B1.4, B1.5) ; point d'entrée et condition de terminaison normale (B1.6).
+- Blocs, `defer`, modèle de portée (B2) ; invocation et conventions d'appel (B4). La construction `frame` ci-dessous n'est ni un bloc ni un appel.
+- Instance concrète (machine mémoire, opérations unsafe, `ub`). Elle n'est pas construite, mais rien dans la couche de contrôle ne doit l'empêcher : syntaxe, configuration et pas ne mentionnent que l'interface d'opérations. D1 n'a pas de classe `ub` : le rapport ne conclut pas que l'interface suffit à cette instance.
+- Magasin de valeurs des feuilles non atomiques (B1.1.4).
+- Nouveau modèle d'événements : tu réutilises `Events.Graph`, `Corresponds`, `EventConsistent`, `FiniteCausalPast` tels quels.
+- Corpus adversarial : c'est le jalon 3. Ici, seulement les témoins que demandent les énoncés.
+
+## Définitions à construire
+
+Les formes Lean sont ton choix (`AGENTS.md`, « Source of truth », dernier point). Ce qui suit fixe le contenu.
+
+### D1. Interface d'opérations (B1.1.5, B1.2.4)
+
+Une structure qui donne : un type d'états ; un type de requêtes ; un type d'observations fournies au pas ; la relation de pas réussi (requête, contexte demandeur, observation, état, état) ; trois prédicats de classe sur (requête, contexte, observation, état) : `fail`, `reject`, légale et non activable. `fail` et `reject` n'ont pas d'état successeur.
+
+L'interface désigne aussi les requêtes **structurelles**, dont le contrôle a besoin par construction : entrée et sortie de frame, création de contexte avec l'identité du contexte créé, fin de contexte. Elles ne sont portées que par les constructions de D4 qui leur correspondent, jamais par la construction `opération`.
+
+Hypothèse, portée en champ de la structure, jamais en `axiom` : pour chaque requête, contexte, observation et état, exactement une des quatre situations s'applique — un pas réussi existe, `fail`, `reject`, non activable.
+
+### D2. Instance de référence
+
+- État : `SC × SyncReg × ArenaReg`.
+- Requête et observation : ce qui, avec le contexte demandeur, détermine une `Label`. L'observation est la valeur `observed` d'un `readShared` et la branche d'un `cas` ; les autres requêtes n'en ont pas.
+- Pas réussi : `LStep ks L`.
+- `fail` : ceux de `alloc` et d'`issue`, tels que `RefinementFail` les identifie.
+- `reject` et non activable : les classes de `Outcomes` (`JoinReject`, `JoinNotEnabled`, `AcquireReject`, `AcquireNotEnabled`, …) et l'issue `.reject` des relations de pas de chaque opération.
+- Requêtes structurelles : `enter` et `exit` (O6, O7), `spawn` et `spawnVal` (C4, C5), `terminate` (C7). L'identité du contexte créé est celle que la machine lui donne (`Creates`).
+
+L'instance prouve les hypothèses de D1 pour toutes les étiquettes, à partir des théorèmes de référence (`join_classes`, `acquire_classes`, `acquire_reject_precedence`, `requests_have_outcome`, …). C'est la non-vacuité de l'interface.
+
+### D3. Échec de réalisation (B1.3.5)
+
+Deux paramètres, distincts de l'interface :
+
+- **les requêtes faillibles par réalisation** : un prédicat sur les requêtes, vrai seulement pour des requêtes structurelles d'entrée de frame et de création de contexte (B1.3.5 : O6, C4, C5). Il est faux pour la sortie de frame, pour la fin de contexte et pour toute requête de la construction `opération`. Dans l'instance de référence et dans tous les témoins : `enter`, `spawn`, `spawnVal`. La liste normative n'est pas fixée (B4, B5, B7) : aucune autre requête n'est présentée comme faillible par réalisation ;
+- **la disponibilité** : un prédicat sur (requête, contexte, état), quelconque. C'est un paramètre du contexte d'exécution, de même nature que `K.Satisfiable` (Spec 1 §20.3).
+
+Les énoncés valent pour tout choix des deux paramètres dans ces limites.
+
+Classes de la couche de contrôle, pour une requête en attente :
+
+| Classe | Condition |
+|---|---|
+| `reject` | `reject` de l'interface |
+| non activable | non activable de l'interface |
+| `fail` | `fail` de l'interface ; ou bien pas réussi possible, requête faillible par réalisation et réalisation indisponible |
+| `ok` | pas réussi possible, et requête non faillible par réalisation ou réalisation disponible |
+
+Deux notions à ne pas confondre, que le schéma de B1.3.5 rapproche : l'activabilité, déterminée par l'état (C8, C16, B1.1.7), et la disponibilité de réalisation, qui est un paramètre. Une requête non activable ne consulte pas les paramètres.
+
+L'exhaustivité des quatre classes demande que les deux paramètres soient décidables : porte-le en hypothèse explicite de l'énoncé.
+
+### D4. Syntaxe minimale (B1.2.2)
+
+Uniquement :
+
+- `skip` ; séquence ;
+- **opération** : une requête non structurelle calculée à partir de l'environnement, la liaison optionnelle de son observation à une variable, et un traitement d'échec, qui est soit une continuation, soit `trap` ;
+- **branche** sur une fonction booléenne de l'environnement ;
+- **boucle**, avec ses deux frontières (sortie, itération suivante) et les transferts correspondants ;
+- **frontière nommée** et transfert vers elle (la forme d'un `return`, sans invocation) ;
+- **`frame`** : `enter ps ls`, un traitement d'échec pour `enter`, un corps, `exit`. Dispositif d'épreuve du jalon pour B1.1.3 et B1.2.3 ;
+- **`spawn`** et **`spawnVal`** : la requête de création, un traitement d'échec, le corps du contexte créé, et la liaison de l'identité du nouveau contexte dans l'environnement du créateur. Le contexte créé exécute son corps, puis la requête `terminate`. Le contexte initial n'exécute pas `terminate` (C7).
+
+Deux règles de forme, garanties par construction ou par un prédicat de bonne formation porté en hypothèse (dis lequel) : la construction `opération` ne porte aucune requête structurelle ; un transfert vise une frontière qui l'englobe dans le même contexte. Ce sont des dispositifs du jalon, pas des décisions sur la syntaxe d'ERN.
+
+L'environnement associe des variables à des entiers naturels (`Nat`, le type de `observed` dans `Label`). Il ne porte que des valeurs sans ressource (B1.1.4) : observations atomiques, identités de contexte (C1), constantes.
+
+Un transfert porte sa cible et, au plus, un entier naturel (B1.2.2, B1.2.3). Si aucune construction du jalon n'utilise cette charge, omets-la et dis-le.
+
+### D5. Configuration (B1.1.3)
+
+L'état de l'interface ; par contexte, l'état de contrôle et l'environnement. L'état de contrôle contient le reste du programme, le transfert en cours s'il y en a un, et le statut : en cours, fini, `trap`.
+
+### D6. Pas
+
+Pour un contexte dont le contrôle est devant une requête `r`, avec l'observation `o` :
+
+| Classe de `r` | Pas |
+|---|---|
+| `ok` | **pas d'opération** : l'état change selon le pas réussi de l'interface, le contrôle avance, `o` est liée si demandé |
+| `fail` | **pas de contrôle** : état inchangé ; le traitement d'échec de la construction s'applique : continuation, ou passage du contexte en `trap` |
+| `reject` | aucun pas |
+| non activable | aucun pas |
+
+Tous les autres pas sont des pas de contrôle : séquence, branche, boucle, émission et propagation d'un transfert, fin de corps.
+
+`frame` : l'entrée est la requête `enter`, la sortie la requête `exit`. Si `enter` est de classe `fail`, le corps n'est pas exécuté et aucun `exit` n'est demandé. Un transfert qui traverse un `frame` attend le pas `exit` de ce `frame` avant de continuer ; il reste dans l'état de contrôle entre-temps, et les autres contextes peuvent progresser.
+
+`spawn`, `spawnVal` : un seul pas d'opération (C4, C5). Le contexte créé reçoit l'identité que lui donne l'interface, et son état de contrôle est créé par ce pas. Si la création est de classe `fail`, aucun contexte et aucun état de contrôle ne sont créés.
+
+Les pas de plusieurs contextes s'entrelacent. La valeur d'une observation n'est pas contrainte par le pas (C37, C39).
+
+### D7. Politique de `trap` (B1.2.8)
+
+Deux politiques sur le noyau commun : **globale**, où aucun contexte n'a de pas dès qu'un contexte est en `trap` ; **locale**, où seul ce contexte n'a plus de pas.
+
+### D8. Statuts, comportements, exécutions (B1.2.1, B1.2.5, B1.3.9, B1.1.8)
+
+- Prédicats sur (configuration, contexte) : requête en attente de classe `reject` ; en attente légale ; fini ; `trap`.
+- Trois prédicats sur la configuration, à ne pas confondre (les noms Lean sont libres) :
+  - *sans pas* : aucun pas n'est possible sous la politique considérée ;
+  - *arrêt global* : la politique est globale et un contexte est en `trap` ;
+  - *interblocage* : sans pas, hors arrêt global, aucune requête en attente de classe `reject`, et au moins un contexte en attente légale. Sous la politique locale, la présence d'un contexte en `trap` n'exclut pas l'interblocage.
+
+  Ils sont définis sur le modèle clos du jalon (aucun contexte externe : `OB-C10` est hors des modules de référence). L'interblocage n'est ni une terminaison ni un cinquième comportement.
+- Comportements : ceux de `DESIGN.md`. `ub` n'a pas d'habitant dans l'instance de référence. La condition de terminaison normale du programme n'est pas fixée (B1.6, CF-T61) : expose « contexte initial fini » et « tous les contextes finis », sans choisir.
+- Pré-exécution : une suite de pas depuis la configuration initiale d'un programme, sur l'état initial de Spec 1 §47. Sa projection est la suite de ses pas d'opération, avec les états nommés.
+- Exécution : un triplet (pré-exécution, graphe, correspondance) où le graphe est `EventConsistent` et `FiniteCausalPast`, et où `Corresponds` relie la projection au graphe. Les étiquettes ne portent aucun événement.
+
+## Énoncés
+
+Chaque énoncé dit son fragment (`DESIGN.md`, « Scope »). Statut attendu : **P** à prouver ; **P/R** à prouver, sinon à rapporter avec l'état du but ; **T** à établir par témoin.
+
+| N° | Énoncé | Source | Statut |
+|---|---|---|---|
+| 1 | Un pas de contrôle laisse l'état de l'interface inchangé. Vaut pour les pas d'échec et pour le passage en `trap`. | B1.3.8 | P |
+| 2 | La projection d'une pré-exécution de l'instance de référence est un `LRun ks L`. Indépendant des paramètres de D3 et de la politique. | B1.3.8 | P |
+| 3 | Les quatre classes de D3 forment une partition, sous l'hypothèse de D1 et la décidabilité des deux paramètres de D3. L'instance de référence satisfait D1. | B1.2.4 | P |
+| 4 | Une requête de classe `reject` dans l'interface est de classe `reject` dans D3 quels que soient les paramètres ; elle n'a ni pas d'échec ni passage en `trap`. | B1.3.5 ; Spec 1 §58 | P |
+| 5 | Un contexte en attente légale n'a aucun pas. Un pas d'un autre contexte ne change ni son état de contrôle ni son environnement. | B1.3.1, B1.3.3 ; C8, C16 | P |
+| 6 | Il n'existe aucun pas où l'état change et où le contrôle prend la continuation d'échec. | B1.3.7 | P |
+| 7 | Pour tout contexte, exactement un statut : son contrôle est devant une construction de contrôle ; devant une requête, dans exactement une des quatre classes à observation fixée ; fini ; `trap`. « Aucun pas » équivaut à : fini, `trap`, `reject`, en attente légale, ou arrêté par la politique. | B1.2.5 | P |
+| 8 | À configuration, contexte, observation, paramètres de D3 et politique fixés, le contexte a au plus un successeur. Si l'égalité stricte n'échoue que par le choix d'identités fraîches, énonce l'unicité à renommage près. Rapporte chaque source de non-déterminisme ; un contre-exemple à l'égalité stricte n'est pas présenté comme une réfutation de B1.1.7. | B1.1.7 | P/R |
+| 9 | Les contextes qui ont un état de contrôle sont exactement ceux de `SC`. Le nombre de `frame` ouverts d'un contexte vivant est la hauteur de sa pile moins un. | B1.1.3 | P/R |
+| 10 | Sous les deux politiques : le passage en `trap` laisse l'état inchangé ; le contexte n'a plus jamais de pas ; son cycle de vie dans `SC` ne change plus (`lstep_life`) ; un `join` qui le vise n'est donc de classe `ok` dans aucune configuration ultérieure. | B1.2.8 ; C7, C8 | P |
+| 11 | Politique globale : une configuration où un contexte est en `trap` n'a aucun pas. Politique locale : les pas des autres contextes sont ceux du noyau commun. Sur les pré-exécutions sans `spawn`, les deux politiques ont les mêmes pas. | B1-D01 | P |
+| 12 | Une pré-exécution peut correspondre à deux graphes admissibles distincts. Un graphe peut contenir un événement d'un contexte en attente légale qui n'est l'événement d'aucun pas. | B1.1.8, B1.3.1 ; C26 | T |
+| 13 | Une configuration sans pas est dans exactement une de ces situations : arrêt global ; hors arrêt global, une requête en attente de classe `reject` ; interblocage ; tous les contextes finis ou en `trap`, sans attente. | B1.2.5, B1.3.9 | P |
+| 14 | Un pas d'échec n'existe que pour une requête de classe `fail` dans l'interface ou pour une requête faillible par réalisation. Dans l'instance de référence : `alloc`, `issue`, `enter`, `spawn`, `spawnVal`, et aucune autre. | B1.3.4, B1.3.5 | P |
+
+## Témoins
+
+Traces minimales, construites depuis l'état initial par des pas, en réutilisant les états des modules `Witness*` et du corpus quand ils conviennent. Chaque témoin négatif a un jumeau positif. Le verdict attendu vient de la clause citée, jamais du modèle ; la docstring donne le verdict attendu avec sa clause, le verdict obtenu et le jumeau.
+
+| N° | Témoin | Verdict attendu et source | Jumeau |
+|---|---|---|---|
+| W1 | `transfer(x, y)` puis `read` de `x` | requête en attente de classe `reject` : ni attente, ni fin (Spec 1 §63 effet, §66.1) | `read` de `y` : `ok` |
+| W2 | `join` : cible vivante ; cible achevée ; identifiant inconnu | attente légale ; `ok` ; `reject` (C8) | les trois se servent de jumeaux |
+| W3 | `acquire` sur un mutex pris | attente légale (C16.2) | mutex libre : `ok` (C16.3) |
+| W4 | `frame` dont l'`enter` est illégal (par exemple un paramètre que l'appelant ne détient pas, §72.1), réalisation indisponible | `reject` (Spec 1 §72), aucun pas d'échec (B1.3.5) | `enter` légal : `fail` si indisponible, et le traitement d'échec du `frame` s'applique ; `ok` si disponible |
+| W5 | `alloc` avec `K.Satisfiable` faux, précédé d'un `transfer` réussi | `fail`, état inchangé par l'échec ; la source du `transfer` reste `Moved` (Spec 1 §58, §71 ; B1.3.6) | `alloc` satisfiable : `ok` |
+| W6 | Transfert traversant un `frame` dont la sortie est illégale (par exemple une feuille épinglée, O7.3) | `reject` avec un transfert en cours dans l'état de contrôle (Spec 1 §73) | sortie légale : `exit`, puis le transfert continue ; variante où un autre contexte fait un pas entre-temps |
+| W7 | `cas` dont la comparaison échoue | pas d'opération réussi, état inchangé : ce n'est pas une attente (C39) | branche de succès |
+| W8 | `trap` dans un programme à un contexte | même configuration terminale sous les deux politiques ; aucun `exit`, aucun `terminate` après (B1.2.8) | traitement d'échec par continuation |
+| W9 | Parallel-for à portée : un parent, deux enfants sur deux feuilles disjointes d'un tampon du parent, `join` des deux, puis usage du tampon par le parent. L'un des enfants passe en `trap`. | Politique locale : le parent reste en attente légale ; la configuration finale est un interblocage, pas un arrêt global. Politique globale : arrêt global, aucun pas après le `trap` ; ce n'est pas un interblocage. (C7, C8 ; B1.2.8, B1.3.9) | sans `trap` : les deux `join` réussissent, le parent continue |
+| W10 | Trois programmes pour l'hypothèse H3 ci-dessous | voir H3 | voir H3 |
+| W11 | Les deux témoins de l'énoncé 12 | C26, C34 | — |
+
+W9 demande deux enfants. Si la construction sort du raisonnable, fais-la avec un seul enfant, dis ce qui manque, et continue.
+
+## Hypothèses à éprouver
+
+Le rapport répond à chacune.
+
+- **H1.** L'interface s'instancie sur `LStep`, `LRun` et les classes d'`Outcomes` sans modifier un module de référence. Liste les lemmes de référence utilisés et ceux qu'il a fallu ajouter.
+- **H2.** La classification tient pour les requêtes à observation (`readShared`, `cas`).
+- **H3. Soundness locale et valeurs atomiques (B1.1.9).** Trois formulations à distinguer. Pour chacune, l'énoncé est : aucune exécution du domaine n'atteint une requête en attente de classe `reject`.
+
+  | Formulation | Domaine | Dans ce jalon |
+  |---|---|---|
+  | **F-all** | toutes les pré-exécutions, observations atomiques quelconques | éprouvée |
+  | **F-priorWrite** | les pré-exécutions où chaque valeur observée par un `readShared` est celle qu'un pas d'écriture antérieur dans la pré-exécution (`writeShared`, ou `cas` réussi) a écrite sur la même feuille | éprouvée, comme dispositif intermédiaire |
+  | formulation événementielle | les exécutions dont les observations correspondent aux écritures que désignent les relations du graphe | non construite |
+
+  F-priorWrite suit l'ordre de la trace, qui n'est pas un ordre mémoire (C26). Elle n'est ni équivalente à la formulation événementielle, ni suffisante pour la soundness du modèle concurrent : sa docstring le dit. Pour cette épreuve seulement, la couche de contrôle garde la valeur écrite à côté du pas ; `Label` n'est pas modifiée.
+
+  Programmes de W10 :
+
+  | Programme | Attendu |
+  |---|---|
+  | (a) `writeShared(u, v)` ; `x := readShared(u)` ; si `x < n` alors `read` de la feuille d'indice `x` d'un tampon de `n` feuilles | F-all tient, pour tout `v` (Spec 1 §4 : vérification avant l'opération). `x` est un `Nat` : le test `x < n` est une vérification de bornes complète |
+  | (b) le même sans le test, avec `v ≥ n` | F-all et F-priorWrite échouent toutes deux : la valeur hors bornes est réellement écrite (Spec 1 §66) |
+  | (c) `d := spawn(…)` ; `writeShared(u, d)` ; `x := readShared(u)` ; `join(x)` | F-all échoue (identifiant inconnu : `reject`, C8) ; F-priorWrite tient |
+
+  Les témoins négatifs sont exigés. Les deux énoncés positifs, (a) sous F-all et (c) sous F-priorWrite, sont P/R. Dis dans le rapport ce qu'il faudrait pour la formulation événementielle, sans la construire. Point de départ à vérifier : `Corresponds` et `StepOrders` ne lient aucune valeur d'événement à un pas, et l'étiquette d'un `writeShared` ne porte pas la valeur écrite. Ce constat n'est pas présenté comme un défaut de la Spec 2 : la correspondance complète des accès est une obligation exportée (`OB-C20`).
+- **H4.** Les comportements terminaux se représentent sans toucher aux transitions gelées.
+- **H5.** La correspondance de l'énoncé 9 tient sans supposer un modèle de portée.
+- **H6. Politique de `trap`.** Table des propriétés : indépendantes de la politique ; exigeant la politique globale ; exigeant la politique locale. Toute incompatibilité d'une politique avec une règle gelée est rapportée avec la clause et un exemple, sans modifier la règle.
+
+## Cas d'arrêt
+
+Arrête-toi et rapporte dans ces cas, et dans ces cas seulement :
+
+1. un passage du document joint ou d'une spec gelée admet deux lectures qui changent un programme accepté ou un comportement ;
+2. un énoncé exige de modifier une définition ou un énoncé de référence ;
+3. le paramétrage du `trap` ne s'exprime pas sans ajouter un état de cycle de vie à `SC` ou sans changer C7 ou C8 ;
+4. une dépendance axiomatique que les « Règles Lean » n'autorisent pas.
+
+Un énoncé réfuté n'est pas un cas d'arrêt : donne le contre-exemple et continue. Une question n'est posée que pour un cas d'arrêt. Tout le reste — suggestion, choix de représentation, remarque sur ce brief — va dans le rapport, et le travail continue.
+
+## Règles Lean
+
+- Aucun `sorry`, `admit`, `axiom`, `native_decide`, `noncomputable`.
+- Première tâche : audit `#print axioms` des théorèmes de référence que tu réutilises. Résultat dans le rapport.
+- Convention axiomatique (décision du propriétaire, 2 décembre 2026 ; elle vaut pour ce jalon et ne change pas la convention générale de formalisation) :
+  - les preuves nouvelles indépendantes de la référence n'utilisent qu'un sous-ensemble de `{propext, Quot.sound}` ;
+  - une dépendance transitive à `Classical.choice` n'est admise que lorsqu'elle provient de théorèmes de référence de `main` ;
+  - aucune preuve nouvelle n'introduit `Classical.choice` autrement que par cet héritage ;
+  - l'audit identifie chaque théorème nouveau concerné, l'ensemble de ses axiomes et les théorèmes de référence à l'origine de la dépendance ;
+  - toute autre dépendance axiomatique est un cas d'arrêt.
+- Provenance. `#print axioms` liste les axiomes, pas leur origine. Un théorème nouveau qui hérite de `Classical.choice` s'obtient donc en appliquant à des théorèmes de référence un lemme nouveau dont `#print axioms` ne liste que `{propext, Quot.sound}`. Les énoncés génériques sur l'interface D1 n'héritent de rien ; seuls les champs de l'instance D2 et ce qui en découle peuvent hériter. Si cette séparation est impraticable pour un théorème, l'audit donne à la place les constantes de référence qu'il utilise et qui portent l'axiome, et dit pourquoi le lemme n'a pas pu être séparé.
+- `lake build` dans `formal/` sans nouvel avertissement. Le `grep` d'`AGENTS.md` ne renvoie rien.
+- Chaque définition et chaque théorème cite sa source en docstring, sans la reformuler : une clause gelée (« Spec 1 §58 », « C8 ») ou une section du document joint (« B1.2.4 »). Aucune docstring ne renvoie à ce brief, à une décision ou à une conversation. Un dispositif propre au jalon (`frame`, les deux règles de forme de D4, F-priorWrite) se décrit comme tel, avec la section qu'il sert.
+- Aucune définition plus permissive que sa source, aucune hypothèse ajoutée, aucun énoncé ni dépendance modifié pour faire passer une preuve. Si une preuve bloque : n'affaiblis rien, rapporte l'état du but ; l'énoncé reste ouvert et le travail continue sur ceux qui n'en dépendent pas.
+- Les témoins établissent la non-vacuité. Ils ne remplacent jamais une preuve générale.
+- Un interpréteur à carburant n'est pas demandé. Si tu en écris un pour les témoins, il suit `DESIGN.md`, « Representation ».
+- Code, docstrings et messages de commit en anglais. Conventional Commits, sans `Co-Authored-By`.
+
+## Rapport
+
+`formal/reports/spec3-m1.md`, en français :
+
+- passages implémentés, par localisation (specs gelées et document joint) ;
+- audit des axiomes, avec la provenance de chaque dépendance héritée ;
+- définitions D1 à D8, avec les décisions de représentation prises ;
+- énoncés 1 à 14 : prouvé, réfuté (contre-exemple), ouvert (état du but), avec le fragment de chacun ; pour l'énoncé 8, les sources de non-déterminisme ;
+- témoins W1 à W11 : verdict attendu, source, verdict obtenu ;
+- réponses à H1–H6 ;
+- problèmes trouvés dans le document joint ou dans une spec gelée : passage, exemple concret ;
+- décisions de conception proposées et non prises, dont ce que `formal/DESIGN.md` ne règle pas pour le contrôle ;
+- ce que le jalon ne représente pas : correspondance physique du `trap`, instance concrète et classe `ub`, événements des tentatives au-delà du témoin, formulation événementielle de H3.
+
+## Ordre
+
+Lecture et liste des passages → audit des axiomes → D1 → D2 (énoncé 3, seconde partie) → D3 (énoncés 3 et 4) → D4, D5, D6 → énoncés 1, 2, 5, 6, 14, 7, 8 → D7 (énoncés 10, 11) → D8 (énoncés 9, 13) → W1 à W9 → H3 et W10 → énoncé 12 et W11 → rapport. Commit à chaque module compilant.
+</pasted_content id="9aca">
+
+---
+
+@"/Users/guygouri/Downloads/ERN_Spec_3_Control_Flow_B1.1-B1.3_Consolidated_v2.md"
+
+<pasted_content id="9aca">
+# Brief Claude Code — ERN Spec 3, jalon 1 : annexe des énoncés
+
+## Cadre
+
+Branche `formal/spec3-m1`, telle qu'elle est. Formalisation exploratoire, jamais mergée. Pas de push, pas de PR, pas d'étiquette.
+
+Ce travail est **documentaire**. Tu complètes `formal/reports/spec3-m1.md` par une annexe, et rien d'autre :
+
+- aucun fichier `.lean` n'est créé, modifié ou supprimé dans le dépôt ;
+- aucune définition, aucun énoncé, aucune preuve ne change ;
+- les sections 1 à 10 du rapport restent telles quelles ;
+- `specs/`, `AGENTS.md`, `CLAUDE.md`, `formal/DESIGN.md` ne sont pas touchés.
+
+Un fichier Lean temporaire, hors dépôt ou non commité, est permis pour obtenir les sorties demandées (`lake env lean`, comme pour le script de provenance).
+
+Décisions du propriétaire du 2 décembre 2026, pour information ; elles ne changent rien à ce travail :
+
+- B1-D01 : le `trap` est global, terminal et sans nettoyage. Le paramétrage de la branche reste tel quel, comme résultat exploratoire ;
+- la convention axiomatique du jalon couvre toutes les constantes de la référence de `main`, instances de décision comprises.
+
+## Objet
+
+L'annexe sert à contrôler les énoncés eux-mêmes : hypothèses exactes, portée des quantificateurs, domaine des configurations. Elle reproduit ce qui existe. Elle ne résume pas, ne reformule pas, ne simplifie pas et ne corrige pas.
+
+## Contenu de l'annexe
+
+Titre : « Annexe A — Énoncés Lean ». Six parties, dans cet ordre.
+
+### A.1. État de la branche
+
+- La tête de la branche (`git rev-parse HEAD`) et le nombre de commits depuis `9cc731c0ce9666904e888d265b0bab341c6c0f7f`.
+- La sortie de `git status --short`.
+- La sortie de `git diff --stat 9cc731c0ce9666904e888d265b0bab341c6c0f7f HEAD`.
+- La sortie de `git diff --stat 9cc731c0ce9666904e888d265b0bab341c6c0f7f HEAD -- specs AGENTS.md CLAUDE.md formal/DESIGN.md formal/Ern/MemoryModel formal/Ern/ConcurrencyModel formal/Ern/Lib formal/Ern/Corpus`. Elle doit être vide : c'est ce qui établit que les modules de référence sont inchangés, donc que le script de provenance classe bien comme « référence » la référence de `main`.
+
+Ces sorties sont prises avant de modifier le rapport.
+
+### A.2. Définitions
+
+Reproduites en entier, docstring comprise :
+
+- D1 : `OpInterface`, `OpInterface.Regular`, `OpInterface.StepFunctional`, et ce dont leurs champs dépendent (`ExactlyOne4`, `ReqKind`) ;
+- D3 : `RealParams`, `RealParams.Ok`, `RealParams.Fail` ;
+- D5, D6 : `Thread`, `Thread.head`, `Config`, `KStep` ;
+- D7 : `TrapPolicy`, `TrapPolicy.Halts`, `Step`, `Run` ;
+- D8 : `PendingReject`, `LegalWait`, `NoStep`, `Deadlock`, `PreExec`, `IsExecution`, `CtxInv` ;
+- H3 : `SoundAll`, `SoundPriorWrite`, et le prédicat sur les écritures antérieures que `SoundPriorWrite` utilise ;
+- contre-exemples : les interfaces `exitFails` et `staleIdentity`.
+
+**Règle de fermeture.** Toute constante de `Ern.ControlFlow` qui apparaît dans un énoncé de A.3 à A.5 ou dans une définition déjà reproduite est reproduite aussi, jusqu'aux constantes de la référence et de Lean. Si la fermeture fait entrer une définition très longue (`Prog`, par exemple), reproduis-la quand même.
+
+### A.3. Les quatorze énoncés
+
+Pour chaque énoncé du brief, tous les théorèmes que la table du §4 du rapport lui associe :
+
+| N° | Théorèmes |
+|---|---|
+| 1 | `kstep_ctl_state` |
+| 2 | `proj_lrun`, `proj_named` |
+| 3 | `RealParams.classes`, `refClasses` |
+| 4 | `RealParams.reject_not_ok_fail`, `reject_no_step` |
+| 5 | `legalWait_no_step`, `kstep_other`, `kstep_other_ref` |
+| 6 | `kstep_fail_state`, `kstep_changes_isOp` |
+| 7 | `head_status`, `noStepOf_iff` |
+| 8 | `kstep_det`, `kstep_same_req`, `lstep_det`, `refInterface_stepFunctional` |
+| 9 | `preExec_ctxInv`, `kstep_ctxInv`, `lstep_stk` |
+| 10 | `trap_passage`, `trapped_no_step`, `trapped_stays`, `trap_terminal` |
+| 11 | `globalStop_no_step`, `localStop_step_iff`, `run_no_create`, `policies_agree_no_create` |
+| 12 | `witness_w11` |
+| 13 | `noStep_cases` |
+| 14 | `fail_step_origin`, `fail_step_ref`, `refFail_iff` |
+
+Et aussi : `refInterface_regular`, `legalWait_not_pendingReject`, `pendingReject_iff_exists`, `refReject_obs`.
+
+### A.4. Contre-exemples
+
+`exitFails_counterexample`, `staleIdentity_counterexample`, `witness_w8_overlap`.
+
+### A.5. H3 et W9
+
+- H3 : `soundAll_a`, `soundPriorWrite_c`, `SoundAll.priorWrite`, `witness_w10_b`, `witness_w10_c`, `witness_w10_c_domain`.
+- W9 : `witness_w9_local`, `witness_w9_global`, `witness_w9_situations`, `witness_w9_twin`.
+
+### A.6. Écarts constatés
+
+Si, en recopiant, tu constates qu'une phrase du rapport ne correspond pas à l'énoncé Lean (hypothèse non mentionnée, fragment plus étroit, nom différent), note-le ici : la phrase du rapport, l'énoncé, l'écart. Ne corrige ni le rapport ni le Lean. S'il n'y en a aucun, écris « aucun ».
+
+## Forme de chaque entrée
+
+Pour un **théorème** (A.3 à A.5), trois éléments :
+
+1. le fichier source et la ligne ;
+2. le **texte source** de l'énoncé, copié tel quel dans un bloc de code : de la docstring jusqu'au `:=` ou au `where` qui ouvre la preuve, preuve exclue ;
+3. la **signature élaborée**, sortie de `#check @nom`, dans un second bloc de code.
+
+La signature élaborée est demandée parce qu'une hypothèse portée par une ligne `variable` de section n'apparaît pas dans le texte source d'un théorème. Si les deux formes diffèrent autrement que par des binders implicites, c'est un écart à noter en A.6.
+
+Pour une **définition** (A.2) : le fichier source, la ligne, et la déclaration entière copiée telle quelle.
+
+Si un nom listé ici n'existe pas sous cette forme, dis-le et donne la déclaration qui en tient lieu. Ne renomme rien.
+
+## Règles
+
+- L'annexe est en français pour son texte ; les blocs de code sont recopiés sans changement, donc en anglais.
+- Un seul commit, sur la branche, au format Conventional Commits, en anglais, sans `Co-Authored-By`. Il ne contient que `formal/reports/spec3-m1.md`.
+- Pas de `lake build` à refaire : aucun fichier construit ne change. Vérifie seulement, après le commit, que `git status --short` est vide et que le commit ne touche qu'un fichier.
+- Aucune question n'est attendue. Si un élément demandé est impossible à produire, dis lequel et pourquoi dans l'annexe, et continue.
+
+## Retour attendu
+
+Le fichier `formal/reports/spec3-m1.md` complété, et en une ligne : la tête de la branche après le commit.
+</pasted_content id="9aca">
+
+---
+
+@"/Users/guygouri/Downloads/ERN_Spec_3_Control_Flow_B1.1-B1.3_Consolidated_v2.md" @"/Users/guygouri/Downloads/ERN_Spec_3_Control_Flow_B1.4_Working_Draft_v0.4.md"
+
+<pasted_content id="9aca">
+# Brief Claude Code — ERN Spec 3, jalon 2, phase A
+
+## Nature du travail
+
+Formalisation exploratoire du modèle d'évaluation de la Spec 3, première des deux phases du jalon 2. Elle étend l'infrastructure du jalon 1 par les valeurs, les observations typées et les fonctions de résultat, et s'arrête à une porte : la phase B ne sera rédigée qu'après vérification de celle-ci.
+
+Ce brief remplace la version du 7 décembre 2026 (SHA-256 `7531ec096edc721e0eb87a803c1139153e381b939666c2e8ec8ce12aeb50b9f8`), qui n'a pas été exécutée. Seules changent la base de confiance et la tâche 0 ; le fragment, les définitions et les énoncés sont les mêmes.
+
+- Base de confiance : `main` à `S = 436141f84bf418cf7c130e614abd7ac333d8e680`, commit du gel de la Spec 2 v0.1, et elle seule. Elle remplace `9cc731c`. Le jalon 1 est une formalisation exploratoire, pas une base de confiance.
+- Branche `formal/spec3-m2`, créée par la tâche 0 : le jalon 1 (`formal/spec3-m1` à `a97570f5007ad62b7e045192db15c504bff1165d`) rebasé sur `S`. Jamais mergée. Pas de push, pas de PR, pas d'étiquette.
+- Documents joints, jamais commités : `ERN_Spec_3_Control_Flow_B1.4_Working_Draft_v0.4.md` (SHA-256 `5f20d7b79bdcc4b78384cddc42dacae7e3b2ccf6e427bda3dbc2c5ea747a71de`) et `ERN_Spec_3_Control_Flow_B1.1-B1.3_Consolidated_v2.md` (SHA-256 `85d3478d260f679528ff725cb9df3caac4d25cba0f17db955256880ca66151f2`). Ils ne sont pas normatifs : leurs propositions sont des hypothèses à éprouver, pas des règles.
+- Cibles de cette phase, dans cet ordre : J2-T10, J2-T01, J2-T02, J2-T12, J2-T03.
+
+**Ce que la phase ne fait pas.**
+
+- Sa référence est la Spec 2 v0.1 et sa formalisation à `S`, telles quelles. Le conjoint 6 de `EventConsistent` y est `acyclic(po ∪ sw ∪ rf)` : tu n'ajoutes aucune prémisse d'acyclicité causale, sous quelque nom que ce soit, et tu n'emploies pas la branche `formal/spec2-causal-cycle`.
+- Elle ne traite pas les cibles de la phase B : invariant de domaine de `V` et `StoredAccess_S` (J2-T04), correspondance des valeurs avec le graphe d'événements (J2-T05), représentabilité (J2-T06), couverture H3 (J2-T07), étude des contrats de type (J2-T08), corpus (J2-T09), modes et contrôle (J2-T11). Des contrats de type, elle ne fait que poser ceux de O9.3 et O10.3 et prouver leur respect et leur projection (E8, A19).
+- Elle ne tranche aucune question ouverte de B1.4 et ne fixe ni CAS fort ou faible, ni sémantique de débordement.
+
+## Sources de sémantique
+
+1. `specs/`, normatif et gelé.
+2. `formal/DESIGN.md`. `AGENTS.md` s'applique en entier.
+3. Les documents joints, comme hypothèses. Une docstring cite une clause gelée, ou une section du document joint par son identifiant (« B1.4.1.3 ») ; elle ne renvoie ni à ce brief, ni à une décision, ni à une conversation.
+
+## Tâche 0 — rebaser le jalon 1 sur `S` et reproduire son audit
+
+Avant tout fichier nouveau. C'est la première section du rapport.
+
+Le jalon 1 dépend de ce que le gel a changé : `IsExecution` contient `EventConsistent`, et `witness_w11` le décide par l'instance de la référence. Le rebasage le vérifie : le build dit si une preuve du jalon 1 lisait l'ancien conjoint 6, la comparaison exacte que rien de `S` n'est touché.
+
+**Préconditions.**
+
+| Contrôle | Attendu |
+|---|---|
+| `git ls-remote origin main` | `436141f84bf418cf7c130e614abd7ac333d8e680` |
+| `git rev-parse formal/spec3-m1` ; parent | `a97570f5007ad62b7e045192db15c504bff1165d` ; `1da52411d8128c970d4bccd6030ec91fbb0383f2` |
+| `git diff --name-status 9cc731c… a97570f` | `M formal/Ern.lean` ; 19 lignes `A` sous `formal/Ern/ControlFlow/` ; `A formal/reports/spec3-m1.md` ; rien d'autre |
+| `git diff 9cc731c… a97570f -- formal/Ern.lean` | uniquement des lignes `import` ajoutées |
+
+**Rebasage.** La branche `formal/spec3-m1` reste à `a97570f` : tu ne la modifies pas.
+
+```
+git fetch origin main
+git switch -c formal/spec3-m2 a97570f5007ad62b7e045192db15c504bff1165d
+git rebase --onto 436141f84bf418cf7c130e614abd7ac333d8e680 9cc731c0ce9666904e888d265b0bab341c6c0f7f
+```
+
+Un conflit sur la liste d'imports de `formal/Ern.lean` se résout par l'union des deux listes, chaque import à sa place dans l'ordre du fichier, et rien d'autre. Tout autre conflit est un cas d'arrêt. `J1` désigne la tête ainsi obtenue.
+
+**Contrôles sur `J1`.**
+
+| Contrôle | Attendu |
+|---|---|
+| `git diff a97570f J1 -- formal/Ern/ControlFlow formal/reports` | vide : les fichiers du jalon 1 sont identiques à l'octet |
+| `git diff --name-status S J1` | `M formal/Ern.lean` ; les mêmes 19 lignes `A` sous `formal/Ern/ControlFlow/` ; `A formal/reports/spec3-m1.md` ; rien d'autre |
+| `git diff S J1 -- formal/Ern.lean` | uniquement des lignes `import` ajoutées, exactement celles qu'ajoute `git diff 9cc731c… a97570f -- formal/Ern.lean` |
+| `lake build` | succès, aucun avertissement de plus qu'à `S` |
+| Comparaison exacte de ce brief, `S` contre `J1` | code de sortie 0 ; M, Mt, A et R vides ; les trois compteurs de constantes externes à 0. Rapportés : N et le nombre avec `Classical.choice`, attendus à 1 789 et 275 comme à `a97570f` ; les origines, attendues : les huit de l'annexe du jalon 1 |
+
+Une preuve du jalon 1 qui ne passe plus sur `S` est un cas d'arrêt : tu rapportes les déclarations et l'erreur, et tu ne modifies aucun fichier du jalon 1. Un écart sur toute autre ligne est un cas d'arrêt, sauf sur N, `Classical.choice` et les origines : là, il est rapporté avec sa cause, et n'est un cas d'arrêt que s'il montre une déclaration de `S` qui n'est pas U, un axiome hors de l'ensemble admis, ou l'emploi direct d'une constante externe porteuse.
+
+Le script de provenance du rapport du jalon 1 n'est plus requis : la comparaison exacte couvre ses contrôles.
+
+## Ce que tu modifies, ce que tu ne modifies pas
+
+Tu peux créer des fichiers sous `formal/Ern/ControlFlow/`, compléter la liste d'imports de `formal/Ern.lean`, et créer `formal/reports/spec3-m2a.md`.
+
+Tu ne modifies **aucun fichier présent à `J1`**, hormis ces imports : ni la référence, ni les modules du jalon 1, ni son rapport. La couche de cette phase est faite de fichiers nouveaux. Si une définition du jalon 1 ne convient pas, tu en poses une nouvelle et tu la relies à l'ancienne par une projection ou un lemme. L'audit du jalon 1 reste ainsi valable par identité.
+
+## Fragment
+
+Il est déclaré ici et repris dans le rapport tel que tu l'as formalisé. Ce sont des hypothèses de fragment, pas des règles du langage.
+
+- **Opérations.** Les seize sortes de requêtes de `RefReq`, toutes couvertes pour le contrôle, la classification et la projection.
+- **Opérations porteuses de valeur.** Leur résultat et leur effet sur `V` sont spécifiés dans cette phase : `read` (O9) et `write` (O10) sur une région de feuilles ; `readShared` (C37) ; `writeShared` (O11) en `store` et en `rmw` (C39) ; `cas` (C39).
+- **Opérations à identité.** Celles dont le contrat crée une identité, selon la liste de B1.4.1.3. Le rapport dit pour chacune si un résultat est réellement requis.
+- **Types.** `K` donne un type à chaque unité `Atomic` du fragment, et un seul : aucune réinterprétation. C'est une hypothèse du fragment, pas une règle de la Spec 4. Les feuilles non `Atomic` portent un contenu logique sans type déclaré.
+- **Discipline de stockage.** `SharedDiscipline` est fixée par identité de feuille, comme dans la référence. Aucun changement de discipline, aucune réémission qui en change.
+- **Différé à la phase B.**
+  - L'effet sur `V` et la correspondance des valeurs des opérations qui déplacent, consomment ou recyclent un contenu : `transfer` (O4), `spawnVal` (C5), `exit` (O7), `endUse` (O12), `free` (O13), `issue` et `reset` d'arène.
+  - Les contenus représentés par une autorité stockée (`StoredAccess_S`).
+  - La validité d'un contenu non `Atomic` pour le type lu.
+  - L'invariant de domaine de `V` et la correspondance avec le graphe d'événements.
+
+Pour les opérations différées, l'effet sur `V` reste un paramètre non interprété de l'instance : aucun choix arbitraire, identité ou effacement, n'est présenté comme leur sémantique. Les énoncés qui portent sur `V` (A30, A32) se limitent aux exécutions sans opération différée sur les feuilles concernées, et le disent dans leurs hypothèses.
+
+## Définitions
+
+La représentation Lean est la tienne ; le rapport donne chaque signature élaborée. Sources entre parenthèses.
+
+**E1 — Requêtes enrichies** (B1.4.1.1, P19). Une requête est formée à partir de l'état local `q_c` et des contrats fixés. Elle ne contient ni valeur observée, ni issue de comparaison. Par rapport à `RefReq` du jalon 1 : le RMW porte sa désignation, son accès, son ordre et une fonction de modification totale, plus de valeur observée ; le CAS porte l'attendu, le remplacement et ses deux ordres ; la lecture ordinaire porte sa région.
+
+**E2 — Contrat typé du fragment et domaine d'observation** (P19, P20). Un contrat `K` donne à chaque unité `Atomic` du fragment un type et un ensemble décidable et habité `ValidValues_K(τ)`. Il donne aussi `Match_K` et `Strong_K`, qui restent des paramètres. Le domaine `Obs_K(r)` est déterminé par la requête seule :
+
+| Requête | `Obs_K(r)` |
+|---|---|
+| sans composante de lecture | un singleton |
+| `readShared` | `ValidValues_K(τ_r)` |
+| RMW | `ValidValues_K(τ_r)`, la valeur lue par le même événement |
+| CAS | les couples `(v, b)` tels que `v ∈ ValidValues_K(τ_r)`, `b = success → Match_K(v, attendu)`, et `Strong_K ∧ Match_K(v, attendu) → b = success` |
+| lecture ordinaire d'une région | une composante par unité `Atomic` de la région nommée, indépendamment de l'usage du résultat |
+
+Une requête de lecture typée n'est bien formée que si son domaine est habité. C'est une condition de formation explicite, sans filtre par le graphe.
+
+**E3 — Magasin logique `V`** (B1.4.1.4). Une fonction partielle des feuilles vers leur contenu logique, composante de la configuration. Son invariant de domaine n'est pas posé dans cette phase.
+
+**E4 — Fonctions d'enrichissement** (B1.4.1.3, P01.5). Totales : `Written(r, q_c, o)` ; `ResultId(r, c, o, s, s')` ; `ResultVal(r, c, o, s, V, …)` ; `UpdateV(r, c, o, w, s, s', V)` ; `Continue(q_c, k_id, k_val, …)`. Les points de suspension sont ceux de B1.4.1.3 : une fonction de résultat reçoit toute autre entrée déterminée dont elle a besoin, en particulier la valeur écrite `w` et le successeur hérité `s'`. Aucune entrée n'ajoute de source d'indétermination au choix du contexte, de l'observation et du successeur autorisé. Une seule fonction `Result` est admise si elle les regroupe.
+
+**E5 — Configuration et pas enrichis** (B1.4.1.1). `Σ = (Q, S_C, V, L)`. Un pas d'opération de `c` a pour prémisses la classe `ok` de l'interface enrichie et une transition héritée de la référence ; il applique E4. Le pas de contrôle pur et la politique de `trap` sont ceux du jalon 1.
+
+**E6 — Projection** (B1.4.1.3). Des requêtes enrichies vers les étiquettes de la référence, la valeur observée d'un RMW et la branche d'un CAS venant de l'observation ; des exécutions enrichies vers les exécutions du jalon 1 et vers `LRun`, en oubliant `V`.
+
+**E7 — Interface abstraite sûre** (B1.4.1.2). Trois niveaux distincts : légalité du noyau ; légalité de l'interface sûre ; admissibilité de l'exécution sûre, hors de cette phase. L'interface sûre ajoute au noyau les restrictions locales de C22, C42 et C35–C40 par les prédicats de la référence (`RestrictedStep`, `RightsReadFree`, `ControllerRestriction`), avec `ProviderMeta` en paramètre explicite.
+
+**E8 — Contrats de type du fragment** (S1 §66.3 et §67.3 ; P09 ; écart (iv)). `Read3Pre` et `Write3Pre` ne représentent de O9.3 et O10.3 que la validité des ancres. Le reste est porté par deux contrats explicites, paramètres de l'interface enrichie : pour O9.3, que le contrat de type et de stockage permette la lecture ; pour O10.3, que les contraintes des types, du stockage et des abstractions concernés restent valides.
+
+- Ils sont au niveau du noyau, pas de l'interface sûre : ce sont des préconditions de la Spec 1 que la référence ne modélise pas. Une lecture ou une écriture ordinaire dont le contrat ne tient pas est rejetée ; ce n'est ni une quatrième classe, ni une restriction ajoutée à C51.
+- Ils ne lisent pas l'observation. Une condition sur la valeur écrite par un RMW est une condition de formation de la requête, sur `Modify_r`.
+- Leur instance pour le fragment : en écriture, une valeur écrite par `write` dans une unité `Atomic` est dans `ValidValues_K` de son type. En lecture, le contrat peut être trivial, puisque chaque unité n'a qu'un type et que la validité d'un contenu non `Atomic` est différée ; le rapport le dit.
+- La référence n'est pas modifiée et rien ne prétend qu'elle vérifie ces contrats.
+
+Cette phase pose les contrats et prouve leur respect et leur projection (A19). Leur étude — validité intrinsèque et contextuelle, obligations de maintien, O11.3, contraintes de copie — reste à la phase B (J2-T08).
+
+## Énoncés
+
+Chaque énoncé a un numéro de travail, une source et un verdict attendu. « Générique » veut dire : pour toute interface ; « instance » : pour l'instance enrichie de la référence. Un théorème générique du jalon 1 qui s'applique tel quel n'est pas reprouvé : tu le cites.
+
+### J2-T10 — conservation du jalon 1
+
+| N° | Énoncé | Verdict attendu | Source |
+|---|---|---|---|
+| A1 | Toute exécution enrichie se projette par E6 sur une exécution du jalon 1, et de là sur un `LRun` de mêmes étiquettes | prouvé, instance, toute politique | B1.4.1.3 ; C26 ; énoncé 2 du jalon 1 |
+| A2 | Les classes de l'interface enrichie, contrats de E8 compris, sont exhaustives et exclusives ; le rejet prime sur la non-activation et sur l'échec | prouvé | énoncés 3 et 4 |
+| A3 | Une attente légale n'a pas de pas ; le statut de tête est celui du jalon 1 | prouvé | premières phrases des énoncés 5 et 7 (`legalWait_no_step`, `head_status`) |
+| A4 | Les secondes phrases des énoncés 5 et 7 restent précisées : `staleIdentity_counterexample` et `exitFails_counterexample` se transposent à la version enrichie | contre-exemples conservés | rapport du jalon 1, §4 et §7 |
+| A5 | `exitFrame` et `terminate` n'ont pas d'issue `fail` | prouvé, instance | IF-03 ; énoncé 14 |
+| A6 | Un pas de `c` laisse `q_d` inchangé pour tout autre contexte préexistant ; une création ajoute une composante d'identité fraîche | prouvé | B1.4.1.1 ; IF-04 ; énoncé 5 |
+| A7 | Un contexte en `trap` n'a plus de pas et le reste ; sous arrêt global, aucun contexte ne progresse, sans que les composantes locales changent | prouvé, les deux politiques | énoncés 10 et 11 |
+
+Hypothèses H1 à H6 du jalon 1 : pour chacune, le rapport dit si son verdict se transpose à la version enrichie, et rejoue ses contre-exemples. Ce ne sont pas des théorèmes nouveaux.
+
+### J2-T01 — localité
+
+| N° | Énoncé | Verdict attendu | Source |
+|---|---|---|---|
+| A8 | Deux configurations qui ont le même `q_c` présentent la même requête pour `c` | prouvé | P01.1 |
+| A9 | À requête, contexte, état hérité `(S_C, L)`, contrats et paramètres de réalisation fixés, la classe ne dépend pas de `V` | à éprouver : prouvé si aucun contrat du fragment ne lit `V` ; sinon contre-exemple, et le contrat reste | B1.4.1.3 ; E8 |
+| A10 | Un pas de contrôle pur de `c` est une fonction de `q_c` ; il préserve `S_C`, `V`, `L` et les `q_d` | prouvé | P01.8 |
+| A11 | Tant que `q_c` est inchangé, la requête de `c` est inchangée, quels que soient les pas des autres contextes | prouvé | B1.4.1.1 |
+| A12 | La classe de cette requête peut changer pendant l'attente | témoin | B1.4.1.1 |
+
+A9 n'est pas une règle de B1.4 : P01.4 laisse la classification lire l'état global. Si un contrat légitime de lecture ou d'écriture impose une condition sur le contenu et fait dépendre la classe de `V`, rapporte la dépendance et son témoin. Tu ne retires ni n'affaiblis un contrat pour obtenir l'indépendance.
+
+### J2-T02 — interface
+
+| N° | Énoncé | Verdict attendu | Source |
+|---|---|---|---|
+| A13 | La classe d'une requête ne dépend pas de l'observation | prouvé, instance | IF-01 |
+| A14 | Si la classe est `ok`, toute observation de `Obs_K(r)` a un successeur | prouvé, instance ; sinon contre-exemple | IF-02 |
+| A15 | Toute requête bien formée a un domaine habité ; une requête à domaine vide n'est pas bien formée et n'est `ok` par aucune vacuité | prouvé, et témoin de requête mal formée | IF-05, P19 |
+| A16 | Un succès de l'interface sûre est un succès du noyau | prouvé | B1.4.1.2 |
+| A17 | La réciproque est fausse | deux témoins : lecture ordinaire sous `Observe` sur `Atomic` (C42) ; accès au contrôleur (C22.4) | B1.4.1.2 |
+| A18 | La restriction qui lit le successeur a le même verdict pour tous les successeurs autorisés | prouvé, par la fonctionnalité du pas ; rapporter tout successeur non unique | B1.4.1.2 ; énoncé 8 |
+| A19 | Une lecture ou une écriture ordinaire `ok` de l'interface enrichie (a) satisfait son contrat de E8 et (b) satisfait `Read3Pre` ou `Write3Pre`. (c) La réciproque de (b) est fausse | (a), (b) prouvés pour tout contrat ; (c) témoin sur l'instance du fragment : un `write` d'une valeur hors de `ValidValues_K` dans une unité `Atomic`, accepté par la référence et refusé par le contrat, et son jumeau accepté | S1 §66.3, §67.3 ; écart (iv) |
+
+Pour A14, la classe d'un CAS est celle de ses deux branches à la fois : la validité de la requête et de ses deux ordres ne dépend pas de l'issue de la comparaison. Si la référence rejette une branche et pas l'autre pour une même requête, rapporte le cas ; ne redéfinis pas le domaine pour l'éviter.
+
+Pour les phases de C5, le rapport dit dans quel état la restriction de l'interface sûre évalue chaque source d'un `spawn` par valeur (`EncapVals`), sans énoncé nouveau.
+
+### J2-T12 — atomique et domaine
+
+| N° | Énoncé | Verdict attendu | Source |
+|---|---|---|---|
+| A20 | La valeur écrite par un RMW est `Modify_r(o)`, où `o` est l'observation du même pas ; si `Modify_r` préserve la validité, la valeur écrite est valide | prouvé ; l'hypothèse sur `Modify_r` est explicite | P01.7, P20 ; écart (i) |
+| A21 | Pour un CAS : sur la branche succès, `Match_K(v, attendu)` et le pas se projette sur une modification O11 qui écrit le remplacement ; sur la branche échec, il se projette sur une lecture C37 sans modification | prouvé | C39 ; P20 ; écart (iii) |
+| A22 | Le domaine d'un CAS bien formé est habité, pour `Strong_K` vrai comme pour `Strong_K` faux | prouvé ; un contrat témoin de chaque sorte | P20 |
+| A23 | Les ordres admis sont ceux de C40, et leur légalité ne dépend pas de l'observation | prouvé | C40 |
+| A24 | Pour une lecture ordinaire d'une région, les composantes d'observation sont indépendantes : le domaine est un produit, sans instantané global | prouvé ; témoin à deux unités `Atomic` | P19 ; écart (ii) |
+| A25 | Toute valeur écrite dans une unité `Atomic` par un pas enrichi est dans `ValidValues_K` de son type, sous les hypothèses de validité des opérandes et de l'état initial ; pour `write`, la validité vient du contrat de E8 | prouvé, côté écriture | P19 |
+
+A25 ne couvre que les écritures. Que toute observation justifiée par un graphe cohérent soit dans le domaine demande la correspondance des valeurs, qui relève de la phase B : ne la tente pas.
+
+### J2-T03 — résultats
+
+| N° | Énoncé | Verdict attendu | Source |
+|---|---|---|---|
+| A26 | À configuration, contexte, observation et successeur hérité fixés, le successeur enrichi est unique | prouvé | P01.5 |
+| A27 | Sur l'instance de référence, à configuration, contexte et observation fixés, le successeur enrichi est unique | à prouver sur l'instance enrichie ; rapporter toute identité fraîche qui serait un choix | énoncé 8 ; B1.4.1.3 |
+| A28 | Pour chaque opération qui crée une identité, `ResultId` rend l'identité de l'effet : absente de `s`, présente dans `s'` avec les attributs que le contrat de l'opération donne à sa catégorie | prouvé, opération par opération | B1.4.1.3 |
+| A29 | Lier un résultat dans `Q` ne change pas `S_C` | prouvé | P01.3 |
+| A30 | Une lecture ordinaire d'une feuille non `Atomic` rend le contenu de `V` ; après une écriture ordinaire de `w` sur cette feuille, sans autre écriture, elle rend `w` | prouvé, sous les prémisses que la feuille est dans le domaine de `V` et qu'aucune opération différée ne la touche entre-temps | P01.6 |
+| A31 | Le résultat d'un `readShared`, d'un RMW ou d'un CAS est une fonction de l'observation du même pas et, pour le RMW, de la valeur écrite ; aucune seconde lecture n'intervient | prouvé | P19, P20 |
+| A32 | Pour une lecture ordinaire d'une région mixte, chaque composante `Atomic` du résultat vient de l'observation correspondante du même pas, et chaque composante non `Atomic` vient de `V` sous son contrat. Le pas n'ajoute ni lecture, ni instantané global | prouvé ; témoin d'une région mixte | P19 ; B1.4.1.4 |
+
+Précisions :
+
+- **A27.** `refInterface_stepFunctional` et `lstep_det` fixent le successeur hérité. Ils ne disent rien de `V'`, de `k_id`, de `k_val` ni de `q'_c` : l'unicité de ces composantes est à établir sur l'instance enrichie.
+- **A28.** Les attributs dépendent de la catégorie : mode, détenteur et empreinte pour une autorité ; l'entrée de registre que le contrat prescrit pour un contexte, un cadre, un mutex ou une arène. Aucun attribut n'est exigé d'une catégorie qui ne l'a pas.
+- **A32.** Le témoin a au moins une unité `Atomic` et une feuille non `Atomic`. Les contenus représentés par une autorité stockée sont hors de ce témoin.
+
+Le rapport donne, pour les seize sortes de requêtes de la référence, ce que rend chacune : rien, une identité, une valeur, ou une valeur et un statut, avec sa justification. Aucun résultat public n'est imposé à une opération qui n'en a pas besoin.
+
+## Témoins
+
+Chaque témoin établit la non-vacuité d'une conjonction ; aucun ne remplace une preuve générale. Chaque rejet a un jumeau accepté. Au minimum : A12 ; les deux de A17 et leurs jumeaux ; la requête mal formée de A15 ; les deux contrats de A22 ; les deux unités de A24 ; le `write` refusé par le contrat de type et son jumeau (A19) ; la région mixte de A32 ; un RMW dont le résultat lie l'observation du pas (cas 38 de l'annexe B) ; un CAS en échec, qui est un succès de l'évaluation et non un `fail`.
+
+## Cas d'arrêt
+
+Arrête-toi et rapporte dans ces cas, et dans ces cas seulement :
+
+1. un écart à la tâche 0, dans les conditions que cette tâche fixe ;
+2. un énoncé exige de modifier un fichier présent à `J1`, hors imports de `formal/Ern.lean` ;
+3. un passage d'une spec gelée admet deux lectures qui changent un verdict de ce brief ;
+4. une dépendance axiomatique que les « Règles Lean » n'autorisent pas.
+
+Un énoncé réfuté n'est pas un cas d'arrêt : donne le contre-exemple et continue. Un énoncé qui ne se prouve qu'avec la correspondance des valeurs n'est pas prouvé dans cette phase : rapporte-le, sans l'affaiblir. Une question n'est posée que pour un cas d'arrêt.
+
+## Règles Lean
+
+- Aucun `sorry`, `admit`, `axiom`, `native_decide`, `noncomputable`. `decide +kernel` est admis.
+- Convention axiomatique, reconduite pour ce jalon seulement :
+  - la seule base de confiance est `main` à `S`, toutes ses constantes, instances de décision comprises ;
+  - les preuves nouvelles indépendantes de la référence n'utilisent qu'un sous-ensemble de `{propext, Quot.sound}` ;
+  - `Classical.choice` n'est admis que par héritage d'une constante de cette base ;
+  - toute autre dépendance axiomatique est un cas d'arrêt, sans contournement.
+- Les hypothèses sont explicites. Toute structure d'hypothèses a un témoin d'habitation.
+- Audit, sur toutes les constantes nouvelles depuis la base, jalon 1 compris, auxiliaires engendrées comprises, quel que soit leur module :
+  - Git : `git diff --name-status 436141f… HEAD` ne montre que `M formal/Ern.lean` et des lignes `A` sous `formal/Ern/ControlFlow/` et `formal/reports/` ; arbre propre et build relancé au moment du script.
+  - Identité des déclarations de la base : la comparaison exacte ci-dessous. M, Mt, A et R sont vides, et aucune constante externe ne diffère : toute déclaration de la base est U.
+  - Axiomes et provenance, par le même script : toute déclaration N a ses axiomes dans `{propext, Quot.sound, Classical.choice}` ; aucune n'emploie directement une constante externe porteuse ; les deux calculs d'axiomes coïncident. `Classical.choice` n'entre donc que par une déclaration de la base, et le script liste ces origines.
+- `lake build` sans nouvel avertissement. Le `grep` d'`AGENTS.md` ne renvoie rien ; `grep -rn 'noncomputable' formal/Ern/ControlFlow/` non plus.
+- Aucun énoncé ni dépendance modifié pour faire passer une preuve. Aucun affaiblissement silencieux.
+- Code, docstrings et messages de commit en anglais. Conventional Commits, sans `Co-Authored-By`. Commit à chaque module compilant.
+
+### Comparaison exacte
+
+Elle applique la convention ci-dessus sans la modifier. Le hachage d'expression, sur 32 bits, n'est pas un critère d'identité : deux déclarations de même nom sont **identiques** si leurs `ConstantInfo` sont structurellement égales, sur les huit sortes et tous leurs champs, expressions comparées au renommage des variables liées et aux annotations de liaison près.
+
+Une **constante externe porteuse** est une constante hors `Ern.*` dont les axiomes ne sont pas tous dans `{propext, Quot.sound}`. Classes d'une déclaration de la tête : **N**, absente de la base ; **M**, non identique (**Mt** si la sorte, les univers ou le type diffèrent) ; **A**, identique mais dont la clôture de dépendances contient une constante nouvelle ou non identique ; **U**, identique ainsi que toute sa clôture, constantes externes comprises ; **R**, présente dans la base et absente de la tête.
+
+Mode d'emploi :
+
+1. Base construite à part : `git worktree add --detach <dossier hors dépôt> 436141f84bf418cf7c130e614abd7ac333d8e680`, puis `lake build` dans son `formal/`. Tu retires cet arbre de travail à la fin.
+2. Depuis le `formal/` de la tête, script non commité :
+
+   ```
+   lake env lean --run exactdiff.lean <base>/formal . --lists > spec3-m2a.exactdiff.tsv
+   ```
+
+   Il lit un module par fichier `.lean` de `formal/Ern/`. Son code de sortie est non nul si un axiome sort de l'ensemble admis, si une déclaration N, M ou A emploie directement une constante externe porteuse, si les deux calculs d'axiomes divergent, ou si une constante externe diffère.
+3. Je relancerai cette comparaison sur ton correctif, doublée d'une seconde méthode indépendante.
+
+Le script est compilé et éprouvé sur Lean 4.35.0 : sur l'arbre de l'investigation du cycle causal contre la base, il rend les valeurs de l'audit de cette investigation (217 nouvelles, dont 169 avec `Classical.choice`, 14 origines) ; sur un arbre muté à dessein, il rend les classes attendues.
+
+```lean
+import Lean
+open Lean
+
+/-!
+Exact differential comparison of two built trees of the Ern formalisation.
+
+    lake env lean --run exactdiff.lean <base formal dir> <head formal dir> [--lists]
+
+Both trees are built with the toolchain that runs this file. The two environments are loaded in one
+process; every constant is compared by the structural equality of `ConstantInfo`, which covers all
+the fields of the eight sorts. Expressions are compared up to the names of bound variables and
+binder annotations. No hash is an identity criterion.
+
+Classes of a declaration (a constant of a module `Ern.*`):
+N new, M modified (Mt: sort, universe parameters or type differ), A affected (identical, but its
+dependency closure meets a new or modified constant), U unchanged (identical, closure identical),
+R removed.
+-/
+
+abbrev CMap := Std.HashMap Name ConstantInfo
+
+partial def leanFiles (dir : System.FilePath) : IO (Array System.FilePath) := do
+  let mut out := #[]
+  for e in (← dir.readDir) do
+    if (← e.path.isDir) then out := out ++ (← leanFiles e.path)
+    else if e.path.extension == some "lean" then out := out.push e.path
+  return out
+
+structure Tree where
+  env : Environment
+  consts : CMap
+
+/-- Loads one module per `.lean` file under `<formal>/Ern`, from the build directory of `formal`. -/
+def load (formal : System.FilePath) : IO Tree := do
+  let formal ← IO.FS.realPath formal
+  let k := formal.components.length
+  let mods := (← leanFiles (formal / "Ern")).map fun f =>
+    ((f.withExtension "").components.drop k).foldl (fun n s => Name.mkStr n s) Name.anonymous
+  searchPathRef.set [formal / ".lake" / "build" / "lib" / "lean", ← getLibDir (← findSysroot)]
+  let env ← importModules ((mods.qsort Name.lt).map fun m => { module := m }) {} (trustLevel := 0)
+  let env := env.setExporting false
+  return { env, consts := env.constants.fold (fun m n ci => m.insert n ci) {} }
+
+def Tree.modOf (t : Tree) (n : Name) : Name :=
+  match t.env.getModuleIdxFor? n with
+  | some i => t.env.header.moduleNames[i.toNat]!
+  | none => .anonymous
+
+def Tree.isErn (t : Tree) (n : Name) : Bool := (`Ern).isPrefixOf (t.modOf n)
+
+/-- Constants a declaration refers to, whatever its sort. -/
+def usedOf (ci : ConstantInfo) : Array Name :=
+  let s := ci.type.getUsedConstantsAsSet
+  let s := match ci with
+    | .defnInfo v => s ++ v.value.getUsedConstantsAsSet
+    | .thmInfo v => s ++ v.value.getUsedConstantsAsSet
+    | .opaqueInfo v => s ++ v.value.getUsedConstantsAsSet
+    | .inductInfo v => (v.ctors ++ v.all).foldl (·.insert ·) s
+    | .ctorInfo v => s.insert v.induct
+    | .recInfo v => v.rules.foldl (fun (s : NameSet) (r : RecursorRule) => s ++ r.rhs.getUsedConstantsAsSet)
+        (v.all.foldl (·.insert ·) s)
+    | _ => s
+  s.toArray
+
+/-- Same expressions, names of bound variables and binder annotations included. -/
+def strictEq (a b : ConstantInfo) : Bool :=
+  a.type.equal b.type && match a, b with
+    | .defnInfo x, .defnInfo y => x.value.equal y.value
+    | .thmInfo x, .thmInfo y => x.value.equal y.value
+    | .opaqueInfo x, .opaqueInfo y => x.value.equal y.value
+    | .recInfo x, .recInfo y => (x.rules.zip y.rules).all fun (r, r') => r.rhs.equal r'.rhs
+    | _, _ => true
+
+def kindOf : ConstantInfo → String
+  | .axiomInfo _ => "axiom" | .defnInfo _ => "def" | .thmInfo _ => "thm" | .opaqueInfo _ => "opaque"
+  | .quotInfo _ => "quot" | .inductInfo _ => "induct" | .ctorInfo _ => "ctor" | .recInfo _ => "rec"
+
+/-- Auxiliary constants generated by Lean, for presentation only. -/
+def isAux (n : Name) : Bool := (privateToUserName n).isInternalDetail
+
+instance : MonadEnv (StateM Environment) := ⟨get, modify⟩
+
+/-- `Lean.collectAxioms`, the function behind `#print axioms`. -/
+def axiomsDirect (env : Environment) (n : Name) : Array Name :=
+  ((collectAxioms n : StateM Environment (Array Name)).run' env).qsort Name.lt
+
+/-- Constants from which a member of `seeds` is reachable, `seeds` included. -/
+def reach (rev : Std.HashMap Name (Array Name)) (seeds : Array Name) : NameSet := Id.run do
+  let mut seen : NameSet := seeds.foldl (·.insert ·) {}
+  let mut todo := seeds
+  while h : todo.size > 0 do
+    let c := todo[todo.size - 1]
+    todo := todo.pop
+    for v in rev.getD c #[] do
+      unless seen.contains v do
+        seen := seen.insert v
+        todo := todo.push v
+  return seen
+
+def main (args : List String) : IO UInt32 := do
+  let [baseDir, headDir] := args.filter (· != "--lists")
+    | IO.eprintln "usage: exactdiff.lean <base formal dir> <head formal dir> [--lists]"; return 2
+  let B ← load baseDir
+  let H ← load headDir
+  let names (t : Tree) := (t.consts.fold (fun a n _ => a.push n) #[]).qsort Name.lt
+  let namesB := names B
+  let namesH := names H
+  -- exact local identity
+  let changed := namesH.filter fun n => match B.consts[n]? with
+    | some b => b != H.consts[n]!
+    | none => true
+  let extChanged := changed.filter fun n => !H.isErn n && B.consts.contains n
+  -- dependency graph of the head, reversed
+  let mut rev : Std.HashMap Name (Array Name) := {}
+  for n in namesH do
+    for u in usedOf H.consts[n]! do
+      rev := rev.insert u ((rev.getD u #[]).push n)
+  let hit := reach rev changed
+  let cls (n : Name) : String :=
+    match B.consts[n]? with
+    | none => "N"
+    | some b =>
+      let h := H.consts[n]!
+      if b != h then
+        if kindOf b != kindOf h || b.levelParams != h.levelParams || b.type != h.type then "Mt" else "M"
+      else if hit.contains n then "A" else "U"
+  let ern := namesH.filter H.isErn
+  let removed := namesB.filter fun n => B.isErn n && !H.consts.contains n
+  -- axioms, by reachability from each axiom of the head
+  let axs := namesH.filter fun n => H.consts[n]! matches .axiomInfo _
+  let reachOf := axs.map fun a => (a, reach rev #[a])
+  let axiomsOf (n : Name) : Array Name := (reachOf.filter (·.2.contains n)).map (·.1)
+  let allowed : Array Name := #[``propext, ``Quot.sound, ``Classical.choice]
+  let carries (n : Name) : Bool := (axiomsOf n).any fun a => a != ``propext && a != ``Quot.sound
+  let mut count : Std.HashMap String (Nat × Nat) := {}
+  let mut lines : Array String := #[]
+  let mut badAx := #[]
+  let mut badCarrier := #[]
+  let mut disagree := #[]
+  let mut origins : NameSet := {}
+  let mut notStrict := 0
+  let mut moved := 0
+  let mut withChoice := 0
+  for n in ern do
+    let c := cls n
+    let (k, kUser) := count.getD c (0, 0)
+    count := count.insert c (k + 1, if isAux n then kUser else kUser + 1)
+    if B.consts.contains n && B.modOf n != H.modOf n then moved := moved + 1
+    if c == "U" then
+      unless strictEq B.consts[n]! H.consts[n]! do notStrict := notStrict + 1
+    else
+      let ax := axiomsOf n
+      let direct := axiomsDirect H.env n
+      let used := usedOf H.consts[n]!
+      let carriers := used.filter fun u => !H.isErn u && carries u
+      for u in used do
+        if H.isErn u && cls u == "U" && carries u then origins := origins.insert u
+      if ax.contains ``Classical.choice then withChoice := withChoice + 1
+      unless ax.all allowed.contains do badAx := badAx.push n
+      unless carriers.isEmpty do badCarrier := badCarrier.push n
+      unless ax.qsort Name.lt == direct do disagree := disagree.push n
+      lines := lines.push s!"{c}\t{n}\t{H.modOf n}\t{kindOf H.consts[n]!}\t{if isAux n then "aux" else "user"}\t{direct}\t{carriers}"
+  for n in removed do
+    lines := lines.push s!"R\t{n}\t{B.modOf n}\t{kindOf B.consts[n]!}\t{if isAux n then "aux" else "user"}\t\t"
+  let removedUser := removed.filter (!isAux ·)
+  IO.println s!"constants: base {namesB.size}, head {namesH.size}; declarations Ern.*: base {(namesB.filter B.isErn).size}, head {ern.size}"
+  for c in ["N", "M", "Mt", "A", "U"] do
+    let (k, kUser) := count.getD c (0, 0)
+    IO.println s!"{c}: {k} (not auxiliary: {kUser})"
+  IO.println s!"R: {removed.size} (not auxiliary: {removedUser.size})"
+  IO.println s!"U identical up to bound names or binder annotations only: {notStrict}"
+  IO.println s!"declarations whose module changed: {moved}"
+  IO.println s!"external constants: changed {extChanged.size}, only in head {(namesH.filter fun n => !H.isErn n && !B.consts.contains n).size}, only in base {(namesB.filter fun n => !B.isErn n && !H.consts.contains n).size}"
+  IO.println s!"axiom constants present in the head environment: {axs}"
+  IO.println s!"N, M, A with an axiom outside the allowed set: {badAx.size} {badAx}"
+  IO.println s!"N, M, A using an external carrier directly: {badCarrier.size} {badCarrier}"
+  IO.println s!"N, M, A where the two axiom computations disagree: {disagree.size} {disagree}"
+  IO.println s!"N, M, A depending on Classical.choice: {withChoice}"
+  let originList := origins.toArray.qsort Name.lt
+  IO.println s!"origins (U declarations carrying Classical.choice, used directly by N, M, A): {originList.size} (not auxiliary: {(originList.filter (!isAux ·)).size})"
+  if args.contains "--lists" then
+    IO.println "class\tname\tmodule\tsort\taux\taxioms (collectAxioms)\texternal carriers used directly"
+    for l in lines do IO.println l
+    for o in originList do IO.println s!"origin\t{o}\t{H.modOf o}"
+  return if extChanged.isEmpty && badAx.isEmpty && badCarrier.isEmpty && disagree.isEmpty then 0 else 1
+```
+
+Le script ne voit ni les docstrings, ni les attributs, ni les notations : `git diff` les couvre.
+
+## La porte
+
+La phase B ne s'ouvre pas d'elle-même. Tu t'arrêtes après la livraison, quels que soient les statuts : un énoncé précisé ou réfuté n'ouvre ni ne ferme la phase B, la décision se prend à la porte. Elle dépend de ce que le rapport contient :
+
+1. la signature élaborée, tous paramètres et instances visibles, de chaque définition E1 à E8 et de chaque énoncé ;
+2. pour chaque définition, ce que la phase B doit pouvoir y ajouter sans la modifier : invariant de domaine de `V`, correspondance des valeurs, contrats de type, opérations différées ;
+3. le statut de chaque énoncé A1 à A32 : prouvé tel qu'écrit, précisé, ou réfuté, avec le contre-exemple ;
+4. un audit sans violation et un build sans nouvel avertissement ;
+5. la tête de code consignée, un correctif et la sortie de la comparaison exacte.
+
+## Livraison
+
+**Correctif**, hors dépôt : `git diff --binary 436141f84bf418cf7c130e614abd7ac333d8e680 <tête de code> > spec3-m2a.patch`. Il contient le jalon 1 rebasé et cette phase. Vérifie qu'il s'applique sur une copie propre de `S` et rend l'arbre `git rev-parse <tête de code>^{tree}`.
+
+**Sortie de la comparaison exacte**, hors dépôt : `spec3-m2a.exactdiff.tsv`, produite sur la tête de code.
+
+**Rapport** `formal/reports/spec3-m2a.md`, en français, commité après la tête de code :
+
+1. **Tâche 0**, ligne par ligne, avec les identifiants complets de `J1` et des commits rebasés.
+2. **État Git et build** : tête de code, arbre, SHA-256 du correctif et de la sortie de la comparaison, `git diff --name-status`, build et avertissements.
+3. **Audit** : lignes de synthèse de la comparaison exacte, telles quelles ; origines de `Classical.choice` hors auxiliaires ; `#print axioms` de chaque théorème nouveau.
+4. **Fragment et définitions E1 à E8** : le fragment tel que formalisé ; signatures élaborées ; décisions de représentation ; ce que la phase B doit pouvoir ajouter à chaque définition sans la modifier.
+5. **Énoncés A1 à A32** : énoncé élaboré, source, verdict attendu, verdict obtenu, fragment. Distingue les preuves génériques des résultats d'instance, et les fragments des exécutions concrètes.
+6. **Théorèmes du jalon 1 réutilisés** : leur énoncé élaboré et leurs axiomes, en particulier `IExec.run_sound`, `init_scoped`, `kstep_scoped`, `run_scoped` ; pour `trapped_stays`, ses hypothèses et son rapport à IF-04.
+7. **Écarts au jalon 1**, un par un : (i) valeur observée du RMW ; (ii) observations et résultats de la lecture ordinaire ; (iii) CAS ; (iv) contraintes de type de `Read3Pre` et `Write3Pre`.
+8. **Hypothèses H1 à H6** et contre-exemples rejoués.
+9. **Témoins**, avec leur source complet.
+10. **Table des résultats** des seize sortes de requêtes.
+11. **Constats sur les specs gelées**, passage et exemple, sans proposition de rédaction.
+12. **Ce que la phase n'établit pas**, et ce qu'elle laisse à la phase B.
+
+## Ordre
+
+Tâche 0 → E1, E2, E8 → E3 à E6 → A1 à A7 → A8 à A12 → E7, A13 à A19 → A20 à A25 → A26 à A32 → témoins → comparaison exacte et audit → correctif → rapport.
+</pasted_content id="9aca">
