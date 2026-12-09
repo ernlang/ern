@@ -25,7 +25,8 @@ Aucun cas d'arrêt. Les trente-deux énoncés ont un statut :
 | Témoin ou contre-exemple attendu, obtenu | A4 (les deux contre-exemples se transposent), A12, A17 |
 | Prouvé pour le fragment, dépendance montrée hors du fragment | A9 |
 | Précisé | A1, A25, A30 |
-| Réfuté | aucun |
+| Réfuté en entier | aucun |
+| Réfuté pour une de ses lectures, avec contre-exemple | A1, première moitié, lue sur l'instance de référence du jalon 1 : `rmw_no_common_request` |
 
 Les trois précisions :
 
@@ -144,7 +145,7 @@ comparaison de la tête de code rendant les mêmes.
 | Correctif, hors dépôt | `/Users/guygouri/Downloads/spec3-m2a.patch`, 706 303 octets, SHA-256 `7a2a96141b0ab6ff58329b0065b8ab41b90b3fe6b54d95fe05e695ad83f01afb` |
 | Sortie de la comparaison exacte, hors dépôt | `/Users/guygouri/Downloads/spec3-m2a.exactdiff.tsv`, 243 018 octets, SHA-256 `a335cb47e49d450aa071fc9d424096ca6d24b4e2ab387a112357bb1f837885a4` |
 | `git status --short` à la tête de code | vide |
-| `lake build` à la tête de code, arbre propre | `Build completed successfully (147 jobs).`, 0 avertissement (118 à `S`, 137 à `J1`) |
+| `lake build` à la tête de code, arbre propre | `Build completed successfully (147 jobs).`, 0 avertissement. À `S` : 118 tâches, 0 avertissement ; à `J1` : 137 tâches, 0 avertissement |
 | `grep` d'`AGENTS.md` | aucune sortie |
 | `grep -rn 'noncomputable' formal/Ern/ControlFlow/` | aucune sortie |
 | Lignes de plus de 100 caractères dans les modules nouveaux | aucune |
@@ -219,9 +220,11 @@ c9060aee6e7ea20194020c0799448db3c20c2d78 test(control-flow): prove two domain ex
 
 Deux théorèmes de témoins portent `set_option maxHeartbeats 1000000 in` (`witness_wait_class`,
 `witness_local_typed`). L'option relève la limite de travail de l'élaborateur pour une
-déclaration ; elle ne change ni l'énoncé ni ce que le noyau vérifie. Cause : un témoin est
-quantifié sur l'effet `D` des requêtes différées, donc `decide` est refusé (variable libre) et
-l'évaluation passe par l'unification, sans cache. La base emploie la même option
+déclaration ; elle ne change ni l'énoncé ni ce que le noyau vérifie. Ce qui a été observé : ces
+témoins sont quantifiés sur l'effet `D` des requêtes différées, donc `decide` est refusé (variable
+libre) et leurs conjoints calculés sont prouvés par `cases pol <;> rfl` ; sans l'option, dans un
+fichier temporaire hors dépôt, les deux théorèmes échouent sur la limite par défaut
+(« maximum number of heartbeats (200000) has been reached »). La base emploie la même option
 (`Ern/Corpus/ConcurrencyExec.lean`, lignes 409 et 507, à 400 000). `formal/DESIGN.md` n'en dit
 rien : je le signale au lieu de le décider.
 
@@ -3645,7 +3648,9 @@ Axiomes : `propext`.
 
 `shared_orders` : un pas réussi a ses ordres dans leurs lignes de C40, par les prédicats de la
 référence (`LoadOrderOK`, `WriteDisciplineOK`, `RMWOrderOK`, `CasOrdersOK`), qui ne lisent que la
-requête. L'indépendance de la légalité à l'observation est A13.
+requête. Le sens prouvé est : pas réussi ⇒ ordres de C40. Le sens inverse n'est pas un énoncé de
+cette phase : qu'un ordre de C40 soit accepté dépend des autres préconditions de la référence.
+L'indépendance de la légalité à l'observation est A13.
 
 **`shared_orders`** — `formal/Ern/ControlFlow/EvalAtomic.lean`, lignes 109 à 142. Texte source, preuve exclue :
 
@@ -4965,6 +4970,298 @@ Axiomes : `propext`, `Classical.choice`, `Quot.sound`.
 
 39 théorèmes, relevés sur les termes élaborés : toute constante d'un module `Eval*`, auxiliaires comprises, et les théorèmes des autres modules de `Ern.ControlFlow` que son terme emploie directement. Les axiomes sont ceux de la colonne de la comparaison exacte.
 
+Énoncés élaborés des 32 qui ne sont pas donnés plus haut dans cette section :
+
+**`KStep.op_ok`** (jalon 1). Sortie de `#check @Ern.ControlFlow.KStep.op_ok` :
+
+```text
+@KStep.op_ok : ∀ {I : OpInterface} {P : RealParams I} {cfg cfg' : Config I} {c w : Nat} {r : I.Req} {o : I.Obs r},
+  KStep P cfg (StepLabel.op c r o w) cfg' → P.Ok r c o cfg.st
+```
+
+Axiomes : `propext`.
+
+**`KStep.thr`** (jalon 1). Sortie de `#check @Ern.ControlFlow.KStep.thr` :
+
+```text
+@KStep.thr : ∀ {I : OpInterface} {P : RealParams I} {cfg cfg' : Config I} {l : StepLabel I},
+  KStep P cfg l cfg' → ∃ th, cfg.thr l.ctx = some th
+```
+
+Axiomes : `propext`.
+
+**`RealParams.fallible_kind`** (jalon 1). Sortie de `#check @Ern.ControlFlow.RealParams.fallible_kind` :
+
+```text
+@RealParams.fallible_kind : ∀ {I : OpInterface} (self : RealParams I) (r : I.Req),
+  self.fallible r → I.kind r = ReqKind.enter ∨ I.kind r = ReqKind.create
+```
+
+Axiomes : aucun.
+
+**`RealParams.ok_not_fail`** (jalon 1). Sortie de `#check @Ern.ControlFlow.RealParams.ok_not_fail` :
+
+```text
+@RealParams.ok_not_fail : ∀ {I : OpInterface} (P : RealParams I) {r : I.Req} {c : Nat} {o : I.Obs r} {st : I.State},
+  P.Ok r c o st → ¬P.Fail r c o st
+```
+
+Axiomes : aucun.
+
+**`child_kind`** (jalon 1). Sortie de `#check @Ern.ControlFlow.child_kind` :
+
+```text
+@child_kind : ∀ {I : OpInterface} {th : Thread I} {r : I.Req} {h : Option (Handler I)},
+  th.head = Head.req r h → th.child ≠ none → I.kind r = ReqKind.create
+```
+
+Axiomes : `propext`.
+
+**`child_scoped`** (jalon 1). Sortie de `#check @Ern.ControlFlow.child_scoped` :
+
+```text
+@child_scoped : ∀ {I : OpInterface} {th u : Thread I}, th.scoped = true → th.child = some u → u.scoped = true
+```
+
+Axiomes : `propext`.
+
+**`ctlStep_openFrames`** (jalon 1). Sortie de `#check @Ern.ControlFlow.ctlStep_openFrames` :
+
+```text
+@ctlStep_openFrames : ∀ {I : OpInterface} (th : Thread I), openFrames th.ctlStep.kont = openFrames th.kont
+```
+
+Axiomes : `propext`.
+
+**`ctlStep_scoped`** (jalon 1). Sortie de `#check @Ern.ControlFlow.ctlStep_scoped` :
+
+```text
+@ctlStep_scoped : ∀ {I : OpInterface} {th : Thread I}, th.scoped = true → th.ctlStep.scoped = true
+```
+
+Axiomes : `propext`.
+
+**`failStep_kont`** (jalon 1). Sortie de `#check @Ern.ControlFlow.failStep_kont` :
+
+```text
+@failStep_kont : ∀ {I : OpInterface} (th : Thread I) (h : Handler I), (th.failStep h).kont = th.kont
+```
+
+Axiomes : aucun.
+
+**`failStep_scoped`** (jalon 1). Sortie de `#check @Ern.ControlFlow.failStep_scoped` :
+
+```text
+@failStep_scoped : ∀ {I : OpInterface} {th : Thread I} {r : I.Req} {h : Handler I},
+  th.scoped = true → th.head = Head.req r (some h) → (th.failStep h).scoped = true
+```
+
+Axiomes : `propext`.
+
+**`finished_of_status`** (jalon 1). Sortie de `#check @Ern.ControlFlow.finished_of_status` :
+
+```text
+@finished_of_status : ∀ {I : OpInterface} {cfg : Config I} {c : Nat},
+  cfg.status? c = some HeadKind.finished → cfg.Finished c
+```
+
+Axiomes : `propext`.
+
+**`fronts_of_front?`** (jalon 1). Sortie de `#check @Ern.ControlFlow.fronts_of_front?` :
+
+```text
+@fronts_of_front? : ∀ {I : OpInterface} {cfg : Config I} {c : Nat} {r : I.Req}, cfg.front? c = some r → cfg.Fronts c r
+```
+
+Axiomes : `propext`.
+
+**`getT_setT_isSome`** (jalon 1). Sortie de `#check @Ern.ControlFlow.getT_setT_isSome` :
+
+```text
+@getT_setT_isSome : ∀ {I : OpInterface} {c d : Nat} {t : Thread I} (l : List (Nat × Thread I)),
+  (getT d (setT c t l)).isSome = (getT d l).isSome
+```
+
+Axiomes : `propext`.
+
+**`getT_setT_ne`** (jalon 1). Sortie de `#check @Ern.ControlFlow.getT_setT_ne` :
+
+```text
+@getT_setT_ne : ∀ {I : OpInterface} {c d : Nat} {t : Thread I},
+  d ≠ c → ∀ (l : List (Nat × Thread I)), getT d (setT c t l) = getT d l
+```
+
+Axiomes : `propext`.
+
+**`getT_setT_self`** (jalon 1). Sortie de `#check @Ern.ControlFlow.getT_setT_self` :
+
+```text
+@getT_setT_self : ∀ {I : OpInterface} {c : Nat} {t u : Thread I} {l : List (Nat × Thread I)},
+  getT c l = some u → getT c (setT c t l) = some t
+```
+
+Axiomes : `propext`.
+
+**`head_trapped_iff`** (jalon 1). Sortie de `#check @Ern.ControlFlow.head_trapped_iff` :
+
+```text
+@head_trapped_iff : ∀ {I : OpInterface} {th : Thread I}, th.head = Head.trapped ↔ th.trapped = true
+```
+
+Axiomes : `propext`.
+
+**`kstep_ctl_state`** (jalon 1). Sortie de `#check @Ern.ControlFlow.kstep_ctl_state` :
+
+```text
+@kstep_ctl_state : ∀ {I : OpInterface} {P : RealParams I} {cfg cfg' : Config I} {l : StepLabel I},
+  KStep P cfg l cfg' → ¬l.IsOp → cfg'.st = cfg.st
+```
+
+Axiomes : `propext`.
+
+**`kstep_det`** (jalon 1). Sortie de `#check @Ern.ControlFlow.kstep_det` :
+
+```text
+@kstep_det : ∀ {I : OpInterface} {P : RealParams I},
+  I.StepFunctional →
+    ∀ {cfg cfg₁ cfg₂ : Config I} {l₁ l₂ : StepLabel I},
+      KStep P cfg l₁ cfg₁ → KStep P cfg l₂ cfg₂ → l₁.ctx = l₂.ctx → l₁.reqObs = l₂.reqObs → l₁ = l₂ ∧ cfg₁ = cfg₂
+```
+
+Axiomes : `propext`.
+
+**`labelKind_refLabel`** (jalon 1). Sortie de `#check @Ern.ControlFlow.labelKind_refLabel` :
+
+```text
+labelKind_refLabel : ∀ (r : RefReq) (c : Nat) (o : RefObs r), labelKind (refLabel r c o) = refKind r
+```
+
+Axiomes : `propext`.
+
+**`live_before`** (jalon 1). Sortie de `#check @Ern.ControlFlow.live_before` :
+
+```text
+@live_before : ∀ {ks : KShared} {L : MutexLayout} {lbl : Label} {st st' : RefState},
+  LStep ks L lbl st st' → ∀ {d : Nat}, d < st.fst.C.length → st'.fst.Live d → st.fst.Live d
+```
+
+Axiomes : `propext`, `Quot.sound`.
+
+**`lstep_stk`** (jalon 1). Sortie de `#check @Ern.ControlFlow.lstep_stk` :
+
+```text
+@lstep_stk : ∀ {ks : KShared} {L : MutexLayout} {lbl : Label} {st st' : RefState},
+  LStep ks L lbl st st' → StkFacts lbl st st'
+```
+
+Axiomes : `propext`, `Quot.sound`.
+
+**`not_halts_localStop`** (jalon 1). Sortie de `#check @Ern.ControlFlow.not_halts_localStop` :
+
+```text
+@not_halts_localStop : ∀ {I : OpInterface} (cfg : Config I), ¬TrapPolicy.localStop.Halts cfg
+```
+
+Axiomes : aucun.
+
+**`okStep_scoped`** (jalon 1). Sortie de `#check @Ern.ControlFlow.okStep_scoped` :
+
+```text
+@okStep_scoped : ∀ {I : OpInterface} {th : Thread I}, th.scoped = true → ∀ (v id : Nat), (th.okStep v id).scoped = true
+```
+
+Axiomes : `propext`.
+
+**`okStep_shape`** (jalon 1). Sortie de `#check @Ern.ControlFlow.okStep_shape` :
+
+```text
+@okStep_shape : ∀ {I : OpInterface} {th : Thread I} {r : I.Req} {h : Option (Handler I)},
+  th.head = Head.req r h →
+    ∀ (v id : Nat),
+      I.kind r = ReqKind.plain ∧ th.child = none ∧ openFrames (th.okStep v id).kont = openFrames th.kont ∨
+        I.kind r = ReqKind.enter ∧ th.child = none ∧ openFrames (th.okStep v id).kont = openFrames th.kont + 1 ∨
+          I.kind r = ReqKind.create ∧
+              (∃ u, th.child = some u ∧ openFrames u.kont = 0) ∧ openFrames (th.okStep v id).kont = openFrames th.kont ∨
+            r = I.exitReq ∧ th.child = none ∧ openFrames (th.okStep v id).kont + 1 = openFrames th.kont ∨
+              r = I.finishReq ∧ th.child = none ∧ openFrames (th.okStep v id).kont = openFrames th.kont
+```
+
+Axiomes : `propext`.
+
+**`opStepC_fail_alloc`** (jalon 1). Sortie de `#check @Ern.ControlFlow.opStepC_fail_alloc` :
+
+```text
+@opStepC_fail_alloc : ∀ {k : K} {op : KernelOp} {c : Nat} {s : SC},
+  opStepC k op c s Outcome3.fail → ∃ pr ow ls, op = KernelOp.alloc pr ow ls
+```
+
+Axiomes : `propext`, `Quot.sound`.
+
+**`pendingReject_no_step`** (jalon 1). Sortie de `#check @Ern.ControlFlow.pendingReject_no_step` :
+
+```text
+@pendingReject_no_step : ∀ {I : OpInterface} {P : RealParams I} {cfg cfg' : Config I} {l : StepLabel I},
+  KStep P cfg l cfg' → cfg.PendingReject l.ctx → False
+```
+
+Axiomes : `propext`.
+
+**`refFail?_sound`** (jalon 1). Sortie de `#check @Ern.ControlFlow.refFail?_sound` :
+
+```text
+refFail?_sound : ∀ (ks : KShared) [inst : DecidablePred ks.SharedMutable]
+  [inst_1 : (p : Nat) → (ls : LocalShape) → (s : S3) → Decidable (ks.Satisfiable p ls s)] {r : RefReq} {c : Nat}
+  {o : RefObs r} {st : RefState}, refFail? ks r c o st = true → refFail ks r c st
+```
+
+Axiomes : `propext`, `Quot.sound`.
+
+**`refLabel_requester`** (jalon 1). Sortie de `#check @Ern.ControlFlow.refLabel_requester` :
+
+```text
+refLabel_requester : ∀ (r : RefReq) (c : Nat) (o : RefObs r), (refLabel r c o).requester = c
+```
+
+Axiomes : `propext`.
+
+**`refStep?_sound`** (jalon 1). Sortie de `#check @Ern.ControlFlow.refStep?_sound` :
+
+```text
+refStep?_sound : ∀ (ks : KShared) (L : MutexLayout) [inst : DecidablePred ks.Pinned]
+  [inst_1 : DecidablePred ks.SharedMutable]
+  [inst_2 : (p : Nat) → (ls : LocalShape) → (s : S3) → Decidable (ks.Satisfiable p ls s)] {r : RefReq} {c : Nat}
+  {o : RefObs r} {st st' : RefState}, refStep? ks L r c o st = some st' → LStep ks L (refLabel r c o) st st'
+```
+
+Axiomes : `propext`, `Quot.sound`.
+
+**`scoped_setThr`** (jalon 1). Sortie de `#check @Ern.ControlFlow.scoped_setThr` :
+
+```text
+@scoped_setThr : ∀ {I : OpInterface} {cfg : Config I} {c : Nat} {t : Thread I},
+  cfg.Scoped → t.scoped = true → (cfg.setThr c t).Scoped
+```
+
+Axiomes : `propext`.
+
+**`terminate_not_live`** (jalon 1). Sortie de `#check @Ern.ControlFlow.terminate_not_live` :
+
+```text
+@terminate_not_live : ∀ {ks : KShared} {L : MutexLayout} {c : Nat} {st st' : RefState},
+  LStep ks L (Label.terminate c) st st' → ¬st'.fst.Live c
+```
+
+Axiomes : `propext`, `Quot.sound`.
+
+**`trapped_no_step`** (jalon 1). Sortie de `#check @Ern.ControlFlow.trapped_no_step` :
+
+```text
+@trapped_no_step : ∀ {I : OpInterface} {P : RealParams I} {cfg cfg' : Config I} {l : StepLabel I},
+  KStep P cfg l cfg' → cfg.Trapped l.ctx → False
+```
+
+Axiomes : `propext`.
+
 ## 7. Écarts au jalon 1
 
 ### (i) Valeur observée du RMW
@@ -5011,7 +5308,7 @@ la réciproque est fausse (`witness_write_contract`). La référence n'est pas m
 | H3 | (a) prouvé sous F-all ; (b) échoue sous F-all et sous F-priorWrite ; (c) échoue sous F-all, prouvé sous F-priorWrite | **les deux échecs sous F-all : oui sous un contrat qui admet toute valeur, non sous un contrat borné** ; les deux preuves ne sont pas rejouées | `witness_local_typed` |
 | H4 | tient | **oui** | aucune transition gelée touchée ; un résultat est lié dans l'environnement, `Outcome3` et `Life` inchangés |
 | H5 | tient | **oui** | `epreExec_ectxInv`, sans modèle de portée |
-| H6 | table des deux politiques | **oui** | théorèmes génériques de A7 ; `noEStep_iff` |
+| H6 | table des deux politiques, aucune incompatibilité trouvée | **oui pour six lignes sur onze** ; trois non transposées ; les deux témoins W9 non rejoués | détail ci-dessous |
 
 **H2.** L'écart de représentation relevé au jalon 1 — la valeur observée d'un RMW dans la requête —
 est refermé : écart (i).
@@ -5029,16 +5326,32 @@ l'instance enrichie, les deux politiques, tout `D`.
 Le verdict de F-all dépend donc du contrat typé : c'est le sens de « F-all restreint au domaine
 structurel typé ». Que le programme (b) soit localement sûr sur ce domaine n'est **pas** énoncé
 ici ; et le programme (b) écrit 5, qu'un contrat d'écriture pourrait refuser — son `store` n'a
-pas de contrat dans cette phase (E8, limite 1). Les deux preuves positives du jalon 1
-(`soundAll_a`, `soundPriorWrite_c`) portent sur `refInterface` et ne sont pas rejouées : la
-soundness locale relève de la phase B.
+pas de contrat dans cette phase (E8, limite 1).
 
-**H6.** Chaque ligne indépendante de la politique a son pendant générique (`etrapped_no_step`,
-`estep_ctl_state`, `etrapped_stays`) ; les lignes qui exigent une politique aussi
-(`eglobalStop_no_step`, `erun_globalStop`, `elocalStop_step_iff`). Les témoins W9 du jalon 1
-(`witness_w9_local`, `witness_w9_global`) sont des exécutions sur `refInterface` ; avec `m1Result`
-ce sont des exécutions avec résultats, par `estep_iff_kstep`. **Ils ne sont pas rejoués sur
-`evalInterface`.**
+Non rejoué comme tel : l'échec de (b) sous F-priorWrite. L'exécution rejouée est celle du jalon 1,
+où la lecture observe la valeur écrite, mais le prédicat `PriorWrite` n'est pas défini sur
+l'instance enrichie. Non rejouées non plus : les deux preuves positives du jalon 1 (`soundAll_a`,
+`soundPriorWrite_c`), qui portent sur `refInterface`. La soundness locale relève de la phase B.
+
+**H6.** H6 n'a pas de contre-exemple à rejouer : W8 et W9 sont des témoins. Ligne par ligne :
+
+| Ligne de H6 au jalon 1 | Sur la version enrichie |
+|---|---|
+| Le passage en `trap` laisse l'état inchangé (`trap_passage`) | **non transposé comme tel** ; prouvé : un pas qui n'est pas d'opération laisse l'état inchangé (`estep_ctl_state`) |
+| Un contexte en `trap` n'a plus de pas (`trapped_no_step`) | `etrapped_no_step`, générique |
+| Son cycle de vie ne change plus (`trapped_stays`) | `etrapped_stays`, instance |
+| Aucun `join` qui le vise n'est `ok` (`trap_terminal`) | **non transposé** |
+| Ses `frame` ouverts restent ouverts (`preExec_ctxInv`, W8) | invariant `ECtxInv` : `epreExec_ectxInv` ; W8 non rejoué |
+| Statut d'un contexte ; sans pas ; quatre situations (`head_status`, `noStepOf_iff`, `noStep_cases`) | `head_status` ne lit que l'état de contrôle ; `noEStep_iff` et `noEStepOf_iff` ramènent les configurations sans pas enrichi à celles sans pas du jalon 1 |
+| Mêmes pas sans création de contexte (`run_no_create`) | **non transposé** |
+| Aucun pas dès qu'un contexte est en `trap` (`globalStop_no_step`) | `eglobalStop_no_step`, `erun_globalStop`, génériques |
+| W9 sous `globalStop` (`witness_w9_global`) | **non rejoué** |
+| Les autres contextes gardent les pas du noyau (`localStop_step_iff`) | `elocalStop_step_iff`, générique |
+| W9 sous `localStop` (`witness_w9_local`) | **non rejoué** |
+
+Les témoins W9 sont des exécutions sur `refInterface`. Avec `m1Result`, toute exécution du jalon 1
+sur une interface est une exécution avec résultats sur la même interface (`estep_iff_kstep`) ;
+cela ne les porte pas sur `evalInterface`.
 
 Les deux contre-exemples du jalon 1 proprement dits sont ceux de A4, transposés.
 
@@ -5850,8 +6163,10 @@ identité créée ni valeur lue rend « rien ».
 
 ## 11. Constats sur les specs gelées
 
-Passage et exemple, sans proposition de rédaction. Aucun n'est un cas d'arrêt : aucun n'admet deux
-lectures qui changent un verdict de la demande.
+Passage et exemple, sans proposition de rédaction. Aucun n'a été traité comme un cas d'arrêt :
+pour le constat 2, la demande prévoit les deux issues (A9) et les deux verdicts sont donnés ; pour
+les constats 1 et 3, la demande fixe ce qui est à formaliser (A19 ; A31 et le témoin du cas 38) ;
+aucun verdict de la demande ne dépend du constat 4.
 
 **1. Spec 1 §67, précondition 3.** « Anchors and constraints of the relevant types, storage, and
 abstractions remain valid. » La condition porte sur ce qui reste valide après l'écriture, donc
@@ -5873,16 +6188,19 @@ immediately preceding modification of its atomic location ». L'interface enrich
 observée par un RMW comme résultat du pas. Elle la prend dans l'observation du pas, pas dans
 l'effet d'O11 : la transition héritée d'un RMW réussi laisse l'état inchangé (`shared_state`).
 La référence à `S` porte de même la valeur observée dans le genre de l'écriture
-(`WriteKind.rmw`). Exemple : `witness_rmw_result`. La lecture retenue est que la phrase vise la
-signature d'O11, non le résultat d'une opération de la Spec 3 ; elle est signalée pour contrôle.
+(`WriteKind.rmw`). Exemple : `witness_rmw_result`. La demande présuppose un résultat de RMW (A31 ;
+témoin du cas 38). Le rapport ne dit pas si la phrase de C39 vise la seule signature d'O11 ou
+aussi une opération que la Spec 3 poserait au-dessus : le point est signalé.
 
 **4. C38, feuille `Atomic` de taille physique nulle.** « An `Atomic(size, align)` leaf with zero
 physical size cannot satisfy the supported atomic-unit requirement; `readShared` or concurrent
 `writeShared` targeting that leaf is `reject`. » Et : « The latter still has a logical leaf, whose
 initialization and selected discipline apply. » Le passage ne dit rien d'une lecture ordinaire
-d'une telle feuille. Dans la référence, `AtomicLeaf` ne lit pas la taille. Exemple : la feuille 6
-de `kAtomic`, `Atomic(0, 4)`, a une composante dans le domaine d'observation d'une lecture
-ordinaire qui la nomme, bien qu'aucun `readShared` ne puisse la lire.
+d'une telle feuille. Dans la référence, `AtomicLeaf` ne lit pas la taille, et la base établit
+qu'une lecture ordinaire de la feuille 6 de `kAtomic`, `Atomic(0, 4)`, satisfait `Read3Pre` alors
+que son `readShared` est `reject` (`witness_d10`). Exemple : par la définition de `EObs`, cette
+feuille a une composante dans le domaine d'observation d'une lecture ordinaire qui la nomme, bien
+qu'aucun `readShared` ne puisse la lire. Aucun théorème de cette phase ne porte sur elle.
 
 Aucun passage gelé n'a été trouvé contradictoire avec un autre dans le périmètre de la phase.
 
@@ -5915,7 +6233,9 @@ Non fait, à l'intérieur du périmètre :
   sur une exécution du jalon 1 du même programme n'est appuyée que par un raisonnement, pas par un
   témoin.
 - **A17.** Les deux témoins partent d'états de la base sans rejouer les pas qui y mènent.
-- **H6.** Les témoins W9 ne sont pas rejoués sur `evalInterface`.
+- **H6.** Les témoins W8 et W9 ne sont pas rejoués sur `evalInterface` ; `trap_passage`,
+  `trap_terminal` et `run_no_create` n'ont pas de pendant (§8).
+- **H3.** L'échec de (b) sous F-priorWrite n'est pas rejoué comme tel (§8).
 - **`enterFrame`, `spawn`.** Les identités des locaux ne sont pas liées (§10).
 - **Écritures de métadonnées de fournisseur** d'un `alloc` : non traitées dans `updateV`.
 
