@@ -96,6 +96,8 @@ import Ern.ControlFlow.ReferenceFrames
 import Ern.ControlFlow.Scope
 import Ern.ControlFlow.Status
 import Ern.ControlFlow.Steps
+import Ern.ControlFlow.StoreDomain
+import Ern.ControlFlow.StoreEffect
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
