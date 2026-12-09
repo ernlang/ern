@@ -625,8 +625,10 @@ theorem witness_local_typed (D : DeferredV) (pol : TrapPolicy) :
     unfold JoinReject
     decide
   · have h : (2 : Nat) = 0 ∨ o.1 < 2 := o.2
-    omega
+    rw [e] at h
+    exact absurd h (by decide)
   · have h : (2 : Nat) = 0 ∨ o.1 < 2 := o.2
-    omega
+    rw [e] at h
+    exact absurd h (by decide)
 
 end Ern.ControlFlow
