@@ -4,7 +4,7 @@ import Ern.ConcurrencyModel.WitnessMutex
 # Corpus of the concurrency model: outcomes of the mutex protocol (test module)
 
 Cases `R13`–`R24` of the concurrency model
-(`specs/ERN_Concurrency_Model_Specification_v0.md`),
+(`specs/ERN_Concurrency_Model_Specification_v0.1.md`),
 replayed on the concurrent authority machine (`LStep`). Each state is reached from the initial
 state of Spec 1 §47 by `ok` steps (`LRun`); a step stated admitted is taken from a state reached by
 an `EncapsulatedTrace` and satisfies `EncapStep` (C22, C51.1). Each theorem states the obtained

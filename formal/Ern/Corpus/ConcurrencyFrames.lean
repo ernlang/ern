@@ -4,7 +4,7 @@ import Ern.ConcurrencyModel.WitnessFrames
 # Corpus of the concurrency model: frames, contexts and ordinary authorities (test module)
 
 Cases `R01`–`R12` of the concurrency model
-(`specs/ERN_Concurrency_Model_Specification_v0.md`),
+(`specs/ERN_Concurrency_Model_Specification_v0.1.md`),
 replayed on the concurrent authority machine (`LStep`). Each state is reached from the initial
 state of Spec 1 §47 by `ok` steps (`LRun`). Each theorem states the obtained verdict of every step
 of its case: an outcome of the relation of the step (`opStepC`, `SpawnStep`, `SpawnValStep`,

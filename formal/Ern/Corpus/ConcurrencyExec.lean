@@ -6,7 +6,7 @@ import Ern.Corpus.ConcurrencyMutex
 # Corpus of the concurrency model: executions and the safe trace (test module)
 
 Cases `R46`–`R48` of the concurrency model
-(`specs/ERN_Concurrency_Model_Specification_v0.md`):
+(`specs/ERN_Concurrency_Model_Specification_v0.1.md`):
 each execution is an `EncapsulatedTrace` with named states from the initial state of Spec 1 §47
 (`EncapRun`), with a hand-written graph of fragment F, its correspondence (K1–K4) and the data of
 reading 9 (storage identities of type `Unit`, no initial write: `unitData`). A trace that is not

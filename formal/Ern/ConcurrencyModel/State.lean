@@ -3,7 +3,7 @@ import Ern.MemoryModel.Access.Main
 /-!
 # Concurrent authority machine: state, frames, invariants
 
-The concurrent state `S_C = (C, F_C, P, I, A, D)` of the Concurrency Model Specification v0
+The concurrent state `S_C = (C, F_C, P, I, A, D)` of the Concurrency Model Specification v0.1
 (C1–C3, C20), on top of the frozen kernel of the Memory Model Specification v0.1 (§38–§45,
 §49–§57).
 

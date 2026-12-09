@@ -3,7 +3,7 @@
 
 One entry per label of the row "exported" of the table "Obligation labels" of `formal/DESIGN.md`,
 and one for layout and ABI. The labels and their clauses are those of the table of external
-contracts of `specs/ERN_Concurrency_Model_Specification_v0.md`. Each entry identifies the parts of
+contracts of `specs/ERN_Concurrency_Model_Specification_v0.1.md`. Each entry identifies the parts of
 the obligation by the requirement they cover and gives the status of each part, with the criteria of
 `formal/DESIGN.md`:
 

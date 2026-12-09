@@ -5,7 +5,7 @@ import Ern.ConcurrencyModel.WitnessSafeCycle
 # Corpus of the concurrency model: the conditions of the safe trace (test module)
 
 Cases `R49`–`R58` and `R60` of the concurrency model
-(`specs/ERN_Concurrency_Model_Specification_v0.md`), in the form of `Ern.Corpus.ConcurrencyExec`:
+(`specs/ERN_Concurrency_Model_Specification_v0.1.md`), in the form of `Ern.Corpus.ConcurrencyExec`:
 each execution is an `EncapsulatedTrace` with named states from the initial state of Spec 1 §47
 (`EncapRun`), with a hand-written graph of fragment F, its correspondence (K1–K4) and the data of
 reading 9. A trace that is not safe states every condition of `SafeConcurrentTrace`, the one that

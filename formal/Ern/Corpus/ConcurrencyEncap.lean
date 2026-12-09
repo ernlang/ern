@@ -5,7 +5,7 @@ import Ern.ConcurrencyModel.WitnessCapacity
 # Corpus of the concurrency model: steps excluded or admitted by encapsulation (test module)
 
 Cases `R25`–`R45` and `R59` of the concurrency model
-(`specs/ERN_Concurrency_Model_Specification_v0.md`),
+(`specs/ERN_Concurrency_Model_Specification_v0.1.md`),
 replayed on the concurrent authority machine (`LStep`) and on the step condition of
 `EncapsulatedTrace` (`EncapStep`: `RestrictedStep` for C22.1–C22.3 and C22.5,
 `ControllerRestriction` for C22.4, `RightsReadFree` for C22.6; C51.1). A step stated excluded or
