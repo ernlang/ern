@@ -99,6 +99,8 @@ import Ern.ControlFlow.Steps
 import Ern.ControlFlow.StoreDomain
 import Ern.ControlFlow.StoreEffect
 import Ern.ControlFlow.StoreFamilies
+import Ern.ControlFlow.StoreRead
+import Ern.ControlFlow.StoreValid
 import Ern.ControlFlow.StoreWitnessBase
 import Ern.ControlFlow.StoreWitnesses
 import Ern.ControlFlow.Syntax
