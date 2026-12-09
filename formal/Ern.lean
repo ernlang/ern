@@ -100,6 +100,7 @@ import Ern.ControlFlow.StoreDomain
 import Ern.ControlFlow.StoreEffect
 import Ern.ControlFlow.StoreFamilies
 import Ern.ControlFlow.StoreWitnessBase
+import Ern.ControlFlow.StoreWitnesses
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
