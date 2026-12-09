@@ -1,6 +1,7 @@
 import Ern.ControlFlow.EvalExecutor
 import Ern.ControlFlow.EvalSafe
 import Ern.ControlFlow.Counterexamples
+import Ern.ControlFlow.LocalSoundness
 import Ern.ConcurrencyModel.WitnessLegality
 import Ern.ConcurrencyModel.WitnessMutex
 
@@ -28,6 +29,10 @@ the requests of `EReq.Deferred` is a variable of every witness: none interprets 
 * `witness_mixed_region`: an ordinary read of an `Atomic` unit and of a leaf that is not `Atomic`.
 * `witness_rmw_result`: an RMW whose result binds the observation of its step (C39).
 * `witness_cas_failure`: a compare-and-exchange whose comparison fails (C39).
+* `witness_untouched`, `witness_write_then_read`, `witness_avail_store_free`: the hypotheses of
+  the statements on the logical store are satisfiable.
+* `witness_local_typed`: the programs (b) and (c) of the local soundness witnesses of the control
+  infrastructure, on the enriched instance (B1.1.9).
 -/
 
 set_option autoImplicit false
@@ -125,8 +130,8 @@ theorem wPreExec {D : DeferredV} {p : Prog (wI D)} {ms : List (Move (wI D))} {po
 /-! ## A type contract that reads the logical store (Spec 1 §66.3; B1.4.1.2) -/
 
 /-- A type contract of the ordinary read that reads the logical store: every leaf read that is
-not `Atomic` has a content. It is a witness of the hypothesis `TypeContracts.StoreFree`, not a
-contract of the fragment. -/
+not `Atomic` has a content. It does not satisfy `TypeContracts.StoreFree`: it is the contract of
+a counterexample, not a contract of the fragment. -/
 def storeContracts (ks : KShared) : TypeContracts where
   readOK _ V _ _ ls := ∀ l ∈ ls, ¬ AtomicLeaf ks l → (V l).isSome = true
   writeOK _ _ _ _ _ _ := True
@@ -490,5 +495,138 @@ theorem witness_untouched (D : DeferredV) (o : EObs kAtomic wK (.kernel (.read 0
       (.op 0 .terminate () w) :=
   ⟨⟨fun _ => rfl, fun h => Bool.noConfusion h⟩,
     ⟨fun _ _ _ _ V => V, fun h => Bool.noConfusion h, fun _ _ _ _ => rfl⟩⟩
+
+/-- **The hypotheses of `write_then_read` are satisfiable** (B1.4.1.4). From the initial
+configuration of the program that writes 7 in leaf 5, the operation step of the write exists, and
+after it the component of leaf 5 in the result of an ordinary read of the region `{1, 5}` is 7,
+whatever the read observes for the `Atomic` leaf 1. The run after the write is empty here; a run
+with steps is `witness_mixed_region`. -/
+theorem witness_write_then_read (D : DeferredV) (pol : TrapPolicy)
+    (o' : (l : Nat) → l ∈ [1, 5] → AtomicLeaf kAtomic l → { v : Nat // wK.Valid (wK.tyOf l) v }) :
+    ∃ cfg₁ : Config (wI D),
+      EStep (noRealFail (wI D)) (evalResult kAtomic mutexLayout wK wT D)
+        (wInit D (erq D (.kernel (.write 0 [5]) fun _ => 7)))
+        (.op 0 (.kernel (.write 0 [5]) fun _ => 7) () 0) cfg₁ ∧
+      (readVals kAtomic wK cfg₁.st.2 [1, 5] o')[1]? = some (some 7) := by
+  have hs : EvalStep kAtomic mutexLayout wK wT D (.kernel (.write 0 [5]) fun _ => 7) 0 ()
+      ((v0, [], []), fun _ => none)
+      ((v0.set (write3Eff (v0.view 0) [5]), [], []),
+        updateV kAtomic D (.kernel (.write 0 [5]) fun _ => 7) 0 () (v0, [], [])
+          (v0.set (write3Eff (v0.view 0) [5]), [], []) fun _ => none) :=
+    ⟨fun l hl ha => absurd (List.mem_singleton.1 hl ▸ ha) (by decide),
+      .kernel ⟨_, .ok (by decide), rfl⟩, rfl⟩
+  have hw : EStep (noRealFail (wI D)) (evalResult kAtomic mutexLayout wK wT D)
+      (wInit D (erq D (.kernel (.write 0 [5]) fun _ => 7)))
+      (.op 0 (.kernel (.write 0 [5]) fun _ => 7) () 0) _ :=
+    .op (h := some .trap) rfl rfl hs (.inl id) rfl rfl
+  exact ⟨_, hw, write_then_read (pol := pol) hw .nil (List.mem_singleton_self 5) (by decide)
+    (fun _ h => absurd h List.not_mem_nil) [1, 5] o' 1 (by decide) rfl⟩
+
+/-- **The hypothesis of `ctlClass_store_free` on the realization parameters is satisfiable**
+(B1.3.5, B1.4.1.2): the availability of the parameters without a fallible request does not read
+the logical store. -/
+theorem witness_avail_store_free (D : DeferredV) (r : EReq) (c : Nat) (s : RefState)
+    (V V' : VStore) :
+    (noRealFail (wI D)).avail r c (s, V) ↔ (noRealFail (wI D)).avail r c (s, V') :=
+  Iff.rfl
+
+/-! ## The local soundness witnesses of the control infrastructure (B1.1.9) -/
+
+namespace WLocal
+
+/-- The typed contract on the contract `W10.kA` of the local soundness witnesses: `bound` is the
+type of every unit; `0` admits every value. -/
+abbrev lK (bound : Nat) : TyContract := natContract (fun _ => bound) true
+
+/-- The type contracts: those of the fragment. -/
+abbrev lT (bound : Nat) : TypeContracts := fragContracts W10.kA (lK bound)
+
+/-- The enriched instance on `W10.kA`. -/
+abbrev lI (bound : Nat) (D : DeferredV) : OpInterface :=
+  evalInterface W10.kA mutexLayout (lK bound) (lT bound) D
+
+/-- `store(u, v)`: an atomic store of the content `v` on `u` (C39). -/
+def write (bound : Nat) (D : DeferredV) (v : Env → Nat) : Prog (lI bound D) :=
+  .op (fun env => ⟨.store 0 [0] (some .relaxed) fun _ => v env, rfl⟩) (fun _ => 0) none .trap
+
+/-- `x := readShared(u)`: the result is bound to the variable `x` (C37). -/
+def read (bound : Nat) (D : DeferredV) (x : Nat) : Prog (lI bound D) :=
+  .op (fun _ => ⟨.readShared 0 0 .relaxed, rfl⟩) (fun _ => 0) (some x) .trap
+
+/-- Program (b): `store(u, v); x := readShared(u); read(buffer[x])`. -/
+def progB (bound : Nat) (D : DeferredV) (v : Nat) : Prog (lI bound D) :=
+  .seq (write bound D fun _ => v)
+    (.seq (read bound D 0)
+      (.op (fun env => ⟨.kernel (.read 1 [2 + env 0]) (), rfl⟩) (fun _ => 0) none .trap))
+
+/-- Program (c): `d := spawn(skip); store(u, d); x := readShared(u); join(x)`. -/
+def progC (bound : Nat) (D : DeferredV) : Prog (lI bound D) :=
+  .seq (.spawn (fun _ => ⟨.spawn [] [], rfl⟩) .trap .skip (some 0))
+    (.seq (write bound D fun env => env 0)
+      (.seq (read bound D 1) (.op (fun env => ⟨.join (env 1), rfl⟩) (fun _ => 0) none .trap)))
+
+/-- A move of context 0 supplying the value `x` where an observation is needed. -/
+def lmv (bound : Nat) (D : DeferredV) (x : Nat := 0) : Move (lI bound D) :=
+  ⟨0, natPick W10.kA (fun _ => bound) true (fun _ => x) false⟩
+
+/-- Context 0 takes `n` steps, its read observes `x`, and it reaches its next request. -/
+def sched (bound : Nat) (D : DeferredV) (n x : Nat) : List (Move (lI bound D)) :=
+  List.replicate n (lmv bound D) ++ [lmv bound D x] ++ [lmv bound D]
+
+/-- The executor follows the schedule. -/
+def ok (bound : Nat) (D : DeferredV) (p : Prog (lI bound D)) (ms : List (Move (lI bound D)))
+    (pol : TrapPolicy) : Bool :=
+  (evalIExec W10.kA mutexLayout (lK bound) (lT bound) D).eok (noRealFail (lI bound D))
+    (evalResult W10.kA mutexLayout (lK bound) (lT bound) D) pol
+    (evalInit W10.kA mutexLayout (lK bound) (lT bound) D W10.statics (fun _ => none) p) ms
+
+/-- The last configuration of that run. -/
+def final (bound : Nat) (D : DeferredV) (p : Prog (lI bound D)) (ms : List (Move (lI bound D)))
+    (pol : TrapPolicy) : Config (lI bound D) :=
+  (evalIExec W10.kA mutexLayout (lK bound) (lT bound) D).efinal (noRealFail (lI bound D))
+    (evalResult W10.kA mutexLayout (lK bound) (lT bound) D) pol
+    (evalInit W10.kA mutexLayout (lK bound) (lT bound) D W10.statics (fun _ => none) p) ms
+
+end WLocal
+
+set_option maxHeartbeats 1000000 in
+/-- **The programs (b) and (c) of the local soundness witnesses, on the enriched instance**
+(B1.1.9; Spec 1 §66; C8, C37). Under a typed contract whose type admits every value, the
+observation domain of the `readShared` holds 5 and 9: program (b), whose read observes 5, reaches
+the ordinary read of the leaf of index 5 of the buffer, which does not exist, of class `reject`
+(Spec 1 §66.1); program (c), whose read observes 9, reaches `join(9)`, an identifier unknown to
+the execution, of class `reject` (C8). These are the verdicts of `witness_w10_b` and
+`witness_w10_c`. Under a contract whose type admits the values below 2 only, neither value is an
+observation of the `readShared`: the domain is determined by the contract, and whether a program
+is locally sound over it is not stated here. Fragment: both readings of the scope of a trap. -/
+theorem witness_local_typed (D : DeferredV) (pol : TrapPolicy) :
+    WLocal.ok 0 D (WLocal.progB 0 D 5) (WLocal.sched 0 D 4 5) pol = true ∧
+    (WLocal.final 0 D (WLocal.progB 0 D 5) (WLocal.sched 0 D 4 5) pol).PendingReject 0 ∧
+    WLocal.ok 0 D (WLocal.progC 0 D) (WLocal.sched 0 D 7 9) pol = true ∧
+    (WLocal.final 0 D (WLocal.progC 0 D) (WLocal.sched 0 D 7 9) pol).PendingReject 0 ∧
+    (¬ ∃ o : EObs W10.kA (WLocal.lK 2) (.readShared 0 0 .relaxed), o.1 = 5) ∧
+    ¬ ∃ o : EObs W10.kA (WLocal.lK 2) (.readShared 0 0 .relaxed), o.1 = 9 := by
+  have hb : (WLocal.final 0 D (WLocal.progB 0 D 5) (WLocal.sched 0 D 4 5) pol).st.1 =
+      (writeSharedCEff (SC.ofS3 (S3.init W10.statics)) 0 [0], [], []) := by cases pol <;> rfl
+  have hc : (WLocal.final 0 D (WLocal.progC 0 D) (WLocal.sched 0 D 7 9) pol).st.1 =
+      (writeSharedCEff (spawnEff (SC.ofS3 (S3.init W10.statics)) 0 [] []) 0 [0], [], []) := by
+    cases pol <;> rfl
+  refine ⟨by cases pol <;> rfl,
+    ⟨.kernel (.read 1 [7]) (), fronts_of_front? (by cases pol <;> rfl), fun _ => .inr ?_⟩,
+    by cases pol <;> rfl,
+    ⟨.join 9, fronts_of_front? (by cases pol <;> rfl), fun _ => .inr ?_⟩,
+    fun ⟨o, e⟩ => ?_, fun ⟨o, e⟩ => ?_⟩
+  · show opStepC W10.kA.toK (.read 1 [7]) 0
+      (WLocal.final 0 D (WLocal.progB 0 D 5) (WLocal.sched 0 D 4 5) pol).st.1.1 .reject
+    rw [hb]
+    exact ⟨.reject, .reject (by decide), rfl⟩
+  · show JoinReject (WLocal.final 0 D (WLocal.progC 0 D) (WLocal.sched 0 D 7 9) pol).st.1.1 0 9
+    rw [hc]
+    unfold JoinReject
+    decide
+  · have h : (2 : Nat) = 0 ∨ o.1 < 2 := o.2
+    omega
+  · have h : (2 : Nat) = 0 ∨ o.1 < 2 := o.2
+    omega
 
 end Ern.ControlFlow
