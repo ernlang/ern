@@ -79,6 +79,7 @@ import Ern.ControlFlow.EvalExec
 import Ern.ControlFlow.EvalInterface
 import Ern.ControlFlow.EvalMachine
 import Ern.ControlFlow.EvalRequest
+import Ern.ControlFlow.EvalSafe
 import Ern.ControlFlow.Exec
 import Ern.ControlFlow.Interface
 import Ern.ControlFlow.LocalSoundness
