@@ -923,20 +923,20 @@ domain invariant, under the type contracts and the deferred effect of the fragme
 write is guarded by its contract; the other writes need the premise `SharedWriteFree`. Fragment:
 every request but the frame entry, the allocation, the context creations and the transfers;
 well-formed states (C20). -/
-theorem step_vinv {resid : Nat → Nat → Nat} {r : EReq} {c : Nat} {o : EObs ks K r}
-    {st st' : EState}
-    (h : EvalStep ks L K (domContracts ks K) (storeD ks resid) r c o st st')
+theorem step_vinv {K' : TyContract} {resid : Nat → Nat → Nat} {r : EReq} {c : Nat}
+    {o : EObs ks K r} {st st' : EState}
+    (h : EvalStep ks L K (domContracts ks K') (storeD ks resid) r c o st st')
     (hfam : domFam (eLabel r c o) ≠ .other) (hwf : ConcurrentWF st.1.1)
     (hfree : SharedWriteFree ks r o st.1.1) (hv : VInv ks st.1.1 st.2) :
     VInv ks st'.1.1 st'.2 := by
   have hnd := hwf.1.nodup
   have keeps : ∀ {r : EReq} {o : EObs ks K r} {st' : EState},
-      EvalStep ks L K (domContracts ks K) (storeD ks resid) r c o st st' →
+      EvalStep ks L K (domContracts ks K') (storeD ks resid) r c o st st' →
       r.Deferred = false → (∀ l, r.written o l = none) → domFam (eLabel r c o) = .keeps →
       VInv ks st'.1.1 st'.2 :=
     fun h hr hw hf => vinv_of_same_dom h hr hw (lstep_keeps h.2.1 hf).vdom hv
   have loses : ∀ {r : EReq} {o : EObs ks K r} {st' : EState},
-      EvalStep ks L K (domContracts ks K) (storeD ks resid) r c o st st' →
+      EvalStep ks L K (domContracts ks K') (storeD ks resid) r c o st st' →
       r.Deferred = true → domFam (eLabel r c o) = .loses → VInv ks st'.1.1 st'.2 :=
     fun h hr hf => vinv_of_noGain h hr (lstep_loses hnd h.2.1 hf).noGain hv
   cases r with
@@ -956,7 +956,8 @@ theorem step_vinv {resid : Nat → Nat → Nat} {r : EReq} {c : Nat} {o : EObs k
     | write a ls =>
       have hk := lstep_kernel h.2.1
       obtain ⟨hs, hl⟩ := write_set hk
-      have hp : (∀ l ∈ ls, K.Valid (K.tyOf l) (w l)) ∧ ∀ l ∈ ls, ¬ StoredAccess st.1.1 l := h.1
+      have hp : (∀ l ∈ ls, K'.Valid (K'.tyOf l) (w l)) ∧
+          ∀ l ∈ ls, ¬ StoredAccess st.1.1 l := h.1
       exact vinv_of_write h rfl hs hl (opStepC_live hk) (fun _ => ite_some_ne_none) hwf.2
         (fun l hm _ => hp.2 l hm) hv
     | writeShared a ls =>
@@ -1043,15 +1044,15 @@ configuration. The kernel invariant is that of `lstep_kInvCA`, under its hypothe
 `DeclaredDisjoint`. Fragment: the type contracts and the deferred effect of the fragment, every
 result function, both readings of the scope of a trap; no frame entry, allocation, context
 creation or transfer. -/
-theorem erun_vinv {resid : Nat → Nat → Nat}
-    {P : RealParams (evalInterface ks L K (domContracts ks K) (storeD ks resid))}
-    {R : ResultFn (evalInterface ks L K (domContracts ks K) (storeD ks resid))}
+theorem erun_vinv {K' : TyContract} {resid : Nat → Nat → Nat}
+    {P : RealParams (evalInterface ks L K (domContracts ks K') (storeD ks resid))}
+    {R : ResultFn (evalInterface ks L K (domContracts ks K') (storeD ks resid))}
     {pol : TrapPolicy}
-    {cfg cfg' : Config (evalInterface ks L K (domContracts ks K) (storeD ks resid))}
-    {tr : List (StepLabel (evalInterface ks L K (domContracts ks K) (storeD ks resid)) ×
-      Config (evalInterface ks L K (domContracts ks K) (storeD ks resid)))}
+    {cfg cfg' : Config (evalInterface ks L K (domContracts ks K') (storeD ks resid))}
+    {tr : List (StepLabel (evalInterface ks L K (domContracts ks K') (storeD ks resid)) ×
+      Config (evalInterface ks L K (domContracts ks K') (storeD ks resid)))}
     (hdd : DDSound ks.toK) (h : ERun P R pol cfg tr cfg')
-    (hg : StepsAll (DomStep ks L K (domContracts ks K) (storeD ks resid)) cfg tr)
+    (hg : StepsAll (DomStep ks L K (domContracts ks K') (storeD ks resid)) cfg tr)
     (hk : KInvCA cfg.st.1.1) (hv : VInv ks cfg.st.1.1 cfg.st.2)
     (hu : StoredUnique cfg.st.1.1) :
     KInvCA cfg'.st.1.1 ∧ VInv ks cfg'.st.1.1 cfg'.st.2 ∧ StoredUnique cfg'.st.1.1 := by
@@ -1062,7 +1063,7 @@ theorem erun_vinv {resid : Nat → Nat → Nat}
   | ctl c => rw [estep_ctl_state hs id]; exact hi
   | fail c r o => rw [estep_ctl_state hs id]; exact hi
   | op c r o w =>
-    have he : EvalStep ks L K (domContracts ks K) (storeD ks resid) r c o cfg.st cfg'.st :=
+    have he : EvalStep ks L K (domContracts ks K') (storeD ks resid) r c o cfg.st cfg'.st :=
       hs.op_state
     exact ⟨lstep_kInvCA hdd he.2.1 hi.1, step_vinv he hgl.1 hi.1.1.1 hgl.2 hi.2.1,
       lstep_unique hi.1.1.1.1.nodup he.2.1 hgl.1 hi.2.2⟩

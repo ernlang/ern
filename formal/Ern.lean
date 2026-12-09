@@ -103,6 +103,7 @@ import Ern.ControlFlow.StoreRead
 import Ern.ControlFlow.StoreValid
 import Ern.ControlFlow.StoreWitnessBase
 import Ern.ControlFlow.StoreWitnesses
+import Ern.ControlFlow.ValueCorr
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
