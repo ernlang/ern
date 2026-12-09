@@ -1,0 +1,7 @@
+<task-notification>
+<task-id>b8oghtl6c</task-id>
+<tool-use-id>toolu_016Qq54vDJG2cyuYmpT17pwe</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-guygouri-Devlab-ernlang-ern/438d6a3d-1dd9-414e-b226-2fe3e35b8dce/tasks/b8oghtl6c.output</output-file>
+<status>completed</status>
+<summary>Background command "Elaborate the two witnesses without the heartbeat option, in a scratch file" completed (exit code 0)</summary>
+</task-notification>
