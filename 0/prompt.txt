@@ -1,0 +1,556 @@
+<pasted_content id="9aca">
+# Brief Claude Code — ERN Spec 3, jalon 2, phase B
+
+## Nature du travail
+
+Formalisation exploratoire du modèle d'évaluation de la Spec 3, seconde et dernière phase du jalon 2. Sur l'instance enrichie de la phase A, elle éprouve les hypothèses de B1.4 que cette phase a laissées de côté : le domaine du magasin logique `V`, les contrats de type, la correspondance des valeurs avec le graphe d'événements, la représentabilité de `V`, la couverture du domaine typé, les modes d'évaluation. Elle ne prouve pas la soundness d'ERN. Elle dit, hypothèse par hypothèse, ce qui se prouve, sous quelles prémisses, et ce qui est réfuté.
+
+- Base de confiance : `main` à `S = 436141f84bf418cf7c130e614abd7ac333d8e680`, commit du gel de la Spec 2 v0.1, et elle seule. Le jalon 1 et la phase A sont des formalisations exploratoires, pas des bases de confiance.
+- Branche `formal/spec3-m2`, poursuivie depuis sa pointe. Jamais mergée. Pas de push, pas de PR, pas d'étiquette.
+- Documents joints, jamais commités : `ERN_Spec_3_Control_Flow_B1.4_Working_Draft_v0.4.md` (SHA-256 `5f20d7b79bdcc4b78384cddc42dacae7e3b2ccf6e427bda3dbc2c5ea747a71de`) et `ERN_Spec_3_Control_Flow_B1.1-B1.3_Consolidated_v2.md` (SHA-256 `85d3478d260f679528ff725cb9df3caac4d25cba0f17db955256880ca66151f2`). Ils ne sont pas normatifs : leurs propositions sont des hypothèses à éprouver, pas des règles.
+- Cibles, dans cet ordre : J2-T04, J2-T08, J2-T05, J2-T06, J2-T07, J2-T11, J2-T09.
+- Une seule livraison, sans porte intermédiaire : tu vas au bout de la liste, puis tu t'arrêtes.
+
+**Cadre fixé pour cette phase.**
+
+- La référence est la Spec 2 v0.1 et sa formalisation à `S`, telles quelles. Le conjoint 6 de `EventConsistent` y est `NoThinAirERN`, soit `acyclic(po ∪ sw ∪ rf)` : tu emploies `NoThinAirERN` et `wf_causal`, tu n'ajoutes aucune prémisse d'acyclicité causale, et tu n'emploies pas la branche `formal/spec2-causal-cycle`.
+- Les couches sont additives : aucun fichier de la phase A n'est modifié. `EStep` est paramétrique en la fonction de résultat ; l'effet différé `DeferredV` et les contrats `TypeContracts` sont des paramètres de l'instance. Tu les instancies, tu ne les redéfinis pas.
+- Un contrat de O9.3 peut lire `V`. `StoreFree` reste une hypothèse suffisante de l'énoncé A9 de la phase A, pas une exigence. Lire `V` n'est ni lire l'observation du pas, ni faire une lecture physique.
+- `pin` est une opération à identité : B1.4.1.3 en compte douze.
+- `K.Inhabited` est une hypothèse de fragment, pas une interdiction des types vides.
+- Un résultat n'est pas lié aux locaux d'un `frame` : cette liaison relève de la conception des portées.
+- La lecture sous un autre type que celui de l'écriture (cas 32) n'est pas exprimée par un programme du fragment. La validité d'un contenu réémis pour le type demandé est étudiée par un contrat de décodage abstrait (E13).
+- Le domaine de soundness de travail est F-all restreint au domaine typé de B1.4.7.
+
+**Ce que la phase ne fait pas.**
+
+- Elle ne construit ni seconde interface, ni type de requêtes nouveau, ni correspondance à plusieurs événements par pas. Là où l'instance de la phase A ou la référence ne peut pas porter une condition, celle-ci devient une prémisse nommée, et le rapport dit ce qui manque.
+- Elle ne traite rien de B1.5 à B1.8 : ni ordre d'évaluation, ni point d'entrée (l'état initial est un paramètre), ni énoncé global de soundness.
+- Elle ne tranche aucune question ouverte de B1.4 : CAS fort ou faible, classe de type des feuilles d'accès, codage du contenu résiduel, remplacement d'une valeur typée, légalité d'un changement de discipline.
+
+## Sources de sémantique
+
+1. `specs/`, normatif et gelé.
+2. `formal/DESIGN.md`. `AGENTS.md` s'applique en entier.
+3. Les documents joints, comme hypothèses. Une docstring cite une clause gelée, ou une section du document joint par son identifiant (« B1.4.1.4 », « B1.4.7 ») ; elle ne renvoie ni à ce brief, ni à une décision, ni à une conversation.
+
+## Tâche 0 — préconditions
+
+Avant tout fichier nouveau. C'est la première section du rapport. Aucun rebasage.
+
+| Contrôle | Attendu |
+|---|---|
+| `git ls-remote origin main` | `436141f84bf418cf7c130e614abd7ac333d8e680` |
+| `git rev-parse --short=7 formal/spec3-m2` | `a963be4` |
+| `git rev-parse c9060aee6e7ea20194020c0799448db3c20c2d78^{tree}` | `2d37f2fe38504d4e4a7f1f06797f575029585f91` |
+| `git merge-base --is-ancestor c9060aee… formal/spec3-m2` | code 0 |
+| `git diff --name-status c9060aee… formal/spec3-m2` | `A formal/reports/spec3-m2a.md`, rien d'autre |
+| `git status --porcelain` | vide |
+| `lake build` | succès, 147 jobs, aucun avertissement |
+| Comparaison exacte de ce brief, `S` contre la pointe | code de sortie 0 ; N 2 586 ; M, Mt, A et R vides ; U 15 017 ; les trois compteurs de constantes externes à 0 ; 379 déclarations avec `Classical.choice` ; les huit origines du rapport de la phase A |
+
+`T0` désigne la pointe ainsi contrôlée. Un écart sur une de ces lignes est un cas d'arrêt.
+
+## Ce que tu modifies, ce que tu ne modifies pas
+
+Tu peux créer des fichiers sous `formal/Ern/ControlFlow/`, compléter la liste d'imports de `formal/Ern.lean`, et créer `formal/reports/spec3-m2b.md`.
+
+Tu ne modifies **aucun fichier présent à `T0`**, hormis ces imports : ni la référence, ni les modules du jalon 1, ni ceux de la phase A, ni leurs rapports. Si une définition existante ne convient pas, tu en poses une nouvelle et tu la relies à l'ancienne par une projection ou un lemme. Les audits précédents restent ainsi valables par identité.
+
+Conséquence : deux docstrings de `EvalInterface.lean` (`EReq.Deferred`, `updateV`) intervertissent §63 (O4, `transfer`) et §64 (O5, `depend`) de la Spec 1. Tu ne les corriges pas ; le rapport le consigne en limite. Dans les fichiers nouveaux, O4 est §63.
+
+Objets de la phase A sur lesquels tu construis, sans les reprouver : `evalInterface ks L K T D`, `EStep`, `ERun`, `EPreExec`, `evalInit`, `ResultFn`, `evalResult`, `resultId`, `readVals`, `updateV`, `DeferredV`, `EReq.Deferred`, `EReq.written`, `TypeContracts`, `fragContracts`, `eprojLabels`, `Untouched`, et leurs théorèmes.
+
+## Fragment et prémisses nommées
+
+Le fragment est celui de la phase A, avec ces compléments. Ce sont des hypothèses de fragment, pas des règles du langage.
+
+- **Types.** `K.tyOf` donne à chaque feuille, `Atomic` ou non, un type déclaré, et un seul. Le contenu logique d'une feuille non `Atomic` est sa valeur : aucun codage entre les deux, sauf dans E13.
+- **Valeurs du graphe.** Le graphe porte les contenus logiques : ses valeurs sont celles de `V` et des observations, liées par l'égalité. Les valeurs des feuilles non `Atomic` restent du côté de la machine ; tu n'étends pas `rf` de la référence.
+- **Traces.** Finies. L'énumération des traces non bornées n'est pas traitée : limite à rapporter.
+
+Une condition que ni l'interface de la phase A ni la référence ne peut porter est une **prémisse nommée** d'énoncé, jamais un filtre caché dans une définition. Celles que ce brief prévoit :
+
+| Nom de travail | Contenu | Pourquoi une prémisse |
+|---|---|---|
+| `H-init` | L'état initial satisfait l'invariant de domaine (E10), la validité des contenus et l'unicité de A34 ; les écritures initiales du graphe portent des valeurs valides | Le point d'entrée relève de B1.6 |
+| `H-wfw` | Les contenus qu'une requête écrit hors de `write` sont valides pour le type déclaré de leur feuille : opérandes de `writeShared` et de `store` ; image d'une valeur valide par la fonction d'un RMW ; remplacement d'un CAS. Pour `write`, c'est le contrat de E12 | Condition de formation, fonction de la requête et de `K` seuls, comme `EReq.WF` |
+| `H-xfer` | Les feuilles mises en correspondance par un `transfer` ou un `spawn` par valeur ont la même classe (`Atomic` ou non) et le même type déclaré | La requête `transfer` n'a pas d'observation (A40) |
+| `H-one` | Chaque pas accède à au plus une feuille `Atomic` de taille non nulle | `StepEvents` donne au plus un événement par pas |
+| `H-cov` | Tout pas qui lit ou fixe un contenu a un événement ; tout événement qui désigne une unité est une écriture initiale ou l'événement d'un pas | C27–C29, C50 ; obligation exportée, non prouvée |
+| `H-ord` | E15 | Lien entre l'ordre de la trace et `hb`, que `Corresponds` ne donne pas |
+| `H-lwf` | E16 | Typage local du programme |
+
+Chaque prémisse a un témoin d'habitation. Si une preuve en demande une autre, tu la nommes, tu la listes au rapport, et tu donnes un témoin qui montre qu'elle est nécessaire, ou tu dis que tu n'en as pas.
+
+## Définitions
+
+La représentation Lean est la tienne ; le rapport donne chaque signature élaborée. Sources entre parenthèses.
+
+**E9 — Fonction de résultat complétée** (B1.4.1.3 ; S1 §74 ; B1.4.3). Une `ResultFn` de l'instance de la phase A, égale à `evalResult` sauf en deux points :
+
+- `pin` rend l'identité de l'obligation d'épinglage que son pas crée ;
+- la lecture ordinaire rend une composante par feuille de sa région, selon la classe de la feuille (E10) : l'observation du pas pour une feuille `Atomic` ; le contenu de `V` pour une feuille du domaine ; pour une feuille qui détient une autorité stockée, le nom de cette autorité, reconstruit à partir de `S_C`. Ce nom ne confère aucun droit.
+
+**E10 — Classes de feuilles, domaine candidat, invariants** (B1.4.1.4).
+
+- `StoredAccess(s, l)` : une autorité active et dérivée de `s` a la feuille `l` pour détenteur.
+- `VDom(s, l)` : `l` est une feuille d'une place utilisable, `Init`, ni `Atomic`, ni `StoredAccess`.
+- `VInv(s, V)` : le domaine de `V` est exactement `VDom(s)`, dans les deux sens.
+- `VValid(s, V)` : chaque entrée de `V` est valide pour le type déclaré de sa feuille. Distinct de `VInv`.
+
+`VDom` est un candidat : A33 à A40 disent s'il suffit. Tu ne le modifies pas pour faire passer une preuve.
+
+**E11 — Effet différé du fragment** (B1.4.5 ; S1 §59). Une instance de `DeferredV` pour les seize familles de `EReq.Deferred`, fonction de `(r, c, s, s', V)`, selon un seul principe :
+
+- après le pas, le magasin est restreint à `VDom(s')` ;
+- une feuille qui reste dans le domaine garde son contenu ;
+- une feuille qui y entre reçoit : le contenu de la feuille source correspondante, pour un `transfer` ou un `spawn` par valeur ; un contenu résiduel, pour une feuille qui cesse d'être `StoredAccess` en restant `Init` et utilisable ;
+- aucune autre feuille entrante ne reçoit de contenu : A35 dit s'il en existe.
+
+Le contenu résiduel est un paramètre non interprété, fonction de l'identité de l'autorité et de la feuille. Ce n'est ni un codage, ni une marque d'autorité dans le modèle mémoire, et rien ne dit qu'il est invalide pour tout type.
+
+**E12 — Contrats de type du fragment** (S1 §15.4, §16.4, §66.3, §67.3, §82.3 ; B1.4.3, B1.4.5). Une instance de `TypeContracts` :
+
+- lecture : toute feuille de la région qui est dans `VDom` a dans `V` un contenu valide pour son type déclaré ;
+- écriture : tout contenu écrit est valide pour le type déclaré de sa feuille, `Atomic` ou non ; aucune feuille écrite n'est `StoredAccess`.
+
+`TypeContracts` ne porte que O9.3 et O10.3. La validité des contenus écrits par `writeShared`, `store`, RMW et CAS est la condition de formation `H-wfw`. Toute autre condition de type dont un énoncé a besoin est une prémisse nommée.
+
+**E13 — Contrat de décodage abstrait** (B1.4.1.4, B1.4.5 ; S1 §15.4, §84, §86). Une famille de contrats de lecture paramétrée par : le type auquel un accès lit une feuille, et une relation `Decode(l, τ, contenu, v)`. La lecture est permise si chaque contenu de `VDom` lu se décode, au type demandé, en une valeur valide de ce type. E12 en est l'instance où le type demandé est le type déclaré et le décodage l'égalité. `Decode` est une relation : son unicité n'est pas supposée.
+
+**E14 — Correspondance des valeurs** (B1.4.7 ; C31, C34.1, C37, C39). Pour une trace enrichie, un graphe `G` dont les contextes et les valeurs sont des `Nat`, une correspondance `ρ : StepEvents` et des données `AccessData` : les conditions de la référence sur la projection de la trace (`Corresponds`, `StepOrders`, `UnitLeaf`), et un prédicat distinct `ValueCorr` :
+
+- si l'événement d'un pas désigne une unité et a une composante de lecture, sa valeur lue est la composante d'observation de ce pas pour la feuille de cette unité ;
+- s'il a une composante d'écriture, sa valeur écrite est `written` de ce pas pour cette feuille.
+
+Aucune de ces conditions ne suppose la validité d'une valeur. La référence ne donne qu'un événement par pas : `ValueCorr` ne contraint donc que les pas de `H-one`.
+
+**E15 — Ordre des pas, source ordinaire, `H-ord`** (B1.4.1.4, B1.4.7).
+
+- `i ≺ j` : les pas `i` et `j` ont un événement, et `hb` relie celui de `i` à celui de `j`.
+- Le pas qui **fixe** `V(l)` avant `j` : le dernier pas de la trace avant `j` qui écrit `l`, y transfère un contenu, ou y fait entrer un contenu résiduel.
+- Un pas **lit** `V(l)` s'il rend ce contenu (lecture ordinaire) ou le déplace (source d'un `transfer` ou d'un `spawn` par valeur).
+- `H-ord` : pour tout pas `j` qui lit `V(l)` et le pas `k` qui fixe `V(l)` avant `j`, `k ≺ j`. Un contenu de l'état initial n'a pas de pas d'origine : il relève de `H-init`.
+
+**E16 — Machine brute, exécutions, bonne formation locale** (B1.4.1.4, B1.4.7 ; B1.1.8, B1.1.9).
+
+- Machine brute : l'instance de la phase A avec le contrat `K` dont le domaine d'observation est rendu total (toute valeur est observable), les contrats de E12 et `H-wfw` restant ceux de `K`. Une trace brute dont toutes les observations sont valides pour `K` est l'image d'une trace typée.
+- Exécution : une pré-exécution, un graphe `EventConsistent` de passé causal fini, et `Corresponds` sur sa projection. C'est la définition de B1.1.8, sans filtre : ni `SafeConcurrentTrace`, ni `ValueCorr`, ni `H-ord` n'y entrent ; ce sont des prémisses d'énoncé.
+- `H-lwf`, pour un prédicat `Φ` sur les couples (feuille, valeur) : pour toute pré-exécution brute du programme et tout contexte `c`, si tous les résultats que les pas de `c` ont rendus jusque-là satisfont `Φ` — observations d'unités, contenus lus dans `V` —, alors tous les contenus qu'écrit la requête que `c` présente satisfont `Φ`.
+- Soundness locale : `SoundAll` et `PriorWrite` du jalon 1 portent sur `refInterface`. Tu les reposes sur l'instance enrichie, sans modifier les anciens.
+
+## Énoncés
+
+Chaque énoncé a un numéro de travail, une source et un verdict attendu. « Générique » veut dire : pour toute interface, ou pour tout système de transitions ; « instance » : pour l'instance enrichie de la référence. Un théorème du jalon 1 ou de la phase A qui s'applique tel quel n'est pas reprouvé : tu le cites, avec son énoncé élaboré. « À éprouver » veut dire que la conception laisse les deux issues ouvertes : une preuve et un contre-exemple sont deux résultats également recevables.
+
+### J2-T04 — domaine et invariant de `V`
+
+| N° | Énoncé | Verdict attendu | Source |
+|---|---|---|---|
+| A33 | Aucune feuille n'est à la fois `Atomic` et `StoredAccess`. Une feuille utilisable et `Init` est alors dans exactement une des trois classes `Atomic`, `StoredAccess`, `VDom` | à éprouver : invariant des pas de la référence, ou témoin d'un état atteint où une feuille `Atomic` détient une autorité stockée | B1.4.1.4 ; S1 §65.2 ; C35 |
+| A34 | Unicité : au plus une autorité active et dérivée a une feuille donnée pour détenteur. Invariant de tout pas de la référence | prouvé ; sinon l'opération qui le brise et son témoin | S1 §65.2 ; B1.4.1.4 |
+| A35 | Inventaire, sur tous les pas de la référence. Une feuille n'entre dans `VDom` que par : une écriture de cette feuille (O10, O11) ; un transfert depuis une source `Init` (O4, C5) ; la fin de `StoredAccess` sur une feuille restée `Init` et utilisable. Elle n'en sort que par : `Moved` ; `Uninit` ; l'inutilisabilité de sa place ; le passage à `StoredAccess` | à éprouver, opération par opération ; toute entrée ou sortie hors liste est rapportée avec son pas | S1 §59 ; B1.4.5 |
+| A36 | Tout pas de la machine enrichie préserve `VInv`, sous E11 et E12 : les requêtes non différées par `updateV`, chacune des seize familles différées par E11. Par récurrence, `VInv` vaut à toute configuration d'une pré-exécution issue d'un état de `H-init` | à éprouver famille par famille. Prémisses admises : `H-xfer` ; celles que A33, A35 et A46 rendent nécessaires. Une famille qui échoue est rapportée avec l'état et la feuille | B1.4.1.4 ; B1.4.5 |
+| A37 | Une feuille dans `VDom` avant et après un pas, que ce pas n'écrit pas, garde son contenu. En particulier une feuille administrée qui survit à un `reset` puis à une réémission | prouvé | B1.4.5 ; S1 §78, §86 |
+| A38 | Sous `VInv` et A34, toute lecture ordinaire `ok` rend une composante pour chaque feuille de sa région : aucune n'est absente, et chacune vient de la source de sa classe | prouvé. Si A33 est réfuté, dis quelle source vaut pour une feuille des deux classes | B1.4.1.4 ; B1.4.1.5 |
+| A39 | `S_C` reste la source de vérité : le successeur hérité d'un pas ne dépend pas de `V` ; lier dans `Q` le nom d'une autorité stockée ne change pas `S_C` | prouvé ; cite la projection et l'énoncé A29 de la phase A | B1.4.1.4 ; B1.4.3 |
+| A40 | Transfert d'un contenu `Atomic` vers une feuille non `Atomic`. (a) La référence l'admet-elle comme pas `ok` ? (b) Si oui : deux exécutions qui atteignent ce transfert avec le même `(r, c, s, s', V)` et des dernières valeurs écrites différentes dans la source. Toute instance de `DeferredV` donne alors le même contenu à la destination | (a) témoin, ou preuve que la référence le rejette ; (b) témoin si (a). `H-xfer` est alors nécessaire à ce niveau | B1.4.1.4 ; B1.4.5 ; cas 15 |
+
+Précisions :
+
+- **A35.** L'attendu vient de S1 §59. Regarde en particulier ce qui met fin à une autorité stockée autrement que par O3 : sortie de cadre, fin de contexte, mort du détenteur, réancrage, opérations de mutex et d'arène (`newMutex` et l'emplacement de la place gardée, `issue`, `reset`).
+- **A36.** Deux ruptures sont attendues si rien ne les exclut : une écriture ordinaire sur une feuille `StoredAccess` (A45), que le contrat de E12 refuse ; un `writeShared` sur une telle feuille (A46), qu'aucun contrat de `TypeContracts` ne peut refuser.
+- **A40.** Tu ne construis pas la requête à observation qui lèverait `H-xfer`. Le rapport dit ce qu'elle devrait porter.
+- **Racines.** Une autorité racine détenue par une place ne fait pas de sa feuille une feuille `StoredAccess` : c'est la définition. Un témoin montre un tel état, où la feuille est dans `VDom` avec un contenu ordinaire.
+- **Places mortes.** Un témoin montre une feuille `Init` d'une place inutilisable : elle n'est pas dans `VDom`, et la condition d'utilisabilité est donc nécessaire.
+- **Métadonnées de fournisseur** (C22, `ProviderMeta`). Dis si une de leurs feuilles peut être dans `VDom`, et si un pas de l'interface sûre peut en rendre le contenu par `V`. Si oui, ce que `V` leur donne après un `alloc` n'est justifié par rien : limite à rapporter, sans correction de `updateV`.
+
+### J2-T08 — contrats de type
+
+| N° | Énoncé | Verdict attendu | Source |
+|---|---|---|---|
+| A41 | Pour tout `TypeContracts`, la classe d'une requête ne dépend de `V` qu'à travers `Permits` | prouvé ; la projection sur `Read3Pre` et `Write3Pre` est l'énoncé A19 de la phase A, cité | S1 §66.3, §67.3 |
+| A42 | Sous E12, la classe d'une lecture dépend de `V` : même requête, même état hérité, deux magasins, `ok` et `reject`. Le contrat ne lit pas l'observation ; son contrôle n'est ni un pas, ni une étiquette, ni un événement | témoin et jumeau ; la seconde phrase par la forme des définitions, dite au rapport | S1 §15.4 ; B1.4.1.3 |
+| A43 | Tout pas préserve `VValid`, sous `H-wfw` et `H-xfer`, sauf les pas qui font entrer un contenu résiduel | à éprouver ; liste exacte des exceptions | S1 §16.4 ; B1.4.3, B1.4.5 |
+| A44 | Sous `VInv` et `VValid`, le contrat de lecture de E12 ne rejette aucune lecture que `Read3Pre` accepte. Hors `VValid` il est un garde effectif : la lecture d'un contenu résiduel non valide est `reject`, alors que `Read3Pre` l'accepte | prouvé ; témoin (cas 10 : stocker une autorité, la restituer, lire la feuille) et jumeau à contenu résiduel valide | S1 §66.3 ; B1.4.3 |
+| A45 | Une écriture ordinaire sur une feuille `StoredAccess` est acceptée par `Write3Pre` et refusée par E12. Avec `fragContracts` à la place de E12, elle est `ok` et rompt `VInv` | témoin (cas 30), jumeau accepté sur une feuille de `VDom`, et témoin de rupture. Si `Write3Pre` la rejette toujours, prouve-le : A36 se passe alors de ce refus | S1 §67.3, §82.3 ; B1.4.3 |
+| A46 | Un `writeShared` `ok` peut-il viser une feuille `StoredAccess` ? | à éprouver : preuve que la référence l'exclut, ou témoin. Dans le second cas `VInv` demande une prémisse que `TypeContracts` ne porte pas : nomme-la | S1 §68.3 ; B1.4.3 |
+| A47 | Copie, transfert, nom. Une lecture O9 suivie d'une écriture O10 d'un contenu de `VDom` laisse la source `Init`, dans `VDom`, avec son contenu ; un `transfer` la rend `Moved` et la retire de `V`. Lire puis écrire le nom d'une autorité stockée ne duplique aucun droit : les autorités et leurs détenteurs sont inchangés, la destination est dans `VDom` et n'est pas `StoredAccess` | prouvé ; témoins (cas 8, cas 24) | B1.4.5 ; S1 §63, §66, §67 |
+| A48 | Validité contextuelle. Le nom lu d'une autorité stockée, employé après la fin de cette autorité, donne `reject`. Une identité de contexte valide pour son type mais inconnue donne `reject` à `join` | témoins et jumeaux ; le second est le cas 41, à rapprocher de `witness_w10_c` | B1.4.3, B1.4.6 ; C8 |
+| A49 | Décodage abstrait, pour tout contrat de E13. (a) Les composantes non `Atomic` d'une lecture `ok` se décodent, au type demandé, en valeurs valides. (b) Après la restitution d'une vue d'arène par O3 sans O12, un `reset` et une réémission, le contenu d'une feuille administrée survivante est inchangé ; sa lecture par la nouvelle vue est `ok` si ce contenu se décode au type que cette vue demande, `reject` sinon | (a) prouvé ; (b) prouvé au niveau du contrat et de A37. Témoin et jumeau d'arène si un témoin d'arène du jalon 1 ou de la phase A convient ; sinon limite motivée | S1 §15.4, §84, §86 ; B1.4.5 ; cas 32 |
+
+Le rapport sépare, pour chaque condition rencontrée : la validité intrinsèque (une valeur est dans le domaine de son type) ; la validité contextuelle (ce que la valeur désigne existe, vit, est connu) ; l'obligation de maintien (ce que le programme doit préserver pour qu'une lecture ultérieure reste permise). Il liste les conditions de type devenues des prémisses parce que `TypeContracts` ne les porte pas, sans proposer de rédaction.
+
+### Comment J2-T05, J2-T06 et J2-T07 s'articulent
+
+`V` est mis à jour dans l'ordre de la trace ; le graphe ordonne les accès par `hb`. Pour deux contextes distincts, rien dans `Corresponds` ne relie ces deux ordres, et la valeur qu'un pas observe peut venir d'un pas placé après lui dans la trace. Trois choses sont à établir, et aucune ne suppose ni `SafeConcurrentTrace` ni la validité cherchée :
+
+1. sans lien entre les deux ordres, `V` peut rendre un contenu que le graphe contredit (A55), et une valeur sans origine peut circuler par une feuille non `Atomic` malgré le conjoint 6 (A65) ;
+2. avec ce lien (`H-ord`), une propriété des valeurs se propage par récurrence sur le passé causal (A63) ; pour la seule validité, le contrat de lecture de E12 garde déjà ce qui sort de `V`, et la couverture du domaine typé ne devrait pas demander ce lien (A64) ;
+3. ce lien s'obtient en réordonnant la trace (A60), ce qui demande la commutation des pas indépendants (A58, A59).
+
+### J2-T05 — correspondance des valeurs
+
+| N° | Énoncé | Verdict attendu | Source |
+|---|---|---|---|
+| A50 | Transport par `rf` : sous `EventConsistent` et `ValueCorr`, la valeur qu'un pas observe sur une unité est la valeur écrite par le pas dont l'événement est sa source `rf`, ou la valeur de l'écriture initiale source | prouvé, sous `H-one` et `H-cov` | C34.1 ; B1.4.7 |
+| A51 | RMW : un seul événement porte l'observation `o` et la valeur écrite `Modify_r(o)`. CAS : la branche échec correspond à un événement sans composante d'écriture, étranger à `mo` ; la branche succès à une modification qui écrit le remplacement | prouvé | C34.2, C34.3, C39 ; B1.4.7 |
+| A52 | Cas 7, construit en entier : deux unités x et y ; A écrit x = 1 puis y = 2 ; B écrit y = 1 puis x = 2 ; écritures `relaxed` ; le parent rejoint les deux puis lit. Écritures initiales, `rf`, `mo`, marqueurs de cycle de vie, droits. Le graphe est `EventConsistent`, de passé causal fini ; il satisfait `Corresponds`, `StepOrders`, `UnitLeaf` et `ValueCorr` avec une trace enrichie du programme ; le parent observe x = 1 et y = 1. Aucun ordre total des quatre écritures compatible avec `po` n'a x = 1 et y = 1 pour dernières écritures | témoin, et énoncé décidé sur les ordres. `SafeConcurrentTrace` : à éprouver, sur le modèle de `witness_cct_safe` ; sinon le champ qui échoue | B1.4.1.4 ; C28, C31, C34, C40 |
+| A53 | Cas 2 : deux enfants écrivent des valeurs différentes sur une unité, le parent les rejoint puis lit sous `Modify`. Deux exécutions du même programme, de même ordonnancement et de même projection sur `LRun`, qui ne diffèrent que par l'observation de la lecture finale et par `mo` ; chacune a un graphe cohérent qui satisfait `ValueCorr`. La valeur lue est celle de la dernière modification pour `mo`, pas celle du dernier pas d'écriture de la trace | témoin, deux exécutions. Une trace enrichie porte ses observations : sous `ValueCorr`, une même trace enrichie n'admet pas deux valeurs lues | C31, C34, C42 ; B1.4.7 |
+| A54 | Source ordinaire : sous `H-ord`, le contenu de `V` qu'un pas lit est la valeur écrite par la modification de cette feuille maximale pour `≺` parmi celles qui le précèdent | à éprouver, pour les feuilles que chaque pas écrit en entier ; existence et unicité prouvées, ou la décomposition nécessaire expliquée | B1.4.7 |
+| A55 | Cas 11 : sans `H-ord`, une exécution — pré-exécution, graphe cohérent, `Corresponds`, `ValueCorr` — où `V` rend à une lecture un contenu qui n'est pas celui de la modification maximale pour `≺`. Deux O11 sous `Observe` compatibles sur une feuille `Synchronized`, un protocole qui ordonne A avant B dans le graphe, la trace dans l'ordre B puis A | témoin ; jumeau : la même exécution, trace réordonnée, où les deux coïncident | B1.4.1.4 ; C51.2(d) ; B1.4.5 |
+| A56 | Feuille `Atomic` de taille nulle : elle n'a pas d'unité, donc ni `rf` ni `mo`. Qu'est-ce qui contraint son observation ? | à éprouver : si son type a une seule valeur valide, l'observation typée est déterminée ; dans la machine brute, témoin d'une observation que le graphe ne contraint pas | C38 ; B1.4.5 |
+| A57 | `StepOrders` et `UnitLeaf` ne portent pas la correspondance des valeurs : pour une même trace, deux graphes qui satisfont les conditions de la référence, dont un seul satisfait `ValueCorr` | témoin | B1.4.5, B1.4.7 |
+
+Précisions :
+
+- **A52, A53, A55.** Ce sont des exécutions concrètes : programme, ordonnancement, trace obtenue par l'exécuteur de la phase A, graphe fini, conditions décidées. Le rapport les distingue des preuves générales.
+- **A55.** Une lecture `readShared` peut observer la valeur d'un `store` placé après elle dans la trace : c'est ce qui permet à la trace de contredire l'ordre du protocole. Si la machine ou la correspondance l'interdit, dis par quelle condition, et cherche un autre témoin avant de conclure qu'il n'en existe pas.
+- **Transfert `Atomic` vers `Atomic`** (cas 15). La conservation de la valeur entre l'événement source et l'événement destination demande deux événements pour un pas : hors de portée de `StepEvents`. Limite à rapporter, sans construction.
+- Le pas d'une lecture ne demande pas de source `rf` : la classe est sans graphe par construction. Le rapport le dit, sans énoncé.
+
+### J2-T06 — représentabilité
+
+| N° | Énoncé | Verdict attendu | Source |
+|---|---|---|---|
+| A58 | Lemme de réorganisation, pour tout système de transitions étiqueté : si deux pas adjacents non reliés par une relation de dépendance commutent en tout état, alors tout réordonnancement d'une exécution finie qui conserve l'ordre des pas dépendants est une exécution de mêmes extrémités | prouvé, générique | B1.4.1.4 |
+| A59 | Sur l'instance : la commutation, à l'égalité des états, des magasins, des observations et des résultats, pour une classe déclarée de paires de pas de contextes distincts. Inventaire des paires qui ne commutent pas à l'égalité | à éprouver ; la classe est la tienne, la plus large que tu prouves. Obstacles attendus : création d'identités, registres | B1.4.1.4 ; B1.1.7 |
+| A60 | Réorganisation : pour une exécution dont toute paire non commutante de pas est ordonnée par `≺` ou par `po`, il existe une trace du même programme, de mêmes requêtes, observations, résultats et état final, de même graphe à la réindexation de `ρ` près, dont l'ordre étend `≺`. Elle satisfait `H-ord` | à éprouver sur ce fragment. Un contre-exemple légitime est rapporté, il n'est pas retiré du domaine | B1.4.1.4 |
+| A61 | Cycles de regroupement : un graphe cohérent et un regroupement de ses événements en pas, dont un pas à deux événements, tels que l'ordre induit sur les pas a un cycle | témoin relationnel, hors machine | B1.4.1.4 |
+| A62 | Partie causalement close : les pas dont l'événement est dans le passé causal d'un événement donné, exécutés seuls dans un ordre compatible, forment une pré-exécution du programme | à éprouver. Si l'obstacle est le renommage des identités fraîches, rapporte-le avec son témoin et arrête-toi là pour cet énoncé | B1.4.1.4 ; B1.4.7 |
+
+A60 et A62 peuvent rester hors de portée : une preuve globale de raffinement n'est pas attendue. Ce qui est attendu : A58, la classe de A59, et pour A60 et A62 soit la preuve sur un fragment déclaré, soit l'obstacle exact.
+
+### J2-T07 — couverture
+
+| N° | Énoncé | Verdict attendu | Source |
+|---|---|---|---|
+| A63 | Propagation. Soit une exécution brute du programme avec `ValueCorr`, `StepOrders`, `UnitLeaf`, `H-cov`, `H-one`, `H-xfer` ; `Φ` un prédicat sur les couples (feuille, valeur) que satisfont l'état initial et les écritures initiales ; le programme localement bien formé pour `Φ` (`H-lwf`). Soit `e` un événement. Si `H-ord` vaut pour les pas dont l'événement est dans le passé causal de `e`, `e` compris, alors toute valeur observée, lue dans `V` ou écrite par un de ces pas satisfait `Φ` | prouvé, par récurrence bien fondée (`wf_causal`). Toute prémisse de plus est nommée, avec un témoin de sa nécessité | B1.4.7 ; C34.1, C34.6 |
+| A64 | Couverture du domaine typé. Sous le contrat de lecture de E12, tout contenu qu'un pas `ok` lit dans `V` est valide : la conclusion de A63 pour la validité de `K` vaut alors sans `H-ord`. Une exécution brute qui satisfait les autres prémisses de A63 est l'image d'une pré-exécution typée ; si le programme est sain sur les pré-exécutions typées, elle n'atteint aucune requête `reject` | à éprouver : attendu prouvé sans `H-ord` ; sinon la prémisse qui manque et son témoin | B1.4.1.4 ; B1.1.9 ; S1 §66.3 |
+| A65 | Nécessité, sans `H-ord`, pour un contrat booléen de valeurs valides 0 et 1, une exécution brute cohérente sous la Spec 2 v0.1, des écritures initiales valides et un programme localement bien formé. (a) Avec le contrat de lecture trivial de `fragContracts` : une observation vaut 2. (b) Avec E12 : une observation vaut 1, alors que toute écriture initiale vaut 0 et que le programme ne fait que recopier ce qu'il lit. Dans les deux cas la valeur circule par une feuille non `Atomic` dont l'écriture et la lecture sont dans un ordre de trace que `hb` ne confirme pas | deux témoins, ou la preuve qu'il n'en existe pas | B1.4.7 ; cas 42 |
+| A66 | Cas 42 au niveau du programme : P initialise x et y, crée A et C ; A lit x et transmet la valeur à B, qui l'écrit dans y ; C lit y et transmet la valeur à D, qui l'écrit dans x. Sous les prémisses de A63, toute observation est la valeur initiale | prouvé, instance de A63 ; témoin positif à rapprocher de `witness_cct_safe` ; le graphe à cycle est exclu par le conjoint 6 (`cc_verdict`, cité) | B1.4.7 ; C34.6 |
+| A67 | F-priorWrite. (a) Une pré-exécution typée, projection d'une exécution cohérente avec `ValueCorr`, qui ne satisfait pas `PriorWrite` : elle lit l'écriture initiale, ou une écriture placée après elle dans la trace. (b) Une trace qui satisfait `PriorWrite` et qu'aucun graphe cohérent ne justifie avec `ValueCorr` | (a) témoin (cas 40) ; (b) prouvé pour tout graphe, sur un programme à un contexte : écrire 1, écrire 2, lire 1. Aucune inclusion entre les deux formulations | B1.4.1.4 ; B1.1.9 |
+| A68 | F-all typé : un programme qui charge une identité par `readShared` puis fait `join` atteint `reject` pour une valeur valide. Jumeau sain : contrôle défini avant `join`, ou identité gardée dans `q_c` depuis sa création | témoin (cas 41) ; jumeau prouvé sain sur toutes les pré-exécutions typées | B1.4.6, B1.4.7 ; C8 |
+| A69 | Sous `SafeConcurrentTrace`, `H-ord` vaut-il pour les paires exclusives et les feuilles `Confined` ? | à éprouver, à partir des théorèmes de la référence sur C44–C46. C'est un lien séparé : A63 et A64 ne le supposent pas | C44–C46, C51 ; B1.4.1.4 |
+
+Précisions :
+
+- **A63.** Un contexte créé part d'un environnement vide (`Thread.child`) : une valeur ne passe à un enfant que par la mémoire. La dépendance d'une écriture envers les résultats antérieurs de son contexte suit `po` ; envers une observation, `rf` ; envers un contenu de `V`, `H-ord`. C'est ce qui rend la récurrence possible.
+- **A63, tailles nulles.** L'observation d'une feuille `Atomic` de taille nulle n'a pas de source `rf` (A56). Prends sa satisfaction de `Φ` en prémisse nommée, ou exclus ces feuilles par une prémisse de fragment ; dis lequel.
+- **A63, contenu résiduel.** Il satisfait `Φ` par prémisse, ou les exécutions n'en font pas entrer ; dis lequel.
+- **A64.** Le domaine d'observation typé ne contient que des valeurs valides par construction : ce n'est pas une preuve de couverture. La couverture est A64, énoncée sur la machine brute. Argument attendu : un contexte ne reçoit que des observations, dont la source `rf` est dans le passé causal, et des contenus de `V`, que le contrat garde ; la première valeur non valide n'a donc pas d'origine. Si cet argument échoue, dis où.
+- **A66.** `H-ord` devrait s'y prouver sur le programme : le contenu passe de A à B par un `spawn` par valeur, donc par `po`, `sw` de création et `po`.
+- **A65.** Si le témoin demande une course sur la feuille non `Atomic`, c'est un résultat : dis-le, et cherche aussi une variante sans course, où l'ordre `hb` est l'inverse de celui de la trace.
+
+### J2-T11 — modes d'évaluation et contrôle
+
+| N° | Énoncé | Verdict attendu | Source |
+|---|---|---|---|
+| A70 | `pin` : la fonction de résultat de E9 rend l'identité de l'obligation créée, absente de `s`, présente et active dans `s'`, avec la place et les feuilles que la clause lui donne | prouvé | S1 §74 ; B1.4.1.3 |
+| A71 | Choix conditionnel : le pas d'un `ite` remplace le foyer par la branche que `q_c` sélectionne ; il préserve `S_C`, `V`, `L` et les autres contextes ; aucun pas de l'autre branche n'a lieu | prouvé, générique. Témoin (cas 33) : un programme sain dont la branche non sélectionnée contient une requête de classe `reject` | B1.4.6 ; B1.4.1.5 |
+| A72 | Opération partielle sous contrôle défini : lecture d'un indice, puis accès gardé par un test local. Le programme est sain pour toute valeur valide observée ; sans la garde, `reject` est atteint pour une valeur valide | témoin et jumeau (cas 36). Le contrôle ne transforme pas un `reject` en résultat : `ependingReject_no_step`, cité | B1.4.6 |
+| A73 | Dépendance : la continuation qui consomme un résultat ne s'exécute qu'après le pas réussi qui le lie. Sur `fail`, rien n'est lié | prouvé sur la machine. Le rapport dit ce que vaut une variable non liée de `Env`, et si un programme du fragment peut en dépendre | B1.4.6 ; B1.4.2 |
+| A74 | Issues : normal, `fail`, transfert de contrôle, attente, `reject`, `trap`. Les théorèmes génériques du jalon 1 et de la phase A valent pour la fonction de résultat de E9 | cités avec leur énoncé élaboré ; aucun n'est reprouvé | B1.4.6 ; B1.2, B1.3 |
+
+Le rapport donne l'inventaire des formes d'évaluation de B1.4.8 : valeurs locales ; désignations et projections ; lectures O9 et `readShared` ; écritures O10 et O11 ; production en destination ; copie ; O4 et C5 ; dérivation, `split`, `store`, `issue` ; résultats administratifs ; invocation ; calcul local ; choix conditionnel ; RMW et CAS. Pour chacune : comment `Prog` l'exprime dans le fragment, avec quelles conversions de mode, ou pourquoi il ne l'exprime pas. `Prog.seq` fixe un ordre : c'est un dispositif de la formalisation. Aucun énoncé ne doit dépendre d'un ordre entre évaluations indépendantes ; signale celui qui en dépendrait.
+
+## Témoins et corpus (J2-T09)
+
+Chaque témoin établit la non-vacuité d'une conjonction ; aucun ne remplace une preuve générale. Chaque rejet a un jumeau accepté. Le verdict attendu d'un cas vient de sa clause source, pas du comportement de la machine.
+
+Cas de l'annexe B à traiter dans cette phase, par l'énoncé qui les porte :
+
+| Cas | Énoncé | Cas | Énoncé |
+|---|---|---|---|
+| 2 | A53 | 30 | A45 |
+| 7 | A52 | 32 | A49 |
+| 8, 24 | A47 | 33 | A71 |
+| 10 | A44 | 36 | A72 |
+| 11 | A55 | 40 | A67 |
+| 15 | A40 | 41 | A48, A68 |
+| 23 | ci-dessous | 42 | A65, A66 |
+
+- **Cas 23.** O8 sur une feuille de `VDom` : la feuille quitte le domaine, son ancien contenu n'est plus rendu, la lecture rend le nom de l'autorité. Jumeau rejeté : la cible détient déjà une autorité active (S1 §65.2).
+- **Cas 34.** Porté par A44 : un contenu que le contrat ne valide pas n'entre pas dans `Q`.
+- **Cas 37.** Une unité n'a qu'un type dans le fragment : dis-le comme limite, sans témoin.
+
+Tu ne construis pas de témoin pour les autres cas. Le rapport donne une ligne par cas de l'annexe B, de 1 à 42, variantes comprises : porté par un énoncé ou un témoin de cette phase, de la phase A, du jalon 1, ou non représentable dans le fragment, avec la raison.
+
+Témoins hors corpus, au minimum : habitation de chaque prémisse nommée ; racine détenue par une place et place morte (J2-T04) ; A42 ; A56 ; A57 ; A61.
+
+## Cas d'arrêt
+
+Arrête-toi et rapporte dans ces cas, et dans ces cas seulement :
+
+1. un écart à la tâche 0 ;
+2. un énoncé exige de modifier un fichier présent à `T0`, hors imports de `formal/Ern.lean` ;
+3. un passage d'une spec gelée admet deux lectures qui changent un verdict de ce brief ;
+4. une dépendance axiomatique que les « Règles Lean » n'autorisent pas.
+
+Un énoncé réfuté n'est pas un cas d'arrêt : donne le contre-exemple et continue. Un énoncé que tu ne prouves pas reste écrit tel quel au rapport, avec l'obstacle ; tu ne l'affaiblis pas et tu ne restreins pas une définition pour le faire passer. Une question n'est posée que pour un cas d'arrêt.
+
+## Règles Lean
+
+- Aucun `sorry`, `admit`, `axiom`, `native_decide`, `noncomputable`. `decide +kernel` est admis.
+- `set_option maxHeartbeats … in` est admis sur une déclaration, jamais sur un fichier ; chaque emploi est listé au rapport.
+- Convention axiomatique, reconduite pour ce jalon seulement :
+  - la seule base de confiance est `main` à `S`, toutes ses constantes, instances de décision comprises ;
+  - les preuves nouvelles indépendantes de la référence n'utilisent qu'un sous-ensemble de `{propext, Quot.sound}` ;
+  - `Classical.choice` n'est admis que par héritage d'une constante de cette base ;
+  - toute autre dépendance axiomatique est un cas d'arrêt, sans contournement.
+- Les hypothèses sont explicites. Toute structure d'hypothèses a un témoin d'habitation.
+- Audit, sur toutes les constantes nouvelles depuis la base, jalon 1 et phase A compris, auxiliaires engendrées comprises, quel que soit leur module :
+  - Git : `git diff --name-status 436141f… HEAD` ne montre que `M formal/Ern.lean` et des lignes `A` sous `formal/Ern/ControlFlow/` et `formal/reports/` ; `git diff --name-status T0 HEAD` ne montre que `M formal/Ern.lean` et des lignes `A` ; `git diff T0 HEAD -- formal/Ern.lean` ne montre que des lignes `import` ajoutées ; arbre propre et build relancé au moment du script.
+  - Identité des déclarations de la base : la comparaison exacte ci-dessous. M, Mt, A et R sont vides, et aucune constante externe ne diffère : toute déclaration de la base est U.
+  - Axiomes et provenance, par le même script : toute déclaration N a ses axiomes dans `{propext, Quot.sound, Classical.choice}` ; aucune n'emploie directement une constante externe porteuse ; les deux calculs d'axiomes coïncident. `Classical.choice` n'entre donc que par une déclaration de la base, et le script liste ces origines.
+- `lake build` sans nouvel avertissement. Le `grep` d'`AGENTS.md` ne renvoie rien ; `grep -rn 'noncomputable' formal/Ern/ControlFlow/` non plus.
+- Aucun énoncé ni dépendance modifié pour faire passer une preuve. Aucun affaiblissement silencieux.
+- Code, docstrings et messages de commit en anglais. Conventional Commits, sans `Co-Authored-By`. Commit à chaque module compilant.
+
+### Comparaison exacte
+
+Elle applique la convention ci-dessus sans la modifier. Le hachage d'expression, sur 32 bits, n'est pas un critère d'identité : deux déclarations de même nom sont **identiques** si leurs `ConstantInfo` sont structurellement égales, sur les huit sortes et tous leurs champs, expressions comparées au renommage des variables liées et aux annotations de liaison près.
+
+Une **constante externe porteuse** est une constante hors `Ern.*` dont les axiomes ne sont pas tous dans `{propext, Quot.sound}`. Classes d'une déclaration de la tête : **N**, absente de la base ; **M**, non identique (**Mt** si la sorte, les univers ou le type diffèrent) ; **A**, identique mais dont la clôture de dépendances contient une constante nouvelle ou non identique ; **U**, identique ainsi que toute sa clôture, constantes externes comprises ; **R**, présente dans la base et absente de la tête.
+
+Mode d'emploi :
+
+1. Base construite à part : `git worktree add --detach <dossier hors dépôt> 436141f84bf418cf7c130e614abd7ac333d8e680`, puis `lake build` dans son `formal/`. Tu retires cet arbre de travail à la fin.
+2. Depuis le `formal/` de la tête, script non commité :
+
+   ```
+   lake env lean --run exactdiff.lean <base>/formal . --lists > spec3-m2b.exactdiff.tsv
+   ```
+
+   Il lit un module par fichier `.lean` de `formal/Ern/`. Son code de sortie est non nul si un axiome sort de l'ensemble admis, si une déclaration N, M ou A emploie directement une constante externe porteuse, si les deux calculs d'axiomes divergent, ou si une constante externe diffère.
+3. Je relancerai cette comparaison sur ton correctif, doublée d'une seconde méthode indépendante.
+
+C'est le script de la phase A, inchangé.
+
+```lean
+import Lean
+open Lean
+
+/-!
+Exact differential comparison of two built trees of the Ern formalisation.
+
+    lake env lean --run exactdiff.lean <base formal dir> <head formal dir> [--lists]
+
+Both trees are built with the toolchain that runs this file. The two environments are loaded in one
+process; every constant is compared by the structural equality of `ConstantInfo`, which covers all
+the fields of the eight sorts. Expressions are compared up to the names of bound variables and
+binder annotations. No hash is an identity criterion.
+
+Classes of a declaration (a constant of a module `Ern.*`):
+N new, M modified (Mt: sort, universe parameters or type differ), A affected (identical, but its
+dependency closure meets a new or modified constant), U unchanged (identical, closure identical),
+R removed.
+-/
+
+abbrev CMap := Std.HashMap Name ConstantInfo
+
+partial def leanFiles (dir : System.FilePath) : IO (Array System.FilePath) := do
+  let mut out := #[]
+  for e in (← dir.readDir) do
+    if (← e.path.isDir) then out := out ++ (← leanFiles e.path)
+    else if e.path.extension == some "lean" then out := out.push e.path
+  return out
+
+structure Tree where
+  env : Environment
+  consts : CMap
+
+/-- Loads one module per `.lean` file under `<formal>/Ern`, from the build directory of `formal`. -/
+def load (formal : System.FilePath) : IO Tree := do
+  let formal ← IO.FS.realPath formal
+  let k := formal.components.length
+  let mods := (← leanFiles (formal / "Ern")).map fun f =>
+    ((f.withExtension "").components.drop k).foldl (fun n s => Name.mkStr n s) Name.anonymous
+  searchPathRef.set [formal / ".lake" / "build" / "lib" / "lean", ← getLibDir (← findSysroot)]
+  let env ← importModules ((mods.qsort Name.lt).map fun m => { module := m }) {} (trustLevel := 0)
+  let env := env.setExporting false
+  return { env, consts := env.constants.fold (fun m n ci => m.insert n ci) {} }
+
+def Tree.modOf (t : Tree) (n : Name) : Name :=
+  match t.env.getModuleIdxFor? n with
+  | some i => t.env.header.moduleNames[i.toNat]!
+  | none => .anonymous
+
+def Tree.isErn (t : Tree) (n : Name) : Bool := (`Ern).isPrefixOf (t.modOf n)
+
+/-- Constants a declaration refers to, whatever its sort. -/
+def usedOf (ci : ConstantInfo) : Array Name :=
+  let s := ci.type.getUsedConstantsAsSet
+  let s := match ci with
+    | .defnInfo v => s ++ v.value.getUsedConstantsAsSet
+    | .thmInfo v => s ++ v.value.getUsedConstantsAsSet
+    | .opaqueInfo v => s ++ v.value.getUsedConstantsAsSet
+    | .inductInfo v => (v.ctors ++ v.all).foldl (·.insert ·) s
+    | .ctorInfo v => s.insert v.induct
+    | .recInfo v => v.rules.foldl (fun (s : NameSet) (r : RecursorRule) => s ++ r.rhs.getUsedConstantsAsSet)
+        (v.all.foldl (·.insert ·) s)
+    | _ => s
+  s.toArray
+
+/-- Same expressions, names of bound variables and binder annotations included. -/
+def strictEq (a b : ConstantInfo) : Bool :=
+  a.type.equal b.type && match a, b with
+    | .defnInfo x, .defnInfo y => x.value.equal y.value
+    | .thmInfo x, .thmInfo y => x.value.equal y.value
+    | .opaqueInfo x, .opaqueInfo y => x.value.equal y.value
+    | .recInfo x, .recInfo y => (x.rules.zip y.rules).all fun (r, r') => r.rhs.equal r'.rhs
+    | _, _ => true
+
+def kindOf : ConstantInfo → String
+  | .axiomInfo _ => "axiom" | .defnInfo _ => "def" | .thmInfo _ => "thm" | .opaqueInfo _ => "opaque"
+  | .quotInfo _ => "quot" | .inductInfo _ => "induct" | .ctorInfo _ => "ctor" | .recInfo _ => "rec"
+
+/-- Auxiliary constants generated by Lean, for presentation only. -/
+def isAux (n : Name) : Bool := (privateToUserName n).isInternalDetail
+
+instance : MonadEnv (StateM Environment) := ⟨get, modify⟩
+
+/-- `Lean.collectAxioms`, the function behind `#print axioms`. -/
+def axiomsDirect (env : Environment) (n : Name) : Array Name :=
+  ((collectAxioms n : StateM Environment (Array Name)).run' env).qsort Name.lt
+
+/-- Constants from which a member of `seeds` is reachable, `seeds` included. -/
+def reach (rev : Std.HashMap Name (Array Name)) (seeds : Array Name) : NameSet := Id.run do
+  let mut seen : NameSet := seeds.foldl (·.insert ·) {}
+  let mut todo := seeds
+  while h : todo.size > 0 do
+    let c := todo[todo.size - 1]
+    todo := todo.pop
+    for v in rev.getD c #[] do
+      unless seen.contains v do
+        seen := seen.insert v
+        todo := todo.push v
+  return seen
+
+def main (args : List String) : IO UInt32 := do
+  let [baseDir, headDir] := args.filter (· != "--lists")
+    | IO.eprintln "usage: exactdiff.lean <base formal dir> <head formal dir> [--lists]"; return 2
+  let B ← load baseDir
+  let H ← load headDir
+  let names (t : Tree) := (t.consts.fold (fun a n _ => a.push n) #[]).qsort Name.lt
+  let namesB := names B
+  let namesH := names H
+  -- exact local identity
+  let changed := namesH.filter fun n => match B.consts[n]? with
+    | some b => b != H.consts[n]!
+    | none => true
+  let extChanged := changed.filter fun n => !H.isErn n && B.consts.contains n
+  -- dependency graph of the head, reversed
+  let mut rev : Std.HashMap Name (Array Name) := {}
+  for n in namesH do
+    for u in usedOf H.consts[n]! do
+      rev := rev.insert u ((rev.getD u #[]).push n)
+  let hit := reach rev changed
+  let cls (n : Name) : String :=
+    match B.consts[n]? with
+    | none => "N"
+    | some b =>
+      let h := H.consts[n]!
+      if b != h then
+        if kindOf b != kindOf h || b.levelParams != h.levelParams || b.type != h.type then "Mt" else "M"
+      else if hit.contains n then "A" else "U"
+  let ern := namesH.filter H.isErn
+  let removed := namesB.filter fun n => B.isErn n && !H.consts.contains n
+  -- axioms, by reachability from each axiom of the head
+  let axs := namesH.filter fun n => H.consts[n]! matches .axiomInfo _
+  let reachOf := axs.map fun a => (a, reach rev #[a])
+  let axiomsOf (n : Name) : Array Name := (reachOf.filter (·.2.contains n)).map (·.1)
+  let allowed : Array Name := #[``propext, ``Quot.sound, ``Classical.choice]
+  let carries (n : Name) : Bool := (axiomsOf n).any fun a => a != ``propext && a != ``Quot.sound
+  let mut count : Std.HashMap String (Nat × Nat) := {}
+  let mut lines : Array String := #[]
+  let mut badAx := #[]
+  let mut badCarrier := #[]
+  let mut disagree := #[]
+  let mut origins : NameSet := {}
+  let mut notStrict := 0
+  let mut moved := 0
+  let mut withChoice := 0
+  for n in ern do
+    let c := cls n
+    let (k, kUser) := count.getD c (0, 0)
+    count := count.insert c (k + 1, if isAux n then kUser else kUser + 1)
+    if B.consts.contains n && B.modOf n != H.modOf n then moved := moved + 1
+    if c == "U" then
+      unless strictEq B.consts[n]! H.consts[n]! do notStrict := notStrict + 1
+    else
+      let ax := axiomsOf n
+      let direct := axiomsDirect H.env n
+      let used := usedOf H.consts[n]!
+      let carriers := used.filter fun u => !H.isErn u && carries u
+      for u in used do
+        if H.isErn u && cls u == "U" && carries u then origins := origins.insert u
+      if ax.contains ``Classical.choice then withChoice := withChoice + 1
+      unless ax.all allowed.contains do badAx := badAx.push n
+      unless carriers.isEmpty do badCarrier := badCarrier.push n
+      unless ax.qsort Name.lt == direct do disagree := disagree.push n
+      lines := lines.push s!"{c}\t{n}\t{H.modOf n}\t{kindOf H.consts[n]!}\t{if isAux n then "aux" else "user"}\t{direct}\t{carriers}"
+  for n in removed do
+    lines := lines.push s!"R\t{n}\t{B.modOf n}\t{kindOf B.consts[n]!}\t{if isAux n then "aux" else "user"}\t\t"
+  let removedUser := removed.filter (!isAux ·)
+  IO.println s!"constants: base {namesB.size}, head {namesH.size}; declarations Ern.*: base {(namesB.filter B.isErn).size}, head {ern.size}"
+  for c in ["N", "M", "Mt", "A", "U"] do
+    let (k, kUser) := count.getD c (0, 0)
+    IO.println s!"{c}: {k} (not auxiliary: {kUser})"
+  IO.println s!"R: {removed.size} (not auxiliary: {removedUser.size})"
+  IO.println s!"U identical up to bound names or binder annotations only: {notStrict}"
+  IO.println s!"declarations whose module changed: {moved}"
+  IO.println s!"external constants: changed {extChanged.size}, only in head {(namesH.filter fun n => !H.isErn n && !B.consts.contains n).size}, only in base {(namesB.filter fun n => !B.isErn n && !H.consts.contains n).size}"
+  IO.println s!"axiom constants present in the head environment: {axs}"
+  IO.println s!"N, M, A with an axiom outside the allowed set: {badAx.size} {badAx}"
+  IO.println s!"N, M, A using an external carrier directly: {badCarrier.size} {badCarrier}"
+  IO.println s!"N, M, A where the two axiom computations disagree: {disagree.size} {disagree}"
+  IO.println s!"N, M, A depending on Classical.choice: {withChoice}"
+  let originList := origins.toArray.qsort Name.lt
+  IO.println s!"origins (U declarations carrying Classical.choice, used directly by N, M, A): {originList.size} (not auxiliary: {(originList.filter (!isAux ·)).size})"
+  if args.contains "--lists" then
+    IO.println "class\tname\tmodule\tsort\taux\taxioms (collectAxioms)\texternal carriers used directly"
+    for l in lines do IO.println l
+    for o in originList do IO.println s!"origin\t{o}\t{H.modOf o}"
+  return if extChanged.isEmpty && badAx.isEmpty && badCarrier.isEmpty && disagree.isEmpty then 0 else 1
+```
+
+Le script ne voit ni les docstrings, ni les attributs, ni les notations : `git diff` les couvre.
+
+## Livraison
+
+**Correctif**, hors dépôt : `git diff --binary 436141f84bf418cf7c130e614abd7ac333d8e680 <tête de code> > spec3-m2b.patch`. Il contient le jalon 1 rebasé, la phase A et cette phase. Vérifie qu'il s'applique sur une copie propre de `S` et rend l'arbre `git rev-parse <tête de code>^{tree}`.
+
+**Sortie de la comparaison exacte**, hors dépôt : `spec3-m2b.exactdiff.tsv`, produite sur la tête de code.
+
+**Rapport** `formal/reports/spec3-m2b.md`, en français, commité après la tête de code :
+
+1. **Tâche 0**, ligne par ligne.
+2. **État Git et build** : tête de code, arbre, SHA-256 du correctif et de la sortie de la comparaison, les trois `git diff` de l'audit, build et avertissements, emplois de `maxHeartbeats`.
+3. **Audit** : lignes de synthèse de la comparaison exacte, telles quelles ; origines de `Classical.choice` hors auxiliaires ; `#print axioms` de chaque théorème nouveau.
+4. **Fragment, prémisses nommées et définitions E9 à E16** : signatures élaborées, tous paramètres et instances visibles ; décisions de représentation ; pour chaque prémisse, son témoin d'habitation et, s'il existe, celui de sa nécessité.
+5. **Énoncés A33 à A74** : énoncé élaboré, source, verdict attendu, verdict obtenu — prouvé tel qu'écrit, précisé, réfuté avec son contre-exemple, ou non prouvé avec son obstacle. Distingue les preuves génériques, les résultats d'instance et les exécutions concrètes.
+6. **Théorèmes cités** du jalon 1, de la phase A et de la référence : énoncé élaboré et axiomes.
+7. **Inventaires** : entrées et sorties de `VDom` par opération (A35) ; effet de E11 par famille différée ; paires de pas commutantes et non commutantes (A59) ; formes d'évaluation (J2-T11).
+8. **Témoins**, avec leur source complet.
+9. **Corpus** : une ligne par cas de l'annexe B.
+10. **Limites de l'instance et de la référence** rencontrées : ce que `TypeContracts`, la requête `transfer`, `StepEvents` et `VStore` ne portent pas, avec le témoin qui montre le besoin.
+11. **Constats sur les specs gelées**, passage et exemple, sans proposition de rédaction.
+12. **Constats**, en deux listes : ceux qui bloquent une hypothèse de B1.4 (énoncé réfuté, prémisse nécessaire que la conception ne prévoit pas) ; les limites non bloquantes.
+13. **Ce que la phase n'établit pas.**
+
+## Ordre
+
+Tâche 0 → E9, A70 → E10, E11, E12, A33 à A40 → E13, A41 à A49 → E14, E15, A50 à A57 → A58 à A62 → E16, A63 à A69 → A71 à A74 → témoins et corpus → comparaison exacte et audit → correctif → rapport.
+</pasted_content id="9aca">
+
+---
+
+<task-notification>
+<task-id>b5bq0adle</task-id>
+<tool-use-id>toolu_0137rzPgigaMt8Xs29c1QNXB</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-guygouri-Devlab-ernlang-ern/438d6a3d-1dd9-414e-b226-2fe3e35b8dce/tasks/b5bq0adle.output</output-file>
+<status>completed</status>
+<summary>Background command "Build the base tree at S in its detached worktree" completed (exit code 0)</summary>
+</task-notification>
