@@ -3,7 +3,7 @@
 
 One entry per label of the row "exported" of the table "Obligation labels" of `formal/DESIGN.md`,
 and one for layout and ABI. The labels and their clauses are those of the table of external
-contracts of `specs/ERN_Concurrency_Model_Specification_v0.md`. Each entry identifies the parts of
+contracts of `specs/ERN_Concurrency_Model_Specification_v0.1.md`. Each entry identifies the parts of
 the obligation by the requirement they cover and gives the status of each part, with the criteria of
 `formal/DESIGN.md`:
 
@@ -127,7 +127,7 @@ Results (abstract part, C25, C50): theorem 9, `refinement_step`, `refinement_run
   carried by `Events.Graph.erasePure_consistent_iff` and the conjunct statements
   `Events.Graph.erasePure_rfWF_iff`, `Events.Graph.erasePure_moTotal_iff`,
   `Events.Graph.erasePure_coherence_iff`, `Events.Graph.erasePure_rmwAtomic_iff`,
-  `Events.Graph.erasePure_noThinAir_iff`, `Events.Graph.erasePure_scConsistent_iff`.
+  `Events.Graph.erasePure_noThinAirERN_iff`, `Events.Graph.erasePure_scConsistent_iff`.
 * Projection of storage-validity events by the realization (C27, C29). **Documented**: validity
   events are represented in the graph (`BeginOf`, `EndOf`, `LifetimeOrdered`) and allocation and
   deallocation in the memory machine; no predicate relates them (`SafeTrace`, complement of
@@ -208,10 +208,10 @@ by `hb`) and `atomic_covered` (an access to an `Atomic` leaf of nonzero size has
 designates a unit of nonempty byte range); they state the existence of events, not their fidelity
 to the physical accesses. Otherwise none beyond those of `OB-C12`. The obligation remains open.
 
-## `OB-C22` (C34, C50): compilation of `NoThinAir_RC11` and of the finite causal past
+## `OB-C22` (C34, C50): compilation of `NoThinAir_ERN` and of the finite causal past
 
-* Target feasibility and correct compilation of `NoThinAir_RC11` (C34). **Out of scope**: no
-  target and no compiler is represented; `NoThinAir` is a conjunct of `EventConsistent`, a
+* Target feasibility and correct compilation of `NoThinAir_ERN` (C34). **Out of scope**: no
+  target and no compiler is represented; `NoThinAirERN` is a conjunct of `EventConsistent`, a
   condition on graphs.
 * Admissibility of the finite causal past for unbounded graphs under compilation, optimizations
   included (C34, C50). **Out of scope**: likewise; `FiniteCausalPast` is a condition on graphs.

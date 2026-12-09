@@ -348,6 +348,9 @@ def PSC (a b : E) : Prop := G.SC a ∧ G.SCB a b ∧ G.SC b
 /-- `po ∪ rf`. -/
 def PoRf (a b : E) : Prop := G.po a b ∨ G.rf a b
 
+/-- `po ∪ sw ∪ rf` (C34), with `sw` the relation of C32 (`SW`). -/
+def PoSwRf (a b : E) : Prop := G.po a b ∨ G.SW a b ∨ G.rf a b
+
 /-! ## `EventConsistent` (C34) -/
 
 /-- Conjunct 1, `rf` well-formedness (C34.1, C31): `rf` relates only a modification of an atomic
@@ -378,15 +381,19 @@ def Coherence : Prop := ∀ a b, G.HB a b → ¬ (b = a ∨ G.ECO b a)
 /-- Conjunct 5, `hb` irreflexivity (C34.5, C33). -/
 def HbIrrefl : Prop := ∀ a, ¬ G.HB a a
 
-/-- Conjunct 6, `NoThinAir_RC11 := acyclic(po ∪ rf)` (C34.6). -/
+/-- The comparative condition `NoThinAir_RC11` of C34. It is not a conjunct of `EventConsistent`:
+conjunct 6 is `NoThinAirERN`. -/
 def NoThinAir : Prop := Acyclic G.PoRf
+
+/-- Conjunct 6, `NoThinAir_ERN` (C34.6). -/
+def NoThinAirERN : Prop := Acyclic G.PoSwRf
 
 /-- Conjunct 7, `SCConsistent` (C34.7): `psc` is acyclic. -/
 def SCConsistent : Prop := Acyclic G.PSC
 
 /-- `EventConsistent` (C34): the seven conjuncts, in the order of the clause. -/
 def EventConsistent : Prop :=
-  G.RfWF ∧ G.MoTotal ∧ G.RmwAtomic ∧ G.Coherence ∧ G.HbIrrefl ∧ G.NoThinAir ∧ G.SCConsistent
+  G.RfWF ∧ G.MoTotal ∧ G.RmwAtomic ∧ G.Coherence ∧ G.HbIrrefl ∧ G.NoThinAirERN ∧ G.SCConsistent
 
 /-! ## Legality of memory orders (C40) -/
 

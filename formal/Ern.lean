@@ -15,6 +15,7 @@ import Ern.ConcurrencyModel.ControllerGraph
 import Ern.ConcurrencyModel.Correspondence
 import Ern.ConcurrencyModel.DeriveSync
 import Ern.ConcurrencyModel.Encapsulation
+import Ern.ConcurrencyModel.EventCausalCycle
 import Ern.ConcurrencyModel.EventDecide
 import Ern.ConcurrencyModel.EventErasure
 import Ern.ConcurrencyModel.EventFinitePast
@@ -68,6 +69,7 @@ import Ern.ConcurrencyModel.WitnessMutex
 import Ern.ConcurrencyModel.WitnessRefinement
 import Ern.ConcurrencyModel.WitnessRoles
 import Ern.ConcurrencyModel.WitnessSafe
+import Ern.ConcurrencyModel.WitnessSafeCycle
 import Ern.ConcurrencyModel.WitnessSafeExec
 import Ern.ConcurrencyModel.WitnessSafeShared
 import Ern.Corpus.ConcurrencyEncap

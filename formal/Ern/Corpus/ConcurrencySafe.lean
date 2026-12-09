@@ -1,10 +1,11 @@
 import Ern.ConcurrencyModel.WitnessSafeShared
+import Ern.ConcurrencyModel.WitnessSafeCycle
 
 /-!
 # Corpus of the concurrency model: the conditions of the safe trace (test module)
 
-Cases `R49`–`R58` of the concurrency model
-(`specs/ERN_Concurrency_Model_Specification_v0.md`), in the form of `Ern.Corpus.ConcurrencyExec`:
+Cases `R49`–`R58` and `R60` of the concurrency model
+(`specs/ERN_Concurrency_Model_Specification_v0.1.md`), in the form of `Ern.Corpus.ConcurrencyExec`:
 each execution is an `EncapsulatedTrace` with named states from the initial state of Spec 1 §47
 (`EncapRun`), with a hand-written graph of fragment F, its correspondence (K1–K4) and the data of
 reading 9. A trace that is not safe states every condition of `SafeConcurrentTrace`, the one that
@@ -28,7 +29,9 @@ What differs from `Ern.Corpus.ConcurrencyExec`:
 * the storage identities of reading 9 are the places of the accessed storage (`leafData`,
   `noInit`), not `Unit`;
 * in `R50`, the data of reading 9 mark an initial write: an atomic write of `A` that is the event
-  of no step; in `R57`, a non-atomic one.
+  of no step; in `R57`, a non-atomic one;
+* in `R60`, `x` and `y` are the leaves 1 and 2 (`Atomic(4, 4)`), and the data of reading 9 mark
+  two non-atomic initial writes (`WitnessSafeCycle`).
 
 Graphs: an access of a leaf `l` carries the range `⟨8 l, 8⟩`; the atomic unit of a leaf is the leaf
 itself; the other steps are pure authority markers, except the lifecycle events. Steps are numbered
@@ -1328,5 +1331,62 @@ theorem R58 :
     by unfold CorrQ3; decide +kernel, corrQ4_of_check (by decide +kernel),
     ctlAtomic_of_check (by decide), by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, fun h => hno h.unitLeaf⟩
+
+/-! ## R60: the consistency of the event graph (C34.6; C51 item 2(a)) -/
+
+/-- **R60** (not safe: the consistency of the event graph alone fails; no race). The execution of
+`WitnessSafeCycle`: `c0` derives two `Observe` authorities over `x` and `y` and creates `c1` and
+`c3`; `c1` reads `x` and creates `c2`, which writes `y`; `c3` reads `y` and creates `c4`, which
+writes `x`; the read of `c1` reads by `rf` the write of `c4`, the read of `c3` that of `c2`.
+Expected (C34.6; C51 item 2(a)): the consistency of the event graph alone fails, through a cycle of
+`po ∪ sw ∪ rf` whose `sw` edges are two context creations (C32.2); no race. Obtained:
+`EventConsistent` fails (`sc_cycle`); every other condition of the safe trace holds, the finite
+causal past included, and the correspondence K1–K4, Q1–Q4 and reading 12 hold; no pair of events
+races. Twin: `R60_twin`. -/
+theorem R60 :
+    scσ 0 = (SC.ofS3 (S3.init atomicStatics), [], []) ∧
+    EncapRun pm kAtomic mutexLayout scσ scL ∧ Corresponds scG.toGraph scσ scL scK ∧
+    ¬ scG.toGraph.EventConsistent ∧ scG.toGraph.FiniteCausalPast ∧
+    OrdinaryAtomicOK kAtomic scσ scL ∧ scG.toGraph.OrderLegal ∧
+    StepOrders kAtomic mutexLayout refOrders scσ scL scG.toGraph scK ∧
+    UnitLeaf kAtomic mutexLayout refOrders scσ scL scG.toGraph scK ∧
+    ConfinedExcl kAtomic scσ scL ∧
+    ConfinedHandoff kAtomic mutexLayout refOrders scσ scL scG.toGraph scK ∧
+    SyncOrdered kAtomic mutexLayout refOrders scσ scL scG.toGraph scK ∧
+    InheritedLegal kAtomic scL ∧
+    HandoffOrdered kAtomic mutexLayout refOrders scσ scL scG.toGraph scK ∧
+    LifetimeOrdered scG.toGraph scD ∧ LifecycleOK scG.toGraph scσ scL scK ∧
+    LockEdge scG.toGraph scL scK ∧
+    CorrQ1 scG.toGraph scL scK scD ∧
+    CorrQ2 kAtomic mutexLayout refOrders scσ scL scG.toGraph scK scD ∧
+    CorrQ3 scD ∧ CorrQ4 kAtomic mutexLayout refOrders scσ scL scK ∧
+    CtlAtomic kAtomic mutexLayout scσ scL ∧ (∀ a b, ¬ scG.toGraph.Race a b) ∧
+    ¬ SafeConcurrentTrace pm kAtomic mutexLayout refOrders scσ scL scG.toGraph scK scD := by
+  have hno : ¬ scG.toGraph.EventConsistent := fun h => h.2.2.2.2.2.1 6 sc_cycle
+  exact ⟨rfl, sc_run, sc_corresponds, hno, finitePast_fin _, by decide,
+    orderLegal_of_check (by decide +kernel),
+    stepOrders_of_check (listK_none (by decide)) (by decide +kernel),
+    unitLeaf_of_check (listK_none (by decide)) (by decide +kernel) (by decide +kernel)
+      (by decide +kernel),
+    confinedExcl_of_check [4] 5 kAtomic_conf (by decide) (by decide +kernel),
+    confinedHandoff_of_check (by decide +kernel), syncOrdered_of_check (by decide +kernel),
+    by decide, handoffOrdered_of_check (by decide +kernel),
+    ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, sc_corresponds.lifecycle,
+    lockEdge_none (by decide), by unfold CorrQ1; decide +kernel,
+    corrQ2_of_check (listK_none (by decide)) (by decide +kernel),
+    by unfold CorrQ3; decide +kernel, corrQ4_of_check (by decide +kernel),
+    ctlAtomic_of_check (by decide), by decide +kernel, fun h => hno h.consistent⟩
+
+/-- **R60, twin** (safe). The steps of `R60`, each read reading by `rf` the initial write of its
+unit, every value `0`. Expected (C34; C51 item 2; C52): a safe trace. Obtained:
+`SafeConcurrentTrace`, Q1–Q4 and reading 12 hold; 14d applies: no pair of events races
+(`witness_cct_safe`). -/
+theorem R60_twin :
+    SafeConcurrentTrace pm kAtomic mutexLayout refOrders scσ sctL sctG.toGraph scK sctD ∧
+    CorrQ1 sctG.toGraph sctL scK sctD ∧
+    CorrQ2 kAtomic mutexLayout refOrders scσ sctL sctG.toGraph scK sctD ∧
+    CorrQ3 sctD ∧ CorrQ4 kAtomic mutexLayout refOrders scσ sctL scK ∧
+    CtlAtomic kAtomic mutexLayout scσ sctL ∧ ∀ a b, ¬ sctG.toGraph.Race a b :=
+  witness_cct_safe
 
 end Ern.Corpus.Concurrency

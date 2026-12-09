@@ -1,6 +1,6 @@
-# ERN — Concurrency Model Specification v0
+# ERN — Concurrency Model Specification v0.1
 
-**Edition v0 — November 25, 2026. Status: validated and frozen.**
+**Edition v0.1 — December 9, 2026. Status: validated and frozen.**
 
 **Higher normative authority:** *ERN — Language Charter v0* (frozen).
 
@@ -686,17 +686,31 @@ The definition applies to physical access events, including accesses emitted by 
 
 RC11, including its published `rc11.cat` model, is a **comparative reference**, not an adopted normative definition of ERN.
 
-The **no-thin-air** requirement is:
+The named comparative no-thin-air condition is:
 
 \[
   NoThinAir_{RC11} := acyclic(po\cup rf).
 \]
 
-Admissible ERN event graphs satisfy `acyclic(po ∪ rf)`. This axiom is part of `EventConsistent` on arbitrary finite graph fragments, not merely a bounded test condition. Its compilation cost and correctness on each supported target remain `OB-C22`/`OB-C27` obligations. This axiom is postulated; it is not derived from authority exclusivity. The relationship with RC11 requires explicit comparison; inclusion or equivalence is not presumed.
+This condition is retained for comparison and is not a conjunct of `EventConsistent` in its own right.
+
+The **ERN no-thin-air** requirement is:
+
+\[
+  NoThinAir_{ERN} := acyclic(po\cup sw\cup rf).
+\]
+
+Admissible ERN event graphs satisfy `NoThinAir_ERN`. This axiom is part of `EventConsistent` on arbitrary finite graph fragments, not merely a bounded test condition. Its compilation cost and correctness on each supported target remain `OB-C22`/`OB-C27` obligations. This axiom is postulated; it is not derived from authority exclusivity. The relationship with RC11 requires explicit comparison; inclusion or equivalence is not presumed.
+
+`NoThinAir_ERN` implies `NoThinAir_RC11`, but the converse does not hold on arbitrary ERN event graphs. `NoThinAir_ERN` applies to finite and potentially unbounded event graphs and excludes cycles involving any combination of `po`, `sw` and `rf`, including context creation and completion observation under C32.2 and C32.3. It applies also to the `sw` edges of additional synchronization mechanisms admitted under an explicit contract with a proof as required by C32.
+
+Neither `NoThinAir_ERN` nor `NoThinAir_RC11` imposes a requirement that an `rf` source precede its read in the abstract transition enumeration of C26.
+
+**Restricted comparison target, not an additional axiom.** For graphs using only the reference sources of `sw` in C32, satisfying `rf` well-formedness, `mo` totality, RMW atomicity and finite causal past, and containing no `spawn` or `complete` event, verify the equivalence between `NoThinAir_RC11` and `NoThinAir_ERN`. This restricted comparison does not establish inclusion or equivalence between the complete ERN and RC11 memory models (`OB-C23`).
 
 **Finite causal past for unbounded event graphs.** An admissible event graph, finite or potentially unbounded (C26), must satisfy `PrefixFinite((po ∪ sw ∪ rf)⁺)`, where `PrefixFinite(R)` means that for every event `e`, the set `{ d | R(d, e) }` is finite, and `⁺` denotes strict transitive closure. Every concurrent execution as defined in C26 must have an event graph satisfying this condition **in addition to** the selected consistency predicate required by C26.4; `SafeConcurrentTrace` (C51) and the conditional theorem of C52 apply only to executions satisfying this requirement. This is an **additional event-graph admissibility condition**, separate from the seven conjuncts of `EventConsistent` below; it does not redefine `EventConsistent` and is not an eighth conjunct. It excludes events requiring an infinite causal history, including an infinite backward `rf` chain and an infinite `spawn`/`start` ancestry. Every finite graph satisfies this condition. No `PrefixFinite(mo)` or `PrefixFinite(rb)` condition is imposed: neither memory fairness nor progress is guaranteed by C26. This condition does not change the C48 release-sequence rule or the C29 pure-authority erasure equivalence for `EventConsistent`.
 
-**Infinite-graph verification targets, not additional axioms.** Under `EventConsistent` and finite causal past, verify that C48 release-sequence membership agrees with a finite chain of immediate `mo`-predecessor atomic RMWs leading back to the release head; verify that each finite event set has a finite causal-predecessor-closed extension whose induced graph preserves the relevant `sw`, `hb`, race and consistency judgments on that set. Verify that erasure of pure-authority markers preserves finite causal past **from the original graph to its erasure**; no converse is claimed. Check witnesses with an infinite originless read/RMW chain and with an infinite `mo`-past but finite causal past. These are proof obligations under `OB-C23`, not assertions already proved.
+**Infinite-graph verification targets, not additional axioms.** Under `EventConsistent` and finite causal past, verify that C48 release-sequence membership agrees with a finite chain of immediate `mo`-predecessor atomic RMWs leading back to the release head; verify that each finite event set has a finite causal-predecessor-closed extension whose induced graph preserves the relevant `sw`, `hb`, race and consistency judgments on that set. Verify that erasure of pure-authority markers preserves finite causal past **from the original graph to its erasure**; no converse is claimed. Check witnesses with an infinite originless read/RMW chain and with an infinite `mo`-past but finite causal past. Verify that `NoThinAir_ERN` together with `PrefixFinite((po ∪ sw ∪ rf)⁺)` establishes well-foundedness of the causal-predecessor relation `(po ∪ sw ∪ rf)⁺`, with edges directed from predecessor to successor. These are proof obligations under `OB-C23`, not assertions already proved.
 
 **Global `seq_cst` consistency, named `SCConsistent` — fence-free adaptation of the RC11 `psc` repair proposed in December 2025.** Let `SC` be the set of `seq_cst` atomic access events (including `seq_cst` RMWs). Let `[SC]` denote the identity relation on this set. In the following definitions, `;` is relational composition, `∪` is relation union, `\` is relation difference, `loc` relates events accessing the same atomic unit, and `id` is event identity. `po`, `rf`, `mo` and `hb` retain their definitions in C31–C33. Define:
 
@@ -718,7 +732,7 @@ In particular, an `SC` read directly observing an `SC` modification follows that
 3. **RMW atomicity:** the `rf` source of a successful atomic RMW is its immediate `mo`-predecessor (C31);
 4. **coherence:** `hb ; eco?` is irreflexive, where `eco := (rf ∪ mo ∪ rb)⁺` and `eco?` is the reflexive closure of `eco`;
 5. **`hb` irreflexivity** (C33);
-6. **`NoThinAir_RC11`**;
+6. **`NoThinAir_ERN`**;
 7. **`SCConsistent`**.
 
 Legality of memory-order annotations (C40) is a typing condition on events, separate from these conjuncts.
@@ -824,7 +838,7 @@ A source-level order outside its row is a **static `reject`** under the concurre
 
 `relaxed` requires atomicity/coherence but does not, by itself, establish cross-location release/acquire synchronization. `release` and `acquire` contribute to `sw` only when the requisite event relation is established. `acq_rel` combines the two roles on a suitable RMW. **`seq_cst` has release semantics for stores, acquire semantics for loads, and both for RMWs**, as applicable. Its admission also requires the explicit global `SCConsistent` conditions on the total order `S` in C34. These normative conditions give rise to verification and compilation obligations under `OB-C23`/`OB-C27`.
 
-Memory-order annotations alone do not solve out-of-thin-air behavior. C34 requires `acyclic(po ∪ rf)`; target compilation feasibility remains an external obligation.
+Memory-order annotations alone do not solve out-of-thin-air behavior. C34 requires `NoThinAir_ERN`, namely `acyclic(po ∪ sw ∪ rf)`, including the causal dependencies introduced by context creation and completion observation. Target compilation feasibility remains an external obligation.
 
 ## C41. Atomic Protocol Obligations and Failure Paths
 
@@ -953,7 +967,7 @@ The implementation must relate every relevant successful `S_C` operation and its
 
 This obligation is **stronger** than establishing a sequence of abstract `ok` outcomes. It includes preservation of actual initialized bytes, pointer provenance, invalidation conditions, owners and holders, and physically executable synchronization operations. In particular, no successful abstraction proof may conceal an unmodeled physical access after invalidation (§82.7 / `OB-C12`).
 
-Claims about compilation to x86-TSO, ARM, or POWER, including the potential cost of the no-thin-air axiom, must be supported by a target-specific compilation or refinement argument.
+Claims about compilation to x86-TSO, ARM, or POWER, including the potential cost of `NoThinAir_ERN`, must be supported by a target-specific compilation or refinement argument. The argument must account for the interaction of atomic memory operations with the synchronization edges introduced by context creation and completion observation, and establish preservation of `NoThinAir_ERN` by the supported target mappings and applicable optimizations.
 
 ---
 
@@ -990,7 +1004,7 @@ The following verification and realization obligations remain separate:
 2. **Authority lemmas:** L1, L2, and any preservation properties required by the chosen definition of `cap` and holder attribution.
 3. **Graph and realization lemmas:** pure-authority erasure, coverage of physical accesses, full `EventConsistent` coherence for any number of atomic units, **target** correctness of the direct-`rf` controller protocol, and reconstruction/preservation under Spec 1 §82.
 4. **Program/interface soundness:** safe interfaces exclude kernel-admissible operations outside C22/C42; the typing and library rules of Specs 3/4 prove that safe programs yield `SafeConcurrentTrace`.
-5. **Memory-model verification and realization:** the no-thin-air, release-sequence and global `seq_cst` rules, their cross-target compilation, and the proven relationship (inclusion or equivalence, if appropriate) of the ERN model to any reference model.
+5. **Memory-model verification and realization:** `NoThinAir_ERN`, release-sequence and global `seq_cst` rules, their cross-target compilation, and the proven relationship (inclusion or equivalence, if appropriate) of the ERN model to any reference model. This includes the restricted comparison target of C34 and the preservation of `NoThinAir_ERN` across context lifecycle synchronization and applicable concrete realizations.
 
 No equivalence to RC11 is implied by similar names or successful litmus tests. No clause of the frozen Charter or Spec 1 v0.1 is amended by this specification.
 
@@ -1010,7 +1024,7 @@ The following are **requirements on dependent specifications or realizations**, 
 | `OB-C12` | Concrete realization and refinement under Spec 1 §82; the abstract step-level component remains a separate formalization target (C25, C50). |
 | `OB-C19` | Physical classification of pure authority markers and validity-event projections must be justified by the realization; the mathematical `po`/`hb` erasure property in C29 remains an internal proof target. |
 | `OB-C20` | Coverage, authority, byte footprints, validity, and ordering for all actual physical accesses, including compound steps and failed attempts (C27–C29, C50). |
-| `OB-C22` | Target feasibility and correct compilation of `NoThinAir_RC11` and the finite-causal-past admissibility requirement for unbounded event graphs, including optimization preservation (C34, C50). |
+| `OB-C22` | Target feasibility and correct compilation of `NoThinAir_ERN` and the finite-causal-past admissibility requirement for unbounded event graphs, including optimization preservation and the interaction of atomic memory operations with context creation and completion observation (C34, C50). |
 | `OB-C24` | Safe-code trace soundness of Specs 3/4 and safe libraries against `SafeConcurrentTrace` (C51, C52). |
 | `OB-C27` | Target-specific correct compilation and performance consequences of atomic and memory-order rules, distinct from graph axioms (C34, C40, C50). |
 | `OB-C28` | The abstract authority-premise inventory and its extended atomic cases are internal formalization targets; actual safe-interface enforcement and physical recovery coverage are obligations of Specs 4/10 and the relevant realizations (C17, C22, C23). |
@@ -1037,7 +1051,7 @@ The following named targets preserve the obligations referenced by C1–C53. The
 | `OB-C18` | L2 (C45). |
 | `OB-C19` | Abstract part: erasure of pure-authority markers preserves `hb` (C29). |
 | `OB-C21` | Directional conservativity of inherited `writeShared` under `K_C.SharedDiscipline` (C35, C53). |
-| `OB-C23` | Atomic model: release sequences, global `seq_cst` consistency, coherence, and the relationship with RC11 (C34, C48); for unbounded event graphs, finite causal past, finite-chain characterization of C48 release sequences, finite causal-prefix reduction, and forward preservation of finite causal past by pure-authority erasure (C26, C29, C34, C48). |
+| `OB-C23` | Atomic model: release sequences, global `seq_cst` consistency, coherence, and the relationship with RC11, including the restricted comparison target of C34 (C34, C48); well-foundedness of `(po ∪ sw ∪ rf)⁺` under `NoThinAir_ERN` and finite causal past (C34); for unbounded event graphs, finite causal past, finite-chain characterization of C48 release sequences, finite causal-prefix reduction, and forward preservation of finite causal past by pure-authority erasure (C26, C29, C34, C48). |
 | `OB-C25` | Handoff ordering on reference executions, including negative and positive cases (C44–C47). |
 | `OB-C26` | `EventConsistent` for any number of atomic units, non-vacuity of each conjunct, and invariance of all seven conjuncts and of `EventConsistent` under the C29 erasure of pure-authority markers, subject to the explicit premises that erased markers carry no `acc`, `sync`, or `validity` attribute and are endpoints of no `rf`, `mo`, or `sw` edge (C27, C29, C31–C34). |
 | `OB-C28` | Abstract part: inventory of the authority premises read by every step, atomic cases included (C22.6, C39). |

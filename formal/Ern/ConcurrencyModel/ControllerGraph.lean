@@ -268,9 +268,10 @@ theorem controller_graph (hr : EncapRun pm ks L σ lbls) {n c g : Nat}
     · exact Nat.lt_irrefl _ this
     · have := heco b a h; omega
   have hhbi : G.HbIrrefl := fun a h => Nat.lt_irrefl _ (hhb a a h)
-  have hnta : G.NoThinAir := acyclic_of_lt id fun a b h => by
-    rcases h with h | h
+  have hnta : G.NoThinAirERN := acyclic_of_lt id fun a b h => by
+    rcases h with h | h | h
     · exact h.2
+    · exact hhb a b (.single (.inr h))
     · exact h.2.2.1
   have hsc : G.SCConsistent := acyclic_of_lt id fun a b h => by
     obtain ⟨-, h, -⟩ := h
