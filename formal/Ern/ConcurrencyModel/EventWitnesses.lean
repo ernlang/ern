@@ -76,7 +76,7 @@ instance {E C U V S : Type} [Enum E] [DecidableEq C] [DecidableEq U] [DecidableE
 "rejected by conjunct `k` alone" has `false` at `k` and `true` elsewhere. -/
 abbrev Verdict {E C U V S : Type} (G : Graph E C U V S) (c1 c2 c3 c4 c5 c6 c7 : Bool) : Prop :=
   (G.RfWF ↔ c1 = true) ∧ (G.MoTotal ↔ c2 = true) ∧ (G.RmwAtomic ↔ c3 = true) ∧
-    (G.Coherence ↔ c4 = true) ∧ (G.HbIrrefl ↔ c5 = true) ∧ (G.NoThinAir ↔ c6 = true) ∧
+    (G.Coherence ↔ c4 = true) ∧ (G.HbIrrefl ↔ c5 = true) ∧ (G.NoThinAirERN ↔ c6 = true) ∧
     (G.SCConsistent ↔ c7 = true)
 
 /-! ## T1: the seven conjuncts together -/
@@ -369,7 +369,8 @@ theorem t13_erased_verdict :
   exact ⟨(Graph.erasePure_rfWF_iff hrf).trans h1, (Graph.erasePure_moTotal_iff hmo).trans h2,
     (Graph.erasePure_rmwAtomic_iff hrf hmo).trans h3,
     (Graph.erasePure_coherence_iff hrf hmo).trans h4, Graph.erasePure_hbIrrefl_iff.trans h5,
-    (Graph.erasePure_noThinAir_iff hrf).trans h6, (Graph.erasePure_scConsistent_iff hrf).trans h7⟩
+    (Graph.erasePure_noThinAirERN_iff hrf).trans h6,
+    (Graph.erasePure_scConsistent_iff hrf).trans h7⟩
 
 /-- T14: T13 where the last read becomes `R_sc(x)=1` and reads `W_sc(x,1)`; the twin of T13. -/
 def T14 : ListGraph 15 (Fin 4) (Fin 2) Nat Unit := lg 15

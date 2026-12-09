@@ -884,7 +884,8 @@ theorem pair_ordered {D : AccessData G lbls K} (hdd : DDSound ks.toK) (hst : Sta
     (ha : K.ev i = some a) (hd : K.ev j = some d) : G.HB a d ∨ G.HB d a := by
   by_cases hc : ConfinedLeaf ks x.leaf
   · exact .inl (pair_confined hdd hst h0 hK hS hp hc ha hd)
-  · by_cases hx : ExclusivePair ks σ lbls i j x y
+  · by_cases hx :
+      IncompatModify (cap (σ i).1 (σ i).2.1 (ctxAt lbls i) x.leaf) (usedMode ks σ lbls j y)
     · exact .inl (pair_exclusive hdd hst h0 hK hS hp hx hc ha hd)
     · rcases pair_exhaustive hdd hst h0 hS h12 hp hx with hs | hc'
       · exact pair_synchronized hS hp hx hs ha hd
@@ -947,7 +948,8 @@ theorem no_race {E U V S : Type} {ks : KShared} {L : MutexLayout} {R : CtlOrders
   obtain ⟨ra, rd, hra, hrd, -, -, hw⟩ := id hconf
   have ha := isAcc_of_range hra
   have hd := isAcc_of_range hrd
-  by_cases hs : D.sid a = D.sid d
+  refine (fun h : ¬ (D.sid a = D.sid d ∨ ¬ D.sid a = D.sid d) => h (.inr fun hs => h (.inl hs))) ?_
+  rintro (hs | hs)
   · rcases hq1 a ha with ⟨i, hi, hia⟩ | hia
     · rcases hq1 d hd with ⟨j, hj, hjd⟩ | hjd
       · obtain ⟨x, y, hx, hy, hxy, tx, ty⟩ := hq2 i j a d hia hjd hconf hs

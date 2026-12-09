@@ -152,10 +152,10 @@ theorem infinite_consistent : G.EventConsistent := by
       · cases n with
         | zero => exact ⟨.h, rfl⟩
         | succ n => exact ⟨.u n, rfl⟩
-      · cases w <;> cases w' <;> simp_all [G, rf] <;> omega
+      · cases w <;> cases w' <;> simp_all [G, rf, -Nat.right_eq_add] <;> omega
     | v n =>
       refine ⟨⟨.v (n + 1), rfl⟩, fun w w' h₁ h₂ => ?_⟩
-      cases w <;> cases w' <;> simp_all [G, rf] <;> omega
+      cases w <;> cases w' <;> simp_all [G, rf, -Nat.right_eq_add] <;> omega
   · intro w r h
     cases w <;> cases r <;> simp_all [G, rf] <;> exact ⟨_, rfl, rfl⟩
   · intro a b _; exact ⟨(), modOn a, modOn b⟩
@@ -169,11 +169,19 @@ theorem infinite_consistent : G.EventConsistent := by
   · intro a b h; exact (not_hb a b h).elim
   · intro a h; exact not_hb a a h
   · intro a h
-    have key : ∀ {b c}, TransGen G.PoRf b c → mo b c := by
+    have key : ∀ {b c}, TransGen G.PoSwRf b c → mo b c := by
       intro b c h
       induction h with
-      | single h => rcases h with h | h; exact h.elim; exact rf_mo h
-      | tail _ h ih => rcases h with h | h; exact h.elim; exact mo_trans ih (rf_mo h)
+      | single h =>
+        rcases h with h | h | h
+        · exact h.elim
+        · exact (not_sw _ _ h).elim
+        · exact rf_mo h
+      | tail _ h ih =>
+        rcases h with h | h | h
+        · exact h.elim
+        · exact (not_sw _ _ h).elim
+        · exact mo_trans ih (rf_mo h)
     exact mo_irrefl a (key h)
   · intro a h
     cases h with

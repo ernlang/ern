@@ -661,6 +661,10 @@ instance : Decidable G.Coherence := by unfold Coherence; infer_instance
 instance : Decidable G.HbIrrefl := by unfold HbIrrefl; infer_instance
 instance : Decidable G.NoThinAir := by unfold NoThinAir Acyclic; infer_instance
 instance : Decidable G.SCConsistent := by unfold SCConsistent Acyclic; infer_instance
+/-- Deciding `po ∪ sw ∪ rf` (C34) on an enumerated graph. -/
+instance : DecidableRel G.PoSwRf := fun a b => by unfold PoSwRf; infer_instance
+/-- Deciding conjunct 6 (C34.6) on an enumerated graph. -/
+instance : Decidable G.NoThinAirERN := by unfold NoThinAirERN Acyclic; infer_instance
 instance : Decidable G.EventConsistent := by unfold EventConsistent; infer_instance
 
 end Graph

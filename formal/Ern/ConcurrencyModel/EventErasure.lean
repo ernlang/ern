@@ -400,8 +400,8 @@ theorem erase_hbIrrefl_iff : (G.erase X).HbIrrefl ↔ G.HbIrrefl := by
     exact h a.1 ((G.erase_hb_iff hX a a).1 ha)
 
 include hrf in
-/-- Conjunct 6 (C34.6) holds on the graph exactly when it holds after the erasure of a set `X` of
-events that no `rf` edge touches (C29, C34). -/
+/-- The comparative condition `NoThinAir_RC11` of C34 holds on the graph exactly when it holds after
+the erasure of a set `X` of events that no `rf` edge touches (C29, C34). -/
 theorem erase_noThinAir_iff : (G.erase X).NoThinAir ↔ G.NoThinAir := by
   have hR : ∀ x y, G.PoRf x y → X x ∨ X y → G.po x y := by
     rintro x y (h | h) hxy
@@ -479,6 +479,35 @@ theorem erase_scConsistent_iff : (G.erase X).SCConsistent ↔ G.SCConsistent := 
   · intro h a ha
     exact h a.1 ((tg_restrict_iff_of_closed hcl a a).1 ha)
 
+include hX hrf in
+/-- Conjunct 6 (C34.6) holds on the graph exactly when it holds after the erasure of a set `X` of
+pure authority markers that no `rf` edge touches (C29, C34). -/
+theorem erase_noThinAirERN_iff : (G.erase X).NoThinAirERN ↔ G.NoThinAirERN := by
+  have hR : ∀ x y, G.PoSwRf x y → X x ∨ X y → G.po x y := by
+    rintro x y (h | h | h) hxy
+    · exact h
+    · have := G.sw_not_pure h
+      rcases hxy with hx | hy
+      · exact (this.1 (hX _ hx)).elim
+      · exact (this.2 (hX _ hy)).elim
+    · rcases hxy with hx | hy
+      · exact ((hrf x y h).1 hx).elim
+      · exact ((hrf x y h).2 hy).elim
+  have heq : (G.erase X).PoSwRf = restrictRel X G.PoSwRf := by
+    funext a b
+    exact propext (or_congr Iff.rfl (or_congr (G.erase_sw_iff hX a b) Iff.rfl))
+  unfold NoThinAirERN Acyclic
+  rw [heq]
+  constructor
+  · intro h a ha
+    obtain ⟨c, hc⟩ := tg_cycle (R := G.PoSwRf) (po := G.po) (fun _ _ h => Or.inl h)
+      (fun _ _ _ => G.po_trans) hR G.po_irrefl ha
+    exact h c ((tg_restrict_iff (R := G.PoSwRf) (po := G.po) (fun _ _ h => Or.inl h)
+      (fun _ _ _ => G.po_trans) hR c c).2 hc)
+  · intro h a ha
+    exact h a.1 ((tg_restrict_iff (R := G.PoSwRf) (po := G.po) (fun _ _ h => Or.inl h)
+      (fun _ _ _ => G.po_trans) hR a a).1 ha)
+
 end Conjuncts
 
 /-! ## The seven conjuncts under `erasePure` (10c) -/
@@ -516,7 +545,8 @@ theorem erasePure_coherence_iff (hrf : G.RfAvoidsPure) (hmo : G.MoAvoidsPure) : 
 theorem erasePure_hbIrrefl_iff : G.erasePure.HbIrrefl ↔ G.HbIrrefl :=
   G.erase_hbIrrefl_iff (fun _ h => h)
 
-/-- **Theorem 10c, conjunct 6** (C34.6, `OB-C26`); it needs the premise on `rf` only. -/
+/-- The comparative condition `NoThinAir_RC11` of C34 under the erasure of C34 (`OB-C26`); it needs
+the premise on `rf` only. -/
 theorem erasePure_noThinAir_iff (hrf : G.RfAvoidsPure) : G.erasePure.NoThinAir ↔ G.NoThinAir :=
   G.erase_noThinAir_iff hrf
 
@@ -524,13 +554,19 @@ theorem erasePure_noThinAir_iff (hrf : G.RfAvoidsPure) : G.erasePure.NoThinAir �
 theorem erasePure_scConsistent_iff (hrf : G.RfAvoidsPure) : G.erasePure.SCConsistent ↔ G.SCConsistent :=
   G.erase_scConsistent_iff (fun _ h => h) hrf
 
+/-- **Theorem 10c, conjunct 6** (C34.6, `OB-C26`); it needs the premise on `rf` only, the absence of
+`sw` edges on the markers being derived (`sw_not_pure`). -/
+theorem erasePure_noThinAirERN_iff (hrf : G.RfAvoidsPure) :
+    G.erasePure.NoThinAirERN ↔ G.NoThinAirERN :=
+  G.erase_noThinAirERN_iff (fun _ h => h) hrf
+
 /-- **Theorem 10c** (C34; `OB-C26`): under the premises of C34, that no erased marker is an endpoint
 of an `rf` or `mo` edge, `EventConsistent` holds on the graph exactly when it holds on its erasure.
 The absence of `sw` edges on the markers is derived (`sw_not_pure`). Proved, not posed. -/
 theorem erasePure_consistent_iff (hrf : G.RfAvoidsPure) (hmo : G.MoAvoidsPure) : G.erasePure.EventConsistent ↔ G.EventConsistent :=
   and_congr (erasePure_rfWF_iff hrf) (and_congr (erasePure_moTotal_iff hmo)
     (and_congr (erasePure_rmwAtomic_iff hrf hmo) (and_congr (erasePure_coherence_iff hrf hmo)
-      (and_congr erasePure_hbIrrefl_iff (and_congr (erasePure_noThinAir_iff hrf)
+      (and_congr erasePure_hbIrrefl_iff (and_congr (erasePure_noThinAirERN_iff hrf)
         (erasePure_scConsistent_iff hrf))))))
 
 end ErasePure
