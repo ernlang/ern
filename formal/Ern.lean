@@ -74,6 +74,7 @@ import Ern.ConcurrencyModel.WitnessSafeExec
 import Ern.ConcurrencyModel.WitnessSafeShared
 import Ern.ControlFlow.Behavior
 import Ern.ControlFlow.Counterexamples
+import Ern.ControlFlow.EvalAtomic
 import Ern.ControlFlow.EvalClasses
 import Ern.ControlFlow.EvalExec
 import Ern.ControlFlow.EvalInterface
