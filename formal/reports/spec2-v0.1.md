@@ -137,7 +137,7 @@ La ligne « axiom constants present in the head environment » énumère les axi
 | `pair_ordered` | `SafeTrace` | oui : `by_cases` sur `IncompatModify` |
 | `witness_w7` | `WitnessLock` | non : `hc.1`, `hc.2.2.1` projettent des conjoints de `EventConsistent` |
 
-M auxiliaires (10) : `Events.Witness.tN_verdict._proof_1_1` pour `t2`, `t3`, `t4`, `t5`, `t6`, `t7`, `t8`, `t10`, `t13`, `t15a` (leur type contient `Verdict` déplié).
+M auxiliaires (10) : `Events.Witness.tN_verdict._proof_1_1` pour `t2`, `t3`, `t4`, `t5`, `t6`, `t7`, `t8`, `t10`, `t13`, `t15a` (leur valeur contient `Verdict` déplié ; leur type est inchangé).
 
 ### Déclarations A hors auxiliaires (106), par module
 
@@ -254,7 +254,7 @@ Déclarations U, porteuses de `Classical.choice`, employées directement par une
             (G.NoThinAirERN ↔ G.NoThinAir)
 ```
 
-Attendu : prouvé, sans autre hypothèse. Obtenu : prouvé (`EventFinitePast`), avec exactement ces cinq hypothèses. Sens direct : R01. Sens réciproque : une arête `sw` de source atomique va de la tête à un membre de sa séquence de libération lu par `rf` ; si le membre n'est pas la tête, `rsMember_iff_chain_fcp` (conjoints 1 à 3 et passé causal fini) en fait une chaîne `rf` (`tg_rf_of_chain`) ; les deux autres sources sont exclues par l'hypothèse sur `spawn` et `complete`. Axiomes : `[propext, Classical.choice, Quot.sound]`, `Classical.choice` hérité de `rsMember_iff_chain_fcp` (U).
+Attendu : prouvé, sans autre hypothèse. Obtenu : prouvé (`EventFinitePast`), avec exactement ces cinq hypothèses. Sens direct : R01. Sens réciproque : une arête `sw` de source atomique va de la tête au lecteur, par `rf`, d'un membre de sa séquence de libération ; si le membre n'est pas la tête, `rsMember_iff_chain_fcp` (conjoints 1 à 3 et passé causal fini) en fait une chaîne `rf` (`tg_rf_of_chain`) ; les deux autres sources sont exclues par l'hypothèse sur `spawn` et `complete`. Axiomes : `[propext, Classical.choice, Quot.sound]`, `Classical.choice` hérité de `rsMember_iff_chain_fcp` (U).
 
 **R04.** `cc_verdict : Verdict CC.toGraph true true true true true false true`. Attendu : prouvé. Obtenu : prouvé par `decide +kernel` (`EventCausalCycle`). Axiomes : `[propext, Classical.choice, Quot.sound]`.
 
@@ -404,7 +404,7 @@ Hypothèses : finitude, `coherencermw`, `atomicity`, `no-thin-air` de RC11. Just
 
 ## 6. Changements de sens
 
-Classement par parcours du type des théorèmes M et A hors auxiliaires (114), sans dépliage : connecteurs `¬`, `∧`, `∨`, `↔`, `∃` et implications suivis, hypothèses = binders de sorte `Prop`. Une occurrence négative de `EventConsistent` (ou de `SafeConcurrentTrace`, qui le contient par son champ `consistent`) dans une hypothèse veut dire que l'hypothèse se renforce ; positive dans la conclusion, que la conclusion se renforce ; négative dans la conclusion (par exemple `¬ SafeConcurrentTrace`), que la conclusion s'affaiblit ; sous `↔`, les deux sens. Le renforcement vient du conjoint 6 : `NoThinAirERN` implique `NoThinAir` (R01), donc le nouveau `EventConsistent` implique l'ancien.
+Classement par parcours du type des théorèmes M et A hors auxiliaires (114), sans dépliage : connecteurs `¬`, `∧`, `∨`, `↔`, `∃` et implications suivis, hypothèses = binders de sorte `Prop`. Une occurrence de `EventConsistent` (ou de `SafeConcurrentTrace`, qui le contient par son champ `consistent`) positive dans une hypothèse, donc négative dans l'énoncé entier, veut dire que l'hypothèse se renforce ; positive dans la conclusion, que la conclusion se renforce ; négative dans la conclusion (par exemple `¬ SafeConcurrentTrace`), que la conclusion s'affaiblit ; sous `↔`, les deux sens. Le renforcement vient du conjoint 6 : `NoThinAirERN` implique `NoThinAir` (R01), donc le nouveau `EventConsistent` implique l'ancien.
 
 Résultat sur les 114 théorèmes. Une hypothèse qui se renforce restreint le domaine du théorème : `no_race` ne porte plus que sur les traces dont le graphe satisfait aussi le nouveau conjoint 6. Une conclusion qui se renforce dit davantage du même domaine.
 
