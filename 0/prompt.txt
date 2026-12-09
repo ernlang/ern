@@ -1,0 +1,557 @@
+# Brief Claude Code — ERN Spec 2, reconstruction Lean de la candidate v0.1
+
+## Nature du travail
+
+Reconstruction de la formalisation de la Spec 2 pour la candidate v0.1, validée par le propriétaire et non gelée. C'est une révision de la référence : contrairement à l'investigation du cycle causal, tu modifies des fichiers présents à `9cc731c`.
+
+- Branche `formal/spec2-v0.1`, créée depuis `main` (`9cc731c0ce9666904e888d265b0bab341c6c0f7f`). Pas de merge, pas de push, pas de PR, pas d'étiquette : le gel et l'intégration relèvent d'une autorisation ultérieure du propriétaire.
+- Aucun code du jalon 1 de la Spec 3.
+- Document joint, à ne jamais commiter : `ERN_Concurrency_Model_Specification_v0.1_Candidate.md`, SHA-256 `4d414cac84f0122fa1dab67559dd8023102439439640a376ec203d8fc9df17f1`. Vérifie l'empreinte avant de commencer.
+- Matériel réutilisable, sur ta branche locale `formal/spec2-causal-cycle` : `Graph.lean` (commit `992c1fa`) et `Trace.lean` (commit `b372273`). Tu en recrées le contenu utile dans des fichiers de cette branche ; tu ne fusionnes rien.
+
+**La correction, en une ligne.** Le conjoint 6 de `EventConsistent` passe de `acyclic(po ∪ rf)` à `acyclic(po ∪ sw ∪ rf)`. L'ancienne condition reste définie, comme condition comparative. Rien d'autre ne change dans le modèle.
+
+**Ce que le travail ne fait pas.** Il ne discute pas la correction, ne propose aucune rédaction de clause, ne touche pas à `specs/`, et ne prouve rien sur les cibles physiques.
+
+## Sources de sémantique
+
+1. `specs/ERN_Concurrency_Model_Specification_v0.md`, gelée, reste la source pour tout ce que la candidate ne modifie pas.
+2. La candidate jointe la remplace sur douze endroits et sur eux seuls : le titre et deux lignes de statut ; dans C34, l'intitulé de la condition comparative, le bloc de l'axiome, une phrase des cibles de vérification et le conjoint 6 ; le dernier paragraphe de C40 ; le dernier paragraphe de C50 ; l'item 5 de C53 ; `OB-C22` ; `OB-C23`. Tout le reste est identique à la v0.
+3. `formal/DESIGN.md`, pour la manière de formaliser. `AGENTS.md` s'applique en entier.
+
+Les docstrings citent les clauses par leur numéro (« C34 », « C32.2 »), qui est le même dans les deux éditions. Elles ne citent ni la candidate, ni ce brief, ni une décision.
+
+## Ce qui change dans le modèle
+
+Noms imposés, dans `Ern.ConcurrencyModel.Events` :
+
+```lean
+/-- conjunct 6 (C34) -/
+def Graph.NoThinAirERN : Prop := Acyclic G.PoSwRf
+
+def Graph.EventConsistent : Prop :=
+  G.RfWF ∧ G.MoTotal ∧ G.RmwAtomic ∧ G.Coherence ∧ G.HbIrrefl ∧ G.NoThinAirERN ∧ G.SCConsistent
+```
+
+- **`Graph.NoThinAir` ne change pas** : ni son nom, ni sa définition. C'est désormais la condition comparative `NoThinAir_RC11` de C34. Seule sa docstring est mise à jour. Conséquence voulue : tous les théorèmes qui portent sur elle restent identiques à la base.
+- `Witness.Verdict` : son sixième conjoint porte sur `NoThinAirERN`.
+- `Graph.PoSwRf` doit être disponible avant `EventConsistent`. Tu peux déplacer sa déclaration ; son nom et son contenu ne changent pas.
+- Les six autres conjoints, `FiniteCausalPast`, `SW`, `HB`, `SafeConcurrentTrace` et tout le reste gardent leur texte.
+
+## Ce que tu modifies, ce que tu ne modifies pas
+
+Tu peux modifier ou créer des fichiers sous `formal/Ern/ConcurrencyModel/` et `formal/Ern/Corpus/`, compléter la liste d'imports de `formal/Ern.lean`, et créer `formal/reports/spec2-v0.1.md`.
+
+Tu ne modifies pas : `specs/`, `AGENTS.md`, `CLAUDE.md`, `formal/DESIGN.md`, `formal/README.md`, `formal/lakefile.toml`, `formal/lake-manifest.json`, `formal/lean-toolchain`, `formal/Ern/MemoryModel/`, `formal/Ern/Lib/`.
+
+**Règle de conservation.** Aucune déclaration de la base ne change de type. Tu ne supprimes, ne renommes et n'affaiblis aucune déclaration de la base. Une preuve peut changer ; un énoncé, non. Les trois définitions dont la valeur change sont `EventConsistent`, `Verdict` et l'instance de décision de `EventConsistent`.
+
+## Critères R01 à R14
+
+Noms imposés pour les énoncés nouveaux. `G` est un graphe quelconque, avec les paramètres de la référence.
+
+| Critère | Énoncé | Verdict attendu |
+|---|---|---|
+| R01 | `Graph.noThinAir_of_noThinAirERN : G.NoThinAirERN → G.NoThinAir` | prouvé |
+| R02 | `Graph.hbIrrefl_of_noThinAirERN : G.NoThinAirERN → G.HbIrrefl` | prouvé |
+| R03 | `Graph.noThinAirERN_iff_noThinAir (h1 : G.RfWF) (h2 : G.MoTotal) (h3 : G.RmwAtomic) (hf : G.FiniteCausalPast) (hno : ∀ e c, G.sync? e ≠ some (.spawn c) ∧ G.sync? e ≠ some (.complete c)) : G.NoThinAirERN ↔ G.NoThinAir` | prouvé, sans autre hypothèse |
+| R04 | `cc_verdict : Verdict CC.toGraph true true true true true false true` | prouvé |
+| R05 | `cct_consistent : CCt.toGraph.EventConsistent` | prouvé |
+| R06 | `witness_cc_unsafe : ∀ D : AccessData scG.toGraph scL scK, ¬ SafeConcurrentTrace pm kAtomic mutexLayout refOrders scσ scL scG.toGraph scK D` | prouvé |
+| R07 | `witness_cct_safe` : pour l'exécution jumelle, `SafeConcurrentTrace … ∧ CorrQ1 … ∧ CorrQ2 … ∧ CorrQ3 … ∧ CorrQ4 … ∧ CtlAtomic … ∧ ∀ a b, ¬ Race a b` | prouvé |
+| R08 | les théorèmes de la base qui prouvent `EventConsistent` d'un graphe clos (66 graphes et la famille `Gc`) | tous conservés, énoncés identiques |
+| R09 | les onze `tN_verdict` de `EventWitnesses` | énoncés identiques, booléens identiques |
+| R10 | comparatifs : `erase_noThinAir_iff`, `erasePure_noThinAir_iff`, `Rc11.Graph.proj_noThinAir` | **inchangés**, cône compris |
+| R10 | généraux : `controller_graph`, `Graph.erasePure_consistent_iff`, `Graph.induced_judgments`, `Rc11.Graph.proj_consistent` | énoncés identiques, reprouvés |
+| R10 | nouveaux : `Graph.erase_noThinAirERN_iff`, `Graph.erasePure_noThinAirERN_iff`, `Rc11.Graph.proj_noThinAirERN` | prouvés ; hypothèses déclarées dans le rapport |
+| R11 | `Graph.wf_causal : G.NoThinAirERN → G.FiniteCausalPast → WellFounded (Relation.TransGen G.PoSwRf)` | prouvé |
+| R12 | `lake build`, les deux `grep`, l'audit | conformes |
+| R13 | une instance `Decidable G.NoThinAirERN` sur les graphes énumérés, et celle de `EventConsistent` | présentes |
+| R14 | les énoncés de la base qui concluent `FiniteCausalPast` | inchangés |
+
+Précisions :
+
+- **R04, R05.** `CC` et `CCt` sont ceux de l'investigation, à l'identique. Tu reprends aussi `cc_finitePast`, `cc_noRace`, `cc_edges`, `cc_cycle`, `cct_noRace`. `cc_consistent` n'existe plus : il devient faux.
+- **R06.** `scσ`, `scL`, `scG`, `scK` sont ceux de l'investigation, écritures initiales comprises. Tu reprends `sc_run`, `sc_corresponds`, `sc_edges`, `sc_cycle`.
+- **R07.** L'exécution jumelle a les mêmes étapes ; chaque lecture lit l'écriture initiale de son unité, valeurs à 0 comme dans `CCt`. Son matériel est le tien.
+- **Corpus.** Inscris la trace rejetée et sa jumelle au corpus du modèle, dans la forme et sous le prochain numéro que la convention du module `Corpus.ConcurrencySafe` appelle. Le cas rejeté isole la condition (a) de C51 item 2.
+- **R10, R11, R03** ont été sondés hors dépôt et se prouvent : R03 par `rsMember_iff_chain_fcp` et la disjonction de tête de `RSMember` ; l'effacement par `tg_cycle`, `tg_restrict_iff`, `erase_sw_iff`, `sw_not_pure` ; R11 par récurrence sur la longueur de la liste des prédécesseurs. Ce sont des indications, pas des preuves à recopier.
+
+## Convention différentielle
+
+Elle remplace, pour ce travail, le contrôle « lignes `A` seulement » de l'investigation.
+
+### Définitions
+
+Une **déclaration** est une constante de l'environnement déclarée dans un module `Ern.*`, auxiliaires engendrées par Lean comprises. Son **contenu local** est : sa sorte, ses paramètres d'univers, l'empreinte de son type, l'empreinte de sa valeur, l'ensemble des constantes `Ern.*` qu'elle emploie directement, et l'ensemble des constantes externes porteuses qu'elle emploie directement. Le module n'en fait pas partie : Lean rattache certaines constantes engendrées (`….eq_1`) à un module qui dépend de l'ordre des imports.
+
+Une **constante externe porteuse** est une constante hors `Ern.*` dont les axiomes ne sont pas tous dans `{propext, Quot.sound}`.
+
+Chaque déclaration de la tête reçoit une classe, par comparaison avec la base :
+
+| Classe | Définition |
+|---|---|
+| **N**, nouvelle | son nom n'existe pas dans la base |
+| **M**, modifiée | même nom, contenu local différent ; **Mt** si la sorte, les univers ou le type diffèrent |
+| **A**, affectée | même nom, même contenu local, mais elle dépend transitivement, par des constantes `Ern.*`, d'une déclaration N ou M |
+| **U**, inchangée | même nom, même contenu local, et tout son cône de dépendances `Ern.*` est U |
+| **R**, retirée | présente dans la base, absente de la tête |
+
+Seules les déclarations U sont héritées de la base de confiance. Une déclaration A n'est pas une dépendance de confiance : son texte n'a pas bougé, son sens si.
+
+### Méthode
+
+1. **Environnement identique.** `lean-toolchain`, `lake-manifest.json` et `lakefile.toml` sont ceux de la base, octet pour octet.
+2. **Relevé.** Le script ci-dessous écrit une ligne par déclaration. Tu le lances sur la base construite, puis sur la tête construite. Il importe tous les modules de l'arbre, pas seulement ceux que `Ern.lean` importe. Il n'est pas commité.
+3. **Comparaison.** Tu écris l'outil qui applique les définitions ci-dessus aux deux relevés. Les axiomes d'une déclaration se calculent par fermeture : ses axiomes externes, plus ceux des déclarations `Ern.*` qu'elle emploie.
+4. **Contre-épreuve.** Je referai le relevé et la comparaison de mon côté, avec mon propre outil, à partir de ton correctif.
+
+Relevé, compilé et éprouvé sur Lean 4.35.0. Colonnes, séparées par des tabulations : nom, module, sorte, univers, empreinte du type, empreinte de la valeur, nom interne, constantes `Ern.*` directes, axiomes des constantes externes directes, constantes externes porteuses directes.
+
+```lean
+open Lean Elab Command in
+elab "#fingerprints" : command => do
+  let env ← getEnv
+  let modOf (n : Name) : Option Name :=
+    (env.getModuleIdxFor? n).map fun idx => env.header.moduleNames[idx.toNat]!
+  let isErn (n : Name) : Bool := match modOf n with
+    | some m => (`Ern).isPrefixOf m
+    | none => false
+  let payload (ci : ConstantInfo) : UInt64 × Array Name := match ci with
+    | .defnInfo d => (d.value.hash, d.value.getUsedConstants)
+    | .thmInfo t => (t.value.hash, t.value.getUsedConstants)
+    | .opaqueInfo o => (o.value.hash, o.value.getUsedConstants)
+    | .inductInfo i => (mixHash (hash i.ctors) (mixHash (hash i.numParams) (hash i.numIndices)), i.ctors.toArray)
+    | .ctorInfo c => (mixHash (hash c.induct) (mixHash (hash c.cidx) (hash c.numFields)), #[c.induct])
+    | .recInfo r => (r.rules.foldl (fun h rule => mixHash h (mixHash (hash rule.ctor) rule.rhs.hash)) 7,
+        r.rules.foldl (fun a rule => a ++ rule.rhs.getUsedConstants) #[])
+    | _ => (0, #[])
+  let kind (ci : ConstantInfo) : String := match ci with
+    | .axiomInfo _ => "axiom" | .defnInfo _ => "def" | .thmInfo _ => "thm" | .opaqueInfo _ => "opaque"
+    | .quotInfo _ => "quot" | .inductInfo _ => "induct" | .ctorInfo _ => "ctor" | .recInfo _ => "rec"
+  let basic : List Name := [``propext, ``Quot.sound]
+  let mut extAx : Std.HashMap Name (Array Name) := {}
+  for (n, ci) in env.constants.toList do
+    if isErn n then
+      let (vh, vused) := payload ci
+      let used := (ci.type.getUsedConstants ++ vused).toList.eraseDups
+      let (inn, ext) := used.partition isErn
+      let mut axs : List Name := []
+      let mut carriers : List Name := []
+      for u in ext do
+        let a ← match extAx[u]? with
+          | some a => pure a
+          | none => do
+            let a ← liftCoreM <| collectAxioms u
+            extAx := extAx.insert u a
+            pure a
+        axs := (axs ++ a.toList).eraseDups
+        if a.any (fun x => !basic.contains x) then carriers := u :: carriers
+      IO.println s!"{n}\t{(modOf n).get!}\t{kind ci}\t{ci.levelParams}\t{ci.type.hash}\t{vh}\t{n.isInternal}\t{inn}\t{axs}\t{carriers}"
+#fingerprints
+```
+
+Le fichier lancé est `import Lean`, puis une ligne `import` par fichier `.lean` de `formal/Ern/`, puis ce texte ; il se lance par `lake env lean` depuis `formal/`.
+
+Limite connue : l'empreinte d'une expression est son hachage structurel, sur 32 bits, insensible aux noms de variables liées. Elle est doublée par la comparaison des dépendances directes et par `git diff --name-status`.
+
+### Repères mesurés sur la base
+
+Ils servent de contrôle, pas de cible.
+
+- 14 893 déclarations (8 164 théorèmes, 5 618 définitions).
+- 173 dépendent de `EventConsistent`, dont 109 non internes, dans 17 modules. C'est le cône attendu des classes M et A.
+- 18 déclarations non internes dépendent de `NoThinAir` sans dépendre de `EventConsistent`. Parmi elles, `Verdict` et les onze `tN_verdict` entrent dans M ou A ; les six autres restent U.
+- 87 déclarations emploient directement une constante externe porteuse, dont 3 dans le cône de `EventConsistent`.
+- Relevé de l'arbre de l'investigation contre la base : N = 217, M = A = R = 0. L'outil est donc éprouvé sur un cas connu.
+
+### Règles d'audit
+
+Elles portent sur toute déclaration N, M ou A.
+
+1. **Axiomes.** `Axioms(n) ⊆ {propext, Quot.sound, Classical.choice}`.
+2. **Provenance.** Une déclaration N n'emploie directement aucune constante externe porteuse. Une déclaration M ou A n'en emploie directement aucune que sa version de la base n'employait déjà. `Classical.choice` n'entre donc que par héritage d'une déclaration U, ou par une dépendance externe que la base avait déjà à cet endroit.
+3. **Types.** Mt est vide.
+4. **Retraits.** R ne contient que des auxiliaires engendrées par Lean, dont le parent est M.
+5. **Hors cône.** Toute déclaration M ou A hors du cône de `EventConsistent` et de `Verdict` dans la base est listée et justifiée une à une.
+
+## Cas d'arrêt
+
+Arrête-toi et rapporte, sans contournement, dans ces cas et dans ces cas seulement :
+
+1. **Contradiction.** La candidate se contredit, ou contredit une clause inchangée de la v0, d'une façon qui change une définition ou un verdict.
+2. **Critère réfuté.** Un des critères R01 à R11 est faux : donne le contre-exemple.
+3. **Témoin perdu.** Un théorème de la base qui prouve `EventConsistent` ou `SafeConcurrentTrace` ne se rétablit pas, ou un booléen d'un `tN_verdict` change.
+4. **Énoncé à changer.** Un théorème de la base ne se rétablit qu'en changeant son énoncé, ses hypothèses comprises. Donne l'état du but. Tu ne le supprimes pas, tu ne l'affaiblis pas, tu ne le laisses pas en `sorry`.
+5. **Périmètre.** Un énoncé exige de modifier un fichier hors du périmètre autorisé.
+6. **Axiome.** Une dépendance axiomatique que les règles d'audit n'autorisent pas.
+7. **Environnement.** La chaîne Lean ou le manifeste diffèrent de la base, ou une déclaration U n'a pas les axiomes de sa version de base.
+
+Une preuve longue ou difficile n'est pas un cas d'arrêt. Une question n'est posée que pour un cas d'arrêt.
+
+## Règles Lean
+
+- Aucun `sorry`, `admit`, `axiom`, `native_decide`, `noncomputable`. `decide +kernel` est admis.
+- `lake build` dans `formal/` sans nouvel avertissement ; relève d'abord ceux de la base. Le `grep` d'`AGENTS.md` ne renvoie rien ; `grep -rn 'noncomputable' formal/Ern/ConcurrencyModel/ formal/Ern/Corpus/` ne renvoie rien de plus qu'à la base.
+- Chaque définition et chaque théorème nouveau cite sa clause en docstring, sans la reformuler. Les docstrings de la base qui décrivent le conjoint 6 ou `NoThinAir` sont mises à jour pour rester exactes.
+- Les témoins établissent la non-vacuité d'une conjonction ; ils ne remplacent aucune preuve générale.
+- Code, docstrings et messages de commit en anglais. Conventional Commits, sans `Co-Authored-By`. Commit à chaque module compilant.
+
+## Livraison
+
+**1. Le correctif.** Hors dépôt, non commité :
+
+```
+git diff --binary 9cc731c0ce9666904e888d265b0bab341c6c0f7f <tête de code> > spec2-v0.1.patch
+```
+
+Il couvre tout le code, pas le rapport. Tu vérifies qu'il s'applique sur une copie propre de `9cc731c` et que l'arbre obtenu a l'identifiant `git rev-parse <tête de code>^{tree}`.
+
+**2. Le rapport.** `formal/reports/spec2-v0.1.md`, en français, commité après la tête de code :
+
+1. **État Git et build.** Commit de base ; tête de code ; identifiant de son arbre ; SHA-256 du correctif ; `git diff --name-status` contre la base ; `git status --short` ; build et avertissements, avant et après ; empreintes des trois fichiers d'environnement.
+2. **Inventaire.** Effectifs des classes N, M, Mt, A, U, R, internes et non internes. Listes nominatives des déclarations non internes N et M, avec leur module. Déclarations A non internes par module. Liste R. Liste des déclarations M ou A hors cône, justifiées.
+3. **Audit.** Résultat des cinq règles ; pour chaque déclaration M ou A qui emploie directement une constante externe porteuse, cette constante et sa présence dans la base.
+4. **Critères.** R01 à R14, un par un : énoncé élaboré, verdict attendu, verdict obtenu, `#print axioms`.
+5. **Théorèmes généraux.** Pour chacun des sept de R10 : énoncé de la base, énoncé de la tête, classe, et pour les trois nouveaux leurs hypothèses avec leur justification.
+6. **Changements de sens.** Les théorèmes A dont l'hypothèse ou la conclusion mentionne `EventConsistent` ou `SafeConcurrentTrace` : dire pour chaque théorème général si son hypothèse se renforce, si sa conclusion se renforce, ou les deux. `no_race` est le premier exemple : son énoncé ne bouge pas, son hypothèse devient plus forte.
+7. **Témoins et corpus.** Source complet des témoins nouveaux ; cas de corpus ajoutés.
+8. **Constats sur les specs**, passage et exemple, sans proposition de rédaction.
+9. **Ce que la reconstruction n'établit pas**, et décisions de représentation prises.
+
+**Après ta livraison.** Le correctif est réappliqué, recompilé et audité de façon indépendante, puis la branche passe en revue Codex, contradictoire et en lecture seule. Le gel n'intervient qu'ensuite, sur autorisation explicite.
+
+## Ordre
+
+Empreinte de la candidate → build, avertissements et relevé de la base → définitions et décidabilité → R01, R02, R03, R11 → effacement, sous-graphes induits, contrôleur, projection RC11 → rétablissement des témoins et des corpus → `CC`, `CCt`, trace rejetée, jumelle, corpus → relevé de la tête, comparaison, audit → correctif et contrôle de l'arbre → rapport.
+
+<pasted_content id="ffa8">
+Précisions jointes au brief de reconstruction de la Spec 2 v0.1. Elles ne le modifient pas.
+
+1. Le code de sortie du script ne couvre que les règles 1, 2 et 6. Vérifie les sept règles une à une dans le rapport, dont Mt vide (règle 3), R sans déclaration hors auxiliaires (règle 4) et l'identité stricte à 0 (règle 7).
+2. Ligne « external constants » : les trois compteurs valent 0. `changed` ou `only in base` non nul est le cas d'arrêt 7. `only in head` non nul veut dire qu'un module importe une bibliothèque de la chaîne hors `Ern`, ce que la base ne fait nulle part : n'ajoute aucun import de ce genre. Si un énoncé l'exige, rapporte-le comme cas d'arrêt 7.
+3. `no_race`, `pair_ordered` et `infinite_consistent` sont à reprouver à énoncés inchangés, sans exception à la convention. Les indications du brief ont été compilées contre la base, pas contre le modèle révisé.
+</pasted_content id="ffa8">
+
+---
+
+<task-notification>
+<task-id>biueygi6w</task-id>
+<tool-use-id>toolu_01WegtjpMecruxMvoKzvnV4v</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-guygouri-Devlab-ernlang-ern--claude-worktrees-vibrant-rubin-4ba09b/1f47ea92-d03e-40c2-bbde-8274071340dd/tasks/biueygi6w.output</output-file>
+<status>completed</status>
+<summary>Background command "S=/private/tmp/claude-501/s/333454465531/scratchpad; cd $S/base/formal &amp;&amp; (time ~/.elan/bin/lake build) &gt; $S/base-build.log 2&gt;&amp;1; echo EXIT $? &gt;&gt; $S/base-build.log" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bke0362bt</task-id>
+<tool-use-id>toolu_019iKqQqgvCzTdN7qtYqiDGW</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-guygouri-Devlab-ernlang-ern--claude-worktrees-vibrant-rubin-4ba09b/1f47ea92-d03e-40c2-bbde-8274071340dd/tasks/bke0362bt.output</output-file>
+<status>completed</status>
+<summary>Background command "S=/private/tmp/claude-501/s/333454465531/scratchpad; cd /Users/guygouri/Devlab/ernlang/ern/.claude/worktrees/vibrant-rubin-4ba09b/formal &amp;&amp; rm -rf .lake/build &amp;&amp; (time ~/.elan/bin/lake build) &gt; $S/out/head-build.log 2&gt;&amp;1; tail -3 $S/out/head-build.log; echo "warnings: $(grep -ci warning $S/out/head-build.log)"" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+Oui, fais-le
+
+---
+
+<task-notification>
+<task-id>bmr5hh7h8</task-id>
+<tool-use-id>toolu_01N5DNkgjSr8CRD1hE1Dec3p</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-guygouri-Devlab-ernlang-ern--claude-worktrees-vibrant-rubin-4ba09b/1f47ea92-d03e-40c2-bbde-8274071340dd/tasks/bmr5hh7h8.output</output-file>
+<status>completed</status>
+<summary>Background command "Recreate and build the base worktree" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b1j4cs74i</task-id>
+<tool-use-id>toolu_01WdxGPEwa9QYfKPhf1ub1kT</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-guygouri-Devlab-ernlang-ern--claude-worktrees-vibrant-rubin-4ba09b/1f47ea92-d03e-40c2-bbde-8274071340dd/tasks/b1j4cs74i.output</output-file>
+<status>completed</status>
+<summary>Background command "Clean full build of the new code head" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+la branche `formal/spec2-v0.1` n'apparait pas dans le git history car elle est dans le worktree de claude code. peut-on la sortir du worktree?
+
+---
+
+le retour de claude
+
+```
+
+<pasted_content id="ffa8">
+**La vérification indépendante n'est pas faite.** Je n'ai ni le correctif, ni la sortie de comparaison, ni le rapport : ma demande d'accès à `~/Downloads` et au dépôt est restée sans réponse sur le Mac.
+
+## Ce qu'il me faut
+
+Trois fichiers de la seconde livraison ; la première ne compte plus.
+
+- `spec2-v0.1.patch`, SHA-256 `e3787203…5cac`.
+- `spec2-v0.1.exactdiff.tsv`, SHA-256 `9af3c78b…df4c`.
+- Le rapport : `git show a6c0d35:formal/reports/spec2-v0.1.md > ~/Downloads/spec2-v0.1.md` s'il n'est pas dans l'arbre de travail courant.
+
+Joins-les ici, ou dis-moi quand tu es devant l'app Claude du Mac et je relance la demande d'accès. Ma chaîne de contrôle est prête : application sur `9cc731c`, identité de l'arbre `03cf1bfb…`, build complet, comparaison exacte, seconde méthode.
+
+## Établi sans le correctif, sur la base
+
+**`ga_proj` et `gpt_proj` : la lacune vient de mon brief.** Je les avais listés comme inchangés sans voir que leur docstring affirme un rejet « par le seul conjoint 7 » ou « 4 », ce qui engage le conjoint 6.
+
+- **Le constat est complet.** Six déclarations de la base mentionnent `NoThinAir` dans leur énoncé ; ces deux-là sont les seules à énumérer les sept conjoints.
+- **Les deux affirmations restaurées sont vraies.** J'ai prouvé de mon côté, sur les définitions de la base, que les deux projections satisfont `acyclic(po ∪ sw ∪ rf)`. Même route par l'équivalence restreinte, mêmes axiomes que ceux qu'il annonce.
+
+Ma position : garder les deux théorèmes, car ils rétablissent une obligation de la base que la correction ne visait pas.
+
+**Les hypothèses ajoutées aux théorèmes par conjoint sont celles attendues.**
+
+- `erase_noThinAirERN_iff` : mon propre essai d'effacement exigeait déjà que `X` ne contienne que des marqueurs purs. `sw` n'est préservé qu'à cette condition.
+- `proj_noThinAirERN` : ses hypothèses sont toutes fournies par celles de `proj_consistent`, dont l'énoncé peut donc rester.
+
+**Deux détails confirmés.**
+
+- `R59` existe bien dans `ConcurrencyEncap` à `9cc731c` ; `R60` est le bon numéro.
+- Le dossier `.entire/` est suivi dans le dépôt : le trailer vient bien de ses crochets.
+
+## Trois points de processus
+
+- **Deux versions du brief ont circulé.** Celle qui a été collée dans la conversation de Claude Code est l'ancienne, avec le relevé par empreintes et la permission que D12 excluait. Il a suivi la bonne, celle de `~/Downloads`. Vérifie que M2-A tourne sur le brief d'empreinte `7531ec09…b9f8`.
+- **L'ajout des deux théorèmes est hors brief.** Il faut que GPT en prenne acte et qu'il entre dans le périmètre de la revue Codex.
+- **L'historique de la branche a été réécrit** (retrait de `6a67514`). C'est acceptable sur une branche locale jamais poussée.
+
+## Ce que je trancherai avec les fichiers
+
+- **R08.** L'argument par conservation est recevable : aucun énoncé modifié, aucun retrait, build réussi. Mais 59 théorèmes ne sont pas 66 graphes ; je rejouerai l'inventaire de l'investigation graphe par graphe sur la tête.
+- **Les sept règles**, par ma propre exécution, et l'égalité octet pour octet de ma sortie avec la sienne.
+- **Les énoncés élaborés de R01 à R14** face à ceux du brief, et les trois preuves refaites.
+- **La note de lecture sur C34** du §9.
+
+## Non vérifié
+
+- Tout ce qui dépend du correctif : arbre, build, audit, critères, rapport.
+- Le prompt de revue Codex n'est pas préparé ; il vient après cette vérification.
+</pasted_content id="ffa8">
+
+```
+
+---
+
+<pasted_content id="ffa8">
+# Brief — gel de la Spec 2 v0.1 et intégration de sa référence Lean
+
+**Autorisation.** Le propriétaire a validé D14 et autorisé l'exécution de ce brief le 9 décembre 2026. La date de gel est `December 9, 2026`. Il a accepté toutes les conventions du brief : le renommage du fichier de la spec, la branche d'intégration, l'étiquette, les sept références documentaires, l'archivage et l'absence de rapport sur `main`.
+
+## Nature du travail
+
+C'est une intégration, pas un développement. Aucune définition, aucun énoncé, aucune preuve ne change. Le texte normatif gelé est la candidate validée, à deux lignes près. La référence Lean est l'arbre audité, à sept lignes de commentaire près.
+
+Deux précédents du dépôt fixent la forme : `d0c2d87` (Spec 1, de la v0 à la v0.1) et `9cc731c` (gel de la Spec 2 v0, demande de fusion n° 5).
+
+## Références
+
+| Objet | Valeur |
+|---|---|
+| Base, tête de `main` | `9cc731c0ce9666904e888d265b0bab341c6c0f7f` |
+| Tête de code auditée | `dc79d61ea776b9f3fb48488963c8b49dcba4c1d0`, branche `formal/spec2-v0.1` |
+| Arbre de la tête de code | `03cf1bfbf331664743433b55c86bf2c666184667` |
+| Correctif audité | `spec2-v0.1.patch`, SHA-256 `e37872034185b6222a49e3b573f1c03855bc811d0196f6611442a1cf17085cac` |
+| Sortie auditée de la comparaison exacte | SHA-256 `9af3c78b8f36ad0de7dfeab41f5fc08f94570c9421def5000c3d387a7c8bdf4c` |
+| Rapport de la reconstruction | `formal/reports/spec2-v0.1.md` au commit `a6c0d35`, SHA-256 `dcd3083663035cc6ef11da0e7732d666d4b98d196e985a1d065715fb740dab1b` |
+| Candidate validée, jointe | SHA-256 `4d414cac84f0122fa1dab67559dd8023102439439640a376ec203d8fc9df17f1` |
+| Spec 2 v0 | `specs/ERN_Concurrency_Model_Specification_v0.md`, SHA-256 `42f6e3fd75b49a48e5e0340a805868266cb78b7c09f9d7c6301adf38aa5376ff` |
+
+## Ce que tu ne fais pas
+
+- Tu ne modifies aucune déclaration Lean, et aucun commentaire autre que les sept lignes de l'étape 3.
+- Tu ne modifies ni `AGENTS.md`, ni `CLAUDE.md`, ni `README.md`, ni `formal/README.md`, ni `formal/DESIGN.md`, ni `.github/`, ni la chaîne Lean, ni le manifeste.
+- Tu ne fusionnes pas : la fusion est l'acte du propriétaire.
+- Tu ne pousses aucune branche exploratoire comme branche. Les archives de l'étape 6 sont les seules poussées de ces branches.
+- Messages de commit en anglais, au format Conventional Commits, sans `Co-Authored-By`.
+
+## Étape 0 — Préconditions
+
+Chacune est un cas d'arrêt si elle échoue.
+
+- `git ls-remote origin main` rend `9cc731c…`.
+- `git rev-parse dc79d61^{tree}` rend `03cf1bfb…`.
+- Les empreintes de la candidate, du correctif et du rapport sont celles du tableau.
+- `git diff --name-only dc79d61 a6c0d35` ne rend que `formal/reports/spec2-v0.1.md`.
+
+Consigne l'identifiant complet de `a6c0d35`.
+
+## Étape 1 — Trois phrases du rapport
+
+Sur la branche `formal/spec2-v0.1`, dans `formal/reports/spec2-v0.1.md`, trois corrections et rien d'autre :
+
+| Lieu | Texte actuel | Texte corrigé |
+|---|---|---|
+| §2, « M auxiliaires (10) » | « (leur type contient `Verdict` déplié) » | « (leur valeur contient `Verdict` déplié ; leur type est inchangé) » |
+| §4, R03 | « une arête `sw` de source atomique va de la tête à un membre de sa séquence de libération lu par `rf` » | « une arête `sw` de source atomique va de la tête au lecteur, par `rf`, d'un membre de sa séquence de libération » |
+| §6, premier paragraphe | « Une occurrence négative de `EventConsistent` (ou de `SafeConcurrentTrace`, qui le contient par son champ `consistent`) dans une hypothèse veut dire que l'hypothèse se renforce » | « Une occurrence de `EventConsistent` (ou de `SafeConcurrentTrace`, qui le contient par son champ `consistent`) positive dans une hypothèse, donc négative dans l'énoncé entier, veut dire que l'hypothèse se renforce » |
+
+Chaque texte actuel figure une seule fois dans le rapport. Un commit, qui ne touche que ce fichier. `git diff --name-only dc79d61 HEAD` ne rend que le rapport. Donne l'empreinte SHA-256 du rapport corrigé.
+
+## Étape 2 — Branche d'intégration et référence Lean
+
+1. Crée `reference/concurrency-model-v0.1` depuis `9cc731c`, dans un arbre de travail propre.
+2. Applique le correctif audité : `git apply --index --binary spec2-v0.1.patch`.
+3. Contrôle : `git write-tree` rend `03cf1bfbf331664743433b55c86bf2c666184667`. Sinon, cas d'arrêt.
+4. Un commit pour ce correctif, tel quel.
+
+Le dossier `formal/reports/` n'entre pas dans cette branche : `main` n'en a jamais eu.
+
+## Étape 3 — Texte gelé et références documentaires
+
+**Le texte gelé.** C'est la candidate, avec exactement deux substitutions :
+
+| Ligne | Contenu gelé |
+|---|---|
+| 3 | `**Edition v0.1 — December 9, 2026. Status: validated and frozen.**` |
+| 11 | la ligne 11 de la Spec 2 v0 à `9cc731c`, à l'identique |
+
+Il remplace la v0 sous un nouveau nom, par renommage : `specs/ERN_Concurrency_Model_Specification_v0.md` devient `specs/ERN_Concurrency_Model_Specification_v0.1.md`. La v0 reste accessible par l'étiquette `concurrency-model-v0`.
+
+Contrôles, tous des cas d'arrêt :
+
+- le fichier a 1 061 lignes, se termine par un saut de ligne et n'a aucun retour chariot ;
+- `diff` contre la candidate : deux lieux, `3c3` et `11c11` ;
+- `diff` contre la v0 : onze lieux, `1c1`, `3c3`, `689c689`, `695c695,709`, `699c713`, `721c735`, `827c841`, `956c970`, `993c1007`, `1013c1027`, `1040c1054` ;
+- son empreinte SHA-256 est `19e576ea3bfcdc23657e55ad30e011b30417dc43a2e25de3e9244927167b823d` et sa taille 133 210 octets.
+
+La ligne d'édition porte la date de D14, même si la fusion a lieu un autre jour.
+
+**Les références documentaires.** Sept lignes, une par fichier :
+
+| Fichier | Ligne | Substitution |
+|---|---|---|
+| `formal/Ern/ConcurrencyModel/ExportedObligations.lean` | 6 | `…_Specification_v0.md` devient `…_Specification_v0.1.md` |
+| `formal/Ern/Corpus/ConcurrencyEncap.lean` | 8 | de même |
+| `formal/Ern/Corpus/ConcurrencyExec.lean` | 9 | de même |
+| `formal/Ern/Corpus/ConcurrencyFrames.lean` | 7 | de même |
+| `formal/Ern/Corpus/ConcurrencyMutex.lean` | 7 | de même |
+| `formal/Ern/Corpus/ConcurrencySafe.lean` | 8 | de même |
+| `formal/Ern/ConcurrencyModel/State.lean` | 6 | `Concurrency Model Specification v0` devient `Concurrency Model Specification v0.1` |
+
+Tu ne reformates aucune ligne. Deux commits : le texte gelé, puis les références.
+
+Contrôles :
+
+- `git diff --numstat` entre le commit de l'étape 2 et la tête, sous `formal/` : sept fichiers, chacun `1 1` ;
+- sur tout l'arbre, `git grep -nE 'Concurrency_Model_Specification_v0\.md|Concurrency Model Specification v0([^.]|$)'` ne rend rien. Une occurrence restante est un cas d'arrêt : tu la rapportes, tu ne la corriges pas de toi-même.
+
+## Étape 4 — Contrôles locaux
+
+- `git diff --name-status 9cc731c HEAD` : les 17 entrées du correctif, 5 fichiers `M` de plus (`State.lean` et quatre corpus), et le renommage de la spec.
+- `lake build` depuis zéro dans `formal/` : 118 tâches, aucun avertissement.
+- Le `grep` d'`AGENTS.md` ne rend rien ; `noncomputable` non plus.
+- **Comparaison exacte** contre une base `9cc731c` recompilée, avec le script du brief de reconstruction : sa sortie `--lists` a l'empreinte `9af3c78b8f36ad0de7dfeab41f5fc08f94570c9421def5000c3d387a7c8bdf4c`. Les commentaires ne sont pas des déclarations : la sortie doit être celle de l'audit, à l'octet près. Tout écart est un cas d'arrêt.
+- Rejoue localement ce que lance `.github/workflows/formal.yml`, dans la mesure où la chaîne le permet, et dis ce que tu as pu rejouer.
+
+## Étape 5 — Poussée et demande de fusion
+
+1. Pousse `reference/concurrency-model-v0.1`.
+2. Ouvre une demande de fusion vers `main`. Titre et corps : le texte de l'annexe, complété par tes valeurs.
+3. Attends le flux `formal`. Rapporte sa conclusion, sa durée et la machine employée.
+4. **Arrête-toi.** Tu rends compte ; je vérifie la tête de la demande de fusion depuis le dépôt distant, contrôle maintenu par le propriétaire ; le propriétaire fusionne.
+
+Un échec du flux est un cas d'arrêt, manque de mémoire compris : le build a déjà été tué deux fois sur une machine de 8 Go et 2 cœurs. Tu joins le journal. Tu ne modifies ni le flux, ni le découpage des modules.
+
+Repère : Codex a exécuté `lake env leanchecker` sur une copie de `a6c0d35`, sous macOS avec Lean 4.35.0 : code 0, aucun diagnostic.
+
+## Étape 6 — Après la fusion par le propriétaire
+
+Soit `S` le commit de fusion sur `main`.
+
+1. Contrôle : l'arbre de `S` est celui de la tête de la demande de fusion.
+2. Étiquette légère `concurrency-model-v0.1` sur `S`, poussée.
+3. Archives, selon l'usage du dépôt :
+   - la tête de la demande de fusion sous `refs/archive/reference/concurrency-model-v0.1` ;
+   - `formal/spec2-v0.1`, rapport corrigé compris, sous `refs/archive/formal/spec2-v0.1` ;
+   - `formal/spec2-causal-cycle` sous `refs/archive/formal/spec2-causal-cycle`.
+4. Supprime la branche distante `reference/concurrency-model-v0.1` si la fusion ne l'a pas fait.
+5. Consigne `S`. C'est la future base de confiance, mais elle ne remplace `9cc731c` que par décision du propriétaire : tu ne l'appliques à aucun autre travail.
+
+## Cas d'arrêt
+
+Tu t'arrêtes et tu rapportes, sans contourner :
+
+1. une précondition de l'étape 0 échoue, ou `main` a bougé ;
+2. une empreinte, un arbre ou un `diff` attendu ne correspond pas ;
+3. une référence à la v0 subsiste au-delà des sept listées ;
+4. le build avertit ou échoue, ou la comparaison exacte n'a pas l'empreinte auditée ;
+5. le flux d'intégration échoue ;
+6. une étape demanderait de toucher une déclaration Lean, le texte de la spec au-delà des deux lignes, ou un fichier interdit.
+
+## Compte rendu
+
+Un message en français, pas un fichier du dépôt. Après l'étape 5, puis après l'étape 6 :
+
+- l'identifiant complet de chaque commit créé, et celui de `a6c0d35` ;
+- l'empreinte du texte gelé et celle du rapport corrigé ;
+- le résultat de chaque contrôle, ligne par ligne ;
+- le numéro de la demande de fusion, la conclusion et la durée du flux ;
+- après la fusion : `S`, l'étiquette et les références d'archive ;
+- selon D15, les constats bloquants séparés des limites non bloquantes. Une limite non bloquante est consignée et ne déclenche aucun travail sans décision du propriétaire.
+
+## Annexe — texte proposé pour la demande de fusion
+
+Titre :
+
+```
+feat(concurrency-model): adopt Concurrency Model Specification v0.1 with its Lean reference
+```
+
+Corps, à compléter à l'endroit entre chevrons :
+
+```
+Spec 2 v0.1 replaces v0, frozen on 2026-11-25. A reconstruction in the
+Lean reference showed that v0 admitted an event graph, and a safe
+concurrent trace, carrying a cycle of po ∪ sw ∪ rf through context
+creation: conjunct 6 of EventConsistent only required acyclic(po ∪ rf).
+v0.1 is a corrective edition, validated and frozen on 2026-12-09, in
+specs/ERN_Concurrency_Model_Specification_v0.1.md. v0 is removed from
+specs/ and kept under the tag concurrency-model-v0.
+
+Specification. Relative to v0, the text changes in eleven places: the
+title and the edition header; in C34, the named comparative condition
+NoThinAir_RC11, the axiom NoThinAir_ERN := acyclic(po ∪ sw ∪ rf), the
+restricted comparison and well-foundedness verification targets, and
+conjunct 6; the last paragraphs of C40 and C50; C53 item 5; OB-C22;
+OB-C23. EventConsistent keeps seven conjuncts.
+
+SHA-256 of the specification file:
+19e576ea3bfcdc23657e55ad30e011b30417dc43a2e25de3e9244927167b823d
+
+Lean reference (formal/Ern, <number> modules).
+- Graph.NoThinAirERN is conjunct 6 of EventConsistent. Graph.NoThinAir
+  is kept, unchanged, as the comparative condition.
+- Conjunct 6 implies the comparative condition and hb irreflexivity.
+  The two conditions are equivalent under conjuncts 1 to 3 and a finite
+  causal past, on graphs without spawn or complete event. Under
+  conjunct 6 and a finite causal past, (po ∪ sw ∪ rf)+ is well-founded.
+- Witness CC is rejected by conjunct 6 alone; its twin is consistent.
+  An encapsulated trace whose graph carries the cycle is not a
+  SafeConcurrentTrace for any access data; its twin is one. Corpus
+  case R60 and its twin.
+- No statement of the v0 reference changes and no declaration is
+  removed: 26 declarations have a new value, EventConsistent and
+  Verdict among them, and 170 depend on them. no_race, pair_ordered
+  and infinite_consistent no longer use a classical constant of the
+  library directly.
+- Seven comments now cite the v0.1 edition.
+
+Verification: lake build passes with no warnings; no sorry, admit,
+axiom or native_decide; axioms limited to propext, Quot.sound and
+Classical.choice; every declaration compared with the v0 reference;
+reviewed by Codex, verdict ok; patch and comparison reproduced by an
+independent audit.
+
+Owner decisions: D7 to D12 and D14.
+```
+</pasted_content id="ffa8">
