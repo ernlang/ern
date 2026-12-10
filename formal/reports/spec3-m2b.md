@@ -27,7 +27,7 @@ Aucun cas d'arrêt. Les quarante-deux énoncés ont un statut :
 | Précisé | A34, A35, A36, A40 (b), A43, A59, A63, A64, A67 (b) |
 | Prouvé pour une partie, réfuté pour l'autre | A54, A69 |
 | Réfuté avec son contre-exemple | A33, première phrase |
-| Non prouvé, obstacle donné | A60 (avec un contre-exemple à l'énoncé tel qu'écrit, par un argument en partie non formalisé), A62, A66, le jumeau de A68 sur toutes les pré-exécutions, la seconde phrase de A64 au niveau du programme |
+| Non prouvé, obstacle donné | A60 (avec un contre-exemple à l'énoncé tel qu'écrit ; son lien avec l'énoncé est un argument, non un théorème), A62, A66, le jumeau de A68 sur toutes les pré-exécutions, la seconde phrase de A64 au niveau du programme |
 | Cités, non reprouvés | A74 |
 
 Six points que la lecture devrait voir en premier (détail aux sections indiquées) :
@@ -40,8 +40,9 @@ Six points que la lecture devrait voir en premier (détail aux sections indiqué
    feuille `Synchronized` sont ordonnés par `hb`, la lecture avant l'écriture ; la trace a
    l'écriture avant la lecture, et `V` suit la trace. Ni la référence ni B1.4 ne lient ces deux
    ordres : `H-ord` n'est pas une conséquence de `SafeConcurrentTrace` (A69, `witness_sync_unordered`).
-   Cette exécution contredit aussi la conclusion de A60 tel qu'écrit : aucune trace du même
-   programme dont l'ordre étend `≺` n'a les mêmes résultats (argument en partie non formalisé).
+   Cette exécution contredit aussi la conclusion de A60 tel qu'écrit : ses pas sont totalement
+   ordonnés par `≺`, et aucune trace du même programme dans cet ordre n'a les mêmes résultats
+   (argument de la section 5, non un théorème du code commité).
 2. **A33 est réfuté.** La machine de référence accepte le `store` d'une autorité dérivée dans une
    feuille `Atomic` (`witness_atomic_stored`) : les classes `Atomic` et `StoredAccess` ne sont pas
    disjointes sur les états atteints.
@@ -4685,33 +4686,51 @@ L'inventaire complet est en section 7.
 - Attendu : à éprouver sur ce fragment ; preuve sur un fragment déclaré, ou obstacle exact ; un
   contre-exemple légitime est rapporté.
 - Obtenu : **non prouvé**. De plus l'énoncé, tel qu'écrit, a un **contre-exemple** : l'exécution
-  de `witness_cycle_through_store`, par un argument dont deux points ne sont pas formalisés.
-- Nature : exécution concrète pour le contre-exemple ; argument sur papier pour ce qui la relie à
-  l'énoncé.
+  de `witness_cycle_through_store`. L'exécution est prouvée ; son lien avec l'énoncé est un
+  argument, donné ci-dessous, qui n'est pas un théorème du code commité.
+- Nature : exécution concrète pour le contre-exemple ; argument pour ce qui la relie à l'énoncé.
 
-**Le contre-exemple.** Dans l'exécution de `witness_cycle_through_store` (A65 b), les pas des
-deux contextes créés sont 4 (le contexte 1 lit `x`), 5 (le contexte 1 écrit `p`), 6 (le
-contexte 2 lit `p`) et 7 (le contexte 2 écrit `x`). `≺` et `po` les ordonnent tous : 6 avant 7
-par `po`, 7 avant 4 par `rf` et `sw`, 4 avant 5 par `po`, donc 6 avant 5. Toute trace dont
-l'ordre étend `≺` place la lecture de `p` par le contexte 2 avant l'écriture de `p` par le
-contexte 1. Dans une telle trace cette lecture rend le contenu initial de `p`, qui est 0 ; dans
-l'exécution donnée elle rend 1. Aucune trace du même programme n'a donc les mêmes résultats avec
-un ordre qui étend `≺`. La trace du même programme dans l'ordre de `≺` est celle de
-`witness_store_ordered`, où toutes les valeurs sont 0.
+**Le contre-exemple.** L'exécution de `witness_cycle_through_store` (A65 b) a huit pas
+d'opération : les pas 0 à 3 du créateur (deux `derive`, la création du contexte 1, celle du
+contexte 2), les pas 4 et 5 du contexte 1 (il lit `x`, il écrit `p`), les pas 6 et 7 du
+contexte 2 (il lit `p`, il écrit `x`). Leurs événements sont 1, 2, 3, 5, 7, 8, 9, 10, et `hb` les
+ordonne totalement : 1, 2, 3, 5 par `po` ; 5 vers 9 par la création du contexte 2 (`sw`) puis
+`po` ; 9 vers 10 par `po` ; 10 vers 7 par `rf` et `sw`, du `release` vers l'`acquire` ; 7 vers 8
+par `po`. L'ordre `≺` des pas est donc 0, 1, 2, 3, 6, 7, 4, 5.
 
-Ce que Lean établit : l'exécution, `StepPrec 6 5`, l'échec de `OrdAt` au pas 6, l'observation 1 et
-les valeurs initiales 0 (`witness_cycle_through_store`) ; et que toute chaîne qui satisfait les
-prémisses de `propagation`, `H-ord` compris, n'a que des valeurs 0 quand les valeurs initiales
-sont 0 (`propagation`, appliqué dans `witness_store_ordered`).
+L'hypothèse de A60 vaut : toute paire de pas, commutante ou non, est ordonnée par `≺`. Une seule
+suite des pas d'opération étend `≺`, celle où le contexte 2 passe avant le contexte 1. Dans une
+trace du programme de cet ordre, la lecture de `p` par le contexte 2 précède toute écriture de
+`p` : elle rend le contenu initial, 0. Dans l'exécution donnée elle rend 1. Aucune trace du même
+programme dont l'ordre étend `≺` n'a donc les mêmes résultats : la conclusion de A60 échoue.
 
-Ce que Lean n'établit pas :
+Ce que le code commité établit : l'exécution, `StepPrec 6 5`, l'échec de `OrdAt` au pas 6,
+l'observation 1 et les valeurs initiales 0 (`witness_cycle_through_store`) ; la trace du même
+programme où le contexte 2 passe le premier, dont toutes les valeurs lues et écrites sont 0
+(`witness_store_ordered`).
 
-- l'hypothèse de A60 sur cette exécution, pour deux paires : le pas 3 (le créateur crée le
-  contexte 2) avec les pas 4 et 5 du contexte 1. Elles ne sont ordonnées ni par `≺` ni par `po` ;
-  leur commutation est attendue, mais elle n'est pas dans la classe prouvée en A59. Toutes les
-  autres paires de pas de contextes distincts sont ordonnées par `≺` ;
-- la quantification sur toutes les traces du programme : le paragraphe ci-dessus est un argument,
-  non un théorème.
+Ce qu'il n'établit pas :
+
+- **la totalité de `≺` sur les huit pas.** Elle a été vérifiée par `decide +kernel` dans un
+  fichier hors dépôt, non commité et hors de l'audit de la section 3 :
+
+  ```lean
+  import Ern
+  open Ern.ControlFlow Ern.ConcurrencyModel
+
+  example : (List.range 8).map (fun i => GW42.K.ev i) =
+      [some 1, some 2, some 3, some 5, some 7, some 8, some 9, some 10] := by decide +kernel
+
+  example : (([1, 2, 3, 5, 9, 10, 7, 8] : List (Fin 11)).zip
+      ([2, 3, 5, 9, 10, 7, 8] : List (Fin 11))).all
+        (fun p => decide ((GW42.G true 1).toGraph.HB p.1 p.2)) = true := by decide +kernel
+  ```
+
+  Chaque exemple est précédé de `set_option maxHeartbeats … in`. Le premier donne l'événement de
+  chaque pas ; le second, la chaîne `hb` qui relie les huit événements dans l'ordre dit ;
+- **le passage à toute trace du programme.** Dans l'ordre de `≺`, la lecture de `p` est le
+  premier pas du contexte 2, après les quatre pas du créateur ; son résultat est le contenu de
+  `V`, qu'aucun choix d'observation ne change. C'est un argument, non un théorème.
 
 L'hypothèse de A60 demande qu'une paire non commutante soit ordonnée par `≺` ou par `po` ; elle ne
 demande pas que cet ordre soit celui de la trace donnée. La paire (5, 6) est ordonnée par `≺`,
@@ -4738,10 +4757,10 @@ l'énoncé tel qu'écrit.
 4. **La réindexation de `ρ`.** Aucune opération ne transporte `StepEvents`, `Corresponds` et
    `ValueCorr` le long d'une permutation des pas.
 
-Une instance concrète de la conclusion : `witness_trace_order_twin` est la trace réordonnée de
-`witness_trace_order`, même programme, même graphe, et son ordre étend `≺`. Les deux traces n'ont
-pas le même résultat pour la lecture finale (10 et 20) : là aussi la réorganisation échange deux
-pas qui ne commutent pas, les deux écritures de la feuille 3.
+Le même échange de deux pas qui ne commutent pas se voit sur le cas 11 : `witness_trace_order_twin`
+est la trace de `witness_trace_order` réordonnée le long de `≺`, même programme, même graphe ; les
+deux écritures de la feuille 3 y sont échangées, et la lecture finale ne rend pas le même contenu
+(10 et 20). L'hypothèse de A60 n'a pas été vérifiée sur cette exécution.
 
 #### A61 — cycle de regroupement
 
@@ -6684,6 +6703,226 @@ witness_wait_class : ∀ (D : DeferredV) (pol : TrapPolicy),
               EvalStep kAtomic mutexLayout wK wT D (EReq.join 1) 0 ()
                 (wFinal D (WJoin.prog D) (WJoin.toJoin D ++ WJoin.childEnds D) pol).st st') ∧
             ¬(wFinal D (WJoin.prog D) (WJoin.toJoin D ++ WJoin.childEnds D) pol).LegalWait 0
+```
+
+Axiomes : `propext`, `Classical.choice`, `Quot.sound`.
+
+
+### Théorèmes cités par la table du corpus
+
+Théorèmes du jalon 1 et de la phase A que la section 9 nomme pour les cas que cette phase ne
+traite pas. Jalon 1 :
+
+**`Ern.ControlFlow.witness_w1`** — `formal/Ern/ControlFlow/WitnessOutcomes.lean`. Sortie de `#check @Ern.ControlFlow.witness_w1` :
+
+```text
+witness_w1 : ∀ (pol : TrapPolicy),
+  PreExec (availAll kFrames mutexLayout) pol W1.statics (W1.prog 0)
+      ((refIExec kFrames mutexLayout).trace (availAll kFrames mutexLayout) pol
+        (refInit kFrames mutexLayout W1.statics (W1.prog 0)) (mvs kFrames mutexLayout 0 3))
+      (W1.final 0 3 pol) ∧
+    (W1.final 0 3 pol).st.fst.I 0 = InitSt.moved ∧
+      (W1.final 0 3 pol).PendingReject 0 ∧
+        ¬(W1.final 0 3 pol).LegalWait 0 ∧
+          ¬(W1.final 0 3 pol).Finished 0 ∧ Config.NoStep (availAll kFrames mutexLayout) pol (W1.final 0 3 pol)
+```
+
+Axiomes : `propext`, `Classical.choice`, `Quot.sound`.
+
+**`Ern.ControlFlow.witness_w1_twin`** — `formal/Ern/ControlFlow/WitnessOutcomes.lean`. Sortie de `#check @Ern.ControlFlow.witness_w1_twin` :
+
+```text
+witness_w1_twin : ∀ (pol : TrapPolicy),
+  (refIExec kFrames mutexLayout).ok (availAll kFrames mutexLayout) pol
+        (refInit kFrames mutexLayout W1.statics (W1.prog 1)) (mvs kFrames mutexLayout 0 4) =
+      true ∧
+    (W1.final 1 3 pol).front? 0 = some (RefReq.kernel (KernelOp.read 1 [1])) ∧ (W1.final 1 4 pol).Finished 0
+```
+
+Axiomes : `propext`, `Classical.choice`, `Quot.sound`.
+
+**`Ern.ControlFlow.witness_w5`** — `formal/Ern/ControlFlow/WitnessOutcomes.lean`. Sortie de `#check @Ern.ControlFlow.witness_w5` :
+
+```text
+witness_w5 : ∀ (pol : TrapPolicy),
+  W5.steps false 5 pol = [(0, StepTag.ctl), (0, StepTag.op), (0, StepTag.ctl), (0, StepTag.fail), (0, StepTag.ctl)] ∧
+    (W5.final false 3 pol).front? 0 = some (RefReq.kernel (KernelOp.alloc 2 2 [(none, 0)])) ∧
+      (W5.final false 4 pol).st.fst.I 0 = InitSt.moved ∧
+        (W5.final false 4 pol).st.fst.I 1 = InitSt.init ∧
+          (W5.final false 4 pol).st.fst.P.length = 3 ∧
+            (W5.final false 5 pol).Finished 0 ∧
+              W5.steps true 4 pol = [(0, StepTag.ctl), (0, StepTag.op), (0, StepTag.ctl), (0, StepTag.op)] ∧
+                (W5.final true 4 pol).st.fst.P.length = 4 ∧ (W5.final true 4 pol).Finished 0
+```
+
+Axiomes : `propext`, `Classical.choice`, `Quot.sound`.
+
+**`Ern.ControlFlow.witness_w7`** — `formal/Ern/ControlFlow/WitnessOutcomes.lean`. Sortie de `#check @Ern.ControlFlow.witness_w7` :
+
+```text
+witness_w7 : ∀ (pol : TrapPolicy),
+  tags ((refIExec kAtomic mutexLayout).trace (availAll kAtomic mutexLayout) pol W7.init [mv kAtomic mutexLayout 0 7]) =
+      [(0, StepTag.op)] ∧
+    (∀ (st' : SC × SyncReg × ArenaReg),
+        LStep kAtomic mutexLayout (Label.cas 0 0 1 MemOrder.acqRel MemOrder.acquire (CasBranch.failure 7)) W7.init.st
+            st' →
+          st' = W7.init.st) ∧
+      (W7.final false pol).Finished 0 ∧
+        tags
+              ((refIExec kAtomic mutexLayout).trace (availAll kAtomic mutexLayout) pol W7.init
+                [mv kAtomic mutexLayout 0 7 true]) =
+            [(0, StepTag.op)] ∧
+          (W7.final true pol).Finished 0
+```
+
+Axiomes : `propext`, `Classical.choice`, `Quot.sound`.
+
+**`Ern.ControlFlow.witness_w8_twin`** — `formal/Ern/ControlFlow/WitnessOutcomes.lean`. Sortie de `#check @Ern.ControlFlow.witness_w8_twin` :
+
+```text
+witness_w8_twin : ∀ (pol : TrapPolicy),
+  tags (W8.trace (Handler.cont Prog.skip) 7 pol) =
+      [(0, StepTag.op), (0, StepTag.ctl), (0, StepTag.op), (0, StepTag.ctl), (0, StepTag.fail), (0, StepTag.ctl),
+        (0, StepTag.op)] ∧
+    (W8.final (Handler.cont Prog.skip) 7 pol).st.fst.stk 0 = [0] ∧ (W8.final (Handler.cont Prog.skip) 7 pol).Finished 0
+```
+
+Axiomes : `propext`, `Classical.choice`, `Quot.sound`.
+
+**`Ern.ControlFlow.soundAll_a`** — `formal/Ern/ControlFlow/LocalSoundness.lean`. Sortie de `#check @Ern.ControlFlow.soundAll_a` :
+
+```text
+soundAll_a : ∀ (v : Nat) (P : RealParams (refInterface W10.kA mutexLayout)) (pol : TrapPolicy),
+  SoundAll P pol W10.statics (W10.progA v)
+```
+
+Axiomes : `propext`, `Classical.choice`, `Quot.sound`.
+
+
+Phase A :
+
+**`Ern.ControlFlow.derive_result`** — `formal/Ern/ControlFlow/EvalResults.lean`. Sortie de `#check @Ern.ControlFlow.derive_result` :
+
+```text
+@derive_result : ∀ {ks : KShared} {L : MutexLayout} {c src : Nat} {region : List Nat} {m : Mode} {w : Unit}
+  {st st' : RefState},
+  LStep ks L (Label.kernel c (KernelOp.derive src region m)) st st' →
+    resultId (EReq.kernel (KernelOp.derive src region m) w) st = [st.fst.A.length] ∧
+      st.fst.A[st.fst.A.length]? = none ∧
+        st'.fst.A[st.fst.A.length]? =
+          some
+            { mode := m, origin := some src, footprint := region, holder := Holder.frame (st.fst.view c).top,
+              active := true }
+```
+
+Axiomes : `propext`, `Quot.sound`.
+
+**`Ern.ControlFlow.witness_cas_contracts`** — `formal/Ern/ControlFlow/EvalWitnesses.lean`. Sortie de `#check @Ern.ControlFlow.witness_cas_contracts` :
+
+```text
+witness_cas_contracts : (∃ o, o.val = (1, true)) ∧
+  (∃ o, o.val = (0, false)) ∧
+    (¬∃ o, o.val = (1, false)) ∧ (∃ o, o.val = (1, true)) ∧ (∃ o, o.val = (0, false)) ∧ ∃ o, o.val = (1, false)
+```
+
+Axiomes : `propext`.
+
+**`Ern.ControlFlow.witness_cas_failure`** — `formal/Ern/ControlFlow/EvalWitnesses.lean`. Sortie de `#check @Ern.ControlFlow.witness_cas_failure` :
+
+```text
+witness_cas_failure : ∀ (D : DeferredV) (pol : TrapPolicy),
+  wOk D (WCas.prog D) [emv D 0] pol = true ∧
+    tags (wTrace D (WCas.prog D) [emv D 0] pol) = [(0, StepTag.op)] ∧
+      (wFinal D (WCas.prog D) [emv D 0] pol).envAt 0 0 = some 0 ∧
+        (wFinal D (WCas.prog D) [emv D 0] pol).envAt 0 1 = some 0 ∧
+          (wFinal D (WCas.prog D) [emv D 0] pol).st.fst = (v0, [], []) ∧
+            (wFinal D (WCas.prog D) [emv D 0] pol).Finished 0 ∧
+              wOk D (WCas.prog D) [emv D 0 fun x => 1] pol = true ∧
+                tags (wTrace D (WCas.prog D) [emv D 0 fun x => 1] pol) = [(0, StepTag.op)] ∧
+                  (wFinal D (WCas.prog D) [emv D 0 fun x => 1] pol).envAt 0 0 = some 1 ∧
+                    (wFinal D (WCas.prog D) [emv D 0 fun x => 1] pol).envAt 0 1 = some 1 ∧
+                      (wFinal D (WCas.prog D) [emv D 0 fun x => 1] pol).Finished 0
+```
+
+Axiomes : `propext`, `Classical.choice`, `Quot.sound`.
+
+**`Ern.ControlFlow.witness_controller_access`** — `formal/Ern/ControlFlow/EvalWitnesses.lean`. Sortie de `#check @Ern.ControlFlow.witness_controller_access` :
+
+```text
+witness_controller_access : ∀ (pm : ProviderMeta) (D : DeferredV) (V : VStore)
+  (o : EObs kMutex mK (EReq.kernel (KernelOp.read 0 [2]) ())),
+  (∃ st',
+      EvalStep kMutex mutexLayout mK (fragContracts kMutex mK) D (EReq.kernel (KernelOp.read 0 [2]) ()) 0 o
+        ((m2, regFree, []), V) st') ∧
+    (∀ (st' : EState),
+        ¬SafeStep pm kMutex mutexLayout mK (fragContracts kMutex mK) D (EReq.kernel (KernelOp.read 0 [2]) ()) 0 o
+            ((m2, regFree, []), V) st') ∧
+      ∃ st',
+        SafeStep pm kMutex mutexLayout mK (fragContracts kMutex mK) D (EReq.kernel (KernelOp.read 0 [2]) ()) 0 o
+          ((m2, [], []), V) st'
+```
+
+Axiomes : `propext`, `Quot.sound`.
+
+**`Ern.ControlFlow.witness_mixed_region`** — `formal/Ern/ControlFlow/EvalWitnesses.lean`. Sortie de `#check @Ern.ControlFlow.witness_mixed_region` :
+
+```text
+witness_mixed_region : ∀ (D : DeferredV) (pol : TrapPolicy),
+  AtomicLeaf kAtomic 1 ∧
+    ¬AtomicLeaf kAtomic 5 ∧
+      wOk D (WMixed.prog D) (WMixed.toRead D ++ WMixed.reads D) pol = true ∧
+        (wFinal D (WMixed.prog D) (WMixed.toRead D) pol).st.snd 5 = some 7 ∧
+          (wFinal D (WMixed.prog D) (WMixed.toRead D) pol).st.snd 1 = none ∧
+            (wFinal D (WMixed.prog D) (WMixed.toRead D ++ WMixed.reads D) pol).envAt 0 0 = some 1 ∧
+              (wFinal D (WMixed.prog D) (WMixed.toRead D ++ WMixed.reads D) pol).envAt 0 1 = some 7 ∧
+                (wFinal D (WMixed.prog D) (WMixed.toRead D ++ WMixed.reads D) pol).Finished 0 ∧
+                  (resultOf kAtomic wK (EReq.kernel (KernelOp.read 0 [1, 5]) ())
+                      (natPick kAtomic wTy true (fun x => 1) false (EReq.kernel (KernelOp.read 0 [1, 5]) ()))
+                      (v0, [], []) fun x => none) =
+                    Res.vals [some 1, none]
+```
+
+Axiomes : `propext`, `Classical.choice`, `Quot.sound`.
+
+**`Ern.ControlFlow.witness_observe_atomic`** — `formal/Ern/ControlFlow/EvalWitnesses.lean`. Sortie de `#check @Ern.ControlFlow.witness_observe_atomic` :
+
+```text
+witness_observe_atomic : ∀ (pm : ProviderMeta) (D : DeferredV) (V : VStore)
+  (o : EObs kAtomic wK (EReq.kernel (KernelOp.read 1 [1]) ())),
+  (∃ st', EvalStep kAtomic mutexLayout wK wT D (EReq.kernel (KernelOp.read 1 [1]) ()) 0 o ((v1, [], []), V) st') ∧
+    (∀ (st' : EState),
+        ¬SafeStep pm kAtomic mutexLayout wK wT D (EReq.kernel (KernelOp.read 1 [1]) ()) 0 o ((v1, [], []), V) st') ∧
+      ∃ st', SafeStep pm kAtomic mutexLayout wK wT D (EReq.kernel (KernelOp.read 0 [1]) ()) 0 o ((v0, [], []), V) st'
+```
+
+Axiomes : `propext`, `Quot.sound`.
+
+**`Ern.ControlFlow.witness_region_product`** — `formal/Ern/ControlFlow/EvalWitnesses.lean`. Sortie de `#check @Ern.ControlFlow.witness_region_product` :
+
+```text
+witness_region_product : ∀ (D : DeferredV) (V : VStore) (p : Nat × Nat),
+  p ∈ [(0, 0), (0, 1), (1, 0), (1, 1)] →
+    ∃ o,
+      (∃ st',
+          EvalStep kAtomic mutexLayout wK wT D (EReq.kernel (KernelOp.read 0 [1, 2]) ()) 0 o ((v0, [], []), V) st') ∧
+        resultOf kAtomic wK (EReq.kernel (KernelOp.read 0 [1, 2]) ()) o (v0, [], []) V =
+          Res.vals [some p.fst, some p.snd]
+```
+
+Axiomes : `propext`, `Quot.sound`.
+
+**`Ern.ControlFlow.witness_rmw_result`** — `formal/Ern/ControlFlow/EvalWitnesses.lean`. Sortie de `#check @Ern.ControlFlow.witness_rmw_result` :
+
+```text
+witness_rmw_result : ∀ (D : DeferredV) (pol : TrapPolicy),
+  EReq.ValidOperands kAtomic wK (EReq.rmw 0 1 MemOrder.seqCst fun v => 1 - v) ∧
+    wOk D (WRmw.prog D) [emv D 0] pol = true ∧
+      tags (wTrace D (WRmw.prog D) [emv D 0] pol) = [(0, StepTag.op)] ∧
+        (wFinal D (WRmw.prog D) [emv D 0] pol).envAt 0 0 = some 0 ∧
+          (wFinal D (WRmw.prog D) [emv D 0] pol).envAt 0 1 = some 1 ∧
+            wOk D (WRmw.prog D) [emv D 0 fun x => 1] pol = true ∧
+              (wFinal D (WRmw.prog D) [emv D 0 fun x => 1] pol).envAt 0 0 = some 1 ∧
+                (wFinal D (WRmw.prog D) [emv D 0 fun x => 1] pol).envAt 0 1 = some 0
 ```
 
 Axiomes : `propext`, `Classical.choice`, `Quot.sound`.
@@ -10930,13 +11169,14 @@ formalisées à `S` acceptent ; aucun ne dit qu'une clause est fausse.
    non exclusive, sur une feuille `Synchronized`. B1.4.1.4 prévoit qu'une trace et le graphe
    divergent pour deux écritures sous `Synchronized` ; ici la divergence porte sur une écriture et
    une lecture, et elle fait entrer dans une unité une valeur que rien n'a produite.
-2. **A60 tel qu'écrit a un contre-exemple.** (A60.) La même exécution : toutes ses paires de pas
-   non commutantes examinées sont ordonnées par `≺` ou `po`, et aucune trace du même programme
-   dont l'ordre étend `≺` n'a les mêmes résultats. L'argument est en partie sur papier (section 5,
-   A60). Le lemme de réorganisation candidat de B1.4.1.4 demande donc, pour ce fragment, que `≺`
-   ordonne les paires non commutantes dans le sens de la trace donnée. Avec cette hypothèse
-   l'exécution ci-dessus sort du domaine du lemme ; elle reste une exécution au sens de B1.4.7 et
-   une `SafeConcurrentTrace`.
+2. **A60 tel qu'écrit a un contre-exemple.** (A60.) La même exécution : ses huit pas sont
+   totalement ordonnés par `≺`, et aucune trace du même programme dans cet ordre n'a les mêmes
+   résultats. L'exécution est prouvée ; la totalité de l'ordre est vérifiée hors dépôt, et le
+   passage à toute trace du programme est un argument (section 5, A60). Le lemme de
+   réorganisation candidat de B1.4.1.4 demande donc, pour ce fragment, que `≺` ordonne les paires
+   non commutantes dans le sens de la trace donnée. Avec cette hypothèse l'exécution ci-dessus
+   sort du domaine du lemme ; elle reste une exécution au sens de B1.4.7 et une
+   `SafeConcurrentTrace`.
 3. **`H-ord` tel qu'écrit ne donne pas la source ordinaire maximale.** (A54.)
    `witness_trace_order` : `H-ord` vaut et le contenu lu n'est pas celui du pas maximal pour `≺`.
    La maximalité demande `href` et `hcmp`, que rien dans la correspondance de la référence ne
@@ -10987,7 +11227,8 @@ formalisées à `S` acceptent ; aucun ne dit qu'une clause est fausse.
 - Qu'une exécution satisfait `H-ord`, pour quelque classe de programmes que ce soit. `H-ord` est
   prouvé sur des traces données, et sous `SafeConcurrentTrace` pour les seules paires de
   `ordAt_of_safe`, dont une prémisse porte le contenu.
-- La représentabilité : A60 et A62 ne sont pas prouvés ; A60 tel qu'écrit a un contre-exemple.
+- La représentabilité : A60 et A62 ne sont pas prouvés. A60 tel qu'écrit a un contre-exemple,
+  dont le lien avec l'énoncé est un argument, non un théorème du code commité (section 5).
 - La couverture au niveau du programme : A66 pour le programme du cas 42 ; la seconde phrase de
   A64 ; le jumeau de A68 sur toutes les pré-exécutions.
 - La préservation de `VInv`, de l'unicité et de `VValid` par l'entrée de cadre, `alloc`, `spawn`,
