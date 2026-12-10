@@ -12,6 +12,8 @@ generic statements are `estep_ite` and `ependingReject_no_step`.
 * `witness_guarded_access` (B1.4.6): an index is read, then an access is guarded by a local test:
   the run ends for each valid value of the index; without the guard, the access is of class
   `reject` for a valid value.
+* `witness_join_kept` (B1.4.6, B1.4.7; C8): the `join` of an identity kept in the environment
+  since its creation is taken in each complete interleaving.
 
 A witness establishes the non-vacuity of a conjunction; it replaces no general proof.
 
@@ -116,5 +118,47 @@ theorem witness_guarded_access :
   · show opStepC kAtomic.toK (.read 1 [4]) 0
       (gFinal tyB W36.T W36.D bV0 W36.unguarded (W36.sched 6 1) .localStop).st.1.1 .reject
     exact ⟨.reject, .reject (by decide +kernel), rfl⟩
+
+/-! ## An identity kept in the control state since its creation (B1.4.6; C8) -/
+
+namespace WKept
+
+/-- The deferred effect of the fragment on the contract of the local soundness witnesses. -/
+abbrev D : DeferredV := storeD W10.kA fun _ _ => 0
+
+/-- `d := spawn(skip); join(d)`: the identity that `join` names is the result of the `spawn`,
+kept in the environment; no value is loaded from a unit. -/
+def prog : Prog (WLocal.lI 0 D) :=
+  .seq (.spawn (fun _ => ⟨.spawn [] [], rfl⟩) .trap .skip (some 0))
+    (.op (fun env => ⟨.join (env 0), rfl⟩) (fun _ => 0) none .trap)
+
+/-- A move of context `c`. -/
+def mv (c : Nat) : Move (WLocal.lI 0 D) := ⟨c, natPick W10.kA (fun _ => 0) true (fun _ => 0) false⟩
+
+/-- The complete interleavings: the two moves of the created context come after the `spawn`
+(the second move of the creator) and before the `join` (its fourth move). -/
+def interleavings : List (List (Move (WLocal.lI 0 D))) :=
+  [[0, 0, 1, 1, 0, 0], [0, 0, 1, 0, 1, 0], [0, 0, 0, 1, 1, 0]].map fun cs => cs.map mv
+
+/-- The executor follows the schedule and both contexts finish. -/
+def complete (pol : TrapPolicy) (ms : List (Move (WLocal.lI 0 D))) : Bool :=
+  WLocal.ok 0 D prog ms pol &&
+    decide ((WLocal.final 0 D prog ms pol).status? 0 = some .finished) &&
+    decide ((WLocal.final 0 D prog ms pol).status? 1 = some .finished)
+
+end WKept
+
+/-- **Witness: `join` of an identity kept since its creation** (B1.4.6, B1.4.7; C7, C8). Twin of
+program (c) of `witness_local_typed`, which loads the identity from a unit and reaches a `join`
+of class `reject`. Here the identity is the result of the `spawn`. In each of the three complete
+interleavings the executor follows the schedule, the `join` is taken and both contexts finish;
+when the creator is scheduled for its `join` before the created context has finished, the
+executor does not follow the schedule. These are concrete executions, not a statement on every
+pre-execution of the program. Fragment: both readings of the scope of a trap. -/
+theorem witness_join_kept (pol : TrapPolicy) :
+    WKept.interleavings.all (WKept.complete pol) = true ∧
+    WLocal.ok 0 WKept.D WKept.prog ([0, 0, 0, 0].map WKept.mv) pol = false ∧
+    WLocal.ok 0 WKept.D WKept.prog ([0, 0, 1, 0, 0].map WKept.mv) pol = false := by
+  cases pol <;> decide +kernel
 
 end Ern.ControlFlow
