@@ -210,6 +210,37 @@ theorem obsWrite_of_check {steps : List (OpStep ks K)} {G : Events.Graph (Fin n)
     rw [hw] at this
     exact ex this
 
+/-- The check that the observation of a unit has an event with a read component. -/
+def obsCoveredB (ks : KShared) (steps : List (OpStep ks K))
+    (G : Events.Graph (Fin n) Nat U Nat S) (ρ : StepEvents (Fin n)) : Bool :=
+  (List.range steps.length).all fun i =>
+    match steps[i]? with
+    | some x =>
+      (match x.req.units ks with
+        | [l] => (x.req.obsAt x.obs l).isNone || ((ρ.ev i).bind fun e => G.valR e).isSome
+        | _ => true)
+    | none => true
+
+/-- Soundness of `obsCoveredB`. -/
+theorem obsCovered_of_check {steps : List (OpStep ks K)} {G : Events.Graph (Fin n) Nat U Nat S}
+    {ρ : StepEvents (Fin n)} (h : obsCoveredB ks steps G ρ = true) : ObsCovered ks steps G ρ := by
+  intro i x l v hx hu ho
+  have hi : i < steps.length := (List.getElem?_eq_some_iff.1 hx).1
+  have h1 := List.all_eq_true.1 h i (List.mem_range.2 hi)
+  rw [hx] at h1
+  simp only [hu] at h1
+  rw [ho] at h1
+  cases he : ρ.ev i with
+  | none => rw [he] at h1; cases h1
+  | some e =>
+    rw [he] at h1
+    cases hf : G.valR e with
+    | none =>
+      have h2 : (G.valR e).isSome = true := h1
+      rw [hf] at h2
+      cases h2
+    | some v' => exact ⟨e, v', rfl, hf⟩
+
 end Checks
 
 /-! ## Further checks (B1.4.1.4, B1.4.7, B1.1.9) -/

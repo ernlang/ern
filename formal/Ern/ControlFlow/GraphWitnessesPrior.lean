@@ -9,7 +9,9 @@ Concrete executions of the enriched instance with an event graph, and one relati
 * `witness_reads_initial_write` (B1.4.1.4, B1.1.9): an execution with the correspondence of
   values whose trace does not satisfy `EPriorWrite`: its read reads the initial write.
 * `witness_prior_write_trace`, `prior_write_no_graph` (B1.4.1.4, B1.1.9; C34): a trace of one
-  context that satisfies `EPriorWrite` and that no graph justifies.
+  context that satisfies `EPriorWrite` and that no graph justifies;
+  `witness_initial_write_justifies`, `witness_write_cover_needed`: the two premises of that
+  statement that are necessary.
 * `witness_zero_size`, `read_obs_determined` (C38; B1.4.5): the observation of an `Atomic` leaf of
   zero size.
 * `witness_grouping_cycle` (B1.4.1.4): a consistent graph and a grouping of its events, with one
@@ -88,6 +90,58 @@ abbrev stepsB := gSteps ty0 T D bV0 progB schedB .localStop
 /-- The named states. -/
 abbrev σB := gNamed ty0 T D bV0 progB schedB .localStop
 
+/-- A graph for the trace of `progB`: event 0 is a write of 1 in `x` by a context that has no
+step, the last modification in `mo`; the read (event 4) reads it. -/
+def GI : ListGraph 5 Nat Nat Nat Nat where
+  ev i := match i.val with
+    | 0 => ⟨7, ⟨4, 0⟩, .marks (some (.unit 1 (.write 1))) none⟩
+    | 1 => pEv 0 0
+    | 2 => accEv 0 1 (.atomic 1 .relaxed (.write 1))
+    | 3 => accEv 0 2 (.atomic 1 .relaxed (.write 2))
+    | _ => accEv 0 3 (.atomic 1 .relaxed (.read 1))
+  uRange := rLeaf
+  rf := [(0, 4)]
+  mo := [(2, 3), (3, 0), (2, 0)]
+
+/-- The correspondence. -/
+def KI : StepEvents (Fin 5) := listK [1, 2, 3, 4] [] []
+
+/-- The initial writes. -/
+def initI (e : Fin 5) : Bool := e.val == 0
+
+/-- One context writes 1 in `x`, replaces the content of `x` by 2 in an RMW, and reads `x`. -/
+def progC : Prog (gI ty0 T D) :=
+  bseq [gop ty0 T D (.kernel (.derive 0 [1] .observe) ()),
+    gop ty0 T D (.store 1 [1] (some .relaxed) (fun _ => 1)),
+    gop ty0 T D (.rmw 1 1 .relaxed (fun _ => 2)),
+    gop ty0 T D (.readShared 1 1 .relaxed) (x := some 0)]
+
+/-- The schedule; the RMW and the read observe 1. -/
+def schedC : List (Move (gI ty0 T D)) :=
+  (List.replicate 10 0).map fun c => gmv ty0 T D c fun _ => 1
+
+/-- The operation steps. -/
+abbrev stepsC := gSteps ty0 T D bV0 progC schedC .localStop
+
+/-- A graph for the trace of `progC`: the initial write of `x` (event 0), of value 0; the event
+of the RMW (event 3) is an access that designates the unit and has a read component only. -/
+def GC : ListGraph 5 Nat Nat Nat Nat where
+  ev i := match i.val with
+    | 0 => ⟨0, ⟨4, 0⟩, .marks (some (.unit 1 (.write 0))) none⟩
+    | 1 => pEv 0 0
+    | 2 => accEv 0 1 (.atomic 1 .relaxed (.write 1))
+    | 3 => accEv 0 2 (.unit 1 (.read 1))
+    | _ => accEv 0 3 (.atomic 1 .relaxed (.read 1))
+  uRange := rLeaf
+  rf := [(2, 3), (2, 4)]
+  mo := [(0, 2)]
+
+/-- The correspondence. -/
+def KC : StepEvents (Fin 5) := listK [1, 2, 3, 4] [] []
+
+/-- The initial writes. -/
+def initC (e : Fin 5) : Bool := e.val == 0
+
 end GW40
 
 set_option maxHeartbeats 4000000 in
@@ -120,18 +174,20 @@ theorem witness_prior_write_trace :
 
 set_option maxHeartbeats 4000000 in
 /-- **B1.4.1.4; C34**: no graph justifies the trace of `witness_prior_write_trace`. No
-`EventConsistent` graph has the correspondence of the reference and of values with it, when the
-events cover the accesses and no initial write has the value 1: the write of 2 is between the
-write of 1 and the read in `po`. An instance of `prior_write_unjustified`. -/
+`EventConsistent` graph has the correspondence of the reference and of values with it, when
+every step that has a unit has an event and no initial write has the value 1: the write of 2 is
+between the write of 1 and the read in `po`. An instance of `prior_write_unjustified`, whose
+premises `ObsCovered` and `WriteCovered` follow here from `covered_of_unitLeaf`. The premise on
+the initial writes is necessary: `witness_initial_write_justifies`. -/
 theorem prior_write_no_graph {E U S : Type} {G : Events.Graph E Nat U Nat S} {ρ : StepEvents E}
     {init : E → Bool} (hcons : G.EventConsistent)
     (hcor : Corresponds G GW40.σB (eprojLabels GW40.trB) ρ)
     (hul : UnitLeaf kAtomic mutexLayout refOrders GW40.σB (eprojLabels GW40.trB) G ρ)
     (hvc : ValueCorr kAtomic GW40.stepsB G ρ) (hcov : StepCovered kAtomic GW40.stepsB G ρ init)
-    (hoc : ObsCovered kAtomic GW40.stepsB G ρ) (hwc : WriteCovered kAtomic GW40.stepsB G ρ)
     (hinit : ∀ w, init w = true → G.valW w ≠ some 1) : False := by
   have hl : GW40.stepsB.map (fun x => eLabel x.req x.ctx x.obs) = eprojLabels GW40.trB :=
     opSteps_labels _ _
+  have hlen : GW40.stepsB.length = 4 := by decide +kernel
   obtain ⟨yi, hi, hpi⟩ := getElem?_pred (l := GW40.stepsB) (i := 1)
     (p := fun y => decide (y.ctx = 0)) (by decide +kernel)
   obtain ⟨yk, hk, hpk⟩ := getElem?_pred (l := GW40.stepsB) (i := 2)
@@ -149,7 +205,6 @@ theorem prior_write_no_graph {E U S : Type} {G : Events.Graph E Nat U Nat S} {ρ
       z.req.written z.obs 1 = some 1 → m = 1 := by
     have hdec : ∀ m, m < 4 → m ≠ 1 →
         (GW40.stepsB[m]?.bind fun z => z.req.written z.obs 1) ≠ some 1 := by decide +kernel
-    have hlen : GW40.stepsB.length = 4 := by decide +kernel
     intro m z hz _ hw
     refine Decidable.byContradiction fun hne => ?_
     have := hdec m (hlen ▸ (List.getElem?_eq_some_iff.1 hz).1) hne
@@ -161,10 +216,100 @@ theorem prior_write_no_graph {E U S : Type} {G : Events.Graph E Nat U Nat S} {ρ
       (eprojLabels GW40.trB) 3, a.leaf = 1 := by decide +kernel
   have hak' := stepAccess_of_mem hak
   have haj' := stepAccess_of_mem haj
-  rw [← hl] at hcor hul hak' haj'
+  have hacc : ∀ i x l, GW40.stepsB[i]? = some x → x.req.units kAtomic = [l] →
+      ∃ a, StepAccess kAtomic mutexLayout refOrders GW40.σB (eprojLabels GW40.trB) i a ∧
+        a.leaf = l ∧ AtomicLeaf kAtomic l ∧ ¬ ZeroAtomic kAtomic l := by
+    have hu : ∀ i, i < 4 → (GW40.stepsB[i]?.map fun x => x.req.units kAtomic) =
+        some (if i = 0 then [] else [1]) := by decide +kernel
+    have ha : ∀ i, i < 4 → i ≠ 0 → ∃ a ∈ stepAcc kAtomic mutexLayout refOrders GW40.σB
+        (eprojLabels GW40.trB) i, a.leaf = 1 := by decide +kernel
+    intro i x l hx hxu
+    have hi4 : i < 4 := hlen ▸ (List.getElem?_eq_some_iff.1 hx).1
+    have h1 := hu i hi4
+    rw [hx] at h1
+    have h2 : x.req.units kAtomic = if i = 0 then [] else [1] := Option.some.inj h1
+    rw [hxu] at h2
+    by_cases h0 : i = 0
+    · simp [h0] at h2
+    · simp [h0] at h2
+      subst h2
+      obtain ⟨a, ham, hal⟩ := ha i hi4 h0
+      exact ⟨a, stepAccess_of_mem ham, hal, by decide +kernel, by decide +kernel⟩
+  rw [← hl] at hcor hul hak' haj' hacc
+  obtain ⟨hoc, hwc⟩ := covered_of_unitLeaf hul hvc hcov hacc (by decide +kernel)
   exact prior_write_unjustified hi hk hj (by decide) (by decide) (hci.trans hck.symm)
     (hck.trans hcj.symm) huk huj hwk hobs honly (by decide +kernel) (by decide +kernel) hak' haj'
     hlk hlj hcons hcor hul hvc hcov hoc hwc (by decide +kernel) (by decide +kernel) hinit
+
+set_option maxHeartbeats 4000000 in
+/-- **Witness: a write that is the event of no step justifies the trace** (B1.4.1.4, B1.1.9;
+C31, C34). The trace of `witness_prior_write_trace` with the graph `GW40.GI`: the execution, the
+conditions of the reference, the correspondence of values and the premises of coverage hold. The
+read reads a write of 1 that is the event of no step, placed last in `mo`: the premise of
+`prior_write_no_graph` on the initial writes is necessary. -/
+theorem witness_initial_write_justifies :
+    GWitness ty0 GW40.T GW40.D bV0 GW40.progB GW40.schedB GW40.GI GW40.KI GW40.initI ∧
+    GW40.initI 0 = true ∧ GW40.GI.toGraph.valW 0 = some 1 ∧ GW40.GI.toGraph.rf 0 4 ∧
+    GW40.GI.toGraph.mo 3 0 := by
+  have how := obsWrite_of_check (ks := kAtomic) (steps := GW40.stepsB)
+    (G := GW40.GI.toGraph) (ρ := GW40.KI) (by decide +kernel)
+  exact ⟨⟨gExec [] (by decide +kernel) (by decide +kernel) (by decide +kernel)
+        (by decide +kernel) (by decide +kernel),
+      stepOrders_of_check (listK_none (by decide +kernel)) (by decide +kernel),
+      unitLeaf_of_check (listK_none (by decide +kernel)) (by decide +kernel)
+        (by decide +kernel) (by decide +kernel),
+      valueCorr_of_check (by decide +kernel), covered_of_check (by decide +kernel), how.1,
+      how.2⟩,
+    rfl, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **Witness: the event of an RMW without a write component** (B1.4.1.4; C31, C34, C39). The
+trace writes 1, replaces it by 2 in an RMW that observes 1, and reads 1; it satisfies
+`EPriorWrite`. With the graph `GW40.GC` the execution, `StepOrders`, `UnitLeaf`, the
+correspondence of values, the coverage and `ObsCovered` hold, and no initial write has the value
+1; the event of the RMW has no write component, and `WriteCovered` fails. The read is justified:
+the premise `WriteCovered` of `prior_write_unjustified` is necessary for a step that reads and
+writes its unit. -/
+theorem witness_write_cover_needed :
+    EExecution (noRealFail (gI ty0 GW40.T GW40.D))
+      (evalResultB kAtomic mutexLayout (gK ty0) GW40.T GW40.D) .localStop atomicStatics bV0
+      GW40.progC (gTrace ty0 GW40.T GW40.D bV0 GW40.progC GW40.schedC .localStop)
+      (gFinal ty0 GW40.T GW40.D bV0 GW40.progC GW40.schedC .localStop) GW40.GC.toGraph
+      GW40.KC ∧
+    StepOrders kAtomic mutexLayout refOrders
+      (gNamed ty0 GW40.T GW40.D bV0 GW40.progC GW40.schedC .localStop)
+      (eprojLabels (gTrace ty0 GW40.T GW40.D bV0 GW40.progC GW40.schedC .localStop))
+      GW40.GC.toGraph GW40.KC ∧
+    UnitLeaf kAtomic mutexLayout refOrders
+      (gNamed ty0 GW40.T GW40.D bV0 GW40.progC GW40.schedC .localStop)
+      (eprojLabels (gTrace ty0 GW40.T GW40.D bV0 GW40.progC GW40.schedC .localStop))
+      GW40.GC.toGraph GW40.KC ∧
+    ValueCorr kAtomic GW40.stepsC GW40.GC.toGraph GW40.KC ∧
+    StepCovered kAtomic GW40.stepsC GW40.GC.toGraph GW40.KC GW40.initC ∧
+    ObsCovered kAtomic GW40.stepsC GW40.GC.toGraph GW40.KC ∧
+    ¬ WriteCovered kAtomic GW40.stepsC GW40.GC.toGraph GW40.KC ∧
+    EPriorWrite GW40.stepsC ∧
+    (∀ w, GW40.initC w = true → GW40.GC.toGraph.valW w ≠ some 1) ∧
+    (∀ x ∈ GW40.stepsC, OneUnit kAtomic x.req ∧ NoCtl x.req) := by
+  refine ⟨gExec [] (by decide +kernel) (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel),
+    stepOrders_of_check (listK_none (by decide +kernel)) (by decide +kernel),
+    unitLeaf_of_check (listK_none (by decide +kernel)) (by decide +kernel) (by decide +kernel)
+      (by decide +kernel),
+    valueCorr_of_check (by decide +kernel), covered_of_check (by decide +kernel),
+    obsCovered_of_check (by decide +kernel), fun hwc => ?_, priorWrite_iff.1 (by decide +kernel),
+    by decide +kernel, by decide +kernel⟩
+  obtain ⟨x, hx, hp⟩ := getElem?_pred (l := GW40.stepsC) (i := 2)
+    (p := fun y => decide (y.req.units kAtomic = [1] ∧ y.req.written y.obs 1 = some 2))
+    (by decide +kernel)
+  obtain ⟨hu, hw⟩ : x.req.units kAtomic = [1] ∧ x.req.written x.obs 1 = some 2 :=
+    of_decide_eq_true hp
+  obtain ⟨e, v', he, hv⟩ := hwc 2 x 1 2 hx hu hw
+  have he' : GW40.KC.ev 2 = some 3 := by decide +kernel
+  cases he'.symm.trans he
+  have : GW40.GC.toGraph.valW 3 = none := by decide +kernel
+  rw [this] at hv
+  cases hv
 
 /-! ## An `Atomic` leaf of zero size (C38; B1.4.5) -/
 

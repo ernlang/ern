@@ -105,6 +105,92 @@ theorem writes_of_valW {e : E} {v : Nat} (h : G.valW e = some v) : G.Writes e :=
     | unit u k => cases k <;> first | exact ⟨_, rfl, trivial⟩ | cases h
     | plain r k => cases h
 
+/-- The request reads and writes one unit in one step: an RMW or a CAS (C39). -/
+def EReq.isUpdate : EReq → Bool
+  | .rmw _ _ _ _ => true
+  | .cas _ _ _ _ _ _ => true
+  | _ => false
+
+/-- A request that is neither an RMW nor a CAS does not both observe and write a leaf. -/
+theorem obs_or_written_none {r : EReq} (o : EObs ks K r) (h : r.isUpdate = false) (l : Nat) :
+    r.obsAt o l = none ∨ r.written o l = none := by
+  cases r with
+  | kernel op w =>
+    cases op with
+    | read a ls => exact .inr rfl
+    | _ => exact .inl rfl
+  | rmw a l' ord f => cases h
+  | cas a l' su fa e rep => cases h
+  | readShared a l' ord => exact .inr rfl
+  | _ => exact .inl rfl
+
+/-- The event of a step that designates a unit has a read or a write component (C31). Under the
+correspondence of values, it has a read component when the step writes nothing on the leaf, and a
+write component when the step observes nothing on it. -/
+theorem unit_event_components {x : OpStep ks K} {e : E} {l : Nat} {u : U}
+    (hv : (∀ v, G.valR e = some v → x.req.obsAt x.obs l = some v) ∧
+      (∀ v, G.valW e = some v → x.req.written x.obs l = some v))
+    (hu : G.unitOf e = some u) :
+    (x.req.written x.obs l = none → ∃ v', G.valR e = some v') ∧
+    (x.req.obsAt x.obs l = none → ∃ v', G.valW e = some v') := by
+  unfold Graph.unitOf at hu
+  unfold Graph.valR Graph.valW at hv ⊢
+  cases ha : G.acc? e with
+  | none => rw [ha] at hu; cases hu
+  | some a =>
+    rw [ha] at hu hv
+    have hR : ∀ v, (x.req.obsAt x.obs l = none → x.req.obsAt x.obs l = some v → False) :=
+      fun v h h' => by rw [h] at h'; cases h'
+    have hW : ∀ v, (x.req.written x.obs l = none → x.req.written x.obs l = some v → False) :=
+      fun v h h' => by rw [h] at h'; cases h'
+    cases a with
+    | atomic u' o k =>
+      cases k with
+      | read v => exact ⟨fun _ => ⟨v, rfl⟩, fun h => (hR v h (hv.1 v rfl)).elim⟩
+      | write v => exact ⟨fun h => (hW v h (hv.2 v rfl)).elim, fun _ => ⟨v, rfl⟩⟩
+      | rmw vr vw => exact ⟨fun _ => ⟨vr, rfl⟩, fun _ => ⟨vw, rfl⟩⟩
+    | unit u' k =>
+      cases k with
+      | read v => exact ⟨fun _ => ⟨v, rfl⟩, fun h => (hR v h (hv.1 v rfl)).elim⟩
+      | write v => exact ⟨fun h => (hW v h (hv.2 v rfl)).elim, fun _ => ⟨v, rfl⟩⟩
+      | rmw vr vw => exact ⟨fun _ => ⟨vr, rfl⟩, fun _ => ⟨vw, rfl⟩⟩
+    | plain r k => cases hu
+
+/-- **C27, C31, C38; B1.4.7**: `ObsCovered` and `WriteCovered` follow from `UnitLeaf`, the
+coverage and the correspondence of values, for steps whose requests are neither an RMW nor a CAS,
+when each step that has a unit has a classified access on its leaf. For an RMW or a CAS the two
+premises are independent of these conditions. -/
+theorem covered_of_unitLeaf {R₀ : CtlOrders} {σ : Nat → RefState} {init : E → Bool}
+    {steps : List (OpStep ks K)}
+    (hul : UnitLeaf ks L R₀ σ (steps.map fun x => eLabel x.req x.ctx x.obs) G ρ)
+    (hvc : ValueCorr ks steps G ρ) (hcov : StepCovered ks steps G ρ init)
+    (hacc : ∀ i x l, steps[i]? = some x → x.req.units ks = [l] →
+      ∃ a, StepAccess ks L R₀ σ (steps.map fun x => eLabel x.req x.ctx x.obs) i a ∧
+        a.leaf = l ∧ AtomicLeaf ks l ∧ ¬ ZeroAtomic ks l)
+    (hpure : ∀ x ∈ steps, x.req.isUpdate = false) :
+    ObsCovered ks steps G ρ ∧ WriteCovered ks steps G ρ := by
+  have key : ∀ i x l, steps[i]? = some x → x.req.units ks = [l] →
+      ∃ e u, ρ.ev i = some e ∧ G.unitOf e = some u := by
+    intro i x l hx hu
+    obtain ⟨a, ha, hl, hat, hnz⟩ := hacc i x l hx hu
+    obtain ⟨e, he⟩ := hcov.step i x hx (.inl (by rw [hu]; exact List.cons_ne_nil _ _))
+    obtain ⟨u, hue, -⟩ := hul.unit i i e e a a he he ha ha rfl (by rw [hl]; exact hat)
+      (by rw [hl]; exact hnz)
+    exact ⟨e, u, he, hue⟩
+  refine ⟨fun i x l v hx hu ho => ?_, fun i x l v hx hu hw => ?_⟩
+  · obtain ⟨e, u, he, hue⟩ := key i x l hx hu
+    have hc := unit_event_components (hvc i x e l hx he hu) hue
+    rcases obs_or_written_none x.obs (hpure x (List.mem_of_getElem? hx)) l with h | h
+    · rw [h] at ho; cases ho
+    · obtain ⟨v', hv'⟩ := hc.1 h
+      exact ⟨e, v', he, hv'⟩
+  · obtain ⟨e, u, he, hue⟩ := key i x l hx hu
+    have hc := unit_event_components (hvc i x e l hx he hu) hue
+    rcases obs_or_written_none x.obs (hpure x (List.mem_of_getElem? hx)) l with h | h
+    · obtain ⟨v', hv'⟩ := hc.2 h
+      exact ⟨e, v', he, hv'⟩
+    · rw [h] at hw; cases hw
+
 /-- **B1.4.1.4; C34**: a trace that the prior writes accept and that no graph justifies. Steps
 `i < k < j` of one context access one `Atomic` leaf `l` of nonzero size; `i` writes `v`, `k`
 writes on `l`, `j` observes `v`, and `i` is the only step that writes `v` on its unit. Then no
