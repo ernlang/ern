@@ -73,7 +73,7 @@ set_option maxHeartbeats 4000000 in
 theorem labels_eq : eprojLabels tr = lbls := by decide +kernel
 
 /-- The three conditions of an encapsulated step, on a step that is not an `alloc` (C22). -/
-local macro "encap_step" : tactic => `(tactic| (
+macro "encap_step" : tactic => `(tactic| (
   refine ⟨by unfold RestrictedStep; decide +kernel, ?_, by decide +kernel⟩
   unfold ControllerRestriction
   rw [actualFootprint_of_not_alloc]
