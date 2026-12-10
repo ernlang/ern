@@ -415,20 +415,27 @@ theorem chain_kept {resid : Nat → Nat → Nat} {st : EState} {xs : List (OpSte
     obtain ⟨h3, h4⟩ := step_not_fixes hs (hn x List.mem_cons_self) h1
     exact ⟨h3, h2.trans h4⟩
 
+/-- The step of index `i` of a chain is a step of the instance. -/
+theorem Chain.step_at {st : EState} {xs : List (OpStep ks K)} (h : Chain L T D st xs) {i : Nat}
+    {x : OpStep ks K} (hx : xs[i]? = some x) :
+    EvalStep ks L K T D x.req x.ctx x.obs x.pre x.post := by
+  obtain ⟨a, b, rfl, -⟩ := getElem?_split hx
+  exact h.split.2.2.1
+
 /-- **B1.4.7**: the content of a leaf of the domain before step `j` is the content it had after
-the last step before `j` that fixes it. Fragment: every chain of the enriched instance with the
+the last step before `j` that fixes it, and the leaf is in the domain after that step. Fragment: every chain of the enriched instance with the
 deferred effect of the fragment, every type contracts. -/
 theorem read_source {resid : Nat → Nat → Nat} {st₀ : EState} {steps : List (OpStep ks K)}
     (hch : Chain L T (storeD ks resid) st₀ steps) {j k l : Nat} {x y : OpStep ks K}
     (hj : steps[j]? = some x) (hd : VDom ks x.pre.1.1 l) (hlast : LastFix ks steps l k j)
-    (hk : steps[k]? = some y) : x.pre.2 l = y.post.2 l := by
+    (hk : steps[k]? = some y) : VDom ks y.post.1.1 l ∧ x.pre.2 l = y.post.2 l := by
   obtain ⟨a, mid, b, rfl, rfl, hmid⟩ := getElem?_split_two hk hj hlast.1
   obtain ⟨-, -, -, hrest⟩ := hch.split
   obtain ⟨e, hc, -, -⟩ := hrest.split
   rw [e] at hd ⊢
-  exact (chain_kept hc (fun z hz => by
+  exact chain_kept hc (fun z hz => by
     obtain ⟨m, h1, h2, h3⟩ := hmid z hz
-    exact hlast.2.2 m z h1 h2 h3) hd).2
+    exact hlast.2.2 m z h1 h2 h3) hd
 
 /-- **B1.4.7**: the content of a leaf of the domain before step `j`, when no step before `j`
 fixes it, is its content in the initial state of the chain. -/
@@ -480,12 +487,13 @@ theorem ordinary_source {E U V S : Type} {G : Events.Graph E Nat U V S} {ρ : St
     {resid : Nat → Nat → Nat} {st₀ : EState} {steps : List (OpStep ks K)}
     (hch : Chain L T (storeD ks resid) st₀ steps) {j l : Nat} {x : OpStep ks K}
     (hord : OrdAt ks steps G ρ j) (hj : steps[j]? = some x) (hr : x.ReadsV ks l) :
-    (∃ k y, LastFix ks steps l k j ∧ steps[k]? = some y ∧ x.pre.2 l = y.post.2 l ∧
-      StepPrec G ρ k j) ∨
+    (∃ k y, LastFix ks steps l k j ∧ steps[k]? = some y ∧ VDom ks y.post.1.1 l ∧
+      x.pre.2 l = y.post.2 l ∧ StepPrec G ρ k j) ∨
     ((∀ m z, m < j → steps[m]? = some z → ¬ z.Fixes ks l) ∧ x.pre.2 l = st₀.2 l) := by
   rcases lastFix_cases steps l j with ⟨k, hk⟩ | hno
   · obtain ⟨y, hy, -⟩ := hk.2.1
-    exact .inl ⟨k, y, hk, hy, read_source hch hj hr.1 hk hy, hord x l k hj hr hk⟩
+    obtain ⟨h1, h2⟩ := read_source hch hj hr.1 hk hy
+    exact .inl ⟨k, y, hk, hy, h1, h2, hord x l k hj hr hk⟩
   · exact .inr ⟨hno, (read_initial hch hj hr.1 hno).2⟩
 
 /-- **B1.4.7**: maximality of the ordinary source. When the order of steps refines the order of
