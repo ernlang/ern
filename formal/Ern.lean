@@ -109,6 +109,7 @@ import Ern.ControlFlow.Reorder
 import Ern.ControlFlow.EvalControl
 import Ern.ControlFlow.EvalSoundness
 import Ern.ControlFlow.GraphWitnessBase
+import Ern.ControlFlow.GraphWitnesses
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs

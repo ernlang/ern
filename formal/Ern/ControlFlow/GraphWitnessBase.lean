@@ -212,4 +212,204 @@ theorem obsWrite_of_check {steps : List (OpStep ks K)} {G : Events.Graph (Fin n)
 
 end Checks
 
+/-! ## Further checks (B1.4.1.4, B1.4.7, B1.1.9) -/
+
+section More
+
+variable {ks : KShared} {K : TyContract} {n : Nat} {U S : Type}
+
+/-- Completeness of `vcStep`. -/
+theorem vcStep_complete {x : OpStep ks K} {vr vw : Option Nat}
+    (h : ∀ l, x.req.units ks = [l] →
+      (∀ v, vr = some v → x.req.obsAt x.obs l = some v) ∧
+      (∀ v, vw = some v → x.req.written x.obs l = some v)) : vcStep ks x vr vw = true := by
+  unfold vcStep
+  split
+  · rename_i l hu
+    obtain ⟨h1, h2⟩ := h l hu
+    refine Bool.and_eq_true_iff.2 ⟨?_, ?_⟩
+    · cases vr with
+      | none => rfl
+      | some v => exact decide_eq_true (h1 v rfl)
+    · cases vw with
+      | none => rfl
+      | some v => exact decide_eq_true (h2 v rfl)
+  · rfl
+
+/-- Completeness of `valueCorrB`. -/
+theorem valueCorr_check_complete {steps : List (OpStep ks K)}
+    {G : Events.Graph (Fin n) Nat U Nat S} {ρ : StepEvents (Fin n)}
+    (h : ValueCorr ks steps G ρ) : valueCorrB ks steps G ρ = true := by
+  refine List.all_eq_true.2 fun i _ => ?_
+  cases hx : steps[i]? with
+  | none => rfl
+  | some x =>
+    cases he : ρ.ev i with
+    | none => rfl
+    | some e => exact vcStep_complete fun l hu => h i x e l hx he hu
+
+/-- **C31, C34.1; B1.4.7**: an enriched trace carries its observations. Under the correspondence
+of values, two graphs give the same value to the read component of the event of a step. -/
+theorem valueCorr_read_unique {E E' U' S' : Type} {steps : List (OpStep ks K)}
+    {G : Events.Graph E Nat U Nat S} {G' : Events.Graph E' Nat U' Nat S'} {ρ : StepEvents E}
+    {ρ' : StepEvents E'} (h : ValueCorr ks steps G ρ) (h' : ValueCorr ks steps G' ρ') {i l : Nat}
+    {x : OpStep ks K} {e : E} {e' : E'} {v v' : Nat} (hx : steps[i]? = some x)
+    (he : ρ.ev i = some e) (he' : ρ'.ev i = some e') (hu : x.req.units ks = [l])
+    (hv : G.valR e = some v) (hv' : G'.valR e' = some v') : v = v' :=
+  Option.some.inj (((h i x e l hx he hu).1 v hv).symm.trans ((h' i x e' l hx he' hu).1 v' hv'))
+
+/-- The region of an ordinary read. -/
+def EReq.readRegion : EReq → Option (List Nat)
+  | .kernel (.read _ ls) _ => some ls
+  | _ => none
+
+/-- The request moves contents: a `transfer` or a `spawn` by value. -/
+def EReq.isXfer : EReq → Bool
+  | .kernel (.transfer _ _) _ => true
+  | .spawnVal _ _ _ => true
+  | _ => false
+
+/-- A step that reads a content of the logical store is an ordinary read of the leaf, or moves
+contents. -/
+theorem readsV_cases {x : OpStep ks K} {l : Nat} (h : x.ReadsV ks l) :
+    (∃ ls, x.req.readRegion = some ls ∧ l ∈ ls) ∨ x.req.isXfer = true := by
+  obtain ⟨-, ⟨a, ls, w, hr, hl⟩ | ⟨l', hs⟩⟩ := h
+  · exact .inl ⟨ls, by rw [hr]; rfl, hl⟩
+  · refine .inr ?_
+    cases hq : x.req with
+    | kernel op w =>
+      cases op <;> first | rfl | (rw [hq] at hs; cases hs)
+    | spawnVal ps ls vs => rfl
+    | _ => rw [hq] at hs; cases hs
+
+/-- An ordinary read of a leaf of the domain reads its content in the logical store. -/
+theorem readsV_of_region {x : OpStep ks K} {l : Nat} {ls : List Nat}
+    (hr : x.req.readRegion = some ls) (hl : l ∈ ls) (hd : VDom ks x.pre.1.1 l) :
+    x.ReadsV ks l := by
+  refine ⟨hd, .inl ?_⟩
+  cases hq : x.req with
+  | kernel op w =>
+    cases op with
+    | read a ls' =>
+      rw [hq] at hr
+      cases hr
+      exact ⟨a, ls, w, rfl, hl⟩
+    | _ => rw [hq] at hr; cases hr
+  | _ => rw [hq] at hr; cases hr
+
+/-- Step `m` of the list fixes the content of leaf `l`. -/
+def fixesAt (ks : KShared) (steps : List (OpStep ks K)) (l m : Nat) : Bool :=
+  match steps[m]? with
+  | some z => decide (z.Fixes ks l)
+  | none => false
+
+/-- `LastFix` from its check. -/
+theorem lastFix_of_check {steps : List (OpStep ks K)} {l k j : Nat} (hk : k < j)
+    (h1 : fixesAt ks steps l k = true)
+    (h2 : ∀ m, m < j → k < m → fixesAt ks steps l m = false) : LastFix ks steps l k j := by
+  refine ⟨hk, ?_, fun m z hkm hmj hz hf => ?_⟩
+  · unfold fixesAt at h1
+    cases hy : steps[k]? with
+    | none => rw [hy] at h1; cases h1
+    | some y =>
+      rw [hy] at h1
+      exact ⟨y, rfl, of_decide_eq_true h1⟩
+  · have := h2 m hmj hkm
+    unfold fixesAt at this
+    rw [hz] at this
+    exact absurd hf (of_decide_eq_false this)
+
+/-- The last step that fixes the content of a leaf before a step is unique. -/
+theorem lastFix_unique {steps : List (OpStep ks K)} {l k k' j : Nat}
+    (h : LastFix ks steps l k j) (h' : LastFix ks steps l k' j) : k = k' := by
+  obtain ⟨y, hy, hf⟩ := h.2.1
+  obtain ⟨y', hy', hf'⟩ := h'.2.1
+  rcases Nat.lt_trichotomy k k' with hlt | he | hgt
+  · exact absurd hf' (h.2.2 k' y' hlt h'.1 hy')
+  · exact he
+  · exact absurd hf (h'.2.2 k y hgt h.1 hy)
+
+/-- The leaves on which a request may have an observation. -/
+def EReq.obsLeaves : EReq → List Nat
+  | .kernel (.read _ ls) _ => ls
+  | .readShared _ l _ => [l]
+  | .rmw _ l _ _ => [l]
+  | .cas _ l _ _ _ _ => [l]
+  | _ => []
+
+/-- An observation is on a leaf of `EReq.obsLeaves`. -/
+theorem obsAt_mem {r : EReq} {o : EObs ks K r} {l v : Nat} (h : r.obsAt o l = some v) :
+    l ∈ r.obsLeaves := by
+  cases r with
+  | kernel op w =>
+    cases op with
+    | read a ls =>
+      by_cases hl : l ∈ ls ∧ AtomicLeaf ks l
+      · exact hl.1
+      · simp [EReq.obsAt, hl] at h
+    | _ => cases h
+  | readShared a l' ord =>
+    by_cases hl : l = l'
+    · exact List.mem_singleton.2 hl
+    · simp [EReq.obsAt, hl] at h
+  | rmw a l' ord f =>
+    by_cases hl : l = l'
+    · exact List.mem_singleton.2 hl
+    · simp [EReq.obsAt, hl] at h
+  | cas a l' su fa e rep =>
+    by_cases hl : l = l'
+    · exact List.mem_singleton.2 hl
+    · simp [EReq.obsAt, hl] at h
+  | _ => cases h
+
+/-- The check of `EPriorWrite` on the steps of a trace. -/
+def priorWriteB (steps : List (OpStep ks K)) : Bool :=
+  (List.range steps.length).all fun j =>
+    match steps[j]? with
+    | some x =>
+      x.req.obsLeaves.all fun l =>
+        match x.req.obsAt x.obs l with
+        | some v =>
+          (List.range j).any fun i =>
+            match steps[i]? with
+            | some y => decide (y.req.written y.obs l = some v)
+            | none => false
+        | none => true
+    | none => true
+
+/-- `priorWriteB` decides `EPriorWrite`. -/
+theorem priorWrite_iff {steps : List (OpStep ks K)} :
+    priorWriteB steps = true ↔ EPriorWrite steps := by
+  constructor
+  · intro h j x l v hx ho
+    have hj : j < steps.length := (List.getElem?_eq_some_iff.1 hx).1
+    have h1 := List.all_eq_true.1 h j (List.mem_range.2 hj)
+    rw [hx] at h1
+    have h2 := List.all_eq_true.1 h1 l (obsAt_mem ho)
+    rw [ho] at h2
+    obtain ⟨i, hi, h3⟩ := List.any_eq_true.1 h2
+    cases hy : steps[i]? with
+    | none => rw [hy] at h3; cases h3
+    | some y =>
+      rw [hy] at h3
+      exact ⟨i, y, List.mem_range.1 hi, hy, of_decide_eq_true h3⟩
+  · intro h
+    refine List.all_eq_true.2 fun j _ => ?_
+    cases hx : steps[j]? with
+    | none => rfl
+    | some x =>
+      refine List.all_eq_true.2 fun l _ => ?_
+      cases ho : x.req.obsAt x.obs l with
+      | none => rfl
+      | some v =>
+        obtain ⟨i, y, hij, hy, hw⟩ := h j x l v hx ho
+        refine List.any_eq_true.2 ⟨i, List.mem_range.2 hij, ?_⟩
+        rw [hy]
+        exact decide_eq_true hw
+
+instance : DecidablePred NoCtl := fun r => by
+  cases r <;> first | exact isTrue trivial | exact isFalse id
+
+end More
+
 end Ern.ControlFlow
