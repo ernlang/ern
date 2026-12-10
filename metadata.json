@@ -1,0 +1,41 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M9FKM8SJJYYXPB1R28B3KVK2",
+  "strategy": "manual-commit",
+  "branch": "formal/spec3-m2",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "formal/Ern.lean",
+    "formal/Ern/ControlFlow/PremiseWitnesses.lean"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 26,
+    "cache_creation_tokens": 56946,
+    "cache_read_tokens": 3261047,
+    "output_tokens": 36745,
+    "api_call_count": 13
+  },
+  "redaction": {
+    "replacements": 934,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 1606,
+      "key_context": 3,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
