@@ -113,6 +113,7 @@ import Ern.ControlFlow.GraphWitnesses
 import Ern.ControlFlow.GraphWitnessesOrder
 import Ern.ControlFlow.GraphWitnessesPrior
 import Ern.ControlFlow.EvalControlWitnesses
+import Ern.ControlFlow.GraphWitnessesSafe
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
