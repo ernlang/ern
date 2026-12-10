@@ -412,4 +412,333 @@ instance : DecidablePred NoCtl := fun r => by
 
 end More
 
+/-- The check of `EReq.WritesOK` for the requests whose written contents do not depend on an
+observation. -/
+def EReq.writesOKB (Φ : Nat → Nat → Prop) [∀ l v, Decidable (Φ l v)] : EReq → Bool
+  | .kernel (.write _ ls) w => ls.all fun l => decide (Φ l (w l))
+  | .kernel (.writeShared _ ls) w => ls.all fun l => decide (Φ l (w l))
+  | .store _ region _ w => region.all fun l => decide (Φ l (w l))
+  | .rmw _ _ _ _ => false
+  | .cas _ l _ _ _ rep => decide (Φ l rep)
+  | _ => true
+
+/-- `EReq.WritesOK` from its check. -/
+theorem writesOK_of_check {Φ : Nat → Nat → Prop} [∀ l v, Decidable (Φ l v)] {r : EReq}
+    (h : r.writesOKB Φ = true) : r.WritesOK Φ := by
+  cases r with
+  | kernel op w =>
+    cases op with
+    | write a ls => exact fun l hl => of_decide_eq_true (List.all_eq_true.1 h l hl)
+    | writeShared a ls => exact fun l hl => of_decide_eq_true (List.all_eq_true.1 h l hl)
+    | _ => exact True.intro
+  | store a region ord w => exact fun l hl => of_decide_eq_true (List.all_eq_true.1 h l hl)
+  | rmw a l ord f => cases h
+  | cas a l su fa e rep => exact (of_decide_eq_true h : Φ l rep)
+  | _ => exact True.intro
+
+/-- A request with a read region is an ordinary read of that region. -/
+theorem readRegion_eq {r : EReq} {ls : List Nat} (h : r.readRegion = some ls) :
+    ∃ a w, r = .kernel (.read a ls) w := by
+  cases r with
+  | kernel op w =>
+    cases op with
+    | read a ls' => cases h; exact ⟨a, w, rfl⟩
+    | _ => cases h
+  | _ => cases h
+
+/-! ## Checks of the premises of the propagation (B1.4.7) -/
+
+section Premises
+
+variable {ks : KShared} {K : TyContract} {L : MutexLayout} {T : TypeContracts}
+
+/-- The leaves that a request may write. -/
+def EReq.wrLeaves : EReq → List Nat
+  | .kernel (.write _ ls) _ => ls
+  | .kernel (.writeShared _ ls) _ => ls
+  | .store _ region _ _ => region
+  | .rmw _ l _ _ => [l]
+  | .cas _ l _ _ _ _ => [l]
+  | _ => []
+
+/-- A written leaf is a leaf of `EReq.wrLeaves`. -/
+theorem written_mem {r : EReq} {o : EObs ks K r} {l w : Nat} (h : r.written o l = some w) :
+    l ∈ r.wrLeaves := by
+  cases r with
+  | kernel op w' =>
+    cases op with
+    | write a ls =>
+      by_cases hl : l ∈ ls
+      · exact hl
+      · simp [EReq.written, hl] at h
+    | writeShared a ls =>
+      by_cases hl : l ∈ ls
+      · exact hl
+      · simp [EReq.written, hl] at h
+    | _ => cases h
+  | store a region ord w' =>
+    by_cases hl : l ∈ region
+    · exact hl
+    · simp [EReq.written, hl] at h
+  | rmw a l' ord f =>
+    by_cases hl : l = l'
+    · exact List.mem_singleton.2 hl
+    · simp [EReq.written, hl] at h
+  | cas a l' su fa e rep =>
+    by_cases hl : l = l'
+    · exact List.mem_singleton.2 hl
+    · simp [EReq.written, hl] at h
+  | _ => cases h
+
+/-- The check of `StoreInDom` on a store that has no content from the identity `N` on: the
+contents below `N` are in the domain, no state has more than `N` places, the written leaves are
+below `N`. -/
+def storeDomB (ks : KShared) (N : Nat) (steps : List (OpStep ks K)) : Bool :=
+  steps.all fun x =>
+    ((List.range N).all fun l => !(x.pre.2 l).isSome || decide (VDom ks x.pre.1.1 l)) &&
+      decide (x.post.1.1.P.length ≤ N) && x.req.wrLeaves.all fun l => decide (l < N)
+
+/-- `StoreInDom` from its check, along a chain of the instance with the deferred effect of the
+fragment (B1.4.1.4, B1.4.5). -/
+theorem storeInDom_of_check {N : Nat} {resid : Nat → Nat → Nat} :
+    ∀ {st₀ : EState} {steps : List (OpStep ks K)}, Chain L T (storeD ks resid) st₀ steps →
+      (∀ l, N ≤ l → st₀.2 l = none) → storeDomB ks N steps = true → StoreInDom ks steps := by
+  intro st₀ steps hch
+  induction hch with
+  | nil => intro _ _ x hx; cases hx
+  | @cons x xs hs _ ih =>
+    intro h0 hb
+    rw [storeDomB, List.all_cons] at hb
+    obtain ⟨hx, hxs⟩ := Bool.and_eq_true_iff.1 hb
+    obtain ⟨hx12, hx3⟩ := Bool.and_eq_true_iff.1 hx
+    obtain ⟨hx1, hx2⟩ := Bool.and_eq_true_iff.1 hx12
+    have hpost : ∀ l, N ≤ l → x.post.2 l = none := by
+      intro l hl
+      rw [hs.2.2]
+      unfold updateV
+      cases hdef : x.req.Deferred with
+      | true =>
+        simp only [↓reduceIte]
+        cases hv : storeD ks resid x.req x.ctx x.pre.1 x.post.1 x.pre.2 l with
+        | none => rfl
+        | some v =>
+          have hd : VDom ks x.post.1.1 l := storeD_dom (by rw [hv]; rfl)
+          exact absurd (Nat.lt_of_lt_of_le hd.2.1.lt (of_decide_eq_true hx2)) (Nat.not_lt.2 hl)
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        cases hw : x.req.written x.obs l with
+        | none => exact h0 l hl
+        | some w =>
+          exact absurd (of_decide_eq_true (List.all_eq_true.1 hx3 l (written_mem hw)))
+            (Nat.not_lt.2 hl)
+    intro y hy l hsome
+    rcases List.mem_cons.1 hy with rfl | hy'
+    · by_cases hl : l < N
+      · have h1 := List.all_eq_true.1 hx1 l (List.mem_range.2 hl)
+        rw [hsome] at h1
+        exact of_decide_eq_true h1
+      · rw [h0 l (Nat.le_of_not_lt hl)] at hsome
+        cases hsome
+    · exact ih hpost hxs y hy' l hsome
+
+/-- A request that moves no content has no source leaf. -/
+theorem xferSource_none {r : EReq} (h : r.isXfer = false) (s s' : RefState) (l : Nat) :
+    xferSource r s s' l = none := by
+  cases r with
+  | kernel op w => cases op <;> first | rfl | cases h
+  | spawnVal ps ls vs => cases h
+  | _ => rfl
+
+/-- `XferPhi` for steps that move no content. -/
+theorem xferPhi_of_none {Φ : Nat → Nat → Prop} {steps : List (OpStep ks K)}
+    (h : ∀ x ∈ steps, x.req.isXfer = false) : XferPhi Φ steps := fun x hx l l' hs => by
+  rw [xferSource_none (h x hx)] at hs
+  cases hs
+
+/-- `InitWritesOK` when every initial write has one value, which satisfies `Φ` on every leaf. -/
+theorem initWrites_of_value {E U S : Type} {Φ : Nat → Nat → Prop} {steps : List (OpStep ks K)}
+    {G : Events.Graph E Nat U Nat S} {ρ : StepEvents E} {init : E → Bool} {v₀ : Nat}
+    (h : ∀ w, init w = true → G.valW w = some v₀) (hΦ : ∀ l, Φ l v₀) :
+    InitWritesOK ks Φ steps G ρ init := fun w _ _ _ l v hw _ _ _ _ hv => by
+  cases (h w hw).symm.trans hv
+  exact hΦ l
+
+variable {Φ : Nat → Nat → Prop} [∀ l v, Decidable (Φ l v)]
+
+/-- The check of `NonUnitObsOK`. -/
+def nonUnitObsB (ks : KShared) (Φ : Nat → Nat → Prop) [∀ l v, Decidable (Φ l v)]
+    (steps : List (OpStep ks K)) : Bool :=
+  steps.all fun x => x.req.obsLeaves.all fun l =>
+    decide (l ∈ x.req.units ks) ||
+      match x.req.obsAt x.obs l with
+      | some v => decide (Φ l v)
+      | none => true
+
+/-- `NonUnitObsOK` from its check. -/
+theorem nonUnitObs_of_check {steps : List (OpStep ks K)} (h : nonUnitObsB ks Φ steps = true) :
+    NonUnitObsOK ks Φ steps := by
+  intro x hx l v hl ho
+  have h1 := List.all_eq_true.1 (List.all_eq_true.1 h x hx) l (obsAt_mem ho)
+  rw [ho] at h1
+  rcases Bool.or_eq_true_iff.1 h1 with h2 | h2
+  · exact absurd (of_decide_eq_true h2) hl
+  · exact of_decide_eq_true h2
+
+/-- The check of `OpStep.ObsOK`. -/
+def obsOKB (Φ : Nat → Nat → Prop) [∀ l v, Decidable (Φ l v)] (x : OpStep ks K) : Bool :=
+  x.req.obsLeaves.all fun l =>
+    match x.req.obsAt x.obs l with
+    | some v => decide (Φ l v)
+    | none => true
+
+/-- Completeness of `obsOKB`. -/
+theorem obsOKB_of {x : OpStep ks K} (h : x.ObsOK Φ) : obsOKB Φ x = true := by
+  refine List.all_eq_true.2 fun l _ => ?_
+  cases ho : x.req.obsAt x.obs l with
+  | none => rfl
+  | some v => exact decide_eq_true (h l v ho)
+
+/-- The check of `OpStep.ReadOK`. -/
+def readOKB (ks : KShared) (Φ : Nat → Nat → Prop) [∀ l v, Decidable (Φ l v)]
+    (x : OpStep ks K) : Bool :=
+  match x.req.readRegion with
+  | some ls => ls.all fun l =>
+      !decide (VDom ks x.pre.1.1 l) ||
+        match x.pre.2 l with
+        | some v => decide (Φ l v)
+        | none => true
+  | none => true
+
+/-- Completeness of `readOKB`. -/
+theorem readOKB_of {x : OpStep ks K} (h : x.ReadOK ks Φ) : readOKB ks Φ x = true := by
+  unfold readOKB
+  cases hr : x.req.readRegion with
+  | none => rfl
+  | some ls =>
+    obtain ⟨a, w, hq⟩ := readRegion_eq hr
+    refine List.all_eq_true.2 fun l hl => ?_
+    by_cases hd : VDom ks x.pre.1.1 l
+    · cases hv : x.pre.2 l with
+      | none => simp [hd]
+      | some v => simp [hd, h a ls w hq l hl hd v hv]
+    · simp [hd]
+
+/-- The check of `LocalWF`: the request of a step satisfies `EReq.writesOKB`, or an earlier step
+of its context returned a result that does not satisfy `Φ`. -/
+def localWFB (ks : KShared) (Φ : Nat → Nat → Prop) [∀ l v, Decidable (Φ l v)]
+    (steps : List (OpStep ks K)) : Bool :=
+  (List.range steps.length).all fun j =>
+    match steps[j]? with
+    | some x =>
+      x.req.writesOKB Φ ||
+        (List.range j).any fun i =>
+          match steps[i]? with
+          | some y => decide (y.ctx = x.ctx) && !(obsOKB Φ y && readOKB ks Φ y)
+          | none => false
+    | none => true
+
+/-- `LocalWF` from its check. -/
+theorem localWF_of_check {steps : List (OpStep ks K)} (h : localWFB ks Φ steps = true) :
+    LocalWF ks Φ steps := by
+  intro j x hx hprev
+  have hj : j < steps.length := (List.getElem?_eq_some_iff.1 hx).1
+  have h1 := List.all_eq_true.1 h j (List.mem_range.2 hj)
+  rw [hx] at h1
+  rcases Bool.or_eq_true_iff.1 h1 with h2 | h2
+  · exact writesOK_of_check h2
+  · obtain ⟨i, hi, h3⟩ := List.any_eq_true.1 h2
+    cases hy : steps[i]? with
+    | none => rw [hy] at h3; cases h3
+    | some y =>
+      rw [hy] at h3
+      obtain ⟨h4, h5⟩ := Bool.and_eq_true_iff.1 h3
+      obtain ⟨h6, h7⟩ := hprev i y (List.mem_range.1 hi) hy (of_decide_eq_true h4)
+      rw [obsOKB_of h6, readOKB_of h7] at h5
+      cases h5
+
+/-- A step that is an ordinary read of a leaf of the domain, from a check on the trace. -/
+theorem readsV_of_check {steps : List (OpStep ks K)} {j l : Nat}
+    (h : (steps[j]?.map fun x =>
+      (x.req.readRegion.map fun ls => decide (l ∈ ls), decide (VDom ks x.pre.1.1 l))) =
+        some (some true, true)) :
+    ∃ x, steps[j]? = some x ∧ x.ReadsV ks l := by
+  cases hx : steps[j]? with
+  | none => rw [hx] at h; cases h
+  | some x =>
+    rw [hx] at h
+    have h' := Option.some.inj h
+    have h1 : (x.req.readRegion.map fun ls => decide (l ∈ ls)) = some true :=
+      congrArg Prod.fst h'
+    have h2 : decide (VDom ks x.pre.1.1 l) = true := congrArg Prod.snd h'
+    cases hr : x.req.readRegion with
+    | none => rw [hr] at h1; cases h1
+    | some ls =>
+      rw [hr] at h1
+      exact ⟨x, rfl, readsV_of_region hr (of_decide_eq_true (Option.some.inj h1))
+        (of_decide_eq_true h2)⟩
+
+/-- `OrdAt` fails at a step that reads a content whose last fixing step it precedes in the order
+of steps (B1.4.1.4, B1.4.7; C33). -/
+theorem not_ordAt_of_rev {E U V S : Type} {steps : List (OpStep ks K)}
+    {G : Events.Graph E Nat U V S} {ρ : StepEvents E} {j k l : Nat} {x : OpStep ks K}
+    (hx : steps[j]? = some x) (hr : x.ReadsV ks l) (hlast : LastFix ks steps l k j)
+    (hrev : StepPrec G ρ j k) (hirr : G.HbIrrefl) : ¬ OrdAt ks steps G ρ j := by
+  intro h
+  obtain ⟨a, b, ha, hb, hab⟩ := h x l k hx hr hlast
+  obtain ⟨b', a', hb', ha', hba⟩ := hrev
+  cases hb.symm.trans hb'
+  cases ha.symm.trans ha'
+  exact hirr a (Relation.TransGen.trans hab hba)
+
+instance (ks : KShared) (r : EReq) : Decidable (OneUnit ks r) := by
+  unfold OneUnit; infer_instance
+
+/-- The premises of `propagation` that bear on the steps alone, gathered for the check of a
+concrete trace (B1.4.7). -/
+structure StepPremises (ks : KShared) (Φ : Nat → Nat → Prop) (resid : Nat → Nat → Nat)
+    (steps : List (OpStep ks K)) : Prop where
+  one : ∀ x ∈ steps, OneUnit ks x.req
+  noCtl : ∀ x ∈ steps, NoCtl x.req
+  nonUnit : NonUnitObsOK ks Φ steps
+  xfer : XferPhi Φ steps
+  resid : ResidOK Φ resid steps
+  dom : StoreInDom ks steps
+  lwf : LocalWF ks Φ steps
+
+/-- The check of `StepPremises` for steps that move no content. -/
+def stepPremisesB (ks : KShared) (Φ : Nat → Nat → Prop) [∀ l v, Decidable (Φ l v)] (N : Nat)
+    (steps : List (OpStep ks K)) : Bool :=
+  (steps.all fun x => decide (OneUnit ks x.req) && decide (NoCtl x.req) && !x.req.isXfer) &&
+    nonUnitObsB ks Φ steps && storeDomB ks N steps && localWFB ks Φ steps
+
+/-- `StepPremises` from its check, along a chain of the instance with the deferred effect of the
+fragment, when the residual content satisfies `Φ` on every leaf. -/
+theorem stepPremises_of_check {N : Nat} {resid : Nat → Nat → Nat} {st₀ : EState}
+    {steps : List (OpStep ks K)} (hch : Chain L T (storeD ks resid) st₀ steps)
+    (h0 : ∀ l, N ≤ l → st₀.2 l = none) (hres : ∀ l a, Φ l (resid a l))
+    (h : stepPremisesB ks Φ N steps = true) : StepPremises ks Φ resid steps := by
+  obtain ⟨h123, h4⟩ := Bool.and_eq_true_iff.1 h
+  obtain ⟨h12, h3⟩ := Bool.and_eq_true_iff.1 h123
+  obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.1 h12
+  have hx : ∀ x ∈ steps, (OneUnit ks x.req ∧ NoCtl x.req) ∧ x.req.isXfer = false := by
+    intro x hx
+    obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.1 (List.all_eq_true.1 h1 x hx)
+    obtain ⟨hc, hd⟩ := Bool.and_eq_true_iff.1 ha
+    refine ⟨⟨of_decide_eq_true hc, of_decide_eq_true hd⟩, ?_⟩
+    cases hq : x.req.isXfer with
+    | false => rfl
+    | true => rw [hq] at hb; cases hb
+  exact ⟨fun x h => (hx x h).1.1, fun x h => (hx x h).1.2, nonUnitObs_of_check h2,
+    xferPhi_of_none fun x h => (hx x h).2, fun x _ l a _ _ => hres l a,
+    storeInDom_of_check hch h0 h3, localWF_of_check h4⟩
+
+/-- The initial store of the witnesses has no content beyond the places of the statics. -/
+theorem bV0_none {l : Nat} (h : 7 ≤ l) : bV0 l = none := by
+  unfold bV0
+  split
+  · omega
+  · rfl
+
+end Premises
+
 end Ern.ControlFlow
