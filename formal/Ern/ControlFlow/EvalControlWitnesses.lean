@@ -112,7 +112,14 @@ theorem witness_guarded_access :
   refine ⟨fun v => ?_, fun b => ?_, by decide +kernel, finished_of_status (by decide +kernel),
     by decide +kernel, ⟨.kernel (.read 1 [4]) (), fronts_of_front? (by rfl), fun _ => .inr ?_⟩⟩
   · show ((2 : Nat) = 0 ∨ v < 2) ↔ v = 0 ∨ v = 1
-    omega
+    constructor
+    · rintro (h | h)
+      · exact absurd h (by decide)
+      · match v, h with
+        | 0, _ => exact .inl rfl
+        | 1, _ => exact .inr rfl
+        | n + 2, h => exact absurd h (Nat.not_lt.2 (Nat.le_add_left 2 n))
+    · rintro (rfl | rfl) <;> exact .inr (by decide)
   · cases b <;>
       exact ⟨by decide +kernel, finished_of_status (by decide +kernel), by decide +kernel⟩
   · show opStepC kAtomic.toK (.read 1 [4]) 0
