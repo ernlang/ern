@@ -105,6 +105,8 @@ import Ern.ControlFlow.StoreWitnessBase
 import Ern.ControlFlow.StoreWitnesses
 import Ern.ControlFlow.ValueCorr
 import Ern.ControlFlow.Propagation
+import Ern.ControlFlow.Reorder
+import Ern.ControlFlow.EvalControl
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs

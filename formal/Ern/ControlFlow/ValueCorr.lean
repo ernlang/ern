@@ -423,8 +423,9 @@ theorem Chain.step_at {st : EState} {xs : List (OpStep ks K)} (h : Chain L T D s
   exact h.split.2.2.1
 
 /-- **B1.4.7**: the content of a leaf of the domain before step `j` is the content it had after
-the last step before `j` that fixes it, and the leaf is in the domain after that step. Fragment: every chain of the enriched instance with the
-deferred effect of the fragment, every type contracts. -/
+the last step before `j` that fixes it, and the leaf is in the domain after that step. Fragment:
+every chain of the enriched instance with the deferred effect of the fragment, every type
+contracts. -/
 theorem read_source {resid : Nat → Nat → Nat} {st₀ : EState} {steps : List (OpStep ks K)}
     (hch : Chain L T (storeD ks resid) st₀ steps) {j k l : Nat} {x y : OpStep ks K}
     (hj : steps[j]? = some x) (hd : VDom ks x.pre.1.1 l) (hlast : LastFix ks steps l k j)
