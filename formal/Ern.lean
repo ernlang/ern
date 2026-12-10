@@ -116,6 +116,7 @@ import Ern.ControlFlow.EvalControlWitnesses
 import Ern.ControlFlow.GraphWitnessesSafe
 import Ern.ControlFlow.PremiseWitnesses
 import Ern.ControlFlow.ReorderWitnesses
+import Ern.ControlFlow.RawImage
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
