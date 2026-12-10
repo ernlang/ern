@@ -3,8 +3,8 @@ import Ern.ControlFlow.GraphWitnessesPrior
 /-!
 # Evaluation model: executions that satisfy the named premises
 
-Exploratory formalization of the design text of the evaluation model, sections B1.4.1.4, B1.4.3
-and B1.4.5. The design text is not normative; the frozen specifications prevail.
+Exploratory formalization of the design text of the evaluation model, sections B1.4.1.4, B1.4.3,
+B1.4.5 and B1.4.7. The design text is not normative; the frozen specifications prevail.
 
 * `sharedWriteFree_iff`, the decidability of `DomStep` and of `StepsAll`; `xferTyped_of_check`;
   `validWrites_of_writesOK`, `not_validWrites_of_store`: the premises `SharedWriteFree`,
@@ -17,6 +17,8 @@ and B1.4.5. The design text is not normative; the frozen specifications prevail.
   leaf that is not `Atomic`; the premises and the conclusion of `erun_vinv`.
 * `witness_transfer_typed` (Spec 1 §63; B1.4.5): a `transfer` between two leaves of the same
   class and of the same declared type; the content moves and stays valid.
+* `singleOp_fronts`, `witness_locally_wf` (B1.4.7; B1.1.9): a program that satisfies `LocallyWF`
+  over all its pre-executions, and one that does not.
 
 A witness establishes the non-vacuity of a conjunction; it replaces no general proof.
 
@@ -346,5 +348,119 @@ theorem witness_transfer_typed :
   rw [opSteps_end (gPreExec hok)] at hv1
   exact ⟨hok, hall, by decide +kernel, by decide +kernel, by decide +kernel, rfl, hv0, hv1,
     by decide +kernel, by decide +kernel⟩
+
+/-! ## A program that is locally well-formed (B1.4.7; B1.1.9) -/
+
+/-- The control states of a context that runs a program made of one operation, with no
+continuation of failure (B1.2.5): before the operation, in the empty environment; after it;
+trapped. -/
+def SingleOp {I : OpInterface} (p : Prog I) (th : Thread I) : Prop :=
+  th = ⟨.run p, [], Env.empty, false⟩ ∨ (th.focus = .ret ∧ th.kont = [] ∧ th.trapped = false) ∨
+    th.trapped = true
+
+/-- A step with results from a configuration whose only context runs a program made of one
+operation leads to such a configuration (B1.3.8). Fragment: every interface, every realization
+parameters, every result function. -/
+theorem singleOp_step {I : OpInterface} {P : RealParams I} {R : ResultFn I}
+    {f : Env → { r : I.Req // I.kind r = .plain }} {w : Env → Nat} {x : Option Nat} {c₀ : Nat}
+    {cfg cfg' : Config I} {l : StepLabel I} {th : Thread I}
+    (hk : cfg.threads = [(c₀, th)]) (hs : SingleOp (.op f w x .trap) th)
+    (h : EStep P R cfg l cfg') :
+    ∃ th', cfg'.threads = [(c₀, th')] ∧ SingleOp (.op f w x .trap) th' := by
+  have hget : ∀ {c : Nat} {th' : Thread I}, cfg.thr c = some th' → c = c₀ ∧ th' = th := by
+    intro c th' h
+    unfold Config.thr at h
+    rw [hk] at h
+    by_cases hc : c₀ = c
+    · simp only [getT, hc, ↓reduceIte, Option.some.injEq] at h
+      exact ⟨hc.symm, h.symm⟩
+    · simp [getT, hc] at h
+  have hset : ∀ t : Thread I, setT c₀ t cfg.threads = [(c₀, t)] := by
+    intro t; rw [hk]; simp [setT]
+  have hno : ∀ {hd : Head I}, th.head = hd →
+      ((th.focus = .ret ∧ th.kont = [] ∧ th.trapped = false) ∨ th.trapped = true) →
+      hd = .finished ∨ hd = .trapped := by
+    rintro hd rfl (⟨h₁, h₂, h₃⟩ | h₃)
+    · exact .inl (by simp [Thread.head, h₁, h₂, h₃])
+    · exact .inr (by simp [Thread.head, h₃])
+  cases h with
+  | ctl hth hh e =>
+    obtain ⟨rfl, rfl⟩ := hget hth
+    rcases hs with rfl | hs
+    · cases hh
+    · rcases hno hh hs with h | h <;> cases h
+  | op hth hh hstep _ _ e =>
+    obtain ⟨rfl, rfl⟩ := hget hth
+    rcases hs with rfl | hs
+    · refine ⟨_, by rw [e]; unfold Config.afterRes; rw [hset]; rfl, .inr (.inl ⟨rfl, rfl, rfl⟩)⟩
+    · rcases hno hh hs with h | h <;> cases h
+  | fail hth hh hf e =>
+    obtain ⟨rfl, rfl⟩ := hget hth
+    rcases hs with rfl | hs
+    · cases hh
+      exact ⟨_, by rw [e]; unfold Config.setThr; rw [hset], .inr (.inr rfl)⟩
+    · rcases hno hh hs with h | h <;> cases h
+
+/-- In every run with results of a program made of one operation, the only request a context
+presents is the request of the operation in the empty environment (B1.2.5, B1.3.8). Fragment:
+every interface, every realization parameters, every result function, both readings of the scope
+of a trap. -/
+theorem singleOp_fronts {I : OpInterface} {P : RealParams I} {R : ResultFn I} {pol : TrapPolicy}
+    {f : Env → { r : I.Req // I.kind r = .plain }} {w : Env → Nat} {x : Option Nat} {c₀ : Nat}
+    {st : I.State} {cfg : Config I} {tr : List (StepLabel I × Config I)}
+    (h : ERun P R pol (Config.init st c₀ (.op f w x .trap)) tr cfg) {c : Nat} {r : I.Req}
+    (hf : cfg.Fronts c r) : r = (f Env.empty).1 := by
+  have key : ∀ {cfg₀ cfg : Config I} {tr : List (StepLabel I × Config I)},
+      ERun P R pol cfg₀ tr cfg → ∀ th, cfg₀.threads = [(c₀, th)] →
+        SingleOp (.op f w x .trap) th →
+        ∃ th', cfg.threads = [(c₀, th')] ∧ SingleOp (.op f w x .trap) th' := by
+    intro cfg₀ cfg tr h
+    induction h with
+    | nil => exact fun th e hs => ⟨th, e, hs⟩
+    | cons hstep _ ih =>
+      intro th e hs
+      obtain ⟨th', e', hs'⟩ := singleOp_step e hs hstep.2
+      exact ih th' e' hs'
+  obtain ⟨th, hk, hs⟩ := key h _ rfl (.inl rfl)
+  obtain ⟨th', hd, hth, hh⟩ := hf
+  unfold Config.thr at hth
+  rw [hk] at hth
+  have hc : th' = th := by
+    by_cases hc : c₀ = c
+    · simp only [getT, hc, ↓reduceIte, Option.some.injEq] at hth
+      exact hth.symm
+    · simp [getT, hc] at hth
+  subst hc
+  rcases hs with rfl | ⟨h₁, h₂, h₃⟩ | h₃
+  · cases hh; rfl
+  · simp [Thread.head, h₁, h₂, h₃] at hh
+  · simp [Thread.head, h₃] at hh
+
+/-- The program made of one concurrent `store` of the content `v` on leaf 1 (C39). -/
+def storeProg (ks : KShared) (L : MutexLayout) (K : TyContract) (T : TypeContracts)
+    (D : DeferredV) (v : Nat) : Prog (evalInterface ks L K T D) :=
+  .op (fun _ => ⟨.store 0 [1] (some .relaxed) fun _ => v, rfl⟩) (fun _ => 0) none .trap
+
+/-- **Witness: a program that is locally well-formed, and one that is not** (B1.4.7; B1.1.9).
+For the predicate "the content is 0", the program made of one `store` of the content 0 satisfies
+`LocallyWF`, on every instance, for every realization parameters, result function and initial
+store, over all its pre-executions; its initial configuration presents the request. The program
+made of one `store` of the content 2 does not satisfy it. The contents these programs write do
+not depend on a result: the premise is not established here for a program that writes what it
+read. Fragment: both readings of the scope of a trap. -/
+theorem witness_locally_wf {ks : KShared} {L : MutexLayout} {K : TyContract}
+    {T : TypeContracts} {D : DeferredV} (P : RealParams (evalInterface ks L K T D))
+    (R : ResultFn (evalInterface ks L K T D)) (pol : TrapPolicy) (statics : Statics)
+    (V₀ : VStore) :
+    LocallyWF isZero P R pol statics V₀ (storeProg ks L K T D 0) ∧
+    (evalInit ks L K T D statics V₀ (storeProg ks L K T D 0)).Fronts 0
+      (.store 0 [1] (some .relaxed) fun _ => 0) ∧
+    ¬ LocallyWF isZero P R pol statics V₀ (storeProg ks L K T D 2) := by
+  refine ⟨fun tr cfg h c r hf _ => ?_, ⟨_, some .trap, rfl, rfl⟩, fun h => ?_⟩
+  · rw [singleOp_fronts h hf]
+    exact fun _ _ => rfl
+  · have := h [] _ .nil 0 (.store 0 [1] (some .relaxed) fun _ => 2) ⟨_, some .trap, rfl, rfl⟩
+      (fun y hy => absurd hy (by simp [opSteps]))
+    exact absurd (this 1 (by simp)) (by decide)
 
 end Ern.ControlFlow

@@ -158,14 +158,40 @@ end WKept
 /-- **Witness: `join` of an identity kept since its creation** (B1.4.6, B1.4.7; C7, C8). Twin of
 program (c) of `witness_local_typed`, which loads the identity from a unit and reaches a `join`
 of class `reject`. Here the identity is the result of the `spawn`. In each of the three complete
-interleavings the executor follows the schedule, the `join` is taken and both contexts finish;
-when the creator is scheduled for its `join` before the created context has finished, the
-executor does not follow the schedule. These are concrete executions, not a statement on every
-pre-execution of the program. Fragment: both readings of the scope of a trap. -/
+interleavings the executor follows the schedule, the `join` is taken and both contexts finish.
+When the creator reaches its `join` before the created context has finished, after its third
+move alone or after one move of the created context, it is in front of `join(1)`, which is legal
+and not enabled: the creator waits (`LegalWait`), no request of class `reject` is pending, and
+the executor does not follow a further move of the creator. These are concrete executions, not a
+statement on every pre-execution of the program. Fragment: both readings of the scope of a
+trap. -/
 theorem witness_join_kept (pol : TrapPolicy) :
     WKept.interleavings.all (WKept.complete pol) = true ∧
-    WLocal.ok 0 WKept.D WKept.prog ([0, 0, 0, 0].map WKept.mv) pol = false ∧
-    WLocal.ok 0 WKept.D WKept.prog ([0, 0, 1, 0, 0].map WKept.mv) pol = false := by
-  cases pol <;> decide +kernel
+    (∀ cs ∈ [[0, 0, 0], [0, 0, 1, 0]],
+      WLocal.ok 0 WKept.D WKept.prog (cs.map WKept.mv) pol = true ∧
+      (WLocal.final 0 WKept.D WKept.prog (cs.map WKept.mv) pol).Fronts 0 (.join 1) ∧
+      (WLocal.final 0 WKept.D WKept.prog (cs.map WKept.mv) pol).LegalWait 0 ∧
+      ¬ (WLocal.final 0 WKept.D WKept.prog (cs.map WKept.mv) pol).PendingReject 0 ∧
+      WLocal.ok 0 WKept.D WKept.prog ((cs ++ [0]).map WKept.mv) pol = false) := by
+  refine ⟨by cases pol <;> decide +kernel, fun cs hcs => ?_⟩
+  have hw : ∀ cs : List Nat,
+      (WLocal.final 0 WKept.D WKept.prog (cs.map WKept.mv) pol).front? 0 = some (.join 1) →
+      JoinNotEnabled (WLocal.final 0 WKept.D WKept.prog (cs.map WKept.mv) pol).st.1.1 0 1 →
+      (WLocal.final 0 WKept.D WKept.prog (cs.map WKept.mv) pol).Fronts 0 (.join 1) ∧
+      (WLocal.final 0 WKept.D WKept.prog (cs.map WKept.mv) pol).LegalWait 0 ∧
+      ¬ (WLocal.final 0 WKept.D WKept.prog (cs.map WKept.mv) pol).PendingReject 0 := by
+    intro cs hf hn
+    have hl : (WLocal.final 0 WKept.D WKept.prog (cs.map WKept.mv) pol).LegalWait 0 :=
+      ⟨.join 1, fronts_of_front? hf, fun _ => ⟨trivial, hn⟩⟩
+    exact ⟨fronts_of_front? hf, hl, legalWait_not_pendingReject
+      (evalInterface_regular _ _ (natContract_inhabited _ _) _ _) hl⟩
+  simp only [List.mem_cons, List.mem_nil_iff, or_false] at hcs
+  rcases hcs with rfl | rfl
+  · obtain ⟨h₁, h₂, h₃⟩ := hw [0, 0, 0] (by cases pol <;> rfl)
+      (by unfold JoinNotEnabled; exact of_decide_eq_true (by cases pol <;> rfl))
+    exact ⟨by cases pol <;> decide +kernel, h₁, h₂, h₃, by cases pol <;> decide +kernel⟩
+  · obtain ⟨h₁, h₂, h₃⟩ := hw [0, 0, 1, 0] (by cases pol <;> rfl)
+      (by unfold JoinNotEnabled; exact of_decide_eq_true (by cases pol <;> rfl))
+    exact ⟨by cases pol <;> decide +kernel, h₁, h₂, h₃, by cases pol <;> decide +kernel⟩
 
 end Ern.ControlFlow
