@@ -9,8 +9,8 @@ B1.4.7. The design text is not normative; the frozen specifications prevail.
 * `EObs.typed`, `evalStep_typed`, `reject_typed` (B1.4.7): a step of the raw machine whose
   observations are valid for the contract of values is a step of the typed machine, with the
   same label, the same states and the same class `reject`.
-* `OpStep.ImageOf`, `ImageList`, `chain_typed` (B1.4.7): a chain of the raw machine whose observations are
-  valid is the image of a chain of the typed machine.
+* `OpStep.ImageOf`, `ImageList`, `chain_typed` (B1.4.7): a chain of the raw machine whose
+  observations are valid is the image of a chain of the typed machine.
 * `raw_chain_image` (B1.4.1.4, B1.4.7; Spec 1 §66.3): under the premises of
   `validity_coverage`, which has no link between the order of the trace and `hb`, a chain of the
   raw machine is the image of a chain of the typed machine.
