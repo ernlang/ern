@@ -135,6 +135,7 @@ import Ern.ControlFlow.ObsStoreRepr
 import Ern.ControlFlow.ObsStoreObserved
 import Ern.ControlFlow.ObsStoreWitnesses
 import Ern.ControlFlow.ObsStoreWitnessesDomain
+import Ern.ControlFlow.ObsStoreFresh
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
