@@ -175,6 +175,7 @@ import Ern.ControlFlow.VTransferWitnessOrder
 import Ern.ControlFlow.AcceptFacts
 import Ern.ControlFlow.AcceptGuar
 import Ern.ControlFlow.AcceptReady
+import Ern.ControlFlow.AcceptInv
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
