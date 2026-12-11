@@ -8,17 +8,18 @@ Exploratory formalization of the design text of the evaluation model, section B1
 clauses C27, C36, C43–C46 of Spec 2 and the `ok` effect of Spec 1 §63, §65 and §77. The design
 text is not normative; the frozen specifications prevail.
 
-* `ObsRec.vMode`, `ObsRec.EndsValidityV`, `ObsRec.LeavesV`, `EReq.Realized`, `ObsRec.vClass`: the
-  mode a step employs on a leaf, the two ways a leaf leaves the domain of the store, the
-  requests whose effect of content the reference classifies as no access, and the class of an
-  effect.
+* `ObsRec.vMode`, `ObsRec.EndsValidityV`, `ObsRec.LeavesV`, `ObsRec.BeginsValidityV`,
+  `EReq.Realized`, `ObsRec.vClass`: the mode a step employs on a leaf, the two ways a leaf leaves
+  the domain of the store, the beginning of a validity, the requests whose effect of content the
+  reference classifies as no access, and the class of an effect.
 * `transfer_fixesV`, `transfer_readsVO`, `transfer_invalidatesV`, `transfer_reads_invalidates`,
   `transfer_content`: the effects of an `ok` transfer on the leaves of the store.
 * `accFix_store`, `accFix_writeShared`: a concurrent `store` and an inherited `writeShared` that
   write a leaf that is not `Atomic` have a classified access that writes it.
-* `transfer_cap`, `store_cap`, `issue_cap`: on an `EncapsulatedTrace`, the capability of the
-  context of the step on the leaves of the source and of the destination of a transfer, and on
-  the target of the storage of an authority, is `Modify`.
+* `transfer_cap`, `store_cap`, `endUse_cap`, `issue_cap`: on an `EncapsulatedTrace`, the
+  capability of the context of the step on the leaves of the source and of the destination of a
+  transfer, on the target of the storage of an authority and on the leaves of a place whose use
+  ends, is `Modify`.
 * `EffectHandoff`: the ordered handoff at a leaf and a mode, for the pairs in conflict one
   member of which has no classified access.
 * `effect_marker`, `effect_pair_hb`, `transfer_early_hb`, `transfer_late_hb`: the loss marker
@@ -58,8 +59,21 @@ Spec 1 §63, §69): it is `Moved` or not initialized, and no validity ends. -/
 def ObsRec.LeavesV (ks : KShared) (x : ObsRec ks K) (l : Nat) : Prop :=
   x.InvalidatesV ks l ∧ x.post.1.1.flat.Usable l
 
+/-- The step begins the validity of the storage of the leaf `l` with a content (C27): the leaf
+is in the domain of the store after it and its place is not usable before it. -/
+def ObsRec.BeginsValidityV (ks : KShared) (x : ObsRec ks K) (l : Nat) : Prop :=
+  VDomO ks x.post.1.1 l ∧ ¬ x.pre.1.1.flat.Usable l
+
+/-- The step has an effect of content on the leaf `l` (B1.4.1.4): it fixes it, reads it or
+invalidates it. -/
+def ObsRec.Touches (ks : KShared) (x : ObsRec ks K) (l : Nat) : Prop :=
+  x.FixesV ks l ∨ x.ReadsVO ks l ∨ x.InvalidatesV ks l
+
 instance (x : ObsRec ks K) (l : Nat) : Decidable (x.EndsValidityV ks l) := by
   unfold ObsRec.EndsValidityV; infer_instance
+
+instance (x : ObsRec ks K) (l : Nat) : Decidable (x.BeginsValidityV ks l) := by
+  unfold ObsRec.BeginsValidityV; infer_instance
 
 instance (x : ObsRec ks K) (l : Nat) : Decidable (x.LeavesV ks l) := by
   unfold ObsRec.LeavesV; infer_instance
@@ -87,9 +101,21 @@ def EReq.Realized : EReq → Bool
   | .spawnVal .. => true
   | _ => false
 
+/-- The transfers (Spec 1 §63). -/
+def EReq.IsTransfer : EReq → Bool
+  | .kernel (.transfer _ _) _ => true
+  | _ => false
+
+/-- A request of `EReq.IsTransfer` is a transfer. -/
+theorem isTransfer_iff {r : EReq} (h : r.IsTransfer = true) :
+    ∃ src dst, ∃ w : KWritten (.transfer src dst), r = .kernel (.transfer src dst) w := by
+  cases r with
+  | kernel op w => cases op <;> first | exact ⟨_, _, _, rfl⟩ | cases h
+  | _ => cases h
+
 /-- The classes of an effect of content (B1.4.1.4; C27, C36): carried by a classified access;
-effect of the realization of an operation that has no classified access; end of the validity of
-the storage; purely logical. -/
+effect of the realization of an operation that has no classified access; beginning or end of the
+validity of the storage; purely logical. -/
 inductive VClass where
   | classified
   | realized
@@ -99,7 +125,7 @@ deriving DecidableEq, Repr
 
 /-- The class of the effect of a step on a leaf (B1.4.1.4; C27, C36). -/
 def ObsRec.vClass (ks : KShared) (x : ObsRec ks K) (l : Nat) : VClass :=
-  if x.EndsValidityV ks l then .validity
+  if x.EndsValidityV ks l ∨ x.BeginsValidityV ks l then .validity
   else if x.req.Realized then .realized
   else if x.InvalidatesV ks l then .logical
   else .classified
@@ -256,14 +282,14 @@ theorem transfer_effect_leaf (hs : ObsStep ks L K T D x.req x.ctx x.obs x.pre x.
 end Transfer
 
 /-- **The content a transfer fixes is the content of the source before the step** (Spec 1 §63
-`ok` effect; B1.4.5), under the deferred effect `obsD`: a leaf that is in the store after the
-transfer and that has the source `l₀` has the content `l₀` had before the step. On a
-well-formed state (C20). -/
+`ok` effect; B1.4.5), under the deferred effect `obsD`: a leaf that is in the domain of the
+store after the transfer and that has the source `l₀` has the content `l₀` had before the step.
+On a well-formed state (C20). -/
 theorem transfer_content {rep : Nat → Nat} {x : ObsRec ks K} {src dst l l₀ : Nat}
     {w : KWritten (.transfer src dst)}
     (hs : ObsStep ks L K T (obsD ks rep) x.req x.ctx x.obs x.pre x.post)
     (hr : x.req = .kernel (.transfer src dst) w) (hwf : ConcurrentWF x.pre.1.1)
-    (hx : xferSource x.req x.pre.1 x.post.1 l = some l₀) (hd : (x.post.2 l).isSome = true) :
+    (hx : xferSource x.req x.pre.1 x.post.1 l = some l₀) (hpo : VDomO ks x.post.1.1 l) :
     x.post.2 l = x.pre.2 l₀ := by
   obtain ⟨hp, e⟩ := transfer_step hs hr
   have hcl : x.pre.1.1.Live x.ctx := SC.live_of_hasRight hp.srcRight
@@ -280,11 +306,8 @@ theorem transfer_content {rep : Nat → Nat} {x : ObsRec ks K} {src dst l l₀ :
   have ev : post.2 l = obsD ks rep (.kernel (.transfer src dst) w) c pre.1 post.1 pre.2 l := by
     rw [hs.2.2]; rfl
   have hsi : storedIn (.kernel (.transfer src dst) w) pre.1 l = none := rfl
-  rw [ev] at hd ⊢
-  by_cases hpo : VDomO ks post.1.1 l
-  · simp only [obsD, hpo, ↓reduceIte, hsi, hnd, hx, Option.bind_some]
-  · simp only [obsD, hpo, ↓reduceIte] at hd
-    cases hd
+  rw [ev]
+  simp only [obsD, hpo, ↓reduceIte, hsi, hnd, hx, Option.bind_some]
 
 /-! ## The shared writes (C36; Spec 1 §68) -/
 
@@ -389,6 +412,21 @@ theorem store_cap (hdd : DDSound ks.toK) (hst : StaticsOK statics)
   subst hr
   have hrr' : HasRightFree (pre.1.1, pre.1.2.1) c .modify p ∧
       HasRightFree (storeEffC pre.1.1 c a p, pre.1.2.1) c .modify p := hrr
+  exact allows_modify (cap_of_hasRightFree hk.1.1.1 hrr'.1 hl)
+
+/-- **The capability of the context of the end of use of a place on its leaves is `Modify`**
+(Spec 1 §69; C22.6, C43), on an `EncapsulatedTrace` from the initial state of Spec 1 §47. -/
+theorem endUse_cap (hdd : DDSound ks.toK) (hst : StaticsOK statics)
+    (h0 : st₀.1 = (SC.ofS3 (S3.init statics), [], [])) (hch : OChain L T D st₀ steps)
+    (hrun : EncapRun pm ks L (oNamed st₀ steps) (olabels steps)) {i : Nat} {x : ObsRec ks K}
+    (hx : steps[i]? = some x) {p l : Nat} {w : KWritten (.endUse p)}
+    (hr : x.req = .kernel (.endUse p) w) (hl : l ∈ footprint x.pre.1.1.P p) :
+    cap x.pre.1.1 x.pre.1.2.1 x.ctx l = some .modify := by
+  obtain ⟨hrr, hk, -⟩ := encap_rights hdd hst h0 hch hrun hx
+  obtain ⟨c, r, o, pre, post⟩ := x
+  subst hr
+  have hrr' : HasRightFree (pre.1.1, pre.1.2.1) c .modify p ∧
+      EndAccessFree (pre.1.1, pre.1.2.1) c p := hrr
   exact allows_modify (cap_of_hasRightFree hk.1.1.1 hrr'.1 hl)
 
 /-- **The capability of the context of `issue` on its destination is `Modify`** (Spec 1 §77;
