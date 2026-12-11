@@ -44,8 +44,8 @@ def mover : Prog (owI ty0 T D) :=
     owOp ty0 T D (.store 6 [1] (some .release) (fun _ => 0))]
 
 /-- The program. The authority 3 covers the leaves 4 and 5 in `Modify` and is given to context
-1; the authority 4 is derived from it and given to context 2: context 1 can exercise the
-authority 3 once context 2 has released the authority 4. -/
+1; the authority 4 is derived from it and given to context 2: the authority 3 has an effective
+mode on the leaves 4 and 5 only once context 2 has released the authority 4 (Spec 1 §43). -/
 def prog : Prog (owI ty0 T D) :=
   bseq [owOp ty0 T D (.kernel (.write 0 [4]) (fun _ => 9)),
     owOp ty0 T D (.kernel (.derive 0 [5] .modify) ()),

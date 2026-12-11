@@ -274,7 +274,11 @@ the rely of context 1 contains the changes of the logical store alone, whatever 
 guarantee, domain, invariant, exit states and protocol premises: by `not_opPrem_read_store` the
 premises of the rule of the read do not hold in any stable analysis state that contains this
 state. The rely read from the rights is such a rely (`RelyOf.of_store`): its guarantee has no
-clause on the store. -/
+clause on the store. The state without contents that the stability reaches satisfies the
+invariant of the domain no more: no run reaches it. A rely read from the states of an invariant
+that reads the store is not such a rely; nothing is established for it. The read of the leaf 3
+by context 2 of the central witness, a leaf that is observed, is derived with `Ready`
+(`ACS.body₂_derives`). -/
 theorem witness_transfer_read_not_ready (pm : ProviderMeta) :
     XW.sched = toRead ++ [owMv ty0 XW.T XW.D 1 (fun _ => 0) (fun _ => 0)] ∧
     owOk ty0 XW.T XW.D OW42.V0 XW.prog XW.sched .localStop = true ∧
@@ -282,6 +286,7 @@ theorem witness_transfer_read_not_ready (pm : ProviderMeta) :
     cfgR.Fronts 1 (.kernel (.read 3 [5]) ()) ∧
     Read3Pre (cfgR.st.1.1.view 1) 3 [5] ∧
     VDomO kAtomic cfgR.st.1.1 5 ∧ cfgR.st.2 5 = some 9 ∧
+    ¬ VInvO kAtomic cfgR.st.1.1 (fun _ => none) ∧
     (∀ c s V', RelyOf c s (s.1, V')) ∧
     ∀ (Ψ : Nat → Nat → Prop) (rely guar : Nat → EState → EState → Prop)
       (dom : Nat → (r : EReq) → OObs kAtomic (rawK (gK ty0)) r → EState → Prop)
@@ -296,7 +301,7 @@ theorem witness_transfer_read_not_ready (pm : ProviderMeta) :
         (cfgR.image (safeMap pm kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D)) := by
   have hd : VDomO kAtomic cfgR.st.1.1 5 := by decide +kernel
   refine ⟨rfl, XW.ok, by decide +kernel, fronts_of_front? (by rfl), by decide +kernel, hd,
-    by decide +kernel, RelyOf.of_store,
+    by decide +kernel, not_vinvO_none hd, RelyOf.of_store,
     fun Ψ rely guar dom Sc PC k₀ Posts Inv hrel hacc => ?_⟩
   have hthr : ∃ (w : Env → Nat) (e : Env), cfgR.thr 1 =
       some ⟨.run (.op (fun _ => ⟨.kernel (.read 3 [5]) (), rfl⟩) w (some 1) .trap), [.finish], e,
