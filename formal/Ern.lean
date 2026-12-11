@@ -172,6 +172,9 @@ import Ern.ControlFlow.VValidity
 import Ern.ControlFlow.VEffectsCheck
 import Ern.ControlFlow.VTransferWitness
 import Ern.ControlFlow.VTransferWitnessOrder
+import Ern.ControlFlow.AcceptFacts
+import Ern.ControlFlow.AcceptGuar
+import Ern.ControlFlow.AcceptReady
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
