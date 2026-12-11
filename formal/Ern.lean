@@ -156,6 +156,7 @@ import Ern.ControlFlow.EvalOrderWitnesses
 import Ern.ControlFlow.Boot
 import Ern.ControlFlow.BootWitnesses
 import Ern.ControlFlow.SafeCompose
+import Ern.ControlFlow.SafeComposeWitnesses
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
