@@ -12,6 +12,8 @@ with C51 and C52. The design text is not normative; the frozen specifications pr
   `SafeConcurrentTrace`, under the nine named premises on the graph.
 * `ACS.creations_safeSteps`: the creation prefix of the central witness satisfies the hypothesis
   of composition.
+* `ACS.central_exec`, `ACS.central_ctl`: the execution of the central witness with its graph,
+  and the condition on the controller leaves.
 * `ACS.witness_central_composed`: on the execution of the central witness and its graph, the
   hypothesis of composition, `SafeConcurrentTrace` and the absence of race, from the acceptance
   of the two bodies.
@@ -156,6 +158,22 @@ theorem tr_split :
   exact IExec.etrace_append AWC.X (noRealFail AWC.I) AWC.R AWC.creations_ok (rest_ok (.inl rfl))
 
 set_option synthInstance.maxSize 4096 in
+/-- The run of the central witness that observes 0 is an execution with its graph (C26, C51). -/
+theorem central_exec :
+    OExecution (noRealFail (owI tyB OW42.T OW42.D))
+      (obsResult kAtomic mutexLayout (rawK (gK tyB)) OW42.T OW42.D) .localStop atomicStatics
+      OW42.V0 OW42.prog (OW42.tr 0) (OW42.fin 0) (GW42.G true 0).toGraph GW42.K := by
+  have hok : owOk tyB OW42.T OW42.D OW42.V0 OW42.prog (OW42.sched 0) .localStop = true := by
+    decide +kernel
+  have hcons : (GW42.G true 0).toGraph.EventConsistent := by decide +kernel
+  exact owExec [(2, 1), (3, 2)] hok hcons (by decide +kernel) (by decide +kernel)
+    (by decide +kernel)
+
+/-- The condition on the controller leaves, on the central witness (C22). -/
+theorem central_ctl : CtlAtomic kAtomic mutexLayout (OW42.σ 0) (oprojLabels (OW42.tr 0)) :=
+  ctlAtomic_of_check (by decide +kernel)
+
+set_option synthInstance.maxSize 4096 in
 /-- **Witness: the composition on the central witness, from its acceptance** (B1.8, P36, P37;
 C51, C52). The execution of the central witness that observes 0 and its graph. Its trace is the
 creation prefix followed by the run of the two bodies from the configuration after the
@@ -177,14 +195,7 @@ theorem witness_central_composed {pm : ProviderMeta} (PC : Nat → Nat → Prop)
     SafeConcurrentTrace pm kAtomic mutexLayout refOrders (OW42.σ 0) (oprojLabels (OW42.tr 0))
       (GW42.G true 0).toGraph GW42.K OW42.dat0 ∧
     ∀ a b, ¬ (GW42.G true 0).toGraph.Race a b := by
-  have hok : owOk tyB OW42.T OW42.D OW42.V0 OW42.prog (OW42.sched 0) .localStop = true := by
-    decide +kernel
-  have hcons : (GW42.G true 0).toGraph.EventConsistent := by decide +kernel
-  have hex : OExecution (noRealFail (owI tyB OW42.T OW42.D))
-      (obsResult kAtomic mutexLayout (rawK (gK tyB)) OW42.T OW42.D) .localStop atomicStatics
-      OW42.V0 OW42.prog (OW42.tr 0) (OW42.fin 0) (GW42.G true 0).toGraph GW42.K :=
-    owExec [(2, 1), (3, 2)] hok hcons (by decide +kernel) (by decide +kernel)
-      (by decide +kernel)
+  have hex := central_exec
   have hso : StepOrders kAtomic mutexLayout refOrders (OW42.σ 0) (oprojLabels (OW42.tr 0))
       (GW42.G true 0).toGraph GW42.K :=
     stepOrders_of_check (listK_none (by decide +kernel)) (by decide +kernel)
@@ -207,10 +218,8 @@ theorem witness_central_composed {pm : ProviderMeta} (PC : Nat → Nat → Prop)
       (GW42.G true 0).toGraph GW42.K OW42.dat0 :=
     corrQ2_of_check (listK_none (by decide +kernel)) (by decide +kernel)
   have hq3 : CorrQ3 OW42.dat0 := by unfold CorrQ3; decide +kernel
-  have h12 : CtlAtomic kAtomic mutexLayout (OW42.σ 0) (oprojLabels (OW42.tr 0)) :=
-    ctlAtomic_of_check (by decide +kernel)
   exact ⟨creations_safeSteps, hs, hS,
-    no_race (testKS_dd _ _ _) atomicStatics_ok rfl hex.corresponds hS hq1 hq2 hq3 h12⟩
+    no_race (testKS_dd _ _ _) atomicStatics_ok rfl hex.corresponds hS hq1 hq2 hq3 central_ctl⟩
 
 end ACS
 
