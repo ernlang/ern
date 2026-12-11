@@ -188,7 +188,7 @@ first: after its `acquire` read of the unit of leaf 1, it is in front of the rea
 through the authority 3. Context 2 has neither transferred the leaf 4 into the leaf 5 nor
 released the authority 4, derived from the authority 3: the leaf 5 is not `Init` (Spec 1 §66.1)
 and the effective mode of the authority 3 on it is absent (Spec 1 §66.2); the read is of class
-`reject` for every observation. Hence no family of judgments whose domains admit the observation of
+`reject` for every observation. Hence no family of judgments whose domains contain the observation of
 this run accepts the configuration with `Ready`, whatever rely, guarantee, exit states and
 protocol premises: `accepted_transport` would exclude this pending request. The execution of
 `witness_transfer_read` is safe by its schedule, in which the release precedes the read; the
