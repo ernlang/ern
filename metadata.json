@@ -1,0 +1,40 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M9K2F4HTHA9B64F6T9GP0WSW",
+  "strategy": "manual-commit",
+  "branch": "formal/spec3-b1",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "formal/Ern/ControlFlow/AcceptNoUncovered.lean"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 38,
+    "cache_creation_tokens": 71469,
+    "cache_read_tokens": 3982955,
+    "output_tokens": 49708,
+    "api_call_count": 19
+  },
+  "redaction": {
+    "replacements": 2917,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 4395,
+      "key_context": 5,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
