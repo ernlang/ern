@@ -139,6 +139,7 @@ import Ern.ControlFlow.ObsStoreFresh
 import Ern.ControlFlow.SyncSourceOrder
 import Ern.ControlFlow.ObsValidity
 import Ern.ControlFlow.ObsWitnessSync
+import Ern.ControlFlow.ObsImage
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs

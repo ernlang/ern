@@ -1,5 +1,5 @@
 import Ern.ControlFlow.ObsWitnessCentral
-import Ern.ControlFlow.ObsValidity
+import Ern.ControlFlow.ObsImage
 
 /-!
 # Witnesses of the sources of a `Synchronized` leaf
@@ -19,8 +19,8 @@ values 1 and 2; it joins them and reads `p` through the root.
 * `witness_sync_one_source`: context 1 writes `x` with `release` after its write of `p`, context 2
   reads `x` with `acquire` before its write of `p`. The two writes are ordered by `hb`; the
   execution is a `SafeConcurrentTrace`; the source of the read is unique and its only justified
-  value is 2. The hypotheses of `validity_coverageO`, of `fixersComparable_of_safe` and of
-  `justified_exists` are inhabited.
+  value is 2. The hypotheses of `validity_coverageO` and of `fixersComparable_of_safe` are
+  inhabited, and the execution is the image of a chain of the typed instance.
 
 A witness establishes the non-vacuity of a conjunction; it replaces no general proof.
 -/
@@ -432,7 +432,9 @@ pairwise comparable for `hb` (`fixersComparable_of_safe`): the write of context 
 of the final read and 2 is its only justified value. The premises of `validity_coverageO` hold on
 this execution: the units, the coverage of the steps, of the observations of units and of the
 observations of `Synchronized` leaves, at most one unit and no controller operation by step, the
-observations of the unit-less leaves, the initial writes and the local well-formedness. -/
+observations of the unit-less leaves, the initial writes and the local well-formedness. Its
+conclusion applies: the observations are typed by `justified_chain_image`, with no check of
+their values, and the chain is the image of a chain of the typed instance. -/
 theorem witness_sync_one_source {pm : ProviderMeta} :
     OExecution (noRealFail (owI tyC OWH.T OWH.D))
       (obsResult kAtomic mutexLayout (rawK (gK tyC)) OWH.T OWH.D) .localStop atomicStatics
@@ -454,7 +456,9 @@ theorem witness_sync_one_source {pm : ProviderMeta} :
     NonUnitObsOKO kAtomic (fun l v => (gK tyC).Valid ((gK tyC).tyOf l) v) OWH.steps ∧
     InitWritesOK kAtomic (fun l v => (gK tyC).Valid ((gK tyC).tyOf l) v)
       (OWH.steps.map ObsRec.toE) OWH.G.toGraph OWH.K OWH.init ∧
-    LocalWFO kAtomic (fun l v => (gK tyC).Valid ((gK tyC).tyOf l) v) OWH.steps := by
+    LocalWFO kAtomic (fun l v => (gK tyC).Valid ((gK tyC).tyOf l) v) OWH.steps ∧
+    ∃ steps' : List (ObsRec kAtomic (gK tyC)),
+      OChain mutexLayout OWH.T OWH.D OWH.st₀ steps' ∧ OImageList steps' OWH.steps := by
   have hok : owOk tyC OWH.T OWH.D OW42.V0 OWH.prog OWH.sched .localStop = true := by
     decide +kernel
   have hcons : OWH.G.toGraph.EventConsistent := by decide +kernel
@@ -498,14 +502,26 @@ theorem witness_sync_one_source {pm : ProviderMeta} :
     obtain ⟨h12, h3⟩ := Bool.and_eq_true_iff.1 h
     obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.1 h12
     exact ⟨of_decide_eq_true h1, of_decide_eq_true h2, writesOK_of_check h3⟩
-  exact ⟨hex, typedObs_of_check (by decide +kernel), syncObs_of_check (by decide +kernel),
-    ⟨valueCorr_of_check (by decide +kernel), syncCorr_of_check (by decide +kernel)⟩, hS, hfc,
-    hcomp, by decide +kernel,
-    fun w => ⟨fun h => justified_unique (hcomp 12) h hj2, fun h => h ▸ hj2⟩,
-    hl ▸ hul, covered_of_check (by decide +kernel), how.1,
-    syncObsCovered_of_check (by decide +kernel), fun x hx => (hall x hx).1,
-    fun x hx => (hall x hx).2.1, nonUnitObsOKO_of (nonUnitObs_of_check (by decide +kernel)),
-    initWrites_of_value (v₀ := 0) (by decide +kernel) tyC_zero,
-    localWFO_of_writes fun x hx => (hall x hx).2.2⟩
+  have hcj : ContentJustified kAtomic OWH.st₀ OWH.steps OWH.G.toGraph OWH.K OW42.init0 :=
+    ⟨valueCorr_of_check (by decide +kernel), syncCorr_of_check (by decide +kernel)⟩
+  have hul' : UnitLeaf kAtomic mutexLayout refOrders OWH.σ (olabels OWH.steps) OWH.G.toGraph
+      OWH.K := hl ▸ hul
+  have hcov : StepCovered kAtomic (OWH.steps.map ObsRec.toE) OWH.G.toGraph OWH.K OWH.init :=
+    covered_of_check (by decide +kernel)
+  have hsc : SyncObsCovered OWH.steps OWH.K := syncObsCovered_of_check (by decide +kernel)
+  have hnon : NonUnitObsOKO kAtomic (fun l v => (gK tyC).Valid ((gK tyC).tyOf l) v) OWH.steps :=
+    nonUnitObsOKO_of (nonUnitObs_of_check (by decide +kernel))
+  have hiw : InitWritesOK kAtomic (fun l v => (gK tyC).Valid ((gK tyC).tyOf l) v)
+      (OWH.steps.map ObsRec.toE) OWH.G.toGraph OWH.K OWH.init :=
+    initWrites_of_value (v₀ := 0) (by decide +kernel) tyC_zero
+  have hlwf : LocalWFO kAtomic (fun l v => (gK tyC).Valid ((gK tyC).tyOf l) v) OWH.steps :=
+    localWFO_of_writes fun x hx => (hall x hx).2.2
+  have himg := justified_chain_image (obsRecs_chain (owPreExec hok)) hcons (finitePast_fin _)
+    (hl ▸ hex.corresponds) hul' hcj hcov how.1 hsc (fun x hx => (hall x hx).1)
+    (fun x hx => (hall x hx).2.1) hnon hiw (fun l _ => tyC_zero l) hlwf
+  exact ⟨hex, himg.1, syncObs_of_check (by decide +kernel), hcj, hS, hfc, hcomp,
+    by decide +kernel, fun w => ⟨fun h => justified_unique (hcomp 12) h hj2, fun h => h ▸ hj2⟩,
+    hul', hcov, how.1, hsc, fun x hx => (hall x hx).1, fun x hx => (hall x hx).2.1, hnon, hiw,
+    hlwf, himg.2⟩
 
 end Ern.ControlFlow
