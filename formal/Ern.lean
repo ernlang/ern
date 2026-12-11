@@ -123,6 +123,10 @@ import Ern.ControlFlow.ObsDomain
 import Ern.ControlFlow.ObsInterface
 import Ern.ControlFlow.ObsResults
 import Ern.ControlFlow.ObsExec
+import Ern.ControlFlow.ObsExecutor
+import Ern.ControlFlow.SyncSource
+import Ern.ControlFlow.ObsWitnessBase
+import Ern.ControlFlow.ObsWitnessCentral
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
