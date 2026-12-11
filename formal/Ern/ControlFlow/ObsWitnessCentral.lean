@@ -11,8 +11,8 @@ write of `p` by context 1 for `hb`, through the `sw` edge of the release write t
 read. The initial content of `p` is 0.
 
 * `witness_central_one`: both reads observe 1. The execution is typed, of the same inherited
-  states as the execution of milestone 2, a `SafeConcurrentTrace`, with the correspondence of
-  values of the `Atomic` units. The observation of `p` is not justified: its only justified value
+  states as the execution of `witness_cycle_through_store`, a `SafeConcurrentTrace`, with the
+  correspondence of values of the `Atomic` units. The observation of `p` is not justified: its only justified value
   is the initial content 0.
 * `witness_central_zero`: both reads observe 0, with no step reordered. The execution is typed, a
   `SafeConcurrentTrace`, with the correspondence of values and the correspondence of the
@@ -36,7 +36,7 @@ abbrev st₀ : EState := (owInit tyB T D V0 prog).st
 abbrev fin (v : Nat) := owFinal tyB T D V0 prog (sched v) .localStop
 
 set_option maxHeartbeats 4000000 in
-/-- The projection of the trace that observes 1 is the projection of the trace of milestone 2. -/
+/-- The projection of the trace that observes 1 is the projection of the trace `GW42.trC`. -/
 theorem labels1_eq : oprojLabels (tr 1) = GW42.lblsC := by decide +kernel
 
 /-- The projected labels of the trace that observes 0 (C4, C37, C40; Spec 1 §60, §66). -/
@@ -52,7 +52,8 @@ theorem labels0_eq : oprojLabels (tr 0) = lbls0 := by decide +kernel
 
 set_option maxHeartbeats 8000000 in
 /-- The inherited states of the execution that observes 1 are those of the execution of
-milestone 2: the two machines take the labelled steps of the same labels from the same state. -/
+`witness_cycle_through_store`: the two machines take the labelled steps of the same labels from
+the same state. -/
 theorem sigma1_eq : ∀ i, σ 1 i = GW42.σC i := by
   have hok : owOk tyB T D V0 prog (sched 1) .localStop = true := by decide +kernel
   have hokC : gOk tyB GW42.Td GW42.D bV0 (GW42.prog tyB GW42.Td) (GW42.sched tyB GW42.Td true 1)
@@ -84,7 +85,7 @@ theorem sigma1_eq : ∀ i, σ 1 i = GW42.σC i := by
     exact hle 8 (Nat.le_refl 8)
 
 /-- The storage identities and the initial writes of the execution that observes 1 (C29, C31):
-those of the execution of milestone 2, on the same projection. -/
+those of the execution of `witness_cycle_through_store`, on the same projection. -/
 def dat1 : AccessData (GW42.G true 1).toGraph (oprojLabels (tr 1)) GW42.K :=
   (labels1_eq.trans GW42.labelsC_eq.symm) ▸ GW42.datC
 
@@ -131,12 +132,12 @@ set_option synthInstance.maxHeartbeats 400000 in
 set_option maxHeartbeats 16000000 in
 /-- **Witness: an observation of a `Synchronized` leaf that no source justifies** (B1.4.1.4; B1.8,
 P35; C44, C51 item 2(d); C33). On the raw instance, with the leaf 3 observed, the initial content
-0 and the initial store of milestone 2 restricted to the domain of the instance, the program and
+0 and the initial store `bV0` restricted to the domain of the instance, the program and
 the schedule of `witness_cycle_through_store` have an execution in which the read of `x` and the
 read of `p` observe 1, with the graph of that witness. Its observations are typed; context 2
-observes 1 on the leaf 3 at step 6; its inherited states are those of the execution of milestone
-2; it is a `SafeConcurrentTrace` without a race, and the correspondence of values of the `Atomic`
-units holds. The correspondence of the `Synchronized` observations fails: the only value justified
+observes 1 on the leaf 3 at step 6; its inherited states are those of that witness; it is a
+`SafeConcurrentTrace` without a race, and the correspondence of values of the `Atomic` units
+holds. The correspondence of the `Synchronized` observations fails: the only value justified
 for the observation of step 6 is the initial content 0, since the only step that fixes the leaf 3
 has its event after the event of step 6 for `hb`. -/
 theorem witness_central_one {pm : ProviderMeta} :

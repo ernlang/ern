@@ -9,7 +9,7 @@ text is not normative; the frozen specifications prevail.
 * `obsInit`, `OPreExec` (B1.1.8; B1.8, P35): the initial configuration of a program and the
   pre-executions of the instance, prefixes and pending configurations included.
 * `oprojLabels`, `oproj_lrun` (B1.4.1.3): the projection of a run is a run of the reference
-  machine; the reference label of a step is the label of milestone 2 for the same request and the
+  machine; the reference label of a step is the label `eLabel` for the same request and the
   `Atomic` components of its observation.
 * `ObsRec`, `obsRecs`, `OChain` (B1.1.8): the operation steps of a trace with their request,
   observation and states; `ObsRec.toE` forgets the `Synchronized` components.
@@ -50,7 +50,7 @@ def OPreExec (P : RealParams (obsInterface ks L K T D)) (R : ResultFn (obsInterf
 /-! ## Projection onto the reference machine (B1.4.1.3) -/
 
 /-- The label of the reference machine of a step of a trace (B1.4.1.3): for an operation step,
-the label of milestone 2 for the same request and the `Atomic` components of the observation. The
+the label `eLabel` for the same request and the `Atomic` components of the observation. The
 reference machine does not see the `Synchronized` components. -/
 def oLabelOf : StepLabel (obsInterface ks L K T D) → Option Label
   | .op c r o _ => some (eLabel r c o.1)
@@ -95,7 +95,7 @@ structure ObsRec (ks : KShared) (K : TyContract) where
   pre : EState
   post : EState
 
-/-- The step with the `Atomic` components of its observation only: the record of milestone 2 that
+/-- The step with the `Atomic` components of its observation only: the record `OpStep` that
 the reference machine sees. -/
 def ObsRec.toE (x : ObsRec ks K) : OpStep ks K := ⟨x.ctx, x.req, x.obs.1, x.pre, x.post⟩
 

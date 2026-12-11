@@ -31,12 +31,15 @@ variable {ks : KShared} {K : TyContract}
 /-! ## Fixing steps (B1.4.1.4) -/
 
 /-- The content that a request writes in the leaf `l` by an ordinary write (Spec 1 §67) or by a
-`writeShared` without a memory order, inherited or concurrent (Spec 1 §68; C39), if it writes it.
-It is an operand of the request: it depends on no observation. -/
+`writeShared` of kind `store`, inherited or concurrent (Spec 1 §68; C39), if it writes it. It is an
+operand of the request: it depends on no observation. The memory order of a concurrent `store`
+applies to the `Atomic` leaf of its region only (C39): the write of every other leaf of the
+region, in particular of a `Synchronized` leaf of a composite region (C38; `witness_d1`), is not
+atomic (C36), whatever the annotation. -/
 def EReq.plainW : EReq → Nat → Option Nat
   | .kernel (.write _ ls) w, l => if l ∈ ls then some (w l) else none
   | .kernel (.writeShared _ ls) w, l => if l ∈ ls then some (w l) else none
-  | .store _ region none w, l => if l ∈ region then some (w l) else none
+  | .store _ region _ w, l => if l ∈ region then some (w l) else none
   | _, _ => none
 
 /-- The content of `EReq.plainW` is the content `EReq.written` of the step, for every
@@ -49,14 +52,12 @@ theorem plainW_written {r : EReq} {l v : Nat} (o : EObs ks K r) (h : r.plainW l 
     | write a ls => exact h
     | writeShared a ls => exact h
     | _ => cases h
-  | store a region ord w =>
-    cases ord with
-    | none => exact h
-    | some o => cases h
+  | store a region ord w => exact h
   | _ => cases h
 
 /-- The content that the step of rank `k` fixes in the `Synchronized` leaf `l` (B1.4.1.4; C36), if
-it fixes it: the step writes `l` by an ordinary write or by a non-atomic `writeShared`. -/
+it fixes it: the step writes `l` by an ordinary write or by a `writeShared` of kind `store`,
+whose write of a `Synchronized` leaf is not atomic. -/
 def fixS (ks : KShared) (steps : List (ObsRec ks K)) (l k : Nat) : Option Nat :=
   if SyncLeaf ks l then steps[k]?.bind fun y => y.req.plainW l else none
 
@@ -149,7 +150,7 @@ def SyncCorr (ks : KShared) (st₀ : EState) (steps : List (ObsRec ks K))
   ∀ j x l v, steps[j]? = some x → x.req.syncAt x.obs.2 l = some v →
     Justified ks st₀ steps G ρ init0 j l v
 
-/-- **The justified executions** (B1.8, P35): the correspondence of values of milestone 2 on the
+/-- **The justified executions** (B1.8, P35): the correspondence of values `ValueCorr` on the
 steps of the instance, for the `Atomic` units, and the correspondence of the `Synchronized`
 observations. Neither supposes the validity of a value, `SafeConcurrentTrace` or the uniqueness
 of a source. -/

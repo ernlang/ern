@@ -186,7 +186,7 @@ abbrev D : DeferredV := obsD kAtomic id
 /-- The type contracts of the instance on the bounds `tyB`. -/
 abbrev T : TypeContracts := obsContracts kAtomic (gK tyB)
 
-/-- The initial store of the witnesses of milestone 2, restricted to the domain of the instance:
+/-- The initial store `bV0`, restricted to the domain of the instance:
 the `Synchronized` leaf 3 leaves it. -/
 def V0 : VStore := fun l =>
   if VDomO kAtomic (SC.ofS3 (S3.init atomicStatics)) l then bV0 l else none

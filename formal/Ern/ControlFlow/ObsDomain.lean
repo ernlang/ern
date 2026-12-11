@@ -71,8 +71,8 @@ anchors are those of `S_C`. -/
 def StoredRepr (rep : Nat → Nat) (ks : KShared) (s : SC) (V : VStore) : Prop :=
   ∀ l a, StoredBy s l a → VDomO ks s l → V l = some (rep a)
 
-/-- B1.4.1.4: a leaf of the domain of milestone 2 that is not `Synchronized` is in the domain; a
-leaf of the domain is in the domain of milestone 2 unless it holds a stored authority. -/
+/-- B1.4.1.4: a leaf of the domain `VDom` that is not `Synchronized` is in the domain; a
+leaf of the domain is in the domain `VDom` unless it holds a stored authority. -/
 theorem vdomO_iff_vdom {ks : KShared} {s : SC} {l : Nat} :
     (VDom ks s l ∧ ¬ SyncLeaf ks l) ↔ (VDomO ks s l ∧ ¬ StoredAccess s l) := by
   unfold VDom VDomO Observed

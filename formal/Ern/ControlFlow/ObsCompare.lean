@@ -1,21 +1,21 @@
 import Ern.ControlFlow.ObsExec
 
 /-!
-# Evaluation model with two content regimes: comparison with the instance of milestone 2
+# Evaluation model with two content regimes: comparison with the instance `evalInterface`
 
 Exploratory formalization of the design text, section B1.4.1.4. The design text is not normative;
 the frozen specifications prevail.
 
 The instance `obsInterface`, with the contracts `obsContracts` and the deferred effect `obsD`, and
-the instance `evalInterface` of milestone 2, with `domContracts` and `storeD`, are compared on an
+the instance `evalInterface`, with `domContracts` and `storeD`, are compared on an
 explicit fragment: no leaf is `Synchronized`, no leaf holds a stored authority in the state before
 or after the step, and the request stores no authority. On this fragment a successful step of
 one is a successful step of the other between the same states, with the same result
 (`obsStep_iff_evalStep`, `resultOfO_eq_resultOfB`, `ochain_chain`, `chain_ochain`).
 
 Outside the fragment the stores of the two instances differ: a `Synchronized` leaf is in the
-domain of milestone 2 and not in the domain of the instance (`stores_differ_sync`); a leaf that
-holds a stored authority is in the domain of the instance and not in the domain of milestone 2
+domain `VDom` and not in the domain of the instance (`stores_differ_sync`); a leaf that
+holds a stored authority is in the domain of the instance and not in the domain `VDom`
 (`stores_differ_stored`). No unconditional equivalence is stated.
 -/
 
@@ -35,7 +35,7 @@ theorem observed_iff_atomic (hS : ∀ l, ¬ SyncLeaf ks l) (l : Nat) :
   ⟨fun h => h.elim id fun h' => absurd h' (hS l), .inl⟩
 
 /-- Without a `Synchronized` leaf and without a stored authority, the domain of the instance is
-the domain of milestone 2. -/
+the domain `VDom`. -/
 theorem vdomO_iff_plain {s : SC} (hS : ∀ l, ¬ SyncLeaf ks l) (hst : ∀ l, ¬ StoredAccess s l)
     (l : Nat) : VDomO ks s l ↔ VDom ks s l :=
   ⟨fun h => ((vdomO_iff_vdom (ks := ks)).2 ⟨h, hst l⟩).1,
@@ -86,8 +86,8 @@ theorem OObs.ofE_fst (hS : ∀ l, ¬ SyncLeaf ks l) (r : EReq) (o : EObs ks K r)
 
 /-! ## Contracts, store and result on the fragment -/
 
-/-- On the fragment the type contracts of the instance and those of milestone 2 permit the same
-requests. -/
+/-- On the fragment the type contracts of the instance and the contracts `domContracts` permit
+the same requests. -/
 theorem permits_iff {r : EReq} {c : Nat} {s : RefState} {V : VStore}
     (hS : ∀ l, ¬ SyncLeaf ks l) (hst : ∀ l, ¬ StoredAccess s.1 l) :
     (obsContracts ks K').Permits r c s V ↔ (domContracts ks K').Permits r c s V := by
@@ -100,7 +100,7 @@ theorem permits_iff {r : EReq} {c : Nat} {s : RefState} {V : VStore}
     | _ => exact Iff.rfl
   | _ => exact Iff.rfl
 
-/-- On the fragment the deferred effect of the instance is the deferred effect of milestone 2,
+/-- On the fragment the deferred effect of the instance is the deferred effect `storeD`,
 for every passive representation and every residual content. -/
 theorem obsD_eq_storeD {rep : Nat → Nat} {resid : Nat → Nat → Nat} {r : EReq} {c : Nat}
     {s s' : RefState} {V : VStore} (hS : ∀ l, ¬ SyncLeaf ks l)
@@ -124,7 +124,7 @@ theorem obsD_eq_storeD {rep : Nat → Nat} {resid : Nat → Nat → Nat} {r : ER
   · have g' : ¬ VDomO ks s'.1 l := fun x => h' (e'.1 x)
     simp only [g', h', ↓reduceIte]
 
-/-- On the fragment the update of the store of the instance is the update of milestone 2. -/
+/-- On the fragment the update of the store of the instance is the update `updateV`. -/
 theorem updateVO_eq_updateV {rep : Nat → Nat} {resid : Nat → Nat → Nat} {r : EReq} {c : Nat}
     {o : OObs ks K r} {s s' : RefState} {V : VStore} (hS : ∀ l, ¬ SyncLeaf ks l)
     (hpre : ∀ l, ¬ StoredAccess s.1 l) (hpost : ∀ l, ¬ StoredAccess s'.1 l)
@@ -145,7 +145,7 @@ theorem updateVO_eq_updateV {rep : Nat → Nat} {resid : Nat → Nat → Nat} {r
       · have g : ¬ Observed ks l := fun x => ha ((observed_iff_atomic hS l).1 x)
         simp only [g, ha, ↓reduceIte]
 
-/-- The components of an ordinary read on the fragment are those of milestone 2. -/
+/-- The components of an ordinary read on the fragment are those of `readValsB`. -/
 theorem readValsO_eq_readValsB {s : SC} {V : VStore} {ls : List Nat}
     (oa : (l : Nat) → l ∈ ls → AtomicLeaf ks l → { v : Nat // K.Valid (K.tyOf l) v })
     (os : (l : Nat) → l ∈ ls → SyncLeaf ks l → { v : Nat // K.Valid (K.tyOf l) v })
@@ -157,8 +157,8 @@ theorem readValsO_eq_readValsB {s : SC} {V : VStore} {ls : List Nat}
   · simp only [ha, ↓reduceDIte]
   · simp only [ha, hS x.1, hst x.1, ↓reduceDIte, ↓reduceIte]
 
-/-- **B1.4.1.3 on the fragment**: the result of a step of the instance is the completed result of
-milestone 2 for the `Atomic` components of its observation. -/
+/-- **B1.4.1.3 on the fragment**: the result of a step of the instance is the completed result
+`resultOfB` for the `Atomic` components of its observation. -/
 theorem resultOfO_eq_resultOfB {r : EReq} {o : OObs ks K r} {s : RefState} {V : VStore}
     (hS : ∀ l, ¬ SyncLeaf ks l) (hst : ∀ l, ¬ StoredAccess s.1 l) :
     resultOfO ks K r o s V = resultOfB ks K r o.1 s V := by
@@ -173,7 +173,7 @@ theorem resultOfO_eq_resultOfB {r : EReq} {o : OObs ks K r} {s : RefState} {V : 
 
 /-- **B1.4.1.4, on an explicit fragment**: when no leaf is `Synchronized`, no leaf holds a stored
 authority before or after, and the request stores no authority, a successful step of the instance
-is a successful step of the instance of milestone 2 on the `Atomic` components of its
+is a successful step of the instance `evalInterface` on the `Atomic` components of its
 observation, between the same states, and conversely. Every passive representation, every
 residual content. -/
 theorem obsStep_iff_evalStep {rep : Nat → Nat} {resid : Nat → Nat → Nat} {r : EReq} {c : Nat}
@@ -192,7 +192,7 @@ def PlainSteps (steps : List (OpStep ks K)) : Prop :=
     ∀ l, storedIn x.req x.pre.1 l = none
 
 /-- **B1.4.1.4, on an explicit fragment**: a chain of the instance on the fragment is a chain of
-the instance of milestone 2, with the same contexts, requests, states and `Atomic`
+the instance `evalInterface`, with the same contexts, requests, states and `Atomic`
 observations. -/
 theorem ochain_chain {rep : Nat → Nat} {resid : Nat → Nat → Nat} {st : EState}
     {steps : List (ObsRec ks K)} (hS : ∀ l, ¬ SyncLeaf ks l)
@@ -206,12 +206,12 @@ theorem ochain_chain {rep : Nat → Nat} {resid : Nat → Nat → Nat} {st : ESt
     exact .cons (x := x.toE) ((obsStep_iff_evalStep hS hpre hpost hsto).1 hs)
       (ih fun y hy => hf y (List.mem_cons_of_mem _ hy))
 
-/-- The step of the instance that has the `Atomic` observation of a step of milestone 2, when no
+/-- The step of the instance that has the `Atomic` observation of a step of `evalInterface`, when no
 leaf is `Synchronized`. -/
 def OpStep.toO (hS : ∀ l, ¬ SyncLeaf ks l) (x : OpStep ks K) : ObsRec ks K :=
   ⟨x.ctx, x.req, OObs.ofE hS x.req x.obs, x.pre, x.post⟩
 
-/-- **B1.4.1.4, on an explicit fragment**: a chain of the instance of milestone 2 on the fragment
+/-- **B1.4.1.4, on an explicit fragment**: a chain of the instance `evalInterface` on the fragment
 is a chain of the instance. -/
 theorem chain_ochain {rep : Nat → Nat} {resid : Nat → Nat → Nat} {st : EState}
     {steps : List (OpStep ks K)} (hS : ∀ l, ¬ SyncLeaf ks l)
@@ -229,7 +229,7 @@ theorem chain_ochain {rep : Nat → Nat} {resid : Nat → Nat → Nat} {st : ESt
 /-! ## Outside the fragment (B1.4.1.4) -/
 
 /-- A `Synchronized` leaf that is usable and `Init` and holds no stored authority has a content in
-a store of milestone 2 and none in a store of the instance: the two stores differ. -/
+a store of `evalInterface` and none in a store of the instance: the two stores differ. -/
 theorem stores_differ_sync {s : SC} {V V' : VStore} {l : Nat} (hv : VInv ks s V)
     (hv' : VInvO ks s V') (hd : VDom ks s l) (hs : SyncLeaf ks l) : V l ≠ V' l := by
   intro e
@@ -238,7 +238,7 @@ theorem stores_differ_sync {s : SC} {V V' : VStore} {l : Nat} (hv : VInv ks s V)
   exact h2.2.2.2 (.inr hs)
 
 /-- A leaf of the domain of the instance that holds a stored authority has a content in a store
-of the instance and none in a store of milestone 2: the two stores differ. -/
+of the instance and none in a store of `evalInterface`: the two stores differ. -/
 theorem stores_differ_stored {s : SC} {V V' : VStore} {l : Nat} (hv : VInv ks s V)
     (hv' : VInvO ks s V') (hd : VDomO ks s l) (hs : StoredAccess s l) : V l ≠ V' l := by
   intro e

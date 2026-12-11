@@ -69,7 +69,8 @@ theorem witness_mixed_three :
   refine ⟨by decide, by decide, by decide, by decide +kernel,
     typedObs_of_check (by decide +kernel), ?_, by decide +kernel, by decide +kernel,
     by decide +kernel⟩
-  have hx : OWMixed.steps[1]? = some OWMixed.steps[1] := List.getElem?_eq_getElem (by decide +kernel)
+  have hx : OWMixed.steps[1]? = some OWMixed.steps[1] :=
+    List.getElem?_eq_getElem (by decide +kernel)
   exact ⟨_, hx, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel⟩
 
