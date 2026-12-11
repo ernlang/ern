@@ -178,6 +178,7 @@ import Ern.ControlFlow.AcceptReady
 import Ern.ControlFlow.AcceptInv
 import Ern.ControlFlow.AcceptCentralSafe
 import Ern.ControlFlow.AcceptCentralChecks
+import Ern.ControlFlow.AcceptNoUncovered
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
