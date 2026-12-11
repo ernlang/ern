@@ -1,5 +1,5 @@
 import Ern.ControlFlow.ObsWitnessCentral
-import Ern.ControlFlow.ObsImage
+import Ern.ControlFlow.ObsProgImage
 
 /-!
 # Witnesses of the sources of a `Synchronized` leaf
@@ -434,7 +434,9 @@ this execution: the units, the coverage of the steps, of the observations of uni
 observations of `Synchronized` leaves, at most one unit and no controller operation by step, the
 observations of the unit-less leaves, the initial writes and the local well-formedness. Its
 conclusion applies: the observations are typed by `justified_chain_image`, with no check of
-their values, and the chain is the image of a chain of the typed instance. -/
+their values, and the chain is the image of a chain of the typed instance. The pre-execution is
+the image of a pre-execution of the typed instance for the image of the program
+(`opreExec_typed_of_typedObs`). -/
 theorem witness_sync_one_source {pm : ProviderMeta} :
     OExecution (noRealFail (owI tyC OWH.T OWH.D))
       (obsResult kAtomic mutexLayout (rawK (gK tyC)) OWH.T OWH.D) .localStop atomicStatics
@@ -457,8 +459,14 @@ theorem witness_sync_one_source {pm : ProviderMeta} :
     InitWritesOK kAtomic (fun l v => (gK tyC).Valid ((gK tyC).tyOf l) v)
       (OWH.steps.map ObsRec.toE) OWH.G.toGraph OWH.K OWH.init ∧
     LocalWFO kAtomic (fun l v => (gK tyC).Valid ((gK tyC).tyOf l) v) OWH.steps ∧
-    ∃ steps' : List (ObsRec kAtomic (gK tyC)),
-      OChain mutexLayout OWH.T OWH.D OWH.st₀ steps' ∧ OImageList steps' OWH.steps := by
+    (∃ steps' : List (ObsRec kAtomic (gK tyC)),
+      OChain mutexLayout OWH.T OWH.D OWH.st₀ steps' ∧ OImageList steps' OWH.steps) ∧
+    ∃ tr', OPreExec (noRealFail (owI tyC OWH.T OWH.D)).typed
+        (obsResult kAtomic mutexLayout (gK tyC) OWH.T OWH.D) .localStop atomicStatics OW42.V0
+        (OWH.prog.image (typedMap kAtomic mutexLayout (gK tyC) OWH.T OWH.D)) tr'
+        (OWH.fin.image (typedMap kAtomic mutexLayout (gK tyC) OWH.T OWH.D)) ∧
+      TraceImage (typedMap kAtomic mutexLayout (gK tyC) OWH.T OWH.D) (TypedRel kAtomic (gK tyC))
+        OWH.tr tr' := by
   have hok : owOk tyC OWH.T OWH.D OW42.V0 OWH.prog OWH.sched .localStop = true := by
     decide +kernel
   have hcons : OWH.G.toGraph.EventConsistent := by decide +kernel
@@ -522,6 +530,6 @@ theorem witness_sync_one_source {pm : ProviderMeta} :
   exact ⟨hex, himg.1, syncObs_of_check (by decide +kernel), hcj, hS, hfc, hcomp,
     by decide +kernel, fun w => ⟨fun h => justified_unique (hcomp 12) h hj2, fun h => h ▸ hj2⟩,
     hul', hcov, how.1, hsc, fun x hx => (hall x hx).1, fun x hx => (hall x hx).2.1, hnon, hiw,
-    hlwf, himg.2⟩
+    hlwf, himg.2, opreExec_typed_of_typedObs (owPreExec hok) himg.1⟩
 
 end Ern.ControlFlow

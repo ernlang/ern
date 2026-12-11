@@ -141,6 +141,7 @@ import Ern.ControlFlow.ObsValidity
 import Ern.ControlFlow.ObsWitnessSync
 import Ern.ControlFlow.ObsImage
 import Ern.ControlFlow.ProgImage
+import Ern.ControlFlow.ObsProgImage
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
