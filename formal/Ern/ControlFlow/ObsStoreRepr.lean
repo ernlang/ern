@@ -13,9 +13,9 @@ B1.4.3 (P09). The design text is not normative; the frozen specifications prevai
   authority only if it held it before, or if it is the leaf in which the step stores an
   authority (Spec 1 §65, §77).
 * `lstep_stored_target`: the leaf in which a step stores an authority holds it afterwards.
-* `SharedWriteFreeO`: the named premise that no write other than an ordinary write writes a leaf
-  that holds an active derived authority. The ordinary write has it as the second clause of its
-  contract (Spec 1 §67.3); `TypeContracts` cannot carry it for the other writes.
+* `SharedWriteFreeO`: the named premise that no inherited `writeShared` and no concurrent `store`
+  writes a leaf that holds an active derived authority. The ordinary write has it as the second
+  clause of its contract (Spec 1 §67.3); `TypeContracts` cannot carry it for the other writes.
 * `step_storedRepr`: every step of a treated family preserves `StoredRepr`, under the write
   contract, `SharedWriteFreeO` and the uniqueness of the stored authority of a leaf.
 * `step_storedUnique`: the same steps preserve the uniqueness, with no premise on the store:
@@ -305,41 +305,53 @@ theorem lstep_stored_target {r : EReq} {c : Nat} {o : EObs ks K r} {st st' : Ref
     · simp [hl] at hs'
   | _ => cases hs
 
-/-! ## The premise on the writes other than the ordinary write (Spec 1 §68.3; B1.4.3) -/
+/-! ## The premise on the shared writes (Spec 1 §68.3; B1.4.3) -/
 
-/-- The request is an ordinary write (Spec 1 §67). -/
-def EReq.OrdinaryWrite : EReq → Prop
-  | .kernel (.write _ _) _ => True
-  | _ => False
+/-- **Named premise of the shared writes** (Spec 1 §68.3; B1.4.3): no inherited `writeShared` and
+no concurrent `store` writes a leaf that holds an active derived authority. The ordinary write has
+this condition as the second clause of its contract (Spec 1 §67.3); the contracts of
+`TypeContracts` read O9 and O10 only and cannot carry it for O11 and the concurrent `store`. An
+RMW and a successful CAS need no premise: the reference accepts them on `Atomic` leaves only,
+which are outside the domain of the store. -/
+def SharedWriteFreeO : EReq → SC → Prop
+  | .kernel (.writeShared _ ls) _, s => ∀ l ∈ ls, ¬ StoredAccess s l
+  | .store _ region _ _, s => ∀ l ∈ region, ¬ StoredAccess s l
+  | _, _ => True
 
-instance (r : EReq) : Decidable r.OrdinaryWrite := by
+instance (r : EReq) (s : SC) : Decidable (SharedWriteFreeO r s) := by
   cases r with
-  | kernel op w => cases op <;> unfold EReq.OrdinaryWrite <;> infer_instance
-  | _ => unfold EReq.OrdinaryWrite <;> infer_instance
+  | kernel op w => cases op <;> unfold SharedWriteFreeO <;> infer_instance
+  | _ => unfold SharedWriteFreeO <;> infer_instance
 
-/-- **Named premise of the shared writes** (Spec 1 §68.3; B1.4.3): no request other than an
-ordinary write writes a leaf that holds an active derived authority, observed or not. The ordinary
-write has this condition as the second clause of its contract (Spec 1 §67.3); the contracts of
-`TypeContracts` read O9 and O10 only and cannot carry it for O11 and the concurrent writes. -/
-def SharedWriteFreeO (r : EReq) (o : EObs ks K r) (s : SC) : Prop :=
-  ¬ r.OrdinaryWrite → ∀ l, r.written o l ≠ none → ¬ StoredAccess s l
-
-/-- Under the write contract of `obsContracts` and `SharedWriteFreeO`, no leaf that a successful
-step writes holds an active derived authority (Spec 1 §67.3, §68.3). -/
+/-- Under the write contract of `obsContracts` and `SharedWriteFreeO`, no leaf outside the observed
+leaves that a successful step writes holds an active derived authority (Spec 1 §67.3, §68.3). -/
 theorem written_free {K' : TyContract} {D : DeferredV} {r : EReq} {c : Nat} {o : OObs ks K r}
     {st st' : EState} (h : ObsStep ks L K (obsContracts ks K') D r c o st st')
-    (hfree : SharedWriteFreeO r o.1 st.1.1) (l : Nat) (hw : r.written o.1 l ≠ none) :
-    ¬ StoredAccess st.1.1 l := by
-  by_cases ho : r.OrdinaryWrite
-  · cases r with
-    | kernel op w =>
-      cases op with
-      | write a ls =>
-        have hm : l ∈ ls := ite_some_ne_none.1 hw
-        exact h.1.2 l hm
-      | _ => exact False.elim ho
-    | _ => exact False.elim ho
-  · exact hfree ho l hw
+    (hfree : SharedWriteFreeO r st.1.1) (l : Nat) (hw : r.written o.1 l ≠ none)
+    (hob : ¬ Observed ks l) : ¬ StoredAccess st.1.1 l := by
+  cases r with
+  | kernel op wv =>
+    cases op with
+    | write a ls => exact h.1.2 l (ite_some_ne_none.1 hw)
+    | writeShared a ls => exact hfree l (ite_some_ne_none.1 hw)
+    | _ => exact absurd rfl hw
+  | store a region ord wv => exact hfree l (ite_some_ne_none.1 hw)
+  | rmw a l' ord f =>
+    have hl : l = l' := ite_some_ne_none.1 hw
+    subst hl
+    exact absurd (.inl (atomic_of_rmw h.2.1)) hob
+  | cas a l' su fa e rep =>
+    obtain ⟨⟨⟨v, b⟩, ho⟩, os⟩ := o
+    cases b with
+    | false =>
+      have hw' : (if l = l' ∧ false = true then some rep else none) ≠ none := hw
+      simp at hw'
+    | true =>
+      have hw' : (if l = l' ∧ true = true then some rep else none) ≠ none := hw
+      have hl : l = l' := (ite_some_ne_none.1 hw').1
+      subst hl
+      exact absurd (.inl (atomic_of_cas h.2.1)) hob
+  | _ => exact absurd rfl hw
 
 /-! ## The domain at a leaf that a step does not write (B1.4.1.4) -/
 
@@ -435,7 +447,7 @@ theorem step_storedRepr {K' : TyContract} {rep : Nat → Nat} {r : EReq} {c : Na
     {o : OObs ks K r} {st st' : EState}
     (h : ObsStep ks L K (obsContracts ks K') (obsD ks rep) r c o st st')
     (hfam : domFam (eLabel r c o.1) ≠ .other) (hwf : ConcurrentWF st.1.1)
-    (hfree : SharedWriteFreeO r o.1 st.1.1) (hu : StoredUnique st.1.1)
+    (hfree : SharedWriteFreeO r st.1.1) (hu : StoredUnique st.1.1)
     (hrep : StoredRepr rep ks st.1.1 st.2) : StoredRepr rep ks st'.1.1 st'.2 := by
   have hnd := hwf.1.nodup
   intro l b hb hd'
@@ -466,7 +478,9 @@ theorem step_storedRepr {K' : TyContract} {rep : Nat → Nat} {r : EReq} {c : Na
     have hnw : r.written o.1 l = none := by
       cases hw : r.written o.1 l with
       | none => rfl
-      | some w => exact absurd hsa (written_free h hfree l (by rw [hw]; exact fun e => by cases e))
+      | some w =>
+        exact absurd hsa
+          (written_free h hfree l (by rw [hw]; exact fun e => by cases e) hd'.2.2.2)
     have hd : VDomO ks st.1.1 l := ((step_writeAccO h hr hfam hwf).2 l (.inl hnw)).1 hd'
     have e : st'.2 l = st.2 l := by
       rw [h.2.2]

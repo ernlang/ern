@@ -238,9 +238,9 @@ theorem witness_obs_shared_stored :
     OWS.runs OWS.T (OWS.progB OWS.T) 7 ∧
     StoredRepr id kAtomic (OWS.fin OWS.T (OWS.progB OWS.T) 6).st.1.1
       (OWS.fin OWS.T (OWS.progB OWS.T) 6).st.2 ∧
-    (∃ x, (OWS.steps OWS.T (OWS.progB OWS.T) 7)[2]? = some x ∧ ¬ x.req.OrdinaryWrite ∧
+    (∃ x, (OWS.steps OWS.T (OWS.progB OWS.T) 7)[2]? = some x ∧
       x.req.written x.obs.1 4 = some 7 ∧ StoredAccess x.pre.1.1 4 ∧
-      ¬ SharedWriteFreeO x.req x.obs.1 x.pre.1.1) ∧
+      ¬ SharedWriteFreeO x.req x.pre.1.1) ∧
     StoredBy (OWS.fin OWS.T (OWS.progB OWS.T) 7).st.1.1 4 1 ∧
     VDomO kAtomic (OWS.fin OWS.T (OWS.progB OWS.T) 7).st.1.1 4 ∧
     (OWS.fin OWS.T (OWS.progB OWS.T) 7).st.2 4 = some 7 ∧
@@ -257,13 +257,8 @@ theorem witness_obs_shared_stored :
   have hx : (OWS.steps OWS.T (OWS.progB OWS.T) 7)[2]? =
       some (OWS.steps OWS.T (OWS.progB OWS.T) 7)[2] :=
     List.getElem?_eq_getElem (by decide +kernel)
-  have h1 : ¬ (OWS.steps OWS.T (OWS.progB OWS.T) 7)[2].req.OrdinaryWrite := by decide +kernel
-  have h2 : (OWS.steps OWS.T (OWS.progB OWS.T) 7)[2].req.written
-      (OWS.steps OWS.T (OWS.progB OWS.T) 7)[2].obs.1 4 = some 7 := by decide +kernel
-  have h3 : StoredAccess (OWS.steps OWS.T (OWS.progB OWS.T) 7)[2].pre.1.1 4 := by
-    decide +kernel
   refine ⟨hok, storedRepr_of_check (by decide +kernel),
-    ⟨_, hx, h1, h2, h3, fun h => h h1 4 (by rw [h2]; exact fun e => by cases e) h3⟩,
+    ⟨_, hx, by decide +kernel, by decide +kernel, by decide +kernel⟩,
     hb, hd, hv, fun h => ?_, hall, OWS.run_vinvO hok hall⟩
   have e := h 4 1 hb hd
   rw [hv] at e
@@ -276,13 +271,11 @@ authority, so the step satisfies `SharedWriteFreeO`: the premise is inhabited. T
 leaf 4 is 7 after it and `StoredRepr` holds. -/
 theorem witness_obs_shared_free :
     OWS.runs OWS.T (OWS.progG OWS.T) 1 ∧
-    (∀ o : EObs kAtomic (rawK (gK ty0)) (.store 0 [4] none fun _ => 7),
-      SharedWriteFreeO (.store 0 [4] none fun _ => 7) o
-        (OWS.ini OWS.T (OWS.progG OWS.T)).st.1.1) ∧
+    SharedWriteFreeO (.store 0 [4] none fun _ => 7) (OWS.ini OWS.T (OWS.progG OWS.T)).st.1.1 ∧
     (OWS.fin OWS.T (OWS.progG OWS.T) 1).st.2 4 = some 7 ∧
     StoredRepr id kAtomic (OWS.fin OWS.T (OWS.progG OWS.T) 1).st.1.1
       (OWS.fin OWS.T (OWS.progG OWS.T) 1).st.2 :=
-  ⟨by decide +kernel, fun _ _ l _ => no_stored_of_roots (by decide +kernel) l, by decide +kernel,
+  ⟨by decide +kernel, by decide +kernel, by decide +kernel,
     storedRepr_of_check (by decide +kernel)⟩
 
 /-! ## A stored name after the release of its authority (Spec 1 §62, §65.2; B1.4.3) -/

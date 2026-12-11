@@ -93,6 +93,49 @@ theorem witness_obs_dead_place :
     by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel, hvo8, hvo9⟩
 
+namespace OWS
+
+/-- `derive` of the authority 1 over leaf 2 and O8 `store` of it into leaf 5; `derive` of the
+authority 2 over leaf 5; in a frame that receives the authority 2, with one local leaf of
+identity 7, `transfer` of leaf 5 into the local. -/
+def progX (T : TypeContracts) : Prog (owI ty0 T D) :=
+  bseq [owOp ty0 T D (.kernel (.derive 0 [2] .modify) ()),
+    owOp ty0 T D (.kernel (.store 1 5) ()),
+    owOp ty0 T D (.kernel (.derive 0 [5] .modify) ()),
+    .frame (fun _ => ⟨.kernel (.enter [2] [(none, 0)]) (), rfl⟩) .trap
+      (owOp ty0 T D (.kernel (.transfer 5 7) ()))]
+
+end OWS
+
+set_option maxHeartbeats 4000000 in
+/-- **Witness: the transfer of a leaf that holds a stored authority** (Spec 1 §63; B1.4.3,
+B1.4.5). Leaf 5 holds the stored authority 1 and has the content `rep 1`. The `transfer` of leaf
+5 into the local leaf 7 is a successful step and satisfies `HXferReq`: after it, leaf 7 holds the
+stored authority 1, is in the domain and has the content `rep 1`; leaf 5 holds no authority and
+is out of the store. `StoredRepr` holds before and after the transfer: the stored authority and
+its representation move together with the leaf. -/
+theorem witness_obs_transfer_stored :
+    OWS.runs OWS.T (OWS.progX OWS.T) 11 ∧ (OWS.steps OWS.T (OWS.progX OWS.T) 11).length = 5 ∧
+    (∃ x, (OWS.steps OWS.T (OWS.progX OWS.T) 11)[4]? = some x ∧
+      HXferReq kAtomic (gK ty0) x.req x.pre.1 x.post.1 ∧
+      xferSource x.req x.pre.1 x.post.1 7 = some 5 ∧ StoredBy x.pre.1.1 5 1 ∧
+      x.pre.2 5 = some 1 ∧ StoredRepr id kAtomic x.pre.1.1 x.pre.2) ∧
+    StoredBy (OWS.fin OWS.T (OWS.progX OWS.T) 11).st.1.1 7 1 ∧
+    VDomO kAtomic (OWS.fin OWS.T (OWS.progX OWS.T) 11).st.1.1 7 ∧
+    (OWS.fin OWS.T (OWS.progX OWS.T) 11).st.2 7 = some 1 ∧
+    ¬ StoredAccess (OWS.fin OWS.T (OWS.progX OWS.T) 11).st.1.1 5 ∧
+    (OWS.fin OWS.T (OWS.progX OWS.T) 11).st.2 5 = none ∧
+    StoredRepr id kAtomic (OWS.fin OWS.T (OWS.progX OWS.T) 11).st.1.1
+      (OWS.fin OWS.T (OWS.progX OWS.T) 11).st.2 := by
+  have hx : (OWS.steps OWS.T (OWS.progX OWS.T) 11)[4]? =
+      some (OWS.steps OWS.T (OWS.progX OWS.T) 11)[4] :=
+    List.getElem?_eq_getElem (by decide +kernel)
+  exact ⟨by decide +kernel, by decide +kernel,
+    ⟨_, hx, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+      storedRepr_of_check (by decide +kernel)⟩,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, storedRepr_of_check (by decide +kernel)⟩
+
 /-! ## The premises on stored names, written contents and observed leaves are inhabited -/
 
 set_option maxHeartbeats 4000000 in
