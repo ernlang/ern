@@ -20,7 +20,8 @@ design text is not normative; the frozen specifications prevail.
 * `vpair_hb`, `vfix_read_hb`: under `SafeConcurrentTrace`, `hb` relates the event of a step
   that fixes a leaf to the event of a later step that reads it.
 * `vconflict_order`: a conflict whose events `hb` orders is in the order of the trace.
-* `vread_content_fix`, `vread_content_init`, `maxFixer_unique`: the content a step reads is the
+* `vread_content_fix`, `vread_content_init`, `vread_content_init_hb`, `maxFixer_unique`: the
+  content a step reads is the
   content fixed by the last step that fixes the leaf before it, a maximal step for `hb` among
   the steps that fix the leaf and precede the reader, or the content of the first state.
 
@@ -551,6 +552,22 @@ theorem vread_content_init (hch : OChain L T D st₀ steps) (hfr : VFrame ks ste
     {x : ObsRec ks K} (hx : steps[j]? = some x) (hr : x.ReadsVO ks l)
     (hno : ∀ m w, m < j → steps[m]? = some w → ¬ w.FixesV ks l) : x.pre.2 l = st₀.2 l :=
   ochain_keep_init hch hfr j x hx hr.1 hno
+
+/-- **The content read when no fixing step precedes the reader for `hb`** (B1.4.1.4; C33). Under
+the premises of `vfix_read_hb` and the law `VFrame`: if the event of no step that fixes the leaf
+`l` precedes for `hb` the event of the step `j` that reads it, then `j` reads the content of `l`
+in the first state. An earlier fixing step would precede `j` for `hb`. -/
+theorem vread_content_init_hb (hdd : DDSound ks.toK) (hst : StaticsOK statics)
+    (h0 : σ 0 = (SC.ofS3 (S3.init statics), [], []))
+    (hcor : Corresponds G σ (olabels steps) ρ)
+    (hS : SafeConcurrentTrace pm ks L Rc σ (olabels steps) G ρ dat)
+    (h12 : CtlAtomic ks L σ (olabels steps)) (hcov : VCovered ks steps ρ)
+    (hacc : VAccessed ks L Rc σ steps) (hch : OChain L T D st₀ steps) (hfr : VFrame ks steps)
+    {j : Nat} {x : ObsRec ks K} (hx : steps[j]? = some x) (hr : x.ReadsVO ks l)
+    (hno : ∀ m w, steps[m]? = some w → w.FixesV ks l → ¬ StepPrec G ρ m j) :
+    x.pre.2 l = st₀.2 l :=
+  vread_content_init hch hfr hx hr fun m w hm hw hf =>
+    hno m w hw hf (vfix_read_hb hdd hst h0 hcor hS h12 hcov hacc hm hw hx hf hr)
 
 end Keep
 
