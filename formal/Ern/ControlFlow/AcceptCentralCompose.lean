@@ -157,7 +157,6 @@ theorem tr_split :
   rw [sched_split]
   exact IExec.etrace_append AWC.X (noRealFail AWC.I) AWC.R AWC.creations_ok (rest_ok (.inl rfl))
 
-set_option synthInstance.maxSize 4096 in
 /-- The run of the central witness that observes 0 is an execution with its graph (C26, C51). -/
 theorem central_exec :
     OExecution (noRealFail (owI tyB OW42.T OW42.D))

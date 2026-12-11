@@ -1,4 +1,5 @@
 import Ern.ControlFlow.AcceptCentralCompose
+import Ern.ControlFlow.AcceptStoreLimit
 import Ern.ControlFlow.VTransferWitnessOrder
 
 /-!
@@ -11,11 +12,15 @@ specifications prevail.
 * `ow_acceptedInv_vcoherence_ext`: on a run of the witness base that is a creation prefix
   followed by the run of bodies accepted from the states of an invariant, the coherence of the
   logical store with the moves of content (`accepted_vcoherence_ext`).
-* `ACS.witness_central_vcoherent`: it applies to the central witness, whose bodies are accepted
-  and move no content.
+* `ACS.witness_central_vcoherent`: it applies to the central witness, whose bodies are accepted;
+  no step of that execution has an effect of content on a leaf that is not observed, and the
+  four statements bear on no pair of its steps.
 * `XA.witness_transfer_not_accepted`: the witness of a transfer between two contexts is not
-  accepted with `Ready`: under the schedule in which the reader runs before the release, its read
-  is of class `reject`.
+  accepted with `Ready` after its creations: under the schedule in which the reader runs before
+  the transfer, its read is of class `reject`.
+* `XA.witness_transfer_read_not_ready`: in front of that read in the run of the witness, where
+  the read succeeds, the configuration is accepted with `Ready` for no family of judgments
+  whose rely keeps no content of the logical store.
 -/
 
 set_option autoImplicit false
@@ -118,20 +123,22 @@ end Base
 
 namespace ACS
 
-/-- **Witness: the coherence of the logical store with the moves of content, on the accepted
-central witness** (B1.8, P36, P37; B1.4.1.4; C51). The execution of the central witness, whose
-two bodies are accepted with `Ready` from the states of the kernel invariant. The named premises
-`VEffectCorr`, `EffectHandoff`, `ValidityOnce` and `VFrame` hold of it, and
-`accepted_vcoherence_ext` gives the four statements of `VCoherent`. The nine premises on the
-graph are those of `witness_central_composed`. The bodies move no content: no step is a
-transfer, and the premises on the moves are satisfied without one. -/
+/-- **Witness: the chain from the acceptance to the coherence of the logical store applies to the
+central witness, and concludes on no pair** (B1.8, P36, P37; B1.4.1.4; C51). The execution of
+the central witness, whose two bodies are accepted with `Ready` from the states of the kernel
+invariant. The named premises `VEffectCorr`, `EffectHandoff`, `ValidityOnce` and `VFrame` hold
+of it, and `accepted_vcoherence_ext` gives the four statements of `VCoherent`; the nine premises
+on the graph are those of `witness_central_composed`. No step of this execution fixes, reads or
+invalidates a leaf that is not observed: the premises on the effects of content hold of no step,
+and the four statements bear on no pair. It is not an inhabitant of the chain with an effect of
+content. -/
 theorem witness_central_vcoherent {pm : ProviderMeta} (PC : Nat → Nat → Prop) (h₁ : PC 1 3)
     (h₂ : PC 2 3) :
     VEffectCorr kAtomic mutexLayout refOrders (OW42.σ 0) (OW42.steps 0) GW42.K ∧
     EffectHandoff kAtomic mutexLayout refOrders (OW42.σ 0) (OW42.steps 0)
       (GW42.G true 0).toGraph GW42.K ∧
     ValidityOnce kAtomic (OW42.steps 0) ∧ VFrame kAtomic (OW42.steps 0) ∧
-    ((OW42.steps 0).all fun x => !x.req.IsTransfer) = true ∧
+    (∀ x ∈ OW42.steps 0, ∀ l, ¬ x.TouchesB kAtomic l) ∧
     VCoherent kAtomic OW42.st₀ (OW42.steps 0) (GW42.G true 0).toGraph GW42.K := by
   obtain ⟨-, -, hS, -⟩ := witness_central_composed (pm := pm) PC h₁ h₂
   have hB : TouchBound kAtomic (OW42.steps 0) 9 := by decide +kernel
@@ -142,7 +149,8 @@ theorem witness_central_vcoherent {pm : ProviderMeta} (PC : Nat → Nat → Prop
   have hvo : ValidityOnce kAtomic (OW42.steps 0) := validityOnce_of_check hB (by decide +kernel)
   have hfr : VFrame kAtomic (OW42.steps 0) :=
     vframe_obsD (obsRecs_chain central_exec.pre)
-  exact ⟨hec, heh, hvo, hfr, by decide +kernel,
+  have hno : ∀ x ∈ OW42.steps 0, ∀ l < 9, ¬ x.TouchesB kAtomic l := by decide +kernel
+  exact ⟨hec, heh, hvo, hfr, fun x hx l ht => hno x hx l (touch_lt hB hx ht) ht,
     ow_acceptedInv_vcoherence_ext (pm := pm) (m₀ := AWC.cfgA) (tr₂ := AWC.restTr 0)
       (Φ := AWC.Φ) (Ψ := AWC.Φ) (rely := RelyOf) (guar := GuarOf) (A := OW42.dat0) trivial
       central_exec tr_split (owPreExec AWC.creations_ok) creations_safeSteps
@@ -160,6 +168,8 @@ abbrev X : IExec (owI ty0 XW.T XW.D) := obsIExec kAtomic mutexLayout (rawK (gK t
 /-- Its result function. -/
 abbrev R : ResultFn (owI ty0 XW.T XW.D) :=
   obsResult kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D
+/-- The validity of a content for the bound of its leaf: every content is valid. -/
+abbrev Φ : Nat → Nat → Prop := fun l v => (gK ty0).Valid ((gK ty0).tyOf l) v
 
 /-- The moves of the initial context of the transfer witness until the end of its program. -/
 def creations : List (Move (owI ty0 XW.T XW.D)) :=
@@ -181,18 +191,18 @@ def cfg₁ : Config (owI ty0 XW.T XW.D) :=
 def tr₁ : List (StepLabel (owI ty0 XW.T XW.D) × Config (owI ty0 XW.T XW.D)) :=
   X.etrace (noRealFail (owI ty0 XW.T XW.D)) R .localStop cfg₀ mvs
 
-/-- **Witness: the program of a transfer between two contexts is not accepted with `Ready`**
-(B1.7, P31, P33; B1.8, P36; Spec 1 §43, §66.2). The program of `witness_transfer_read`, from the
-configuration after its creations, under the schedule in which context 1, the reader, runs
-first: after its `acquire` read of the unit of leaf 1, it is in front of the read of the leaf 5
-through the authority 3. Context 2 has neither transferred the leaf 4 into the leaf 5 nor
-released the authority 4, derived from the authority 3: the leaf 5 is not `Init` (Spec 1 §66.1)
-and the effective mode of the authority 3 on it is absent (Spec 1 §66.2); the read is of class
-`reject` for every observation. Hence no family of judgments whose domains contain the observation of
-this run accepts the configuration with `Ready`, whatever rely, guarantee, exit states and
-protocol premises: `accepted_transport` would exclude this pending request. The execution of
-`witness_transfer_read` is safe by its schedule, in which the release precedes the read; the
-order between the release and the read is a premise on the graph, which the judgment does not
+/-- **Witness: the program of a transfer between two contexts is not accepted with `Ready` after
+its creations** (B1.7, P31, P33; B1.8, P36; Spec 1 §66.1, §66.2). The program of
+`witness_transfer_read`, from the configuration after its creations, under the schedule in
+which context 1, the reader, runs first: after its `acquire` read of the unit of leaf 1, it is in
+front of the read of the leaf 5 through the authority 3. Context 2 has neither transferred the
+leaf 4 into the leaf 5 nor released the authority 4, derived from the authority 3: the leaf 5 is
+not `Init` (Spec 1 §66.1) and the effective mode of the authority 3 on it is absent (Spec 1
+§66.2); the read is of class `reject` for every observation. Hence no family of judgments with
+the typed domain accepts the configuration with `Ready`, whatever rely, guarantee, invariant,
+exit states and protocol premises: `acceptedInv_transport` would exclude this pending request.
+The execution of `witness_transfer_read` is safe by its schedule, in which the transfer and the
+release precede the read; that order is a premise on the graph, which the judgment does not
 give. -/
 theorem witness_transfer_not_accepted (pm : ProviderMeta) :
     owOk ty0 XW.T XW.D OW42.V0 XW.prog creations .localStop = true ∧
@@ -201,14 +211,15 @@ theorem witness_transfer_not_accepted (pm : ProviderMeta) :
     cfg₁.st.1.1.I 5 ≠ .init ∧ effective (cfg₁.st.1.1.view 1) 3 5 = none ∧
     ¬ Read3Pre (cfg₁.st.1.1.view 1) 3 [5] ∧
     cfg₁.PendingReject 1 ∧
-    ∀ {Ob : Type}
-      (Js : Nat → Judgment (safeInterface pm kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D) Ob)
-      (Sc : Nat → Prop) (PC : Nat → Ob → Prop)
+    ∀ (rely guar : Nat → EState → EState → Prop) (Sc : Nat → Prop) (PC : Nat → Nat → Prop)
       (k₀ : Nat → List (Kont (safeInterface pm kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D)))
-      (Posts : Nat → APred (safeInterface pm kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D)),
-      DomHyp Js cfg₀.st (safeTrace pm tr₁) →
-      ¬ Accepted Js (safeResult pm kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D) True Sc PC k₀
-        Posts (cfg₀.image (safeMap pm kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D)) := by
+      (Posts : Nat → APred (safeInterface pm kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D))
+      (Inv : EState → Prop),
+      ¬ AcceptedInv
+        (fun c => safeJudg pm kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D Φ (rely c) (guar c)
+          (resDom kAtomic Φ))
+        (safeResult pm kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D) True Sc PC k₀ Posts Inv
+        (cfg₀.image (safeMap pm kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D)) := by
   have hok₀ : owOk ty0 XW.T XW.D OW42.V0 XW.prog creations .localStop = true := by
     decide +kernel
   have hok : X.eok (noRealFail (owI ty0 XW.T XW.D)) R .localStop cfg₀ mvs = true := by
@@ -223,17 +234,85 @@ theorem witness_transfer_not_accepted (pm : ProviderMeta) :
   have hprS : (cfg₁.image (safeMap pm kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D)).PendingReject
       1 := (pending_safe (pm := pm) cfg₁ 1).2.2.2.1 hpr
   refine ⟨hok₀, hok, hf, by decide +kernel, by decide +kernel, hne, hpr,
-    fun Js Sc PC k₀ Posts hdom hacc => ?_⟩
+    fun rely guar Sc PC k₀ Posts Inv hacc => ?_⟩
   have hend : EndsSafe pm kAtomic mutexLayout (obsRecs cfg₀.st tr₁) :=
     endsSafe_of_noEnd (by decide +kernel)
+  have h₁ : typedObsB (gK ty0) (obsRecs cfg₀.st tr₁) = true := by decide +kernel
+  have h₂ : ((obsRecs cfg₀.st tr₁).all fun x => readObservedB kAtomic x.req) = true := by
+    decide +kernel
   have hthr : ∃ (q : Prog (owI ty0 XW.T XW.D)) (k : List (Kont (owI ty0 XW.T XW.D)))
       (e : Env), cfg₁.thr 1 = some ⟨.run q, k, e, false⟩ := ⟨_, _, _, rfl⟩
   obtain ⟨q, k, e, hthr⟩ := hthr
-  obtain ⟨th, hth, env, h | h⟩ := (accepted_transport trivial hacc hrun hdom hend).2.2 1 hprS
+  obtain ⟨th, hth, env, h | h⟩ := (acceptedInv_transport_recs (Φ := Φ) (Ψ := Φ) (rely := rely)
+    (guar := guar) trivial hacc hrun
+    (fun x hx => ⟨typedObs_of_check h₁ x hx, readOKO_of_observed (List.all_eq_true.1 h₂ x hx)⟩)
+    hend).2.2.2 1 hprS
   all_goals
     rw [thr_image, hthr] at hth
     obtain rfl := Option.some.inj hth
     cases (congrArg Thread.focus h)
+
+/-- The moves of the witness until context 1 is in front of its read of the leaf 5: the
+creations, the run of context 2 and the `acquire` read of context 1. -/
+def toRead : List (Move (owI ty0 XW.T XW.D)) :=
+  (List.replicate 30 0 ++ List.replicate 7 2 ++ List.replicate 3 1).map fun c =>
+    owMv ty0 XW.T XW.D c (fun _ => 0) (fun _ => 0)
+
+/-- The configuration in front of that read. -/
+def cfgR : Config (owI ty0 XW.T XW.D) :=
+  owFinal ty0 XW.T XW.D OW42.V0 XW.prog toRead .localStop
+
+/-- **Witness: in front of the read of the destination of the transfer, no judgment whose rely
+keeps no content of the logical store accepts with `Ready`** (B1.7, P31, P33; B1.8, P36; Spec 1
+§66.3). The run of `witness_transfer_read` until context 1 is in front of its read of the leaf
+5: context 2 has transferred the leaf 4 into it and released its authority. The preconditions
+of the read hold on the view of context 1 (Spec 1 §66.1, §66.2), the leaf 5 is in the domain of
+the store with the content 9, and the next move of the witness is this read, which succeeds.
+The contexts 0 and 2 have completed their programs, and context 1 has this read left. Yet the
+configuration is accepted with `Ready` for no family of judgments on the safe instance in which
+the rely of context 1 contains the changes of the logical store alone, whatever bound,
+guarantee, domain, invariant, exit states and protocol premises: by `not_opPrem_read_store` the
+premises of the rule of the read do not hold in any stable analysis state that contains this
+state. The rely read from the rights is such a rely (`RelyOf.of_store`): its guarantee has no
+clause on the store. -/
+theorem witness_transfer_read_not_ready (pm : ProviderMeta) :
+    XW.sched = toRead ++ [owMv ty0 XW.T XW.D 1 (fun _ => 0) (fun _ => 0)] ∧
+    owOk ty0 XW.T XW.D OW42.V0 XW.prog XW.sched .localStop = true ∧
+    owOk ty0 XW.T XW.D OW42.V0 XW.prog toRead .localStop = true ∧
+    cfgR.Fronts 1 (.kernel (.read 3 [5]) ()) ∧
+    Read3Pre (cfgR.st.1.1.view 1) 3 [5] ∧
+    VDomO kAtomic cfgR.st.1.1 5 ∧ cfgR.st.2 5 = some 9 ∧
+    (∀ c s V', RelyOf c s (s.1, V')) ∧
+    ∀ (Ψ : Nat → Nat → Prop) (rely guar : Nat → EState → EState → Prop)
+      (dom : Nat → (r : EReq) → OObs kAtomic (rawK (gK ty0)) r → EState → Prop)
+      (Sc : Nat → Prop) (PC : Nat → Nat → Prop)
+      (k₀ : Nat → List (Kont (safeInterface pm kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D)))
+      (Posts : Nat → APred (safeInterface pm kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D))
+      (Inv : EState → Prop), (∀ s V', rely 1 s (s.1, V')) →
+      ¬ AcceptedInv
+        (fun c => safeJudg pm kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D Ψ (rely c) (guar c)
+          (dom c))
+        (safeResult pm kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D) True Sc PC k₀ Posts Inv
+        (cfgR.image (safeMap pm kAtomic mutexLayout (rawK (gK ty0)) XW.T XW.D)) := by
+  have hd : VDomO kAtomic cfgR.st.1.1 5 := by decide +kernel
+  refine ⟨rfl, XW.ok, by decide +kernel, fronts_of_front? (by rfl), by decide +kernel, hd,
+    by decide +kernel, RelyOf.of_store,
+    fun Ψ rely guar dom Sc PC k₀ Posts Inv hrel hacc => ?_⟩
+  have hthr : ∃ (w : Env → Nat) (e : Env), cfgR.thr 1 =
+      some ⟨.run (.op (fun _ => ⟨.kernel (.read 3 [5]) (), rfl⟩) w (some 1) .trap), [.finish], e,
+        false⟩ := ⟨_, _, rfl⟩
+  obtain ⟨w, e, hthr⟩ := hthr
+  obtain ⟨-, h | ⟨env, h | h⟩ | ⟨A, p, O, env, hth, hder, hA, -⟩⟩ :=
+    hacc.body 1 _ (by rw [thr_image, hthr]; rfl)
+  · cases h
+  · cases (congrArg Thread.focus h)
+  · cases (congrArg Thread.focus h)
+  · obtain rfl : p = .op (fun _ => ⟨.kernel (.read 3 [5]) (), rfl⟩) w (some 1) .trap :=
+      (Focus.run.inj (congrArg Thread.focus hth)).symm
+    cases hder with
+    | opTrap hp =>
+      exact not_opPrem_read_store (ks := kAtomic) (K' := gK ty0) (a := fun _ => 3)
+        (ls := fun _ => [5]) (l := 5) hA (List.mem_singleton.2 rfl) hd (hrel _ _) hp
 
 end XA
 
