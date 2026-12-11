@@ -158,6 +158,7 @@ import Ern.ControlFlow.BootWitnesses
 import Ern.ControlFlow.SafeCompose
 import Ern.ControlFlow.SafeComposeWitnesses
 import Ern.ControlFlow.VCoherence
+import Ern.ControlFlow.VCoherenceWitnesses
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
