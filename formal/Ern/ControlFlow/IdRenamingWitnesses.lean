@@ -11,11 +11,11 @@ design text is not normative; the frozen specifications prevail.
 * `witness_idsBound_init`: the premise `IdsBound` holds on the initial state.
 * `witness_idsBound_necessary`: on a state with a dependency that names no authority of the
   state, the conclusion of `scRen_swap` fails. The state is not shown to be reachable.
-* `witness_derive_orders_equiv`: two contexts each derive an authority, over disjoint leaves;
-  both orders are steps from one configuration, and the two last configurations are related by
-  the transposition of the two new identities. The configuration is the one a run reaches with
-  its dependencies replaced by the empty ones: the dependencies of the configuration of the run
-  are not computed here.
+* `witness_derive_orders_equiv`: two contexts each derive an authority, from two authorities
+  of disjoint footprints; both orders are steps from one configuration, and the two last
+  configurations are related by the transposition of the two new identities. The configuration
+  is the one a run reaches with its dependencies replaced by the empty ones: the dependencies
+  of the configuration of the run are not computed here.
 * `witness_identity_compare`: a context compares by `<` the identity it derived and the
   identity another context derived and wrote in a leaf; it takes one branch in one order of
   the two `derive` and the other branch in the other order.
@@ -126,12 +126,13 @@ abbrev T : TypeContracts := obsContracts kAtomic (gK ty)
 /-- The instance. -/
 abbrev I : OpInterface := owI ty T D
 
-/-- The creator derives two authorities over the leaves 1 and 3 and gives one to each of two
-contexts. Context 1 derives an authority over the leaf 1, context 2 over the leaf 3; each binds
-the identity it receives to its variable 0. -/
+/-- The creator derives an authority over the leaf 1 and an authority over the leaf 3, and gives
+one to each of two contexts. Context 1 derives an authority over the leaf 1 from the first,
+context 2 an authority over the leaf 3 from the second: the footprints of the two sources are
+disjoint. Each binds the identity it receives to its variable 0. -/
 def prog : Prog I :=
-  bseq [owOp ty T D (.kernel (.derive 0 [1, 3] .observe) ()),
-    owOp ty T D (.kernel (.derive 0 [1, 3] .observe) ()),
+  bseq [owOp ty T D (.kernel (.derive 0 [1] .observe) ()),
+    owOp ty T D (.kernel (.derive 0 [3] .observe) ()),
     .spawn (fun _ => ⟨.spawn [1] [], rfl⟩) .trap
       (owOp ty T D (.kernel (.derive 1 [1] .observe) ()) (x := some 0)) (some 0),
     .spawn (fun _ => ⟨.spawn [2] [], rfl⟩) .trap
@@ -168,7 +169,8 @@ end IRW
 
 /-- **Witness: two `derive` of two contexts in both orders lead to equivalent configurations**
 (B1.5, P26; Spec 1 §60; C2). From `IRW.cfg₀`, the executor follows the step of context 1 then
-that of context 2, and the two steps in the other order. The state has three authorities and
+that of context 2, and the two steps in the other order; the sources of the two `derive` are
+two authorities of disjoint footprints. The state has three authorities and
 satisfies `IdsBound`. The identity a context receives is 3 when its `derive` is first and 4
 otherwise. The two last configurations are related by the transposition of the identities 3
 and 4, for the marked variable 0 of each of the two contexts, and they are equivalent: the
@@ -265,17 +267,20 @@ abbrev T : TypeContracts := domContracts kAtomic (gK ty0)
 /-- The deferred effect of the fragment, residual content 0. -/
 abbrev D : DeferredV := bD 0
 
-/-- The creator derives two authorities over the leaves 1 and 3 and gives one to each of two
-contexts. Context 1 derives an authority over the leaf 1, binds its identity and writes it in
-the leaf 3. Context 2 derives an authority over the leaf 3, binds its identity to the variable
-0, reads the leaf 3 into the variable 1, and compares the two variables by `<`: it reads the
-leaf 3 again when the first is below the second. -/
+/-- The creator derives an authority over the leaf 1 and two authorities over the leaf 3. It
+gives the first and the third to context 1, and the second to context 2. Context 1 derives an
+authority over the leaf 1 from the first, binds its identity and writes it in the leaf 3 through
+the third. Context 2 derives an authority over the leaf 3 from the second, binds its identity to
+the variable 0, reads the leaf 3 into the variable 1, and compares the two variables by `<`: it
+reads the leaf 3 again when the first is below the second. The footprints of the sources of the
+two `derive` of the contexts are disjoint. -/
 def prog : Prog (gI ty0 T D) :=
-  bseq [gop ty0 T D (.kernel (.derive 0 [1, 3] .observe) ()),
-    gop ty0 T D (.kernel (.derive 0 [1, 3] .observe) ()),
-    .spawn (fun _ => ⟨.spawn [1] [], rfl⟩) .trap
+  bseq [gop ty0 T D (.kernel (.derive 0 [1] .observe) ()),
+    gop ty0 T D (.kernel (.derive 0 [3] .observe) ()),
+    gop ty0 T D (.kernel (.derive 0 [3] .observe) ()),
+    .spawn (fun _ => ⟨.spawn [1, 3] [], rfl⟩) .trap
       (bseq [gop ty0 T D (.kernel (.derive 1 [1] .observe) ()) (x := some 0),
-        .op (fun e => ⟨.store 1 [3] none (fun _ => e 0), rfl⟩) (fun e => e 0) none .trap])
+        .op (fun e => ⟨.store 3 [3] none (fun _ => e 0), rfl⟩) (fun e => e 0) none .trap])
       (some 0),
     .spawn (fun _ => ⟨.spawn [2] [], rfl⟩) .trap
       (bseq [gop ty0 T D (.kernel (.derive 2 [3] .observe) ()) (x := some 0),
@@ -286,7 +291,7 @@ def prog : Prog (gI ty0 T D) :=
 /-- The schedule: the creator; the `derive` of each context, that of context 2 first when
 `rev`; the write of context 1; the read, the comparison and the branch of context 2. -/
 def sched (rev : Bool) : List (Move (gI ty0 T D)) :=
-  (List.replicate 10 0 ++ (if rev then [2, 2, 1, 1] else [1, 1, 2, 2]) ++
+  (List.replicate 13 0 ++ (if rev then [2, 2, 1, 1] else [1, 1, 2, 2]) ++
     [1, 1, 2, 2, 2, 2, 2, 2]).map fun c => gmv ty0 T D c
 
 /-- The trace. -/
@@ -299,26 +304,26 @@ end WCmp
 set_option maxHeartbeats 4000000 in
 /-- **Witness: a comparison of two identities by `<` separates the two orders** (B1.5, P26;
 Spec 1 §60). The executor follows both schedules, which differ by the order of the `derive` of
-context 1 and of the `derive` of context 2, over disjoint leaves. The identities of context 2,
-its own and the one it reads, are 4 and 3 in one order and 3 and 4 in the other: the
-transposition of the two new identities sends one pair to the other. The comparison by `<`
+context 1 and of the `derive` of context 2, from sources of disjoint footprints. The identities
+of context 2, its own and the one it reads, are 5 and 4 in one order and 4 and 5 in the other:
+the transposition of the two new identities sends one pair to the other. The comparison by `<`
 takes the second branch in the first order and the first branch in the other: the trace of the
 other order has one more read. A program that orders two identities is not kept by the
 renaming. -/
 theorem witness_identity_compare :
     gOk ty0 WCmp.T WCmp.D bV0 WCmp.prog (WCmp.sched false) .localStop = true ∧
     gOk ty0 WCmp.T WCmp.D bV0 WCmp.prog (WCmp.sched true) .localStop = true ∧
-    (eprojLabels (WCmp.tr false)).take 4 = (eprojLabels (WCmp.tr true)).take 4 ∧
-    ((eprojLabels (WCmp.tr false)).drop 4).take 2 =
+    (eprojLabels (WCmp.tr false)).take 5 = (eprojLabels (WCmp.tr true)).take 5 ∧
+    ((eprojLabels (WCmp.tr false)).drop 5).take 2 =
       [.kernel 1 (.derive 1 [1] .observe), .kernel 2 (.derive 2 [3] .observe)] ∧
-    ((eprojLabels (WCmp.tr true)).drop 4).take 2 =
+    ((eprojLabels (WCmp.tr true)).drop 5).take 2 =
       [.kernel 2 (.derive 2 [3] .observe), .kernel 1 (.derive 1 [1] .observe)] ∧
-    (WCmp.fin false).envAt 2 0 = some 4 ∧ (WCmp.fin false).envAt 2 1 = some 3 ∧
-    (WCmp.fin true).envAt 2 0 = some 3 ∧ (WCmp.fin true).envAt 2 1 = some 4 ∧
-    (eprojLabels (WCmp.tr false)).drop 6 =
-      [.writeShared 1 1 [3] none .store, .kernel 2 (.read 2 [3])] ∧
-    (eprojLabels (WCmp.tr true)).drop 6 =
-      [.writeShared 1 1 [3] none .store, .kernel 2 (.read 2 [3]), .kernel 2 (.read 2 [3])] := by
+    (WCmp.fin false).envAt 2 0 = some 5 ∧ (WCmp.fin false).envAt 2 1 = some 4 ∧
+    (WCmp.fin true).envAt 2 0 = some 4 ∧ (WCmp.fin true).envAt 2 1 = some 5 ∧
+    (eprojLabels (WCmp.tr false)).drop 7 =
+      [.writeShared 1 3 [3] none .store, .kernel 2 (.read 2 [3])] ∧
+    (eprojLabels (WCmp.tr true)).drop 7 =
+      [.writeShared 1 3 [3] none .store, .kernel 2 (.read 2 [3]), .kernel 2 (.read 2 [3])] := by
   decide +kernel
 
 end Ern.ControlFlow
