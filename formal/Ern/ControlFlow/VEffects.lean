@@ -398,8 +398,8 @@ theorem transfer_cap (hdd : DDSound ks.toK) (hst : StaticsOK statics)
   · exact allows_modify (cap_of_hasRightFree hk.1.1.1 hrr'.1 hl)
   · exact allows_modify (cap_of_hasRightFree hk.1.1.1 hrr'.2.1 hl)
 
-/-- **The capability of the context of the storage of an authority on its target is `Modify`,
-before and after the step** (Spec 1 §65.3; C22.6, C43), on an `EncapsulatedTrace` from the
+/-- **The capability of the context of the storage of an authority on its target is `Modify`
+in the state of the step** (Spec 1 §65.3; C22.6, C43), on an `EncapsulatedTrace` from the
 initial state of Spec 1 §47. -/
 theorem store_cap (hdd : DDSound ks.toK) (hst : StaticsOK statics)
     (h0 : st₀.1 = (SC.ofS3 (S3.init statics), [], [])) (hch : OChain L T D st₀ steps)
