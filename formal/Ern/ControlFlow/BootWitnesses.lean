@@ -250,11 +250,13 @@ theorem initFirst_of_list {n : Nat} {U V S : Type} {W : ListGraph n Nat U V S}
     {σ : Nat → SC × SyncReg × ArenaReg} {lbls : List Label} {evs : List (Fin n)}
     {starts completes : List (Nat × Fin n)} {init : Fin n → Bool} {c₀ : Nat}
     (hcor : Corresponds W.toGraph σ lbls (listK evs starts completes))
-    (h : ∀ w : Fin n, init w = true → (W.ev w).ctx = c₀ ∧ ∀ d ∈ evs, w < d) :
+    (h : ∀ w : Fin n, init w = true →
+      (W.ev w).ctx = c₀ ∧ evs.all (fun d => decide (w.val < d.val)) = true) :
     InitFirst W.toGraph lbls (listK evs starts completes) init c₀ := by
   intro w hw
-  refine ⟨(h w hw).1, fun j hj d hreq hd => ⟨?_, (h w hw).2 d (List.mem_of_getElem? hd)⟩⟩
-  exact (h w hw).1.trans (hreq.symm.trans (hcor.ctx j hj d hd).symm)
+  refine ⟨(h w hw).1, fun j hj d hreq hd => ⟨?_, ?_⟩⟩
+  · exact (h w hw).1.trans (hreq.symm.trans (hcor.ctx j hj d hd).symm)
+  · exact of_decide_eq_true (List.all_eq_true.1 (h w hw).2 d (List.mem_of_getElem? hd))
 
 /-- **Witness: `InitFirst` holds, and the initial write is first for `mo`** (B1.6, P29; C31,
 C34). On the graph `GW40.GC` of the execution of `witness_write_cover_needed`: the initial
