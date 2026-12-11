@@ -183,9 +183,11 @@ theorem ready_store {a : Env → Nat} {ls : Env → List Nat} {ord : Env → Opt
 
 /-! ## The facts of each form, read in a finite analysis state -/
 
+variable {K' : TyContract}
+
 /-- **The facts that make an ordinary read `Ready`** (B1.7, P31): `held a c`, `quiet`, and for
 each leaf of the region `exer a Observe l` and `init l`. -/
-theorem ready_read_facts {fs : SState K} {a : Nat} {ls : List Nat}
+theorem ready_read_facts {fs : SState K'} {a : Nat} {ls : List Nat}
     (hh : SFact.ref (.held a c) ∈ fs) (hq : SFact.ref .quiet ∈ fs)
     (hl : ∀ l ∈ ls, SFact.ref (.exer a .observe l) ∈ fs ∧ SFact.ref (.init l) ∈ fs)
     (hna : ∀ l ∈ ls, ¬ AtomicLeaf ks l)
@@ -198,7 +200,7 @@ theorem ready_read_facts {fs : SState K} {a : Nat} {ls : List Nat}
 
 /-- **The facts that make a `readShared` `Ready`** (B1.7, P31): `held a c`, `quiet`,
 `exer a Observe l` and `init l`. -/
-theorem ready_readShared_facts {fs : SState K} {a l : Nat} {ord : MemOrder}
+theorem ready_readShared_facts {fs : SState K'} {a l : Nat} {ord : MemOrder}
     (hh : SFact.ref (.held a c) ∈ fs) (hq : SFact.ref .quiet ∈ fs)
     (he : SFact.ref (.exer a .observe l) ∈ fs) (hi : SFact.ref (.init l) ∈ fs)
     (hsh : ks.SharedMutable l) (hat : ∃ sz al, ks.SharedDiscipline l = some (.atomic sz al))
@@ -212,7 +214,7 @@ theorem ready_readShared_facts {fs : SState K} {a l : Nat} {ord : MemOrder}
 
 /-- **The facts that make a `store` `Ready`** (B1.7, P31): `held a c`, `quiet`, and for each
 leaf of the region `exer a Observe l`. No fact on initialization: a `store` reads no content. -/
-theorem ready_store_facts {fs : SState K} {a : Nat} {ls : List Nat} {ord : Option MemOrder}
+theorem ready_store_facts {fs : SState K'} {a : Nat} {ls : List Nat} {ord : Option MemOrder}
     {w : Env → Nat → Nat}
     (hh : SFact.ref (.held a c) ∈ fs) (hq : SFact.ref .quiet ∈ fs)
     (hl : ∀ l ∈ ls, SFact.ref (.exer a .observe l) ∈ fs)

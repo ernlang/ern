@@ -311,12 +311,41 @@ theorem SState.inv_rely {c : Nat} {A : SState K} (hsup : ∀ f ∈ A, f.Supporte
       show s'.1.2.1 = []
       rw [hg.reg]; exact hd
 
-/-- **Stability on the instance with observed leaves** (B1.7, P33). -/
-theorem SState.stable_obs {ks : KShared} {L : MutexLayout} {T : TypeContracts} {D : DeferredV}
-    {Φ : Nat → Nat → Prop} {guar : EState → EState → Prop}
-    {dom : (r : EReq) → OObs ks K r → EState → Prop} {c : Nat} {A : SState K}
+/-- **Stability on the instance with observed leaves** (B1.7, P33). The type contract of the
+facts need not be that of the instance. -/
+theorem SState.stable_obs {ks : KShared} {L : MutexLayout} {K' : TyContract} {T : TypeContracts}
+    {D : DeferredV} {Φ : Nat → Nat → Prop} {guar : EState → EState → Prop}
+    {dom : (r : EReq) → OObs ks K' r → EState → Prop} {c : Nat} {A : SState K}
     (hsup : ∀ f ∈ A, f.Supported c A) :
-    Stable (obsJudg ks L K T D Φ (RelyOf c) guar dom) A.inv :=
+    Stable (obsJudg ks L K' T D Φ (RelyOf c) guar dom) A.inv :=
   fun _ _ _ h hr => SState.inv_rely hsup h hr
+
+/-- The facts on the state of the reference: they read no environment. -/
+def SFact.isRef : SFact K → Bool
+  | .ref _ => true
+  | .base _ => false
+
+/-- An analysis state made of facts on the state of the reference holds in every environment as
+soon as it holds in one. -/
+theorem SState.den_env {A : SState K} (h : ∀ f ∈ A, f.isRef = true) {e e' : Env} {s : EState}
+    (hA : A.den e s) : A.den e' s := fun f hf => by
+  have hr := h f hf
+  cases f with
+  | base f => cases hr
+  | ref r => exact hA _ hf
+
+/-- A fact that bears on what the context holds still does in a larger analysis state. -/
+theorem SFact.Supported.mono {c : Nat} {A A' : SState K} (hsub : ∀ f ∈ A, f ∈ A') {f : SFact K}
+    (h : f.Supported c A) : f.Supported c A' := by
+  cases f with
+  | base f => exact h
+  | ref r =>
+    cases r with
+    | held a c' => exact h
+    | exer a m l => exact hsub _ h
+    | init l => obtain ⟨a, m, h₁, h₂⟩ := h; exact ⟨a, m, hsub _ h₁, hsub _ h₂⟩
+    | usable l => obtain ⟨a, m, h₁, h₂⟩ := h; exact ⟨a, m, hsub _ h₁, hsub _ h₂⟩
+    | anchors l => obtain ⟨a, m, h₁, h₂⟩ := h; exact ⟨a, m, hsub _ h₁, hsub _ h₂⟩
+    | quiet => trivial
 
 end Ern.ControlFlow
