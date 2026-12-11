@@ -264,8 +264,8 @@ theorem witness_accepted_solo (PC : Nat → Nat → Prop) (h : PC 0 3) :
   ⟨fun _ => .inl rfl,
     fun c th hth => by
       obtain ⟨rfl, rfl⟩ := solo_thr (c := 0) rfl hth
-      refine ⟨rfl, A₀.den, guarded, [3], Env.empty, rfl, guarded_derives, fun f hf => ?_,
-        fun ob hob => ?_⟩
+      refine ⟨rfl, .inr (.inr ⟨A₀.den, guarded, [3], Env.empty, rfl, guarded_derives,
+        fun f hf => ?_, fun ob hob => ?_⟩)⟩
       · obtain rfl := List.mem_singleton.1 hf
         rfl
       · obtain rfl := List.mem_singleton.1 hob

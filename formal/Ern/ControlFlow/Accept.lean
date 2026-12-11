@@ -626,9 +626,9 @@ theorem derives_localTr (hk : k₀ = [] ∨ k₀ = [.finish]) {pol : TrapPolicy}
 /-- An **accepted configuration** (B1.7, P31, P33), for a judgment `Js c` per context and the set
 `S` of its contexts:
 
-* `body`: each context runs, as its whole program or as the body of a created context, a program
-  that has a derivation from an analysis state that holds; the protocol premises that the
-  derivation records are supplied (`PC`);
+* `body`: each context that has neither trapped nor completed its program runs, as its whole
+  program or as the body of a created context, a program that has a derivation from an analysis
+  state that holds; the protocol premises that the derivation records are supplied (`PC`);
 * `compat`: the rely of each context contains the guarantee of every other one: the effects that
   the judgment of the other context allows to its body;
 * `ends`: the rely of each context contains the context end of every other one, a step that the
@@ -639,9 +639,9 @@ structure Accepted (Js : Nat → Judgment I Ob) (R : ResultFn I) (rdy : Prop) (S
     (PC : Nat → Ob → Prop) (k₀ : Nat → List (Kont I)) (Post : Nat → APred I) (cfg : Config I) :
     Prop where
   cont : ∀ c, k₀ c = [] ∨ k₀ c = [.finish]
-  body : ∀ c th, cfg.thr c = some th → S c ∧ ∃ (A : APred I) (p : Prog I) (O : List Ob)
-    (env : Env), th = ⟨.run p, k₀ c, env, false⟩ ∧ Derives (Js c) R c rdy A p (Post c) O ∧
-      A env cfg.st ∧ ∀ ob ∈ O, PC c ob
+  body : ∀ c th, cfg.thr c = some th → S c ∧ (th.trapped = true ∨ Ended th ∨
+    ∃ (A : APred I) (p : Prog I) (O : List Ob) (env : Env), th = ⟨.run p, k₀ c, env, false⟩ ∧
+      Derives (Js c) R c rdy A p (Post c) O ∧ A env cfg.st ∧ ∀ ob ∈ O, PC c ob)
   compat : ∀ c d, S c → S d → d ≠ c → ∀ s s', (Js d).guar s s' → (Js c).rely s s'
   ends : ∀ c d, S c → S d → d ≠ c → ∀ (o : I.Obs I.finishReq) s s',
     I.step I.finishReq d o s s' → (Js c).rely s s'
@@ -759,6 +759,18 @@ theorem live_run (hk : ∀ c, ks c = [] ∨ ks c = [.finish])
   | nil => exact fun h _ => h
   | cons hst _ ih => exact fun h hd => ih (live_step hk hcompat hends h hst.2 hd.1) hd.2
 
+/-- The contexts of an accepted configuration stay trapped, inside their bodies or ended along
+every run whose observations are admissible. No rely is supposed of the run. -/
+theorem accepted_live {PC : Nat → Ob → Prop} {pol : TrapPolicy} {cfg cfg' : Config I}
+    {tr : List (StepLabel I × Config I)} (hacc : Accepted Js R rdy S PC ks Posts cfg)
+    (hrun : ERun P R pol cfg tr cfg') (hdom : DomHyp Js cfg.st tr) :
+    Live Js R rdy S ks Posts cfg' := by
+  refine live_run hacc.cont hacc.compat hacc.ends hrun (fun d th hth => ?_) hdom
+  obtain ⟨hS, htr | hen | ⟨A, p, O, env, rfl, hd, hA, -⟩⟩ := hacc.body d th hth
+  · exact ⟨hS, .inl htr⟩
+  · exact ⟨hS, .inr (.inr hen)⟩
+  · exact ⟨hS, .inr (.inl (.run (k := []) hd .nil hA))⟩
+
 /-- **Correction of the acceptance of a configuration** (B1.7, P31, P33). From an accepted
 configuration, at the end of every run whose observations are admissible, no context is in front
 of a request of class `reject` for every observation, except possibly a context that has
@@ -769,16 +781,27 @@ theorem accepted_sound {PC : Nat → Ob → Prop} (hr : rdy) {pol : TrapPolicy}
     (hacc : Accepted Js R rdy S PC ks Posts cfg) (hrun : ERun P R pol cfg tr cfg')
     (hdom : DomHyp Js cfg.st tr) (c : Nat) (hrej : cfg'.PendingReject c) :
     ∃ th, cfg'.thr c = some th ∧ Ended th := by
-  have hlive : Live Js R rdy S ks Posts cfg' := by
-    refine live_run hacc.cont hacc.compat hacc.ends hrun (fun d th hth => ?_) hdom
-    obtain ⟨hS, A, p, O, env, rfl, hd, hA, -⟩ := hacc.body d th hth
-    exact ⟨hS, .inr (.inl (.run (k := []) hd .nil hA))⟩
   obtain ⟨r, ⟨th, h, hth, hh⟩, hall⟩ := hrej
-  rcases (hlive c th hth).2 with htr | hin | hen
+  rcases (accepted_live hacc hrun hdom c th hth).2 with htr | hin | hen
   · exact absurd (head_trapped_iff.2 htr) (by rw [hh]; exact fun h => by cases h)
   · obtain ⟨⟨o, ho⟩, hno⟩ := (hin.front hh).2.2 hr
     exact absurd (hall o) (hno o ho)
   · exact ⟨th, hth, hen⟩
+
+/-- **Local formation in an accepted configuration** (B1.7, P34), with or without `Ready`. From
+an accepted configuration, at the end of every run whose observations are admissible, the
+request a context is in front of satisfies its formation contract, or is its context end. -/
+theorem accepted_wf {PC : Nat → Ob → Prop} {pol : TrapPolicy} {cfg cfg' : Config I}
+    {tr : List (StepLabel I × Config I)} (hacc : Accepted Js R rdy S PC ks Posts cfg)
+    (hrun : ERun P R pol cfg tr cfg') (hdom : DomHyp Js cfg.st tr) (c : Nat) (r : I.Req)
+    (hf : cfg'.Fronts c r) : (Js c).wf r ∨ r = I.finishReq := by
+  obtain ⟨th, h, hth, hh⟩ := hf
+  rcases (accepted_live hacc hrun hdom c th hth).2 with htr | hin | ⟨env, rfl | rfl⟩
+  · exact absurd (head_trapped_iff.2 htr) (by rw [hh]; exact fun h => by cases h)
+  · exact .inl (hin.front hh).1
+  · simp only [Thread.head, Bool.false_eq_true, ↓reduceIte, Head.req.injEq] at hh
+    exact .inr hh.1.symm
+  · simp [Thread.head] at hh
 
 end Configuration
 

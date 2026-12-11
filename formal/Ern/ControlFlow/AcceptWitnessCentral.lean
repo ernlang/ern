@@ -19,8 +19,13 @@ read in the unit of leaf 1. On the raw instance, in the configuration after the 
   other contexts; the run of the witness is such a run, also when it observes a raw value that
   is not valid.
 
+* `witness_central_accepted`: with the rely that every transition satisfies, the configuration
+  is an accepted configuration without `Ready`, once the protocol premise of the leaf 3 is
+  supplied; the formation of the requests follows on every run with valid observations.
+
 `Ready` is not established for these bodies, and neither the protocol premise of the leaf 3 nor a
-rely is: the acceptance of the configuration is not claimed.
+rely that says something of the steps is: the complete acceptance of the configuration is not
+claimed.
 -/
 
 set_option autoImplicit false
@@ -234,6 +239,68 @@ theorem witness_central_bodies :
       (X.efinal (noRealFail I) R .localStop cfgA (rest v)) :=
     IExec.erun_of_ok X (noRealFail I) R (rest_ok hv)
   exact ⟨rest_ok hv, local_wf_check (tr := restTr v) hrun (rest_noCreate hv)⟩
+
+/-- The protocol premises that the requests of the two bodies ask for: the `Synchronized` leaf 3
+for the `store` of context 1 and for the read of context 2, none for the two other requests. -/
+theorem proto_requests (w : Nat → Nat) :
+    EReq.syncLeaves kAtomic (.readShared 1 1 .acquire) = [] ∧
+    EReq.syncLeaves kAtomic (.store 1 [3] none w) = [3] ∧
+    EReq.syncLeaves kAtomic (.kernel (.read 2 [3]) ()) = [3] ∧
+    EReq.syncLeaves kAtomic (.store 2 [1] (some .release) w) = [] :=
+  ⟨by decide, rfl, by decide, rfl⟩
+
+/-- The control states of the configuration after the creations. -/
+theorem threadsA : ∃ e₀ : Env, cfgA.threads =
+    [(2, ⟨.run body₂, [.finish], Env.empty, false⟩),
+      (1, ⟨.run body₁, [.finish], Env.empty, false⟩), (0, ⟨.ret, [], e₀, false⟩)] :=
+  ⟨_, rfl⟩
+
+/-- **Witness: the configuration after the creations is accepted without `Ready`** (B1.7, P31,
+P33), once the protocol premise of the leaf 3 is supplied for the contexts 1 and 2. The rely of
+each context is the relation that every transition satisfies, and the guarantee is trivial: the
+conditions on the rely hold, and say nothing of the steps. The contexts 1 and 2 run their
+derived bodies and the initial context has completed its program. `Ready` is not part of this
+acceptance: no absence of `reject` follows from it. -/
+theorem witness_central_accepted (PC : Nat → Nat → Prop) (h₁ : PC 1 3) (h₂ : PC 2 3) :
+    Accepted (fun _ => J fun _ _ => True) R False (fun c => c = 0 ∨ c = 1 ∨ c = 2) PC
+      (fun _ => [.finish]) (fun _ _ _ => True) cfgA := by
+  obtain ⟨e₀, hthr⟩ := threadsA
+  refine ⟨fun _ => .inr rfl, fun c th hth => ?_, fun _ _ _ _ _ _ _ _ => trivial,
+    fun _ _ _ _ _ _ _ _ _ => trivial⟩
+  unfold Config.thr at hth
+  rw [hthr] at hth
+  simp only [getT] at hth
+  split at hth
+  · next hc =>
+    subst hc
+    obtain rfl := Option.some.inj hth
+    exact ⟨.inr (.inr rfl), .inr (.inr ⟨_, body₂, [3], Env.empty, rfl, body₂_derives _, trivial,
+      fun ob hob => by
+        obtain rfl := List.mem_singleton.1 hob
+        exact h₂⟩)⟩
+  · split at hth
+    · next hc =>
+      subst hc
+      obtain rfl := Option.some.inj hth
+      exact ⟨.inr (.inl rfl), .inr (.inr ⟨_, body₁, [3], Env.empty, rfl, body₁_derives _,
+        trivial, fun ob hob => by
+          obtain rfl := List.mem_singleton.1 hob
+          exact h₁⟩)⟩
+    · split at hth
+      · next hc =>
+        subst hc
+        obtain rfl := Option.some.inj hth
+        exact ⟨.inl rfl, .inr (.inl ⟨e₀, .inr rfl⟩)⟩
+      · cases hth
+
+/-- On every run from the configuration after the creations whose observations are valid for the
+bounds, the request a context is in front of writes contents valid for the bounds, or is its
+context end. No rely is supposed of the run. -/
+theorem central_wf {P : RealParams I} {pol : TrapPolicy} {tr : List (StepLabel I × Config I)}
+    {cfg' : Config I} (hrun : ERun P R pol cfgA tr cfg')
+    (hdom : DomHyp (fun _ => J fun _ _ => True) cfgA.st tr) (c : Nat) (r : EReq)
+    (hf : cfg'.Fronts c r) : EReq.WritesOK Φ r ∨ r = .terminate :=
+  accepted_wf (witness_central_accepted (fun _ _ => True) trivial trivial) hrun hdom c r hf
 
 end AWC
 
