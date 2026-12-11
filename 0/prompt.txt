@@ -1,0 +1,17 @@
+<task-notification>
+<task-id>buhzqtgnu</task-id>
+<tool-use-id>toolu_019B95As2UaT6skW7hfshPDH</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-guygouri-Devlab-ernlang-ern/438d6a3d-1dd9-414e-b226-2fe3e35b8dce/tasks/buhzqtgnu.output</output-file>
+<status>failed</status>
+<summary>Background command "Evaluate the graph checks and the premises on the witness" failed with exit code 144</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b6tyy0pcq</task-id>
+<tool-use-id>toolu_01HPEhKQzoSPagTirGn5xUkq</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-guygouri-Devlab-ernlang-ern/438d6a3d-1dd9-414e-b226-2fe3e35b8dce/tasks/b6tyy0pcq.output</output-file>
+<status>completed</status>
+<summary>Background command "Build the witness base and compile the order module" completed (exit code 0)</summary>
+</task-notification>
