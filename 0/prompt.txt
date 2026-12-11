@@ -1,0 +1,7 @@
+<task-notification>
+<task-id>bg2kru0wz</task-id>
+<tool-use-id>toolu_015wyGgq9YYCwttdnuSDkjHy</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-guygouri-Devlab-ernlang-ern/438d6a3d-1dd9-414e-b226-2fe3e35b8dce/tasks/bg2kru0wz.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the exact comparison against the trust base" completed (exit code 0)</summary>
+</task-notification>
