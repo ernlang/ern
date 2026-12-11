@@ -119,6 +119,10 @@ import Ern.ControlFlow.PremiseWitnesses
 import Ern.ControlFlow.ReorderWitnesses
 import Ern.ControlFlow.RawImage
 import Ern.ControlFlow.OrderSafe
+import Ern.ControlFlow.ObsDomain
+import Ern.ControlFlow.ObsInterface
+import Ern.ControlFlow.ObsResults
+import Ern.ControlFlow.ObsExec
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
