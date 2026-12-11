@@ -162,6 +162,7 @@ import Ern.ControlFlow.VCoherenceWitnesses
 import Ern.ControlFlow.IdRenaming
 import Ern.ControlFlow.IdRenamingWitnesses
 import Ern.ControlFlow.SafeTransport
+import Ern.ControlFlow.SafeTransportWitnesses
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
