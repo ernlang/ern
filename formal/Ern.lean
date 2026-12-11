@@ -148,6 +148,7 @@ import Ern.ControlFlow.Accept
 import Ern.ControlFlow.AcceptRules
 import Ern.ControlFlow.AcceptSafe
 import Ern.ControlFlow.AcceptWitnesses
+import Ern.ControlFlow.AcceptLocal
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs

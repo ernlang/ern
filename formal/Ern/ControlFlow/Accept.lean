@@ -18,7 +18,12 @@ For every interface, result function and context `c`:
 * `Stable`, `Ready`, `Transfer`: the premises of the rule of an operation;
 * `Derives`: the derivation `A ⊢ p ⇒ Post` on `skip`, `seq`, `op` and `ite`, with the protocol
   premises it records and does not prove;
-* `derives_sound`: the correction of the judgment along a run.
+* `derives_sound`: the correction of the judgment along a run;
+* `derives_localTr`: the requests of an accepted body satisfy their formation contract along
+  every run, whatever the observations of the other contexts;
+* `Accepted`, `accepted_sound`: an accepted configuration, where the rely of each context
+  contains the guarantees and the context ends of the others, and its correction: the rely is
+  then no hypothesis on the run.
 
 This module reads no event graph, no source and no trace-level safety predicate: its imports are
 the control machine alone.
@@ -482,6 +487,300 @@ theorem derives_wf {pol : TrapPolicy} {cfg cfg' : Config I}
       cases hh₁
     · exact (hin.front hh₁).1
   · exact .inr h
+
+/-! ## Local formation of the requests along a trace (B1.7, P34; B1.8, P36) -/
+
+/-- The context has completed its program and only its end remains: it is in front of the
+context-end request, or it has finished. -/
+def Ended (th : Thread I) : Prop :=
+  ∃ env, th = ⟨.ret, [.finish], env, false⟩ ∨ th = ⟨.ret, [], env, false⟩
+
+/-- A context that has completed its program takes no step but the successful step of its
+context-end request, after which it has finished. -/
+theorem ended_step {cfg cfg' : Config I} {l : StepLabel I} {th : Thread I} (he : Ended th)
+    (hth : cfg.thr c = some th) (hst : EStep P R cfg l cfg') (hl : l.ctx = c) :
+    (∀ (r : I.Req) (o : I.Obs r) (w : Nat), l = .op c r o w → r = I.finishReq) ∧
+      ∃ th', cfg'.thr c = some th' ∧ Ended th' := by
+  obtain ⟨env, rfl | rfl⟩ := he
+  · cases hst with
+    | @ctl _ c' th₁ hth₁ hh e =>
+      obtain rfl : c' = c := hl
+      obtain rfl := Option.some.inj (hth₁.symm.trans hth)
+      simp [Thread.head] at hh
+    | @op _ c' th₁ r h o st' w hth₁ hh hs hav hw e =>
+      obtain rfl : c' = c := hl
+      obtain rfl := Option.some.inj (hth₁.symm.trans hth)
+      subst e
+      simp only [Thread.head, Bool.false_eq_true, ↓reduceIte, Head.req.injEq] at hh
+      obtain ⟨rfl, -⟩ := hh
+      refine ⟨fun r' o' w' e => ?_, _, getT_setT_self hth, env, .inr rfl⟩
+      cases e
+      rfl
+    | @fail _ c' th₁ r h o hth₁ hh hf e =>
+      obtain rfl : c' = c := hl
+      obtain rfl := Option.some.inj (hth₁.symm.trans hth)
+      simp [Thread.head] at hh
+  · obtain ⟨_, hk, -⟩ := hst.toKStep
+    exact (finished_no_step hk ⟨_, hl ▸ hth, rfl⟩).elim
+
+/-- The hypotheses on the steps of the other contexts in a run from the state `s` (B1.7, P33):
+each of their operation steps is a transition of `rely`, and gives the identity of `c` to no
+created context. Nothing is supposed of their observations. -/
+def OtherHyp (J : Judgment I Ob) (c : Nat) : I.State → List (StepLabel I × Config I) → Prop
+  | _, [] => True
+  | s, x :: tr =>
+    (∀ (d : Nat) (r : I.Req) (o : I.Obs r) (w : Nat), x.1 = .op d r o w → d ≠ c →
+      J.rely s x.2.st ∧ (I.kind r = .create → I.newCtx s ≠ c)) ∧ OtherHyp J c x.2.st tr
+
+/-- Under a rely that every transition satisfies, a run in which no operation step is of kind
+`create` satisfies `OtherHyp`. -/
+theorem otherHyp_of_noCreate (hrely : ∀ s s', J.rely s s') :
+    ∀ (s : I.State) (tr : List (StepLabel I × Config I)),
+      (∀ x ∈ tr, ∀ (d : Nat) (r : I.Req) (o : I.Obs r) (w : Nat), x.1 = .op d r o w →
+        I.kind r ≠ .create) → OtherHyp J c s tr
+  | _, [], _ => trivial
+  | _, x :: tr, h =>
+    ⟨fun d r o w e _ => ⟨hrely _ _, fun hk => absurd hk (h x List.mem_cons_self d r o w e)⟩,
+      otherHyp_of_noCreate hrely x.2.st tr fun y hy => h y (List.mem_cons_of_mem _ hy)⟩
+
+/-- **Local formation along a trace**, for the context `c` (B1.7, P34): the request of each
+operation step of `c` satisfies its formation contract, or is the context-end request, as long
+as the observations of the earlier operation steps of `c` are admissible. Nothing is supposed of
+the observations of the other contexts. -/
+def LocalTr (J : Judgment I Ob) (c : Nat) : I.State → List (StepLabel I × Config I) → Prop
+  | _, [] => True
+  | s, x :: tr =>
+    (∀ (r : I.Req) (o : I.Obs r) (w : Nat), x.1 = .op c r o w → J.wf r ∨ r = I.finishReq) ∧
+      ((∀ (r : I.Req) (o : I.Obs r) (w : Nat), x.1 = .op c r o w → J.dom r o s) →
+        LocalTr J c x.2.st tr)
+
+/-- The request of an operation step is the request its context is in front of. -/
+theorem estep_op_head {cfg cfg' : Config I} {d w : Nat} {r : I.Req} {o : I.Obs r}
+    (h : EStep P R cfg (.op d r o w) cfg') :
+    ∃ th hd, cfg.thr d = some th ∧ th.head = .req r hd := by
+  cases h with
+  | op hth hh _ _ _ _ => exact ⟨_, _, hth, hh⟩
+
+/-- Along a run, a context that has trapped, is inside a derived program or has completed it,
+when the continuation on entry is empty or is the context end, satisfies `LocalTr`. -/
+theorem localTr_run (hk : k₀ = [] ∨ k₀ = [.finish]) {pol : TrapPolicy} {cfg cfg' : Config I}
+    {tr : List (StepLabel I × Config I)} (hrun : ERun P R pol cfg tr cfg') :
+    ∀ {th : Thread I}, cfg.thr c = some th →
+      (th.trapped = true ∨ Inside J R c rdy k₀ Post th cfg.st ∨ Ended th) →
+      OtherHyp J c cfg.st tr → LocalTr J c cfg.st tr := by
+  induction hrun with
+  | nil => exact fun _ _ _ => trivial
+  | @cons cfg cfg₁ cfg₂ l tr hst _ ih =>
+    intro th hth hinv hoth
+    by_cases hl : l.ctx = c
+    · rcases hinv with htr | hin | hen
+      · exact absurd hst.2 (fun h => etrapped_no_step h ⟨th, hl ▸ hth, head_trapped_iff.2 htr⟩)
+      · refine ⟨fun r o w e => ?_, fun hdom => ?_⟩
+        · subst e
+          obtain ⟨th₁, hd, hth₁, hh⟩ := estep_op_head hst.2
+          obtain rfl := Option.some.inj (hth₁.symm.trans hth)
+          exact .inl (hin.front hh).1
+        · obtain ⟨⟨th', hth', haft⟩, -⟩ := inside_own_step hin hth hst.2 hl hdom
+          refine ih hth' ?_ hoth.2
+          rcases haft with h | h | ⟨env, rfl, -⟩
+          · exact .inl h
+          · exact .inr (.inl h)
+          · rcases hk with rfl | rfl
+            · exact .inr (.inr ⟨env, .inr rfl⟩)
+            · exact .inr (.inr ⟨env, .inl rfl⟩)
+      · obtain ⟨hfin, th', hth', hen'⟩ := ended_step hen hth hst.2 hl
+        exact ⟨fun r o w e => .inr (hfin r o w e), fun _ => ih hth' (.inr (.inr hen')) hoth.2⟩
+    · refine ⟨fun r o w (e : l = .op c r o w) => absurd (by rw [e]; rfl) hl, fun _ => ?_⟩
+      have hrely : ∀ (d : Nat) (r : I.Req) (o : I.Obs r) (w : Nat), l = .op d r o w →
+          J.rely cfg.st cfg₁.st ∧ (I.kind r = .create → I.newCtx cfg.st ≠ c) := by
+        intro d r o w e
+        refine hoth.1 d r o w e ?_
+        rintro rfl
+        exact hl (by rw [e]; rfl)
+      have hth' : cfg₁.thr c = some th :=
+        (estep_other hst.2 (fun h => hl h.symm) fun d r o w e hkd =>
+          (hrely d r o w e).2 hkd).trans hth
+      refine ih hth' ?_ hoth.2
+      rcases hinv with htr | hin | hen
+      · exact .inl htr
+      · exact .inr (.inl (inside_other_step hin hth hst.2 hl hrely).2)
+      · exact .inr (.inr hen)
+
+/-- **Local formation of the requests of an accepted body** (B1.7, P34; B1.8, P36). If
+`A ⊢ p ⇒ Post`, with or without `Ready`, and the context `c` runs `p` from an environment and a
+state of `A`, as its whole program or as the body of a created context, then every run from this
+configuration in which the operation steps of the other contexts are transitions of `rely`
+satisfies `LocalTr`: the request of each operation step of `c` satisfies its formation contract
+as long as the observations of its earlier steps are admissible. The observations of the other
+contexts are arbitrary. -/
+theorem derives_localTr (hk : k₀ = [] ∨ k₀ = [.finish]) {pol : TrapPolicy}
+    {cfg cfg' : Config I} {tr : List (StepLabel I × Config I)} {A : APred I} {p : Prog I}
+    {O : List Ob} {env : Env} (hd : Derives J R c rdy A p Post O)
+    (hth : cfg.thr c = some ⟨.run p, k₀, env, false⟩) (hA : A env cfg.st)
+    (hrun : ERun P R pol cfg tr cfg') (hoth : OtherHyp J c cfg.st tr) :
+    LocalTr J c cfg.st tr :=
+  localTr_run hk hrun hth (.inr (.inl (.run (k := []) hd .nil hA))) hoth
+
+/-! ## Accepted configurations (B1.7, P33) -/
+
+/-- An **accepted configuration** (B1.7, P31, P33), for a judgment `Js c` per context and the set
+`S` of its contexts:
+
+* `body`: each context runs, as its whole program or as the body of a created context, a program
+  that has a derivation from an analysis state that holds; the protocol premises that the
+  derivation records are supplied (`PC`);
+* `compat`: the rely of each context contains the guarantee of every other one: the effects that
+  the judgment of the other context allows to its body;
+* `ends`: the rely of each context contains the context end of every other one, a step that the
+  judgment does not derive.
+
+`compat` and `ends` are what justifies the rely; the definition supposes no run. -/
+structure Accepted (Js : Nat → Judgment I Ob) (R : ResultFn I) (rdy : Prop) (S : Nat → Prop)
+    (PC : Nat → Ob → Prop) (k₀ : Nat → List (Kont I)) (Post : Nat → APred I) (cfg : Config I) :
+    Prop where
+  cont : ∀ c, k₀ c = [] ∨ k₀ c = [.finish]
+  body : ∀ c th, cfg.thr c = some th → S c ∧ ∃ (A : APred I) (p : Prog I) (O : List Ob)
+    (env : Env), th = ⟨.run p, k₀ c, env, false⟩ ∧ Derives (Js c) R c rdy A p (Post c) O ∧
+      A env cfg.st ∧ ∀ ob ∈ O, PC c ob
+  compat : ∀ c d, S c → S d → d ≠ c → ∀ s s', (Js d).guar s s' → (Js c).rely s s'
+  ends : ∀ c d, S c → S d → d ≠ c → ∀ (o : I.Obs I.finishReq) s s',
+    I.step I.finishReq d o s s' → (Js c).rely s s'
+
+/-- The state of a context of an accepted configuration along a run: it has trapped, it is inside
+its body, or it has completed it. -/
+def Live (Js : Nat → Judgment I Ob) (R : ResultFn I) (rdy : Prop) (S : Nat → Prop)
+    (k₀ : Nat → List (Kont I)) (Post : Nat → APred I) (cfg : Config I) : Prop :=
+  ∀ c th, cfg.thr c = some th → S c ∧
+    (th.trapped = true ∨ Inside (Js c) R c rdy (k₀ c) (Post c) th cfg.st ∨ Ended th)
+
+/-- The hypothesis on the observations of a run from the state `s`: the observation of each step
+of a request of kind `plain` is admissible for the judgment of its context. -/
+def DomHyp (Js : Nat → Judgment I Ob) : I.State → List (StepLabel I × Config I) → Prop
+  | _, [] => True
+  | s, x :: tr =>
+    (∀ (d : Nat) (r : I.Req) (o : I.Obs r) (w : Nat), x.1 = .op d r o w → I.kind r = .plain →
+      (Js d).dom r o s) ∧ DomHyp Js x.2.st tr
+
+/-- When every observation is admissible, every run satisfies `DomHyp`. -/
+theorem domHyp_of_all {Js : Nat → Judgment I Ob}
+    (h : ∀ (d : Nat) (r : I.Req) (o : I.Obs r) (s : I.State), (Js d).dom r o s) :
+    ∀ (s : I.State) (tr : List (StepLabel I × Config I)), DomHyp Js s tr
+  | _, [] => trivial
+  | _, x :: tr => ⟨fun d r o _ _ _ => h d r o _, domHyp_of_all h x.2.st tr⟩
+
+section Configuration
+
+variable {Js : Nat → Judgment I Ob} {S : Nat → Prop} {ks : Nat → List (Kont I)}
+  {Posts : Nat → APred I}
+
+/-- **The rely of each context is justified by the guarantees of the others** (B1.7, P33). In a
+configuration whose contexts are all trapped, inside their accepted bodies or ended, a step whose
+observation is admissible leads to such a configuration: the step of a context inside its body is
+a transition of its guarantee, hence of the rely of every other context; the step of an ended
+context is its context end; and no step creates a context. -/
+theorem live_step (hk : ∀ c, ks c = [] ∨ ks c = [.finish])
+    (hcompat : ∀ c d, S c → S d → d ≠ c → ∀ s s', (Js d).guar s s' → (Js c).rely s s')
+    (hends : ∀ c d, S c → S d → d ≠ c → ∀ (o : I.Obs I.finishReq) s s',
+      I.step I.finishReq d o s s' → (Js c).rely s s')
+    {cfg cfg' : Config I} {l : StepLabel I} (hinv : Live Js R rdy S ks Posts cfg)
+    (hst : EStep P R cfg l cfg')
+    (hdom : ∀ (d : Nat) (r : I.Req) (o : I.Obs r) (w : Nat), l = .op d r o w →
+      I.kind r = .plain → (Js d).dom r o cfg.st) :
+    Live Js R rdy S ks Posts cfg' := by
+  obtain ⟨thd, hthd⟩ := hst.thr
+  obtain ⟨hSd, hd⟩ := hinv _ _ hthd
+  -- the kind of the request of an operation step of the stepping context
+  have hkind : ∀ (d : Nat) (r : I.Req) (o : I.Obs r) (w : Nat), l = .op d r o w →
+      I.kind r = .plain ∨ I.kind r = .finish := by
+    intro d r o w e
+    subst e
+    obtain ⟨th₁, h₁, hth₁, hh⟩ := estep_op_head hst
+    obtain rfl := Option.some.inj (hth₁.symm.trans hthd)
+    rcases hd with htr | hin | hen
+    · exact absurd (head_trapped_iff.2 htr) (by rw [hh]; exact fun h => by cases h)
+    · exact .inl (hin.front hh).2.1
+    · exact .inr ((ended_step hen hthd hst rfl).1 r o w rfl ▸ I.finish_kind)
+  have hfresh : ∀ (c : Nat) (d : Nat) (r : I.Req) (o : I.Obs r) (w : Nat), l = .op d r o w →
+      I.kind r = .create → I.newCtx cfg.st ≠ c := by
+    intro c d r o w e hc
+    rcases hkind d r o w e with h | h <;> rw [h] at hc <;> cases hc
+  -- the state of the stepping context after the step, and the rely of the others
+  have hown : (∃ th', cfg'.thr l.ctx = some th' ∧
+      (th'.trapped = true ∨ Inside (Js l.ctx) R l.ctx rdy (ks l.ctx) (Posts l.ctx) th' cfg'.st ∨
+        Ended th')) ∧
+      ∀ c, S c → c ≠ l.ctx → l.IsOp → (Js c).rely cfg.st cfg'.st := by
+    rcases hd with htr | hin | hen
+    · exact (etrapped_no_step hst ⟨thd, hthd, head_trapped_iff.2 htr⟩).elim
+    · obtain ⟨⟨th', hth', haft⟩, hg⟩ := inside_own_step hin hthd hst rfl fun r o w e =>
+        hdom _ r o w e (by
+          obtain ⟨th₁, h₁, hth₁, hh⟩ := estep_op_head (e ▸ hst)
+          obtain rfl := Option.some.inj (hth₁.symm.trans hthd)
+          exact (hin.front hh).2.1)
+      refine ⟨⟨th', hth', ?_⟩, fun c hSc hc hop => hcompat c _ hSc hSd (Ne.symm hc) _ _ (hg hop)⟩
+      rcases haft with h | h | ⟨env, rfl, -⟩
+      · exact .inl h
+      · exact .inr (.inl h)
+      · rcases hk l.ctx with e | e
+        · exact .inr (.inr ⟨env, .inr (by rw [e])⟩)
+        · exact .inr (.inr ⟨env, .inl (by rw [e])⟩)
+    · obtain ⟨hfin, th', hth', hen'⟩ := ended_step hen hthd hst rfl
+      refine ⟨⟨th', hth', .inr (.inr hen')⟩, fun c hSc hc hop => ?_⟩
+      cases l with
+      | op d r o w =>
+        obtain rfl := hfin r o w rfl
+        exact hends c d hSc hSd (Ne.symm hc) o _ _ hst.op_state
+      | ctl d => exact hop.elim
+      | fail d r o => exact hop.elim
+  obtain ⟨⟨th', hth', hlive'⟩, hrely⟩ := hown
+  intro c th hth
+  by_cases hc : c = l.ctx
+  · subst hc
+    obtain rfl := Option.some.inj (hth'.symm.trans hth)
+    exact ⟨hSd, hlive'⟩
+  · have hth₀ : cfg.thr c = some th :=
+      (estep_other hst hc fun d r o w e hkd => hfresh c d r o w e hkd).symm.trans hth
+    obtain ⟨hSc, hl⟩ := hinv c th hth₀
+    refine ⟨hSc, ?_⟩
+    rcases hl with htr | hin | hen
+    · exact .inl htr
+    · refine .inr (.inl (inside_other_step hin hth₀ hst (fun h => hc h.symm)
+        fun d r o w e => ⟨hrely c hSc hc (by rw [e]; trivial), hfresh c d r o w e⟩).2)
+    · exact .inr (.inr hen)
+
+/-- `Live` along a run whose observations are admissible. -/
+theorem live_run (hk : ∀ c, ks c = [] ∨ ks c = [.finish])
+    (hcompat : ∀ c d, S c → S d → d ≠ c → ∀ s s', (Js d).guar s s' → (Js c).rely s s')
+    (hends : ∀ c d, S c → S d → d ≠ c → ∀ (o : I.Obs I.finishReq) s s',
+      I.step I.finishReq d o s s' → (Js c).rely s s')
+    {pol : TrapPolicy} {cfg cfg' : Config I} {tr : List (StepLabel I × Config I)}
+    (hrun : ERun P R pol cfg tr cfg') :
+    Live Js R rdy S ks Posts cfg → DomHyp Js cfg.st tr → Live Js R rdy S ks Posts cfg' := by
+  induction hrun with
+  | nil => exact fun h _ => h
+  | cons hst _ ih => exact fun h hd => ih (live_step hk hcompat hends h hst.2 hd.1) hd.2
+
+/-- **Correction of the acceptance of a configuration** (B1.7, P31, P33). From an accepted
+configuration, at the end of every run whose observations are admissible, no context is in front
+of a request of class `reject` for every observation, except possibly a context that has
+completed its body and is in front of its context end, which the judgment does not derive. The
+rely of each context is not a hypothesis on the run: it follows from `compat` and `ends`. -/
+theorem accepted_sound {PC : Nat → Ob → Prop} (hr : rdy) {pol : TrapPolicy}
+    {cfg cfg' : Config I} {tr : List (StepLabel I × Config I)}
+    (hacc : Accepted Js R rdy S PC ks Posts cfg) (hrun : ERun P R pol cfg tr cfg')
+    (hdom : DomHyp Js cfg.st tr) (c : Nat) (hrej : cfg'.PendingReject c) :
+    ∃ th, cfg'.thr c = some th ∧ Ended th := by
+  have hlive : Live Js R rdy S ks Posts cfg' := by
+    refine live_run hacc.cont hacc.compat hacc.ends hrun (fun d th hth => ?_) hdom
+    obtain ⟨hS, A, p, O, env, rfl, hd, hA, -⟩ := hacc.body d th hth
+    exact ⟨hS, .inr (.inl (.run (k := []) hd .nil hA))⟩
+  obtain ⟨r, ⟨th, h, hth, hh⟩, hall⟩ := hrej
+  rcases (hlive c th hth).2 with htr | hin | hen
+  · exact absurd (head_trapped_iff.2 htr) (by rw [hh]; exact fun h => by cases h)
+  · obtain ⟨⟨o, ho⟩, hno⟩ := (hin.front hh).2.2 hr
+    exact absurd (hall o) (hno o ho)
+  · exact ⟨th, hth, hen⟩
+
+end Configuration
 
 /-! ## A context alone (B1.7, P31, P33) -/
 
