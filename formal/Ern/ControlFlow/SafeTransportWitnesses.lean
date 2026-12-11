@@ -19,6 +19,8 @@ prevail.
   the graph of the execution; the hypothesis of composition and `SafeConcurrentTrace`, on this
   execution only.
 
+* `witness_endsSafe`: the premise `EndsSafe` holds of an execution that has context ends.
+
 A witness establishes the non-vacuity of a conjunction; it replaces no general proof.
 -/
 
@@ -147,5 +149,16 @@ theorem witness_central_assembly {pm : ProviderMeta} (PC : Nat → Nat → Prop)
   obtain ⟨-, -, -, hS, -, -, -, -, -, hrace, -⟩ := witness_central_zero (pm := pm)
   obtain ⟨hsteps, hentry⟩ := witness_central_compose (pm := pm)
   exact ⟨AWC.witness_central_accepted PC h₁ h₂, hentry, hsteps, hS, hrace⟩
+
+/-- **Witness: the premise `EndsSafe` holds of an execution with context ends** (B1.4.1.2;
+C22). The operation steps of the execution of `witness_compose` satisfy the hypothesis of
+composition, hence `EndsSafe`, and one of them is a context end. The restrictions of these
+context ends are checked on this execution; they are not deduced from an acceptance. The
+execution of `witness_central_zero` has no context end. -/
+theorem witness_endsSafe {pm : ProviderMeta} :
+    EndsSafe pm kAtomic mutexLayout OWH.steps ∧
+    (OWH.steps.any fun x => match x.req with | .terminate => true | _ => false) = true ∧
+    ((OW42.steps 0).any fun x => match x.req with | .terminate => true | _ => false) = false :=
+  ⟨fun x hx _ => (witness_compose (pm := pm)).1 x hx, by decide +kernel, by decide +kernel⟩
 
 end Ern.ControlFlow
