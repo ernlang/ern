@@ -16,9 +16,10 @@ objects of `SyncSource`. The design text is not normative; the frozen specificat
   before for `hb`; the source is a maximal fixing step.
 * `srcStep_unique`, `justified_unique`: when the fixing steps before a step are pairwise
   comparable for `hb`, its source and its justified value are unique.
-* `fixers_comparable`: on a safe concurrent trace, two fixing steps of a `Synchronized` leaf that
-  have a classified non-atomic write access to it and an event are comparable for `hb`
-  (C44, C51 item 2(d)).
+* `fixersClassified_of_inherited`, `fixers_comparable`, `fixersComparable_of_safe`: on a safe
+  concurrent trace, the fixing steps of a `Synchronized` leaf have a classified non-atomic write
+  access to it, and two of them that have an event are comparable for `hb` (C44, C51 item 2(d),
+  2(e)).
 -/
 
 set_option autoImplicit false
@@ -201,13 +202,74 @@ theorem olabels_toE (steps : List (ObsRec ks K)) :
   rw [List.map_map]
   rfl
 
-/-- **Named premise of the fixing steps of a `Synchronized` leaf** (C36, C38, C39; B1.4.1.4): a
-step that fixes the leaf `l` has, among its classified accesses, a non-atomic write access to
-`l`. -/
+/-- The fixing steps of the `Synchronized` leaf `l` are classified (C36, C38, C39; B1.4.1.4): a
+step that fixes `l` has, among its classified accesses, a non-atomic write access to `l`. It
+holds when the inherited `writeShared` steps are legal (`fixersClassified_of_inherited`). -/
 def FixersClassified (ks : KShared) (L : MutexLayout) (R₀ : CtlOrders) (σ : Nat → RefState)
     (steps : List (ObsRec ks K)) (l : Nat) : Prop :=
   ∀ k, (fixS ks steps l k).isSome = true →
     ∃ x, StepAccess ks L R₀ σ (olabels steps) k x ∧ x.leaf = l ∧ x.kind.Writes ∧ x.order = none
+
+/-- **C36, C38, C39, C51 item 2(e); B1.4.1.4**: the fixing steps of a `Synchronized` leaf are
+classified as soon as the inherited `writeShared` steps satisfy the table of C51 item 2(e)
+(`InheritedLegal`, a field of the safe concurrent traces). An ordinary write and a concurrent
+`writeShared` of kind `store` always have a non-atomic write access to each leaf of their region
+that is not `Atomic`; an inherited `writeShared` is classified exactly when it satisfies the
+discipline acceptance. -/
+theorem fixersClassified_of_inherited {R₀ : CtlOrders} {σ : Nat → RefState} {l : Nat}
+    (hin : InheritedLegal ks (olabels steps)) : FixersClassified ks L R₀ σ steps l := by
+  intro k hk
+  have hs : SyncLeaf ks l := fixS_sync hk
+  have hna : ¬ AtomicLeaf ks l := fun ha => by
+    unfold AtomicLeaf at ha
+    rw [hs] at ha
+    cases ha
+  have hlt : k < steps.length := fixS_lt hk
+  have hkl : k < (olabels steps).length := by rw [List.length_map]; exact hlt
+  have hin' := hin k hkl
+  have hlab : (olabels steps)[k] = eLabel (steps[k]'hlt).req (steps[k]'hlt).ctx
+      (steps[k]'hlt).obs.1 := List.getElem_map ..
+  have hw : ((steps[k]'hlt).req.plainW l).isSome = true := by
+    unfold fixS at hk
+    simp only [hs, ↓reduceIte, List.getElem?_eq_getElem hlt, Option.bind_some] at hk
+    exact hk
+  rw [hlab] at hin'
+  generalize steps[k]'hlt = y at hlab hw hin'
+  obtain ⟨c, r, o, pre, post⟩ := y
+  have key : ∃ acc, classify ks L R₀ (σ k) (eLabel r c o.1) = some acc ∧
+      ∃ x ∈ acc, x.leaf = l ∧ x.kind.Writes ∧ x.order = none := by
+    cases r with
+    | kernel op w =>
+      cases op with
+      | write a ls =>
+        have hl : l ∈ ls := by
+          by_cases hl : l ∈ ls
+          · exact hl
+          · simp [EReq.plainW, hl] at hw
+        exact ⟨_, rfl, ⟨l, .write, none, .modify⟩, List.mem_map.2 ⟨l, hl, rfl⟩, rfl, trivial,
+          rfl⟩
+      | writeShared a ls =>
+        have hl : l ∈ ls := by
+          by_cases hl : l ∈ ls
+          · exact hl
+          · simp [EReq.plainW, hl] at hw
+        have hd : WriteDisciplineOK ks ls none .store := hin'
+        have hc : classify ks L R₀ (σ k) (.kernel c (.writeShared a ls)) =
+            some (sharedWrites ks ls none .store) := by
+          simp only [classify, hd, ↓reduceIte]
+        refine ⟨sharedWrites ks ls none .store, hc, ⟨l, .write, none, .observe⟩,
+          List.mem_map.2 ⟨l, hl, by simp only [hna, ↓reduceIte]⟩, rfl, trivial, rfl⟩
+      | _ => cases hw
+    | store a region ord w =>
+      have hl : l ∈ region := by
+        by_cases hl : l ∈ region
+        · exact hl
+        · simp [EReq.plainW, hl] at hw
+      exact ⟨sharedWrites ks region ord .store, rfl, ⟨l, .write, none, .observe⟩,
+        List.mem_map.2 ⟨l, hl, by simp only [hna, ↓reduceIte]⟩, rfl, trivial, rfl⟩
+    | _ => cases hw
+  obtain ⟨acc, hc, x, hx, h1, h2, h3⟩ := key
+  exact ⟨x, ⟨hkl, acc, hlab ▸ hc, hx⟩, h1, h2, h3⟩
 
 /-- **C44, C51 item 2(d); B1.4.1.4**: on a safe concurrent trace, two distinct steps that fix the
 `Synchronized` leaf `l`, have a classified non-atomic write access to it and have an event, are
@@ -265,17 +327,17 @@ theorem fixers_comparable {pm : ProviderMeta} {R₀ : CtlOrders} {σ : Nat → R
   · exact key hk hk' ha ha' hlt
   · exact (key hk' hk ha' ha hgt).symm
 
-/-- **C44, C51 item 2(d); B1.4.1.4**: on a safe concurrent trace whose fixing steps of the
-`Synchronized` leaf `l` are classified, the fixing steps before any step are pairwise comparable
-for `hb`: the source and the justified value of every step for `l` are unique
-(`srcStep_unique`, `justified_unique`). -/
+/-- **C44, C51 item 2(d), 2(e); B1.4.1.4**: on a safe concurrent trace, the steps that fix a
+`Synchronized` leaf `l` before any step are pairwise comparable for `hb`: the source and the
+justified value of every step for `l` are unique (`srcStep_unique`, `justified_unique`). The
+fixing steps are classified by the field of the inherited accesses. -/
 theorem fixersComparable_of_safe {pm : ProviderMeta} {R₀ : CtlOrders} {σ : Nat → RefState}
     {statics : Statics} {D : AccessData G (olabels steps) ρ} (hdd : DDSound ks.toK)
     (hst : StaticsOK statics) (h0 : σ 0 = (SC.ofS3 (S3.init statics), [], []))
     (hK : Corresponds G σ (olabels steps) ρ)
-    (hS : SafeConcurrentTrace pm ks L R₀ σ (olabels steps) G ρ D) {l : Nat}
-    (hacc : FixersClassified ks L R₀ σ steps l) (j : Nat) :
+    (hS : SafeConcurrentTrace pm ks L R₀ σ (olabels steps) G ρ D) (l j : Nat) :
     FixersComparable ks steps G ρ j l := by
+  have hacc : FixersClassified ks L R₀ σ steps l := fixersClassified_of_inherited hS.inherited
   intro k k' hk hk' hp hp'
   by_cases hne : k = k'
   · exact .inl hne

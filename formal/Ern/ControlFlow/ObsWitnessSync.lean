@@ -68,43 +68,6 @@ theorem nonUnitObsOKO_of {Φ : Nat → Nat → Prop} {steps : List (ObsRec ks K)
     (h : NonUnitObsOK ks Φ (steps.map ObsRec.toE)) : NonUnitObsOKO ks Φ steps :=
   fun x hx l v hl _ hv => h x.toE (List.mem_map.2 ⟨x, hx, rfl⟩) l v hl hv
 
-/-- The check of `FixersClassified`. -/
-def fixersClassifiedB (ks : KShared) (L : MutexLayout) (R₀ : CtlOrders) (σ : Nat → RefState)
-    (steps : List (ObsRec ks K)) (l : Nat) : Bool :=
-  (List.range steps.length).all fun k =>
-    !(fixS ks steps l k).isSome ||
-      match (olabels steps)[k]? with
-      | some lbl =>
-        match classify ks L R₀ (σ k) lbl with
-        | some acc => acc.any fun x =>
-          decide (x.leaf = l) && decide x.kind.Writes && decide (x.order = none)
-        | none => false
-      | none => false
-
-/-- `FixersClassified` from its check. -/
-theorem fixersClassified_of_check {L : MutexLayout} {R₀ : CtlOrders} {σ : Nat → RefState}
-    {steps : List (ObsRec ks K)} {l : Nat} (h : fixersClassifiedB ks L R₀ σ steps l = true) :
-    FixersClassified ks L R₀ σ steps l := by
-  intro k hk
-  have h1 := List.all_eq_true.1 h k (List.mem_range.2 (fixS_lt hk))
-  rw [hk] at h1
-  cases hl : (olabels steps)[k]? with
-  | none => rw [hl] at h1; cases h1
-  | some lbl =>
-    rw [hl] at h1
-    dsimp only at h1
-    obtain ⟨hlt, e⟩ := List.getElem?_eq_some_iff.1 hl
-    cases hc : classify ks L R₀ (σ k) lbl with
-    | none => rw [hc] at h1; cases h1
-    | some acc =>
-      rw [hc] at h1
-      dsimp only at h1
-      obtain ⟨x, hx, h2⟩ := List.any_eq_true.1 h1
-      obtain ⟨h3, h4⟩ := Bool.and_eq_true_iff.1 h2
-      obtain ⟨h5, h6⟩ := Bool.and_eq_true_iff.1 h3
-      exact ⟨x, ⟨hlt, acc, e ▸ hc, hx⟩, of_decide_eq_true h5, of_decide_eq_true h6,
-        of_decide_eq_true h4⟩
-
 /-- An observation of a `Synchronized` leaf by a step of a context, from a check on the trace. -/
 theorem syncObs_of_check {steps : List (ObsRec ks K)} {j c l v : Nat}
     (h : (steps[j]?.bind fun x => if x.ctx = c then x.req.syncAt x.obs.2 l else none) = some v) :
@@ -464,7 +427,7 @@ set_option maxHeartbeats 64000000 in
 (B1.4.1.4; B1.8, P35, P36; C44, C51 item 2(d), C52; C33). The program of
 `witness_sync_two_sources` with an exchange on an `Atomic` unit between the two writes: the
 execution in which the final read observes 2 is typed and justified, and it is a
-`SafeConcurrentTrace`. Its fixing steps are classified, so the fixing steps before any step are
+`SafeConcurrentTrace`. Its fixing steps are classified and the fixing steps before any step are
 pairwise comparable for `hb` (`fixersComparable_of_safe`): the write of context 2 is the source
 of the final read and 2 is its only justified value. The premises of `validity_coverageO` hold on
 this execution: the units, the coverage of the steps, of the observations of units and of the
@@ -517,11 +480,12 @@ theorem witness_sync_one_source {pm : ProviderMeta} :
       ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, hex.corresponds.lifecycle,
       lockEdge_none (by decide +kernel)⟩
   have hl : olabels OWH.steps = oprojLabels OWH.tr := obsRecs_labels _ _
+  have hS' := safeTrace_congr rfl hl hS
   have hfc : FixersClassified kAtomic mutexLayout refOrders OWH.σ OWH.steps 3 :=
-    fixersClassified_of_check (by decide +kernel)
+    fixersClassified_of_inherited hS'.inherited
   have hcomp : ∀ j, FixersComparable kAtomic OWH.steps OWH.G.toGraph OWH.K j 3 :=
     fixersComparable_of_safe (testKS_dd _ _ _) atomicStatics_ok rfl (hl ▸ hex.corresponds)
-      (safeTrace_congr rfl hl hS) hfc
+      hS' 3
   have hj2 : Justified kAtomic OWH.st₀ OWH.steps OWH.G.toGraph OWH.K OW42.init0 12 3 2 := by
     decide +kernel
   have how := obsWrite_of_check (ks := kAtomic) (steps := OWH.steps.map ObsRec.toE)
