@@ -151,6 +151,7 @@ import Ern.ControlFlow.AcceptWitnesses
 import Ern.ControlFlow.AcceptLocal
 import Ern.ControlFlow.AcceptWitnessCentral
 import Ern.ControlFlow.EvalOrder
+import Ern.ControlFlow.EvalOrderObs
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
