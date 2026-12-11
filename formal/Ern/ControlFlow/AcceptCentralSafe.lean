@@ -358,7 +358,6 @@ theorem kinvA : KInvCA AWC.cfgA.st.1.1 :=
   orun_kInvCA (testKS_dd _ _ _) (owPreExec AWC.creations_ok)
     (init_inv (k := kAtomic.toK) (testKS_dd _ _ _) atomicStatics_ok mutexLayout).1
 
-set_option maxHeartbeats 4000000 in
 /-- The facts of `A₁` hold in the state after the creations. -/
 theorem facts₁ (e : Env) : A₁.den e AWC.cfgA.st := by
   intro f hf
@@ -370,7 +369,6 @@ theorem facts₁ (e : Env) : A₁.den e AWC.cfgA.st := by
   · exact (by decide +kernel : (RFact.init 1).den AWC.cfgA.st.1)
   · exact (by decide +kernel : (RFact.exer 1 .observe 3).den AWC.cfgA.st.1)
 
-set_option maxHeartbeats 4000000 in
 /-- The facts of `A₂` hold in the state after the creations. -/
 theorem facts₂ (e : Env) : A₂.den e AWC.cfgA.st := by
   intro f hf
@@ -438,7 +436,6 @@ theorem witness_central_accepted_under (pm : ProviderMeta) (PC : Nat → Nat →
       (fun _ _ s => True ∧ KInvCA s.1.1) (AWC.cfgA.image (sm pm)) :=
   (witness_central_acceptedInv pm PC h₁ h₂).accepted
 
-set_option maxHeartbeats 4000000 in
 /-- **The rely read from the rights is not total** (B1.7, P33): no guarantee of another context
 contains the transition from the state after the creations to the initial state, where the
 authorities that the contexts 1 and 2 hold do not exist. -/
