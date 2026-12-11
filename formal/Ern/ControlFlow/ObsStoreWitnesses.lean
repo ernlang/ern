@@ -44,9 +44,10 @@ theorem v0_vinvO : VInvO kAtomic (SC.ofS3 (S3.init atomicStatics)) OW42.V0 := by
 /-- `StoredRepr` from a check bounded by the authorities and the places of the state. -/
 theorem storedRepr_of_check {ks : KShared} {rep : Nat → Nat} {s : SC} {V : VStore}
     (h : ∀ b ∈ List.range s.A.length, ∀ l ∈ List.range s.P.length,
-      StoredBy s l b → VDomO ks s l → V l = some (rep b)) : StoredRepr rep ks s V :=
-  fun l b hb hd => h b (List.mem_range.2 (lt_of_getElem? (storedBy_iff.1 hb).choose_spec.1)) l
-    (List.mem_range.2 hd.2.1.lt) hb hd
+      StoredBy s l b → VDomO ks s l → V l = some (rep b)) : StoredRepr rep ks s V := by
+  intro l b hb hd
+  obtain ⟨y, hy, _⟩ := storedBy_iff.1 hb
+  exact h b (List.mem_range.2 (lt_of_getElem? hy)) l (List.mem_range.2 hd.2.1.lt) hb hd
 
 /-- A state whose authorities are all roots has no stored authority. -/
 theorem no_stored_of_roots {s : SC} (h : ∀ y ∈ s.A, y.origin = none) (l : Nat) :

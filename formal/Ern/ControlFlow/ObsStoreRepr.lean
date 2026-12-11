@@ -460,8 +460,9 @@ theorem step_storedRepr {K' : TyContract} {rep : Nat → Nat} {r : EReq} {c : Na
   | false =>
     have ht := (storedIn_none_iff r c o.1 st.1 l).1 (storedIn_of_not_deferred hr st.1 l)
     have hb0 : StoredBy st.1.1 l b := hback.resolve_right ht
-    have hsa : StoredAccess st.1.1 l :=
-      ⟨b, List.mem_range.2 (lt_of_getElem? (storedBy_iff.1 hb0).choose_spec.1), hb0⟩
+    have hsa : StoredAccess st.1.1 l := by
+      obtain ⟨y, hy, _⟩ := storedBy_iff.1 hb0
+      exact ⟨b, List.mem_range.2 (lt_of_getElem? hy), hb0⟩
     have hnw : r.written o.1 l = none := by
       cases hw : r.written o.1 l with
       | none => rfl

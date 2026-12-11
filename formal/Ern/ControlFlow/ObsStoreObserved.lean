@@ -172,8 +172,8 @@ theorem step_observedFree {D : DeferredV} {r : EReq} {c : Nat} {o : OObs ks K r}
   intro l hob hs
   obtain ⟨b, _, hb⟩ := hs
   rcases lstep_storedBy_back h.2.1 hfam hb with h1 | h1
-  · exact hf l hob
-      ⟨b, List.mem_range.2 (lt_of_getElem? (storedBy_iff.1 h1).choose_spec.1), h1⟩
+  · obtain ⟨y, hy, _⟩ := storedBy_iff.1 h1
+    exact hf l hob ⟨b, List.mem_range.2 (lt_of_getElem? hy), h1⟩
   · exact noUncovered_target hn h1 hob
 
 /-! ## A `Synchronized` leaf that no step fixes (B1.4.1.4; B1.6, P29; C36) -/
