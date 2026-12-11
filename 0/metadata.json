@@ -1,0 +1,42 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01M9HMBGS626QNKRHG99BFYKQA",
+  "session_id": "438d6a3d-1dd9-414e-b226-2fe3e35b8dce",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-11T04:04:10.406832Z",
+  "branch": "formal/spec3-b1",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "formal/Ern/ControlFlow/SyncSource.lean"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5-2",
+  "turn_id": "9c9f2eb69096",
+  "checkpoint_transcript_start": 13057,
+  "transcript_lines_at_start": 13057,
+  "compact_transcript_start": 1056,
+  "token_usage": {
+    "input_tokens": 6,
+    "cache_creation_tokens": 8110,
+    "cache_read_tokens": 821104,
+    "output_tokens": 3791,
+    "api_call_count": 3
+  },
+  "redaction": {
+    "replacements": 1268,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 2061,
+      "key_context": 4,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 4
+  }
+}
