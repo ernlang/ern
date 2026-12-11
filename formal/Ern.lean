@@ -127,6 +127,8 @@ import Ern.ControlFlow.ObsExecutor
 import Ern.ControlFlow.SyncSource
 import Ern.ControlFlow.ObsWitnessBase
 import Ern.ControlFlow.ObsWitnessCentral
+import Ern.ControlFlow.ObsCompare
+import Ern.ControlFlow.ObsWitnessMixed
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
