@@ -1,0 +1,42 @@
+@"/Users/guygouri/Downloads/brief-spec3-b1-complement.md" @"/Users/guygouri/Downloads/ERN_Spec_3_B1_Amendement_C1_D20.md" @"/Users/guygouri/Downloads/ERN_Spec_3_Control_Flow_B1.1-B1.3_Consolidated_v2.md"
+
+<pasted_content id="9aca">
+D20 autorisée.
+Exécute `brief-spec3-b1-complement.md` sous la convention D19 inchangée, sur la branche `formal/spec3-b1`.
+Documents joints, à ne pas commiter :
+
+* ERN_Spec_3_B1_Amendement_C1_D20.md
+* ERN_Spec_3_Control_Flow_B1.4_Working_Draft_v0.6.md
+* ERN_Spec_3_Control_Flow_B1.5-B1.8_Working_Draft_v0.2.md
+* ERN_Spec_3_Control_Flow_B1.1-B1.3_Consolidated_v2.md
+
+Précisions :
+
+* A128–A130 : signaler toute coïncidence entre la prémisse d'ordre et la conclusion.
+* A131 : distinguer endUse et fin effective de validité du stockage.
+* A139 : C37 pour readShared, C7 pour terminate.
+* A145 : respecter toutes les prémisses de C52.
+* A147 : appliquer l'extension construite par A132/A134.
+
+Une seule livraison, sans porte intermédiaire. Respecter les cas d'arrêt du brief. Rapporter les hypothèses réfutées et poursuivre les travaux indépendants.
+</pasted_content id="9aca">
+
+---
+
+<task-notification>
+<task-id>b52nzanyd</task-id>
+<tool-use-id>toolu_015JUTuCibo2dS3yhhD4xSyY</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-guygouri-Devlab-ernlang-ern/438d6a3d-1dd9-414e-b226-2fe3e35b8dce/tasks/b52nzanyd.output</output-file>
+<status>completed</status>
+<summary>Background command "Recreate the base worktree at S and build it" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bppt759b2</task-id>
+<tool-use-id>toolu_01WqFBrK3Q1dKnsUskZz57s7</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-guygouri-Devlab-ernlang-ern/438d6a3d-1dd9-414e-b226-2fe3e35b8dce/tasks/bppt759b2.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the exact comparison of S against the tip T1" completed (exit code 0)</summary>
+</task-notification>
