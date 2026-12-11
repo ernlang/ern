@@ -35,20 +35,24 @@ justifiée, observation 0 justifiée).
 
 | Verdict obtenu | Énoncés |
 |---|---|
-| Prouvé tel qu'écrit | A75, A76, A77, A83 (aucune exception), A86, A87, A89, A91 (première phrase), A94, A95, A98, A102, A103, A110 |
+| Prouvé tel qu'écrit | A75, A76, A77, A83 (aucune exception), A86, A87, A89, A91 (première phrase), A94, A95, A98, A103, A110 |
 | À éprouver, prouvé | A91 (seconde phrase, `H-acc-sync` déduite), A96 (sens brut vers typé, sur tout `Prog`), A109 |
 | Témoin et jumeau attendus, obtenus | A79, A80, A81, A85, A92, A100 (b), (c), (d), A104, A106, A107 (b), (c), (d), A112 pour `synchronized`, A118 |
 | Cité | A113 (`no_race`), cas 41 (`witness_w10_c`) |
-| Précisé : prouvé avec une hypothèse ajoutée, retirée ou une portée réduite, dites en section 5 | A82 (hors `spawn` par valeur), A84 (hors `transfer` et `spawn` par valeur), A90 (instance de décision sur `hb`), A93 (`SyncObsCovered` ajoutée ; deux prémisses de la demande inutiles), A97 (portée « dans le corps »), A99 (par contexte, non sur la trace entière), A101 (`NoReuse`), A105 (`StaticsOK` inutile), A107 (a) (`EndedCoherent`), A108 (`LinkedTo`), A114 à A116 (`VCovered`, `VAccessed`, `InvOrdered`, `VFrame`), A117 (forme conditionnelle : les deux ordres sont des prémisses), A119 (`EndsSafe` ; parts (a) à (d) séparées) |
-| Éprouvé, deux issues | A78 : propriété générale réfutée, transport prouvé sur un fragment explicite. A88 : le pas est `ok` ; la prémisse `NoUncoveredObservedEffect` est nécessaire. A111 : `lifecycle` déduit, les neuf autres non déductibles. `H-acc` (A114) : prouvée pour O9 et O10, réfutée pour `transfer`, O8, `issue` et `spawn` par valeur |
+| Précisé : prouvé avec une hypothèse ajoutée, retirée ou une portée réduite, dites en section 5 | A82 (hors `spawn` par valeur), A84 (hors `transfer` et `spawn` par valeur), A90 (instance de décision sur `hb`), A93 (`SyncObsCovered` ajoutée ; deux prémisses de la demande inutiles), A97 (portée « dans le corps »), A99 (par contexte, non sur la trace entière), A101 et A102 (`NoReuse`), A105 (`StaticsOK` inutile), A107 (a) (`EndedCoherent`), A108 (`LinkedTo`), A114 à A116 (`VCovered`, `VAccessed`, `InvOrdered`, `VFrame`), A117 (forme conditionnelle : les deux ordres sont des prémisses), A119 (`EndsSafe` ; parts (a) à (d) séparées) |
+| Éprouvé, deux issues | A78 : propriété générale réfutée, transport prouvé sur un fragment explicite. A88 : le pas est `ok` ; la prémisse `NoUncoveredObservedEffect` est nécessaire. A111 : `lifecycle` déduit ; les neuf autres gardées, chacune avec un témoin d'échec, strict pour `synchronized` seul (section 7). `H-acc` (A114) : prouvée pour O9 et O10, réfutée pour `transfer`, O8, `issue` et `spawn` par valeur |
 | Partiel | A100 (a) : dérivations locales des deux corps sans `Ready` ; l'acceptation complète du témoin central n'est pas établie |
 | Non prouvé, obstacle dit | A82 et A84 pour le `spawn` par valeur ; A84 pour `transfer` (témoin positif seul) ; A99 sur la trace entière ; A117 : existence du second ordre à partir du premier ; A119 : composition de bout en bout sur le témoin central |
 
-Huit prémisses nommées s'ajoutent à celles de la demande : `SyncObsCovered`, `NoReuse`,
-`EndedCoherent`, `LinkedTo`, `InvOrdered`, `VFrame`, `IdsBound` et `EndsSafe` (section 4). Deux
-sont déchargées sur l'instance (`NoReuse`, `VFrame`). `VCovered`, `VAccessed` et `InvOrdered` ne
-sont habitées que par la chaîne vide : les énoncés A114 à A116 et la part (d) de A119 n'ont
-aucune instance non vide dans cette livraison.
+La section 4 liste seize prémisses ou hypothèses posées par ce travail en plus de celles que la
+demande nomme. Huit n'ont aucun équivalent dans la demande et restreignent un énoncé :
+`SyncObsCovered`, `NoReuse`, `EndedCoherent`, `LinkedTo`, `InvOrdered`, `VFrame`, `IdsBound` et
+`EndsSafe` ; deux d'entre elles sont déchargées sur l'instance (`NoReuse`, `VFrame`). Les autres
+sont des formes, sur la nouvelle machine, d'hypothèses que la demande nomme ou prescrit
+(`NonUnitObsOKO`, `LocalWFO`, `DomReqO`, `PlainSteps`, `SafeSteps`, `VCovered`, `VAccessed`,
+`DomHyp`), et une hypothèse d'instance (`[DecidableRel G.HB]`). `VCovered`, `VAccessed` et
+`InvOrdered` ne sont habitées que par la chaîne vide : les énoncés A114 à A116 et la part (d) de
+A119 n'ont aucune instance non vide dans cette livraison.
 
 Ce que le travail n'établit pas est en section 14 ; les constats qui touchent une hypothèse du
 lot joint sont en section 13.
@@ -9140,8 +9144,9 @@ Axiomes : `propext`, `Classical.choice`, `Quot.sound`.
 
 #### A102 — sortie de la liste
 
-Source : B1.5, P23, P24 ; B1-D01 ; B1-N03. Attendu : prouvé ; générique. **Obtenu : prouvé tel
-qu'écrit.** C'est le second conjoint de `Attributed` (donné par `attributed_run`) : le pas qui
+Source : B1.5, P23, P24 ; B1-D01 ; B1-N03. Attendu : prouvé ; générique. **Obtenu : précisé —
+prouvé sous `NoReuse`, comme A101.** C'est le second conjoint de `Attributed`, conclusion de
+`attributed_run` : le pas qui
 met fin à l'activation de la liste n'est pas un pas d'opération, garde l'état, et laisse le fil
 dans l'une des formes de `Exit` — trap, transfert de contrôle au niveau de la liste, ou liste
 achevée ; `attrib_none` : aucun pas ultérieur n'est attribué à un opérande. Les effets des
@@ -10316,11 +10321,22 @@ Axiomes : `propext`, `Classical.choice`, `Quot.sound`.
 #### A111 — les dix prémisses, une par une
 
 Source : B1.8, P37. Attendu : à éprouver. **Obtenu : `lifecycle` est déduite ; les neuf autres
-ne le sont pas.** La table est en section 7. `lifecycle` suit de `Corresponds`
-(`Corresponds.lifecycle`, référence) et sort de A110. Pour chacune des neuf autres, une trace de
-la référence qui a `EncapRun`, `OrdinaryAtomicOK`, `InheritedLegal` et `Corresponds`, et où la
-prémisse échoue, montre qu'elle ne se déduit pas ; ces traces sont des témoins de la référence,
-cités, non des exécutions de la nouvelle instance, sauf pour `synchronized` (A112).
+sont gardées en prémisses, chacune avec un témoin d'échec.** La table est en section 7. `lifecycle` suit de `Corresponds`
+(`Corresponds.lifecycle`, référence) et sort de A110. Pour chacune des neuf autres, un témoin
+montre qu'elle échoue alors que les autres champs de `SafeConcurrentTrace` tiennent, ou presque
+tous (section 7). Ce que ces témoins établissent diffère selon la prémisse :
+
+- `synchronized` : `witness_synchronized_independent` est une exécution de la nouvelle instance
+  (`OExecution`, donc `Corresponds`) qui satisfait l'hypothèse de composition (A112).
+- `orderLegal`, `stepOrders`, `unitLeaf`, `handoff` : traces de la référence dont l'énoncé donne
+  `EncapRun`, `Corresponds`, `EventConsistent`, `FiniteCausalPast`, `OrdinaryAtomicOK` et
+  `InheritedLegal` (cas R46 à R51, R56, R57 du corpus de la référence). Ce ne sont pas des
+  exécutions de la nouvelle instance.
+- `confinedExcl`, `confinedHandoff`, `lifetime`, `lockOrder` : traces de la référence
+  (`witness_s7`, `witness_s8`, `witness_s3_w10`) dont l'énoncé donne les mêmes champs et
+  `LifecycleOK`, **mais non `Corresponds`**, qui n'en est pas un conjoint. Elles montrent que la
+  prémisse ne se déduit pas des autres champs de `SafeConcurrentTrace` ; qu'elle ne se déduise
+  pas de l'exécution et de `Corresponds` n'est énoncé par aucun théorème cité.
 
 #### A112 — indépendance
 
@@ -12628,16 +12644,20 @@ Axiomes : `propext`, `Classical.choice`, `Quot.sound`.
 **Maillons manquants, chacun avec son énoncé.** Aucune conclusion de soundness complète n'est
 tirée.
 
-1. *`Ready` pour les corps du témoin central.* Énoncé : il existe des jugements `Js`, des états
-   d'analyse `S`, des sorties `Posts` et un `PC` tels que
-   `Accepted Js (safeResult pm ks L K T D) True S PC k₀ Posts (cfgA.image (safeMap …))`, où
-   `AWC.cfgA` est la configuration du témoin central après ses créations, avec des relations
-   `rely` qui ne soient pas totales. Établi : la même chose avec `False` à la place de `True`,
-   `rely` total et garantie triviale.
-2. *Préfixe de création.* Énoncé : `SafeSteps pm ks L (obsRecs init.st tr₁)` pour le préfixe
-   `tr₁` qui mène de la configuration initiale à la configuration acceptée, et `Accepted` de la
-   configuration qu'il atteint. C'est l'hypothèse `hpre`, avec `hmid`, de `accepted_safeSteps`.
-   Le jugement n'a pas de règle pour `spawn`.
+1. *`Ready` pour les corps du témoin central, sur l'instance sûre.* Établi
+   (`AWC.witness_central_accepted`) :
+   `Accepted (fun _ => AWC.J fun _ _ => True) AWC.R False (fun c => c = 0 ∨ c = 1 ∨ c = 2) PC (fun _ => [.finish]) (fun _ _ _ => True) AWC.cfgA`,
+   où `AWC.cfgA` est une configuration de l'instance brute `AWC.I`, `AWC.R` la fonction de
+   résultat de cette instance, le `rely` la relation totale et la garantie triviale. Manque : le
+   même énoncé avec `True` à la place de `False` et un `rely` qui ne soit pas total ; et, pour que
+   (b) s'applique, sa forme sur l'image sûre d'une configuration typée `cfg` dont `AWC.cfgA` est
+   l'image brute : il existe `Js`, `S`, `Posts` tels que
+   `Accepted Js (safeResult pm ks L K T D) True S PC k₀ Posts (cfg.image (safeMap pm ks L K T D))`.
+2. *Préfixe de création.* Énoncé : `SafeSteps pm ks L (obsRecs cfg.st tr₁)` pour le préfixe
+   `tr₁` qui mène de la configuration initiale `cfg` à la configuration `m` après les créations,
+   et `Accepted Js (safeResult pm ks L K T D) rdy S PC k₀ Posts (m.image (safeMap pm ks L K T D))`
+   pour cette configuration. Ce sont les hypothèses `hpre` et `hmid` de `accepted_safeSteps`. Le
+   jugement n'a pas de règle pour `spawn`.
 3. *Fin de contexte.* Énoncé : `EndsSafe pm ks L (obsRecs cfg.st tr)`, c'est-à-dire
    `∀ x ∈ steps, x.req = .terminate → SafeRestr pm ks L x.pre.1 (eLabel x.req x.ctx x.obs.1) x.post.1`,
    pour toute exécution typée issue d'une configuration acceptée.
@@ -14345,22 +14365,24 @@ rapporter.
 Pour chaque champ de `SafeConcurrentTrace` que A110 ne déduit pas de l'hypothèse de composition :
 est-il déduit de l'exécution de l'instance sûre et de `Corresponds`, ou gardé comme prémisse ; et
 le témoin qui montre qu'il ne se déduit pas. Les témoins de la référence sont des traces de la
-référence qui ont `EncapRun`, `OrdinaryAtomicOK`, `InheritedLegal` et `Corresponds` ; ce ne sont
-pas des exécutions de la nouvelle instance. « Seule » : le témoin montre que tous les autres
-champs tiennent.
+référence, non des exécutions de la nouvelle instance ; leur énoncé donne `EncapRun`,
+`EventConsistent`, `FiniteCausalPast`, `OrdinaryAtomicOK` et `InheritedLegal`. La colonne
+« `Corresponds` » dit si l'énoncé du témoin donne aussi `Corresponds` : sinon il donne
+`LifecycleOK`, et montre seulement que le champ ne se déduit pas des autres champs. « Seule » :
+le témoin montre que tous les autres champs tiennent.
 
-| Champ | Prémisse de A110 | Déduite ? | Témoin | Nature du témoin |
-|---|---|---|---|---|
-| `orderLegal` | `G.OrderLegal` | non, gardée | `Ern.Corpus.Concurrency.R50` | référence ; échoue seule |
-| `stepOrders` | `StepOrders` | non, gardée | `Ern.Corpus.Concurrency.R51` | référence ; échoue seule |
-| `unitLeaf` | `UnitLeaf` | non, gardée | `Ern.Corpus.Concurrency.R56`, `R57` | référence ; échoue seule |
-| `confinedExcl` | `ConfinedExcl` | non, gardée | `Ern.ConcurrencyModel.witness_s7` | référence ; `confinedExcl` et `confinedHandoff` échouent ensemble : contre-exemple à la déduction, non indépendance stricte de chacune |
-| `confinedHandoff` | `ConfinedHandoff` | non, gardée | `Ern.ConcurrencyModel.witness_s7` | le même |
-| `synchronized` | `SyncOrdered` | non, gardée | `witness_synchronized_independent` (A112) ; `Ern.ConcurrencyModel.witness_s5` | **exécution de la nouvelle instance** ; indépendance stricte : l'hypothèse de composition et les huit autres prémisses tiennent |
-| `handoff` | `HandoffOrdered` | non, gardée | `Ern.Corpus.Concurrency.R46` à `R49` | référence ; échoue seule |
-| `lifetime` | `LifetimeOrdered` | non, gardée | `Ern.ConcurrencyModel.witness_s8` | référence ; échoue seule |
-| `lifecycle` | — | **oui** : `Corresponds.lifecycle` | — | sort de A110 |
-| `lockOrder` | `LockEdge` | non, gardée | `Ern.ConcurrencyModel.witness_s3_w10` | référence ; `handoff` échoue aussi : contre-exemple à la déduction, non indépendance stricte |
+| Champ | Prémisse de A110 | Déduite ? | Témoin | Nature du témoin | `Corresponds` dans l'énoncé du témoin |
+|---|---|---|---|---|---|
+| `orderLegal` | `G.OrderLegal` | non, gardée | `Ern.Corpus.Concurrency.R50` | référence ; échoue seule | oui |
+| `stepOrders` | `StepOrders` | non, gardée | `Ern.Corpus.Concurrency.R51` | référence ; échoue seule | oui |
+| `unitLeaf` | `UnitLeaf` | non, gardée | `Ern.Corpus.Concurrency.R56`, `R57` | référence ; échoue seule | oui |
+| `confinedExcl` | `ConfinedExcl` | non, gardée | `Ern.ConcurrencyModel.witness_s7` | référence ; `confinedExcl` et `confinedHandoff` échouent ensemble : contre-exemple à la déduction, non indépendance stricte de chacune | non |
+| `confinedHandoff` | `ConfinedHandoff` | non, gardée | `Ern.ConcurrencyModel.witness_s7` | le même | non |
+| `synchronized` | `SyncOrdered` | non, gardée | `witness_synchronized_independent` (A112) ; `Ern.ConcurrencyModel.witness_s5` | **exécution de la nouvelle instance** ; indépendance stricte : l'hypothèse de composition et les huit autres prémisses tiennent | oui (`OExecution`) ; `witness_s5` : non |
+| `handoff` | `HandoffOrdered` | non, gardée | `Ern.Corpus.Concurrency.R46` à `R49` | référence ; échoue seule | oui |
+| `lifetime` | `LifetimeOrdered` | non, gardée | `Ern.ConcurrencyModel.witness_s8` | référence ; échoue seule | non |
+| `lifecycle` | — | **oui** : `Corresponds.lifecycle` | — | sort de A110 | — |
+| `lockOrder` | `LockEdge` | non, gardée | `Ern.ConcurrencyModel.witness_s3_w10` | référence ; `handoff` échoue aussi : contre-exemple à la déduction, non indépendance stricte | non |
 
 Pour les huit prémisses autres que `synchronized`, aucune exécution typée de l'instance sûre où
 la prémisse échoue n'a été construite.
@@ -14480,9 +14502,9 @@ théorie du lot 4 emploie A93 (`ObsImage` importe `ObsValidity`), et le module d
 `ObsWitnessSync`, applique A95 et A96 à son exécution ; il n'y a pas de cycle entre modules.
 
 Le relevé porte sur 2 554 constantes. La comparaison exacte en compte 2 555 dans ces modules : la
-différence est `Ern.ControlFlow.Config.afterRes.eq_1`, lemme d'équation auxiliaire d'une
-définition présente à `T0`, engendré à la demande pendant l'élaboration de `Accept`, que le
-parcours de ce script ne rencontre pas.
+différence est `Ern.ControlFlow.Config.afterRes.eq_1`, que la comparaison classe N, auxiliaire,
+dans le module `Accept`, et que ce relevé ne rencontre pas. La cause de l'écart n'a pas été
+cherchée.
 
 
 ## 9. Témoins
@@ -18436,7 +18458,7 @@ conception. La colonne « Nature » distingue :
 | B1-N02 | P07, P23–24, S1 §§15–17, 63 | ce travail | A104 (b) : `EW.witness_destination_released` | la désignation est invalidée par un opérande ultérieur, l'écriture est `reject` ; jumeau à désignation stable. Pas de nouvelle résolution après l'opérande |
 | B1-N03 | P17–18, P23, B1-D01 | ce travail ; historique | A102 : `attributed_run`, `attrib_none`, `EW.witness_operand_leaves`. Le pas de `ite` : `estep_ite`, générique en l'interface, s'applique tel quel. Historique : `witness_unselected_reject` | après la sortie de la liste aucun pas n'est attribué à un opérande ; la branche non sélectionnée n'a aucun pas (théorème générique). Le témoin de la branche non sélectionnée est sur l'ancienne instance, non rejoué |
 | B1-N04 | C32, C37, C44, C50, P25 | non représentable | — | le fragment n'a ni transformation de programme ni relation de raffinement entre deux programmes : la suppression d'une lecture ne s'y énonce pas |
-| B1-N05 | B1.3.5–7, §72, C5, OB-C09 | historique ; sans témoin | `witness_w5`, `witness_w4` (jalon 1) | `witness_w5` : un `transfer` réussi puis un `alloc` dont la réalisation échoue, sans annulation du transfert ; `witness_w4` : entrée de frame dont la réalisation est indisponible. Aucun n'a la forme du cas (effet d'un argument, puis échec de réservation d'une frame ou d'un `spawn`) ; ils sont sur la machine du jalon 1 et ne sont pas transportés. Aucun témoin construit ici ; A102 donne seulement que le pas de sortie de la liste garde l'état |
+| B1-N05 | B1.3.5–7, §72, C5, OB-C09 | historique ; sans témoin | `witness_w5`, `witness_w4` (jalon 1) | `witness_w5` : un `transfer` réussi puis un `alloc` dont la réalisation échoue, sans annulation du transfert ; `witness_w4` : entrée de frame dont la réalisation est indisponible. Aucun n'a la forme du cas (effet d'un argument, puis échec de réservation d'une frame ou d'un `spawn`) ; ils sont sur la machine du jalon 1 et ne sont pas transportés. Aucun témoin construit ici ; A102 donne seulement que le pas de sortie de la liste garde l'état. La demande attendait « non représentable » si aucun témoin du jalon 1 ne convenait : aucun ne convient, mais le cas s'exprime dans le fragment (pas d'échec de réalisation de la machine générique) ; il est donc classé « sans témoin », non « non représentable » |
 | B1-N06 | P26, S1 §§42, 60 | ce travail ; historique | A117 : `derive_two_orders`, `scRen_swap`, `derive_orders_cfgRen`, `witness_derive_orders_equiv` ; A118 : `witness_identity_compare`. Historique : `witness_derive_order` | le renommage relie les deux ordres quand ils existent tous deux ; l'existence du second ordre est ouverte. Un entier égal au numéro : la comparaison par `<` sépare les deux ordres, sur l'instance du jalon 2 |
 | B1-N07 | P26, C26–29, C34 | historique | `witness_grouping_cycle` (A61) | résultat relationnel sur un graphe et un regroupement, hors de toute machine ; cité dans ce périmètre, rien n'est énoncé ici sur le regroupement des événements de la nouvelle machine |
 | B1-N08 | P27–28, S1 §§28, 45, 47, 72 | ce travail | A106 : `BW.witness_entry`, `BW.witness_entry_root`, `BW.witness_entry_no_authority`, `exit_released` | dérivation et cession par la base, entrée, sortie ; la racine passée directement est `reject` ; l'usage sans autorité transmise est `reject` |
@@ -18462,13 +18484,18 @@ en a pas.
 ### La classification des accès de la référence
 
 - **`transfer`, stockage d'autorité, `issue`, `spawn` par valeur n'ont aucun accès classé.**
-  `classify` leur donne la liste vide (`classify_unclassified`). Un `transfer` réussi change le
-  contenu de `V` en deux feuilles sans accès à ordonner : `witness_transfer_unclassified`. D'où
-  l'échec de `H-acc` pour ces effets, et le fait que `SafeConcurrentTrace` ne dit rien de l'ordre
-  d'un tel pas envers un lecteur d'un autre contexte.
+  `classify` leur donne la liste vide (`classify_unclassified` ; sa docstring dit « every other
+  step has no access », sans clause). C27 dit que les composantes d'accès viennent de la
+  réalisation du pas, et que ces opérations « may write or copy bytes » ; C29 demande un
+  événement d'accès par accès concret. La référence ne modélise pas de réalisation pour elles.
+  Un `transfer` réussi change le contenu de `V` en deux feuilles sans accès à ordonner :
+  `witness_transfer_unclassified`. D'où l'échec de `H-acc` pour ces effets, et le fait que
+  `SafeConcurrentTrace`, telle que la référence la formalise, ne dit rien de l'ordre d'un tel
+  pas envers un lecteur d'un autre contexte.
 - **Un O8 dans une feuille `Synchronized` est un pas réussi** et n'est pas un fixateur au sens de
   E21 : `witness_obs_sync_store`. D'où `NoUncoveredObservedEffect`.
-- **Un O11 hérité non conforme à la table de C36 n'a pas d'accès classé** ; c'est le champ
+- **Un O11 hérité qui ne satisfait pas l'acceptation de discipline d'un `store` sans annotation
+  n'a pas de classification** (`classify` rend `none` ; C36, C51 item 2(e)) ; c'est le champ
   `inherited` de `SafeConcurrentTrace` qui l'exclut (`fixersClassified_of_inherited`). Pas de
   témoin propre.
 
@@ -18558,28 +18585,23 @@ en a pas.
 
 ## 12. Constats sur les specs gelées
 
-Aucun passage gelé n'a présenté deux lectures qui changent un verdict : aucun cas d'arrêt n'a été
-rencontré. Un constat, sans proposition de rédaction.
+Aucun. Aucun passage gelé n'a présenté deux lectures qui changent un verdict, et aucun cas
+d'arrêt n'a été rencontré.
 
-**C36, dernière phrase ; C29, « Concrete-access coverage ».** C36 classe les événements de O9,
-O10 et O11, et renvoie pour toute autre opération à sa réalisation : « Physical access events
-emitted by other kernel or library operations must be classified by their actual realization ».
-Le texte ne dit pas quels accès a un `transfer` (S1 §63), un stockage d'autorité (S1 §65), un
-`issue` ou un `spawn` par valeur (C5), ni de quelle classe.
+Les obstacles rencontrés qui citent une clause gelée ne sont pas des constats sur les specs :
 
-Exemple. Dans `witness_transfer_unclassified`, `transfer 5 7` est un pas réussi de l'instance
-sûre : la feuille 7 reçoit le contenu de la feuille 5, qui devient `Moved`. La référence ne
-donne à ce pas aucun accès classé. Si un autre contexte lit la feuille 7 par O9, aucune paire en
-conflit n'existe entre les deux pas au sens de C30 tel que la référence le formalise, et C51
-item 2 n'ordonne rien : l'ordre entre le déplacement et la lecture n'est porté que par ce que la
-réalisation du `transfer` déclarera. La cohérence de `V` (A114 à A116) dépend donc, pour ces
-quatre effets, d'une classification que le texte gelé ne fixe pas.
-
-Les autres obstacles rencontrés ne sont pas des constats sur les specs : la prémisse `EndsSafe`
-tient à ce que le jugement de la conception ne dérive pas la fin de contexte (C22.4 est
-appliquée telle qu'écrite) ; l'existence du second ordre de A117 tient à des lemmes de cadre non
-faits (S1 §60.3 est lue telle qu'écrite) ; A88 tient à ce que O8 n'est pas un fixateur de E21,
-définition de la conception.
+- **Accès de `transfer`, du stockage d'autorité, de `issue` et du `spawn` par valeur.** Le texte
+  gelé en parle : C36 classe O9, O10 et O11 et renvoie pour les autres opérations à leur
+  réalisation ; C27 dit que leurs composantes d'accès viennent de la réalisation ; C29 demande
+  la couverture des accès concrets. C'est la référence qui ne leur donne aucun accès classé :
+  limite de la référence, section 11, et constat 1 de la section 13.
+- **`EndsSafe`.** C22.4 est appliquée telle qu'écrite ; la prémisse tient à ce que le jugement
+  de la conception ne dérive pas la fin de contexte.
+- **A117.** S1 §60.3 est lue telle qu'écrite ; l'existence du second ordre tient à des lemmes de
+  cadre non faits.
+- **A88.** Le stockage d'autorité dans une feuille `Synchronized` est réussi par S1 §65 tel que
+  la référence le formalise ; qu'il ne soit pas un fixateur tient à la définition E21 de la
+  conception.
 
 
 ## 13. Constats
@@ -18607,9 +18629,6 @@ définition de la conception.
    invariance le long des exécutions n'est pas prouvée, donc on ne sait pas si elle se déduit.
 5. **Le renommage des deux ordres demande `IdsBound`** (A117), que la conception ne prévoit pas.
    Nécessaire au niveau de la relation : `witness_idsBound_necessary`, sur un état non atteint.
-6. **`synchronized` ne se déduit pas** (A111, A112), strictement : `witness_synchronized_independent`
-   est une exécution de la nouvelle instance où tout le reste tient. La conception la garde en
-   prémisse (P37) ; le constat est qu'aucun contrat de protocole n'est ici dérivé d'un programme.
 
 ### Limites non bloquantes
 
@@ -18630,9 +18649,12 @@ définition de la conception.
    n'est pas établie.
 7. A108 : `InitFirst` est vérifiée en Lean sur un graphe, réfutée sur un autre ; les autres
    graphes de la phase B sont examinés par évaluation.
-8. A111 : pour huit des neuf prémisses, le témoin est une trace de la référence, non une
-   exécution de la nouvelle instance ; pour `confinedExcl`, `confinedHandoff` et `lockOrder`, il
-   n'isole pas la prémisse.
+8. A111, A112 : `synchronized` ne se déduit pas, strictement
+   (`witness_synchronized_independent`, exécution de la nouvelle instance) ; la conception la
+   garde en prémisse (P37), et aucun contrat de protocole n'est ici dérivé d'un programme. Pour
+   les huit autres prémisses, le témoin est une trace de la référence, non une exécution de la
+   nouvelle instance ; pour `confinedExcl`, `confinedHandoff` et `lockOrder` il n'isole pas la
+   prémisse, et pour ces trois et `lifetime` son énoncé ne donne pas `Corresponds`.
 9. A114 à A116 n'ont pas d'instance non vide de bout en bout.
 10. A117 : l'existence du second ordre est ouverte ; le témoin part d'une configuration à
     fonction de dépendances vide. A118 est sur l'instance du jalon 2.
