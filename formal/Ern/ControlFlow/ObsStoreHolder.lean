@@ -528,6 +528,31 @@ theorem transfer_stored_follows {K' : TyContract} {rep : Nat → Nat} {c src dst
   simp only [hnr, hr, ↓reduceIte] at hI
   cases hI
 
+/-- **A stored authority follows the content of its leaf** (B1.4.3, P09; Spec 1 §63 `ok` effect,
+§65, §82.3), read on the request of a step: when the step moves the content of the leaf `l₀`
+into the leaf `l` (`xferSource`) and `l₀` holds the stored authority `a`, then after the step
+`l` holds `a` with the content `rep a` if it is in the domain, and `l₀` neither holds `a` nor is
+in the domain. The by-value context creation is excluded by `DomReqO`. -/
+theorem stored_follows_source {K' : TyContract} {rep : Nat → Nat} {r : EReq} {c : Nat}
+    {o : OObs ks K r} {st st' : EState} (h : ObsStep ks L K T (obsD ks rep) r c o st st')
+    (hwf : ConcurrentWF st.1.1) (hx : DomReqO ks K' r st.1.1) (hh : HolderInit st.1.1)
+    (hrep : StoredRepr rep ks st.1.1 st.2) {l₀ l a : Nat} (hb : StoredBy st.1.1 l₀ a)
+    (hs : xferSource r st.1 st'.1 l = some l₀) :
+    StoredBy st'.1.1 l a ∧ (VDomO ks st'.1.1 l → st'.2 l = some (rep a)) ∧
+      ¬ StoredBy st'.1.1 l₀ a ∧ ¬ VDomO ks st'.1.1 l₀ := by
+  cases r with
+  | kernel op w =>
+    cases op with
+    | transfer src dst =>
+      have hf : ((footprint st.1.1.P src).find? fun l' =>
+          decide (corr st.1.1.P src dst l' = some l)) = some l₀ := hs
+      exact transfer_stored_follows h hwf hx hh hrep hb (List.mem_of_find?_eq_some hf)
+        (of_decide_eq_true
+          (List.find?_some (p := fun l' => decide (corr st.1.1.P src dst l' = some l)) hf))
+    | _ => cases hs
+  | spawnVal ps ls vs => exact False.elim hx
+  | _ => cases hs
+
 /-! ## Along a chain of steps (B1.4.3, P09) -/
 
 /-- The four invariants of the logical store and of the stored authorities (B1.4.1.4; B1.4.3,
