@@ -10,6 +10,8 @@ P34). The design text is not normative; the frozen specifications prevail.
 * `witness_guarded_accepted`: an indexed access guarded by a local test is accepted thanks to the
   refinement of the branch, and no run of it reaches `PendingReject`; without the guard the
   program reaches `PendingReject` for a typed observation and has no derivation.
+* `witness_accepted_solo`: the initial configuration of the guarded program is an accepted
+  configuration once the protocol premise of the leaf 3 is supplied.
 * `witness_rmw_refused`: an RMW whose function does not preserve the validity for a typed
   observation is not accepted, while the machine takes its step.
 * `witness_unstable_fact`: a fact on a content of the logical store that another context may
@@ -251,6 +253,25 @@ theorem witness_guarded_accepted :
     exact ⟨h.2.1 trivial, fun env' he => valid_one (h.2.2 env' he _ (List.mem_singleton.2 rfl))⟩
   · exact (derives_sound_solo hd rfl hA (IExec.erun_of_ok _ _ _ ok_unguarded)
       (ownHyp_of_all hdom _ _)).2.1 trivial hrej
+
+/-- **Witness: an accepted configuration** (B1.7, P31, P33). The initial configuration of the
+guarded program is accepted, with `Ready`, once the protocol premise that its derivation records
+for the leaf 3 is supplied. It has one context: the conditions on the rely hold of no pair of
+contexts. -/
+theorem witness_accepted_solo (PC : Nat → Nat → Prop) (h : PC 0 3) :
+    Accepted (fun _ => Jsolo) R True (fun c => c = 0) PC (fun _ => []) (fun _ => A₃.den)
+      (Config.init S₀ 0 guarded) :=
+  ⟨fun _ => .inl rfl,
+    fun c th hth => by
+      obtain ⟨rfl, rfl⟩ := solo_thr (c := 0) rfl hth
+      refine ⟨rfl, A₀.den, guarded, [3], Env.empty, rfl, guarded_derives, fun f hf => ?_,
+        fun ob hob => ?_⟩
+      · obtain rfl := List.mem_singleton.1 hf
+        rfl
+      · obtain rfl := List.mem_singleton.1 hob
+        exact h,
+    fun c d hc hd hne => absurd (hd.trans hc.symm) hne,
+    fun c d hc hd hne => absurd (hd.trans hc.symm) hne⟩
 
 /-! ## An RMW whose function does not preserve the validity (B1.7, P34; C39) -/
 
