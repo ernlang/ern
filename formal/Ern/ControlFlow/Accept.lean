@@ -41,14 +41,14 @@ abbrev APred (I : OpInterface) : Type := Env → I.State → Prop
 * `rely`: bounds what the steps of the other contexts change in the state.
 * `guar`: what an operation step of the context is allowed to change; the rule of an operation
   proves it of each of its steps.
-* `dom`: the admissible observations of a request; every observation of the domain of the
-  interface, or those of a part of it.
+* `dom`: the admissible observations of a request in a state; every observation of the domain
+  of the interface, or those of a part of it.
 * `wf`: the local formation contract of a request.
 * `proto`: the protocol premises that a request asks for; the judgment records them. -/
 structure Judgment (I : OpInterface) (Ob : Type) where
   rely : I.State → I.State → Prop
   guar : I.State → I.State → Prop
-  dom : (r : I.Req) → I.Obs r → Prop
+  dom : (r : I.Req) → I.Obs r → I.State → Prop
   wf : I.Req → Prop
   proto : I.Req → List Ob
 
@@ -61,25 +61,31 @@ has an admissible observation and is of class `reject` for no admissible observa
 wait is allowed. An empty domain is not an acceptance. -/
 def Ready (J : Judgment I Ob) (c : Nat) (A : APred I) (req : Env → ReqOf I .plain) : Prop :=
   ∀ e s, A e s →
-    (∃ o, J.dom (req e).1 o) ∧ ∀ o, J.dom (req e).1 o → ¬ I.reject (req e).1 c o s
+    (∃ o, J.dom (req e).1 o s) ∧ ∀ o, J.dom (req e).1 o s → ¬ I.reject (req e).1 c o s
 
 /-- The transfer of an operation (B1.7, P31): for every state of `A`, every admissible
 observation and every successful step, the successor and the environment in which the result is
-bound satisfy `Post`, and the step is within the guarantee. Every successor is covered. -/
+bound satisfy `Post`. Every successor is covered. -/
 def Transfer (J : Judgment I Ob) (R : ResultFn I) (c : Nat) (A : APred I)
     (req : Env → ReqOf I .plain) (x : Option Nat) (Post : APred I) : Prop :=
-  ∀ e s, A e s → ∀ o, J.dom (req e).1 o → ∀ s', I.step (req e).1 c o s s' →
-    Post (e.bindRes x (R (req e).1 c o s s')) s' ∧ J.guar s s'
+  ∀ e s, A e s → ∀ o, J.dom (req e).1 o s → ∀ s', I.step (req e).1 c o s s' →
+    Post (e.bindRes x (R (req e).1 c o s s')) s'
+
+/-- The steps of an operation are within the guarantee of the judgment (B1.7, P33). -/
+def Guar (J : Judgment I Ob) (c : Nat) (A : APred I) (req : Env → ReqOf I .plain) : Prop :=
+  ∀ e s, A e s → ∀ o, J.dom (req e).1 o s → ∀ s', I.step (req e).1 c o s s' → J.guar s s'
 
 /-- The premises of the rule of an operation (B1.7, P31): the analysis state is stable; the
 request satisfies its local formation contract; it is ready, when the judgment asks for it
-(`rdy`); its transfer holds; its protocol premises are among the recorded ones. -/
+(`rdy`); its transfer holds; its steps are within the guarantee; its protocol premises are among
+the recorded ones. -/
 structure OpPrem (J : Judgment I Ob) (R : ResultFn I) (c : Nat) (rdy : Prop) (A : APred I)
     (req : Env → ReqOf I .plain) (x : Option Nat) (Post : APred I) (O : List Ob) : Prop where
   stable : Stable J A
   wf : ∀ e s, A e s → J.wf (req e).1
   ready : rdy → Ready J c A req
   transfer : Transfer J R c A req x Post
+  guar : Guar J c A req
   proto : ∀ e s, A e s → ∀ ob ∈ J.proto (req e).1, ob ∈ O
 
 /-! ## The derivation (B1.7, P31) -/
@@ -135,9 +141,42 @@ theorem Derives.weaken {rdy' : Prop} (hr : rdy' → rdy) {A Post : APred I} {p :
   | skip h h' => exact .skip h h'
   | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
   | ite h _ _ ih₁ ih₂ => exact .ite h ih₁ ih₂
-  | opTrap h => exact .opTrap ⟨h.stable, h.wf, fun x => h.ready (hr x), h.transfer, h.proto⟩
+  | opTrap h =>
+    exact .opTrap ⟨h.stable, h.wf, fun x => h.ready (hr x), h.transfer, h.guar, h.proto⟩
   | opCont h hf _ ih =>
-    exact .opCont ⟨h.stable, h.wf, fun x => h.ready (hr x), h.transfer, h.proto⟩ hf ih
+    exact .opCont ⟨h.stable, h.wf, fun x => h.ready (hr x), h.transfer, h.guar, h.proto⟩ hf ih
+
+/-- The premises of the rule of an operation from a stronger analysis state. -/
+theorem OpPrem.pre {A A' Post : APred I} {req : Env → ReqOf I .plain} {x : Option Nat}
+    {O : List Ob} (h : OpPrem J R c rdy A req x Post O) (hs : Stable J A')
+    (himp : ∀ e s, A' e s → A e s) : OpPrem J R c rdy A' req x Post O :=
+  ⟨hs, fun e s a => h.wf e s (himp e s a), fun r e s a => h.ready r e s (himp e s a),
+    fun e s a => h.transfer e s (himp e s a), fun e s a => h.guar e s (himp e s a),
+    fun e s a => h.proto e s (himp e s a)⟩
+
+/-- **Certified consequence** (B1.7, P31): a program derived from an analysis state is derived
+from every stable analysis state that implies it. -/
+theorem Derives.pre {A Post : APred I} {p : Prog I} {O : List Ob}
+    (h : Derives J R c rdy A p Post O) :
+    ∀ {A' : APred I}, Stable J A' → (∀ e s, A' e s → A e s) → Derives J R c rdy A' p Post O := by
+  induction h with
+  | skip _ hpost => exact fun hs himp => .skip hs fun e s a => hpost e s (himp e s a)
+  | seq _ hq ihp _ => exact fun hs himp => .seq (ihp hs himp) hq
+  | ite _ _ _ ihp ihq =>
+    intro A' hs himp
+    exact .ite hs
+      (ihp (fun e s s' a hr => ⟨hs e s s' a.1 hr, a.2⟩) fun e s a => ⟨himp e s a.1, a.2⟩)
+      (ihq (fun e s s' a hr => ⟨hs e s s' a.1 hr, a.2⟩) fun e s a => ⟨himp e s a.1, a.2⟩)
+  | opTrap hp => exact fun hs himp => .opTrap (hp.pre hs himp)
+  | opCont hp hf hq _ =>
+    exact fun hs himp => .opCont (hp.pre hs himp) (fun e s a o hfl => hf e s (himp e s a) o hfl) hq
+
+/-- **A fact that the other contexts may falsify is refused** (B1.7, P33): no program is derived
+from an analysis state that a transition of `rely` falsifies. -/
+theorem Derives.not_of_unstable {A Post : APred I} {p : Prog I} {O : List Ob} {e : Env}
+    {s s' : I.State} (hA : A e s) (hr : J.rely s s') (hn : ¬ A e s') :
+    ¬ Derives J R c rdy A p Post O :=
+  fun h => hn (h.stable e s s' hA hr)
 
 /-! ## The invariant of a context inside a derived program -/
 
@@ -196,21 +235,22 @@ judgment asks for `Ready`, it has an admissible observation and is of class `rej
 admissible observation. -/
 theorem Inside.front {th : Thread I} {s : I.State} (h : Inside J R c rdy k₀ Post th s)
     {r : I.Req} {hd : Option (Handler I)} (hh : th.head = .req r hd) :
-    J.wf r ∧ (rdy → (∃ o, J.dom r o) ∧ ∀ o, J.dom r o → ¬ I.reject r c o s) := by
+    J.wf r ∧ I.kind r = .plain ∧
+      (rdy → (∃ o, J.dom r o s) ∧ ∀ o, J.dom r o s → ¬ I.reject r c o s) := by
   cases h with
   | run hder hk hA =>
     cases hder with
     | skip _ _ => simp [Thread.head] at hh
     | seq _ _ => simp [Thread.head] at hh
     | ite _ _ _ => simp [Thread.head] at hh
-    | opTrap hp =>
+    | @opTrap _ _ req _ _ _ hp =>
       simp only [Thread.head, Bool.false_eq_true, ↓reduceIte, Head.req.injEq] at hh
       obtain ⟨rfl, -⟩ := hh
-      exact ⟨hp.wf _ _ hA, fun hr => hp.ready hr _ _ hA⟩
-    | opCont hp _ _ =>
+      exact ⟨hp.wf _ _ hA, (req _).2, fun hr => hp.ready hr _ _ hA⟩
+    | @opCont _ _ _ req _ _ _ _ _ hp _ _ =>
       simp only [Thread.head, Bool.false_eq_true, ↓reduceIte, Head.req.injEq] at hh
       obtain ⟨rfl, -⟩ := hh
-      exact ⟨hp.wf _ _ hA, fun hr => hp.ready hr _ _ hA⟩
+      exact ⟨hp.wf _ _ hA, (req _).2, fun hr => hp.ready hr _ _ hA⟩
   | ret hk hB => simp [Thread.head] at hh
 
 /-! ## Preservation by a step (B1.7, P33; B1.8, P36) -/
@@ -231,7 +271,7 @@ state where `Post` holds; an operation step is within the guarantee. -/
 theorem inside_own_step {cfg cfg' : Config I} {l : StepLabel I} {th : Thread I}
     (hin : Inside J R c rdy k₀ Post th cfg.st) (hth : cfg.thr c = some th)
     (hst : EStep P R cfg l cfg') (hl : l.ctx = c)
-    (hdom : ∀ (r : I.Req) (o : I.Obs r) (w : Nat), l = .op c r o w → J.dom r o) :
+    (hdom : ∀ (r : I.Req) (o : I.Obs r) (w : Nat), l = .op c r o w → J.dom r o cfg.st) :
     (∃ th', cfg'.thr c = some th' ∧ After J R c rdy k₀ Post th' cfg'.st) ∧
       (l.IsOp → J.guar cfg.st cfg'.st) := by
   cases hst with
@@ -275,13 +315,13 @@ theorem inside_own_step {cfg cfg' : Config I} {l : StepLabel I} {th : Thread I}
       | opTrap hp =>
         simp only [Thread.head, Bool.false_eq_true, ↓reduceIte, Head.req.injEq] at hh
         obtain ⟨rfl, -⟩ := hh
-        obtain ⟨hpost, hg⟩ := hp.transfer _ _ hA o hdo st' hs
-        exact ⟨⟨_, getT_setT_self hth, after_ret hk hpost⟩, fun _ => hg⟩
+        exact ⟨⟨_, getT_setT_self hth, after_ret hk (hp.transfer _ _ hA o hdo st' hs)⟩,
+          fun _ => hp.guar _ _ hA o hdo st' hs⟩
       | opCont hp _ _ =>
         simp only [Thread.head, Bool.false_eq_true, ↓reduceIte, Head.req.injEq] at hh
         obtain ⟨rfl, -⟩ := hh
-        obtain ⟨hpost, hg⟩ := hp.transfer _ _ hA o hdo st' hs
-        exact ⟨⟨_, getT_setT_self hth, after_ret hk hpost⟩, fun _ => hg⟩
+        exact ⟨⟨_, getT_setT_self hth, after_ret hk (hp.transfer _ _ hA o hdo st' hs)⟩,
+          fun _ => hp.guar _ _ hA o hdo st' hs⟩
     | ret hk hB => simp [Thread.head] at hh
   | @fail _ c' th₁ r h o hth₁ hh hf e =>
     obtain rfl : c' = c := hl
@@ -330,7 +370,7 @@ operation step of `c` is admissible; an operation step of another context is a t
 `rely`, and it gives the identity of `c` to no created context. Steps that are not operation
 steps change no state and carry no hypothesis. -/
 def StepHyp (J : Judgment I Ob) (c : Nat) (s : I.State) : StepLabel I → I.State → Prop
-  | .op d r o _, s' => (d = c → J.dom r o) ∧
+  | .op d r o _, s' => (d = c → J.dom r o s) ∧
       (d ≠ c → J.rely s s' ∧ (I.kind r = .create → I.newCtx s ≠ c))
   | _, _ => True
 
@@ -406,18 +446,18 @@ theorem derives_sound (hr : rdy) {pol : TrapPolicy} {cfg cfg' : Config I}
     (hd : Derives J R c rdy A p Post O) (hth : cfg.thr c = some ⟨.run p, k₀, env, false⟩)
     (hA : A env cfg.st) (hrun : ERun P R pol cfg tr cfg') (hh : RunHyp J c cfg.st tr) :
     (¬ cfg'.PendingReject c ∧ ∀ r, cfg'.Fronts c r →
-      J.wf r ∧ (∃ o, J.dom r o) ∧ ∀ o, J.dom r o → ¬ I.reject r c o cfg'.st) ∨
+      J.wf r ∧ (∃ o, J.dom r o cfg'.st) ∧ ∀ o, J.dom r o cfg'.st → ¬ I.reject r c o cfg'.st) ∨
     Completed P R pol c k₀ Post cfg tr := by
   rcases inside_run hrun hth (.inr (.run (k := []) hd .nil hA)) hh with ⟨th', hth', hg⟩ | h
   · refine .inl ?_
-    have hfr : ∀ r, cfg'.Fronts c r →
-        J.wf r ∧ (∃ o, J.dom r o) ∧ ∀ o, J.dom r o → ¬ I.reject r c o cfg'.st := by
+    have hfr : ∀ r, cfg'.Fronts c r → J.wf r ∧ (∃ o, J.dom r o cfg'.st) ∧
+        ∀ o, J.dom r o cfg'.st → ¬ I.reject r c o cfg'.st := by
       rintro r ⟨th₁, hd₁, hth₁, hh₁⟩
       obtain rfl : th₁ = th' := Option.some.inj (hth₁.symm.trans hth')
       rcases hg with htr | hin
       · rw [head_trapped_iff.2 htr] at hh₁
         cases hh₁
-      · exact ⟨(hin.front hh₁).1, (hin.front hh₁).2 hr⟩
+      · exact ⟨(hin.front hh₁).1, (hin.front hh₁).2.2 hr⟩
     refine ⟨?_, hfr⟩
     rintro ⟨r, hf, hall⟩
     obtain ⟨-, ⟨o, ho⟩, hn⟩ := hfr r hf
@@ -442,6 +482,133 @@ theorem derives_wf {pol : TrapPolicy} {cfg cfg' : Config I}
       cases hh₁
     · exact (hin.front hh₁).1
   · exact .inr h
+
+/-! ## A context alone (B1.7, P31, P33) -/
+
+/-- A context inside a derived program creates no context: its construct is not a `spawn`. -/
+theorem Inside.child {th : Thread I} {s : I.State} (h : Inside J R c rdy k₀ Post th s) :
+    th.child = none := by
+  cases h with
+  | run hd _ _ => cases hd <;> rfl
+  | ret _ _ => rfl
+
+/-- The hypotheses on the steps of the context `c` in a run from the state `s`: the observation
+of each of its operation steps is admissible. -/
+def OwnHyp (J : Judgment I Ob) (c : Nat) : I.State → List (StepLabel I × Config I) → Prop
+  | _, [] => True
+  | s, x :: tr =>
+    (∀ (r : I.Req) (o : I.Obs r) (w : Nat), x.1 = .op c r o w → J.dom r o s) ∧
+      OwnHyp J c x.2.st tr
+
+/-- When every observation is admissible, every run satisfies `OwnHyp`. -/
+theorem ownHyp_of_all (h : ∀ (r : I.Req) (o : I.Obs r) (s : I.State), J.dom r o s) :
+    ∀ (s : I.State) (tr : List (StepLabel I × Config I)), OwnHyp J c s tr
+  | _, [] => trivial
+  | _, x :: tr => ⟨fun r o _ _ => h r o _, ownHyp_of_all h x.2.st tr⟩
+
+/-- The contexts of a configuration that has one control state. -/
+theorem solo_thr {cfg : Config I} {th u : Thread I} {d : Nat} (hth : cfg.threads = [(c, th)])
+    (h : cfg.thr d = some u) : d = c ∧ u = th := by
+  unfold Config.thr at h
+  rw [hth] at h
+  by_cases hd : c = d
+  · simp only [getT, hd, ↓reduceIte, Option.some.injEq] at h
+    exact ⟨hd.symm, h.symm⟩
+  · simp [getT, hd] at h
+
+/-- The control state of the only context of a configuration. -/
+theorem solo_thr_self {cfg : Config I} {th : Thread I} (hth : cfg.threads = [(c, th)]) :
+    cfg.thr c = some th := by
+  unfold Config.thr
+  rw [hth]
+  simp [getT]
+
+/-- A step of a configuration whose only context creates no context is a step of this context,
+which stays the only one. -/
+theorem solo_step {cfg cfg' : Config I} {l : StepLabel I} {th : Thread I}
+    (hth : cfg.threads = [(c, th)]) (hc : th.child = none) (hst : EStep P R cfg l cfg') :
+    ∃ th', cfg'.threads = [(c, th')] := by
+  cases hst with
+  | @ctl _ c' th₁ hth₁ _ e =>
+    obtain ⟨rfl, rfl⟩ := solo_thr hth hth₁
+    subst e
+    exact ⟨th₁.ctlStep, by simp [Config.setThr, hth, setT]⟩
+  | @op _ c' th₁ r h o st' w hth₁ _ _ _ _ e =>
+    obtain ⟨rfl, rfl⟩ := solo_thr hth hth₁
+    subst e
+    exact ⟨th₁.resStep (R r c' o cfg.st st'), by simp [Config.afterRes, hth, setT, hc]⟩
+  | @fail _ c' th₁ r h o hth₁ _ _ e =>
+    obtain ⟨rfl, rfl⟩ := solo_thr hth hth₁
+    subst e
+    exact ⟨th₁.failStep h, by simp [Config.setThr, hth, setT]⟩
+
+/-- Along a run of a configuration whose only context has trapped, is inside a derived program
+or has completed it, the context stays the only one, and has trapped, is inside or has completed
+the program with `Post`. No hypothesis on other contexts: there is none. -/
+theorem solo_run {pol : TrapPolicy} {cfg cfg' : Config I}
+    {tr : List (StepLabel I × Config I)} (hrun : ERun P R pol cfg tr cfg') :
+    ∀ {th : Thread I}, cfg.threads = [(c, th)] → After J R c rdy [] Post th cfg.st →
+      OwnHyp J c cfg.st tr →
+      ∃ th', cfg'.threads = [(c, th')] ∧ After J R c rdy [] Post th' cfg'.st := by
+  induction hrun with
+  | nil => exact fun hth ha _ => ⟨_, hth, ha⟩
+  | @cons cfg cfg₁ cfg₂ l tr hst _ ih =>
+    intro th hth ha hh
+    have hthr := solo_thr_self hth
+    obtain ⟨u, hu⟩ := hst.2.thr
+    obtain ⟨hl, rfl⟩ := solo_thr hth hu
+    rw [hl] at hu
+    rcases ha with htr | hin | ⟨env, rfl, hp⟩
+    · exact absurd hst.2 (fun h => etrapped_no_step h ⟨u, hl ▸ hthr, head_trapped_iff.2 htr⟩)
+    · obtain ⟨th', hth'⟩ := solo_step hth hin.child hst.2
+      obtain ⟨⟨th'', hthr', haft⟩, -⟩ := inside_own_step hin hthr hst.2 hl fun r o w e =>
+        hh.1 r o w e
+      obtain rfl : th'' = th' := Option.some.inj (hthr'.symm.trans (solo_thr_self hth'))
+      exact ih hth' haft hh.2
+    · obtain ⟨_, hk, -⟩ := hst.2.toKStep
+      exact (finished_no_step hk ⟨_, hl ▸ hthr, rfl⟩).elim
+
+/-- **Correction of the judgment for a context alone** (B1.7, P31, P33; B1.8, P36). If
+`A ⊢ p ⇒ Post` and `p` is the program of the only context of a configuration, from an
+environment and a state of `A`, then at the end of every run from this configuration in which the
+observations of the context are admissible:
+
+* every request the context is in front of satisfies its formation contract and, when the
+  judgment asks for `Ready`, has an admissible observation and is of class `reject` for no
+  admissible observation: the context is not `PendingReject`;
+* if the context has completed `p` normally, `Post` holds.
+
+No rely hypothesis: a derived program creates no context, hence no other context steps. -/
+theorem derives_sound_solo {pol : TrapPolicy} {cfg cfg' : Config I}
+    {tr : List (StepLabel I × Config I)} {A : APred I} {p : Prog I} {O : List Ob} {env : Env}
+    (hd : Derives J R c rdy A p Post O) (hth : cfg.threads = [(c, ⟨.run p, [], env, false⟩)])
+    (hA : A env cfg.st) (hrun : ERun P R pol cfg tr cfg') (hh : OwnHyp J c cfg.st tr) :
+    (∀ r, cfg'.Fronts c r → J.wf r ∧
+      (rdy → (∃ o, J.dom r o cfg'.st) ∧ ∀ o, J.dom r o cfg'.st → ¬ I.reject r c o cfg'.st)) ∧
+    (rdy → ¬ cfg'.PendingReject c) ∧
+    ∀ env', cfg'.thr c = some ⟨.ret, [], env', false⟩ → Post env' cfg'.st := by
+  obtain ⟨th', hth', haft⟩ := solo_run hrun hth (.inr (.inl (.run (k := []) hd .nil hA))) hh
+  have hthr := solo_thr_self hth'
+  have hfr : ∀ r, cfg'.Fronts c r → J.wf r ∧
+      (rdy → (∃ o, J.dom r o cfg'.st) ∧ ∀ o, J.dom r o cfg'.st → ¬ I.reject r c o cfg'.st) := by
+    rintro r ⟨th₁, hd₁, hth₁, hh₁⟩
+    obtain rfl : th₁ = th' := Option.some.inj (hth₁.symm.trans hthr)
+    rcases haft with htr | hin | ⟨env₁, rfl, -⟩
+    · rw [head_trapped_iff.2 htr] at hh₁
+      cases hh₁
+    · exact ⟨(hin.front hh₁).1, (hin.front hh₁).2.2⟩
+    · cases hh₁
+  refine ⟨hfr, ?_, ?_⟩
+  · rintro hr ⟨r, hf, hall⟩
+    obtain ⟨⟨o, ho⟩, hn⟩ := (hfr r hf).2 hr
+    exact hn o ho (hall o)
+  · intro env' he
+    obtain rfl : th' = ⟨.ret, [], env', false⟩ := Option.some.inj (hthr.symm.trans he)
+    rcases haft with htr | hin | ⟨env₁, e, hp⟩
+    · cases htr
+    · cases hin
+    · cases e
+      exact hp
 
 end Judg
 
