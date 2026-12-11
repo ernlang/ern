@@ -18,6 +18,12 @@ frozen specifications prevail.
   every family of the machine but the by-value context creation, which is not treated.
 * `transfer_corr_inj`, `transfer_disjoint`: the correspondence of an `ok` transfer is injective
   on the leaves of the source, and no leaf is both a leaf of the source and of the destination.
+* `transfer_storedBy`, `transfer_storedBy_fwd`, `transfer_storedUnique`: the stored authorities
+  after an `ok` transfer, and the uniqueness of the stored authority of a leaf.
+* `step_storedRepr_transfer`, `transfer_stored_follows`, `stored_follows_source`: the passive
+  representation is preserved by an `ok` transfer, and a stored authority follows its leaf.
+* `StoredInv`, `step_storedInv`, `ochain_storedInv`: the domain invariant, the passive
+  representation, the uniqueness and `HolderInit` are preserved along a chain of steps.
 -/
 
 set_option autoImplicit false

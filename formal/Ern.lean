@@ -166,6 +166,7 @@ import Ern.ControlFlow.SafeTransportWitnesses
 import Ern.ControlFlow.SafeCoherence
 import Ern.ControlFlow.ObsStoreHolder
 import Ern.ControlFlow.ObsStoreHolderWitnesses
+import Ern.ControlFlow.VEffects
 import Ern.ControlFlow.Syntax
 import Ern.ControlFlow.WitnessBase
 import Ern.ControlFlow.WitnessGraphs
