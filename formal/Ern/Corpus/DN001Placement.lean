@@ -115,7 +115,7 @@ state (§82.7). -/
 def kr : List (KOp × S3) × LState := (ktOf KR (LState.init []) lr).getD ([], LState.init [])
 
 /-- **W1** (§9 ¶11, §20.3, §82). G2 on the kernel trace of T2-R, with `πr` (`topPlacement`) and
-`πq` (`pl3`). Expected (task): the final states related by `AddrEquiv`; the bytes of leaf `r` (5)
+`πq` (`pl3`). Expected: the final states related by `AddrEquiv`; the bytes of leaf `r` (5)
 equal; the bytes of `d1` (leaf 2) different, so the relation is not equality. Obtained: the same.
 `pl3` satisfies `PlacementOK`; the trace has 13 kernel steps and satisfies the hypotheses of G2;
 the storage (allocation 4) has base 72 under `topPlacement` and 192 under `pl3`; `d1` holds the
@@ -185,7 +185,7 @@ theorem gW_ok : GeomOK gW := fun r => by
 
 /-- **W2** (§9 ¶11, §15.6, §20.3, §82.2, §82.4). T1 at the translated level, with `πw`
 (`topPlacement`) and `πw'` (`pl3`), the read obligation `ob4` of T1 ("the address is a multiple
-of 4") and trivial write obligations. Expected (task): the `StepObl` of the read step holds under
+of 4") and trivial write obligations. Expected: the `StepObl` of the read step holds under
 one placement and fails under the other; G2 applies to the pair, so only the parametric obligation
 separates the verdicts. Obtained: the same. The read is the fifth and last step of the trace; the
 storage leaf has address 33 under `topPlacement` (the obligation fails) and 84 under `pl3` (it
