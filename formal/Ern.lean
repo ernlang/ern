@@ -84,6 +84,7 @@ import Ern.Corpus.MM23H
 import Ern.Corpus.MM2H
 import Ern.Corpus.MM3H
 import Ern.Corpus.Runner
+import Ern.Corpus.Stability
 import Ern.Lib.DataStack
 import Ern.Lib.HandlePool
 import Ern.MemoryModel.Access.Basic
@@ -115,3 +116,4 @@ import Ern.MemoryModel.Arena
 import Ern.MemoryModel.Machine
 import Ern.MemoryModel.Refinement
 import Ern.MemoryModel.RefinementArena
+import Ern.MemoryModel.Stability

@@ -652,7 +652,8 @@ def write3Eff (s : S3) (ls : List Nat) : S3 :=
 def Write3Step (a : Nat) (ls : List Nat) (s : S3) : Outcome3 S3 → Prop :=
   Guarded (Write3Pre s a ls) (write3Eff s ls)
 
-/-- Preconditions of `writeShared` of the leaves `ls` through `access` (§68). -/
+/-- Preconditions of `writeShared` of the leaves `ls` through `access` (§68). The shared-mutation
+discipline of §68.3 is not represented. -/
 structure WriteSharedPre (k : K) (s : S3) (a : Nat) (ls : List Nat) : Prop where
   /-- §68.1: every leaf of the region is usable (belongs to a usable place). -/
   usable : ∀ l ∈ ls, LeafOfUsable s l
