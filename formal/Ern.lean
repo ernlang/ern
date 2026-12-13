@@ -77,6 +77,9 @@ import Ern.Corpus.ConcurrencyExec
 import Ern.Corpus.ConcurrencyFrames
 import Ern.Corpus.ConcurrencyMutex
 import Ern.Corpus.ConcurrencySafe
+import Ern.Corpus.DN001Kernel
+import Ern.Corpus.DN001Machine
+import Ern.Corpus.DN001Refinement
 import Ern.Corpus.DataStack
 import Ern.Corpus.Lib
 import Ern.Corpus.LibRunner
