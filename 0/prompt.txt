@@ -1,0 +1,123 @@
+<pasted_content id="5944">
+# ERN — Spec 1 : corpus de recherche DN001 et inventaire préparatoire GAI
+
+Brief pour Claude Code. Dépôt `ernlang/ern`.
+
+## Cadre
+
+- **Nature du travail.** Formalisation exploratoire. Branche `formal/spec1-dn001`, créée depuis `main` à `436141f84bf418cf7c130e614abd7ac333d8e680`. Jamais mergée.
+- **Objet.** Rejouer sur la formalisation de référence de la Spec 1 des cas d'épreuve issus d'une note de conception non normative, puis dresser l'inventaire des dépendances à l'adresse de base dans le raffinement.
+- **Source sémantique unique.** `specs/ERN_Memory_Model_Specification_v0.1.md`. Lis en entier, avant de coder, les sections §9, §13, §15, §16, §20, §40, §43 à §45, §60 à §73, §76 à §78, §82 et §84 à §86.
+- **Le matériau des cas est ce brief.** Il n'est pas commité. Les verdicts attendus viennent de lui, jamais du modèle.
+- **Aucune modification** de `specs/`, `AGENTS.md`, `CLAUDE.md`, `formal/DESIGN.md`, ni d'aucun module existant. Seule exception : les lignes d'import des nouveaux modules dans `formal/Ern.lean`.
+
+## Règles
+
+1. `AGENTS.md` s'applique en entier. Axiomes admis : `propext`, `Classical.choice`, `Quot.sound`. Zéro `sorry`, `admit`, `axiom`, `native_decide`, `noncomputable`. Build sans avertissement.
+2. Fichiers nouveaux uniquement : `formal/Ern/Corpus/DN001*.lean`. Ce sont des modules de test : aucun module du modèle ne les importe, et leur docstring d'en-tête le dit.
+3. Réutilise les exécuteurs existants, sans les modifier : `Ern.Corpus.Runner` pour le noyau et les arenas, les relations de `Ern.MemoryModel.Machine` comme dans `Ern.Corpus.MM2H`, les exécutions traduites comme dans `Ern.Corpus.MM23H`. Tu peux reprendre le préfixe d'arena du cas H20 de `Ern.Corpus.MM3H`.
+4. Chaque cas donne un état atteint depuis l'état initial par une exécution de pas `ok`, puis le verdict du pas à l'épreuve, énoncé avec la relation de son opération et décidé par `decide`.
+5. La docstring de chaque cas donne : l'identifiant, le verdict attendu et sa clause, le verdict obtenu, la classe (`N2` machine, `N3` noyau, `Lib` bibliothèque, `R` raffinement), le jumeau positif de chaque rejet. Pour un rejet, elle nomme les champs de la précondition qui échouent.
+6. Aucune docstring ne renvoie à un document hors du dépôt. La source d'un verdict s'écrit « task material » suivi de la clause de la spec.
+7. Un verdict obtenu différent du verdict attendu est gardé tel quel et marqué **MISMATCH** avec sa cause. Aucun cas n'est corrigé pour passer.
+8. Trois clauses contractuelles ne sont pas représentées par le modèle : le contrat de type et de stockage de §66.3, les contraintes de §67.3, la discipline de §68.3. Quand le verdict attendu dit « sous réserve de §66.3 », la docstring dit que `Read3Pre` ne représente pas cette réserve.
+9. Commits : Conventional Commits, en anglais, sans `Co-Authored-By`. Tout ce qui est commité est en anglais. Le rapport est en français.
+
+## Partie A — Corpus
+
+Les identifiants T et F sont des références de discussion. Plusieurs désignent la même trace du noyau : encode la trace une fois et cite tous ses identifiants.
+
+### A1. Machine élémentaire (classe `N2`)
+
+| Id | Scénario | Verdict attendu | Clauses |
+|---|---|---|---|
+| T1 | Deux exécutions depuis l'état vide. Création d'une allocation de 4 octets, alignement 1, à la base 4 dans l'une et 5 dans l'autre. Écriture des 4 octets. Lecture typée des 4 octets sous une obligation de lecture dont la partie décidable est « l'adresse est un multiple de 4 » | Les deux créations et les deux écritures `ok`, les deux états admissibles. Lecture `ok` à la base 4, `ub` à la base 5 | §9 ¶11, §15.6, §20.1, §20.3 |
+| S84 | Allocation de 8 octets. Écriture de la première moitié. Lecture de la seconde moitié | `ub`. Jumeau : lecture de la première moitié, `ok` avec les octets écrits | §84, §15.3, §16 ¶5 |
+
+Pour T1, l'écriture préalable est nécessaire : sans elle la lecture serait `ub` par §15.3 et le cas ne montrerait rien sur l'alignement. L'obligation d'alignement est une instance de test de `ReadObl`, définie dans le module. La base 4 est le jumeau positif de la base 5.
+
+### A2. Noyau et arenas (classes `N3` et `Lib`)
+
+Notations : `A` une arena de stockage `sto` et d'autorité `internal` ; `R` une région d'une feuille `r` de `sto` ; `d1`, `d2` des feuilles de destination ; `buf` un stockage sans lien avec l'arena ; `root(p)` l'autorité racine de la place `p`.
+
+| Id | Scénario | Verdict attendu | Clauses |
+|---|---|---|---|
+| T2, F01 | `issue(A, R, d1)` donne `b1`. `write3(b1, R)`. `release(b1)`. `reset(A)`. `issue(A, R, d2)` donne `b2`. `read3(b2, R)` | Tous les pas `ok`, la lecture finale comprise, sous réserve de §66.3 | §66, §77, §78, §86 |
+| T2-R | La même exécution, traduite dans la machine élémentaire | Les octets lus par `b2` sont ceux écrits par `b1` | §86, §82.7 |
+| F02 | Les feuilles de `sto` sont écrites avant `newArena`. `issue(A, R, d1)`, puis `read3` par le bloc | Tous les pas `ok` | §76.1, §77, §66 |
+| T3, F03, F04 | `issue(A, R, d1)` donne `b1`. `derive` depuis `root(buf)` donne `x`, mode `Modify`. `store(x, r)`. `release(b1)`. `reset(A)`. `issue(A, R, d2)` donne `b2`. `endUse(r)` | Tous les pas `ok`. Après `reset`, `x` est encore active et détenue par `r`. Après `endUse(r)`, `x` est inactive et `root(buf)` a de nouveau le mode effectif `Modify` sur `buf` | §78.2, §65, §69, §43 |
+| F05 | Comme T3 jusqu'à `store(x, r)`. Puis `release(x)`, `release(b1)`, `reset(A)`, `issue(A, R, d2)` | Tous les pas `ok` | §62, §78 |
+| T4, F06, F11 | `buf` appartient à l'appelant. `derive` depuis `root(buf)` donne `p`, mode `Modify`. `enterFrame([p], [sub])`. Dans la frame appelée : `derive` depuis `p` donne `x`, mode `Modify`, puis `store(x, sub)`. `exitFrame` | Tous les pas `ok`. Après la sortie, `p` et `x` sont inactives et `root(buf)` a de nouveau le mode effectif `Modify` sur `buf` | §72, §73, §45 |
+| F07a | `s1` détient par `store` une autorité active `x`, dérivée de `root(buf)` en mode `Modify`, donc est `Init`. `s2` est `Init`. `transfer(s2, s1)` | `reject` : une feuille de destination est `Init`. Jumeau : `transfer(s2, s3)` avec `s3` non `Init`, `ok` | §63.3 |
+| F07b | Même état. `write3` de `s1` par sa racine | `ok`. L'autorité détenue par `s1` reste active et détenue par `s1` | §67 |
+| F08 | `s1` détient `x`, dérivée de `root(buf)` en mode `Modify`, dans la même frame que `buf`. `transfer(s1, q)`, `q` non `Init`, même frame | `ok`. Après : `x` est détenue par `q`, `s1` est `Moved` | §63 |
+| F09 | `q` est un local de l'appelant, passé en paramètre `Modify`. Dans la frame appelée : `lbuf` et `s1` sont des locaux, `x` est dérivée de `root(lbuf)` en mode `Modify`, `store(x, s1)`, puis `transfer(s1, q)` | `reject` par §63.7. Jumeau : `transfer` de `s1` vers un local de la frame appelée, `ok` | §63.6, §63.7 |
+
+Précisions :
+
+- **T3, F03, F04.** Le noyau n'a aucune notion d'usage externe : il ne distingue pas une référence ordinaire (F03) d'une soumission encore active (F04). Une seule trace, à dire dans la docstring.
+- **T4, F06, F11.** Le noyau n'a aucune notion de sortie anticipée : F11 est la trace de F06.
+- **F09.** `store(x, s1)` place aussi `x` dans `D(s1)`. Si le champ de §63.6 échoue en même temps que celui de §63.7, dis-le dans la docstring. Ne change pas le scénario pour isoler §63.7.
+
+### A3. Témoins d'audit (classe `N3`)
+
+Trois questions d'audit ont été tranchées sur les définitions. Ces cas en sont les témoins. Leur verdict attendu vient des effets prescrits par la spec.
+
+| Id | Scénario | Verdict attendu | Clauses |
+|---|---|---|---|
+| Q1 | `dst` n'est pas `Init`. `depend(dst, y)` lui attache une ancre. `alloc` lui donne un stockage possédé `S0`. `src` est `Init` et porte sa propre ancre. `transfer(src, dst)` | `ok`. Après : `D(dst)` contient `y` et l'ancre venue de `src` ; `S0` est utilisable et possédé par `dst` ; sa racine est active et détenue par `dst` | §63 effet, préambule de la Partie IX, §64, §71 |
+| Q2 | `p` est un agrégat de champs `f1` et `f2`. `f2` détient une autorité `x` par `store`. `f1` possède un stockage `S`, dont une feuille détient une autorité `u` | `endUse(p)` est `ok`. Après : `x`, `u` et `root(S)` sont inactives, `S` est mort, les feuilles de `p` sont `Uninit`, `p` est utilisable | §69 effet |
+| Q3 | `S` est un stockage possédé dont une feuille détient une autorité `u`. `free(S)` | `ok`. Après : `S` est mort, `root(S)` et `u` sont inactives | §70 effet |
+| Q3r | Même état, avec en plus une dérivée active de `root(S)`, d'empreinte vide, détenue par la frame courante. `free(S)` | `reject`, par la dernière phrase de §70.3 seule. Jumeau : après `release` de cette dérivée, `ok` | §70.3 |
+
+Les états après le pas s'énoncent par des égalités ou des prédicats décidés par `decide`.
+
+Si un cas existant des corpus couvre exactement un de ces témoins, cite-le dans le rapport au lieu de le dupliquer.
+
+### A4. Cas non encodés
+
+F10, F12, F13 et F14 ne sont pas encodés. Le rapport les liste avec leur classe : F10 relève du typage (Spec 4) ; F12, F13 et F14 sont hors du noyau séquentiel (Specs 2, 10 et 11).
+
+## Partie B — Inventaire préparatoire GAI
+
+Aucun théorème n'est demandé dans cette partie. C'est une lecture de `Ern.MemoryModel.Refinement` et `Ern.MemoryModel.RefinementArena`, restituée dans le rapport.
+
+1. **Dépendances à l'adresse.** Liste chaque définition dont la valeur dépend d'une adresse de base (`Placement`, `baseOf`, `leafAddr`, `leafAcc`, `ptrAddr`, `PtrEnc`, les opérations brutes de `opsOf`, et toute autre que tu trouves). Pour chacune : ce qui en dépend en aval.
+2. **Hypothèses sensibles à l'adresse.** Pour `r6`, `simulation` et `lsimulation`, liste les hypothèses qui mentionnent une adresse, directement ou par `StepObl`.
+3. **Octets.** Dis quels octets de la machine élémentaire peuvent différer entre deux exécutions traduites du même run du noyau avec deux `Params` qui ne diffèrent que par `pl` : lesquels sont des octets de référence, écrits par quelle opération.
+4. **Propositions.** Propose, sans les prouver ni les commiter, un énoncé pour la relation entre les deux états mémoire et un énoncé pour le théorème à deux exécutions, avec ses prémisses. Signale toute prémisse qui exclurait T1 par construction.
+
+## Rapport
+
+`formal/reports/spec1-dn001.md`, en français, non suivi par Git comme les rapports précédents. Il contient :
+
+1. Les passages de la spec lus, par emplacement.
+2. Le tableau des cas : identifiants, classe, verdict attendu, verdict obtenu, jumeau, théorème Lean.
+3. Chaque **MISMATCH**, avec le champ de précondition en cause, l'état, et la cause (erreur de formalisation, couverture manquante, défaut de la spec, ou défaut du cas). Tu ne tranches pas.
+4. Les cas non encodés et leur classe.
+5. La Partie B.
+6. Les limites, constats bloquants et limites non bloquantes séparés.
+7. Les sorties de `lake build`, du grep des constructions interdites et de `#print axioms` pour chaque théorème nouveau, et le SHA de la tête de branche.
+
+## Terminé quand
+
+- Tous les cas de A1, A2 et A3 sont encodés, ou rapportés comme impossibles à construire.
+- `lake build` réussit dans `formal/`, sans avertissement.
+- Le grep d'`AGENTS.md` ne renvoie rien.
+- Le rapport est complet.
+
+## Arrêt
+
+- Si un scénario ne peut pas être construit tel qu'il est décrit, parce qu'une précondition échoue avant le pas à l'épreuve : n'adapte pas le scénario. Rapporte l'état, le pas et le champ qui échoue, propose une variante, et passe au cas suivant.
+- Si un passage de la spec est ambigu ou contradictoire pour un cas : arrête ce cas et rapporte le passage avec un exemple. Ne choisis pas d'interprétation.
+</pasted_content id="5944">
+
+---
+
+<task-notification>
+<task-id>bip3c3ucm</task-id>
+<tool-use-id>toolu_01KA6KYUt1HPfsEWj8W5AfpP</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-guygouri-Devlab-ernlang-ern/2c4d47e1-4618-470d-8449-7af75394b464/tasks/bip3c3ucm.output</output-file>
+<status>completed</status>
+<summary>Background command "Run a baseline build of the Lean project" completed (exit code 0)</summary>
+</task-notification>
