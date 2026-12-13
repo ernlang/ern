@@ -79,6 +79,7 @@ import Ern.Corpus.ConcurrencyMutex
 import Ern.Corpus.ConcurrencySafe
 import Ern.Corpus.DN001Kernel
 import Ern.Corpus.DN001Machine
+import Ern.Corpus.DN001Placement
 import Ern.Corpus.DN001Refinement
 import Ern.Corpus.DataStack
 import Ern.Corpus.Lib
@@ -116,5 +117,6 @@ import Ern.MemoryModel.Access.Statics
 import Ern.MemoryModel.Access.TransferSource
 import Ern.MemoryModel.Arena
 import Ern.MemoryModel.Machine
+import Ern.MemoryModel.PlacementIndep
 import Ern.MemoryModel.Refinement
 import Ern.MemoryModel.RefinementArena
