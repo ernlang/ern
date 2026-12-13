@@ -1,0 +1,77 @@
+<pasted_content id="5944">
+# ERN — Spec 1 : indépendance au placement (GAI, première instance)
+
+Brief pour Claude Code. Dépôt `ernlang/ern`.
+
+## Cadre
+
+- **Nature du travail.** Formalisation exploratoire. Tu continues la branche `formal/spec1-dn001`, à partir de sa tête `579e8a001a2c189a46b34e91a3b562152d5579ad`. Jamais mergée, non poussée.
+- **Objet.** Prouver l'énoncé (b) que tu as proposé au §5.4 de ton rapport `formal/reports/spec1-dn001.md`, avec ses témoins. Cet énoncé est retenu parce qu'il n'exclut pas T1. L'énoncé (a) est écarté : ses prémisses excluent T1.
+- **Source sémantique unique.** `specs/ERN_Memory_Model_Specification_v0.1.md`. Passages : §9, §12, §13, §15, §16, §20, §82.
+- **Aucune modification** de `specs/`, `AGENTS.md`, `CLAUDE.md`, `formal/DESIGN.md`, ni d'aucun module existant, corpus DN001 compris. Seule exception : les lignes d'import des nouveaux modules dans `formal/Ern.lean`.
+
+## Règles
+
+1. `AGENTS.md` s'applique en entier. Axiomes admis : `propext`, `Classical.choice`, `Quot.sound`. Zéro `sorry`, `admit`, `axiom`, `native_decide`, `noncomputable`. Build sans avertissement.
+2. Fichiers nouveaux uniquement. Les théorèmes vont dans un module de `formal/Ern/MemoryModel/`, les témoins dans un module de `formal/Ern/Corpus/`. Les noms de fichiers sont ton choix.
+3. Les énoncés ci-dessous fixent le contenu. Tu ne renforces aucune hypothèse et tu n'affaiblis aucune conclusion. Si une preuve demande une hypothèse de plus, c'est un cas d'arrêt.
+4. Aucune docstring ne renvoie à un document hors du dépôt.
+5. Commits : Conventional Commits, en anglais, sans `Co-Authored-By`. Le rapport est en français.
+
+## Énoncés à prouver
+
+### G1. Relation entre les deux états mémoire
+
+`AddrEquiv pe s2 s2'`, telle que tu l'as écrite au §5.4 : même `next` ; mêmes espace, taille, alignement, vivacité et jeton par identifiant, les bases étant libres ; chaque octet est soit égal, soit l'octet de même rang du codage d'une même référence (allocation `j`, décalage `d`), lue avec la base de `j` dans chaque état.
+
+### G2. Théorème à deux placements
+
+`TwoPlacementsFree`, tel que tu l'as écrit au §5.4, forme (b). En clair : pour une même trace du noyau depuis l'état initial, et deux `Params` qui ne diffèrent que par `pl`, tous deux `ParamsOK`, sous les seules obligations indépendantes de la base (`KObl` avec `trueR` et `trueW`) pour le premier :
+
+1. les deux états mémoire finaux sont liés par `AddrEquiv` ;
+2. les deux listes d'opérations brutes ont la même longueur, et à chaque rang le pas brut est `ok` dans une exécution si et seulement s'il l'est dans l'autre, sous obligations triviales.
+
+### G3. Références liées par provenance et décalage
+
+Sous les hypothèses de G2, pour toute autorité `a` de l'état final du noyau `s3`, avec `j = anchorAlloc π.L s3 a` : il existe un décalage `d` tel que `ptrAddr` vaut `baseOf j + d` dans chacun des deux états mémoire finaux, avec le même `d`.
+
+Si l'énoncé demande que `a` soit active ou que sa région soit non vide, dis-le dans le rapport et énonce-le avec cette condition : ce n'est pas un cas d'arrêt.
+
+## Témoins
+
+| Id | Contenu | Attendu |
+|---|---|---|
+| W1 | G2 instancié sur la trace de T2-R, avec `topPlacement` et le second placement de ta sonde (`topPlacement + 3·align`). Le second placement doit satisfaire `PlacementOK`, prouvé | Les deux états finaux sont liés par `AddrEquiv` ; les octets de la feuille `r` sont égaux ; les octets de `d1` diffèrent. La relation n'est donc pas l'égalité |
+| W2 | T1 au niveau traduit. Un run du noyau : création d'un stockage d'une feuille de 4 octets avec une géométrie d'alignement 1, écriture, lecture. Deux placements choisis pour que l'adresse de la feuille soit un multiple de 4 sous l'un et pas sous l'autre. Obligation de lecture : « l'adresse est un multiple de 4 » | `StepObl` du pas de lecture vaut sous un placement et échoue sous l'autre. G2 s'applique à la paire : seule l'obligation paramétrique sépare les verdicts |
+
+Les faits de W1 et W2 sont établis sur les états calculés, par `decide` quand ils sont décidables.
+
+## Hors périmètre
+
+- La seconde instance de GAI : le choix de région par une arena. Il change l'état du noyau ; c'est une autre propriété.
+- Les programmes : le contrôle de flot et les valeurs calculées relèvent de la Spec 3. Ici le run du noyau et les valeurs écrites sont fixés.
+- La conversion de pointeur en entier (§19, ouverte).
+
+## Rapport
+
+`formal/reports/spec1-gai.md`, en français, non suivi par Git. Il contient :
+
+1. Les passages de la spec lus.
+2. Les énoncés Lean de G1, G2, G3, W1 et W2, reproduits tels quels.
+3. Pour chaque énoncé : prouvé, ou réfuté avec son contre-exemple, ou arrêté avec l'hypothèse manquante.
+4. Les lemmes ajoutés sur des définitions de référence, avec leur emplacement.
+5. Les limites, constats bloquants et limites non bloquantes séparés.
+6. Les sorties de `lake build`, du grep des constructions interdites et de `#print axioms` pour chaque théorème nouveau, et le SHA de la tête de branche.
+
+## Terminé quand
+
+- G1, G2, G3, W1 et W2 sont prouvés, ou rapportés comme réfutés ou arrêtés.
+- `lake build` réussit dans `formal/`, sans avertissement.
+- Le grep d'`AGENTS.md` ne renvoie rien.
+
+## Arrêt
+
+- **Hypothèse manquante.** Si G2 ou G3 n'est prouvable qu'avec une hypothèse de plus : n'ajoute rien. Rapporte l'hypothèse, un témoin qui montre qu'elle est nécessaire, et dis si elle exclut T1.
+- **Énoncé faux.** Si G2 est faux tel qu'il est écrit : donne le contre-exemple, sous la forme d'une trace et de deux placements. Ne corrige pas l'énoncé.
+- **Référence.** Si une preuve demande de changer une définition ou un énoncé de référence : cas d'arrêt. Un lemme manquant sur une définition de référence se prouve dans un fichier nouveau.
+</pasted_content id="5944">
