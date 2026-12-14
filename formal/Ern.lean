@@ -104,6 +104,7 @@ import Ern.ControlFlow.ScopeRegister
 import Ern.ControlFlow.ScopeStep
 import Ern.ControlFlow.ScopeSyntax
 import Ern.ControlFlow.ScopeToy
+import Ern.ControlFlow.ScopeWitnesses
 import Ern.ControlFlow.Status
 import Ern.ControlFlow.Steps
 import Ern.ControlFlow.StoreDomain
