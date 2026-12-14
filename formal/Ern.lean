@@ -101,6 +101,7 @@ import Ern.ControlFlow.ScopeForms
 import Ern.ControlFlow.ScopeFrame
 import Ern.ControlFlow.ScopeMachine
 import Ern.ControlFlow.ScopeRef
+import Ern.ControlFlow.ScopeRefClose
 import Ern.ControlFlow.ScopeRefInv
 import Ern.ControlFlow.ScopeRefKernel
 import Ern.ControlFlow.ScopeRegister
