@@ -402,34 +402,6 @@ theorem TRun.fresh_le {S : ScopeOps I} {c : Nat} :
     · rw [← hf]; exact this
     · exact Nat.le_trans (by rw [hf]; exact Nat.le_succ _) this
 
-/-- Along a run, up to the first landing, the resolution of a transfer only removes exit items
-from the top, and lands when none is left. -/
-theorem exiting_run {S : ScopeOps I} {c : Nat} {t : Target} {cls : ExitClass}
-    {B : List (SKont I)} {f₀ : Nat} :
-    ∀ {th th' : SThread I} {tr : List (StepLabel I × SThread I)} {rem : List (AKind × Nat)},
-    TRun S c th tr th' → Exiting t cls B f₀ th rem → f₀ ≤ th.fresh →
-    NoneBefore (LandedOn t B) tr →
-    ∃ pre rem', rem = pre ++ rem' ∧
-      (Exiting t cls B f₀ th' rem' ∨
-        (rem' = [] ∧ LandedOn t B th' ∧ ∀ i ∈ itemIds th'.kont, i ∈ itemIds B ∨ f₀ ≤ i))
-  | _, _, _, rem, .nil, hE, _, _ => ⟨[], rem, rfl, .inl hE⟩
-  | th, _, _, rem, .cons (th₁ := th₁) (tr := tr) h hr, hE, hf₀, hn => by
-    have hf₁ : f₀ ≤ th₁.fresh := by
-      rcases ids_step h with ⟨hf, -⟩ | ⟨hf, -⟩
-      · rw [hf]; exact hf₀
-      · rw [hf]; exact Nat.le_trans hf₀ (Nat.le_succ _)
-    have hn' : NoneBefore (LandedOn t B) tr := by
-      cases tr with
-      | nil => trivial
-      | cons _ _ => exact hn.2
-    rcases exiting_step hE h hf₀ with hE₁ | ⟨x, rem₁, rfl, hE₁⟩ | ⟨x, rfl, hL, hids⟩
-    · exact exiting_run hr hE₁ hf₁ hn'
-    · obtain ⟨pre, rem', hre, hres⟩ := exiting_run hr hE₁ hf₁ hn'
-      exact ⟨x :: pre, rem', by rw [hre]; rfl, hres⟩
-    · cases tr with
-      | nil => cases hr; exact ⟨[x], [], rfl, .inr ⟨rfl, hL, hids⟩⟩
-      | cons _ _ => exact absurd hL hn.1
-
 /-- The facts an `Exiting` state gives on its continuation: the landing part is a suffix, the exit
 items left are in the continuation, under activations of identity at least `f₀`. -/
 theorem Exiting.facts {t : Target} {cls : ExitClass} {B : List (SKont I)} {f₀ : Nat}
@@ -442,27 +414,127 @@ theorem Exiting.facts {t : Target} {cls : ExitClass} {B : List (SKont I)} {f₀ 
     cases hQ
     exact ⟨J, .closing kd rest (.going t cls) id :: Q, by rw [hk, hkQ]; simp only [List.append_assoc, List.cons_append], hJ, rfl⟩
 
+/-- The items of `X` a step removes from the continuation, in the order of `X`. -/
+def removedBy (X : List (AKind × Nat)) (th th' : SThread I) : List (AKind × Nat) :=
+  X.filter fun y => decide (y ∈ itemsOf th.kont) && !decide (y ∈ itemsOf th'.kont)
+
+/-- The items of `X` a run removes from the continuation, step by step. -/
+def removals (X : List (AKind × Nat)) : SThread I → List (StepLabel I × SThread I) →
+    List (AKind × Nat)
+  | _, [] => []
+  | th, (_, th₁) :: tr => removedBy X th th₁ ++ removals X th₁ tr
+
+theorem filter_eq_nil_of {α : Type} {p : α → Bool} :
+    ∀ (l : List α), (∀ a ∈ l, p a = false) → l.filter p = []
+  | [], _ => rfl
+  | a :: l, h => by
+    rw [List.filter_cons_of_neg (by rw [h a (List.mem_cons_self ..)]; exact Bool.false_ne_true)]
+    exact filter_eq_nil_of l (fun b hb => h b (List.mem_cons_of_mem _ hb))
+
+theorem removedBy_eq {X pre mid post : List (AKind × Nat)} {th th' : SThread I}
+    (hX : X = pre ++ mid ++ post) (hpre : ∀ y ∈ pre, y ∉ itemsOf th.kont)
+    (hmid : ∀ y ∈ mid, y ∈ itemsOf th.kont ∧ y ∉ itemsOf th'.kont)
+    (hpost : ∀ y ∈ post, y ∈ itemsOf th'.kont) : removedBy X th th' = mid := by
+  unfold removedBy
+  rw [hX, List.filter_append, List.filter_append]
+  have h1 : pre.filter (fun y => decide (y ∈ itemsOf th.kont) && !decide (y ∈ itemsOf th'.kont))
+      = [] := by
+    apply filter_eq_nil_of
+    intro y hy
+    simp only [decide_eq_false (hpre y hy), Bool.false_and]
+  have h2 : mid.filter (fun y => decide (y ∈ itemsOf th.kont) && !decide (y ∈ itemsOf th'.kont))
+      = mid := by
+    apply List.filter_eq_self.2
+    intro y hy
+    simp only [decide_eq_true (hmid y hy).1, decide_eq_false (hmid y hy).2, Bool.not_false,
+      Bool.and_self]
+  have h3 : post.filter (fun y => decide (y ∈ itemsOf th.kont) && !decide (y ∈ itemsOf th'.kont))
+      = [] := by
+    apply filter_eq_nil_of
+    intro y hy
+    simp only [decide_eq_true (hpost y hy), Bool.not_true, Bool.and_false]
+  rw [h1, h2, h3, List.nil_append, List.append_nil]
+
+/-- Along a run, up to the first landing, the exit items are removed one by one from the top: the
+removals of the run continue the prefix already removed. -/
+theorem exiting_removals {S : ScopeOps I} {c : Nat} {t : Target} {cls : ExitClass}
+    {B : List (SKont I)} {f₀ : Nat} {X : List (AKind × Nat)}
+    (hgood : ∀ (th : SThread I) (pre rem : List (AKind × Nat)), Exiting t cls B f₀ th rem →
+      X = pre ++ rem → (∀ y ∈ pre, y ∉ itemsOf th.kont) ∧ (∀ y ∈ rem, y ∈ itemsOf th.kont))
+    (hgoodL : ∀ th : SThread I, (∀ i ∈ itemIds th.kont, i ∈ itemIds B ∨ f₀ ≤ i) →
+      ∀ y ∈ X, y ∉ itemsOf th.kont) :
+    ∀ {th th' : SThread I} {tr : List (StepLabel I × SThread I)} {done rem : List (AKind × Nat)},
+    TRun S c th tr th' → Exiting t cls B f₀ th rem → X = done ++ rem → f₀ ≤ th.fresh →
+    NoneBefore (LandedOn t B) tr →
+    ∃ pre rem', X = pre ++ rem' ∧ pre = done ++ removals X th tr ∧
+      (Exiting t cls B f₀ th' rem' ∨
+        (rem' = [] ∧ LandedOn t B th' ∧ ∀ i ∈ itemIds th'.kont, i ∈ itemIds B ∨ f₀ ≤ i))
+  | _, _, _, done, rem, .nil, hE, hX, _, _ => ⟨done, rem, hX, by simp only [removals,
+      List.append_nil], .inl hE⟩
+  | th, _, _, done, rem, .cons (th₁ := th₁) (tr := tr) h hr, hE, hX, hf₀, hn => by
+    have hf₁ : f₀ ≤ th₁.fresh := by
+      rcases ids_step h with ⟨hf, -⟩ | ⟨hf, -⟩
+      · rw [hf]; exact hf₀
+      · rw [hf]; exact Nat.le_trans hf₀ (Nat.le_succ _)
+    have hn' : NoneBefore (LandedOn t B) tr := by
+      cases tr with
+      | nil => trivial
+      | cons _ _ => exact hn.2
+    obtain ⟨hdone, hrem⟩ := hgood th done rem hE hX
+    show ∃ pre rem', X = pre ++ rem' ∧ pre = done ++ (removedBy X th th₁ ++ removals X th₁ tr) ∧ _
+    rcases exiting_step hE h hf₀ with hE₁ | ⟨x, rem₁, rfl, hE₁⟩ | ⟨x, rfl, hL, hids⟩
+    · have hrb : removedBy X th th₁ = [] :=
+        removedBy_eq (pre := done) (mid := []) (post := rem) (by rw [hX, List.append_nil]) hdone
+          (fun _ h => (by cases h)) (hgood th₁ done rem hE₁ hX).2
+      obtain ⟨pre, rem', h1, h2, h3⟩ := exiting_removals hgood hgoodL hr hE₁ hX hf₁ hn'
+      exact ⟨pre, rem', h1, by rw [h2, hrb, List.nil_append], h3⟩
+    · have hX₁ : X = (done ++ [x]) ++ rem₁ := by rw [hX, List.append_assoc]; rfl
+      obtain ⟨hdone₁, hrem₁⟩ := hgood th₁ _ _ hE₁ hX₁
+      have hrb : removedBy X th th₁ = [x] :=
+        removedBy_eq (pre := done) (mid := [x]) (post := rem₁) hX₁ hdone
+          (fun y hy => by
+            rcases List.mem_singleton.1 hy with rfl
+            exact ⟨hrem y (List.mem_cons_self ..),
+              hdone₁ y (List.mem_append_right _ (List.mem_singleton_self _))⟩) hrem₁
+      obtain ⟨pre, rem', h1, h2, h3⟩ := exiting_removals hgood hgoodL hr hE₁ hX₁ hf₁ hn'
+      exact ⟨pre, rem', h1, by rw [h2, hrb, List.append_assoc], h3⟩
+    · have hrb : removedBy X th th₁ = [x] :=
+        removedBy_eq (pre := done) (mid := [x]) (post := []) (by rw [hX, List.append_nil]) hdone
+          (fun y hy => by
+            rcases List.mem_singleton.1 hy with rfl
+            exact ⟨hrem y (List.mem_cons_self ..), hgoodL th₁ hids y (by
+              rw [hX]; exact List.mem_append_right _ (List.mem_singleton_self _))⟩)
+          (fun _ h => (by cases h))
+      cases tr with
+      | nil =>
+        cases hr
+        exact ⟨done ++ [x], [], by rw [hX, List.append_nil],
+          by simp only [removals, hrb, List.append_nil], .inr ⟨rfl, hL, hids⟩⟩
+      | cons _ _ => exact absurd hL hn.1
+
 /-- **The exit path** (B2.6.1, B2.8.1). Let a control state of `c` have the focus `xfer t cls`
 and the continuation `K`, with the forms of well-formedness and distinct identities below its next
 identity `f₀`. For any run of `c`, whatever the interleaving (`srun_thr`), up to the first state
 where `c` has landed (`Landed t K`), every state satisfies:
 
 * (i) `kept t K` is a suffix of the continuation of `c`;
-* (ii) the items of `exitItems t K` no longer in the continuation are a prefix `pre` of it, and
-  the others, `rem`, are all still there. Identities are never given again (`ids_step`), so they
-  are removed from the top down, each once; the removal of an item `unit r` is the operation step
-  of `c` on `freeReq r` (`unit_item_removed`), so the roots freed are `unitsOf pre`, in order;
+* (ii) the sequence of the items of `exitItems t K` removed by the run, step by step
+  (`removals`), is a prefix `pre` of `exitItems t K`: they are removed from the top down, each at
+  most once; they are no longer in the continuation, and the others, `rem`, are all still there.
+  The removal of an item `unit r` is the operation step of `c` on `freeReq r`
+  (`unit_item_removed`), so the roots freed for exit items are `unitsOf pre`, in order;
 * (iii) either the resolution is in progress: the continuation is `J ++ Rest ++ kept t K`, where
   `Rest` holds the exit items left and `J` the activations stacked meanwhile by the bodies of
   actions, all of identity at least `f₀`, hence not exit items; an exit item is only removed at the
-  top of the continuation (`Frame.remove`), so after them; or `c` has landed, and every exit item
-  has been removed. -/
+  top of the continuation (`Frame.remove`), so after them; or `c` has landed, and the sequence of
+  removals is all of `exitItems t K`. -/
 theorem exit_path {S : ScopeOps I} {c : Nat} {th₀ th : SThread I}
     {tr : List (StepLabel I × SThread I)} {t : Target} {cls : ExitClass}
     (hf : th₀.focus = .xfer t cls) (hF : Forms WfP th₀) (hI : IdsOk th₀)
     (hr : TRun S c th₀ tr th) (hn : NoneBefore (LandedOn t (kept t th₀.kont)) tr) :
     (∃ L, th.kont = L ++ kept t th₀.kont) ∧
     ∃ pre rem, exitItems t th₀.kont = pre ++ rem ∧
+      removals (exitItems t th₀.kont) th₀ tr = pre ∧
       (∀ x ∈ pre, x ∉ itemsOf th.kont) ∧ (∀ x ∈ rem, x ∈ itemsOf th.kont) ∧
       ((∃ J Rest, th.kont = J ++ Rest ++ kept t th₀.kont ∧ (∀ i ∈ itemIds J, th₀.fresh ≤ i) ∧
           (∀ x ∈ itemsOf J, x ∉ exitItems t th₀.kont) ∧ itemsOf Rest = rem) ∨
@@ -472,51 +544,63 @@ theorem exit_path {S : ScopeOps I} {c : Nat} {th₀ th : SThread I}
     simp only [FocusOk, WfP, SProg.wf, List.contains_iff_mem] at this
     exact this
   obtain ⟨P, hP⟩ := exitPath_of_forms th₀.kont hF.kont hF.noLoop ht
-  have hE₀ : Exiting t cls (kept t th₀.kont) th₀.fresh th₀ (itemsOf P) := .walk hf hP
-  obtain ⟨pre, rem, hre, hres⟩ := exiting_run hr hE₀ (Nat.le_refl _) hn
-  have hitems : exitItems t th₀.kont = pre ++ rem := by rw [hP.items_eq, hre]
-  have hK : th₀.kont = P ++ kept t th₀.kont := hP.append
-  have hsplit : itemIds th₀.kont = (pre ++ rem).map (·.2) ++ itemIds (kept t th₀.kont) := by
-    conv => lhs; rw [hK]
-    rw [itemIds_append, ← hre]; rfl
-  have hnd : ((pre ++ rem).map (·.2) ++ itemIds (kept t th₀.kont)).Nodup := by
-    rw [← hsplit]; exact hI.1
-  have hex_lt : ∀ x ∈ pre ++ rem, x.2 < th₀.fresh := by
+  generalize hX : exitItems t th₀.kont = X
+  generalize hBd : kept t th₀.kont = B at hn ⊢
+  have hXP : X = itemsOf P := by rw [← hX, hP.items_eq]
+  have hK : th₀.kont = P ++ B := by rw [← hBd]; exact hP.append
+  have hsplit : itemIds th₀.kont = X.map (·.2) ++ itemIds B := by
+    rw [hK, itemIds_append, hXP]; rfl
+  have hnd : (X.map (·.2) ++ itemIds B).Nodup := by rw [← hsplit]; exact hI.1
+  have hex_lt : ∀ x ∈ X, x.2 < th₀.fresh := by
     intro x hx; apply hI.2; rw [hsplit]
     exact List.mem_append_left _ (List.mem_map.2 ⟨x, hx, rfl⟩)
-  have hnotB : ∀ x ∈ pre ++ rem, x.2 ∉ itemIds (kept t th₀.kont) := by
+  have hnotB : ∀ x ∈ X, x.2 ∉ itemIds B := by
     intro x hx hB
     exact (List.nodup_append.1 hnd).2.2 _ (List.mem_map.2 ⟨x, hx, rfl⟩) _ hB rfl
   have hJnot : ∀ (J : List (SKont I)), (∀ i ∈ itemIds J, th₀.fresh ≤ i) →
-      ∀ x ∈ itemsOf J, x ∉ exitItems t th₀.kont := by
+      ∀ x ∈ itemsOf J, x ∉ X := by
     intro J hJ x hx hx'
-    rw [hitems] at hx'
     exact Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (hex_lt x hx') (hJ x.2 (List.mem_map.2 ⟨x, hx, rfl⟩)))
-  rcases hres with hE | ⟨rfl, hL, hids⟩
-  · obtain ⟨J, Rest, hk, hJ, hR⟩ := hE.facts
-    refine ⟨⟨J ++ Rest, hk⟩, pre, rem, hitems, fun x hx hm => ?_, fun x hx => ?_,
-      .inl ⟨J, Rest, hk, hJ, hJnot J hJ, hR⟩⟩
+  have hgood : ∀ (th : SThread I) (pre rem : List (AKind × Nat)),
+      Exiting t cls B th₀.fresh th rem → X = pre ++ rem →
+      (∀ y ∈ pre, y ∉ itemsOf th.kont) ∧ (∀ y ∈ rem, y ∈ itemsOf th.kont) := by
+    intro th pre rem hE hpr
+    obtain ⟨J, Rest, hk, hJ, hR⟩ := hE.facts
+    refine ⟨fun x hx hm => ?_, fun x hx => ?_⟩
     · rw [hk, itemsOf_append, itemsOf_append, hR] at hm
-      have hpr : x ∈ pre ++ rem := List.mem_append_left _ hx
+      have hpr' : x ∈ X := by rw [hpr]; exact List.mem_append_left _ hx
       rcases List.mem_append.1 hm with hm | hm
       · rcases List.mem_append.1 hm with hm | hm
-        · exact hJnot J hJ x hm (by rw [hitems]; exact hpr)
+        · exact hJnot J hJ x hm hpr'
         · have hnd' := (List.nodup_append.1 hnd).1
-          rw [List.map_append] at hnd'
+          rw [hpr, List.map_append] at hnd'
           exact (List.nodup_append.1 hnd').2.2 _ (List.mem_map.2 ⟨x, hx, rfl⟩) _
             (List.mem_map.2 ⟨x, hm, rfl⟩) rfl
-      · exact hnotB x hpr (List.mem_map.2 ⟨x, hm, rfl⟩)
+      · exact hnotB x hpr' (List.mem_map.2 ⟨x, hm, rfl⟩)
     · rw [hk, itemsOf_append, itemsOf_append, hR]
       exact List.mem_append_left _ (List.mem_append_right _ hx)
-  · have hL' := landedOn_landed hL
-    refine ⟨?_, pre, [], hitems, fun x hx hm => ?_, fun _ h => (by cases h), .inr ⟨rfl, hL'⟩⟩
-    · cases t with
-      | next => obtain ⟨b, k', id, -, -, hk⟩ := hL; exact ⟨[_], hk⟩
-      | brk => exact ⟨[], hL.2⟩
-      | named _ => exact ⟨[], hL.2⟩
-    · have hpr : x ∈ pre ++ [] := by rw [List.append_nil]; exact hx
-      rcases hids x.2 (List.mem_map.2 ⟨x, hm, rfl⟩) with hB | hle
-      · exact hnotB x hpr hB
-      · exact Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (hex_lt x hpr) hle)
+  have hgoodL : ∀ th : SThread I, (∀ i ∈ itemIds th.kont, i ∈ itemIds B ∨ th₀.fresh ≤ i) →
+      ∀ y ∈ X, y ∉ itemsOf th.kont := by
+    intro th hids x hx hm
+    rcases hids x.2 (List.mem_map.2 ⟨x, hm, rfl⟩) with hB | hle
+    · exact hnotB x hx hB
+    · exact Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (hex_lt x hx) hle)
+  have hE₀ : Exiting t cls B th₀.fresh th₀ (itemsOf P) := by
+    rw [← hBd]; exact .walk hf (by rw [hBd]; exact hBd ▸ hP)
+  obtain ⟨pre, rem, hre, hrm, hres⟩ :=
+    exiting_removals hgood hgoodL hr hE₀ (done := []) hXP (Nat.le_refl _) hn
+  rw [List.nil_append] at hrm
+  rcases hres with hE | ⟨rfl, hL, hids⟩
+  · obtain ⟨J, Rest, hk, hJ, hR⟩ := hE.facts
+    obtain ⟨h1, h2⟩ := hgood th pre rem hE hre
+    exact ⟨⟨J ++ Rest, hk⟩, pre, rem, hre, hrm.symm, h1, h2,
+      .inl ⟨J, Rest, hk, hJ, hJnot J hJ, hR⟩⟩
+  · have hL' : Landed t th₀.kont th := landedOn_landed (by rw [hBd]; exact hL)
+    refine ⟨?_, pre, [], hre, hrm.symm, fun x hx => hgoodL th hids x
+      (by rw [hre]; exact List.mem_append_left _ hx), fun _ h => (by cases h), .inr ⟨rfl, hL'⟩⟩
+    cases t with
+    | next => obtain ⟨b, k', id, -, -, hk⟩ := hL; exact ⟨[_], hk⟩
+    | brk => exact ⟨[], hL.2⟩
+    | named _ => exact ⟨[], hL.2⟩
 
 end Ern.ControlFlow
