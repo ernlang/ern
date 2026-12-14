@@ -95,6 +95,7 @@ import Ern.ControlFlow.Reference
 import Ern.ControlFlow.ReferenceFrames
 import Ern.ControlFlow.Scope
 import Ern.ControlFlow.ScopeActions
+import Ern.ControlFlow.ScopeAssembly
 import Ern.ControlFlow.ScopeCap
 import Ern.ControlFlow.ScopeExec
 import Ern.ControlFlow.ScopeExit

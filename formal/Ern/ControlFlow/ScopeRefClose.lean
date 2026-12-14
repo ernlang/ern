@@ -67,21 +67,9 @@ theorem freeEff_A_get_eq {s : S3} {u j : Nat} {y' : Authority} (h : (freeEff s u
         · exact absurd hl hc
       · exact ⟨rfl, rfl, fun _ => rfl⟩
 
-/-- **Postcondition of the closing of a unit** (B2.8.3; Spec 1 §70 `ok` effect, §57). After the
-successful step of `free r auth` by `c`, from `st` to `st'`, with `V` and `V'` the views of `c`
-before and after:
-* (a) every place of `unitPlaces V r` is dead and not usable in `V'`;
-* (b) every authority of `V'` that covers a leaf of these places or is held by one of them is
-  inactive;
-* (c) no usable place of `V'` has in `D` an authority that covers one of these places or is held by
-  one of them;
-* (d) the invariant of the kernel (`KInv`: `WF3`, `Inv3` and the anchor clauses of §57) passes from
-  `V` to `V'` (`free_preserves`), and, under a sound declared disjointness, the invariant of the
-  reference passes from `st` to `st'` (`lstep_kInvCA`);
-* (e) in `st'`, for every context `d`, `transfer` from or to, `store` into and `endUse` of a place
-  of `unitPlaces V r` are of class `reject`. -/
-theorem close_post {r auth c : Nat} {o : RefObs (.kernel (.free r auth))} {st st' : RefState}
-    (h : (refInterface ks L).step (.kernel (.free r auth)) c o st st') :
+/-- The postcondition of the closing of the unit of root `r` by the context `c`, from `st` to `st'`
+(S1 §70 effect, §57; B2.8.3): the content of `close_post`. -/
+def ClosePost (ks : KShared) (L : MutexLayout) (r c : Nat) (st st' : RefState) : Prop :=
     (∀ q ∈ unitPlaces (st.1.view c) r, (st'.1.view c).dead q = true ∧ ¬ (st'.1.view c).Usable q) ∧
     (∀ (j : Nat) (y : Authority), (st'.1.view c).A[j]? = some y →
       ((∃ l ∈ y.footprint, l ∈ unitLeaves (st.1.view c) r) ∨
@@ -99,7 +87,24 @@ theorem close_post {r auth c : Nat} {o : RefObs (.kernel (.free r auth))} {st st
       (∀ (a : Nat) (o' : RefObs (.kernel (.store a q))),
         (refInterface ks L).reject (.kernel (.store a q)) d o' st') ∧
       (∀ o' : RefObs (.kernel (.endUse q)),
-        (refInterface ks L).reject (.kernel (.endUse q)) d o' st')) := by
+        (refInterface ks L).reject (.kernel (.endUse q)) d o' st'))
+
+/-- **Postcondition of the closing of a unit** (B2.8.3; Spec 1 §70 `ok` effect, §57). After the
+successful step of `free r auth` by `c`, from `st` to `st'`, with `V` and `V'` the views of `c`
+before and after:
+* (a) every place of `unitPlaces V r` is dead and not usable in `V'`;
+* (b) every authority of `V'` that covers a leaf of these places or is held by one of them is
+  inactive;
+* (c) no usable place of `V'` has in `D` an authority that covers one of these places or is held by
+  one of them;
+* (d) the invariant of the kernel (`KInv`: `WF3`, `Inv3` and the anchor clauses of §57) passes from
+  `V` to `V'` (`free_preserves`), and, under a sound declared disjointness, the invariant of the
+  reference passes from `st` to `st'` (`lstep_kInvCA`);
+* (e) in `st'`, for every context `d`, `transfer` from or to, `store` into and `endUse` of a place
+  of `unitPlaces V r` are of class `reject`. -/
+theorem close_post {r auth c : Nat} {o : RefObs (.kernel (.free r auth))} {st st' : RefState}
+    (h : (refInterface ks L).step (.kernel (.free r auth)) c o st st') :
+    ClosePost ks L r c st st' := by
   obtain ⟨hcl, hR, hst', hV⟩ := free_step_view h
   have hpre : FreePre ks.toK (st.1.view c) r auth := (Guarded.ok_iff.1 hR).1
   have hmem : ∀ q, q ∈ unitPlaces (st.1.view c) r ↔
