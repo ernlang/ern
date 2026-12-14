@@ -19,9 +19,6 @@ the same bytes, with the end of validity of `X` before the begin of validity of 
 -/
 
 set_option autoImplicit false
-set_option maxRecDepth 100000
-set_option synthInstance.maxSize 4096
-set_option synthInstance.maxHeartbeats 400000
 
 namespace Ern.ControlFlow.ScopeConcW
 
@@ -344,12 +341,9 @@ theorem witness_reuse :
     s8tD.sid 4 ≠ s8tD.sid 11 ∧
     ¬ ((∀ w, s8tG.toGraph.BeginOf w (s8tD.sid 11) → s8tG.toGraph.HB w 4) ∧
       (∀ w, s8tG.toGraph.BeginOf w (s8tD.sid 4) → s8tG.toGraph.HB w 11)) := by
+  obtain ⟨hS, -, hq2, hq3, -⟩ := witness_s8_twin (pm := fun _ _ _ _ _ _ => true)
   have hirr : s8tG.toGraph.HbIrrefl := by decide +kernel
-  have hL : LifetimeOrdered s8tG.toGraph s8tD :=
-    ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
-  have hq2 : CorrQ2 kAtomic mutexLayout refOrders s8tσ s8tL s8tG.toGraph s8tK s8tD :=
-    corrQ2_of_check (listK_none (by decide)) (by decide +kernel)
-  have hq3 : CorrQ3 s8tD := by unfold CorrQ3; decide +kernel
+  have hL := hS.lifetime
   have hno := noCommonLeaf_of (ks := kAtomic) (L := mutexLayout) (R := refOrders) (σ := s8tσ)
     (lbls := s8tL) (i := 3) (j := 9) (by decide +kernel)
   have hc : s8tG.toGraph.Conflict 4 11 := by decide +kernel

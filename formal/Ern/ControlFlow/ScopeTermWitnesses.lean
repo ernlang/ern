@@ -18,7 +18,6 @@ executor of `Ern.ControlFlow.ScopeExec` guarded by the contract.
 -/
 
 set_option autoImplicit false
-set_option maxRecDepth 100000
 
 namespace Ern.ControlFlow.ScopeTermW
 

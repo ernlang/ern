@@ -18,7 +18,6 @@ roots are numbered from 4.
 -/
 
 set_option autoImplicit false
-set_option maxRecDepth 100000
 
 namespace Ern.ControlFlow.ScopeRefW
 
