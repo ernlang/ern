@@ -273,6 +273,21 @@ theorem partOf_noParent {P : List Place} {q r : Nat} (hq : parentOf P q = none)
   · exact h
   · rw [chain_none hq] at h; cases h
 
+/-- **A freed unit is no longer a unit** (§70, `ok` effect; B2.1.4): after an `ok` `free p`, the
+place `p` is dead, whatever the slots. -/
+theorem free_not_unit {k : K} {slots : List Nat} {u auth : Nat} {s s' : S3}
+    (h : FreeStep k u auth s (.ok s')) : ¬ IsUnit s' slots u := by
+  obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h
+  rintro ⟨-, -, hu⟩
+  have hu' : (freeS s u).Usable u := (cleanup_usable _ u).1 hu
+  have hdu : (freeS s u).dead u = true := by
+    show (s.dead u || decide (FreedPlace s.P u u)) = true
+    rw [Bool.or_eq_true, decide_eq_true_iff]
+    exact .inr (.inl ⟨hu'.lt, .inl rfl⟩)
+  cases hu' with
+  | frame _ hd _ _ => rw [hdu] at hd; cases hd
+  | place _ hd _ _ => rw [hdu] at hd; cases hd
+
 /-- **Accounting of a `free`** (§70, `ok` effect; B2.1.4). When the slots are places with no
 structural parent owned by a frame, after an `ok` `free` of a unit `u`, `u` is no longer a unit
 and the load falls by the size of `u`. -/
@@ -393,7 +408,7 @@ theorem free_load {k : K} {slots : List Nat} {u auth : Nat} {s s' : S3}
 
 /-! ## Deallocation contracts (§70.2; B2.1.4) -/
 
-/-- `H-dealloc` (§70.2; B2.1.4): `K.Deallocable r` and `K.FreeCompat r auth` for every root `r` in
+/-- The deallocation hypothesis on a contract (§70.2; B2.1.4): `K.Deallocable r` and `K.FreeCompat r auth` for every root `r` in
 `Roots`, the identities the units receive. The predicates of §48 read identities, not the state
 (§70.2). -/
 def HDealloc (k : K) (auth : Nat) (Roots : Nat → Prop) : Prop :=

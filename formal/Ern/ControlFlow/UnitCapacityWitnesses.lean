@@ -66,7 +66,7 @@ theorem next_fail {k : K} [∀ r r', Decidable (k.DeclaredDisjoint r r')]
   · rename_i heq; rw [heq] at h; cases h
   · rfl
 
-/-! ## A164: outcomes under the capacity contract -/
+/-! ## Outcomes under the capacity contract (§71; B2.1.4) -/
 
 /-- Provider 0, slot 1 and a unit of one place (§71). -/
 def w164 : List Op := [.enter [] [lf, lf], .write 0 [0], .alloc 0 1 [lf]]
@@ -86,7 +86,7 @@ theorem witness_capacity_fail_ok :
   exact ⟨runsTo (by decide), by decide, hf, capK_fail_iff.1 hf,
     next_fail (k := kc 1) (o := .alloc 0 1 [lf]) (by decide), runsTo (by decide)⟩
 
-/-! ## A165: accounting -/
+/-! ## Accounting of the load (§70, §71; B2.1.4) -/
 
 /-- **Witness: accounting of an allocation** (§71; B2.1.4). In `u1`, the allocation of the slot 1
 creates the unit 2 and raises the load from 0 to 1 (`alloc_load`). -/
@@ -126,6 +126,22 @@ theorem counterexample_free_load_slot_in_unit :
     (oks (k := kB) (L := final kB [] cb) (o := .free 2 7) (by decide)).1,
     by decide, by decide, by decide, by decide, by decide⟩
 
+/-- A unit 2 of the slot 1, then a unit 3 whose slot is the root 2 (§71). -/
+def cp : List Op := [.enter [] [lf, lf], .write 0 [0], .alloc 0 1 [lf], .alloc 0 2 [lf]]
+
+/-- **Counterexample: a slot owned by a place** (§70 effect; B2.1.4). With the slots `[1, 2]`,
+the slot 2 has no structural parent but is the unit of the slot 1. `free 2 7` is `ok` and also
+ends the unit 3 owned by 2 (§70: storage owned by the released place): the load falls from 2 to 0,
+not to `2 - size 2 = 1`. `free_load` requires the slots not to be owned by a place. -/
+theorem counterexample_free_load_slot_owned :
+    Runs kB [] cp ∧ IsUnit (st cp) [1, 2] 2 ∧ IsUnit (st cp) [1, 2] 3 ∧
+      FreeStep kB 2 7 (st cp) (.ok (nx cp (.free 2 7))) ∧
+      load (st cp) [1, 2] = 2 ∧ size (st cp) 2 = 1 ∧ load (nx cp (.free 2 7)) [1, 2] = 0 ∧
+      parentOf (st cp).P 2 = none :=
+  ⟨runsTo (by decide), by decide, by decide,
+    (oks (k := kB) (L := final kB [] cp) (o := .free 2 7) (by decide)).1,
+    by decide, by decide, by decide, by decide⟩
+
 /-- **Witness: a hygienic request keeps units and load** (B2.1.4). In `c0`, `derive 2 [4]
 .observe` names neither the provider 0 nor the slot 1: by `hygOp_keeps` the unit 2, its size,
 the load and `ProviderOK` are kept. -/
@@ -158,12 +174,12 @@ theorem necessity_provider_aggregate :
     (oks (k := kB) (L := final kB [] nc) (o := .endUse 0) (by decide)).1,
     by decide, by decide, by decide, by decide, by decide, by decide⟩
 
-/-! ## A166: death without `free` -/
+/-! ## Death of a unit without `free` (§69; B2.1.5) -/
 
 /-- **Witness: death without O13** (§69 effect; B2.1.4, B2.1.5, B2-T14). In `u1`, `endUse 1` of
 the slot ends the unit 2 without any `free`: `IsUnit` becomes false and the load falls from 1 to 0.
 The state after `endUse 1` and the state after `free 2 7` have the same live units and the same
-load: the capacity relation of E41, which reads only the state, does not tell them apart. -/
+load: the capacity relation of `capK`, which reads only the state, does not tell them apart. -/
 theorem witness_death_without_free :
     EndUseStep kB 1 (st u1) (.ok (nx u1 (.endUse 1))) ∧
       FreeStep kB 2 7 (st u1) (.ok (nx u1 (.free 2 7))) ∧
@@ -175,7 +191,7 @@ theorem witness_death_without_free :
     (oks (k := kB) (L := final kB [] u1) (o := .free 2 7) (by decide)).1,
     by decide, by decide, by decide, by decide, by decide, by decide⟩
 
-/-! ## A167: deallocation contracts -/
+/-! ## Deallocation contracts (§70.2) -/
 
 /-- **Witness: `free` under a contract where the root is not deallocable** (§70.2). Under `kD`,
 the place 2 is not `K.Deallocable`: `free 2 7` is `reject`, and `free` has no `fail` outcome
@@ -191,7 +207,7 @@ theorem witness_free_reject_not_fail :
 deallocator 7 (§48, §70.2). -/
 abbrev kHb : K := { kB with Deallocable := fun r => 2 ≤ r, FreeCompat := fun _ a => a = 7 }
 
-/-- The contract of the habitation (B2.1.4, E41): `kHb` with the capacity 1 for the slot 1. -/
+/-- The contract of the habitation (B2.1.4): `kHb` with the capacity 1 for the slot 1. -/
 abbrev kH : K := capK kHb [1] 1
 
 /-- Decidability of `DeclaredDisjoint` under `kH` (§48). -/
@@ -212,10 +228,10 @@ instance : ∀ p a, Decidable (kH.FreeCompat p a) := fun _ a => inferInstanceAs 
 def hab : List Op := [.enter [] [lf, lf], .write 0 [0], .alloc 0 1 [lf], .free 2 7, .alloc 0 1 [lf],
   .free 3 7]
 
-/-- **Habitation: `H-dealloc` and the capacity relation together** (§70.2; B2.1.4, E41). `kH`
-satisfies `H-dealloc` for the deallocator 7 and every identity from 2 on, the identities the
-units of the slot 1 receive after the provider and the slot; its `Satisfiable` is the relation
-of E41. Under `kH`, two units are created and terminated in turn; a third allocation without a
+/-- **Habitation: the deallocation hypothesis and the capacity relation together** (§70.2;
+B2.1.4). `kH` satisfies `HDealloc` for the deallocator 7 and every identity from 2 on, the
+identities the units of the slot 1 receive after the provider and the slot; its `Satisfiable` is
+the relation of `capK`. Under `kH`, two units are created and terminated in turn; a third allocation without a
 `free` fails. -/
 theorem habitation_hdealloc_capacity :
     HDealloc kH 7 (fun r => 2 ≤ r) ∧ (∀ p ls s, kH.Satisfiable p ls s ↔ load s [1] + ls.length ≤ 1) ∧

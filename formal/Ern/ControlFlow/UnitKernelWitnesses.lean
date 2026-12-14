@@ -52,7 +52,7 @@ theorem rej {os : List Op} {o : Op} (h : verdictOf (lstep kB (final kB [] os) o)
     OpRel kB (final kB [] os) o .reject :=
   rejects (k := kB) h
 
-/-! ## Runs of the annex -/
+/-! ## Runs -/
 
 /-- Provider 0, slot 1 and a unit with the root 2 and the parts 3, 4, 5 (§71). -/
 def c0 : List Op := [.enter [] [lf, lf], .write 0 [0], .alloc 0 1 [lf, pt 2, pt 2, pt 2]]
@@ -66,7 +66,7 @@ def pre1 : List Op := [.enter [] [lf, lf], .write 0 [0]]
 /-- Provider 0, slot 1 and a unit with the single leaf 2 (§71). -/
 def u1 : List Op := pre1 ++ [.alloc 0 1 [lf]]
 
-/-! ## Units (E38) and their provider -/
+/-! ## Units and their provider (B2.1.4) -/
 
 /-- **Witness: a unit and its provider** (B2.1.4, B2.1.5; §71). Before the allocation of `c0`,
 the provider 0 and the slot 1 meet `ProviderOK`; after it, the place 2 is a unit of the slot 1,

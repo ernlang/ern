@@ -582,7 +582,7 @@ theorem hygOp_calm {k : K} {op : KernelOp} (hw : WF3 s) (hpo : ProviderOK s pr s
         rintro rfl; rw [hx] at h; cases h; exact hxo ho
       exact ⟨z, by rw [hA, List.getElem?_set_ne hia]; exact h, ha, rfl, rfl, rfl⟩
 
-/-- **A165(c) for the fragment** (B2.1.4; §60–§69, §74, §75): an `ok` step of a request hygienic
+/-- **Hygienic requests keep units, load and provider** (B2.1.4; §60–§69, §74, §75): an `ok` step of a request hygienic
 for the provider and the slots keeps every unit in both directions, every size, the load and
 `ProviderOK`, from `ProviderOK` and `WF3` (§49) before the step. -/
 theorem hygOp_keeps {k : K} {op : KernelOp} (hw : WF3 s) (hpo : ProviderOK s pr slots)

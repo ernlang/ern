@@ -16,7 +16,7 @@ any operation interface (B1.1.5), with the step classes of B1.3.8.
 * `SThread.head`, `SThread.ctlStep`, `SThread.okStep`, `SThread.failStep`: what a control state
   is in front of, and the three ways it advances (B1.3.8).
 * `SStep`: the step relation on configurations of several contexts, without context creation.
-  The trap is global (B1-D01, B1.2.8): once a context of the configuration has trapped, no context
+  The trap is global (B2.4.1, B1.2.8): once a context of the configuration has trapped, no context
   has a step.
 -/
 
@@ -254,7 +254,7 @@ structure SConfig (I : OpInterface) where
 /-- The control state of context `c`. -/
 def SConfig.thr (cfg : SConfig I) (c : Nat) : Option (SThread I) := sget c cfg.threads
 
-/-- Some context of the configuration has trapped (B1-D01, B1.2.8). -/
+/-- Some context of the configuration has trapped (B2.4.1, B1.2.8). -/
 def SConfig.SomeTrapped (cfg : SConfig I) : Prop :=
   ∃ c th, cfg.thr c = some th ∧ th.trapped = true
 
@@ -263,24 +263,24 @@ activation. -/
 def SThread.start (p : SProg I) : SThread I :=
   ⟨.run p, [.act .root [] 0 p], Env.empty, false, 1⟩
 
-/-- The step relation (B1.3.8; B1-D01): a control step, an operation step of class `ok`, a failure
+/-- The step relation (B1.3.8; B2.4.1): a control step, an operation step of class `ok`, a failure
 step of class `fail` with a failure handling. A request of class `reject` or "legal and not
 enabled" has no step; no context has a step once a context has trapped. All the requests of the
 fragment are of kind `plain`, so the realization parameters of B1.3.5 do not apply. -/
 inductive SStep (S : ScopeOps I) : SConfig I → StepLabel I → SConfig I → Prop where
-  | ctl {cfg : SConfig I} {c : Nat} {th th' : SThread I} :
+  | ctl {cfg cfg' : SConfig I} {c : Nat} {th th' : SThread I} :
       ¬ cfg.SomeTrapped → cfg.thr c = some th → th.head S = .ctl → th.ctlStep = some th' →
-      SStep S cfg (.ctl c) ⟨cfg.st, sset c th' cfg.threads⟩
-  | op {cfg : SConfig I} {c : Nat} {th : SThread I} {r : I.Req} {h : Option (SHandler I)}
-      {o : I.Obs r} {st' : I.State} :
+      cfg' = ⟨cfg.st, sset c th' cfg.threads⟩ → SStep S cfg (.ctl c) cfg'
+  | op {cfg cfg' : SConfig I} {c : Nat} {th : SThread I} {r : I.Req} {h : Option (SHandler I)}
+      {o : I.Obs r} {st' : I.State} {w : Nat} :
       ¬ cfg.SomeTrapped → cfg.thr c = some th → th.head S = .req r h → I.step r c o cfg.st st' →
-      SStep S cfg (.op c r o th.wval)
-        ⟨st', sset c (th.okStep S (I.obsVal r o) cfg.st) cfg.threads⟩
-  | fail {cfg : SConfig I} {c : Nat} {th : SThread I} {r : I.Req} {h : SHandler I}
+      w = th.wval → cfg' = ⟨st', sset c (th.okStep S (I.obsVal r o) cfg.st) cfg.threads⟩ →
+      SStep S cfg (.op c r o w) cfg'
+  | fail {cfg cfg' : SConfig I} {c : Nat} {th : SThread I} {r : I.Req} {h : SHandler I}
       {o : I.Obs r} :
       ¬ cfg.SomeTrapped → cfg.thr c = some th → th.head S = .req r (some h) →
-      I.fail r c o cfg.st →
-      SStep S cfg (.fail c r o) ⟨cfg.st, sset c (th.failStep h) cfg.threads⟩
+      I.fail r c o cfg.st → cfg' = ⟨cfg.st, sset c (th.failStep h) cfg.threads⟩ →
+      SStep S cfg (.fail c r o) cfg'
 
 /-- A run: a sequence of steps with its labels and the configurations it reaches. -/
 inductive SRun (S : ScopeOps I) : SConfig I → List (StepLabel I × SConfig I) → SConfig I → Prop where
