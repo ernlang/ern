@@ -421,7 +421,7 @@ theorem witness_reuse :
     ¬ ((∀ w, s8tG.toGraph.BeginOf w (s8tD.sid 11) → s8tG.toGraph.HB w 4) ∧
       (∀ w, s8tG.toGraph.BeginOf w (s8tD.sid 4) → s8tG.toGraph.HB w 11)) := by
   obtain ⟨hS, -, hq2, hq3, -⟩ := witness_s8_twin (pm := fun _ _ _ _ _ _ => true)
-  have hirr : s8tG.toGraph.HbIrrefl := by decide +kernel
+  have hirr : s8tG.toGraph.HbIrrefl := hS.consistent.2.2.2.2.1
   have hL := hS.lifetime
   have hno := noCommonLeaf_of (ks := kAtomic) (L := mutexLayout) (R := refOrders) (σ := s8tσ)
     (lbls := s8tL) (i := 3) (j := 9) (by decide +kernel)
