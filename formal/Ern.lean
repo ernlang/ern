@@ -104,6 +104,7 @@ import Ern.ControlFlow.StoreValid
 import Ern.ControlFlow.StoreWitnessBase
 import Ern.ControlFlow.StoreWitnesses
 import Ern.ControlFlow.UnitCapacity
+import Ern.ControlFlow.UnitCapacityWitnesses
 import Ern.ControlFlow.UnitClose
 import Ern.ControlFlow.UnitCloseWitnesses
 import Ern.ControlFlow.UnitDefs
