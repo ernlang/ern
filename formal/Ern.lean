@@ -94,6 +94,8 @@ import Ern.ControlFlow.RefExecutor
 import Ern.ControlFlow.Reference
 import Ern.ControlFlow.ReferenceFrames
 import Ern.ControlFlow.Scope
+import Ern.ControlFlow.ScopeMachine
+import Ern.ControlFlow.ScopeSyntax
 import Ern.ControlFlow.Status
 import Ern.ControlFlow.Steps
 import Ern.ControlFlow.StoreDomain
