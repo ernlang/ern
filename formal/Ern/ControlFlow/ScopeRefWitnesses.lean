@@ -128,6 +128,25 @@ def scopeHead (r : RefReq) (cfg : SConfig (RI ks)) : Bool :=
     | _ => false
   | none => false
 
+/-- The context and the request of an operation step. -/
+def labOp : StepLabel (RI ks) → Option (Nat × RefReq)
+  | .op c r _ _ => some (c, r)
+  | _ => none
+
+/-- The roots of the units of the continuation of context 0. -/
+def unitsAt (cfg : SConfig (RI ks)) : Option (List Nat) :=
+  (cfg.thr 0).map fun th => kunits th.kont
+
+/-- A run of `n` moves of context 0, one more step, then a run of `m` moves, read by `f`. -/
+def run3 {α : Type} (p : SProg (RI ks)) (n m : Nat)
+    (f : List (StepLabel (RI ks) × SConfig (RI ks)) × SConfig (RI ks) →
+      StepLabel (RI ks) × SConfig (RI ks) →
+      List (StepLabel (RI ks) × SConfig (RI ks)) × SConfig (RI ks) → α) : Option α :=
+  (run ks p n).bind fun x =>
+    (sstepX (refIExecB ks mutexLayout) (ops ks) x.2 (mv ks mutexLayout 0)).bind fun y =>
+      (srunX (refIExecB ks mutexLayout) (ops ks) y.2 (List.replicate m (mv ks mutexLayout 0))).map
+        fun z => f x y z
+
 end Run
 
 section Facts
@@ -199,6 +218,52 @@ theorem solo_of {tr : List (StepLabel (RI ks) × SConfig (RI ks))}
     (h : (tr.all fun x => x.1.ctx == 0) = true) : ∀ x ∈ tr, x.1.ctx = 0 :=
   fun x hx => Nat.eq_of_beq_eq_true (List.all_eq_true.1 h x hx)
 
+/-- A computed reading of a run, a step and a run is the reading of runs and a step of the
+structured machine. -/
+theorem run3_facts [DecidablePred ks.toK.Pinned] [DecidablePred ks.toK.SharedMutable]
+    [∀ p ls s, Decidable (ks.toK.Satisfiable p ls s)] [DecidablePred ks.toK.Deallocable]
+    [∀ p a, Decidable (ks.toK.FreeCompat p a)] {α : Type} {p : SProg (RI ks)} {n m : Nat}
+    {f : List (StepLabel (RI ks) × SConfig (RI ks)) × SConfig (RI ks) →
+      StepLabel (RI ks) × SConfig (RI ks) →
+      List (StepLabel (RI ks) × SConfig (RI ks)) × SConfig (RI ks) → α} {v : α}
+    (h : run3 ks p n m f = some v) :
+    ∃ tr cfg l cfg' tr' cfg'', SRun (ops ks) (init ks p) tr cfg ∧ SStep (ops ks) cfg l cfg' ∧
+      SRun (ops ks) cfg' tr' cfg'' ∧ f (tr, cfg) (l, cfg') (tr', cfg'') = v := by
+  unfold run3 at h
+  cases hr : run ks p n with
+  | none => rw [hr] at h; cases h
+  | some x =>
+    rw [hr, Option.bind_some] at h
+    cases hs : sstepX (refIExecB ks mutexLayout) (ops ks) x.2 (mv ks mutexLayout 0) with
+    | none => rw [hs] at h; cases h
+    | some y =>
+      rw [hs, Option.bind_some] at h
+      cases hr' : srunX (refIExecB ks mutexLayout) (ops ks) y.2
+          (List.replicate m (mv ks mutexLayout 0)) with
+      | none => rw [hr'] at h; cases h
+      | some z =>
+        rw [hr', Option.map_some, Option.some.injEq] at h
+        exact ⟨x.1, x.2, y.1, y.2, z.1, z.2, srunX_sound _ _ hr, sstepX_sound _ _ hs,
+          srunX_sound _ _ hr', h⟩
+
+/-- An operation step is a step of the interface (B2.8.1). -/
+theorem step_of_op {cfg cfg' : SConfig (RI ks)} {c : Nat} {r : RefReq} {o : RefObs r} {w : Nat}
+    (h : SStep (ops ks) cfg (.op c r o w) cfg') : (RI ks).step r c o cfg.st cfg'.st := by
+  cases h with
+  | op _ _ _ hstep _ hcfg => subst hcfg; exact hstep
+
+/-- The units read in the continuation of context 0. -/
+theorem unitsAt_spec {cfg : SConfig (RI ks)} {l : List Nat} (h : unitsAt ks cfg = some l) :
+    ∃ th, cfg.thr 0 = some th ∧ kunits th.kont = l := by
+  unfold unitsAt at h
+  cases hth : cfg.thr 0 with
+  | none => rw [hth] at h; cases h
+  | some th => rw [hth, Option.map_some, Option.some.injEq] at h; exact ⟨th, rfl, h⟩
+
+/-- A root is among the places released with it (§70). -/
+theorem self_mem_unitPlaces {s : S3} {u : Nat} (hu : u < s.P.length) : u ∈ unitPlaces s u :=
+  List.mem_filter.2 ⟨List.mem_range.2 hu, decide_eq_true (Or.inl ⟨hu, Or.inl rfl⟩)⟩
+
 end Facts
 
 /-! ## Shapes -/
@@ -212,6 +277,26 @@ def u2 : LocalShape := [(none, 0), (some 4, 0)]
 /-- A unit of a root and two parts, allocated when 4 places exist. -/
 def u3 : LocalShape := [(none, 0), (some 4, 0), (some 4, 0)]
 
+/-! ## The initial state -/
+
+/-- The initial view has no unit for the slot 1 (B2.1.4). -/
+theorem init_noUnit (ks : KShared) (p : SProg (RI ks)) :
+    ∀ u, ¬ IsUnit ((init ks p).st.1.view 0) [1] u := by
+  intro u hu
+  have hlt := IsUnit.lt hu
+  have h : ∀ u < 4, ¬ IsUnit ((SC.ofS3 (S3.init statics)).view 0) [1] u := by decide
+  exact h u hlt hu
+
+/-- The initial view satisfies `ProviderOK` for the provider 0 and the slot 1. -/
+theorem init_providerOK (ks : KShared) (p : SProg (RI ks)) :
+    ProviderOK ((init ks p).st.1.view 0) 0 [1] := by
+  show ProviderOK ((SC.ofS3 (S3.init statics)).view 0) 0 [1]
+  decide
+
+/-- The initial state satisfies the invariants of the reference (C2, Spec 1 §47). -/
+theorem init_kInvCA (ks : KShared) (p : SProg (RI ks)) : KInvCA (init ks p).st.1 :=
+  (init_inv (k := KF.toK) (testKS_dd _ _ _) (by decide) mutexLayout).1
+
 /-! ## (1) Sibling scopes (B2.1.4; B2-T17, B2-T33) -/
 
 /-- Two sibling scopes of one place each. -/
@@ -223,24 +308,24 @@ def nested (ks : KShared) : SProg (RI ks) := sc ks u1 0 .trap (sc ks u1 1 (.cont
 /-- **Sibling scopes** (B2.1.4, B2.8.1 step 4; Spec 1 §70, §71). Under the capacity contract with
 the capacity of one unit of one place, the two allocations of sibling scopes are `ok`: the
 terminal request of the first unit, root 4, precedes the allocation of the second, root 5, and both
-roots end dead. Twin: two nested scopes under the same capacity: the inner allocation is of class
+roots are distinct (`witness_siblings_close` derives the death of the first unit from the
+postcondition of its terminal request). Twin: two nested scopes under the same capacity: the inner allocation is of class
 `fail`, its failure continuation applies, and only the outer unit is freed. -/
 theorem witness_siblings :
     (∃ tr cfg, SRun (ops (KC 1)) (init (KC 1) (siblings (KC 1))) tr cfg ∧
       okReqs (KC 1) tr = [.kernel (.alloc 0 1 u1), .kernel (.free 4 0), .kernel (.alloc 0 1 u1),
-        .kernel (.free 5 0)] ∧ failReqs (KC 1) tr = [] ∧ isFinished (KC 1) cfg = true ∧
-      cfg.st.1.dead 4 = true ∧ cfg.st.1.dead 5 = true) ∧
+        .kernel (.free 5 0)] ∧ failReqs (KC 1) tr = [] ∧ isFinished (KC 1) cfg = true) ∧
     ∃ tr cfg, SRun (ops (KC 1)) (init (KC 1) (nested (KC 1))) tr cfg ∧
       okReqs (KC 1) tr = [.kernel (.alloc 0 1 u1), .kernel (.free 4 0)] ∧
       failReqs (KC 1) tr = [.kernel (.alloc 0 1 u1)] ∧ isFinished (KC 1) cfg = true := by
   refine ⟨?_, ?_⟩
   · obtain ⟨tr, cfg, hr, hv⟩ := run_facts (ks := KC 1) (p := siblings (KC 1)) (n := 12)
       (v := ([.kernel (.alloc 0 1 u1), .kernel (.free 4 0), .kernel (.alloc 0 1 u1),
-        .kernel (.free 5 0)], [], true, true, true))
-      (f := fun x => (okReqs (KC 1) x.1, failReqs (KC 1) x.1, isFinished (KC 1) x.2,
-        x.2.st.1.dead 4, x.2.st.1.dead 5)) (by decide +kernel)
+        .kernel (.free 5 0)], [], true))
+      (f := fun x => (okReqs (KC 1) x.1, failReqs (KC 1) x.1, isFinished (KC 1) x.2))
+      (by decide +kernel)
     simp only [Prod.mk.injEq] at hv
-    exact ⟨tr, cfg, hr, hv.1, hv.2.1, hv.2.2.1, hv.2.2.2.1, hv.2.2.2.2⟩
+    exact ⟨tr, cfg, hr, hv.1, hv.2.1, hv.2.2⟩
   · obtain ⟨tr, cfg, hr, hv⟩ := run_facts (ks := KC 1) (p := nested (KC 1)) (n := 7)
       (v := ([.kernel (.alloc 0 1 u1), .kernel (.free 4 0)], [.kernel (.alloc 0 1 u1)], true))
       (f := fun x => (okReqs (KC 1) x.1, failReqs (KC 1) x.1, isFinished (KC 1) x.2))
@@ -248,12 +333,38 @@ theorem witness_siblings :
     simp only [Prod.mk.injEq] at hv
     exact ⟨tr, cfg, hr, hv.1, hv.2.1, hv.2.2⟩
 
+/-- **The end of the first sibling unit** (B2.1.5, B2.8.1 step 4; Spec 1 §70). At the terminal
+request of the first unit, `close_post` makes its places dead and not usable; the allocation of the
+second unit follows, in the rest of the run. -/
+theorem witness_siblings_close :
+    ∃ tr cfg l cfg' tr' cfg'', SRun (ops (KC 1)) (init (KC 1) (siblings (KC 1))) tr cfg ∧
+      SStep (ops (KC 1)) cfg l cfg' ∧ SRun (ops (KC 1)) cfg' tr' cfg'' ∧
+      labOp (KC 1) l = some (0, .kernel (.free 4 0)) ∧
+      (∀ q ∈ unitPlaces (cfg.st.1.view 0) 4,
+        (cfg'.st.1.view 0).dead q = true ∧ ¬ (cfg'.st.1.view 0).Usable q) ∧
+      okReqs (KC 1) tr' = [.kernel (.alloc 0 1 u1), .kernel (.free 5 0)] ∧
+      failReqs (KC 1) tr' = [] := by
+  obtain ⟨tr, cfg, l, cfg', tr', cfg'', hr, hs, hr', hv⟩ := run3_facts (ks := KC 1)
+    (p := siblings (KC 1)) (n := 4) (m := 7)
+    (f := fun _ y z => (labOp (KC 1) y.1, okReqs (KC 1) z.1, failReqs (KC 1) z.1))
+    (v := (some (0, .kernel (.free 4 0)), [.kernel (.alloc 0 1 u1), .kernel (.free 5 0)], []))
+    (by decide +kernel)
+  simp only [Prod.mk.injEq] at hv
+  obtain ⟨h₁, h₂, h₃⟩ := hv
+  cases l with
+  | op c r o w =>
+    simp only [labOp, Option.some.injEq, Prod.mk.injEq] at h₁
+    obtain ⟨rfl, rfl⟩ := h₁
+    exact ⟨tr, cfg, _, cfg', tr', cfg'', hr, hs, hr', rfl, (close_post (step_of_op hs)).1, h₂, h₃⟩
+  | ctl c => simp [labOp] at h₁
+  | fail c r o => simp [labOp] at h₁
+
 /-! ## (2) A loop with a scope in its body (B2.5.1, B2.7.1; B2-T03, B2-T07) -/
 
-/-- A loop whose body is a scope that registers a `defer` reading the provider, then leaves the
+/-- A loop whose body is a scope that registers a `defer` reading `x`, then leaves the
 iteration by `xfer next`, or by `xfer brk` when its root is `stop`. -/
 def loopScope (stop : Nat) : SProg (RI KF) :=
-  .loop (sc KF u1 0 .trap (.seq (.defer .always (op KF (.kernel (.read 0 [0]))))
+  .loop (sc KF u1 0 .trap (.seq (.defer .always (op KF (.kernel (.read 2 [2]))))
     (.ite (fun e => e 0 == stop) (.xfer .brk .normal) (.xfer .next .normal))))
 
 /-- **Two iterations with a scope in the body** (B2.5.1, B2.7.1, B2.8.1; Spec 1 §70, §71). Each
@@ -263,21 +374,21 @@ body leaves by `xfer brk` in its first iteration: one allocation, its action, it
 and the loop ends. -/
 theorem witness_loop :
     (∃ tr cfg, SRun (ops KF) (init KF (loopScope 5)) tr cfg ∧
-      okReqs KF tr = [.kernel (.alloc 0 1 u1), .kernel (.read 0 [0]), .kernel (.free 4 0),
-        .kernel (.alloc 0 1 u1), .kernel (.read 0 [0]), .kernel (.free 5 0)] ∧
+      okReqs KF tr = [.kernel (.alloc 0 1 u1), .kernel (.read 2 [2]), .kernel (.free 4 0),
+        .kernel (.alloc 0 1 u1), .kernel (.read 2 [2]), .kernel (.free 5 0)] ∧
       isFinished KF cfg = true) ∧
     ∃ tr cfg, SRun (ops KF) (init KF (loopScope 4)) tr cfg ∧
-      okReqs KF tr = [.kernel (.alloc 0 1 u1), .kernel (.read 0 [0]), .kernel (.free 4 0)] ∧
+      okReqs KF tr = [.kernel (.alloc 0 1 u1), .kernel (.read 2 [2]), .kernel (.free 4 0)] ∧
       isFinished KF cfg = true := by
   refine ⟨?_, ?_⟩
   · obtain ⟨tr, cfg, hr, hv⟩ := run_facts (ks := KF) (p := loopScope 5) (n := 31)
-      (v := ([.kernel (.alloc 0 1 u1), .kernel (.read 0 [0]), .kernel (.free 4 0),
-        .kernel (.alloc 0 1 u1), .kernel (.read 0 [0]), .kernel (.free 5 0)], true))
+      (v := ([.kernel (.alloc 0 1 u1), .kernel (.read 2 [2]), .kernel (.free 4 0),
+        .kernel (.alloc 0 1 u1), .kernel (.read 2 [2]), .kernel (.free 5 0)], true))
       (f := fun x => (okReqs KF x.1, isFinished KF x.2)) (by decide +kernel)
     simp only [Prod.mk.injEq] at hv
     exact ⟨tr, cfg, hr, hv.1, hv.2⟩
   · obtain ⟨tr, cfg, hr, hv⟩ := run_facts (ks := KF) (p := loopScope 4) (n := 17)
-      (v := ([.kernel (.alloc 0 1 u1), .kernel (.read 0 [0]), .kernel (.free 4 0)], true))
+      (v := ([.kernel (.alloc 0 1 u1), .kernel (.read 2 [2]), .kernel (.free 4 0)], true))
       (f := fun x => (okReqs KF x.1, isFinished KF x.2)) (by decide +kernel)
     simp only [Prod.mk.injEq] at hv
     exact ⟨tr, cfg, hr, hv.1, hv.2⟩
@@ -293,6 +404,12 @@ def condAfter : SProg (RI KF) :=
 def condInside : SProg (RI KF) :=
   sc KF u2 0 .trap (.seq (op KF (.kernel (.write 4 [5])))
     (.ite (fun _ => true) (op KF (.kernel (.read 4 [5]))) .skip))
+
+
+/-- The hygiene of `condInside` (B2.1.4) for the provider 0 and the slot 1. -/
+theorem condInside_hyg : Hyg [1] 0 condInside :=
+  ⟨⟨1, u2, rfl, List.mem_singleton_self 1, 0, [(some 4, 0)], rfl, by decide⟩, trivial,
+    ⟨fun _ => ⟨_, rfl, by decide⟩, trivial⟩, ⟨fun _ => ⟨_, rfl, by decide⟩, trivial⟩, trivial⟩
 
 /-- **Region of a condition** (B2.4.2, B2.8.1; Spec 1 §66, §70). The unit is freed before the
 selected branch, whose body reads a part of it: the read is of class `reject` and the context has
@@ -323,29 +440,72 @@ theorem witness_cond :
     simp only [Prod.mk.injEq] at hv
     exact ⟨tr, cfg, hr, hv.1, hv.2⟩
 
+/-- **The closing of a unit on a hygienic program** (B2.1.5, B2.8.1 step 4, B2.8.3; Spec 1 §70).
+The program `condInside` satisfies the hypotheses of `coherence`; its run reaches the terminal
+request of its unit. There, `coherence` gives that the root is a unit; `close_post` gives that the
+places of the unit are dead and not usable after the step, hence that the root is no longer a unit,
+and that the invariants of the reference hold after it; `storage_end` gives that the step is the
+operation of the context on the terminal request, in front of the closing item of the unit. -/
+theorem witness_close :
+    ∃ tr cfg l cfg', SRun (ops KF) (init KF condInside) tr cfg ∧ SStep (ops KF) cfg l cfg' ∧
+      labOp KF l = some (0, .kernel (.free 4 0)) ∧
+      IsUnit (cfg.st.1.view 0) [1] 4 ∧ ¬ IsUnit (cfg'.st.1.view 0) [1] 4 ∧
+      (∃ th o w res ι k, cfg.thr 0 = some th ∧ l = .op 0 (.kernel (.free 4 0)) o w ∧
+        th.focus = .ret ∧ th.kont = .closing (.unit 4) [] res ι :: k) ∧
+      (∀ q ∈ unitPlaces (cfg.st.1.view 0) 4,
+        (cfg'.st.1.view 0).dead q = true ∧ ¬ (cfg'.st.1.view 0).Usable q) ∧
+      KInvCA cfg'.st.1 := by
+  obtain ⟨tr, cfg, l, cfg', -, -, hr, hs, -, hv⟩ := run3_facts (ks := KF) (p := condInside)
+    (n := 7) (m := 0)
+    (f := fun x y _ => (x.1.all fun z => z.1.ctx == 0, unitsAt KF x.2, labOp KF y.1))
+    (v := (true, some [4], some (0, .kernel (.free 4 0)))) (by decide +kernel)
+  simp only [Prod.mk.injEq] at hv
+  obtain ⟨h₁, h₂, h₃⟩ := hv
+  have hsolo := solo_of h₁
+  obtain ⟨th, hth, hk⟩ := unitsAt_spec h₂
+  have hdd : DDSound KF.toK := testKS_dd _ _ _
+  have hI := refInv_run 0 hdd hr hsolo (refInv_start rfl condInside_hyg (init_providerOK _ _)
+    (init_noUnit _ _) (init_kInvCA _ _))
+  obtain ⟨hco₁, -, -, -⟩ := coherence (ks := KF) 0 hdd (init_kInvCA _ _) rfl condInside_hyg
+    (init_providerOK _ _) (init_noUnit _ _) hr hsolo
+  have hu : IsUnit (cfg.st.1.view 0) [1] 4 :=
+    (hco₁ th hth).2 4 (by rw [hk]; exact List.mem_singleton_self 4)
+  cases l with
+  | op c r o w =>
+    simp only [labOp, Option.some.injEq, Prod.mk.injEq] at h₃
+    obtain ⟨rfl, rfl⟩ := h₃
+    have hpost := close_post (step_of_op hs)
+    have hu' : ¬ IsUnit (cfg'.st.1.view 0) [1] 4 :=
+      fun h => (hpost.1 4 (self_mem_unitPlaces (IsUnit.lt hu))).2 h.2.2
+    exact ⟨tr, cfg, _, cfg', hr, hs, rfl, hu, hu',
+      storage_end 0 hdd (init_kInvCA _ _) rfl condInside_hyg (init_providerOK _ _)
+        (init_noUnit _ _) hr hsolo hs rfl hu hu', hpost.1, hpost.2.2.2.2.1 hdd hI.kinv⟩
+  | ctl c => simp [labOp] at h₃
+  | fail c r o => simp [labOp] at h₃
+
 /-! ## (4) An empty scope (B2.8.1 step 4; B2-T38) -/
 
 /-- An empty scope; its failure continuation is `skip`. -/
 def emptyScope (ks : KShared) : SProg (RI ks) := sc ks u1 0 (.cont .skip) .skip
 
 /-- **Empty scope** (B2.8.1 step 4; Spec 1 §70, §71). The terminal request of a unit never
-initialized is emitted and is `ok`; the leaf of the unit is still `Uninit` and its root is dead.
+initialized is emitted and is `ok`; the leaf of the unit is still `Uninit`.
 Twin: under the capacity contract with capacity 0, the allocation is of class `fail`: its failure
 continuation applies, no terminal request is emitted, and the context finishes. -/
 theorem witness_empty :
     (∃ tr cfg, SRun (ops KF) (init KF (emptyScope KF)) tr cfg ∧
       okReqs KF tr = [.kernel (.alloc 0 1 u1), .kernel (.free 4 0)] ∧
-      cfg.st.1.I 4 = .uninit ∧ cfg.st.1.dead 4 = true ∧ isFinished KF cfg = true) ∧
+      cfg.st.1.I 4 = .uninit ∧ isFinished KF cfg = true) ∧
     ∃ tr cfg, SRun (ops (KC 0)) (init (KC 0) (emptyScope (KC 0))) tr cfg ∧
       okReqs (KC 0) tr = [] ∧ failReqs (KC 0) tr = [.kernel (.alloc 0 1 u1)] ∧
       isFinished (KC 0) cfg = true := by
   refine ⟨?_, ?_⟩
   · obtain ⟨tr, cfg, hr, hv⟩ := run_facts (ks := KF) (p := emptyScope KF) (n := 6)
-      (v := ([.kernel (.alloc 0 1 u1), .kernel (.free 4 0)], true, true, true))
-      (f := fun x => (okReqs KF x.1, decide (x.2.st.1.I 4 = .uninit), x.2.st.1.dead 4,
-        isFinished KF x.2)) (by decide +kernel)
+      (v := ([.kernel (.alloc 0 1 u1), .kernel (.free 4 0)], true, true))
+      (f := fun x => (okReqs KF x.1, decide (x.2.st.1.I 4 = .uninit), isFinished KF x.2))
+      (by decide +kernel)
     simp only [Prod.mk.injEq] at hv
-    exact ⟨tr, cfg, hr, hv.1, of_decide_eq_true hv.2.1, hv.2.2.1, hv.2.2.2⟩
+    exact ⟨tr, cfg, hr, hv.1, of_decide_eq_true hv.2.1, hv.2.2⟩
   · obtain ⟨tr, cfg, hr, hv⟩ := run_facts (ks := KC 0) (p := emptyScope (KC 0)) (n := 4)
       (v := ([], [.kernel (.alloc 0 1 u1)], true))
       (f := fun x => (okReqs (KC 0) x.1, failReqs (KC 0) x.1, isFinished (KC 0) x.2))
@@ -516,9 +676,15 @@ theorem witness_innerPtr :
 /-- A scope registers an action that opens a scope of one place, with `trap` as failure handling. -/
 def trapAct (ks : KShared) : SProg (RI ks) := sc ks u1 0 .trap (.defer .always (sc ks u1 1 .trap .skip))
 
+/-- The hygiene of `trapAct` (B2.1.4) for the provider 0 and the slot 1. -/
+theorem trapAct_hyg (ks : KShared) : Hyg [1] 0 (trapAct ks) :=
+  ⟨⟨1, u1, rfl, List.mem_singleton_self 1, 0, [], rfl, by decide⟩, trivial,
+    ⟨1, u1, rfl, List.mem_singleton_self 1, 0, [], rfl, by decide⟩, trivial, trivial⟩
+
 /-- **An action that traps** (B2.4.1, B2.7.2; Spec 1 §71). Under the capacity of one unit of one
 place, the allocation of the action is of class `fail` and its handling is `trap`: no context has
-a step any more, the terminal request of the unit is never emitted and the unit stays `IsUnit`.
+a step any more, the terminal request of the unit is never emitted and, by `coherence`, the unit
+stays `IsUnit`.
 Twin: under a capacity of two, the action completes, its unit and then the outer one are freed,
 and the context finishes. -/
 theorem witness_trap :
@@ -532,12 +698,17 @@ theorem witness_trap :
       isFinished (KC 2) cfg = true := by
   refine ⟨?_, ?_⟩
   · obtain ⟨tr, cfg, hr, hv⟩ := run_facts (ks := KC 1) (p := trapAct (KC 1)) (n := 5)
-      (v := ([.kernel (.alloc 0 1 u1)], [.kernel (.alloc 0 1 u1)], true, true))
-      (f := fun x => (okReqs (KC 1) x.1, failReqs (KC 1) x.1,
-        decide (IsUnit (x.2.st.1.view 0) [1] 4), isTrapped (KC 1) x.2)) (by decide +kernel)
+      (f := fun x => ((okReqs (KC 1) x.1, failReqs (KC 1) x.1),
+        (x.1.all (fun z => z.1.ctx == 0), unitsAt (KC 1) x.2, isTrapped (KC 1) x.2)))
+      (v := (([.kernel (.alloc 0 1 u1)], [.kernel (.alloc 0 1 u1)]), (true, some [4], true)))
+      (by decide +kernel)
     simp only [Prod.mk.injEq] at hv
-    obtain ⟨h₁, h₂, h₃, h₄⟩ := hv
-    exact ⟨tr, cfg, hr, h₁, h₂, of_decide_eq_true h₃, trapped_stuck h₄⟩
+    obtain ⟨⟨h₁, h₂⟩, h₃, h₄, h₅⟩ := hv
+    obtain ⟨th, hth, hk⟩ := unitsAt_spec h₄
+    obtain ⟨hco₁, -, -, -⟩ := coherence (ks := KC 1) 0 (show DDSound KF.toK from testKS_dd _ _ _) (init_kInvCA _ _) rfl
+      (trapAct_hyg _) (init_providerOK _ _) (init_noUnit _ _) hr (solo_of h₃)
+    exact ⟨tr, cfg, hr, h₁, h₂, (hco₁ th hth).2 4 (by rw [hk]; exact List.mem_singleton_self 4),
+      trapped_stuck h₅⟩
   · obtain ⟨tr, cfg, hr, hv⟩ := run_facts (ks := KC 2) (p := trapAct (KC 2)) (n := 13)
       (v := ([.kernel (.alloc 0 1 u1), .kernel (.alloc 0 1 u1), .kernel (.free 5 0),
         .kernel (.free 4 0)], true))
@@ -596,24 +767,6 @@ theorem witness_capacity_below :
 /-- The hygiene of the program (B2.1.4) for the provider 0 and the slot 1. -/
 theorem nestedDefer_hyg (ks : KShared) : Hyg [1] 0 (nestedDefer ks) :=
   ⟨⟨1, u2, rfl, List.mem_singleton_self 1, 0, [(some 4, 0)], rfl, by decide⟩, trivial, trivial⟩
-
-/-- The initial view has no unit for the slot 1 (B2.1.4). -/
-theorem init_noUnit (ks : KShared) (p : SProg (RI ks)) :
-    ∀ u, ¬ IsUnit ((init ks p).st.1.view 0) [1] u := by
-  intro u hu
-  have hlt := IsUnit.lt hu
-  have h : ∀ u < 4, ¬ IsUnit ((SC.ofS3 (S3.init statics)).view 0) [1] u := by decide
-  exact h u hlt hu
-
-/-- The initial view satisfies `ProviderOK` for the provider 0 and the slot 1. -/
-theorem init_providerOK (ks : KShared) (p : SProg (RI ks)) :
-    ProviderOK ((init ks p).st.1.view 0) 0 [1] := by
-  show ProviderOK ((SC.ofS3 (S3.init statics)).view 0) 0 [1]
-  decide
-
-/-- The initial state satisfies the invariants of the reference (C2, Spec 1 §47). -/
-theorem init_kInvCA (ks : KShared) (p : SProg (RI ks)) : KInvCA (init ks p).st.1 :=
-  (init_inv (k := KF.toK) (testKS_dd _ _ _) (by decide) mutexLayout).1
 
 /-- **Capacity at the bound, and habitation of the common hypotheses** (B2.1.4; Spec 1 §71). Under
 the capacity 2, equal to the demand, the program satisfies every hypothesis of `capacity`,
