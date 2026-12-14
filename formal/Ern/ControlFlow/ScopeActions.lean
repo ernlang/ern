@@ -283,31 +283,49 @@ theorem loopAt_run {S : ScopeOps I} {c : Nat} {b : SProg I} {K₀ : List (SKont 
       | nil => cases hr; exact .inr hk₁
       | cons _ _ => exact absurd hk₁ hn.1
 
-/-- **Iterations** (B2.5.1). From `run (loop b)` with the continuation `K₀`, the first step starts
-the first iteration on `act iter [] :: loop b :: K₀`. Along any run that follows, up to the first
-state where the loop is left (its continuation is `K₀` again), the current iteration item stays
-right above the loop and `K₀`, under activations of identity at least the next identity `f₀` at
-the entry (`LoopAt`); every step that starts a new iteration (`loop_step`, second case) gives
-`act iter [] :: loop b :: K₀`, where `K₀` is the continuation at the entry of the loop. With
-distinct identities below `f₀` at the entry, the identities of that continuation are the new one
-and those of `K₀`, all below `f₀`: no item created during an earlier iteration, all of identity at
-least `f₀`, is in it. -/
+/-- Every state of a run has distinct identities, all below the next identity at the end. -/
+theorem trun_states_ids {S : ScopeOps I} {c : Nat} :
+    ∀ {th th' : SThread I} {tr : List (StepLabel I × SThread I)}, TRun S c th tr th' →
+      IdsOk th → ∀ x ∈ tr, ∀ i ∈ itemIds x.2.kont, i < th'.fresh
+  | _, _, _, .nil, _, _, hx, _, _ => by cases hx
+  | _, _, _, .cons (th₁ := th₁) hs hr, h, x, hx, i, hi => by
+    obtain ⟨h₁, -, -⟩ := idsOk_step hs h
+    rcases List.mem_cons.1 hx with rfl | hx
+    · exact Nat.lt_of_lt_of_le (h₁.2 i hi) (idsOk_trun hr h₁).2.1
+    · exact trun_states_ids hr h₁ x hx i hi
+
+/-- **Iterations** (B2.5.1). From `run (loop b)` with the continuation `K₀` and distinct
+identities below the next one `f₀`, the first step starts the first iteration on
+`act iter [] :: loop b :: K₀`. Along any run that follows, up to the first state where the loop is
+left (its continuation is `K₀` again), the current iteration item stays right above the loop and
+`K₀` (`LoopAt`). From such a state, the next step keeps it, or is left, or starts a new
+iteration: its continuation is then `act iter [] :: loop b :: K₀`, with `K₀` the continuation at
+the entry of the loop, and no item created during the run, in an earlier iteration, is in it. -/
 theorem iterations {S : ScopeOps I} {c : Nat} {b : SProg I} {th₀ th₁ th : SThread I}
     {l : StepLabel I} {tr : List (StepLabel I × SThread I)} (hf : th₀.focus = .run (.loop b))
-    (h₁ : TStep S c th₀ l th₁) (hr : TRun S c th₁ tr th)
+    (hI : IdsOk th₀) (h₁ : TStep S c th₀ l th₁) (hr : TRun S c th₁ tr th)
     (hn : NoneBefore (fun th => th.kont = th₀.kont) tr) :
     th₁.focus = .run b ∧ th₁.kont = .act .iter [] th₀.fresh b :: .loop b :: th₀.kont ∧
       (LoopAt b th₀.kont th₀.fresh th ∨ th.kont = th₀.kont) ∧
-      (IdsOk th₀ → ∀ (f : Nat) (th' : SThread I), th₀.fresh ≤ f →
-        th'.kont = .act .iter [] f b :: .loop b :: th₀.kont →
-        ∀ i ∈ itemIds th'.kont, i = f ∨ i < th₀.fresh) := by
+      ∀ {l' : StepLabel I} {th' : SThread I}, TStep S c th l' th' → LoopAt b th₀.kont th₀.fresh th →
+        LoopAt b th₀.kont th₀.fresh th' ∨ th'.kont = th₀.kont ∨
+        (th'.focus = .run b ∧ th'.kont = .act .iter [] th.fresh b :: .loop b :: th₀.kont ∧
+          ∀ x ∈ (l, th₁) :: tr, ∀ i ∈ itemIds x.2.kont, i ∉ itemIds th₀.kont →
+            i ∉ itemIds th'.kont) := by
   obtain ⟨hf₁, hk₁, hL₁⟩ := loop_entry hf h₁
+  have hrun : TRun S c th₀ ((l, th₁) :: tr) th := .cons h₁ hr
   have hfr : th₀.fresh ≤ th₁.fresh := TRun.fresh_le (.cons h₁ .nil)
-  refine ⟨hf₁, hk₁, loopAt_run hr hL₁ hfr hn, fun hI f th' _ hk' i hi => ?_⟩
-  rw [hk', itemIds_act, itemIds_loop] at hi
-  rcases List.mem_cons.1 hi with rfl | hi
-  · exact .inl rfl
-  · exact .inr (hI.2 i hi)
+  refine ⟨hf₁, hk₁, loopAt_run hr hL₁ hfr hn, fun {l' th'} h' hL => ?_⟩
+  have hf₀ : th₀.fresh ≤ th.fresh := TRun.fresh_le hrun
+  obtain ⟨J, R, id, hk, hR, hid, hJ⟩ := hL
+  rcases loop_step hk hR hJ hf₀ h' with ⟨J', R', hk', hR', hJ'⟩ | ⟨hfb, hk'⟩ | hk'
+  · exact .inl ⟨J', R', id, hk', hR', hid, hJ'⟩
+  · refine .inr (.inr ⟨hfb, hk', fun x hx i hi hni hi' => ?_⟩)
+    rw [hk', itemIds_act, itemIds_loop] at hi'
+    rcases List.mem_cons.1 hi' with rfl | hi'
+    · exact Nat.lt_irrefl _ (trun_states_ids hrun hI x hx _ hi)
+    · exact hni hi'
+  · exact .inr (.inl hk')
 
 /-! ## Normal completion -/
 

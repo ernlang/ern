@@ -387,7 +387,7 @@ theorem exiting_step {S : ScopeOps I} {c : Nat} {t : Target} {cls : ExitClass}
         | unit hp' => exact .inr (.inl ⟨_, _, rfl, .walk rfl hp'⟩)
 
 /-- No state of the run before its last one satisfies `p`. -/
-def NoneBefore (p : SThread I → Prop) : List (StepLabel I × SThread I) → Prop
+def NoneBefore {σ : Type} (p : σ → Prop) : List (StepLabel I × σ) → Prop
   | [] => True
   | [_] => True
   | (_, th) :: tr => ¬ p th ∧ NoneBefore p tr

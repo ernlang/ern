@@ -210,20 +210,6 @@ creates and frees a unit `V`. -/
 def pExit : SProg TI :=
   .block 0 (sc 1 (.seq (.defer .always (sc 9 .skip)) (sc 2 (sc 3 (.xfer (.named 0) .normal)))))
 
-/-- The identities of a control state are distinct and below its next one, along any run of its
-context. -/
-theorem idsOk_trun {S : ScopeOps TI} {c : Nat} :
-    ∀ {th th' : SThread TI} {tr : List (StepLabel TI × SThread TI)}, TRun S c th tr th' →
-      IdsOk th → IdsOk th'
-  | _, _, _, .nil, h => h
-  | _, _, _, .cons hs hr, h => idsOk_trun hr (idsOk_step hs h).1
-
-theorem idsOk_start (p : SProg TI) : IdsOk (SThread.start p) :=
-  ⟨List.nodup_cons.2 ⟨List.not_mem_nil, List.nodup_nil⟩, fun i hi => by
-    rcases List.mem_cons.1 hi with rfl | hi
-    · exact Nat.zero_lt_one
-    · cases hi⟩
-
 /-- The exit items of a control state in front of a transfer to `t`, as unit roots. -/
 def exitUnits (cfg : SConfig TI) (c : Nat) (t : Target) : Option (List Nat) :=
   (cfg.thr c).map fun th => unitsOf (exitItems t th.kont)
@@ -288,7 +274,7 @@ theorem witness_exit_path :
         have hI : IdsOk th := by
           obtain ⟨trc, th', hth', hrc, -⟩ := srun_thr (c := 0) hrun (th := SThread.start pExit) rfl
           rw [hth] at hth'; cases hth'
-          exact idsOk_trun hrc (idsOk_start _)
+          exact (idsOk_trun hrc (idsOk_start _)).1
         exact ⟨tr, cfg', th, hrun, hth, hfo, hF, hI, h.2⟩
   · have h : (srunC (cfg1 ts0 pExit) (solo 0 25)).map (fun x => (finishedHead x.2 0, x.2.st.log))
         = some (true, [.alloc 0, .alloc 1, .alloc 2, .free 2, .free 1, .alloc 3, .free 3, .free 0]) := by

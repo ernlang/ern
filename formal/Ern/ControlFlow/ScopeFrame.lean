@@ -114,6 +114,50 @@ theorem idsOk_step {S : ScopeOps I} {c : Nat} {th th' : SThread I} {l : StepLabe
 
 /-! ## The frame of an activation item -/
 
+/-- Along a run of a context, identities stay distinct and below the next one; the next one never
+decreases; an identity present at the end was present at the start or given during the run. -/
+theorem idsOk_trun {S : ScopeOps I} {c : Nat} :
+    ∀ {th th' : SThread I} {tr : List (StepLabel I × SThread I)}, TRun S c th tr th' → IdsOk th →
+      IdsOk th' ∧ th.fresh ≤ th'.fresh ∧ ∀ i ∈ itemIds th'.kont, i ∈ itemIds th.kont ∨ th.fresh ≤ i
+  | _, _, _, .nil, h => ⟨h, Nat.le_refl _, fun _ hi => .inl hi⟩
+  | _, _, _, .cons hs hr, h => by
+    obtain ⟨h₁, hle₁, hnew₁⟩ := idsOk_step hs h
+    obtain ⟨h', hle', hnew'⟩ := idsOk_trun hr h₁
+    refine ⟨h', Nat.le_trans hle₁ hle', fun i hi => ?_⟩
+    rcases hnew' i hi with hi | hi
+    · exact hnew₁ i hi
+    · exact .inr (Nat.le_trans hle₁ hi)
+
+/-- The start of a program has distinct identities below the next one (B2.8.1). -/
+theorem idsOk_start (p : SProg I) : IdsOk (SThread.start p) :=
+  ⟨List.nodup_cons.2 ⟨List.not_mem_nil, List.nodup_nil⟩, fun i hi => by
+    rcases List.mem_cons.1 hi with rfl | hi
+    · exact Nat.zero_lt_one
+    · cases hi⟩
+
+/-- Every context of a configuration has distinct identities below its next one. -/
+def SConfig.AllIds (cfg : SConfig I) : Prop := ∀ c th, cfg.thr c = some th → IdsOk th
+
+theorem allIds_step {S : ScopeOps I} {cfg cfg' : SConfig I} {l : StepLabel I}
+    (hs : SStep S cfg l cfg') (h : cfg.AllIds) : cfg'.AllIds := by
+  intro c th' hth'
+  cases hth : cfg.thr c with
+  | none => rw [sstep_thr_none hs hth] at hth'; cases hth'
+  | some th =>
+    obtain ⟨th₁, h₁, hc, hn⟩ := sstep_thr hs hth
+    rw [hth'] at h₁; cases h₁
+    by_cases hl : l.ctx = c
+    · exact (idsOk_step (hc hl) (h c th hth)).1
+    · rw [hn hl]; exact h c th hth
+
+/-- **Phantom identities** (B2.8.1): along any run of configurations, every context keeps distinct
+identities below its next one. -/
+theorem allIds_run {S : ScopeOps I} :
+    ∀ {cfg cfg' : SConfig I} {tr : List (StepLabel I × SConfig I)}, SRun S cfg tr cfg' →
+      cfg.AllIds → cfg'.AllIds
+  | _, _, _, .nil, h => h
+  | _, _, _, .cons hs hr, h => allIds_run hr (allIds_step hs h)
+
 /-- The item is a pending sequence. -/
 def SKont.IsSeq : SKont I → Prop
   | .seq _ => True
