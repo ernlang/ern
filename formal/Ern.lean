@@ -96,6 +96,7 @@ import Ern.ControlFlow.ReferenceFrames
 import Ern.ControlFlow.Scope
 import Ern.ControlFlow.ScopeActions
 import Ern.ControlFlow.ScopeAssembly
+import Ern.ControlFlow.ScopeAssemblyWitnesses
 import Ern.ControlFlow.ScopeCap
 import Ern.ControlFlow.ScopeConc
 import Ern.ControlFlow.ScopeConcWitnesses
