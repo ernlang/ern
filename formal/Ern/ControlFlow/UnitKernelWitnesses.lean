@@ -344,7 +344,7 @@ theorem witness_alloc_quiescent :
   have h : AllocStep kB 0 1 [lf] (st pre1) (.ok (nx pre1 (.alloc 0 1 [lf]))) :=
     (oks (k := kB) (o := .alloc 0 1 [lf]) (by decide)).1
   exact alloc_new_quiescentStrong hk.1 hk.2.1.1.2.2.1 (reachable_pinsExisting hr.reach)
-    (fun _ _ hp => List.not_mem_nil hp) h 2 (by decide) (by decide)
+    (fun _ _ _ hp => List.not_mem_nil hp) h 2 (by decide) (by decide)
 
 /-- **Witness: end of use through a root is quiescent** (§69; B2.8.3). `endUse 2` on the unit of
 `u1` is `ok`, its right is grounded by the root authority 2, and `endUse_quiescent` gives
@@ -363,5 +363,29 @@ theorem witness_endUse_quiescent :
 theorem counterexample_quiescentStrong :
     Runs kB [] em1 ∧ Quiescent kB (st em1) 0 ∧ ¬ QuiescentStrong kB (st em1) 0 :=
   ⟨runsTo (by decide), by decide, by decide⟩
+
+/-- **Necessity of the root grounding** (§69; B2.8.3). After `md`, the end of use of the local 0
+was `ok` through the derived `Modify` authority 1, which grounds the right and has an origin; the
+local 0 is not `Quiescent`: the authority 1 stays active over its leaf. -/
+theorem necessity_root_grounding :
+    Runs kB [] md ∧ ¬ Quiescent kB (st md) 0 :=
+  ⟨runsTo (by decide), by decide⟩
+
+/-- A test contract where the leaf 2 is statically pinned (§48). -/
+abbrev kP : K := KD.toK { KB with pinned := [2] }
+
+/-- **Necessity of the absence of static pinning on the new leaves** (§71, §75; B2.8.3). Under
+`kP`, the allocation of `u1` is `ok` and its new leaf 2 is statically pinned: the unit 2 is not
+`QuiescentStrong`. -/
+theorem necessity_static_pin :
+    Runs kP [] u1 ∧ ¬ QuiescentStrong kP (final kP [] u1).kern 2 :=
+  ⟨runsTo (by decide), by decide⟩
+
+/-- **Inhabitation of `PinsExisting` with an obligation** (§74). After `p159`, the state has a
+pinning obligation and `PinsExisting` holds (`reachable_pinsExisting`). -/
+theorem witness_pinsExisting :
+    (st p159).pins ≠ [] ∧ PinsExisting (st p159) :=
+  ⟨by decide, reachable_pinsExisting (runsTo (k := kB) (statics := []) (os := p159)
+    (by decide)).reach⟩
 
 end Ern.ControlFlow.B2.Lot14

@@ -11,8 +11,8 @@ Definitions for the closing of a unit by `free` (§70 of
   on a state; `freePre_iff_failing` relates them to `FreePre`.
 * `HoldsCover`, `NoHoldingCycle` (§43, §65.5): the relation between usable places "`p` holds an
   active authority that covers a leaf of `q`", and the statement that it has no cycle.
-* `SlotOK`, `CloseHyp`, `ClosureOrderExists` (§62, §69, §70; B2.8.1): the hypotheses under which
-  the design text expects a closing order of a unit to exist, and that statement.
+* `SlotOK`, `CloseHyp`, `ClosureOrderExists` (§62, §69, §70; B2.8.1): hypotheses on a unit and
+  its environment, and the statement that a closing order exists under them.
 -/
 
 set_option autoImplicit false
@@ -170,7 +170,7 @@ instance (s : S3) (u : Nat) : Decidable (CloseH3 s u) := by unfold CloseH3; infe
 instance (k : K) [DecidablePred k.Pinned] (s : S3) (u : Nat) : Decidable (CloseH4 k s u) := by
   unfold CloseH4; infer_instance
 
-/-- The hypotheses under which the design text expects a closing order of the unit `u` to exist
+/-- Hypotheses on the unit `u` and its environment, for the existence of a closing order
 (B2.8.1, steps 3 to 5; §62, §69, §70): `u` is a usable `OwnedRoot` whose owner is a slot of the
 current frame, deallocable through `auth`, under `CloseH1` to `CloseH4`. -/
 structure CloseHyp (k : K) (s : S3) (u auth : Nat) : Prop where

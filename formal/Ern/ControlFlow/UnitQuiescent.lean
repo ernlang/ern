@@ -18,6 +18,9 @@ B2.8.1, B2.8.3).
   (`K.Pinned`) on the new leaves.
 * `endUseEff_idem` (§69): the effect of `endUse p` applied to its own result changes nothing; the
   effect half of the repetition of an end of use (B2.8.1, step 4; B2.3.2).
+* `EndUseRepeat`, `endUse_repeat_of_right` (§69; B2.8.1, step 4): the statement that an `ok` end
+  of use can be repeated with no effect, and its reduction to the exercisable `Modify` right over
+  the place after the first end of use.
 * `endUse_quiescent` (§69; B2.8.3): after an `ok` end of use whose `Modify` right is grounded by
   an authority without origin, the place is `Quiescent`, under `WF3` and `I1`.
 -/
@@ -161,7 +164,7 @@ theorem not_partOf_new {P : List Place} {n r q : Nat} (hr : r < n) (hq : n ≤ q
 leaves. -/
 theorem alloc_new_quiescentStrong {k : K} {pr ow : Nat} {ls : LocalShape} {s s' : S3}
     (hw : WF3 s) (h3 : I3 s) (hpins : PinsExisting s)
-    (hstat : ∀ l, s.P.length ≤ l → ¬ k.Pinned l)
+    (hstat : ∀ l, s.P.length ≤ l → l < s.P.length + ls.length → ¬ k.Pinned l)
     (h : AllocStep k pr ow ls s (.ok s')) :
     ∀ q, s.P.length ≤ q → q < s'.P.length → QuiescentStrong k s' q := by
   have hf := alloc_ok_facts h
@@ -211,7 +214,9 @@ theorem alloc_new_quiescentStrong {k : K} {pr ow : Nat} {ls : LocalShape} {s s' 
       exact ⟨fun ⟨_, l, hl, hly⟩ => hold y x hy l hl hly,
         hheld y ya (hw.holders x y hy ya)⟩
     · intro l hl
-      refine ⟨?_, hstat l (hge l hl)⟩
+      have hlt : l < s.P.length + ls.length := by
+        have := (mem_footprint.1 hl).1; rw [hf.2.1] at this; exact this
+      refine ⟨?_, hstat l (hge l hl) hlt⟩
       cases hp : (allocEff s ow ls).pin l with
       | false => rfl
       | true =>
@@ -372,5 +377,78 @@ theorem endUseEff_idem (s : S3) (p : Nat) : endUseEff (endUseEff s p) p = endUse
   cases t; cases t'
   simp only [S3.mk.injEq] at *
   exact ⟨hF, hn, hP, hI, hA, hD, hd, hpins⟩
+
+/-- **Repeating an end of use** (§69; B2.8.1, step 4): on every state reachable under `k` and
+`statics` (§57), after `EndUseStep k p s (.ok s')`, the end of use of `p` is `ok` again from `s'`
+and leaves `s'` unchanged. -/
+def EndUseRepeat (k : K) (statics : Statics) : Prop :=
+  ∀ s s' p, Reachable k statics s → EndUseStep k p s (.ok s') → EndUseStep k p s' (.ok s')
+
+/-- **Reduction of the repetition of an end of use to the right** (§69). Under `WF3 s` (§49) and
+`I1 s'` (§50), after `EndUseStep k p s (.ok s')`, if `s'` has an exercisable `Modify` right over
+`p` (§69.1), then `EndUseStep k p s' (.ok s')`: the other preconditions of §69 hold on `s'`, and
+the effect is the identity (`endUseEff_idem`). -/
+theorem endUse_repeat_of_right {k : K} {p : Nat} {s s' : S3} (hw : WF3 s) (h1 : I1 s')
+    (h : EndUseStep k p s (.ok s')) (hr : HasRight s' .modify p) :
+    EndUseStep k p s' (.ok s') := by
+  have hus := (endUse_ok_effects hw h).1
+  obtain ⟨hpre, rfl⟩ := Guarded.ok_iff.1 h
+  have hrel : OnlyReleases s (endUseEff s p) :=
+    (endUseS_releases s p).trans (cleanup_releases _)
+  have hdead : (endUseS (endUseEff s p) p).dead = (endUseEff s p).dead := by
+    funext q
+    show ((s.dead q || decide (OwnedIn s.P p q)) || decide (OwnedIn s.P p q)) =
+      (s.dead q || decide (OwnedIn s.P p q))
+    rw [Bool.or_assoc, Bool.or_self]
+  have hU : ∀ q, (endUseS (endUseEff s p) p).Usable q ↔ (endUseEff s p).Usable q := fun q =>
+    S3.Usable.congr (s := endUseEff s p) (s' := endUseS (endUseEff s p) p) rfl rfl hdead
+  have hUt : ∀ q, (endUseEff s p).Usable q ↔ (endUseS s p).Usable q := fun q =>
+    cleanup_usable _ q
+  refine Guarded.ok_iff.2 ⟨⟨hus, hr, ?_, ?_, ?_, ?_⟩, (endUseEff_idem s p).symm⟩
+  · obtain ⟨g, hgm, hex, hall⟩ := hr
+    refine ⟨g, hgm, ⟨hgm, hex, hall⟩, fun j _ => ?_⟩
+    cases hy : (endUseEff s p).A[j]? with
+    | none => right; show OptP ((endUseEff s p).A[j]?) _ True; rw [hy]; trivial
+    | some y =>
+      by_cases hc : y.active = true ∧ ∃ l ∈ y.footprint, l ∈ footprint (endUseEff s p).P p
+      · obtain ⟨ya, l, hly, hl⟩ := hc
+        exact .inl (covering_in_chain h1 (allows_modify (hall l hl)) hy ya hly)
+      · right
+        show OptP ((endUseEff s p).A[j]?) _ True
+        rw [hy]
+        intro ya _ ⟨l, hly, hend⟩
+        exfalso
+        rcases hend with hl | ⟨_, hu, hnu⟩
+        · exact hc ⟨ya, l, hly, hl⟩
+        · exact hnu ((hU l).2 hu)
+  · intro a _ j _ ha hna
+    rw [endUseEff_idem] at hna
+    exact absurd ha hna
+  · intro q hq hu x hx
+    have hDq : (endUseS (endUseEff s p) p).D q = (endUseS s p).D q := by
+      show (if partOf s.P q p then ([] : List Nat) else
+        (if partOf s.P q p then [] else s.D q)) = (if partOf s.P q p then [] else s.D q)
+      by_cases hpq : partOf s.P q p <;> simp [hpq]
+    rw [hDq] at hx
+    have ha := hpre.anchors q hq ((hUt q).1 ((hU q).1 hu)) x hx
+    show OptP ((endUseEff s p).A[x]?) _ True
+    cases hz : (endUseEff s p).A[x]? with
+    | none => trivial
+    | some z =>
+      obtain ⟨y, hy, -, ho, hfp, hh, -⟩ := hrel.2 x z hz
+      simp only [EndUseAnchorOK, hy, OptP] at ha
+      refine ⟨fun hh' => ha.1 (hh ▸ hh'), fun hro => ha.2.1 ?_, ?_⟩
+      · obtain ⟨hro1, l, hl, hly⟩ := hro
+        exact ⟨ho ▸ hro1, l, hl, hfp ▸ hly⟩
+      · rw [hh]
+        have hl := ha.2.2
+        cases hyh : y.holder with
+        | frame f => rw [hyh] at hl; exact hl
+        | place r => rw [hyh] at hl; exact (hU r).2 ((hUt r).2 hl)
+  · intro l hl hend
+    rcases hend with hlp | ⟨_, hu, hnu⟩
+    · rw [S3.pin_congr (pins_endUseEff s p)]
+      exact hpre.notPinned l hl (.inl hlp)
+    · exact absurd ((hU l).2 hu) hnu
 
 end Ern.ControlFlow.B2

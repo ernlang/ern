@@ -10,7 +10,7 @@ Concrete executions of the frozen kernel of `specs/ERN_Memory_Model_Specificatio
 
 * The obstacles to `free` (§70.1–§70.4): for each, a rejected `free`, the conjuncts of `FreePre`
   that fail (`freeFailing`), and an `ok` twin.
-* The direction of holding (§65.5).
+* The direction of holding (§65.5), and a counterexample to `NoHoldingCycle`.
 * A closing order (B2.8.1): a unit that is `Closable` through a `release`, and two counterexamples
   to `ClosureOrderExists`.
 -/
@@ -112,13 +112,32 @@ theorem obstacle_not_root :
 /-- `ptr`, then a derived authority 4 over the part 3 (§61). -/
 def hc : List Op := ptr ++ [.derive 2 [3] .observe]
 
-/-- **Witness: no holding cycle is created by `store`** (§65.5, §43). In `ptr`, the part 3 holds
-the authority 3 over the part 4 (`HoldsCover 3 4`); after deriving the authority 4 over the part
-3, its `store` in the part 4 is rejected. -/
+/-- **Witness: the direction of holding** (§65.5, §43). In `ptr`, the part 3 holds the authority 3
+over the part 4 (`HoldsCover 3 4`); after deriving the authority 4 over the part 3, its `store` in
+the part 4, which would close a cycle, is rejected: the part 4 has no exercisable `Modify` right
+(§65.2), the authority 3 over it being an active descendant of its root. -/
 theorem witness_holding_direction :
     HoldsCover (st ptr) 3 4 ∧ ¬ HoldsCover (st ptr) 4 3 ∧ Runs kB [] hc ∧
-    StoreStep 4 4 (st hc) .reject :=
-  ⟨by decide, by decide, runsTo (by decide), rej (o := .store 4 4) (by decide)⟩
+    StoreStep 4 4 (st hc) .reject ∧ ¬ HasRight (st hc) .modify 4 :=
+  ⟨by decide, by decide, runsTo (by decide), rej (o := .store 4 4) (by decide), by decide⟩
+
+/-- Two locals; a derived `Modify` authority 2 over the local 1 stored in the local 0; a derived
+`Modify` authority 3 from it, held by the frame; a derived authority 4 over the local 0 stored in
+the local 1 (§61, §65). -/
+def cyc : List Op := [.enter [] [lf, lf], .derive 1 [1] .modify, .store 2 0,
+  .derive 2 [1] .modify, .derive 0 [0] .observe, .store 4 1]
+
+/-- **Counterexample: a holding cycle on a reachable state** (§65.5, §43). In `cyc`, the local 0
+holds the authority 2 over the local 1, and the local 1 holds the authority 4 over the local 0.
+The last `store` is `ok`: its target keeps an exercisable `Modify` right through the authority 3,
+derived from the stored authority 2 and held by the frame. So `NoHoldingCycle kB []` fails. -/
+theorem counterexample_holding_cycle :
+    Runs kB [] cyc ∧ HoldsCover (st cyc) 0 1 ∧ HoldsCover (st cyc) 1 0 ∧
+    ¬ NoHoldingCycle kB [] := by
+  have hr : Runs kB [] cyc := runsTo (by decide)
+  have h01 : HoldsCover (st cyc) 0 1 := by decide
+  have h10 : HoldsCover (st cyc) 1 0 := by decide
+  exact ⟨hr, h01, h10, fun h => h _ hr.reach 0 (.tail (.single h01) h10)⟩
 
 /-! ## A closing order (B2.8.1) -/
 
