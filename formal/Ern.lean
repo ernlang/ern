@@ -113,6 +113,8 @@ import Ern.ControlFlow.ScopeRegister
 import Ern.ControlFlow.ScopeRuns
 import Ern.ControlFlow.ScopeStep
 import Ern.ControlFlow.ScopeSyntax
+import Ern.ControlFlow.ScopeTerm
+import Ern.ControlFlow.ScopeTermWitnesses
 import Ern.ControlFlow.ScopeToy
 import Ern.ControlFlow.ScopeWitnesses
 import Ern.ControlFlow.Status
