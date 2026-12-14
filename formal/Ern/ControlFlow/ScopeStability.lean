@@ -8,7 +8,8 @@ The stability question of B2.8.4 of the control flow design text: whether the pr
 another context that has no available authority touching the unit or its slot, and whose
 `depend` steps take available anchors. The statement is `FreeStableOp`, operation by operation;
 this module closes the operations that change no component read by those preconditions (`read`,
-`write`, `writeShared`, `unpin`).
+`write`, `writeShared`, `unpin`), and the library steps of the same kind (`join`, `newMutex`,
+`resetLock`, `newArena`, `readShared`, the concurrent `writeShared`, `cas`).
 -/
 
 set_option autoImplicit false
@@ -227,5 +228,70 @@ theorem freeStable_unpin (k : K) (o : Nat) : FreeStableOp k (.unpin o) := by
     cases he
     exact freePre_IP hpre fun l hl hf => pin_unpin _ o l (hpre.notPinned l hl hf).1
   | reject _ => cases he
+
+section
+variable {ks : KShared} {L : MutexLayout} {st st' : SC × SyncReg × ArenaReg} {c u auth : Nat}
+
+/-- A `join` (C8) leaves the state unchanged: the closing of a unit stays enabled, for any context. -/
+theorem freeStable_join {c' d : Nat} (h : LStep ks L (.join c' d) st st')
+    (hpre : FreePre ks.toK (st.1.view c) u auth) : FreePre ks.toK (st'.1.view c) u auth := by
+  cases h with
+  | join hj => cases hj; exact hpre
+
+/-- A `newMutex` (C13) changes only the synchronization registry: the closing of a unit stays
+enabled, for any context. -/
+theorem freeStable_newMutex {c' g : Nat} (h : LStep ks L (.newMutex c' g) st st')
+    (hpre : FreePre ks.toK (st.1.view c) u auth) : FreePre ks.toK (st'.1.view c) u auth := by
+  cases h with
+  | newMutex hn => obtain ⟨_, rfl⟩ := hn; exact hpre
+
+/-- A `resetLock` (C18) changes only the synchronization registry: the closing of a unit stays
+enabled, for any context. -/
+theorem freeStable_resetLock {c' i : Nat} (h : LStep ks L (.resetLock c' i) st st')
+    (hpre : FreePre ks.toK (st.1.view c) u auth) : FreePre ks.toK (st'.1.view c) u auth := by
+  cases h with
+  | resetLock hr => obtain ⟨_, _, _, _, _, _, rfl⟩ := hr; exact hpre
+
+/-- A `newArena` (Spec 1 §76) changes only the arena registry: the closing of a unit stays enabled,
+for any context. -/
+theorem freeStable_newArena {c' sto i : Nat} (h : LStep ks L (.newArena c' sto i) st st')
+    (hpre : FreePre ks.toK (st.1.view c) u auth) : FreePre ks.toK (st'.1.view c) u auth := by
+  cases h with
+  | newArena hn => cases hn with | ok _ => exact hpre
+
+/-- A `readShared` (C37) leaves the state unchanged: the closing of a unit stays enabled, for any
+context. -/
+theorem freeStable_readShared {c' a l v : Nat} {order : MemOrder}
+    (h : LStep ks L (.readShared c' a l order v) st st')
+    (hpre : FreePre ks.toK (st.1.view c) u auth) : FreePre ks.toK (st'.1.view c) u auth := by
+  cases h with
+  | readShared _ => exact hpre
+
+/-- A concurrent `writeShared` (C35, C38, C39) changes only the initialization states: the closing
+of a unit stays enabled, for any context. -/
+theorem freeStable_writeSharedC {c' a : Nat} {region : List Nat} {order : Option MemOrder}
+    {kind : WriteKind} (h : LStep ks L (.writeShared c' a region order kind) st st')
+    (hpre : FreePre ks.toK (st.1.view c) u auth) : FreePre ks.toK (st'.1.view c) u auth := by
+  cases h with
+  | writeShared hw =>
+    cases hw with
+    | ok _ => exact freePre_IP hpre fun l hl hf => (hpre.notPinned l hl hf).1
+
+/-- A compare-and-exchange (C39, C40) is a concurrent `writeShared` or a `readShared`: the closing of
+a unit stays enabled, for any context. -/
+theorem freeStable_cas {c' a l : Nat} {succ fail : MemOrder} {br : CasBranch}
+    (h : LStep ks L (.cas c' a l succ fail br) st st')
+    (hpre : FreePre ks.toK (st.1.view c) u auth) : FreePre ks.toK (st'.1.view c) u auth := by
+  cases h with
+  | cas hc =>
+    rcases hc with ⟨_, he⟩ | ⟨_, hb⟩
+    · cases he
+    · cases br with
+      | success v =>
+        cases hb with
+        | ok _ => exact freePre_IP hpre fun l hl hf => (hpre.notPinned l hl hf).1
+      | failure v => cases hb with | ok _ => exact hpre
+
+end
 
 end Ern.ControlFlow
