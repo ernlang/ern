@@ -100,6 +100,7 @@ import Ern.ControlFlow.ScopeExitFacts
 import Ern.ControlFlow.ScopeForms
 import Ern.ControlFlow.ScopeFrame
 import Ern.ControlFlow.ScopeMachine
+import Ern.ControlFlow.ScopeRegister
 import Ern.ControlFlow.ScopeStep
 import Ern.ControlFlow.ScopeSyntax
 import Ern.ControlFlow.ScopeToy
