@@ -105,6 +105,7 @@ import Ern.ControlFlow.StoreWitnessBase
 import Ern.ControlFlow.StoreWitnesses
 import Ern.ControlFlow.UnitDefs
 import Ern.ControlFlow.UnitKernel
+import Ern.ControlFlow.UnitQuiescent
 import Ern.ControlFlow.ValueCorr
 import Ern.ControlFlow.Propagation
 import Ern.ControlFlow.Reorder
