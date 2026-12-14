@@ -16,6 +16,8 @@ B2.8.1, B2.8.3).
 * `alloc_new_quiescentStrong` (§71; B2.8.3): after an `ok` allocation every new place is
   `QuiescentStrong`, under `WF3`, `I3`, `PinsExisting` and the absence of static pinning
   (`K.Pinned`) on the new leaves.
+* `endUseEff_idem` (§69): the effect of `endUse p` applied to its own result changes nothing; the
+  effect half of the repetition of an end of use (B2.8.1, step 4; B2.3.2).
 * `endUse_quiescent` (§69; B2.8.3): after an `ok` end of use whose `Modify` right is grounded by
   an authority without origin, the place is `Quiescent`, under `WF3` and `I1`.
 -/
@@ -315,5 +317,60 @@ theorem endUse_quiescent {k : K} {p : Nat} {s s' : S3} (hw : WF3 s) (h1 : I1 s)
     | some z =>
       intro za hh
       rw [he.2.2.2 j z hz hh] at za; cases za
+
+/-! ## Repeating an end of use (§69) -/
+
+/-- **The effect of `endUse` is idempotent** (§69, `ok` effect): `endUseEff` applied to its own
+result changes nothing, without hypothesis. The leaves of `p` are already `Uninit`, the anchors of
+`p` and its parts already removed, the places owned by `p` already dead, and the authorities held
+within `p` or by a dead holder already inactive. -/
+theorem endUseEff_idem (s : S3) (p : Nat) : endUseEff (endUseEff s p) p = endUseEff s p := by
+  have hdead : (endUseS (endUseEff s p) p).dead = (endUseS s p).dead := by
+    funext q
+    show ((s.dead q || decide (OwnedIn s.P p q)) || decide (OwnedIn s.P p q)) =
+      (s.dead q || decide (OwnedIn s.P p q))
+    rw [Bool.or_assoc, Bool.or_self]
+  have hlive : ∀ h, HolderLive (endUseS (endUseEff s p) p) h ↔ HolderLive (endUseS s p) h := by
+    intro h
+    cases h with
+    | frame f => exact Iff.rfl
+    | place q =>
+      exact S3.Usable.congr (s := endUseS s p) (s' := endUseS (endUseEff s p) p) rfl rfl hdead
+  have hA : (endUseEff (endUseEff s p) p).A = (endUseEff s p).A := by
+    show List.map _ (List.map _ (List.map _ (List.map _ s.A))) =
+      List.map _ (List.map _ s.A)
+    simp only [List.map_map]
+    apply List.map_congr_left
+    intro y _
+    have hP : (endUseEff s p).P = s.P := rfl
+    simp only [Function.comp, hP]
+    by_cases hh : heldIn s.P p y.holder
+    · by_cases hl : HolderLive (endUseS s p) y.holder
+      · simp [hh, hl, hlive]
+      · simp [hh, hl, hlive]
+    · by_cases hl : HolderLive (endUseS s p) y.holder
+      · simp [hh, hl, hlive]
+      · simp [hh, hl, hlive]
+  have hI : (endUseEff (endUseEff s p) p).I = (endUseEff s p).I := by
+    funext l
+    show (if l ∈ footprint s.P p then InitSt.uninit else
+      (if l ∈ footprint s.P p then InitSt.uninit else s.I l)) =
+      (if l ∈ footprint s.P p then InitSt.uninit else s.I l)
+    by_cases hl : l ∈ footprint s.P p <;> simp [hl]
+  have hD : (endUseEff (endUseEff s p) p).D = (endUseEff s p).D := by
+    funext q
+    show (if partOf s.P q p then [] else (if partOf s.P q p then [] else s.D q)) =
+      (if partOf s.P q p then [] else s.D q)
+    by_cases hq : partOf s.P q p <;> simp [hq]
+  have hd : (endUseEff (endUseEff s p) p).dead = (endUseEff s p).dead := hdead
+  have hF : (endUseEff (endUseEff s p) p).F = (endUseEff s p).F := rfl
+  have hn : (endUseEff (endUseEff s p) p).nF = (endUseEff s p).nF := rfl
+  have hP : (endUseEff (endUseEff s p) p).P = (endUseEff s p).P := rfl
+  have hpins : (endUseEff (endUseEff s p) p).pins = (endUseEff s p).pins := rfl
+  generalize endUseEff (endUseEff s p) p = t at *
+  generalize endUseEff s p = t' at *
+  cases t; cases t'
+  simp only [S3.mk.injEq] at *
+  exact ⟨hF, hn, hP, hI, hA, hD, hd, hpins⟩
 
 end Ern.ControlFlow.B2
