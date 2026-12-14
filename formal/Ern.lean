@@ -103,9 +103,11 @@ import Ern.ControlFlow.StoreRead
 import Ern.ControlFlow.StoreValid
 import Ern.ControlFlow.StoreWitnessBase
 import Ern.ControlFlow.StoreWitnesses
+import Ern.ControlFlow.UnitCapacity
 import Ern.ControlFlow.UnitClose
 import Ern.ControlFlow.UnitCloseWitnesses
 import Ern.ControlFlow.UnitDefs
+import Ern.ControlFlow.UnitHygiene
 import Ern.ControlFlow.UnitKernel
 import Ern.ControlFlow.UnitKernelWitnesses
 import Ern.ControlFlow.UnitQuiescent
