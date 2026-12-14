@@ -94,8 +94,11 @@ import Ern.ControlFlow.RefExecutor
 import Ern.ControlFlow.Reference
 import Ern.ControlFlow.ReferenceFrames
 import Ern.ControlFlow.Scope
+import Ern.ControlFlow.ScopeActions
 import Ern.ControlFlow.ScopeExit
+import Ern.ControlFlow.ScopeExitFacts
 import Ern.ControlFlow.ScopeForms
+import Ern.ControlFlow.ScopeFrame
 import Ern.ControlFlow.ScopeMachine
 import Ern.ControlFlow.ScopeStep
 import Ern.ControlFlow.ScopeSyntax
