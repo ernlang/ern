@@ -97,6 +97,8 @@ import Ern.ControlFlow.Scope
 import Ern.ControlFlow.ScopeActions
 import Ern.ControlFlow.ScopeAssembly
 import Ern.ControlFlow.ScopeCap
+import Ern.ControlFlow.ScopeConc
+import Ern.ControlFlow.ScopeConcWitnesses
 import Ern.ControlFlow.ScopeExec
 import Ern.ControlFlow.ScopeExit
 import Ern.ControlFlow.ScopeExitFacts
@@ -111,6 +113,7 @@ import Ern.ControlFlow.ScopeRefKernel
 import Ern.ControlFlow.ScopeRefWitnesses
 import Ern.ControlFlow.ScopeRegister
 import Ern.ControlFlow.ScopeRuns
+import Ern.ControlFlow.ScopeStability
 import Ern.ControlFlow.ScopeStep
 import Ern.ControlFlow.ScopeSyntax
 import Ern.ControlFlow.ScopeTerm
