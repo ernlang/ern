@@ -13,9 +13,10 @@ and 3 the outer places `x` and `y`, each with the root authority of its index he
 the executor of the reference extended with `depend`; every computed run is a run of the reference
 (`LRun`). The verdict of a request is read in the relation of its operation (Spec 1 §58).
 
-The graph witness of non-superposition reuses the admitted twin of the storage-reuse witness of the
+The graph witness of non-superposition reuses the accepted twin of the storage-reuse witness of the
 concurrency model (`witness_s8_twin`): a write of `X` by context 1, a write of `Y` by context 0, on
-the same bytes, with the end of validity of `X` before the begin of validity of `Y`.
+the same bytes, with the end of validity of `X` before the begin of validity of `Y`; the accesses
+of the two steps are on distinct leaves.
 -/
 
 set_option autoImplicit false
@@ -197,6 +198,66 @@ theorem witness_unrelatedDepend :
   exact ⟨st, hr, of_decide_eq_true h₁, of_decide_eq_true h₂, of_decide_eq_true h₃,
     fun _ h => depend_reject hna h, depend_rej h₇⟩
 
+/-! ## The guarantee on `depend` along a run (B2.8.4) -/
+
+/-- The state before the step `i` of a run of requests from the initial state. -/
+def runStates (rs : List (RefReq × Nat)) (i : Nat) : RefState := (rr st0 (rs.take i)).getD st0
+
+/-- Every prefix of the run of requests `rs` is computed. -/
+def prefixesOk (rs : List (RefReq × Nat)) : Bool :=
+  (List.range (rs.length + 1)).all fun i => (rr st0 (rs.take i)).isSome
+
+/-- A computed run of requests is a run of the reference (C2). -/
+theorem run_of_isSome {rs : List (RefReq × Nat)} (h : (rr st0 rs).isSome = true) :
+    ∃ st, LRun KF mutexLayout st0 (rs.map labC) st := by
+  cases hr : rr st0 rs with
+  | none => rw [hr] at h; cases h
+  | some st => exact ⟨st, rr_sound hr⟩
+
+/-- Every step `depend q x` of a context `c` in `lbls` takes an anchor available to `c` in the
+state before it, as a Boolean. -/
+def depGuarB (σ : Nat → RefState) (lbls : List Label) : Bool :=
+  (List.range lbls.length).all fun i => match lbls[i]? with
+    | some (.kernel c (.depend _ x)) => decide (Avail (σ i).1 c x)
+    | _ => true
+
+/-- The check gives the guarantee on `depend` (B2.8.4). -/
+theorem depGuar_of {σ : Nat → RefState} {lbls : List Label} (h : depGuarB σ lbls = true) :
+    DepGuar σ lbls := by
+  intro i hi c q x he
+  have hc := List.all_eq_true.1 h i (List.mem_range.2 hi)
+  rw [List.getElem?_eq_getElem hi, he] at hc
+  exact of_decide_eq_true hc
+
+/-- The run of `granted`, then `depend 5 5`, `endUse 5` and `release 5` by context 1. -/
+def grantedRun : List (RefReq × Nat) :=
+  granted ++ [(.kernel (.depend 5 5), 1), (.kernel (.endUse 5), 1), (.kernel (.release 5), 1)]
+
+/-- The run of `remote`, then `depend 5 4` by context 1. -/
+def remoteRun : List (RefReq × Nat) := remote ++ [(.kernel (.depend 5 4), 1)]
+
+/-- **Habitation of the guarantee on `depend`** (B2.8.4). The run of `grantedRun` is a run of the
+reference, every prefix of it is computed, its step 3 is `depend 5 5` by context 1, and every
+`depend` of it takes an anchor available to its context in the state before it. -/
+theorem witness_depGuar :
+    (∃ st, LRun KF mutexLayout st0 (grantedRun.map labC) st) ∧
+      prefixesOk grantedRun = true ∧
+      (grantedRun.map labC)[3]? = some (.kernel 1 (.depend 5 5)) ∧
+      DepGuar (runStates grantedRun) (grantedRun.map labC) :=
+  ⟨run_of_isSome (by decide +kernel), by decide +kernel, rfl, depGuar_of (by decide +kernel)⟩
+
+/-- **Twin: a dependency on an anchor that is not available** (B2.8.4). The run of `remoteRun` is a
+run of the reference, every prefix of it is computed, and the guarantee on `depend` fails at its
+step 2, `depend 5 4` by context 1. -/
+theorem witness_depGuar_fails :
+    (∃ st, LRun KF mutexLayout st0 (remoteRun.map labC) st) ∧
+      prefixesOk remoteRun = true ∧
+      (remoteRun.map labC)[2]? = some (.kernel 1 (.depend 5 4)) ∧
+      ¬ DepGuar (runStates remoteRun) (remoteRun.map labC) := by
+  have hn : decide (Avail (runStates remoteRun 2).1 1 4) = false := by decide +kernel
+  exact ⟨run_of_isSome (by decide +kernel), by decide +kernel, rfl,
+    fun hd => of_decide_eq_false hn (hd 2 (by decide) 1 5 4 rfl)⟩
+
 /-! ## Closing without order (B2.8.2) -/
 
 /-- Context 0 allocates the unit of root 4, derives from its root authority the authority 5 in
@@ -251,12 +312,14 @@ theorem untouched_of {s : SC} {c p : Nat}
 /-- **Habitation of the hypotheses of the stability of `read`** (B2.8.4). After `remote` and a
 write of its local by context 1: `free 4 0` is enabled for context 0, the unit 4 is owned by the
 slot 1, neither is touched by an authority available to context 1, and `read 5 [5]` by context 1
-is `ok`; `freeStable_read` keeps `free 4 0` enabled after it. -/
+is `ok`; the authority 5 is available to context 1, so the hypotheses on the unit and its slot
+constrain it; `freeStable_read` keeps `free 4 0` enabled after it. -/
 theorem witness_stable_read :
     ∃ st st', LRun KF mutexLayout st0 ((remote ++ [(RefReq.kernel (.write 5 [5]), 1)]).map labC) st ∧
       (RI KF).step (.kernel (.read 5 [5])) 1 () st st' ∧
       FreePre KF.toK (st.1.view 0) 4 0 ∧ OptP (st.1.P[4]?) (fun pl => pl.owner = .place 1) False ∧
-      UnitUntouched st.1 1 4 ∧ UnitUntouched st.1 1 1 ∧ FreePre KF.toK (st'.1.view 0) 4 0 := by
+      Avail st.1 1 5 ∧ UnitUntouched st.1 1 4 ∧ UnitUntouched st.1 1 1 ∧
+      FreePre KF.toK (st'.1.view 0) 4 0 := by
   obtain ⟨st, st', hr, hs, hv⟩ := step_facts (rs := remote ++ [(RefReq.kernel (.write 5 [5]), 1)])
     (r := .kernel (.read 5 [5])) (c := 1)
     (f := fun (st _ : RefState) => (decide (FreePre KF.toK (st.1.view 0) 4 0),
@@ -264,13 +327,13 @@ theorem witness_stable_read :
       decide (∀ x < st.1.A.length, Avail st.1 1 x →
         ¬ Touches st.1 4 x ∧ ∀ z ∈ st.1.flat.ancs x, ¬ Touches st.1 4 z),
       decide (∀ x < st.1.A.length, Avail st.1 1 x →
-        ¬ Touches st.1 1 x ∧ ∀ z ∈ st.1.flat.ancs x, ¬ Touches st.1 1 z)))
-    (v := (true, true, true, true)) (by decide +kernel)
+        ¬ Touches st.1 1 x ∧ ∀ z ∈ st.1.flat.ancs x, ¬ Touches st.1 1 z), decide (Avail st.1 1 5)))
+    (v := (true, true, true, true, true)) (by decide +kernel)
   simp only [Prod.mk.injEq] at hv
-  obtain ⟨h₁, h₂, h₃, h₄⟩ := hv
+  obtain ⟨h₁, h₂, h₃, h₄, h₅⟩ := hv
   have hu₁ := untouched_of (of_decide_eq_true h₃)
   have hu₂ := untouched_of (of_decide_eq_true h₄)
-  exact ⟨st, st', hr, hs, of_decide_eq_true h₁, of_decide_eq_true h₂, hu₁, hu₂,
+  exact ⟨st, st', hr, hs, of_decide_eq_true h₁, of_decide_eq_true h₂, of_decide_eq_true h₅, hu₁, hu₂,
     freeStable_read KF.toK 5 [5] st.1 st'.1 0 1 4 0 1 (by decide) (of_decide_eq_true h₁)
       (of_decide_eq_true h₂) hu₁ hu₂ (fun _ _ h => by cases h) (kstep_inv hs)⟩
 
@@ -323,7 +386,21 @@ theorem noCommonLeaf_of {ks : KShared} {L : MutexLayout} {R : CtlOrders}
   simp only [ha, hb, List.all_eq_true, bne_iff_ne, ne_eq] at h
   exact h x hx y hy hl
 
-/-- **Twin of non-superposition: end, then begin** (B2.1.2; C27, C51). On the admitted twin of the
+/-- A computed access of the step `i` is an access of that step (C36, C38, C39). -/
+theorem stepAccess_of {ks : KShared} {L : MutexLayout} {R : CtlOrders}
+    {σ : Nat → SC × SyncReg × ArenaReg} {lbls : List Label} {i l : Nat} {ls : List Nat}
+    (hi : i < lbls.length)
+    (h : (classify ks L R (σ i) lbls[i]).map (·.map (·.leaf)) = some ls) (hl : l ∈ ls) :
+    ∃ x, StepAccess ks L R σ lbls i x ∧ x.leaf = l := by
+  cases ha : classify ks L R (σ i) lbls[i] with
+  | none => rw [ha] at h; cases h
+  | some acc =>
+    rw [ha, Option.map_some, Option.some.injEq] at h
+    subst h
+    obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hl
+    exact ⟨x, ⟨hi, acc, ha, hx⟩, rfl⟩
+
+/-- **Twin of non-superposition: end, then begin** (B2.1.2; C27, C51). On the accepted twin of the
 storage-reuse witness of the concurrency model, the write of `X` by context 1 (event 4, step 3) and
 the write of `Y` by context 0 (event 11, step 9) conflict; no leaf is accessed by both steps;
 `HbIrrefl`, `LifetimeOrdered`, Q2 and Q3 hold; the end of validity of `X` (event 9) is `hb`-before
@@ -334,6 +411,8 @@ theorem witness_reuse :
     CorrQ2 kAtomic mutexLayout refOrders s8tσ s8tL s8tG.toGraph s8tK s8tD ∧ CorrQ3 s8tD ∧
     s8tK.ev 3 = some 4 ∧ s8tK.ev 9 = some 11 ∧ s8tG.toGraph.IsAcc 4 ∧ s8tG.toGraph.IsAcc 11 ∧
     s8tG.toGraph.Conflict 4 11 ∧
+    (∃ x, StepAccess kAtomic mutexLayout refOrders s8tσ s8tL 3 x ∧ x.leaf = 7) ∧
+    (∃ y, StepAccess kAtomic mutexLayout refOrders s8tσ s8tL 9 y ∧ y.leaf = 8) ∧
     (¬ ∃ x y, StepAccess kAtomic mutexLayout refOrders s8tσ s8tL 3 x ∧
       StepAccess kAtomic mutexLayout refOrders s8tσ s8tL 9 y ∧ x.leaf = y.leaf) ∧
     s8tG.toGraph.EndOf 9 (s8tD.sid 4) ∧ s8tG.toGraph.BeginOf 10 (s8tD.sid 11) ∧
@@ -349,7 +428,9 @@ theorem witness_reuse :
   have hc : s8tG.toGraph.Conflict 4 11 := by decide +kernel
   obtain ⟨hne, -, hn⟩ := non_superposition (σ := s8tσ) s8tD hirr hL hq2 hq3 (i := 3) (j := 9)
     (a := 4) (d := 11) (by decide) (by decide) (by decide +kernel) (by decide +kernel) hc hno
-  exact ⟨hirr, hL, hq2, hq3, by decide, by decide, by decide +kernel, by decide +kernel, hc, hno,
+  exact ⟨hirr, hL, hq2, hq3, by decide, by decide, by decide +kernel, by decide +kernel, hc,
+    stepAccess_of (by decide) (by decide +kernel) (List.mem_singleton_self 7),
+    stepAccess_of (by decide) (by decide +kernel) (List.mem_singleton_self 8), hno,
     by decide, by decide, by decide +kernel, hne, hn⟩
 
 end Ern.ControlFlow.ScopeConcW

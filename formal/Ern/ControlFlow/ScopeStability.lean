@@ -53,14 +53,19 @@ def FreeStableOp (k : K) (op : KernelOp) : Prop :=
     UnitUntouched s c' u → UnitUntouched s c' sl → (∀ q x, op = .depend q x → Avail s c' x) →
     opStepC k op c' s (.ok s') → FreePre k (s'.view c) u auth
 
-/-- A `read` of another context leaves the state unchanged (Spec 1 §66; C2): the closing of the
-unit stays enabled. -/
-theorem freeStable_read (k : K) (a : Nat) (ls : List Nat) : FreeStableOp k (.read a ls) := by
-  intro s s' c c' u auth sl _ hpre _ _ _ _ hst
+/-- A `read` of a context leaves the state unchanged (Spec 1 §66; C2): the closing of a unit stays
+enabled, for any context. -/
+theorem freePre_read {k : K} {a : Nat} {ls : List Nat} {s s' : SC} {c c' u auth : Nat}
+    (hst : opStepC k (.read a ls) c' s (.ok s')) (hpre : FreePre k (s.view c) u auth) :
+    FreePre k (s'.view c) u auth := by
   obtain ⟨o₃, ho, he⟩ := hst
   cases ho with
   | ok _ => cases he; exact hpre
   | reject _ => cases he
+
+/-- Stability of the closing of a unit under a `read` of another context (B2.8.4; Spec 1 §66). -/
+theorem freeStable_read (k : K) (a : Nat) (ls : List Nat) : FreeStableOp k (.read a ls) :=
+  fun _ _ _ _ _ _ _ _ hpre _ _ _ _ hst => freePre_read hst hpre
 
 section
 variable {t : S3} {I' : Nat → InitSt} {ps : List PinOb}
@@ -199,35 +204,51 @@ theorem pin_unpin (ps : List PinOb) (o l : Nat)
           (fun ob => ob.active && ob.leaves.contains l)) = false
       rw [h.1, ih n h.2]; rfl
 
-/-- A `write` of another context changes only the initialization states (Spec 1 §67; C2), which
-the preconditions of `free` do not read: the closing of the unit stays enabled. -/
-theorem freeStable_write (k : K) (a : Nat) (ls : List Nat) : FreeStableOp k (.write a ls) := by
-  intro s s' c c' u auth sl _ hpre _ _ _ _ hst
+/-- A `write` of a context changes only the initialization states (Spec 1 §67; C2), which the
+preconditions of `free` do not read: the closing of a unit stays enabled, for any context. -/
+theorem freePre_write {k : K} {a : Nat} {ls : List Nat} {s s' : SC} {c c' u auth : Nat}
+    (hst : opStepC k (.write a ls) c' s (.ok s')) (hpre : FreePre k (s.view c) u auth) :
+    FreePre k (s'.view c) u auth := by
   obtain ⟨o₃, ho, he⟩ := hst
   cases ho with
   | ok _ => cases he; exact freePre_IP hpre fun l hl hf => (hpre.notPinned l hl hf).1
   | reject _ => cases he
 
-/-- A `writeShared` of another context changes only the initialization states (Spec 1 §68; C2): the
-closing of the unit stays enabled. -/
+/-- Stability of the closing of a unit under a `write` of another context (B2.8.4; Spec 1 §67). -/
+theorem freeStable_write (k : K) (a : Nat) (ls : List Nat) : FreeStableOp k (.write a ls) :=
+  fun _ _ _ _ _ _ _ _ hpre _ _ _ _ hst => freePre_write hst hpre
+
+/-- A `writeShared` of a context changes only the initialization states (Spec 1 §68; C2): the
+closing of a unit stays enabled, for any context. -/
+theorem freePre_writeShared {k : K} {a : Nat} {ls : List Nat} {s s' : SC} {c c' u auth : Nat}
+    (hst : opStepC k (.writeShared a ls) c' s (.ok s')) (hpre : FreePre k (s.view c) u auth) :
+    FreePre k (s'.view c) u auth := by
+  obtain ⟨o₃, ho, he⟩ := hst
+  cases ho with
+  | ok _ => cases he; exact freePre_IP hpre fun l hl hf => (hpre.notPinned l hl hf).1
+  | reject _ => cases he
+
+/-- Stability of the closing of a unit under a `writeShared` of another context (B2.8.4; Spec 1
+§68). -/
 theorem freeStable_writeShared (k : K) (a : Nat) (ls : List Nat) :
-    FreeStableOp k (.writeShared a ls) := by
-  intro s s' c c' u auth sl _ hpre _ _ _ _ hst
-  obtain ⟨o₃, ho, he⟩ := hst
-  cases ho with
-  | ok _ => cases he; exact freePre_IP hpre fun l hl hf => (hpre.notPinned l hl hf).1
-  | reject _ => cases he
+    FreeStableOp k (.writeShared a ls) :=
+  fun _ _ _ _ _ _ _ _ hpre _ _ _ _ hst => freePre_writeShared hst hpre
 
-/-- An `unpin` of another context ends a pin obligation (Spec 1 §75; C2), and pins no leaf: the
-closing of the unit stays enabled. -/
-theorem freeStable_unpin (k : K) (o : Nat) : FreeStableOp k (.unpin o) := by
-  intro s s' c c' u auth sl _ hpre _ _ _ _ hst
+/-- An `unpin` of a context ends a pin obligation (Spec 1 §75; C2), and pins no leaf: the closing of
+a unit stays enabled, for any context. -/
+theorem freePre_unpin {k : K} {o : Nat} {s s' : SC} {c c' u auth : Nat}
+    (hst : opStepC k (.unpin o) c' s (.ok s')) (hpre : FreePre k (s.view c) u auth) :
+    FreePre k (s'.view c) u auth := by
   obtain ⟨o₃, ho, he⟩ := hst
   cases ho with
   | ok _ =>
     cases he
     exact freePre_IP hpre fun l hl hf => pin_unpin _ o l (hpre.notPinned l hl hf).1
   | reject _ => cases he
+
+/-- Stability of the closing of a unit under an `unpin` of another context (B2.8.4; Spec 1 §75). -/
+theorem freeStable_unpin (k : K) (o : Nat) : FreeStableOp k (.unpin o) :=
+  fun _ _ _ _ _ _ _ _ hpre _ _ _ _ hst => freePre_unpin hst hpre
 
 section
 variable {ks : KShared} {L : MutexLayout} {st st' : SC × SyncReg × ArenaReg} {c u auth : Nat}
