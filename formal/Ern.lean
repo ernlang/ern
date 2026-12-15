@@ -278,3 +278,4 @@ import Ern.ControlFlow.B3.Fix
 import Ern.ControlFlow.B3.Props
 import Ern.ControlFlow.B3.Alpha
 import Ern.ControlFlow.B3.Order
+import Ern.ControlFlow.B3.InstanceWitnesses
