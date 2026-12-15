@@ -166,7 +166,7 @@ theorem uses_covered (n u : Nat) (hr : (C.res.E.nd n).reach = true)
 theorem cohort_nodup (R : Res) (n k : Nat) : (C.cohort R n k).Nodup := by
   unfold cohort ending
   split
-  · exact (List.nodup_range.filter _).filter _
+  · exact ((nodup_range _).filter _).filter _
   · exact List.nodup_nil
 
 /-- **The order of a cohort** (B3.5.6): a successful order is a permutation of the cohort that

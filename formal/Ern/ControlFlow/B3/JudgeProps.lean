@@ -79,7 +79,8 @@ theorem getD_setC (X : JS) (i m : Nat) (c : BS) :
 
 theorem getD_orC (X : JS) (i m : Nat) (c : BS) :
     (orC X i c).getD m [] = if m = i then (X.getD i []).or c else X.getD m [] := by
-  simp only [orC, modAt, List.getD_eq_getElem?_getD, List.getElem?_modify]
+  simp only [orC, List.getD_eq_getElem?_getD]
+  rw [getElem?_modAt]
   have hp := getD_pad X i
   simp only [List.getD_eq_getElem?_getD] at hp
   by_cases h : m = i
@@ -90,9 +91,7 @@ theorem getD_orC (X : JS) (i m : Nat) (c : BS) :
     rw [hx] at this ⊢
     simp only [Option.getD_some] at this
     rw [← this]; rfl
-  · have h' : ¬ i = m := fun e => h e.symm
-    simp only [h', h, ↓reduceIte]
-    rw [show ((fun a => a) <$> (pad X i)[m]?) = (pad X i)[m]? from by cases (pad X i)[m]? <;> rfl]
+  · simp only [h, ↓reduceIte]
     exact hp m
 
 theorem BS.or_nil (s : BS) : s.or [] = s := by cases s <;> rfl
@@ -264,7 +263,7 @@ theorem failing_of_judged (h : J.Judged) : J.failing = [] := by
   obtain ⟨A, hA, hok⟩ := h
   have hle := J.solveJ_least A hA
   unfold failing
-  rw [List.filter_eq_nil_iff]
+  rw [filter_nil_iff]
   intro n _
   have hn := hle n
   cases hs : J.solveJ.getD n none with
@@ -283,7 +282,7 @@ theorem judged_of_failing (hfix : J.roundJ J.solveJ = J.solveJ) (h : J.failing =
     J.Judged := by
   refine ⟨J.solveJ, by rw [hfix]; exact ALe.refl _, fun n X hX => ?_⟩
   unfold failing at h
-  rw [List.filter_eq_nil_iff] at h
+  rw [filter_nil_iff] at h
   by_cases hn : n < J.G.length
   · have := h n (List.mem_range.mpr hn)
     rw [hX] at this

@@ -538,4 +538,51 @@ theorem close_closed (n : Nat) (sup : Nat → List Nat) (X : BS) (h : X.length =
     rw [length_closeStep n sup _ hl] at this
     exact hfull i (by rw [hl]; exact this)
 
+/-! ## List lemmas without choice -/
+
+theorem nodup_range' : ∀ (s n : Nat), (List.range' s n).Nodup
+  | _, 0 => List.nodup_nil
+  | s, n + 1 => by
+    rw [List.range'_succ]
+    refine List.Pairwise.cons (fun b hb e => ?_) (nodup_range' (s + 1) n)
+    rw [List.mem_range'_1] at hb
+    subst e
+    exact Nat.lt_irrefl _ hb.1
+
+theorem nodup_range (n : Nat) : (List.range n).Nodup := by
+  rw [List.range_eq_range']; exact nodup_range' 0 n
+
+theorem getElem?_modAt {α : Type} (f : α → α) : ∀ (l : List α) (i m : Nat),
+    (modAt l i f)[m]? = if m = i then l[m]?.map f else l[m]?
+  | [], i, m => by simp only [modAt, List.modify_nil, List.getElem?_nil, Option.map_none]; split <;> rfl
+  | a :: l, 0, 0 => by simp only [modAt, List.modify_zero_cons]; rfl
+  | a :: l, 0, m + 1 => by simp only [modAt, List.modify_zero_cons]; rfl
+  | a :: l, i + 1, 0 => by simp only [modAt, List.modify_succ_cons]; rfl
+  | a :: l, i + 1, m + 1 => by
+    simp only [modAt, List.modify_succ_cons, List.getElem?_cons_succ]
+    have := getElem?_modAt f l i m
+    simp only [modAt] at this
+    rw [this]
+    by_cases h : m = i
+    · simp only [h, ↓reduceIte]
+    · have h' : ¬ m + 1 = i + 1 := fun e => h (Nat.succ.inj e)
+      simp only [h, h', ↓reduceIte]
+
+theorem filter_nil_iff {α : Type} (p : α → Bool) : ∀ l : List α,
+    l.filter p = [] ↔ ∀ a ∈ l, ¬ p a = true
+  | [] => ⟨(fun _ _ h => nomatch h), (fun _ => rfl)⟩
+  | a :: l => by
+    rw [List.filter_cons]
+    by_cases ha : p a = true
+    · simp only [ha, ↓reduceIte]
+      exact ⟨(fun h => nomatch h), (fun h => absurd ha (h a List.mem_cons_self))⟩
+    · simp only [ha, Bool.false_eq_true, ↓reduceIte]
+      rw [filter_nil_iff p l]
+      constructor
+      · intro h b hb
+        rcases List.mem_cons.mp hb with e | hb
+        · exact e ▸ ha
+        · exact h b hb
+      · intro h b hb; exact h b (List.mem_cons_of_mem a hb)
+
 end Ern.ControlFlow.B3
