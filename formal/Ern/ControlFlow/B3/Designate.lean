@@ -191,18 +191,22 @@ def badRoute (n : Nat) : Bool :=
   | .transfer s d w dw => none? s w || none? d dw
   | _ => false
 
-/-- The formation errors of node `n` (B3.5.2, B3.5.4): a use of an ended role, an unresolved use or
-route, a role required after its end, a role created while still required. -/
-def nodeErr (n : Nat) : Option FErr :=
+/-- The use errors of node `n` (B3.5.2): a use of an ended role, an unresolved use or route. -/
+def useErr (n : Nat) : Option FErr :=
   let (ended, unres) := C.badUse n
+  if ended ≠ [] then some (.usedAfterEnd (C.roles ended))
+  else if unres ≠ [] then some (.unresolved (C.roles unres))
+  else if C.badRoute n then some (.unresolved [])
+  else none
+
+/-- The demand errors of node `n` (B3.5.4): a role required after its end, a role created while
+still required. -/
+def nodeErr (n : Nat) : Option FErr :=
   let out := outN R n
   let lv := R.Lv.getD n (BS.none C.nU)
   let after := (C.kills n).filter out.mem
   let multi := (C.defs n).filter lv.mem
-  if ended ≠ [] then some (.usedAfterEnd (C.roles ended))
-  else if unres ≠ [] then some (.unresolved (C.roles unres))
-  else if C.badRoute n then some (.unresolved [])
-  else if after ≠ [] then some (.usedAfterEnd (C.roles after))
+  if after ≠ [] then some (.usedAfterEnd (C.roles after))
   else if multi ≠ [] then some (.multiplicity (C.roles multi))
   else none
 
@@ -220,12 +224,12 @@ def edgeErr (n k : Nat) : Option FErr :=
 /-- The reachable nodes. -/
 def reach : List Nat := (List.range C.G.length).filter fun n => (C.fin n).isSome
 
-/-- The first formation error of the canonical plan, in node order then edge order. -/
+/-- The first formation error of the canonical plan: the use errors in node order, then the
+demand errors in node order, then the edge errors in node and edge order. -/
 def check : Option FErr :=
-  C.reach.findSome? fun n =>
-    match C.nodeErr R n with
-    | some e => some e
-    | none => (List.range (C.edges n).length).findSome? (C.edgeErr R n)
+  (C.reach.findSome? C.useErr).orElse fun _ =>
+  (C.reach.findSome? (C.nodeErr R)).orElse fun _ =>
+  C.reach.findSome? fun n => (List.range (C.edges n).length).findSome? (C.edgeErr R n)
 
 /-- The designated requests of every edge, in node order then edge order: `(n, k, requests)`. -/
 def plan : List (Nat × Nat × List POp) :=

@@ -37,11 +37,17 @@ def BS.ofList (n : Nat) (xs : List Nat) : BS := (List.range n).map fun i => xs.c
 /-- Membership. -/
 def BS.mem (s : BS) (i : Nat) : Bool := s.getD i false
 
-/-- Union. -/
-def BS.or (s t : BS) : BS := List.zipWith (· || ·) s t
+/-- Union; a missing position is `false`. -/
+def BS.or : BS → BS → BS
+  | [], t => t
+  | a :: s, [] => a :: s
+  | a :: s, b :: t => (a || b) :: BS.or s t
 
-/-- Difference. -/
-def BS.diff (s t : BS) : BS := List.zipWith (fun a b => a && !b) s t
+/-- Difference; a missing position is `false`. -/
+def BS.diff : BS → BS → BS
+  | [], _ => []
+  | a :: s, [] => a :: s
+  | a :: s, b :: t => (a && !b) :: BS.diff s t
 
 /-- The members of a set, increasing. -/
 def BS.elems (s : BS) : List Nat := (List.range s.length).filter s.mem
@@ -223,11 +229,17 @@ def suspends (F : FS) (c x : Nat) : Bool :=
     | none => false
   | _ => false
 
+/-- The authority roles through which the declared witness of the independent value at `q`
+exercises its `Modify` right: the provider of the witness and its origin chain (S1 §69.2). -/
+def witnessChain (q : Nat) (w : Route) : List Nat :=
+  (C.S.provider q w).toList.flatMap fun r => r :: C.S.chain r
+
 /-- The supports of unit `u` on an edge with facts `F` other than the suspended route (B3.5.3,
 `Support_e`): the units that keeping or ending `u` requires. For an authority role: its origin, the
-provider of its recorded route, the independent value it is a constituent of, and the independent
-values whose leaves it covers (S1 §69.2). For an independent value: the provider of its declared
-witness, its anchors, its root authority and the origins of its constituents (S1 §62.3). -/
+provider of its recorded route, the independent value it is a constituent of, and, for a derived
+role, the independent values whose leaves it covers, unless it is on the witness chain of that
+value (S1 §69.2). For an independent value: the provider of its declared witness, its anchors, its
+root authority and the origins of its constituents (S1 §62.3). -/
 def supStatic (F : FS) (u : Nat) : List Nat :=
   if u < C.S.nA then
     (C.S.orig u).toList ++
@@ -236,7 +248,8 @@ def supStatic (F : FS) (u : Nat) : List Nat :=
           | .member q => [C.pu q]
           | _ => [])
       | _ => []) ++
-    ((C.Γ.indep.filter fun e => (C.S.leaves e.1).any fun l => (C.S.fp u).contains l).map
+    ((C.Γ.indep.filter fun e => !C.S.isRoot u && !(C.witnessChain e.1 e.2).contains u &&
+        (C.S.leaves e.1).any fun l => (C.S.fp u).contains l).map
       fun e => C.pu e.1)
   else
     let q := u - C.S.nA
