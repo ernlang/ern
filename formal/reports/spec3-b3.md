@@ -1088,4 +1088,5 @@ Signature élaborée et `#print axioms` (méthode : `collectAxioms`). Les 263 au
 
 ## 14. Commits de rapport
 
-- Premier commit de rapport : voir le commit suivant, qui ajoute cette ligne.
+- Premier commit de rapport : `82ac186073f80384bf877e8b478c5aa93f0c662f`.
+- Second commit de rapport : celui qui ajoute la ligne précédente. Un commit ne peut pas contenir son propre SHA ; il est donné par `git log -1 --format=%H -- formal/reports/spec3-b3.md`.
