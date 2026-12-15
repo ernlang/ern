@@ -279,3 +279,6 @@ import Ern.ControlFlow.B3.Props
 import Ern.ControlFlow.B3.Alpha
 import Ern.ControlFlow.B3.Order
 import Ern.ControlFlow.B3.InstanceWitnesses
+import Ern.ControlFlow.B3.Judge
+import Ern.ControlFlow.B3.JudgeProps
+import Ern.ControlFlow.B3.JudgeWitnesses
