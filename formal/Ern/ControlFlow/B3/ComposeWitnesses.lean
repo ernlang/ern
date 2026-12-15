@@ -43,4 +43,18 @@ theorem release_twice_rejected :
     ok (k3 ++ [.derive 2 [5] .observe, .release 3, .release 3]) = false := by
   decide +kernel
 
+/-- **The `C2` plan with a `Modify` alias of the holder** (B3.10.3, B3.2.2): designation gives the
+corrected suffix of the annex, the kernel runs it through, and the judgment refuses it: the
+`derive` from the stored pointer 3 is justified by the kernel through the alias 4, not through the
+recorded root route of 3, whose provider has no effective mode over the holder while the alias is
+active (S1 §43). -/
+theorem c2_modify_designated_refused :
+    designated (c2 .modify) =
+      .ok (c2K .modify ++ [.derive 4 [4] .observe, .release 6, .release 4, .release 3,
+        .free 2 7]) ∧
+    ok (c2K .modify ++ [.derive 4 [4] .observe, .release 6, .release 4, .release 3,
+        .free 2 7]) = true ∧
+    judgeL (c2 .modify) = false := by
+  decide +kernel
+
 end Ern.ControlFlow.B3.ComposeW
