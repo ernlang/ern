@@ -291,11 +291,11 @@ theorem solve_least (y : List BS × List BS) (hy : SLe (E.round y) y) : SLe E.so
 
 /-! ## The joint equations reach their fixed point (B3.5.4, finite domain) -/
 
-theorem length_closeStep (n : Nat) (sup : Nat → List Nat) (X : BS) (h : X.length = n) :
+theorem _root_.Ern.ControlFlow.B3.length_closeStep (n : Nat) (sup : Nat → List Nat) (X : BS) (h : X.length = n) :
     (closeStep n sup X).length = n := by
   simp only [closeStep, BS.length_or, BS.length_ofList, h, Nat.max_self]
 
-theorem length_close (n : Nat) (sup : Nat → List Nat) (X : BS) (h : X.length = n) :
+theorem _root_.Ern.ControlFlow.B3.length_close (n : Nat) (sup : Nat → List Nat) (X : BS) (h : X.length = n) :
     (close n sup X).length = n := by
   suffices ∀ k, (Nat.repeat (closeStep n sup) k X).length = n from this n
   intro k
@@ -312,7 +312,7 @@ def Shaped (st : List BS × List BS) : Prop :=
 /-- The node tables generate sets of `nU` units. -/
 def WF : Prop := ∀ t ∈ E.T, t.gen.length = E.nU
 
-theorem length_getD_of_all {l : List BS} {w : Nat} (h : ∀ s ∈ l, s.length = w) (m : Nat) :
+theorem _root_.Ern.ControlFlow.B3.length_getD_of_all {l : List BS} {w : Nat} (h : ∀ s ∈ l, s.length = w) (m : Nat) :
     (l.getD m (BS.none w)).length = w := by
   simp only [List.getD_eq_getElem?_getD]
   cases hm : l[m]? with
@@ -329,7 +329,7 @@ theorem length_edgeL {Lv Sp : List BS} (hL : ∀ s ∈ Lv, s.length = E.nU) (n :
     · simp [BS.none]
     · exact length_close _ _ _ (length_getD_of_all hL m)
 
-theorem length_foldl_or {γ : Type} (g : γ → BS) (w : Nat) (hg : ∀ e, (g e).length = w) :
+theorem _root_.Ern.ControlFlow.B3.length_foldl_or {γ : Type} (g : γ → BS) (w : Nat) (hg : ∀ e, (g e).length = w) :
     ∀ (es : List γ) (a : BS), a.length = w → (es.foldl (fun acc e => acc.or (g e)) a).length = w
   | [], _, h => h
   | e :: es, a, h => length_foldl_or g w hg es _ (by simp [BS.length_or, h, hg e])
@@ -362,18 +362,18 @@ theorem round_shaped (hW : E.WF) {st : List BS × List BS} (h : E.Shaped st) :
     simp [BS.length_or, hc, suspNew]
 
 /-- The number of members of a set of units. -/
-def BS.count (s : BS) : Nat := List.count true s
+def _root_.Ern.ControlFlow.B3.BS.count (s : BS) : Nat := List.count true s
 
 /-- The number of members of indexed sets of units. -/
-def LCount (l : List BS) : Nat := (l.map BS.count).sum
+def _root_.Ern.ControlFlow.B3.LCount (l : List BS) : Nat := (l.map BS.count).sum
 
-theorem BS.count_le_length (s : BS) : BS.count s ≤ s.length := List.count_le_length
+theorem _root_.Ern.ControlFlow.B3.BS.count_le_length (s : BS) : BS.count s ≤ s.length := List.count_le_length
 
-theorem BS.le_cons {a b : Bool} {s t : BS} (h : BS.le (a :: s) (b :: t)) :
+theorem _root_.Ern.ControlFlow.B3.BS.le_cons {a b : Bool} {s t : BS} (h : BS.le (a :: s) (b :: t)) :
     (a = true → b = true) ∧ s.le t :=
   ⟨fun ha => by simpa using h 0 (by simpa using ha), fun i hi => by simpa using h (i + 1) (by simpa using hi)⟩
 
-theorem BS.count_mono : ∀ (s t : BS), s.length = t.length → s.le t →
+theorem _root_.Ern.ControlFlow.B3.BS.count_mono : ∀ (s t : BS), s.length = t.length → s.le t →
     BS.count s ≤ BS.count t ∧ (s ≠ t → BS.count s < BS.count t)
   | [], [], _, _ => ⟨Nat.le_refl _, fun h => absurd rfl h⟩
   | a :: s, b :: t, hl, h => by
@@ -389,7 +389,7 @@ theorem BS.count_mono : ∀ (s t : BS), s.length = t.length → s.le t →
       · have := ih2 hs
         cases a <;> cases b <;> simp_all <;> omega
 
-theorem LCount_mono : ∀ (l l' : List BS), l.length = l'.length →
+theorem _root_.Ern.ControlFlow.B3.LCount_mono : ∀ (l l' : List BS), l.length = l'.length →
     (∀ i (h : i < l.length) (h' : i < l'.length), l[i].length = l'[i].length) → LLe l l' →
     LCount l ≤ LCount l' ∧ (l ≠ l' → LCount l < LCount l')
   | [], [], _, _, _ => ⟨Nat.le_refl _, fun h => absurd rfl h⟩
@@ -412,7 +412,7 @@ theorem LCount_mono : ∀ (l l' : List BS), l.length = l'.length →
       · have := c2 hb
         omega
 
-theorem LCount_le (l : List BS) (w : Nat) (h : ∀ s ∈ l, s.length = w) :
+theorem _root_.Ern.ControlFlow.B3.LCount_le (l : List BS) (w : Nat) (h : ∀ s ∈ l, s.length = w) :
     LCount l ≤ l.length * w := by
   induction l with
   | nil => simp [LCount]
@@ -465,5 +465,77 @@ theorem solve_fixed (hW : E.WF) : E.round E.solve = E.solve := by
     omega
 
 end Eqs
+
+/-! ## The support closure is closed (B3.5.4, `close`) -/
+
+theorem BS.mem_lt {s : BS} {i : Nat} (h : s.mem i = true) : i < s.length := by
+  by_cases hi : i < s.length
+  · exact hi
+  · simp [BS.mem, List.getD_eq_getElem?_getD,
+      List.getElem?_eq_none_iff.mpr (Nat.le_of_not_lt hi)] at h
+
+theorem BS.full_of_count : ∀ (s : BS), BS.count s = s.length → ∀ i, i < s.length → s.mem i = true
+  | [], _, _, h => absurd h (Nat.not_lt_zero _)
+  | a :: s, h, i, hi => by
+    have hc := BS.count_le_length s
+    cases a with
+    | false =>
+      simp only [BS.count, List.count_cons, List.length_cons] at h hc
+      simp at h; omega
+    | true =>
+      simp only [BS.count, List.count_cons, List.length_cons] at h
+      simp only [beq_self_eq_true, ↓reduceIte] at h
+      cases i with
+      | zero => rfl
+      | succ i =>
+        rw [BS.mem_cons_succ]
+        exact BS.full_of_count s (by simp only [BS.count]; omega) i (by simpa using hi)
+
+theorem BS.ext_le : ∀ (s t : BS), s.length = t.length → s.le t → t.le s → s = t
+  | [], [], _, _, _ => rfl
+  | a :: s, b :: t, hl, h1, h2 => by
+    obtain ⟨hab, hst⟩ := BS.le_cons h1
+    obtain ⟨hba, hts⟩ := BS.le_cons h2
+    have : a = b := by cases a <;> cases b <;> simp_all
+    rw [this, BS.ext_le s t (by simpa using hl) hst hts]
+
+theorem repeat_closeStep_length (n : Nat) (sup : Nat → List Nat) (X : BS) (h : X.length = n) :
+    ∀ k, (Nat.repeat (closeStep n sup) k X).length = n
+  | 0 => h
+  | k + 1 => length_closeStep n sup _ (repeat_closeStep_length n sup X h k)
+
+theorem repeat_closeStep_cases (n : Nat) (sup : Nat → List Nat) (X : BS) (h : X.length = n) :
+    ∀ k, closeStep n sup (Nat.repeat (closeStep n sup) k X) = Nat.repeat (closeStep n sup) k X ∨
+      k ≤ BS.count (Nat.repeat (closeStep n sup) k X)
+  | 0 => Or.inr (Nat.zero_le _)
+  | k + 1 => by
+    have hk := repeat_closeStep_length n sup X h k
+    by_cases hf : closeStep n sup (Nat.repeat (closeStep n sup) k X) = Nat.repeat (closeStep n sup) k X
+    · left
+      show closeStep n sup (closeStep n sup _) = closeStep n sup _
+      rw [hf, hf]
+    · right
+      show k + 1 ≤ BS.count (closeStep n sup _)
+      rcases repeat_closeStep_cases n sup X h k with hf' | hc
+      · exact absurd hf' hf
+      · have := (BS.count_mono _ _ (by rw [hk, length_closeStep n sup _ hk])
+          (closeStep_ext n sup _)).2 (fun e => hf e.symm)
+        omega
+
+/-- **The support closure is closed** (B3.5.4, `close`): on a set of `n` units, `n` steps reach a
+set that one more step leaves unchanged. With `close_ext` and `close_least`, `close n sup X` is the
+least set of units containing `X` and closed under `sup`. -/
+theorem close_closed (n : Nat) (sup : Nat → List Nat) (X : BS) (h : X.length = n) :
+    closeStep n sup (close n sup X) = close n sup X := by
+  unfold close
+  rcases repeat_closeStep_cases n sup X h n with hf | hc
+  · exact hf
+  · have hl := repeat_closeStep_length n sup X h n
+    have hfull := BS.full_of_count _ (Nat.le_antisymm (BS.count_le_length _) (by rw [hl]; exact hc))
+    refine BS.ext_le _ _ (by rw [length_closeStep n sup _ hl]; exact hl.symm) ?_ (closeStep_ext n sup _)
+    intro i hi
+    have := BS.mem_lt hi
+    rw [length_closeStep n sup _ hl] at this
+    exact hfull i (by rw [hl]; exact this)
 
 end Ern.ControlFlow.B3

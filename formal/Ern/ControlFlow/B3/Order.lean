@@ -139,6 +139,36 @@ theorem res_solution :
     ∀ st, SLe (C.eqs.round st) st → SLe (C.res.Lv, C.res.Sp) st :=
   ⟨C.eqs.solve_fixed C.eqs_WF, fun st h => C.eqs.solve_least st h⟩
 
+/-- **The demands of a node are covered by its demand set** (B3.5.4, B3.5.5): on a reachable node,
+every unit it requires (uses and lifetime demands) is live before it in the solution read by
+designation. -/
+theorem uses_covered (n u : Nat) (hr : (C.res.E.nd n).reach = true)
+    (hu : (C.res.E.nd n).gen.mem u = true) : (C.res.Lv.getD n (BS.none C.nU)).mem u = true := by
+  have hfix : (C.eqs.round (C.res.Lv, C.res.Sp)).1 = C.res.Lv := congrArg Prod.fst C.res_solution.1
+  have hn : n < C.eqs.T.length := by
+    by_cases h : n < C.eqs.T.length
+    · exact h
+    · exfalso
+      have : C.eqs.nd n = NT.empty := by
+        simp only [Eqs.nd, List.getD_eq_getElem?_getD,
+          List.getElem?_eq_none_iff.mpr (Nat.le_of_not_lt h), Option.getD_none]
+      have hr' : (C.eqs.nd n).reach = true := hr
+      rw [this] at hr'
+      exact absurd hr' (by decide)
+  rw [← hfix]
+  simp only [Eqs.round, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hn,
+    Option.map_some, Option.getD_some]
+  have hr' : (C.eqs.nd n).reach = true := hr
+  simp only [Eqs.liveIn, hr', ↓reduceIte]
+  exact close_ext _ _ _ u (by rw [BS.mem_or]; simp only [Bool.or_eq_true]; exact Or.inl hu)
+
+/-- A cohort lists each unit once. -/
+theorem cohort_nodup (R : Res) (n k : Nat) : (C.cohort R n k).Nodup := by
+  unfold cohort ending
+  split
+  · exact (List.nodup_range.filter _).filter _
+  · exact List.nodup_nil
+
 /-- **The order of a cohort** (B3.5.6): a successful order is a permutation of the cohort that
 respects the precedence; a failure leaves a nonempty part of the cohort in which each request must
 be preceded by another. -/
@@ -153,6 +183,12 @@ theorem order_spec (R : Res) (n k : Nat) :
   simp only [List.reverse_nil, List.nil_append] at ho
   subst ho
   exact ⟨hp, hpw⟩
+
+/-- **No unit is ended twice on an edge** (B3.5.5, B3.5.6): the ordered ends of a cohort are
+distinct. -/
+theorem order_nodup (R : Res) (n k : Nat) (out : List Nat) (h : C.order R n k = .ok out) :
+    out.Nodup :=
+  ((C.order_spec R n k).1 out h).1.nodup_iff.mpr (C.cohort_nodup R n k)
 
 /-- **An individual end is not designated twice along an edge** (B3.5.5): a unit ended on an edge
 of a reachable node is not a candidate for an end after the target node unless that node defines
