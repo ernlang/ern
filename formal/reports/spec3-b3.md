@@ -153,6 +153,7 @@ Choix que ni le brief ni le document joint ne fixent. Pour chacun : la lecture r
     - Pour O1, O9 et O10, les opérations du plan (`POp`) ne portent pas de route par requête. La route d'exercice d'une autorité tenue par un lieu est donc celle de son entrée de détenteur (B3.2.3).
     - B3.2.2 prévoit une route déclarée par requête ; sa table ne l'impose pas pour O1. Cette lecture est donc plus restrictive que le document.
     - Conséquence : le plan désigné de `c2 .modify` est refusé (§ 12.B).
+    - Décision du propriétaire, 2026-12-15, après livraison : la lecture 15 est conservée.
 16. **Fragment à un seul frame.**
     - Retenu : un `enter` après la création d'un rôle est refusé statiquement, car Flow0 n'enregistre pas quel frame tient une autorité.
 17. **Égalité de jointure.**
@@ -473,7 +474,7 @@ Aucun dans le périmètre exercé. Les deux résultats négatifs ci-dessous tien
 2. **C2 avec un alias Modify du détenteur** (B3-T07, `c2_modify_designated_refused` (A419)).
    - La désignation donne exactement le suffixe corrigé de l'annexe, et le noyau exécute le plan.
    - Le jugement refuse le `derive 5 3 [3] .observe` du programme de base : il exerce le pointeur stocké 3 par la route de son entrée de détenteur (la racine), sans mode effectif sur la feuille 4 pendant que l'alias Modify 4 est actif (S1 §43). Le noyau justifie la requête par l'autorité 4.
-   - C'est le coût de la décision de lecture 15 (pas de route par requête pour O1), plus restrictive que B3.2.2. Ce n'est pas un écart sur les 19 programmes : la ligne C2 de l'annexe est le cas Observe.
+   - C'est le coût de la décision de lecture 15 (pas de route par requête pour O1), plus restrictive que B3.2.2. Le propriétaire a conservé cette lecture le 2026-12-15 ; le refus de B3-T07 est donc le verdict retenu. Ce n'est pas un écart sur les 19 programmes : la ligne C2 de l'annexe est le cas Observe.
 3. **Autres limites.**
    - Fragment à un seul frame : `enter` après une création est refusé.
    - Les transferts de valeurs indépendantes ne sont pas modélisés.
@@ -1089,4 +1090,5 @@ Signature élaborée et `#print axioms` (méthode : `collectAxioms`). Les 263 au
 ## 14. Commits de rapport
 
 - Premier commit de rapport : `82ac186073f80384bf877e8b478c5aa93f0c662f`.
-- Second commit de rapport : celui qui ajoute la ligne précédente. Un commit ne peut pas contenir son propre SHA ; il est donné par `git log -1 --format=%H -- formal/reports/spec3-b3.md`.
+- Second commit de rapport : `4770346d285024f0b474f219e92af0779f0c80c0`.
+- Troisième commit de rapport : celui qui enregistre la décision du propriétaire sur la lecture 15. Un commit ne peut pas contenir son propre SHA ; il est donné par `git log -1 --format=%H -- formal/reports/spec3-b3.md`.
