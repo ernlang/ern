@@ -6,8 +6,9 @@ import Ern.ControlFlow.B3.InstanceWitnesses
 
 Witnesses for section B3.6.1 of the B3 design text: along every prefix of the rendered path of
 three designated annex plans, the kernel state reached by the corpus executor and the binding of
-the renderer are in the concretization of the abstract state computed by the judgment, and the
-static facts of the roles agree with the bound authorities; a shifted binding is not. The design
+the renderer are in the concretization of the abstract state computed by the judgment, the static
+facts of the roles agree with the bound authorities, and the binding is injective on the roles; a
+shifted binding is not concretizing. The design
 text is not normative; the frozen specifications prevail.
 -/
 
@@ -17,6 +18,12 @@ namespace Ern.ControlFlow.B3.SoundW
 
 open Ern.MemoryModel.Access Ern.MemoryModel.Arena Ern.Corpus Ern.ControlFlow.B2.Lot14
   Ern.ControlFlow.B3 Ern.ControlFlow.B3.Annex
+
+instance (ρ : RoleMap) (n : Nat) : Decidable (ρ.InjA n) := by
+  unfold RoleMap.InjA; infer_instance
+
+instance (ρ : RoleMap) (n : Nat) : Decidable (ρ.InjP n) := by
+  unfold RoleMap.InjP; infer_instance
 
 /-- The binding after a list of plan operations (B3.2.1). -/
 def bindAfter : Bind → List POp → Bind
@@ -28,8 +35,8 @@ def stAt (ops : List POp) : Option S3 :=
   (lrun kB (LState.init []) ((renderOps Bind.init ops).map toOp)).map (·.kern)
 
 /-- The state of the judgment before the `k`-th node of the rendered path of the designated plan,
-the kernel state and the binding after the `k` preceding nodes: concretized and agreeing. The
-binding is shifted by `sh` on authority roles. -/
+the kernel state and the binding after the `k` preceding nodes: concretized, agreeing and
+injective. The binding is shifted by `sh` on authority roles. -/
 def gammaAt (sh : Nat) (G : Graph) (Γ : Contract) (k : Nat) : Bool :=
   match designate G Γ with
   | .ok H =>
@@ -43,7 +50,8 @@ def gammaAt (sh : Nat) (G : Graph) (Γ : Contract) (k : Nat) : Bool :=
       let B := bindAfter Bind.init ops
       let ρ : RoleMap := ⟨fun r => B.sa r + sh, B.sp⟩
       decide (Gamma J.S.nA J.S.nP X s ρ) &&
-        (List.range J.S.nA).all fun r => decide (AgreeA J F s ρ r)
+        ((List.range J.S.nA).all fun r => decide (AgreeA J F s ρ r)) &&
+        decide (ρ.InjA J.S.nA) && decide (ρ.InjP J.S.nP)
     | _, _, _ => false
   | .error _ => false
 
@@ -65,7 +73,7 @@ def xfer : List POp := xferP ++ [.transfer 5 2 (.via 5) .root, .free 3 7]
 /-- **The concretization is inhabited along designated annex paths** (B3.6.1): on `sel`, `cy`
 with a later read and the transfer plan, at each of the 8, 13 and 13 prefixes of the rendered
 path, the kernel state and the renderer's binding are in the concretization of the computed
-abstract state, with agreeing static facts (S1 §42, §43). -/
+abstract state, with agreeing static facts (S1 §42, §43) and a binding injective on the roles. -/
 theorem gamma_along_annex :
     pathLen (Graph.ofLine Instances.sel) (aliases Instances.sel) = 8 ∧
     allGamma (Graph.ofLine Instances.sel) (aliases Instances.sel) = true ∧

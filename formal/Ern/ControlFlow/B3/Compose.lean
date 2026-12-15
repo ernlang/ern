@@ -9,15 +9,14 @@ the B3 design text, against the kernel step relation of S1 §58 (`KernelOp.Step`
 corpus executor. The design text is not normative; the frozen specifications prevail.
 
 * `KRun`: runs of kernel operations through `ok` outcomes of their step relations (S1 §57, §58).
-* `RequestSound`: a proved request in a concretized, agreeing state is not rejected by the kernel
-  (B3.6.2, B3.6.3).
 * `TransferSound`: the transfer of every operation keeps the concretization under its kernel
   effect (B3.6.3).
 * `ComposeB3`: on every prefix of every path of a judged designated plan, the next operation is not
   rejected (B3.6.6).
 
-These are statements, not theorems: the proved parts are `read_sound`, `exer_frame_sound`,
-`gamma_release` and `gamma_write` (module `Sound`).
+These are statements, not theorems. `TransferSound` is proved for `release` and `write` by
+`gamma_release` and `gamma_write` (module `Sound`); `ComposeB3` is refuted for the judgment of
+module `Judge` by `compose_refuted` (module `ComposeWitnesses`).
 -/
 
 set_option autoImplicit false
@@ -36,25 +35,17 @@ inductive KRun (k : K) : S3 → List KernelOp → S3 → Prop where
 def AgreeAll (J : JCtx) (F : FS) (s : S3) (ρ : RoleMap) : Prop :=
   ∀ r < J.S.nA, AgreeA J F s ρ r
 
-/-- **Soundness of the proof queries** (B3.6.2, B3.6.3; S1 §58): a request proved in a state
-concretized by a kernel state, whose static facts agree with the binding, is not rejected by the
-kernel step of its rendered operation `o`. Open: the clauses listed as not represented in
-`needOp` are not discharged by the judgment. -/
-def RequestSound (k : K) : Prop :=
-  ∀ (J : JCtx) (n : Nat) (F : FS) (X : JS) (s : S3) (ρ : RoleMap) (o : KernelOp),
-    J.fin n = some F → J.okAt n X = true → Gamma J.S.nA J.S.nP X s ρ → AgreeAll J F s ρ →
-    (renderOp ⟨ρ.a, ρ.p, s.A.length, s.P.length⟩ (J.op n)).1 = some o →
-    ¬ o.Step k s .reject
-
-/-- **Soundness of the transfer** (B3.6.3): the kernel effect of a proved request keeps the
-concretization, the next binding given by the renderer. Proved for `release` and `write`
-(`gamma_release`, `gamma_write`). -/
+/-- **Soundness of the transfer** (B3.6.3): for the judgment of a graph, the kernel effect of a
+proved request keeps the concretization under an injective binding of the roles, the next binding
+given by the renderer. Proved for `release` and `write` (`gamma_release`, `gamma_write`). -/
 def TransferSound (k : K) : Prop :=
-  ∀ (J : JCtx) (n : Nat) (F : FS) (X : JS) (s s' : S3) (ρ : RoleMap) (o : KernelOp),
-    J.fin n = some F → J.okAt n X = true → Gamma J.S.nA J.S.nP X s ρ → AgreeAll J F s ρ →
-    renderOp ⟨ρ.a, ρ.p, s.A.length, s.P.length⟩ (J.op n) =
+  ∀ (G : Graph) (n : Nat) (F : FS) (X : JS) (s s' : S3) (ρ : RoleMap) (o : KernelOp),
+    G.jctx.fin n = some F → G.jctx.okAt n X = true →
+    ρ.InjA G.jctx.S.nA → ρ.InjP G.jctx.S.nP →
+    Gamma G.jctx.S.nA G.jctx.S.nP X s ρ → AgreeAll G.jctx F s ρ →
+    renderOp ⟨ρ.a, ρ.p, s.A.length, s.P.length⟩ (G.jctx.op n) =
       (some o, ⟨ρ.a, ρ.p, s.A.length, s.P.length⟩) →
-    o.Step k s (.ok s') → Gamma J.S.nA J.S.nP (J.jstep n F X) s' ρ
+    o.Step k s (.ok s') → Gamma G.jctx.S.nA G.jctx.S.nP (G.jctx.jstep n F X) s' ρ
 
 /-- **Composition for the judged fragment** (B3.6.6, B3.10.4): for a plan whose designation
 succeeds, whose judgment accepts, and whose computed annotation is a solution of its equations, on
