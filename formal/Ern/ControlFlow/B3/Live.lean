@@ -54,13 +54,14 @@ def closeStep (n : Nat) (sup : Nat → List Nat) (X : BS) : BS :=
 units. -/
 def close (n : Nat) (sup : Nat → List Nat) (X : BS) : BS := Nat.repeat (closeStep n sup) n X
 
-/-- How the suspended-route support is read (B3.5.3). `cond` is the rule; `none` and `uncond`
-serve only the contrasts of the witness modules: no suspended-route support at all, or the
-structural condition without the still-required premise. -/
+/-- How the suspended-route support is read (B3.5.3). `cond` is the rule; `none` and `noReq`
+serve only the contrasts of the witness modules: no suspended-route support at all, or the support
+established on the edge that follows the creation of `c` without the premise that `x` is still
+required there. -/
 inductive SuspPolicy where
   | cond
   | none
-  | uncond
+  | noReq
 deriving DecidableEq, Repr
 
 /-- The end class of a unit on an edge (B3.5.1): an individual end, a constituent of the
@@ -304,12 +305,11 @@ def NT.empty : NT := ⟨false, ⟨[], []⟩, ⟨[], []⟩, [], [], []⟩
 
 /-- The **support relation** on an edge with table `T` (B3.5.3, `Support_e`), given the established
 suspended-route facts `Sp`: the static supports, and the suspended routes whose support is
-established (`cond`); `none` and `uncond` serve only the contrasts. -/
+established; none under the contrast policy `none`. -/
 def STab.sup (pol : SuspPolicy) (T : STab) (Sp : List BS) (u : Nat) : List Nat :=
   T.st.getD u [] ++ match pol with
-    | .cond => (T.su.getD u []).filter (Sp.getD u []).mem
     | .none => []
-    | .uncond => T.su.getD u []
+    | _ => (T.su.getD u []).filter (Sp.getD u []).mem
 
 /-- The equations of B3.5.4 on `nU` units and `nA` authority roles, over a node table. -/
 structure Eqs where
@@ -348,13 +348,14 @@ def liveIn (Lv Sp : List BS) (n : Nat) : BS :=
 
 /-- The suspended-route facts established by the demands `Lv` (B3.5.3): `c` supports `x` when, on
 an edge that follows the creation of `c`, the structural condition holds and `x` is still
-required. -/
+required; under the contrast policy `noReq`, without that premise. -/
 def suspNew (Lv Sp : List BS) (c : Nat) : BS :=
   let n := E.nodeA c
   let t := E.nd n
   let Ls := t.edges.map (E.edgeL Lv Sp n)
   (List.range E.nA).map fun x =>
-    t.reach && (t.sa.su.getD c []).contains x && Ls.any (·.mem x)
+    t.reach && (t.sa.su.getD c []).contains x &&
+      (E.pol == .noReq || Ls.any (·.mem x))
 
 /-- One round of the joint equations (B3.5.4): the demands before every node, and the
 suspended-route facts, kept and extended. -/

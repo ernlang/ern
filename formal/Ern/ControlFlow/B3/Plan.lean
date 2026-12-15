@@ -203,12 +203,29 @@ def Contract.refP (Γ : Contract) : List Nat := Γ.indep.map (·.1)
 def Contract.refA (Γ : Contract) : List Nat :=
   Γ.alias ++ Γ.residual ++ Γ.indep.flatMap (·.2.roles)
 
+/-- A creation shape declares its structure (S1 §71.1, §72): each element declares a root authority
+role exactly when it has no parent, and its parent is an earlier element of the shape. -/
+def shapeOK (ls : List PElem) : Bool :=
+  (List.range ls.length).all fun i =>
+    let e := ls.getD i ⟨0, none, none⟩
+    e.root.isSome == e.parent.isNone &&
+    match e.parent with
+    | some q => ((ls.take i).map (·.place)).contains q
+    | none => true
+
+/-- The creation sites of an operation declare its structure (S1 §71.1, §72): the shapes of `enter`
+and `alloc` are formed, and an allocation has exactly one root (S1 §71, "a new storage root"). -/
+def POp.sitesOK : POp → Bool
+  | .enter ls => shapeOK ls
+  | .alloc _ _ sh => shapeOK sh && (sh.filter (·.parent.isNone)).length == 1
+  | _ => true
+
 /-- A plan is **formed on its roles** (B3.2.1, B3.5.2): each role has exactly one creation site,
-every role referred to by an operation or by the contract has one, no designated end occurs in it,
-and every successor is a node. -/
+every creation shape declares its structure, every role referred to by an operation or by the
+contract has a creation site, no designated end occurs in it, and every successor is a node. -/
 def Formed (G : Graph) (Γ : Contract) : Bool :=
   G.sitesA.Nodup && G.sitesP.Nodup &&
-  G.all (fun n => n.op.refA.all (· ∈ G.sitesA) && n.op.refP.all (· ∈ G.sitesP) &&
+  G.all (fun n => n.op.sitesOK && n.op.refA.all (· ∈ G.sitesA) && n.op.refP.all (· ∈ G.sitesP) &&
     n.succ.all (· < G.length) &&
     match n.op with
     | .iRelease _ | .iEndUse _ _ => false
