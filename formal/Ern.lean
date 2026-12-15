@@ -266,3 +266,7 @@ import Ern.MemoryModel.Arena
 import Ern.MemoryModel.Machine
 import Ern.MemoryModel.Refinement
 import Ern.MemoryModel.RefinementArena
+import Ern.ControlFlow.B3.Plan
+import Ern.ControlFlow.B3.Flow
+import Ern.ControlFlow.B3.Live
+import Ern.ControlFlow.B3.Designate
