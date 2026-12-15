@@ -1,5 +1,6 @@
 import Ern.ControlFlow.B3.JudgeProps
 import Ern.MemoryModel.Access.Ops
+import Ern.ControlFlow.B3.Render
 
 /-!
 # B3 — concretization of the judgment on kernel states, first soundness lemmas
@@ -13,8 +14,10 @@ state of S1. The design text is not normative; the frozen specifications prevail
   is among its possibilities.
 * `act_of_sat`, `inact_of_sat`, `init_of_sat`, `usable_of_sat`, `notInit_of_sat`: the direction of
   soundness of the atomic proof queries.
-* `gamma_release`, `gamma_write`, `gamma_read`: the transfer of `release`, `write` and `read`
-  preserves the concretization under the kernel effect.
+* `AgreeA`, `exer_frame_sound`, `read_sound`: the static facts of an authority role agree with its
+  binding; then a proved request yields the S1 clauses it represents.
+* `gamma_release`, `gamma_write`: the transfer of `release` and `write` preserves the
+  concretization under the kernel effect.
 -/
 
 set_option autoImplicit false
@@ -23,9 +26,8 @@ namespace Ern.ControlFlow.B3
 
 open Ern.MemoryModel.Access JCtx
 
-/-- A binding of the roles of a plan to identities of a kernel state (B3.6.1: "relate each
-abstract role to a concrete fresh instance"): authority roles to authority indices, place roles to
-place indices. -/
+/-- A binding of the roles of a plan to identities of a kernel state (B3.6.1, B3.2.1): authority
+roles to authority indices, place roles to place indices. -/
 structure RoleMap where
   a : Nat → Nat
   p : Nat → Nat
@@ -39,9 +41,12 @@ def codeI : InitSt → Nat
 /-- The actual status of the authority bound to role `r` is among its possibilities in `X`
 (B3.6.1): active, inactive, or not yet created. -/
 def GammaA (X : JS) (s : S3) (ρ : RoleMap) (r : Nat) : Prop :=
-  (∃ y, s.A[ρ.a r]? = some y ∧ y.active = true ∧ (X.getD (cA r) []).mem aActive = true) ∨
-  (∃ y, s.A[ρ.a r]? = some y ∧ y.active = false ∧ (X.getD (cA r) []).mem aInactive = true) ∨
-  (s.A[ρ.a r]? = none ∧ (X.getD (cA r) []).mem aAbsent = true)
+  match s.A[ρ.a r]? with
+  | some y => (X.getD (cA r) []).mem (if y.active then aActive else aInactive) = true
+  | none => (X.getD (cA r) []).mem aAbsent = true
+
+instance (X : JS) (s : S3) (ρ : RoleMap) (r : Nat) : Decidable (GammaA X s ρ r) := by
+  unfold GammaA; split <;> infer_instance
 
 /-- The actual state of the place bound to role `q` is among its possibilities in `X` (B3.6.1):
 usable with its initialization state, existing and not usable (dead), or not yet created. -/
@@ -55,6 +60,9 @@ to an identity whose actual status is among the possibilities of `X`. -/
 def Gamma (nA nP : Nat) (X : JS) (s : S3) (ρ : RoleMap) : Prop :=
   (∀ r < nA, GammaA X s ρ r) ∧ ∀ q < nP, GammaP nA X s ρ q
 
+instance (nA nP : Nat) (X : JS) (s : S3) (ρ : RoleMap) : Decidable (Gamma nA nP X s ρ) := by
+  unfold Gamma GammaP; infer_instance
+
 /-! ## Soundness of the atomic proof queries (B3.6.2) -/
 
 theorem sat_mem {X : JS} {nd : Need} (h : sat X nd = true) {v : Nat}
@@ -66,19 +74,25 @@ theorem sat_mem {X : JS} {nd : Need} (h : sat X nd = true) {v : Nat}
 an active authority. -/
 theorem act_of_sat {X : JS} {s : S3} {ρ : RoleMap} {r : Nat} (hg : GammaA X s ρ r)
     (h : sat X (nAct r) = true) : s.Active (ρ.a r) := by
-  rcases hg with ⟨y, hy, ha, _⟩ | ⟨_, _, _, hm⟩ | ⟨_, hm⟩
-  · exact ⟨y, hy, ha⟩
-  · exact absurd (sat_mem h hm) Bool.false_ne_true
-  · exact absurd (sat_mem h hm) Bool.false_ne_true
+  unfold GammaA at hg
+  cases hy : s.A[ρ.a r]? with
+  | none => rw [hy] at hg; exact absurd (sat_mem h hg) Bool.false_ne_true
+  | some y =>
+    rw [hy] at hg
+    cases ha : y.active with
+    | true => exact ⟨y, hy, ha⟩
+    | false =>
+      simp only [ha, Bool.false_eq_true, ↓reduceIte] at hg
+      exact absurd (sat_mem h hg) Bool.false_ne_true
 
 /-- **Not `Active` from the query** (B3.6.2; S1 §42). -/
 theorem inact_of_sat {X : JS} {s : S3} {ρ : RoleMap} {r : Nat} (hg : GammaA X s ρ r)
     (h : sat X (nInact r) = true) : ¬ s.Active (ρ.a r) := by
   rintro ⟨y, hy, ha⟩
-  rcases hg with ⟨_, _, _, hm⟩ | ⟨y', hy', ha', _⟩ | ⟨hn, _⟩
-  · exact absurd (sat_mem h hm) Bool.false_ne_true
-  · rw [hy] at hy'; cases hy'; rw [ha] at ha'; cases ha'
-  · rw [hy] at hn; cases hn
+  unfold GammaA at hg
+  rw [hy] at hg
+  simp only [ha, ↓reduceIte] at hg
+  exact absurd (sat_mem h hg) Bool.false_ne_true
 
 /-- **`Usable` from the query** (B3.6.2; S1 §40). -/
 theorem usable_of_sat {nA : Nat} {X : JS} {s : S3} {ρ : RoleMap} {q : Nat}
@@ -111,6 +125,105 @@ theorem notInit_of_sat {nA : Nat} {X : JS} {s : S3} {ρ : RoleMap} {q : Nat}
     cases s.I (ρ.p q) <;> first | exact fun _ => rfl | exact fun _ e => InitSt.noConfusion e | exact fun h => absurd h Bool.false_ne_true
   · exact absurd (sat_mem h hm) Bool.false_ne_true
   · exact absurd (sat_mem h hm) Bool.false_ne_true
+
+/-! ## Static agreement and soundness of the exercise query (B3.6.2; S1 §43) -/
+
+/-- The static facts of authority role `r` agree with the authority bound to it (B3.6.1): its mode
+is the mode of the role, and a role whose `Flow0` holder entry is the frame is held by the current
+frame. -/
+def AgreeA (J : JCtx) (F : FS) (s : S3) (ρ : RoleMap) (r : Nat) : Prop :=
+  match s.A[ρ.a r]? with
+  | some y => y.mode = (J.G.modeOf r).toMode ∧
+      match F.a.getD r .absent with
+      | .frame => y.holder = .frame s.top
+      | _ => True
+  | none => True
+
+instance (J : JCtx) (F : FS) (s : S3) (ρ : RoleMap) (r : Nat) : Decidable (AgreeA J F s ρ r) := by
+  unfold AgreeA; split
+  · split <;> infer_instance
+  · infer_instance
+
+theorem allN_cons {x : Option (List Need)} {xs : List (Option (List Need))} {ns : List Need}
+    (h : allN (x :: xs) = some ns) : ∃ a b, x = some a ∧ allN xs = some b ∧ ns = a ++ b := by
+  unfold allN at h
+  cases x with
+  | none => cases h
+  | some a =>
+    cases hb : allN xs with
+    | none => rw [hb] at h; cases h
+    | some b => rw [hb] at h; cases h; exact ⟨a, b, rfl, rfl, rfl⟩
+
+theorem allN_mem : ∀ {xs : List (Option (List Need))} {ns : List Need} {x : Option (List Need)},
+    allN xs = some ns → x ∈ xs → ∃ c, x = some c ∧ ∀ nd ∈ c, nd ∈ ns
+  | [], _, _, _, hx => nomatch hx
+  | y :: ys, ns, x, h, hx => by
+    obtain ⟨a, b, hy, hb, hns⟩ := allN_cons h
+    rcases List.mem_cons.mp hx with e | hx
+    · subst e; exact ⟨a, hy, fun nd hnd => hns ▸ List.mem_append_left b hnd⟩
+    · obtain ⟨c, hc, hcb⟩ := allN_mem hb hx
+      exact ⟨c, hc, fun nd hnd => hns ▸ List.mem_append_right a (hcb nd hnd)⟩
+
+theorem mode_le_of_check (m a : AMode) (h : (m == .modify && a == .observe) = false) :
+    m.toMode.le a.toMode := by
+  cases m <;> cases a
+  · exact Or.inl rfl
+  · exact Or.inl rfl
+  · cases h
+  · exact Or.inr rfl
+
+/-- **`ExercisableAt` from the exercise query, frame-held case** (B3.6.2; S1 §43, first case):
+when the holder entry of `r` is the frame and the requirements of `exerN` are satisfied in a
+concretized state whose static facts agree, the bound authority is exercisable at `m`. -/
+theorem exer_frame_sound (J : JCtx) (F : FS) {X : JS} {s : S3} {ρ : RoleMap} {k r : Nat}
+    {m : AMode} {ns : List Need} (h : J.exerN F (k + 1) r m = some ns)
+    (hF : F.a.getD r .absent = .frame) (hs : ns.all (sat X) = true) (hg : GammaA X s ρ r)
+    (ha : AgreeA J F s ρ r) : s.ExercisableAt (ρ.a r) m.toMode := by
+  unfold exerN at h
+  cases hc : (m == .modify && J.G.modeOf r == .observe) with
+  | true => rw [hc] at h; cases h
+  | false =>
+    rw [hc, hF] at h
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
+    cases h
+    have hsat : sat X (nAct r) = true := by
+      simp only [List.all_cons, List.all_nil, Bool.and_true] at hs; exact hs
+    obtain ⟨y, hy, hact⟩ := act_of_sat hg hsat
+    unfold AgreeA at ha
+    rw [hy, hF] at ha
+    exact .base hy hact (ha.1 ▸ mode_le_of_check m _ hc) ha.2
+
+/-- **A proved `read` yields the clauses of §66 it represents** (B3.6.3; S1 §66.1, §66.2): every
+place role read is bound to a usable `Init` place, and, when the reading role is held by the
+frame, its authority is exercisable in `Observe`. -/
+theorem read_sound (J : JCtx) {n a : Nat} {ls : List Nat} {F : FS} {X : JS} {s : S3}
+    {ρ : RoleMap} (hop : J.op n = .read a ls) (hfin : J.fin n = some F) (hok : J.okAt n X = true)
+    (hg : Gamma J.S.nA J.S.nP X s ρ) (hl : ∀ l ∈ ls, l < J.S.nP) :
+    (∀ l ∈ ls, s.Usable (ρ.p l) ∧ s.I (ρ.p l) = .init) ∧
+    (a < J.S.nA → F.a.getD a .absent = .frame → AgreeA J F s ρ a →
+      s.ExercisableAt (ρ.a a) .observe) := by
+  unfold okAt at hok
+  rw [hfin] at hok
+  unfold needOp at hok
+  simp only [hop] at hok
+  cases hN : allN (J.exer F a .observe ::
+      ls.map fun l => allN [some [nUsable J.S.nA l, nInit J.S.nA l], J.effNeed a l .observe]) with
+  | none => rw [hN] at hok; cases hok
+  | some ns =>
+    rw [hN] at hok
+    obtain ⟨e, b, he, hb, hns⟩ := allN_cons hN
+    subst hns
+    simp only [List.all_append, Bool.and_eq_true] at hok
+    refine ⟨fun l hlm => ?_, fun ha hF hag => ?_⟩
+    · have hall := allN_mem hb (List.mem_map_of_mem hlm)
+      obtain ⟨c, hc, hcb⟩ := hall
+      obtain ⟨c1, c2, hc1, _, hc12⟩ := allN_cons hc
+      cases hc1
+      have hsat : ∀ nd ∈ c, sat X nd = true := fun nd hnd =>
+        List.all_eq_true.mp hok.2 nd (hcb nd hnd)
+      have h1 := hsat (nInit J.S.nA l) (by rw [hc12]; simp)
+      exact init_of_sat (hg.2 l (hl l hlm)) h1
+    · exact exer_frame_sound J F he hF hok.1 (hg.1 a ha) hag
 
 /-! ## Soundness of the transfer (B3.6.3) -/
 
@@ -154,15 +267,17 @@ theorem gamma_release {nA nP : Nat} {X : JS} {s : S3} {ρ : RoleMap} (hρ : ρ.I
   refine ⟨fun r hr => ?_, fun q hq => ?_⟩
   · by_cases hra : r = a
     · subst hra
-      refine Or.inr (Or.inl ⟨{ y with active := false }, ?_, rfl, ?_⟩)
-      · rw [hA, List.getElem?_set_self (lt_of_getElem? hy)]
-      · rw [getD_setC]; simp only [↓reduceIte]; rfl
+      unfold GammaA
+      rw [hA, List.getElem?_set_self (lt_of_getElem? hy), getD_setC]
+      simp only [↓reduceIte]
+      rfl
     · have hne : ρ.a a ≠ ρ.a r := fun e => hra (hρ a ha r hr e).symm
       have hget : (releaseEff s (ρ.a a)).A[ρ.a r]? = s.A[ρ.a r]? := by
         rw [hA, List.getElem?_set_ne hne]
       have hX : (setC X (cA a) (ps 3 [aInactive])).getD (cA r) [] = X.getD (cA r) [] := by
         rw [getD_setC]; simp only [cA, hra, ↓reduceIte]
-      simp only [GammaA, hget, hX]
+      unfold GammaA
+      rw [hget, hX]
       exact hg.1 r hr
   · have hX : (setC X (cA a) (ps 3 [aInactive])).getD (cP nA q) [] = X.getD (cP nA q) [] := by
       have hne : cP nA q ≠ cA a := fun e => cA_ne_cP nA a q ha e.symm
@@ -204,7 +319,9 @@ theorem gamma_write (J : JCtx) {nP : Nat} {X : JS} {s : S3} {ρ : RoleMap} (hρ 
       rw [List.any_eq_false]; intro q _ e
       exact cA_ne_cP J.S.nA r q hr (beq_iff_eq.mp e)
     have := hg.1 r hr
-    simp only [GammaA, getD_setPs, hne, Bool.false_eq_true, ↓reduceIte] at this ⊢
+    unfold GammaA at this ⊢
+    rw [getD_setPs]
+    simp only [hne, Bool.false_eq_true, ↓reduceIte]
     exact this
   · have hg2 := hg.2 q hq
     simp only [GammaP, getD_setPs, hU] at hg2 ⊢
@@ -227,9 +344,5 @@ theorem gamma_write (J : JCtx) {nP : Nat} {X : JS} {s : S3} {ρ : RoleMap} (hρ 
         simp only [write3Eff, hnm, ↓reduceIte]
       simp only [hany, Bool.false_eq_true, ↓reduceIte, hI]
       simpa only [write3Eff] using hg2
-
-/-- **The transfer of `read` is sound** (B3.6.3; S1 §66): the state is unchanged. -/
-theorem gamma_read {nA nP : Nat} {X : JS} {s : S3} {ρ : RoleMap} (hg : Gamma nA nP X s ρ) :
-    Gamma nA nP X s ρ := hg
 
 end Ern.ControlFlow.B3

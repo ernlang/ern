@@ -283,3 +283,4 @@ import Ern.ControlFlow.B3.Judge
 import Ern.ControlFlow.B3.JudgeProps
 import Ern.ControlFlow.B3.JudgeWitnesses
 import Ern.ControlFlow.B3.Sound
+import Ern.ControlFlow.B3.SoundWitnesses
