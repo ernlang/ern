@@ -276,3 +276,4 @@ import Ern.ControlFlow.B3.GraphWitnesses
 import Ern.ControlFlow.B3.KernelWitnesses
 import Ern.ControlFlow.B3.Fix
 import Ern.ControlFlow.B3.Props
+import Ern.ControlFlow.B3.Alpha
