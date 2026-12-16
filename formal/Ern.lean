@@ -287,3 +287,4 @@ import Ern.ControlFlow.B3.SoundWitnesses
 import Ern.ControlFlow.B3.Compose
 import Ern.ControlFlow.B3.ComposeWitnesses
 import Ern.ControlFlow.B4.Observe
+import Ern.ControlFlow.B4.RefWitnesses
