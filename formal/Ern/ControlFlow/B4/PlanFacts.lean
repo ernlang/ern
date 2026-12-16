@@ -216,35 +216,47 @@ theorem elabCall_ends {n : Nat} {e : Env} {c c' : Ctx} {ops : List Operand} {imp
 
 /-! ## Discipline of the result authority (B4.6) -/
 
-/-- The identities an operation names (S1 §60–§75), as plan data. -/
-def KOp.names : KOp Nat → List Nat
-  | .derive s r _ => s :: r
-  | .split s rs => s :: rs.flatten
+/-- The authority identities an operation names (S1 §60–§75), as plan data. -/
+def KOp.auths : KOp Nat → List Nat
+  | .derive s _ _ => [s]
+  | .split s _ => [s]
   | .release a => [a]
-  | .transfer s d => [s, d]
-  | .depend q x => [q, x]
+  | .depend _ x => [x]
   | .enter ps _ => ps
-  | .exit => []
-  | .read a ls => a :: ls
-  | .write a ls => a :: ls
-  | .writeShared a ls => a :: ls
+  | .read a _ => [a]
+  | .write a _ => [a]
+  | .writeShared a _ => [a]
+  | .free _ a => [a]
+  | .store a _ => [a]
+  | _ => []
+
+/-- The place and leaf identities an operation names (S1 §60–§75), as plan data. -/
+def KOp.places : KOp Nat → List Nat
+  | .derive _ r _ => r
+  | .split _ rs => rs.flatten
+  | .transfer s d => [s, d]
+  | .depend q _ => [q]
+  | .read _ ls => ls
+  | .write _ ls => ls
+  | .writeShared _ ls => ls
   | .pin p => [p]
-  | .unpin _ => []
   | .endUse p => [p]
-  | .free p a => [p, a]
+  | .free p _ => [p]
   | .alloc pr ow _ => [pr, ow]
-  | .store a p => [a, p]
+  | .store _ p => [p]
+  | _ => []
 
 /-- A step uses the result authority `r` of destination `D` with leaves `dfp` (B4.6): it names
-`r` or `D` or one of the leaves of `D`, or one of its declared witnesses is `r`, has `r` on its
-route, or requests a right over a leaf of `D`.
+the authority `r`, or the place `D` or one of the leaves of `D`, or one of its declared witnesses
+is `r`, has `r` on its route, or requests a right over a leaf of `D`. Authority identities and
+place identities are compared separately (S1 §42, §39: distinct identity spaces).
 
 Not represented: footprints of places other than `D` and the leaves of `dfp` are known only
 through declared witnesses (a request over a container owning the unit of `D` is caught only if
 its witness declares those leaves); dependencies `O5` naming another anchor are not uses; pins
 are not uses. -/
 def PStep.usesR (r D : Nat) (dfp : List Nat) (s : PStep Nat) : Bool :=
-  s.op.names.any (fun x => x == r || x == D || dfp.contains x) ||
+  s.op.auths.contains r || s.op.places.any (fun x => x == D || dfp.contains x) ||
     s.wit.any fun w => w.auth == r || w.route.contains r || w.fp.any dfp.contains
 
 /-- **Discipline of the result authority** (B4.6), on the steps `seg` of the activation
@@ -257,8 +269,9 @@ release. `r` is thus of class `StructuralOrExplicit` (B3.5.1): it ends only by t
 activation.
 
 It reads the plan and its declared witnesses only, not a kernel verdict, and does not contain the
-conclusion of isolation (`NoUseRun.preserve`). Not represented: the effects of remote contexts (B7), and the
-correspondence between declared and real witnesses (a premise of the kernel statements). -/
+conclusion of isolation (`NoUseRun.preserve`). Not represented: the effects of remote contexts
+(B7), and the correspondence between declared and real witnesses (a premise of the kernel
+statements). -/
 def ResultDisc (r D : Nat) (dfp : List Nat) (deliver : Bool) (seg : List (PStep Nat)) : Prop :=
   if deliver then
     ∃ pre x w, seg = pre ++ [⟨.transfer x D, .deliver, w⟩] ∧ (∀ s ∈ pre, s.usesR r D dfp = false) ∧
