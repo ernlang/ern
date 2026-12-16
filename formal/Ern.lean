@@ -290,3 +290,4 @@ import Ern.ControlFlow.B4.Observe
 import Ern.ControlFlow.B4.RefWitnesses
 import Ern.ControlFlow.B4.EntryWitnesses
 import Ern.ControlFlow.B4.Plan
+import Ern.ControlFlow.B4.PlanFacts
