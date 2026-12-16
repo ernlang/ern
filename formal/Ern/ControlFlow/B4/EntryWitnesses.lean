@@ -133,7 +133,7 @@ parameter 4 before the exit and the place-held `o` (3) after it, keeps its holde
 stays the anchor of place 2; the parameter is released by the exit. -/
 theorem anch_readings :
     rdA (st anchP) 7 = some (some 4, .place 2, true) ∧ rdA (st anch) 7 = some (some 3, .place 2, true) ∧
-    (st anchP).D 2 = [7] ∧ (st anch).D 2 = [7] ∧
+    (st anchP).D 1 = [3] ∧ (st anch).D 1 = [3] ∧ (st anchP).D 2 = [7] ∧ (st anch).D 2 = [7] ∧
     rdA (st anchP) 4 = some (some 3, .frame 2, true) ∧ rdA (st anch) 4 = some (some 3, .frame 2, false) ∧
     rdA (st anch) 3 = some (some 0, .place 1, true) := by
   decide +kernel
@@ -153,7 +153,31 @@ source 3 of the parameter 5 keeps its holder, place 2, and its anchor. -/
 theorem held_readings :
     rdA (st (held.take 9)) 6 = some (some 4, .place 1, true) ∧
     rdA (st held) 6 = some (some 0, .place 1, true) ∧
-    (st held).D 1 = [6] ∧ (st held).D 2 = [3] ∧ rdA (st held) 3 = some (some 1, .place 2, true) := by
+    (st (held.take 9)).D 1 = [6] ∧ (st held).D 1 = [6] ∧
+    (st (held.take 9)).D 2 = [3] ∧ (st held).D 2 = [3] ∧
+    rdA (st (held.take 9)) 3 = some (some 1, .place 2, true) ∧
+    rdA (st held) 3 = some (some 1, .place 2, true) := by
+  decide +kernel
+
+/-! ## The four observations (B4.10, S1 §58) -/
+
+/-- An arena of one leaf issued twice without reset (S1 §46, §77). -/
+def twoIssues : List Op := [.enter [] [lf, lf, lf, lf], .write 1 [1], .alloc 1 0 [lf, pt 4],
+  .write 0 [0], .newArena 4 4, .issue 0 [5] 2, .issue 0 [5] 3]
+
+/-- **A defined `fail`, distinguished from a `reject`** (S1 §58, §77): the second issue of the
+same region, no longer available, is the first step that is not `ok` and its verdict is `fail`;
+after the end of the first block and a reset, the same issue is accepted. -/
+theorem observe_fail :
+    obs twoIssues = .stopped 6 .fail ∧
+    obs (twoIssues.take 6 ++ [.endUse 2, .reset 0, .issue 0 [5] 3]) = .accepted 9 := by
+  decide +kernel
+
+/-- **A limit of the runner, distinguished from a kernel verdict** (B4.10): an item with no kernel
+rendering stops the observation after the accepted prefix, whatever follows. -/
+theorem observe_limit :
+    observeR kB (fun (o : Option Op) => o) (LState.init []) [some (.enter [] [lf]), none, some .exit] =
+      .limit 1 := by
   decide +kernel
 
 end Ern.ControlFlow.B4.W
