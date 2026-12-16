@@ -214,7 +214,7 @@ theorem elabCall_ends {n : Nat} {e : Env} {c c' : Ctx} {ops : List Operand} {imp
     obtain ⟨pre', x, D, w, -, rfl⟩ := calleePlan_deliver hcp
     exact ⟨pre ++ pre', x, D, w, by simp⟩
 
-/-! ## Discipline of the result authority (B4.6, D2) -/
+/-! ## Discipline of the result authority (B4.6) -/
 
 /-- The identities an operation names (S1 §60–§75), as plan data. -/
 def KOp.names : KOp Nat → List Nat
@@ -247,7 +247,7 @@ def PStep.usesR (r D : Nat) (dfp : List Nat) (s : PStep Nat) : Bool :=
   s.op.names.any (fun x => x == r || x == D || dfp.contains x) ||
     s.wit.any fun w => w.auth == r || w.route.contains r || w.fp.any dfp.contains
 
-/-- **Discipline of the result authority** (B4.6, D2), on the steps `seg` of the activation
+/-- **Discipline of the result authority** (B4.6), on the steps `seg` of the activation
 strictly between its initial `O6` (the yield of `r`) and its own `O7` (the structural end of
 `r`), neither of which is a user use. On a delivering edge exactly one step uses `r`: the last
 one, a transfer to `D` whose witnesses name `r`. On an edge without delivery no step uses it.
@@ -257,7 +257,7 @@ release. `r` is thus of class `StructuralOrExplicit` (B3.5.1): it ends only by t
 activation.
 
 It reads the plan and its declared witnesses only, not a kernel verdict, and does not contain the
-conclusion of isolation (`D3`). Not represented: the effects of remote contexts (B7), and the
+conclusion of isolation (`NoUseRun.preserve`). Not represented: the effects of remote contexts (B7), and the
 correspondence between declared and real witnesses (a premise of the kernel statements). -/
 def ResultDisc (r D : Nat) (dfp : List Nat) (deliver : Bool) (seg : List (PStep Nat)) : Prop :=
   if deliver then
@@ -265,7 +265,7 @@ def ResultDisc (r D : Nat) (dfp : List Nat) (deliver : Bool) (seg : List (PStep 
       w.any (fun a => a.auth == r) = true
   else ∀ s ∈ seg, s.usesR r D dfp = false
 
-/-- A Boolean decision of `ResultDisc` (B4.6, D2). -/
+/-- A Boolean decision of `ResultDisc` (B4.6). -/
 def resultDiscB (r D : Nat) (dfp : List Nat) (deliver : Bool) (seg : List (PStep Nat)) : Bool :=
   if deliver then
     match seg.getLast? with

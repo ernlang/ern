@@ -8,7 +8,7 @@ it exercises and the route of holders through which it is exercisable; B4 refuse
 designated route is blocked, even when another authority of the kernel would ground it.
 
 * `RouteEx`: exercisable in a mode by a given chain of authorities, decidable.
-* `routeEx_exercisable` (E2): a route-exercisable head is `S3.ExercisableAt` in that mode. The
+* `routeEx_exercisable` (B4.7): a route-exercisable head is `S3.ExercisableAt` in that mode. The
   converse is not claimed, and the implication does not establish the right over a footprint: the
   effective modes on the leaves of the request are checked separately by the operation.
 -/
@@ -49,7 +49,7 @@ instance decRouteEx (s : S3) (m : Mode) : (r : List Nat) → Decidable (RouteEx 
     have := decRouteEx s m (b :: rest)
     infer_instance
 
-/-- **A route-exercisable authority is exercisable** (S1 §43; B4.7, E2): the head of a route
+/-- **A route-exercisable authority is exercisable** (S1 §43; B4.7): the head of a route
 along which the exercise holds is `ExercisableAt` in the same mode. -/
 theorem routeEx_exercisable {s : S3} {m : Mode} :
     ∀ {a : Nat} {rest : List Nat}, RouteEx s m (a :: rest) → s.ExercisableAt a m

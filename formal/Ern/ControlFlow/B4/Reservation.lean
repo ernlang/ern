@@ -10,14 +10,14 @@ guarantees on the kernel, by general statements over `KernelOp.Step` on `S3`.
   authority, and an authority active after it was active before (S1 §42, §60–§75).
 * `no_effective_modify`: under `I1` and `I2`, an active `Observe` authority covering `l` leaves
   no authority with effective `Modify` on `l`, ancestors included (S1 §43, §50, §51).
-* `resv_step` (one step): an accepted step other than a shared write keeps the initialization
-  state of `l` and creates or activates no `Modify` authority covering `l`; a `Modify` authority
+* `resv_step` (one step): an accepted step that is not a shared write of `l` keeps the
+  initialization state of `l` and creates or activates no `Modify` authority covering `l`; a `Modify` authority
   active after the step covering `l` was so before (the own mode of an already active ancestor is
   unchanged; its effective mode is not `Modify`).
 * `resv_after`: if the reservation is still active after the step, `l` is usable and no authority
   has effective `Modify` on it. The form without that premise is refuted on the kernel (a witness
   module gives the run: the `O7` of the holding frame ends the reservation and the local).
-* `ResvRun.preserve` (interval): on every run of accepted steps, other than shared writes, along
+* `ResvRun.preserve` (interval): on every run of accepted steps, none a shared write of `l`, along
   which the reservation stays active, including nested frames where its holder is live but not
   current, `l` stays usable, its initialization state is unchanged and no authority has effective
   `Modify` on it.
@@ -156,14 +156,17 @@ theorem no_modify_right {s : S3} {o l : Nat} (h1 : I1 s) (h2 : I2 s) (hc : ObsCo
 
 /-! ## One step (B4.4, B4-O05) -/
 
-/-- **One accepted step under a reservation** (B4.4, B4-O05): every accepted step other than a
-shared write (S1 §68, under its contract) keeps the initialization state of `l`, and every
-`Modify` authority active after the step and covering `l` was an active `Modify` authority
-covering `l` before it: no `Modify` authority covering `l` is created or activated.
+/-- **One accepted step under a reservation** (B4.4, B4-O05): every accepted step keeps the
+initialization state of `l` unless it is a shared write of `l` (S1 §68: a `SharedMutable` leaf
+written through an authority exercisable in `Observe`, which sets it `Init`; the premise `hw`
+protects only this projection), and every `Modify` authority active after the step and covering
+`l` was an active `Modify` authority covering `l` before it: no `Modify` authority covering `l` is
+created or activated.
 
 Not represented: the content of `l`, other leaves, storage owned by `l`'s unit. -/
 theorem resv_step {k : K} {s s' : S3} {op : KernelOp} {o l : Nat} (hinv : KInv s)
-    (hc : ObsCover s o l) (hop : op.Step k s (.ok s')) (hw : ∀ a ls, op ≠ .writeShared a ls) :
+    (hc : ObsCover s o l) (hop : op.Step k s (.ok s'))
+    (hw : ∀ a ls, op = .writeShared a ls → l ∉ ls) :
     s'.I l = s.I l ∧ ∀ (b : Nat) (z' : Authority), s'.A[b]? = some z' → z'.active = true → z'.mode = .modify →
       l ∈ z'.footprint → ∃ z : Authority, s.A[b]? = some z ∧ z.active = true ∧ z.mode = .modify ∧
         l ∈ z.footprint := by
@@ -229,7 +232,9 @@ theorem resv_step {k : K} {s s' : S3} {op : KernelOp} {o l : Nat} (hinv : KInv s
     | write =>
       obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hop
       have := lt_of_getElem? hz; simp [write3Eff] at this; omega
-    | writeShared a ls => exact hw a ls rfl
+    | writeShared =>
+      obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hop
+      have := lt_of_getElem? hz; simp [write3Eff] at this; omega
     | pin =>
       obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hop
       have := lt_of_getElem? hz; simp [pinEff] at this; omega
@@ -272,7 +277,9 @@ theorem resv_step {k : K} {s s' : S3} {op : KernelOp} {o l : Nat} (hinv : KInv s
       split
       · rename_i hl'; exact absurd (hpre.effectiveModify l hl') (ne a)
       · rfl
-    | writeShared a ls => exact absurd rfl (hw a ls)
+    | writeShared a ls =>
+      obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hop
+      simp [write3Eff, hw a ls rfl]
     | pin => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hop; rfl
     | unpin => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hop; rfl
     | endUse p =>
@@ -311,18 +318,18 @@ theorem resv_after {s : S3} {o l : Nat} (hinv : KInv s) (hc : ObsCover s o l) :
     simp only [footprint, List.mem_filter, List.mem_range, decide_eq_true_eq]
     exact ⟨hlt, hleaf, hlt, .inl rfl⟩
 
-/-- A run of accepted steps, none a shared write, along which `o` stays an active `Observe` cover
+/-- A run of accepted steps, none a shared write of `l`, along which `o` stays an active `Observe` cover
 of `l` (B4.4, `Flow0`: the reservation interval). The holder of `o` need not be the current frame:
 nested frames are included. -/
 inductive ResvRun (k : K) (o l : Nat) : S3 → List KernelOp → S3 → Prop where
   | nil (s : S3) : ResvRun k o l s [] s
   | cons {s t u : S3} {op : KernelOp} {ops : List KernelOp} : op.Step k s (.ok t) →
-      (∀ a ls, op ≠ .writeShared a ls) → ObsCover t o l → ResvRun k o l t ops u →
+      (∀ a ls, op = .writeShared a ls → l ∉ ls) → ObsCover t o l → ResvRun k o l t ops u →
       ResvRun k o l s (op :: ops) u
 
 /-- **The reservation property on its interval** (B4.4, B4-O05): from a state satisfying the
 inherited invariants (`KInv`, `HeldAnchored`) where `o` is an active `Observe` cover of `l`, along
-every run of accepted steps other than shared writes during which `o` stays active (its holder
+every run of accepted steps, none a shared write of `l` (S1 §68), during which `o` stays active (its holder
 may be a frame that is live but not current), `l` stays usable, its initialization state is
 unchanged, no authority has effective `Modify` on it, and every active `Modify` authority covering
 `l` at the end was one at the start. -/

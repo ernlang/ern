@@ -6,17 +6,17 @@ import Ern.MemoryModel.Access.Main
 Level 3 of block B4 (control flow design text, B4.5 and B4.6, `Isolation de D`): what the frozen
 kernel guarantees, by general statements over `KernelOp.Step` on `S3`.
 
-* `effective_none_of_modify_desc` (B4.5, C3): while an active `Modify` derivative covers a leaf
+* `effective_none_of_modify_desc` (B4.5): while an active `Modify` derivative covers a leaf
   and descends from an authority, the effective mode of that authority on that leaf is absent.
-* `RInv` (B4.6, D3 step 1): the result authority `r` is active, of own mode `Modify`, derived,
+* `RInv` (B4.6): the result authority `r` is active, of own mode `Modify`, derived,
   covers the leaf `l`, is held by the frame `f` of the stack, and no active descendant of `r`
   covers `l`.
-* `rinv_effective`, `rinv_exclusive`, `rinv_grounds` (D3 step 2): under `I1`, `r` has effective
+* `rinv_effective`, `rinv_exclusive`, `rinv_grounds` (B4.6): under `I1`, `r` has effective
   `Modify` on `l`, every other authority has no effective mode there, and every right over a place
   covering `l`, in either mode, is grounded by `r`.
-* `endUse_chain`, `free_chain` (D3 step 3): an accepted `endUse` or `free` that ends `l` has an
+* `endUse_chain`, `free_chain` (B4.6): an accepted `endUse` or `free` that ends `l` has an
   authority grounding its right whose exercise chain contains `r` (S1 §69.2, §70.3).
-* `rinv_step`, `init_step`, `usable_of_rinv`, `NoUseRun.preserve` (D3 steps 1 and 4): an accepted
+* `rinv_step`, `init_step`, `usable_of_rinv`, `NoUseRun.preserve` (B4.6): an accepted
   step that does not use `r` keeps the invariant, the initialization state of `l` and its
   usability; on every run of such steps they are kept.
 -/
@@ -27,7 +27,7 @@ namespace Ern.ControlFlow.B4
 
 open Ern.MemoryModel.Access Ern.MemoryModel.Access.Frames
 
-/-! ## Per-leaf protection (B4.5, C3) -/
+/-! ## Per-leaf protection (B4.5) -/
 
 /-- **Per-leaf protection** (S1 §43; B4.5, B4-O07): while an active `Modify` authority `j`
 covers the leaf `p` and descends from `a`, the effective mode of `a` on `p` is absent, whatever
@@ -43,7 +43,7 @@ theorem effective_none_of_modify_desc {s : S3} {a j p : Nat} {y : Authority}
     · rfl
   · rfl
 
-/-! ## The invariant of the result authority (B4.6, D3 step 1) -/
+/-! ## The invariant of the result authority (B4.6) -/
 
 /-- The invariant of the result authority `r` on the leaf `l` of the destination, held by the
 frame `f` (B4.6, `Isolation de D`): `r` is active, of own mode `Modify`, derived, covers `l`, is
@@ -68,13 +68,13 @@ theorem rinv_effective {s : S3} {r l f : Nat} (h : RInv s r l f) :
     exact h.noDesc j z hz za zl zr
   simp [effOf, this]
 
-/-- **Exclusivity on the leaf** (S1 §50 `I1`, §43; B4.6, D3 step 2): every other authority has no
+/-- **Exclusivity on the leaf** (S1 §50 `I1`, §43; B4.6): every other authority has no
 effective mode on `l`. -/
 theorem rinv_exclusive {s : S3} {r l f b : Nat} (h1 : I1 s) (h : RInv s r l f) (hb : b ≠ r) :
     effective s b l = none :=
   effective_exclusive h1 (Ne.symm hb) (rinv_effective h)
 
-/-- **Unique means of exercise** (S1 §43, §50; B4.6, D3 step 2): every authority grounding a
+/-- **Unique means of exercise** (S1 §43, §50; B4.6): every authority grounding a
 right, in either mode, over a place covering `l` is `r`. -/
 theorem rinv_grounds {s : S3} {r l f : Nat} (h1 : I1 s) (h : RInv s r l f) {m : Mode} {q g : Nat}
     (hg : Grounds s m q g) (hl : l ∈ footprint s.P q) : g = r := by
@@ -91,8 +91,8 @@ theorem rinv_holder {s : S3} {r l f : Nat} (h : RInv s r l f) :
   obtain ⟨y, hy, ha, -, ho, hl, hh⟩ := h.auth
   exact ⟨y, hy, ha, ho, hl, hh⟩
 
-/-- **An accepted `endUse` that ends `l` exercises `r` through its chain** (S1 §69.2; B4.6, D3
-step 3): some authority grounding its `Modify` right over the place has `r` in its exercise chain
+/-- **An accepted `endUse` that ends `l` exercises `r` through its chain** (S1 §69.2; B4.6):
+some authority grounding its `Modify` right over the place has `r` in its exercise chain
 (`r` itself or one of its origins). -/
 theorem endUse_chain {k : K} {s : S3} {r l f p : Nat} (h : RInv s r l f) (hpre : EndUsePre k s p)
     (hl : EndingLeaf s p l) : ∃ g, Grounds s .modify p g ∧ RightChain s g r := by
@@ -108,8 +108,7 @@ theorem endUse_chain {k : K} {s : S3} {r l f p : Nat} (h : RInv s r l f) (hpre :
     · rw [hh] at hin; exact hin
     · rw [hh] at hlive; exact hlive h.live
 
-/-- **An accepted `free` that ends `l` exercises `r` through its chain** (S1 §70.3; B4.6, D3 step
-3). -/
+/-- **An accepted `free` that ends `l` exercises `r` through its chain** (S1 §70.3; B4.6). -/
 theorem free_chain {k : K} {s : S3} {r l f p a : Nat} (h : RInv s r l f) (hpre : FreePre k s p a)
     (hl : FreedLeaf s p l) : ∃ g, Grounds s .modify p g ∧ RightChain s g r := by
   obtain ⟨g, -, hg, hall⟩ := hpre.access
@@ -215,7 +214,7 @@ theorem exit_ancs_sub {s : S3} (hw : WF3 s) :
 /-! ## The steps that use `r` -/
 
 /-- A kernel operation that uses the result authority `r`, held by `f`, for its invariant
-(B4.6, D2 and D3 step 1): a derivation or a split from `r`, its release, its yield to a nested
+(B4.6): a derivation or a split from `r`, its release, its yield to a nested
 frame, the exit of `f` (the `O7` of the activation), a `free` ending a leaf of `r`, a store of
 `r`.
 
@@ -231,7 +230,7 @@ def KUseR (s : S3) (r f : Nat) : KernelOp → Prop
   | .store a _ => a = r
   | _ => False
 
-/-- The uses of `r` on `l` beyond `KUseR` (B4.6, D3 step 4): an access through `r`, a transfer
+/-- The uses of `r` on `l` beyond `KUseR` (B4.6): an access through `r`, a transfer
 whose source or destination covers `l`, a store into `l`, an `endUse` or a `free` ending `l`. -/
 def KUseL (s : S3) (r l : Nat) : KernelOp → Prop
   | .read a _ => a = r
@@ -243,14 +242,14 @@ def KUseL (s : S3) (r l : Nat) : KernelOp → Prop
   | .free p _ => FreedLeaf s p l
   | _ => False
 
-/-- A kernel operation that uses `r` on the leaf `l` (B4.6, D3 step 4): `KUseR` or `KUseL`. By
+/-- A kernel operation that uses `r` on the leaf `l` (B4.6): `KUseR` or `KUseL`. By
 `rinv_grounds`, `endUse_chain` and `free_chain`, a transfer, a store, an `endUse` or a `free` of
 `KUseL` can only be accepted through `r`.
 
 Not represented: dependencies `O5` citing `r` as anchor, pins over `l`. -/
 def KUse (s : S3) (r l f : Nat) (op : KernelOp) : Prop := KUseR s r f op ∨ KUseL s r l op
 
-/-! ## One step (B4.6, D3 steps 1 and 4) -/
+/-! ## One step (B4.6) -/
 
 /-- The prefix of an extended list of authorities keeps its origin chains. -/
 theorem ancs_append_lt {s s' : S3} {B : List Authority} (hA : s'.A = s.A ++ B) {j : Nat}
@@ -292,7 +291,7 @@ theorem rinv_extend {s s' : S3} {r l f : Nat} (h : RInv s r l f) {B : List Autho
         rw [this] at zr
         exact h.noDesc src ys hys ysa (ysl zl) zr
 
-/-- **One accepted step that does not use `r` keeps its invariant** (B4.6, D3 step 1): the
+/-- **One accepted step that does not use `r` keeps its invariant** (B4.6): the
 holder, mode, footprint and activity of `r` and the absence of an active descendant covering `l`,
 including the reanchorings of a nested `O7` and the transfers of holders. -/
 theorem rinv_step {k : K} {s s' : S3} {op : KernelOp} {r l f : Nat} (hw : WF3 s)
@@ -442,7 +441,7 @@ theorem rinv_leaf {s : S3} {r l f : Nat} (hw : WF3 s) (h : RInv s r l f) :
   simp only [footprint, List.mem_filter, List.mem_range, decide_eq_true_eq]
   exact ⟨hlt, hleaf, hlt, .inl rfl⟩
 
-/-- **While the invariant holds, `l` is usable** (S1 §54 `NoDangling`; B4.6, D3 step 4). -/
+/-- **While the invariant holds, `l` is usable** (S1 §54 `NoDangling`; B4.6). -/
 theorem usable_of_rinv {s : S3} {r l f : Nat} (hinv : KInv s) (h : RInv s r l f) :
     s.Usable l := by
   obtain ⟨y, hy, ha, -, -, hl, -⟩ := h.auth
@@ -451,7 +450,7 @@ theorem usable_of_rinv {s : S3} {r l f : Nat} (hinv : KInv s) (h : RInv s r l f)
   · exact absurd hl (hinv.2.1.2.2 r y hy ha l hu l (rinv_leaf hinv.1 h).2)
 
 /-- **One accepted step that does not use `r` on `l` keeps the initialization state of `l`**
-(S1 §59, §67, §68, §63, §65, §69; B4.6, D3 step 4): a write or a shared write through another
+(S1 §59, §67, §68, §63, §65, §69; B4.6): a write or a shared write through another
 authority is rejected by exclusivity; the other operations do not touch `l`. -/
 theorem init_step {k : K} {s s' : S3} {op : KernelOp} {r l f : Nat} (hinv : KInv s)
     (h : RInv s r l f) (hop : op.Step k s (.ok s')) (hn : ¬ KUse s r l f op) :
@@ -511,13 +510,13 @@ theorem init_step {k : K} {s s' : S3} {op : KernelOp} {r l f : Nat} (hinv : KInv
     · simp [Ne.symm hne]
     · rfl
 
-/-- A run of accepted kernel steps none of which uses `r` on `l` (B4.6, D3 step 4). -/
+/-- A run of accepted kernel steps none of which uses `r` on `l` (B4.6). -/
 inductive NoUseRun (k : K) (r l f : Nat) : S3 → List KernelOp → S3 → Prop where
   | nil (s : S3) : NoUseRun k r l f s [] s
   | cons {s t u : S3} {op : KernelOp} {ops : List KernelOp} : op.Step k s (.ok t) →
       ¬ KUse s r l f op → NoUseRun k r l f t ops u → NoUseRun k r l f s (op :: ops) u
 
-/-- **Isolation of the destination on every prefix that does not use `r`** (B4.6, D3 step 4,
+/-- **Isolation of the destination on every prefix that does not use `r`** (B4.6,
 B4-O10): from a state satisfying the inherited invariants (`KInv`, `HeldAnchored`) and the
 invariant of `r` on `l`, every run of accepted steps none of which uses `r` on `l` keeps the
 invariants, the invariant of `r`, the initialization state of `l`, and the usability of `l`.
@@ -539,7 +538,7 @@ theorem NoUseRun.preserve {k : K} {r l f : Nat} {s s' : S3} {ops : List KernelOp
     obtain ⟨a, b, c, d, e⟩ := ih hinv' hh' h'
     exact ⟨a, b, c, d.trans (init_step hinv h hop hn), e⟩
 
-/-- **The state between the final `O4` and `O7`** (B4.6, D3 step 4): the final transfer to a
+/-- **The state between the final `O4` and `O7`** (B4.6): the final transfer to a
 destination covering `l` keeps the invariant of `r` and makes `l` `Init`. -/
 theorem deliver_step {k : K} {s s' : S3} {r l f src dst : Nat} (hw : WF3 s) (h : RInv s r l f)
     (hop : (KernelOp.transfer src dst).Step k s (.ok s')) (hl : l ∈ footprint s.P dst) :

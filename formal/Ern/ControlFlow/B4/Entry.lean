@@ -10,7 +10,7 @@ Level 3 of block B4 (control flow design text, B4.3, B4.5, B4.6), by general sta
   keeps its identity, own mode, footprint, origin and activity, is held by the new frame (the
   current frame after the entry, and its only holder), and the direct origin of each `Modify`
   parameter is exercisable in no mode.
-* `rinv_enter` (B4.6, D3 step 1): the initial `O6` yielding `r` moves its holder from the caller
+* `rinv_enter` (B4.6): the initial `O6` yielding `r` moves its holder from the caller
   frame to the new frame and establishes the invariant of `r` for the new frame.
 * `EntryLocalSchemaIndependence` (B4.3): the statement, for two fresh well-formed private local
   schemas; `entry_old_agree` proves its second half (the resulting states agree on the existing
@@ -55,7 +55,7 @@ theorem entry_params {k : K} {s s' : S3} {ps : List Nat} {ls : LocalShape}
   · exact hpar.elim
 
 /-- **The initial `O6` yields `r` to the new frame and establishes its invariant there** (S1 §72;
-B4.6, D3 step 1): if `r` satisfies the invariant for the caller frame, the current one, and is
+B4.6): if `r` satisfies the invariant for the caller frame, the current one, and is
 yielded by an accepted entry, it satisfies the invariant for the new frame. -/
 theorem rinv_enter {k : K} {s s' : S3} {ps : List Nat} {ls : LocalShape} {r l : Nat}
     (h : RInv s r l s.top) (hop : (KernelOp.enter ps ls).Step k s (.ok s')) (hr : r ∈ ps) :
@@ -109,13 +109,5 @@ theorem entry_old_agree (s : S3) (ps : List Nat) (ls ls' : LocalShape) :
   · simp [enterEff, Nat.not_le.2 hq]
   · simp [enterEff, Nat.not_le.2 hq]
   · simp [enterEff, Nat.not_le.2 hq]
-
-/-- The first three conjuncts of `EnterPre` do not depend on the private locals beyond their
-well-formedness (S1 §72.1, §72.2; B4.3). -/
-theorem enterPre_head_indep (s : S3) (ps : List Nat) (ls ls' : LocalShape)
-    (h' : ShapeOK s.P.length ls'.toShape) (h : EnterPre s ps ls) :
-    s.F ≠ [] ∧ (∀ a ∈ ps, OptP (s.A[a]?) (fun y => y.active = true ∧ y.holder = .frame s.top ∧
-      y.origin ≠ none) False) ∧ ShapeOK s.P.length ls'.toShape :=
-  ⟨h.callerLive, h.params, h'⟩
 
 end Ern.ControlFlow.B4

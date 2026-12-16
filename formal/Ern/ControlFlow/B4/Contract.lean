@@ -1,16 +1,17 @@
 import Ern.ControlFlow.B4.Reservation
 
 /-!
-# B4 — contracts, frame property, composition and recursion
+# B4 — contracts and the frame property
 
 Level 4 of block B4 (control flow design text, B4.3, B4.8): what the caller may conclude without
 opening the body.
 
-* `Contract`, `Satisfies` (F1): a precondition on the entry state of the body, a relation on the
-  effects of every prefix, an entry–exit relation per issue; an implementation satisfies the
-  contract over all its executions from the installed state, unfinished prefixes included, and no
-  step of it is rejected.
-* `NoLent`, `nolent_no_use`, `FrameRun.preserve` (F2, by case): an existing authority of a caller
+* `Contract`, `Satisfies`, `Progress` (B4.3): a precondition on the entry state of the body, a
+  relation on the effects of every prefix, a relation for an execution stopped by a step that is
+  not accepted, an entry–exit relation per issue; an implementation satisfies the contract over
+  all its executions from the installed state, unfinished prefixes and rejected steps included;
+  progress is a separate predicate.
+* `NoLent`, `nolent_no_use`, `FrameRun.preserve` (B4.8, by case): an existing authority of a caller
   frame that is neither yielded nor lent (no active descendant covering any of its leaves) stays
   so, with the same footprint, through every run during which its frame is not the current one;
   its leaves stay usable with the same initialization state; every operation of the sixteen that
@@ -23,7 +24,7 @@ namespace Ern.ControlFlow.B4
 
 open Ern.MemoryModel.Access
 
-/-! ## Contracts (B4.3, F1) -/
+/-! ## Contracts (B4.3) -/
 
 /-- A run of accepted kernel steps (S1 §58). -/
 inductive ORun (k : K) : S3 → List KernelOp → S3 → Prop where
@@ -32,33 +33,44 @@ inductive ORun (k : K) : S3 → List KernelOp → S3 → Prop where
       ORun k t ops u → ORun k s (op :: ops) u
 
 /-- **A semantic contract** (B4.3, [P]): a precondition on the entry state of the body, a relation
-on the effects of every prefix (entry state, current state), and an entry–exit relation per issue
-(`true`: delivering edge; `false`: edge without delivery).
+on the effects of every prefix (entry state, current state), a relation for an execution stopped
+by a step that is not accepted (entry state, state before that step, outcome `reject` or `fail`),
+and an entry–exit relation per issue (`true`: delivering edge; `false`: edge without delivery).
 
-Not represented: parameter resource relations, global and implicit requirements, eligibility and
-progress, which a concrete contract encodes in these relations. -/
+Not represented: parameter resource relations, global and implicit requirements, eligibility,
+which a concrete contract encodes in these relations. -/
 structure Contract where
   pre : S3 → Prop
   prefixRel : S3 → S3 → Prop
+  stopRel : S3 → S3 → Outcome3 S3 → Prop
   post : Bool → S3 → S3 → Prop
 
-/-- **An implementation satisfies a contract** (B4.3, F1): from every installed state satisfying
-the precondition, every prefix of the body runs to a state in the prefix relation, the step after
-an unfinished prefix is accepted (no step of the body is rejected), and the complete run ends in
-the relation of its issue. -/
+/-- **An implementation satisfies a contract** (B4.3): from every installed state satisfying
+the precondition, over every execution of the body, every prefix runs to a state in the prefix
+relation, an execution stopped by a step that is not accepted is in the stop relation, and the
+complete run ends in the relation of its issue. Unfinished prefixes and rejected steps are among
+the executions; progress (no step rejected) is the separate predicate `Progress`. -/
 def Satisfies (k : K) (c : Contract) (body : List KernelOp) (issue : Bool) : Prop :=
-  ∀ s, c.pre s → (∀ n s', ORun k s (body.take n) s' → c.prefixRel s s' ∧
-    ∀ op, body[n]? = some op → ∃ s'', op.Step k s' (.ok s'')) ∧
+  ∀ s, c.pre s → (∀ n s', ORun k s (body.take n) s' → c.prefixRel s s') ∧
+    (∀ n s' op o, ORun k s (body.take n) s' → body[n]? = some op → op.Step k s' o →
+      (∀ t, o ≠ .ok t) → c.stopRel s s' o) ∧
     ∀ s', ORun k s body s' → c.post issue s s'
 
-/-! ## Frame property by case (B4.8, F2) -/
+/-- **Progress of an implementation** (B4.3): from every installed state satisfying the
+precondition, the step after every prefix of the body is accepted. -/
+def Progress (k : K) (c : Contract) (body : List KernelOp) : Prop :=
+  ∀ s, c.pre s → ∀ n s' op, ORun k s (body.take n) s' → body[n]? = some op →
+    ∃ s'', op.Step k s' (.ok s'')
+
+/-! ## Frame property by case (B4.8) -/
 
 /-- An authority of a caller frame that is neither yielded nor lent (B4.8, B4-O19): on every leaf
 of its footprint it satisfies the invariant of `RInv` for the frame `f` (active, own mode
 `Modify`, derived, held by `f`, no active descendant covering the leaf, `f` live).
 
-Not represented: resources reached through holders other than frames, through dependencies `O5`,
-ownership or pins. -/
+Not represented (uncovered by this case): root authorities of the caller's locals (`origin =
+none`), `Observe` authorities, authorities held by places, resources reached through dependencies
+`O5`, ownership, pins, administration rights and implicit effects. -/
 def NoLent (s : S3) (g f : Nat) : Prop := ∀ l ∈ s.afp g, RInv s g l f
 
 /-- An authority held by a frame that is not the current one is exercisable in no mode (S1
@@ -104,7 +116,7 @@ theorem nolent_no_chain {s : S3} {g f l : Nat} (hinv : KInv s) (h : RInv s g l f
     · exact ha
 
 /-- **Every operation using an unlent authority of a caller frame is rejected while that frame is
-not current** (S1 §43, §60–§75; B4.8, F2): no accepted step uses it on any of its leaves. -/
+not current** (S1 §43, §60–§75; B4.8): no accepted step uses it on any of its leaves. -/
 theorem nolent_no_use {k : K} {s s' : S3} {op : KernelOp} {g f : Nat} (hinv : KInv s)
     (hn : NoLent s g f) (hf : f ≠ s.top) (hop : op.Step k s (.ok s')) :
     ∀ l ∈ s.afp g, ¬ KUse s g l f op := by
@@ -224,7 +236,7 @@ theorem step_len {k : K} {s s' : S3} {op : KernelOp} (hop : op.Step k s (.ok s')
   | store => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hop; unfold storeEff; split <;> simp
 
 /-- **One step of the callee keeps an unlent authority of a caller frame unlent, with the same
-footprint** (S1 §42, §43; B4.8, F2). -/
+footprint** (S1 §42, §43; B4.8). -/
 theorem nolent_step {k : K} {s s' : S3} {op : KernelOp} {g f : Nat} (hinv : KInv s)
     (hn : NoLent s g f) (hg : g < s.A.length) (hf : f ≠ s.top) (hop : op.Step k s (.ok s')) :
     NoLent s' g f ∧ s'.afp g = s.afp g ∧ g < s'.A.length ∧ ∀ l ∈ s.afp g, s'.I l = s.I l := by
@@ -244,7 +256,7 @@ inductive FrameRun (k : K) (f : Nat) : S3 → List KernelOp → S3 → Prop wher
   | cons {s t u : S3} {op : KernelOp} {ops : List KernelOp} : op.Step k s (.ok t) →
       f ≠ s.top → FrameRun k f t ops u → FrameRun k f s (op :: ops) u
 
-/-- **Frame property, by case** (B4.8, B4-O19, F2): from a state satisfying the inherited
+/-- **Frame property, by case** (B4.8, B4-O19): from a state satisfying the inherited
 invariants (`KInv`, `HeldAnchored`), an existing authority of a caller frame `f` that is neither
 yielded nor lent stays unlent, with the same footprint, through every run during which `f` is not
 the current frame; every leaf of its footprint stays usable with the same initialization state.
