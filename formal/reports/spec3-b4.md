@@ -7,9 +7,9 @@ Passe unique, livrée le 2026-12-16. Branche locale `formal/spec3-b4`.
 | Base de confiance `S` | `436141f84bf418cf7c130e614abd7ac333d8e680` |
 | `T4` (pointe de `formal/spec3-b3`) | `73709d355651b4b919ed4e5e704637badaba7c7c`, arbre `3ed7d588bf6bd740a2b6a66f99b99aef5e968428` |
 | Tête de code | `554aae2d0a25de9353293740dd59053aebde574a`, arbre `87c93bab4d0828336026e80f9e3dab84bf77cacb` |
-| Commits de rapport antérieurs | aucun |
+| Commits de rapport antérieurs | `5561ecfe985e35dd9d3563e87e95e2c4969d8316` (première version de ce rapport) |
 
-Aucun merge, push, PR ni étiquette. Ce rapport est commité après la tête de code et ne contient que ce fichier.
+Aucun merge, push, PR ni étiquette. Ce rapport est commité après la tête de code, en deux commits qui ne touchent que ce fichier.
 
 Livrables hors dépôt :
 - `~/Downloads/spec3-b4.patch` : SHA-256 `cb71b3ae9b71a31f0195481f9853af845001979ae661aa415df82e95316528ca`.
@@ -201,7 +201,18 @@ Ern.ConcurrencyModel.Events.Graph.instDecidableEventConsistent
 Ern.ConcurrencyModel.Events.Graph.instDecidableRelHB
 ```
 
-Aucune origine nouvelle n'apparaît, donc aucune n'est à signaler. Aucun auxiliaire n'a changé de module d'attribution.
+Aucune origine nouvelle n'apparaît, donc aucune n'est à signaler.
+
+Module d'attribution des déclarations déjà N à `T4`, contrôlé par jointure des colonnes 2 (nom) et 3 (module) des lignes N des deux sorties :
+
+```
+awk -F'\t' '$1=="N"{print $2"\t"$3}' spec3-b4.exactdiff-initial.tsv | sort > n-t4.txt
+awk -F'\t' '$1=="N"{print $2"\t"$3}' spec3-b4.exactdiff.tsv | sort > n-head.txt
+join -t$'\t' n-t4.txt n-head.txt | awk -F'\t' '$2!=$3' | wc -l   # 0
+join -t$'\t' -v1 n-t4.txt n-head.txt | wc -l                      # 0
+```
+
+Les 12 458 déclarations N de la sortie initiale sont toutes N dans la sortie finale, avec le même module. Aucun auxiliaire n'a changé de module d'attribution.
 
 ### 3.2 Axiomes des théorèmes nouveaux
 
@@ -420,7 +431,7 @@ Les témoins sont non triviaux : plan non vide, site à argument, corps non vide
 
 | Prémisse | Employée par | Témoin |
 |---|---|---|
-| `DDSound k` (S, B2) | A470, A494, A540 | `KD.ddSound KB : DDSound kB` (contrat de test de B2), employé par A503, A508, A510, A526 |
+| `DDSound k` (S, B2) | A470, A494, A540 | `KD.ddSound KB : DDSound kB` (contrat de test de B2), employé par A503, A508, A510, A526. Habitation héritée de S et vide de contenu pour ce contrat : `KD.ddSound` se prouve par `fun _ _ h => h.elim`, car `KD.toK` pose `DeclaredDisjoint := fun _ _ => False` (`Corpus/Runner.lean`). |
 | `KInv s`, `HeldAnchored s` (S) | A466–A470, A492–A494, A536–A540 | `inv_of` (A497) : tout état atteint par une séquence acceptée les satisfait (`reachable_inv`, S1 §57). Employé sur des états après entrée et écritures. |
 | `ObsCover s o l` (E472) | A466, A467, A469, A470 | A503 : `obsCoverB_sound` (A498) sur l'état après `enter [] [lf, lf]; derive 0 [0] observe` |
 | `ResvRun` (E473) | A470 | A503 : intervalle `enter [] [lf]`, écriture du local privé `2`, `exit` (frame détentrice vivante, non courante) |
@@ -453,7 +464,20 @@ Pour chaque contrôle ou prédicat de protocole, la docstring liste ces clauses.
 
 ### 5.4 Table des identifiants
 
-Définitions, dans l'ordre d'import des modules (section 2.4) :
+Les numéros suivent l'ordre des lots. Chaque module est rangé au lot de son objet principal, puis numéroté dans l'ordre de ses déclarations :
+
+| Lot | Modules, dans l'ordre |
+|---|---|
+| A | `Observe`, `RefWitnesses`, `EntryWitnesses` |
+| B | `Plan`, `PlanFacts`, `Reservation`, `Entry` |
+| C | `Isolation` |
+| D | `PlanDisc`, `KernelWitnesses`, `PlanWitnesses` |
+| E | `Route` |
+| F | `Contract`, `CaseWitnesses` |
+
+Ce n'est pas l'ordre d'import de la section 2.4. Les deux modules de témoins transverses sont rangés au lot D, celui de D2 et D3.
+
+Définitions :
 
 | Id | Genre | Nom | Module |
 |---|---|---|---|
@@ -2971,7 +2995,12 @@ E1 n'est pas défini (statut `open`) : aucune fonction de substitution n'est à 
 
 Aucun module du noyau, de B3 ou de l'exécuteur n'est dans cette fermeture.
 
-`judge`, `Judged`, `TransferSound` (E379) et `ComposeB3` (E380) ne sont prémisses d'aucun énoncé de cette passe, et aucun module de B4 n'importe B3. `SafeAccepted` et `ScopeClosed` n'apparaissent pas.
+`judge`, `Judged`, `TransferSound` (E379) et `ComposeB3` (E380) ne sont prémisses d'aucun énoncé de cette passe. `SafeAccepted` et `ScopeClosed` n'apparaissent pas. Contrôle sur tous les modules de B4 :
+
+```
+grep -rnwE 'SafeAccepted|ScopeClosed|judge|Judged|TransferSound|ComposeB3' formal/Ern/ControlFlow/B4/   # aucune ligne
+grep -rn '^import' formal/Ern/ControlFlow/B4/*.lean | grep -c B3                                            # 0
+```
 
 ## 8. Annexe 1
 
@@ -3001,7 +3030,7 @@ Même nom que le fichier joint. Chaque négatif est renforcé selon A1 (préfixe
 
 Préfixe du caller : `[enter [] [lf,lf,lf,lf], write 0 [0], write 1 [1]]`. `x = 0` et `1` sont `Init` ; `2` et `3` sont libres.
 
-Chaque plan est calculé par `elabCall 3` ou `elabFail 3` (niveau 1), rendu pas à pas, puis observé (niveau 3). Les plans exacts sont les valeurs de `planOf` et `outer` dans `PlanWitnesses.lean` ; l'énoncé de chaque ligne fixe le premier pas discriminant.
+Chaque plan est calculé par `elabCall 3` ou `elabFail 3` (niveau 1), rendu pas à pas, puis observé (niveau 3). Les plans élaborés sont donnés sous le tableau ; l'énoncé de chaque ligne fixe le premier pas discriminant.
 
 | Expression | Attendu | Obtenu | Pas discriminant | Id |
 |---|---|---|---|---|
@@ -3016,6 +3045,185 @@ Chaque plan est calculé par `elabCall 3` ou `elabFail 3` (niveau 1), rendu pas 
 | `f(transform(move x), fallible())` | arête d'échec avant O6 | `accepted 10`, dernier pas `release 8` | `x` `Moved`, réservation inactive | A522 |
 
 Les neuf verdicts obtenus sont ceux de la conception, et aucune définition n'a été ajustée à un verdict.
+
+Plans élaborés, rendus par `#eval` (outil hors dépôt) : un pas par ligne, `indice: opération  [phase]`. Les phases d'un sous-plan sont relatives à son site.
+
+**list.push(list.len())**
+
+```
+0: derive 0 [0] .observe  [operand 0]
+1: derive 0 [0] .observe  [operand 0]
+2: derive 2 [2] .modify  [result]
+3: enter [5, 6] [(none, 0)]  [entry]
+4: read 5 [0]  [body]
+5: write 7 [4]  [body]
+6: transfer 4 2  [deliver]
+7: exit  [exit]
+8: read 2 [2]  [operand 1]
+9: release 4  [release 0]
+10: derive 0 [0] .modify  [modify 0]
+11: enter [8] [(none, 0)]  [entry]
+12: write 9 [5]  [install 1]
+13: write 8 [0]  [body]
+14: exit  [exit]
+```
+
+**f(mut x, g(x))**
+
+```
+0: derive 0 [0] .observe  [operand 0]
+1: derive 0 [0] .observe  [operand 0]
+2: derive 2 [2] .modify  [result]
+3: enter [5, 6] [(none, 0)]  [entry]
+4: read 5 [0]  [body]
+5: write 7 [4]  [body]
+6: transfer 4 2  [deliver]
+7: exit  [exit]
+8: derive 2 [2] .observe  [operand 1]
+9: release 4  [release 0]
+10: release 8  [release 1]
+11: derive 0 [0] .modify  [modify 0]
+12: derive 2 [2] .modify  [modify 1]
+13: enter [9, 10] [(none, 0)]  [entry]
+14: transfer 2 5  [install 1]
+15: write 9 [0]  [body]
+16: exit  [exit]
+```
+
+**f(move x, g(x))**
+
+```
+0: derive 0 [0] .observe  [operand 0]
+1: derive 0 [0] .observe  [operand 0]
+2: derive 2 [2] .modify  [result]
+3: enter [5, 6] [(none, 0)]  [entry]
+4: read 5 [0]  [body]
+5: write 7 [4]  [body]
+6: transfer 4 2  [deliver]
+7: exit  [exit]
+8: derive 2 [2] .observe  [operand 1]
+9: release 4  [release 0]
+10: release 8  [release 1]
+11: derive 0 [0] .modify  [modify 0]
+12: derive 2 [2] .modify  [modify 1]
+13: enter [9, 10] [(none, 0), (none, 0)]  [entry]
+14: transfer 0 5  [install 0]
+15: transfer 2 6  [install 1]
+16: exit  [exit]
+```
+
+**f(move x, h(mut x))**
+
+```
+0: derive 0 [0] .observe  [operand 0]
+1: derive 0 [0] .observe  [operand 0]
+2: release 5  [release 0]
+3: derive 0 [0] .modify  [modify 0]
+4: derive 2 [2] .modify  [result]
+5: enter [6, 7] [(none, 0)]  [entry]
+6: write 6 [0]  [body]
+7: write 8 [4]  [body]
+8: transfer 4 2  [deliver]
+9: exit  [exit]
+10: derive 2 [2] .observe  [operand 1]
+11: release 4  [release 0]
+12: release 9  [release 1]
+13: derive 0 [0] .modify  [modify 0]
+14: derive 2 [2] .modify  [modify 1]
+15: enter [10, 11] [(none, 0), (none, 0)]  [entry]
+16: transfer 0 5  [install 0]
+17: transfer 2 6  [install 1]
+18: exit  [exit]
+```
+
+**v.push(v.pop())**
+
+```
+0: derive 0 [0] .observe  [operand 0]
+1: derive 0 [0] .observe  [operand 0]
+2: release 5  [release 0]
+3: derive 0 [0] .modify  [modify 0]
+4: derive 2 [2] .modify  [result]
+5: enter [6, 7] [(none, 0)]  [entry]
+6: write 6 [0]  [body]
+7: write 8 [4]  [body]
+8: transfer 4 2  [deliver]
+9: exit  [exit]
+10: derive 2 [2] .observe  [operand 1]
+11: release 4  [release 0]
+12: release 9  [release 1]
+13: derive 0 [0] .modify  [modify 0]
+14: derive 2 [2] .modify  [modify 1]
+15: enter [10, 11] [(none, 0)]  [entry]
+16: transfer 2 5  [install 1]
+17: write 10 [0]  [body]
+18: exit  [exit]
+```
+
+**f(i, bump(mut i)), lecture**
+
+```
+0: derive 0 [0] .observe  [operand 0]
+1: derive 0 [0] .observe  [operand 0]
+2: release 5  [release 0]
+3: derive 0 [0] .modify  [modify 0]
+4: derive 2 [2] .modify  [result]
+5: enter [6, 7] [(none, 0)]  [entry]
+6: write 6 [0]  [body]
+7: write 8 [4]  [body]
+8: transfer 4 2  [deliver]
+9: exit  [exit]
+10: derive 2 [2] .observe  [operand 1]
+11: release 9  [release 1]
+12: derive 2 [2] .modify  [modify 1]
+13: enter [4, 10] [(none, 0)]  [entry]
+14: transfer 2 5  [install 1]
+15: exit  [exit]
+```
+
+**f(i, bump(mut i)), copie**
+
+```
+0: read 0 [0]  [operand 0]
+1: derive 0 [0] .observe  [operand 0]
+2: release 4  [release 0]
+3: derive 0 [0] .modify  [modify 0]
+4: derive 2 [2] .modify  [result]
+5: enter [5, 6] [(none, 0)]  [entry]
+6: write 5 [0]  [body]
+7: write 7 [4]  [body]
+8: transfer 4 2  [deliver]
+9: exit  [exit]
+10: derive 2 [2] .observe  [operand 1]
+11: release 8  [release 1]
+12: derive 2 [2] .modify  [modify 1]
+13: enter [9] [(none, 0), (none, 0)]  [entry]
+14: write 10 [5]  [install 0]
+15: transfer 2 6  [install 1]
+16: exit  [exit]
+```
+
+**f(move x, fallible())**
+
+```
+0: derive 0 [0] .observe  [operand 0]
+1: release 4  [recover]
+```
+
+**f(transform(move x), fallible())**
+
+```
+0: derive 0 [0] .observe  [operand 0]
+1: release 4  [release 0]
+2: derive 0 [0] .modify  [modify 0]
+3: derive 2 [2] .modify  [result]
+4: enter [5, 6] [(none, 0)]  [entry]
+5: transfer 0 4  [install 0]
+6: transfer 4 2  [deliver]
+7: exit  [exit]
+8: derive 2 [2] .observe  [operand 0]
+9: release 8  [recover]
+```
 
 Pendant la mise au point, deux témoins ont été reconstruits, sans toucher à aucune définition :
 - La route de `disc_route` lisait d'abord une feuille non initialisée.
@@ -3032,29 +3240,29 @@ Exercé par :
 
 ### 9.1 Les vingt et un cas CF-T
 
-| Cas | Refus (Id) | Jumeau accepté (Id) | Exercé par | Statut |
-|---|---|---|---|---|
-| CF-T07 | Accès incompatible sous descendant actif (A474) | Accès rétabli après fin légale (A543) | G, K | `proved` |
-| CF-T08 | — | Origine exerçable pendant l'invocation sur région disjointe (A430) | K | `partial` (libération anticipée avec dépendance non faite) |
-| CF-T09 | — | Réancrage au premier origin survivant (A437, A443) | K | `proved` (instance) |
-| CF-T10 | Paramètre cédé tel quel non rendu (A542) | Famille bornée `n < 7` (A541) | K | `partial` |
-| CF-T11 | Contraste CF-T12 (A435) | Retour dépendant du caller accepté (A435) | K | `proved` (instance) |
-| CF-T12 | Dépendance vers un local du callee rejetée au transfert (A435) | Retour dépendant du caller (A435) | K | `proved` (instance) |
-| CF-T13 | — | — | I(modèle de stockage possédé épinglé) | `open` |
-| CF-T14 | — | — | idem | `open` |
-| CF-T15 | — | Effets déjà commis conservés, réservation libérée (A521, A522) | E, K | `proved` (instance) |
-| CF-T40 | — | — | I(B7) | `open`, receveur B7 |
-| CF-T43 | — | — | I(remplacement B3.3.2) | `open` |
-| CF-T44 | — | — | I(contrats compatibles, F5) | `open` |
-| CF-T45 | — | — | I(droit d'administration, F6) | `open` |
-| CF-T47 | Entrée avec `t` rejetée par O6.3 (A445) | Sans `t` acceptée (A446) ; `q7c` (A447–A450) | K | `proved` (instance) |
-| CF-T49 | — | — | I(B7) | `open`, receveur B7 |
-| CF-T52 | Dépendance vers un local du callee (A435) | Dépendance acquise par le receveur, lue avant et après O7 (A436, A452) | K | `partial` |
-| CF-T55 | Autorité et dérivée `Modify` cédées ensemble (A431) ; cédé tel quel non rendu (A542) | Dérivée seule (A431) | K | `proved` (instance) |
-| CF-T56 | — | Paramètre dérivé reçu, cédé à nouveau (A438) | K | `proved` (instance) |
-| CF-T57 | Libération de l'origin survivant tant que `b` vit (A437) | Réancrage au premier origin survivant (A437) | K | `proved` (instance) |
-| CF-T58 | — | — | I(globals, F6) | `open` |
-| CF-T59 | Transfert vers une destination `Init` rejeté (A441) | Destination `Uninit` (A432) | K | `proved` (instance) |
+| Cas | Refus (Id) | Jumeau accepté (Id) | Niveau | Exercé par | Statut |
+|---|---|---|---|---|---|
+| CF-T07 | Accès incompatible sous descendant actif (A474) | Accès rétabli après fin légale (A543) | 3 | G, K | `proved` |
+| CF-T08 | — | Origine exerçable pendant l'invocation sur région disjointe (A430) | 3 | K | `partial` (libération anticipée avec dépendance non faite) |
+| CF-T09 | — | Réancrage au premier origin survivant (A437, A443) | 3 | K | `proved` (instance) |
+| CF-T10 | Paramètre cédé tel quel non rendu (A542) | Famille bornée `n < 7` (A541) | 3 | K | `partial` |
+| CF-T11 | Contraste CF-T12 (A435) | Retour dépendant du caller accepté (A435) | 3 | K | `proved` (instance) |
+| CF-T12 | Dépendance vers un local du callee rejetée au transfert (A435) | Retour dépendant du caller (A435) | 3 | K | `proved` (instance) |
+| CF-T13 | — | — | 3 | I(modèle de stockage possédé épinglé) | `open` |
+| CF-T14 | — | — | 3 | idem | `open` |
+| CF-T15 | — | Effets déjà commis conservés, réservation libérée (A521, A522) | 1 et 3 | E, K | `proved` (instance) |
+| CF-T40 | — | — | — | I(B7) | `open`, receveur B7 |
+| CF-T43 | — | — | 1 | I(remplacement B3.3.2) | `open` |
+| CF-T44 | — | — | 4 | I(contrats compatibles, F5) | `open` |
+| CF-T45 | — | — | 3 | I(droit d'administration, F6) | `open` |
+| CF-T47 | Entrée avec `t` rejetée par O6.3 (A445) | Sans `t` acceptée (A446) ; `q7c` (A447–A450) | 3 | K | `proved` (instance) |
+| CF-T49 | — | — | — | I(B7) | `open`, receveur B7 |
+| CF-T52 | Dépendance vers un local du callee (A435) | Dépendance acquise par le receveur, lue avant et après O7 (A436, A452) | 3 | K | `partial` |
+| CF-T55 | Autorité et dérivée `Modify` cédées ensemble (A431) ; cédé tel quel non rendu (A542) | Dérivée seule (A431) | 3 | K | `proved` (instance) |
+| CF-T56 | — | Paramètre dérivé reçu, cédé à nouveau (A438) | 3 | K | `proved` (instance) |
+| CF-T57 | Libération de l'origin survivant tant que `b` vit (A437) | Réancrage au premier origin survivant (A437) | 3 | K | `proved` (instance) |
+| CF-T58 | — | — | 3 | I(globals, F6) | `open` |
+| CF-T59 | Transfert vers une destination `Init` rejeté (A441) | Destination `Uninit` (A432) | 3 | K | `proved` (instance) |
 
 ### 9.2 Les cas B4-T01 à B4-T24
 
@@ -3062,14 +3270,14 @@ Exercé par :
 |---|---|---|---|---|---|
 | T01 | Autorité et dérivée cédées ensemble (A431) | Dérivée seule (A431) | 3 | G (A471), K | `proved` |
 | T02 | Contrôle par paramètre (A445) | État complet d'O6 (A446) | 3 | K | `proved` |
-| T03 | `Modify` du receveur avant la lecture imbriquée (A518, même forme) | Réservation, lecture imbriquée, puis `Modify` (A514) | 1 et 3 | E, K | `proved` |
+| T03 | `Modify` pris d'abord, puis la dérivation `Observe` de la lecture imbriquée : `stopped 3 reject` (A439, dernière conjonction) | Réservation, lecture imbriquée, puis `Modify` : `accepted 13` (A439, première conjonction) ; plan élaboré `list.push(list.len())` (A514) | 1 et 3 | E, K | `proved` |
 | T04 | — | — | 1 | I(désignations indexées) | `open` |
 | T05 | Lecture réservée confondue avec une copie (A519) | Plan de copie (A520) | 1 et 3 | E, K | `proved` |
 | T06 | — | — | 3 | — | `open` |
 | T07 | — | — | 3 | I(source partielle) | `open` |
 | T08 | — | — | 3 | I(C1) | `open` |
 | T09 | — | — | 3 | I(`ProviderOK`, C4) | `open` |
-| T10 | Cédé tel quel non rendu (A542) | Identités fraîches par activation (A541) | 1 et 3 | K, test borné | `partial` |
+| T10 | — | Famille noyau à une autorité fraîche par niveau, bornée à `n < 7` (A541) | 1 et 3 | K, test borné | `partial` |
 | T11 | — | — | — | I(`EndAdmissible`) | `open` |
 | T12 | O3 individuel de `r` (A545 : discipline fausse ; noyau `stopped 5 reject` à l'O4 final) | `r` éteinte par O7 (A527) | 2 et 3 | P, K | `proved` |
 | T13 | — | — | 1 | — | `open` |
@@ -3086,9 +3294,9 @@ Exercé par :
 | T24 | — | — | — | I(B7) | `open`, receveur B7 |
 
 Notes sur les colonnes :
-- T03 : A518 (`v.push(v.pop())`) est le refus de la même forme, où l'O1 `Modify` précède la lecture.
+- T03 : le refus est au niveau 3 ; l'élaboration de B4.4 ne produit pas ce plan.
 - T05 : le refus est la ligne « lecture » (`stopped 3 reject`) ; la ligne « copie » est son jumeau.
-- T10 : niveau 1 parce que les identités fraîches sont calculées par activation.
+- T10 : l'élaboration calcule les identités par un compteur (`Ctx`), mais aucun théorème n'en prouve l'injectivité entre activations, et aucun refus n'est exhibé. A542 (cédé tel quel non rendu) relève de F4, pas de T10.
 
 ### 9.3 Cas nouveaux
 
@@ -3133,6 +3341,60 @@ Réutilisés sans modification ; leurs axiomes sont dans ceux des énoncés de l
 - **Pas et préservation** : `KernelOp.Step`, `Guarded.ok_iff`, `op_preserves`, `op_preserves_heldAnchored`, `reachable_inv` (S1 §57).
 - **Lemmes de cadre** : `enter_root_fp_ge`, `exists_mem_footprint`, et les lemmes de `Access/Lemmas.lean`, `Preserve/Frames.lean`, `Preserve/Alloc.lean`.
 - **Exécuteur** : `Ern.Corpus.Runner` (`lstep`, `final`, `runsTo`).
+
+Énoncés élaborés et axiomes (`collectAxioms`) des constantes de S et de B2 employées par les énoncés et témoins de B4 ; `Lot14.` abrège `Ern.ControlFlow.B2.Lot14.`. `Lot14.kinv`, `Lot14.st` et `KD.ddSound` sont employés par `inv_of` (A497), et `reachable_kinv` par `Lot14.kinv`.
+
+```lean
+-- Lot14.KB · (some Ern.ControlFlow.UnitKernelWitnesses) · axioms []
+Lot14.KB : Ern.Corpus.KD
+
+-- Lot14.kB · (some Ern.ControlFlow.UnitKernelWitnesses) · axioms []
+Lot14.kB : K
+
+-- Lot14.st · (some Ern.ControlFlow.UnitKernelWitnesses) · axioms [propext, Quot.sound]
+Lot14.st (os : List Ern.Corpus.Op) : S3
+
+-- Lot14.kinv · (some Ern.ControlFlow.UnitKernelWitnesses) · axioms [propext, Quot.sound]
+Lot14.kinv {os : List Ern.Corpus.Op}
+  (h : Ern.Corpus.Runs Lot14.kB [] os) : KInv (Lot14.st os)
+
+-- Lot14.lf · (some Ern.ControlFlow.UnitKernelWitnesses) · axioms []
+Lot14.lf : Option Nat × Nat
+
+-- Lot14.pt · (some Ern.ControlFlow.UnitKernelWitnesses) · axioms []
+Lot14.pt (p : Nat) : Option Nat × Nat
+
+-- Ern.Corpus.KD.ddSound · (some Ern.Corpus.Runner) · axioms []
+Ern.Corpus.KD.ddSound (d : Ern.Corpus.KD) : DDSound d.toK
+
+-- Access.reachable_inv · (some Access.Main) · axioms [propext, Quot.sound]
+Access.reachable_inv {k : K} {statics : Statics} {s : S3} (hdd : DDSound k)
+  (hst : StaticsOK statics) (h : Reachable k statics s) : KInv s ∧ KAux s ∧ HeldAnchored s
+
+-- Access.op_preserves · (some Access.Main) · axioms [propext, Quot.sound]
+Access.op_preserves {k : K} {op : KernelOp} {s s' : S3} (hdd : DDSound k)
+  (hinv : KInv s) (hheld : HeldAnchored s) (h : KernelOp.Step k op s (Outcome3.ok s')) : KInv s'
+
+-- Access.op_preserves_heldAnchored · (some Access.Main) · axioms [propext, Quot.sound]
+Access.op_preserves_heldAnchored {k : K} {op : KernelOp} {s s' : S3} (hw : WF3 s)
+  (hh : HeldAnchored s) (h : KernelOp.Step k op s (Outcome3.ok s')) : HeldAnchored s'
+
+-- Access.Guarded.ok_iff · (some Access.Lemmas) · axioms []
+Access.Guarded.ok_iff {σ : Type} {Pre : Prop} {eff s' : σ} :
+  Guarded Pre eff (Outcome3.ok s') ↔ Pre ∧ s' = eff
+
+-- Access.enter_root_fp_ge · (some Access.Preserve.Frames) · axioms [propext, Quot.sound]
+Access.enter_root_fp_ge {s : S3} {ls : LocalShape} {i l : Nat}
+  (h : l ∈ footprint (enterP s ls) (s.P.length + i)) : s.P.length ≤ l
+
+-- Access.exists_mem_footprint · (some Access.Lemmas) · axioms [propext, Quot.sound]
+Access.exists_mem_footprint {s : S3} (hw : WF3 s) (n q : Nat) :
+  s.P.length - q < n → q < s.P.length → ∃ l, l ∈ footprint s.P q
+
+-- Access.reachable_kinv · (some Access.Main) · axioms [propext, Quot.sound]
+Access.reachable_kinv {k : K} {statics : Statics} {s : S3} (hdd : DDSound k)
+  (hst : StaticsOK statics) (h : Reachable k statics s) : KInv s
+```
 
 S1 §21 (stabilité sous observation) n'est pas employé. Il porte sur l'observation, pas sur un pas noyau arbitraire sous réservation ; la réservation est prouvée directement.
 
@@ -3253,14 +3515,23 @@ Aucun constat ne bloque. Deux passages, avec leur exemple :
 
 ### 14.1 Bloquant une règle du document joint
 
-1. **Forme à un pas de la propriété de réservation de B4.4 : réfutée (B4-T25).** L'O7 de la frame détentrice éteint la couverture et rend `l` inutilisable.
+Un seul constat.
+
+1. **Forme à un pas de la propriété de réservation de B4.4 : réfutée (B4-T25).** L'O7 de la frame détentrice éteint la couverture et rend `l` inutilisable. Énoncé réfuté (E485) et réfutation (A501) :
+
+   ```lean
+   def ResvOneStep : Prop :=
+     ∀ (k : K) (s s' : S3) (op : KernelOp) (o l : Nat), KInv s → ObsCover s o l →
+       op.Step k s (.ok s') → (∀ a ls, op = .writeShared a ls → l ∉ ls) → s'.Usable l
+
+   theorem resvOneStep_refuted : ¬ ResvOneStep
+   ```
+
+   Contre-exemple : `kB`, l'état de `[enter [] [lf], derive 0 [0] observe]`, `op = exit`, `o = 1`, `l = 0`.
+
    - B4.4 tient sur l'intervalle de réservation, où la couverture vit : A470.
    - La prémisse nécessaire est `ObsCover` à chaque état de l'intervalle. B4.4 la prévoit implicitement (« tant que la réservation vit ») ; l'énoncé à un pas ne la prévoit pas.
    - Sous cette prémisse, la conclusion d'utilisabilité découle de la couverture (A469). Le contenu propre de A470 est `I l` inchangé et l'absence de `Modify`.
-2. **Arête interrompue après la dérivation d'une autorité de résultat d'un sous-appel (B4-T26).**
-   - B4.4 [D] prévoit sur l'arête interrompue le traitement des réservations seulement. L'autorité de résultat déjà dérivée d'un sous-appel reste active : A523, `k = 1`, autorité 5.
-   - La prémisse que la conception ne prévoit pas est un traitement de cette autorité sur l'arête interrompue.
-   - Le sort d'une telle autorité relève des issues (B5) ; aucune politique n'est inventée ici.
 
 ### 14.2 Limites non bloquantes
 
@@ -3270,20 +3541,49 @@ Aucun constat ne bloque. Deux passages, avec leur exemple :
 4. Le contrat de test `kB` ne déclare ni `SharedMutable` ni pin statique. Les contre-épreuves d'écriture partagée en dépendent.
 5. Le modèle de contenu de B1 n'est pas raccordé. Les lectures de valeur relèvent de l'ordre du plan.
 6. Défaut corrigé dans la passe : `PStep.usesR` confondait deux espaces d'identités (12.4).
-7. **Alternative de conception rencontrée.** `elabFail` pourrait, au lieu des seules réservations du site, libérer aussi les autorités de résultat dérivées des sous-appels interrompus avant leur O6. Elle n'est pas retenue : B4.4 ne la prévoit pas.
+7. **Arête interrompue après la dérivation d'une autorité de résultat d'un sous-appel (B4-T26).**
+   - La décision [D] de B4.4 (ligne de `Flow0`) ne parle que des réservations. Elle les déclare demandées jusqu'au yield, jusqu'à leur O3 de protocole ou jusqu'au traitement prévu sur l'arête interrompue. Elle ne dit rien de l'autorité de résultat d'un sous-appel interrompu.
+   - `elabFail` (R5) traite donc les seules réservations du site. L'autorité de résultat déjà dérivée reste active : A523, `k = 1`, autorité 5.
+   - C'est une limite de cette élaboration, non une contradiction. Le sort de cette autorité relève des issues (B5).
+8. **Alternative de conception rencontrée.** `elabFail` pourrait aussi libérer les autorités de résultat dérivées par les sous-appels interrompus avant leur O6. Elle n'est pas retenue : B4.4 ne la prévoit pas, et une libération ajoutée serait une politique.
 
 ## 15. Ce que le travail n'établit pas
 
 ### 15.1 Énoncés non prouvés, tels quels, avec obstacle et receveur
 
 - **B6, première moitié.**
-  - Énoncé (`EntryLocalSchemaIndependence`, E474) : pour deux schémas `ls`, `ls'` frais et bien formés, `EnterPre s ps ls ↔ EnterPre s ps ls'`. Les états résultants coïncident sur les identités préexistantes et les paramètres. Seconde moitié prouvée (A473).
+  - Énoncé (`EntryLocalSchemaIndependence`, E474), tel qu'écrit :
+
+    ```lean
+    def EntryLocalSchemaIndependence : Prop :=
+      ∀ (s : S3) (ps : List Nat) (ls ls' : LocalShape), KInv s → ShapeOK s.P.length ls.toShape →
+        ShapeOK s.P.length ls'.toShape →
+        (EnterPre s ps ls ↔ EnterPre s ps ls') ∧
+          (∀ j, j < s.A.length → (enterEff s ps ls).A[j]? = (enterEff s ps ls').A[j]?) ∧
+          (∀ q, q < s.P.length → (enterEff s ps ls).P[q]? = (enterEff s ps ls').P[q]? ∧
+            (enterEff s ps ls).I q = (enterEff s ps ls').I q ∧
+            (enterEff s ps ls).D q = (enterEff s ps ls').D q ∧
+            (enterEff s ps ls).dead q = (enterEff s ps ls').dead q) ∧
+          (enterEff s ps ls).F = (enterEff s ps ls').F
+    ```
+
+    Les quatre dernières conjonctions sont prouvées sans prémisse (A473). La première, l'équivalence des verdicts, est `open`.
   - Obstacle : `originHidden` et `anchorOrderHeld` lisent `enterEff`. Il faut deux transports entre les états résultants :
     - `ExercisableAt` d'une autorité ancienne. Une racine nouvelle ne fonde aucune place ancienne, car son footprint est au-delà de `|P|` (`enter_root_fp_ge`) et le footprint d'une place ancienne est non vide (`exists_mem_footprint`).
     - `EffAnchorOK` sur les places anciennes.
   - Le corollaire sur les plans et la comparaison des rôles à renommage près ne sont pas écrits. Receveur : B4.
 - **F4, général.**
-  - Énoncé (`Recursion`, E532) : pour tout `n`, la famille de profondeur `n` (R15) est acceptée et chaque activation retrouve son droit.
+  - Énoncé (`Recursion`, E532), tel qu'écrit. Chaque niveau se termine par `write a [0]` après son `exit` : l'activation retrouve son droit.
+
+    ```lean
+    def rp : List Op := [.enter [] [lf], .write 0 [0], .derive 0 [0] .modify]
+    
+    def fam : Nat → Nat → List Op
+      | 0, _ => []
+      | n + 1, a => [.derive a [0] .modify, .enter [a + 1] []] ++ fam n (a + 1) ++ [.exit, .write a [0]]
+    
+    def Recursion : Prop := ∀ n, obs (rp ++ fam n 1) = .accepted (rp ++ fam n 1).length
+    ```
   - Obstacle : un invariant de forme de l'état après chaque niveau, qui transporte les préconditions d'O7 (pins, réancrage, descendants inactifs). Il n'est pas écrit. Receveur : B4.
 - **C1.**
   - Énoncé : soit `s` atteint, une entrée `enter ps ls` acceptée vers `s₁`, et `q` un local frais de même forme que la source `x`. Supposons, sur `s₁` :
