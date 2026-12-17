@@ -277,30 +277,50 @@ theorem endShape_lift (r : RKey) (x : AStep) : (liftStep x).endShape r = x.endSh
   | other => rfl
   | ownEnd r' e => cases e <;> cases op <;> rfl
 
+/-- The unfolding of `dueOK` on a cons, by definition. -/
+private theorem dueOK_cons (r : RKey) (d : Nat) (x : AStep) (l : List AStep) :
+    dueOK r d (x :: l) = (if x.endsR r then d == 0 && x.endShape r
+      else !stepDesig r.ident x.st && match depthStep x.st.op d with
+        | some d' => dueOK r d' l
+        | none => false) := rfl
+
+/-- The unfolding of `acquisitions` on a cons, by definition. -/
+private theorem acquisitions_cons (x : AStep) (l : List AStep) :
+    acquisitions (x :: l) = (match x.role with
+      | .acquire r => r :: acquisitions l
+      | _ => acquisitions l) := rfl
+
+/-- The unfolding of `desigFrom` on a cons, by definition. -/
+private theorem desigFrom_cons (x : AStep) (l : List AStep) :
+    desigFrom (x :: l) = ((match x.role, x.st.op with
+      | .acquire r, .derive src _ .observe => src != r.ident && dueOK r 0 l
+      | .acquire _, _ => false
+      | _, _ => true) && desigFrom l) := rfl
+
 theorem dueOK6_lift (r : RKey) : ∀ (d : Nat) (p : List AStep),
     dueOK6 r d (p.map liftStep) = dueOK r d p
   | _, [] => rfl
   | d, x :: l => by
     have ih := fun d' => dueOK6_lift r d' l
     have hst : (liftStep x).st = x.st := rfl
-    simp only [List.map_cons, dueOK6, dueOK, endsR_lift, endShape_lift, hst]
+    simp only [List.map_cons, dueOK6, dueOK_cons, endsR_lift, endShape_lift, hst]
     cases depthStep x.st.op d <;> simp [ih]
 
 theorem acquisitions6_lift : ∀ p : List AStep, acquisitions6 (p.map liftStep) = acquisitions p
   | [] => rfl
   | ⟨st, role, tag⟩ :: l => by
-    cases role <;> simp [acquisitions6, acquisitions, liftStep, acquisitions6_lift l]
+    cases role <;> simp [acquisitions6, acquisitions_cons, liftStep, acquisitions6_lift l]
 
 theorem desigFrom6_lift : ∀ p : List AStep, desigFrom6 (p.map liftStep) = desigFrom p
   | [] => rfl
   | ⟨⟨op, ph, w⟩, role, tag⟩ :: l => by
     cases role with
     | acquire r =>
-      cases op <;> simp only [List.map_cons, desigFrom6, desigFrom, liftStep,
+      cases op <;> simp only [List.map_cons, desigFrom6, desigFrom_cons, liftStep,
         dueOK6_lift, desigFrom6_lift l]
       rename_i m; cases m <;> rfl
-    | ownEnd r e => simp only [List.map_cons, desigFrom6, desigFrom, liftStep, desigFrom6_lift l]
-    | other => simp only [List.map_cons, desigFrom6, desigFrom, liftStep, desigFrom6_lift l]
+    | ownEnd r e => simp only [List.map_cons, desigFrom6, desigFrom_cons, liftStep, desigFrom6_lift l]
+    | other => simp only [List.map_cons, desigFrom6, desigFrom_cons, liftStep, desigFrom6_lift l]
 
 /-- **On the plans of block B5, the discipline with own storage is the designation discipline**
 (B5.5.2, B6.3.3): a plan with no own storage end (no pointer field of observation) is admitted by
