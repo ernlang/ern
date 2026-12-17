@@ -4,8 +4,9 @@ import Ern.ControlFlow.B6.WBase
 # B6 — witnesses of the common construction (B6.2, B6.3, B6.4; B5.4, B5.5)
 
 Verdicts of the kernel on plans produced by the elaborator of B6.3.2, with the correspondence
-checks of block B6, and the restated hand-written verdicts of the design document (annex 1,
-lot A). A verdict on a hand-written sequence is named as such.
+checks of block B6, and the restated hand-written verdicts of the joined witness files
+`b6-temoins-etape2.lean` (B6.18) and `b6-temoins-etape4.lean`. A verdict on a hand-written
+sequence is named as such.
 -/
 
 set_option autoImplicit false
@@ -143,7 +144,7 @@ theorem two_activations_give_two_environments :
       .endUse 2, .write 0 [0]]) = .accepted 9 := by
   and_intros <;> decide +kernel
 
-/-! ## Two observation fields in both orders (B6.2.2 [P]; annex 1) -/
+/-! ## Two observation fields in both orders (B6.2.2 [P]) -/
 
 /-- Two sources `0` and `1`, and an environment `2` of parts `3` and `4` (hand-written prefix of
 the design document). -/
@@ -161,7 +162,7 @@ def exchanged : List Op :=
 def wrongLeaf : List Op :=
   twoSources ++ [.derive 0 [0] .observe, .derive 1 [1] .observe, .store 3 4, .store 4 3]
 
-/-- Restated from the design document (annex 1, hand-written sequences): the two orders are
+/-- Restated from `B6W2.observation_fields_in_both_orders_and_in_the_wrong_leaf` of `b6-temoins-etape4.lean` (hand-written sequences): the two orders are
 accepted and give the same verdicts once both fields are stored; after a single acquisition a
 write to the second source tells them apart; the kernel accepts the storage of each reservation
 in the leaf prescribed for the other. -/
@@ -219,7 +220,7 @@ def rederived : List Op :=
   [.enter [] [lf, lf], .write 0 [0], .derive 0 [0] .observe, .release 2, .derive 0 [0] .observe,
    .store 3 1]
 
-/-- Restated from the design document (annex 1, hand-written sequences): both sequences are
+/-- Restated from B6.18, witness 3; `B6W1.storing_the_reservation_or_deriving_again_give_the_same_verdicts` of `b6-temoins-etape2.lean` (hand-written sequences): both sequences are
 accepted and give the same verdicts afterwards; the second has two more operations. -/
 theorem storing_the_reservation_or_deriving_again_give_the_same_verdicts :
     obs ownStore = .accepted 4 ∧ obs rederived = .accepted 6 ∧
@@ -259,7 +260,7 @@ def indep : List LField :=
   [.nested [⟨.derive (.abs 0) [.abs 0] .observe, .other, [⟨.abs 0, [], .observe, [.abs 0]⟩]⟩],
    .obs (.auth 0 0) [] [.abs 0] (.abs 3) (.abs 2)]
 
-/-- **The four rows of B6.3.4** (B6.3.4; annex 1). Prescribed leaf: accepted with every check.
+/-- **The four rows of B6.3.4** (B6.3.4). Prescribed leaf: accepted with every check.
 Another leaf valid for `O8`: accepted by the kernel, witnesses and discipline pass, the own
 storage correspondence refuses it. A reservation used as the provider of another field: accepted
 by the kernel, refused by the discipline (designation of a due reservation). An independent
@@ -305,7 +306,7 @@ theorem interrupted_literal_owes_no_storage :
 /-- A source `0` and an environment `1` of parts `2` and `3` (hand-written prefix). -/
 def oneSource : List Op := [.enter [] [lf, lf, pt 1, pt 1], .write 0 [0]]
 
-/-- Restated from the design document (annex 1, hand-written sequences). -/
+/-- Restated from `B6W2.modify_pointer_field_replaces_its_reservation` of `b6-temoins-etape4.lean` (hand-written sequences). -/
 theorem modify_pointer_field_replaces_its_reservation :
     obs (oneSource ++ [.derive 0 [0] .observe, .release 2, .derive 0 [0] .modify, .store 3 2,
       .write 3 [0]]) = .accepted 7 ∧
@@ -369,7 +370,7 @@ def bal : List SStep :=
   [⟨.derive (.abs 1) [.abs 1] .observe, .other, [⟨.abs 1, [], .observe, [.abs 1]⟩]⟩,
    ⟨.release (.auth 0 0), .other, [⟨.auth 0 0, [], .observe, [.abs 1]⟩]⟩]
 
-/-- The nested production of the design document's verification of block B5: an observation of
+/-- The nested production of B5.11.4: an observation of
 the leaf `1`, of identity `k` in the plan of block B5, released at once. -/
 def balanced5 (k : Nat) : List (Ern.ControlFlow.B4.PStep Nat) :=
   [⟨.derive 1 [1] .observe, .body, []⟩, ⟨.release k, .body, []⟩]
