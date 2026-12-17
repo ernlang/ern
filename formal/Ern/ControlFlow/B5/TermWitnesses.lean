@@ -51,6 +51,15 @@ theorem entry_returns_while_static_storage_stays_pinned :
     (srun [.pin 0, .endUse 0]).isSome = false := by
   decide +kernel
 
+/-- **The accepted prefixes and the verdicts of the next steps** (B5.9.1, B5.9.2): the return of
+the entry is accepted (four steps, one pin left); the exit of the base frame that would follow is
+rejected; after the pin of the static place, its end of use is rejected. -/
+theorem entry_returns_while_static_storage_stays_pinned_verdicts :
+    (srun [.pin 0, .enter [] [lf], .write 1 [1], .exit]).map
+      (fun L => (L.kern.pins.length, verdictOf (lstep kB L .exit))) = some (1, .reject) ∧
+    (srun [.pin 0]).map (fun L => verdictOf (lstep kB L (.endUse 0))) = some .reject := by
+  decide +kernel
+
 /-- The test contract of `KB` with no external completion (S1 §48, §75). -/
 def KN : KD := { KB with done := [] }
 
