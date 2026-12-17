@@ -5,7 +5,8 @@ import Ern.ControlFlow.B5.EndWitnesses
 /-!
 # B6 — witnesses of escape and results (B6.5, B6.9, B6.10; B4.6; B2 units)
 
-The restated hand-written verdicts of the design document for lot C (annex 1), then functions
+The restated hand-written verdicts of the joined witness files `b6-temoins-etape2.lean` (B6.18)
+and `b6-temoins-etape4.lean`, then functions
 that build a closure and return it by the result protocol of block B4, the contract check
 `escapeOK` against the kernel verdict, the premises of `O8` and `O4` evaluated one by one, and the
 traces of delivered results before and after `O7`.
@@ -22,7 +23,7 @@ open Ern.ControlFlow.B4 (Obs obs observe KOp KMode PStep Item Callee Env Ctx Des
 open Ern.ControlFlow.B4.PW (toOp)
 open Ern.ControlFlow.B5.W (uu)
 
-/-! ## Restated verdicts (annex 1, lot C) -/
+/-! ## Restated verdicts (`b6-temoins-etape2.lean`, B6.18; `b6-temoins-etape4.lean`) -/
 
 /-- A caller with a destination `0` and an input `1`; a callee that receives the result authority
 `2` and an observation `3` of the input, with a local `2` and an environment `3`. -/
@@ -30,7 +31,7 @@ def maker : List Op :=
   [.enter [] [lf, lf], .write 1 [1], .derive 0 [0] .modify, .derive 1 [1] .observe,
    .enter [2, 3] [lf, lf], .write 4 [2]]
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). An environment that holds an observation of a local of the callee cannot be transferred to
+/-- Restated from B6.18, witness 4; `B6W1.environment_over_a_callee_local_cannot_be_returned` of `b6-temoins-etape2.lean` (hand-written sequences, kernel verdicts). An environment that holds an observation of a local of the callee cannot be transferred to
 the destination of the caller; used and released in the callee, it lets the callee return. An
 environment that holds an observation derived from the parameter is transferred and survives the
 return: the caller reads through it, cannot write the input, and can after releasing it. -/
@@ -46,7 +47,7 @@ theorem environment_over_a_callee_local_cannot_be_returned :
       .write 1 [1]]) = .accepted 12 := by
   decide +kernel
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). Within one frame, an observation of a leaf of a unit, stored in a local of the frame, blocks
+/-- Restated from B6.18, witness 5; `B6W1.capture_of_a_unit_blocks_its_end_within_the_frame` of `b6-temoins-etape2.lean` (hand-written sequences, kernel verdicts). Within one frame, an observation of a leaf of a unit, stored in a local of the frame, blocks
 the `O13` of the unit; after its release the unit ends. -/
 theorem capture_of_a_unit_blocks_its_end_within_the_frame :
     obs (uu ++ [.write 3 [4], .derive 3 [4] .observe, .store 4 0, .free 3 7]) =
@@ -60,7 +61,7 @@ observation of the part `1` stored in the part `2`. -/
 def selfRef : List Op :=
   [.enter [] [lf, pt 0, pt 0, lf, pt 3, pt 3], .write 0 [1], .derive 0 [1] .observe, .store 2 2]
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). The kernel accepts the storage and the read through it. The environment can then neither be
+/-- Restated from B6.18, witness 6; `B6W1.environment_observing_its_own_part_neither_moves_nor_ends` of `b6-temoins-etape2.lean` (hand-written sequences, kernel verdicts). The kernel accepts the storage and the read through it. The environment can then neither be
 transferred nor ended; after the release of the stored observation it is transferred, or
 ended. -/
 theorem environment_observing_its_own_part_neither_moves_nor_ends :
@@ -77,7 +78,7 @@ def viewed : List Op :=
   [.enter [] [lf, lf, lf, lf], .write 0 [0], .derive 0 [0] .observe, .store 4 1,
    .derive 4 [0] .observe, .store 5 2]
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). While the view is active the capture cannot be released and the environment cannot be ended,
+/-- Restated from B6.18, witness 8; `B6W1.result_derived_from_a_capture_keeps_the_capture_not_the_place` of `b6-temoins-etape2.lean` (hand-written sequences, kernel verdicts). While the view is active the capture cannot be released and the environment cannot be ended,
 but the environment is transferred to another place and both the view and the capture are still
 read. After the view, the capture is released and the source is written. -/
 theorem result_derived_from_a_capture_keeps_the_capture_not_the_place :
@@ -89,7 +90,7 @@ theorem result_derived_from_a_capture_keeps_the_capture_not_the_place :
   decide +kernel
 
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). After the return the caller reads through the view. The capture cannot be released and the
+/-- Restated from `B6W2.view_returned_by_an_invocation_keeps_the_capture` of `b6-temoins-etape4.lean` (hand-written sequences, kernel verdicts). After the return the caller reads through the view. The capture cannot be released and the
 environment cannot be ended while the view is active; the environment is transferred to another
 place and the view is still read. After the view, the capture is released and the source is
 written. -/
@@ -101,7 +102,7 @@ theorem view_returned_by_an_invocation_keeps_the_capture :
     obs (invoked ++ [.release 8, .release 4, .write 0 [0]]) = .accepted 14 := by
   decide +kernel
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). The view survives the end of the parameter and is read by the caller. The environment can
+/-- Restated from `B6W2.view_of_the_environment_survives_its_parameter_and_freezes_the_environment` of `b6-temoins-etape4.lean` (hand-written sequences, kernel verdicts). The view survives the end of the parameter and is read by the caller. The environment can
 then be neither transferred, nor ended, nor written; after the release of the view it is
 transferred. -/
 theorem view_of_the_environment_survives_its_parameter_and_freezes_the_environment :
@@ -121,7 +122,7 @@ def consumedWithView : List Op :=
    .derive 1 [1] .observe, .release 4, .derive 1 [1] .modify, .derive 2 [2] .modify,
    .enter [5, 6] [lf, lf], .transfer 1 3, .derive 3 [0] .observe, .store 9 4, .transfer 4 2]
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). The return is accepted although the environment, and the capture it holds, end with the
+/-- Restated from `B6W2.view_returned_by_a_consuming_invocation_outlives_the_capture` of `b6-temoins-etape4.lean` (hand-written sequences, kernel verdicts). The return is accepted although the environment, and the capture it holds, end with the
 callee. The caller then reads through the view, which restricts the source until its release.
 Inside the callee, neither the release of the capture nor the end of the moved environment is
 accepted while the view is active. -/
@@ -139,7 +140,7 @@ a spare place `2`. -/
 def withdrawn : List Op :=
   [.enter [] [lf, lf, lf], .write 0 [0], .derive 0 [0] .observe, .store 3 1, .release 3]
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). The leaf of the withdrawn capture is still transferred as an initialised value, and the
+/-- Restated from `B6W2.withdrawn_capture_leaves_an_initialised_leaf` of `b6-temoins-etape4.lean` (hand-written sequences, kernel verdicts). The leaf of the withdrawn capture is still transferred as an initialised value, and the
 source is written again. The kernel accepts an invocation whose body does not exercise the
 capture and rejects the read through it. A new observation stored in the same leaf is read by a
 later invocation. -/
@@ -163,7 +164,7 @@ def originAfter (os : List Op) (a : Nat) : Option (Nat × Bool) :=
     | none => none
     | some e => e.origin.map fun o => (o, e.active)
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). After a non-consuming invocation the view `8` keeps the capture `4` as its origin, and the
+/-- Restated from `B6W2.delivered_view_is_reanchored_on_the_first_surviving_origin` of `b6-temoins-etape4.lean` (hand-written sequences, kernel verdicts). After a non-consuming invocation the view `8` keeps the capture `4` as its origin, and the
 capture is active. A view `7` derived from the receiver parameter `4` has the root `1` of the
 environment as its origin once the parameter has ended. Before the return of the consuming
 invocation the view `9` has the capture `3` as its origin; after it, the capture is inactive and
@@ -253,7 +254,7 @@ def viewAt (a : Ref) (fp : List Ref) (j : Nat) : List Item :=
   [.step ⟨.derive a fp .observe, .body, [⟨a, [], .observe, fp⟩]⟩,
    .step ⟨.store (.fresh 0) (.loc j), .body, [⟨.fresh 0, [], .observe, fp⟩, ⟨.root j, [], .modify, [.loc j]⟩]⟩]
 
-/-! ## C1. Frame boundary (B6.9.2, B6.9.4; B4.6; S1 §63.6, §63.7, §64, §73.4) -/
+/-! ## Frame boundary (B6.9.2, B6.9.4; B4.6; S1 §63.6, §63.7, §64, §73.4) -/
 
 /-- A destination `0` (root `0`) and an input `1` (root `1`). -/
 def preM : List Op := [.enter [] [lf, lf], .write 1 [1]]
@@ -350,7 +351,7 @@ theorem undeclared_retentions_are_refused_by_the_contract :
     ret false L0 preM f4 = some [] := by
   and_intros <;> decide +kernel
 
-/-! ## C2. Unit boundary (B6.9.3; B2 units; S1 §70) -/
+/-! ## Unit boundary (B6.9.3; B2 units; S1 §70) -/
 
 /-- The unit of `uu` (owner `1`, root `3`, leaf `4`), its leaf captured in observation in the
 environment `0`. -/
@@ -371,7 +372,7 @@ theorem unit_capture_blocks_the_end_after_a_move :
     obs (it1 ++ [.read 3 [3], .write 2 [2], .free 3 7, .read 2 [2]]) = .accepted 8 := by
   and_intros <;> decide +kernel
 
-/-! ## C3. Self-reference (B6.5.3; S1 §65.2, §65.3) -/
+/-! ## Self-reference (B6.5.3; S1 §65.2, §65.3) -/
 
 /-- An aggregate `0` of leaves `1`, `2` with an observation, or a `Modify` derivation, of the leaf
 `1` from its root. -/
@@ -390,7 +391,7 @@ theorem self_cover_premises :
     obs (scM ++ [.store 1 1]) = .stopped 3 .reject := by
   and_intros <;> decide +kernel
 
-/-! ## C4. Moving the holder under a descending view (B6.5.1, B6.10.3; S1 §63.5, §63.8) -/
+/-! ## Moving the holder under a descending view (B6.5.1, B6.10.3; S1 §63.5, §63.8) -/
 
 /-- An environment `0` holding the `Modify` derivation `2` over the place `1`, or an observation. -/
 def sl : List Op := [.enter [] [lf, lf], .derive 1 [1] .modify, .store 2 0]
@@ -427,9 +428,9 @@ theorem holder_moves_under_a_view :
       some [true, true, true, false, true, true, true, true, true, true, true, true, true, false, true] := by
   and_intros <;> decide +kernel
 
-/-! ## C5. Delivered results (B6.10.1–B6.10.3; B4.6; S1 §73.4) -/
+/-! ## Delivered results (B6.10.1–B6.10.3; B4.6; S1 §73.4) -/
 
-/-- (i) A view of an outer source through a surviving capture: `resTo` of lot B. -/
+/-- (i) A view of an outer source through a surviving capture: `resTo` of `InvokeWitnesses`. -/
 def d1 : Option (List (PStep Nat) × Ctx) := resTo preR 3 2
 
 /-- (ii) A view of the environment leaf through the dying receiver parameter. -/
@@ -497,7 +498,7 @@ def fI (pre : List Op) : Option (List (PStep Nat) × Ctx) :=
 /-- **Destination, single use of `r`, dying root, and the contract** (B6.10.3; B4.6; S1 §63.3,
 §73.4): the autonomous result is delivered to an `Uninit` destination and refused at the final
 transfer into an `Init` one (step 6); `r` (`2`) appears only at its derivation, at `O6` and at the final
-transfer. A result depending on a dying local root stops at its delivery (row 1 of C1). At the
+transfer. A result depending on a dying local root stops at its delivery (row 1 of B6.9.2). At the
 contract level, a body that delivers a view of a capture, or of the environment, under an interface
 that announces an autonomous result is refused by `escapeOK` while the kernel accepts it; the
 declared twins pass. -/
@@ -512,7 +513,7 @@ theorem result_destination_and_contract :
     esc [(.result, .param 0)] true L0 preL d2 = some true := by
   and_intros <;> decide +kernel
 
-/-! ## C6. Partial transfer, owner and outer dependency (B6.9.5, B6.5.1, B6.5.2) -/
+/-! ## Partial transfer, owner and outer dependency (B6.9.5, B6.5.1, B6.5.2) -/
 
 /-- An environment `0` of parts `1` (holding the observation `3` of the source `3`) and `2`
 (holding a value), and a spare place `4`. -/
