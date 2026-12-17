@@ -4,7 +4,8 @@ import Ern.ControlFlow.B6.Invoke
 /-!
 # B6 — witnesses of invocation and access (B6.6, B6.7, B6.8.1; B4.3, B4.4)
 
-The restated hand-written verdicts of the design document for lot B (annex 1), then invocations
+The restated hand-written verdicts of the joined witness files `b6-temoins-etape2.lean` (B6.18)
+and `b6-temoins-etape4.lean`, then invocations
 elaborated by `elabInvoke`, the elaboration of block B4 with the whole environment as receiver,
 seeded with the counters read on the state the prefix reaches.
 -/
@@ -19,14 +20,14 @@ open Ern.ControlFlow.B4 (Obs obs observe KOp KMode PStep Item Callee Env Ctx Des
   elabCall)
 open Ern.ControlFlow.B4.PW (toOp)
 
-/-! ## Restated verdicts (annex 1, lot B) -/
+/-! ## Restated verdicts (`b6-temoins-etape2.lean`, B6.18; `b6-temoins-etape4.lean`) -/
 
 /-- A source `0`, an environment leaf `1`, and the `Modify` authority `2` over the source stored
 in the environment. -/
 def captured : List Op :=
   [.enter [] [lf, lf], .write 0 [0], .derive 0 [0] .modify, .store 2 1]
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). The frame that holds the environment writes the source through the capture, and can neither
+/-- Restated from B6.18, witness 1; `B6W1.captured_modify_needs_modify_on_its_holder` of `b6-temoins-etape2.lean` (hand-written sequences, kernel verdicts). The frame that holds the environment writes the source through the capture, and can neither
 write nor read it through the root while the capture is active. A callee that receives the
 environment under `Observe` reads through the capture and cannot write through it; under `Modify`
 it writes, and after its return the caller writes through the same capture again. -/
@@ -46,7 +47,7 @@ def lent : List Op :=
   [.enter [] [lf, lf, lf], .write 0 [0], .derive 0 [0] .modify, .store 3 1,
    .derive 3 [0] .modify, .derive 1 [1] .observe]
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). Passing the derivative together with an access to the leaf that holds its origin is rejected
+/-- Restated from B6.18, witness 2; `B6W1.derivative_cannot_enter_with_the_holder_of_its_origin` of `b6-temoins-etape2.lean` (hand-written sequences, kernel verdicts). Passing the derivative together with an access to the leaf that holds its origin is rejected
 at entry. The derivative alone, or with an access to another leaf of the environment, is
 accepted. With the access to the holding leaf alone the entry is accepted and the read through
 the capture is rejected, since its derivative is still active in the caller. -/
@@ -66,7 +67,7 @@ environment leaf `1` and stores in it the `Modify` authority `3` over the global
 def overGlobal : List Op :=
   [.derive 0 [0] .modify, .enter [1] [lf], .write 1 [0], .derive 1 [0] .modify, .store 3 1]
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). A callee that receives a `Modify` access to the environment writes the global through the
+/-- Restated from B6.18, witness 7; `B6W1.captured_global_is_exercised_through_the_environment` of `b6-temoins-etape2.lean` (hand-written sequences, kernel verdicts). A callee that receives a `Modify` access to the environment writes the global through the
 capture, twice in succession, and through an intermediate frame. A callee that receives nothing
 can write the global neither through the capture, nor through the root, nor through the
 parameter of its caller. Deriving from the capture and passing the derivative is accepted alone
@@ -110,7 +111,7 @@ def parts : List Op :=
   [.enter [] [lf, lf, pt 1, pt 1], .write 0 [0], .derive 0 [0] .modify, .store 2 2,
    .derive 2 [0] .modify]
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). The derivative enters alone, or with an observation of the other part. It does not enter with
+/-- Restated from `B6W2.derivative_enters_with_the_other_part_only` of `b6-temoins-etape4.lean` (hand-written sequences, kernel verdicts). The derivative enters alone, or with an observation of the other part. It does not enter with
 an observation of the part that holds its origin, nor with a `Modify` access to the whole
 environment. -/
 theorem derivative_enters_with_the_other_part_only :
@@ -127,7 +128,7 @@ def consumed : List Op :=
   [.enter [] [lf, lf], .write 0 [0], .derive 0 [0] .modify, .store 2 1, .derive 1 [1] .observe,
    .release 3, .derive 1 [1] .modify, .enter [4] [lf], .transfer 1 2, .write 2 [0], .exit]
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). After the return the capture is gone: the caller writes the source through the root, and no
+/-- Restated from `B6W2.consuming_invocation_moves_the_capture_into_the_callee` of `b6-temoins-etape4.lean` (hand-written sequences, kernel verdicts). After the return the capture is gone: the caller writes the source through the root, and no
 longer through the capture. A second consuming invocation is accepted by the kernel up to its
 entry and rejected at the incoming transfer. The same protocol over a capture of global storage
 is accepted, and the frame that created the environment writes the global again afterwards. -/
@@ -141,7 +142,7 @@ theorem consuming_invocation_moves_the_capture_into_the_callee :
       .write 1 [0]] = .accepted 11 := by
   decide +kernel
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). After `invoked`, whose result observes the source, a second invocation is accepted with an
+/-- Restated from `B6W2.second_invocation_depends_on_what_the_result_covers` of `b6-temoins-etape4.lean` (hand-written sequences, kernel verdicts). After `invoked`, whose result observes the source, a second invocation is accepted with an
 observation of the environment and with a `Modify` access to it. After `invokedOnValue`, whose
 result observes the environment leaf, it is accepted with an observation and rejected at the
 `Modify` acquisition, until the result is released. -/
@@ -163,7 +164,7 @@ def withArgument : List Op :=
    .derive 1 [1] .observe, .derive 2 [2] .modify, .enter [5, 6] [], .read 4 [0], .write 6 [2],
    .exit]
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). A second invocation is accepted. Once another holder keeps an observation of the buffer, it
+/-- Restated from `B6W2.outside_right_on_an_argument_blocks_the_second_invocation` of `b6-temoins-etape4.lean` (hand-written sequences, kernel verdicts). A second invocation is accepted. Once another holder keeps an observation of the buffer, it
 is rejected at the `Modify` acquisition of the argument, although the environment is still read
 and no result of the first invocation remains. After the release of that observation it is
 accepted. -/
@@ -185,7 +186,7 @@ def partsObserved : List Op :=
   [.enter [] [lf, lf, pt 1, pt 1], .write 0 [0], .derive 0 [0] .modify, .store 2 2,
    .derive 2 [0] .observe]
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). An observing derivative enters with an observation of the part that holds its origin, and
+/-- Restated from `B6W2.observing_derivative_enters_with_the_holder_of_its_origin` of `b6-temoins-etape4.lean` (hand-written sequences, kernel verdicts). An observing derivative enters with an observation of the part that holds its origin, and
 with a `Modify` access to that part: the protection of the origin concerns `Modify`
 parameters. -/
 theorem observing_derivative_enters_with_the_holder_of_its_origin :
@@ -205,7 +206,7 @@ def chainedObserved : List Op :=
   [.enter [] [lf, lf, lf], .write 0 [0], .derive 0 [0] .modify, .store 3 1,
    .derive 1 [1] .observe, .store 4 2]
 
-/-- Restated from the design document (annex 1; hand-written sequences, kernel verdicts). The source is written through the inner capture by a callee that holds a `Modify` access to
+/-- Restated from `B6W2.write_through_two_holders_needs_modify_on_each_link` of `b6-temoins-etape4.lean` (hand-written sequences, kernel verdicts). The source is written through the inner capture by a callee that holds a `Modify` access to
 the outer environment. Under an observation of the outer environment, or through an observing
 link, the read is accepted and the write is rejected. -/
 theorem write_through_two_holders_needs_modify_on_each_link :
