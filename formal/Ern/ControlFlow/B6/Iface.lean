@@ -155,10 +155,34 @@ theorem ifaceEq_map {σ : Nat → Nat} (hσ : Function.Injective σ) (I J : Ifac
     congr 1; funext r; exact idxOf_map_of_injective hσ _ r
   simp [ifaceEq, this]
 
+/-- The position of a formal role lies among the roles. -/
+theorem idxOf_lt : ∀ {l : List Nat} {r : Nat}, r ∈ l → l.idxOf r < l.length
+  | [], _, h => nomatch h
+  | x :: xs, r, h => by
+    rw [List.idxOf_cons]
+    by_cases hx : x = r
+    · subst hx; rw [ite_eq_left (show (x == x) = true from Nat.beq_refl x)]; simp
+    · rw [ite_eq_right (show ¬ (x == r) = true from fun e => hx (Nat.eq_of_beq_eq_true e))]
+      have hr : r ∈ xs := by
+        cases h with
+        | head => exact absurd rfl hx
+        | tail _ h => exact h
+      exact Nat.succ_lt_succ (idxOf_lt hr)
+
 /-- A role is recovered from its position. -/
-theorem getD_idxOf {l : List Nat} {r : Nat} (h : r ∈ l) : l.getD (l.idxOf r) 0 = r := by
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (List.idxOf_lt_length_of_mem h),
-    Option.getD_some, List.getElem_idxOf]
+theorem getD_idxOf : ∀ {l : List Nat} {r : Nat}, r ∈ l → l.getD (l.idxOf r) 0 = r
+  | [], _, h => nomatch h
+  | x :: xs, r, h => by
+    rw [List.idxOf_cons]
+    by_cases hx : x = r
+    · subst hx; rw [ite_eq_left (show (x == x) = true from Nat.beq_refl x)]; rfl
+    · rw [ite_eq_right (show ¬ (x == r) = true from fun e => hx (Nat.eq_of_beq_eq_true e)),
+        List.getD_cons_succ]
+      have hr : r ∈ xs := by
+        cases h with
+        | head => exact absurd rfl hx
+        | tail _ h => exact h
+      exact getD_idxOf hr
 
 /-- **The test and the correspondence of all public components** (B6.13.1): on resolved
 interfaces, `ifaceEq` holds exactly when one renaming, injective on the formal roles (sharing of a
@@ -177,8 +201,8 @@ theorem ifaceEq_iff {I J : Iface} (hI : I.wf = true) (hJ : J.wf = true) :
       simpa [canon, Iface.roles_map] using this
     refine ⟨fun r => J.roles.getD (I.roles.idxOf r) 0, ?_, ?_⟩
     · intro a ha b hb e
-      have ia := List.idxOf_lt_length_of_mem ha
-      have ib := List.idxOf_lt_length_of_mem hb
+      have ia := idxOf_lt ha
+      have ib := idxOf_lt hb
       simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hlen ▸ ia),
         List.getElem?_eq_getElem (hlen ▸ ib), Option.getD_some] at e
       have := (List.Nodup.getElem_inj hJ.1).mp e
