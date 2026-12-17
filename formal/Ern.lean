@@ -311,3 +311,4 @@ import Ern.ControlFlow.B5.ResvLink
 import Ern.ControlFlow.B5.Withdrawal
 import Ern.ControlFlow.B5.EdgeInstance
 import Ern.ControlFlow.B5.EdgePlan
+import Ern.ControlFlow.B5.EdgeWitnesses
