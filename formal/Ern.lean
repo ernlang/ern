@@ -342,3 +342,4 @@ import Ern.ControlFlow.B6.InvokeWitnesses
 import Ern.ControlFlow.B6.Escape
 import Ern.ControlFlow.B6.EscapeWitnesses
 import Ern.ControlFlow.B6.Integrity
+import Ern.ControlFlow.B6.Duty
