@@ -7,9 +7,9 @@ Passe unique, livrée le 2026-12-17. Branche locale `formal/spec3-b5`.
 | Base de confiance `S` | `436141f84bf418cf7c130e614abd7ac333d8e680`, arbre `87f377326ff353c6145d5a04598ebf68639361af` |
 | `T5` (pointe de `formal/spec3-b4`) | `31d3899d68cfa15a9924152aa7642061329c7870`, arbre `7100373b2313baef306a5cba020e257c3f3601b8` |
 | Tête de code | `2646d220e53515696b2b1c9968c01884d3811ef5`, arbre `a7f940131ab3b363635359959b3d6daed54edbfd` |
-| Commits de rapport antérieurs | aucun : ce rapport est le premier de la campagne |
+| Commits de rapport antérieurs | `f5579c3d26f8dc3aa2d492d1643a1c374ef890e6`, arbre `baf179df5358dc847073834cb9ba43d3f54968f5` (première version de ce rapport) |
 
-Aucun merge, push, PR ni étiquette. Ce rapport est commité après la tête de code, dans un commit qui ne touche que ce fichier. Le SHA de ce commit et celui de son arbre sont donnés dans le message final.
+Aucun merge, push, PR ni étiquette. Ce rapport est commité après la tête de code, en deux commits qui ne touchent que ce fichier. Le SHA du second et celui de son arbre sont donnés dans le message final.
 
 Livrables hors dépôt :
 - `~/Downloads/spec3-b5.patch` (`git diff --binary S <tête de code>`) : SHA-256 `d106eac6b7f6c504907f92deb388966cf2def4633a90b969f2087722b8fe7324`, 7 162 090 octets.
@@ -62,7 +62,7 @@ Fichiers non suivis à la tâche 0, inventoriés, jamais touchés : `formal/repo
 
 ### 2.1 Commits
 
-Trente-neuf commits de code de `T5` à la tête de code, plus ce rapport. Messages en anglais, Conventional Commits, sans `Co-Authored-By` ; le crochet local du dépôt ajoute une ligne `Entire-Checkpoint:`.
+Trente-neuf commits de code de `T5` à la tête de code, puis les deux commits de ce rapport (`f5579c3` et le suivant). Messages en anglais, Conventional Commits, sans `Co-Authored-By` ; le crochet local du dépôt ajoute une ligne `Entire-Checkpoint:`.
 
 ```
 3718e3d feat(control-flow): add the B5 frame-held release commutation and release-list theorems
@@ -1805,19 +1805,19 @@ Dans les témoins, ces invariants sont obtenus par `reachable_inv` (S1 §57) et 
 | B2 | Par la racine 0 : ancres `[0]`, accepté (12) (A596) ; par la réservation 4 : ancres `[4]`, arrêt à 11 (A597) ; plans élaborés par `elabFail`, inchangé. La discipline admet le premier et refuse le second, avec les deux verdicts (A598). Cas supplémentaires et jumeaux : route (A599), ancre directe d'un O5 (A600), stockage par O8 (A601), témoin omis (A602), coïncidence place/autorité (A603), `nested` brut (A604). Points dus calculés sur les deux arêtes (A606). | B5.5.5 | `proved` | — | 2, 3 | instance par calcul |
 | B3 | Sur tout préfixe accepté de l'intervalle d'une réservation d'un plan discipliné, depuis un état aux invariants hérités : `Due` pour la frame créatrice, pile égale à la pile créatrice surmontée des frames imbriquées du préfixe, `dueOK` sur la suite (A591, depuis A580 sur le noyau) ; couverture de `ResvRun` dérivée (A607) puis `ResvRun.preserve` appliqué avec ses prémisses exactes : feuille utilisable, initialisation inchangée, aucun `Modify` effectif (A608). Jumeau de cession : A605. | B5.5.1, B5.5.2 ; B4.4 | `proved` | `KInv s`, `HeldAnchored s`, `AnchorsExist s`, `DDSound k`, `r.ident = s.A.length`, O1 accepté de `s` à `s₁`, `dueOK r 0 (pre ++ more)`, aucune fin propre dans `pre`, `ORun k s₁ (kops pre) t` ; pour A608, aucune écriture partagée de `l` | 2, 3 | général |
 | B4 | À la fin propre dans la frame propriétaire : la frame créatrice est de nouveau courante, les cinq composantes de `ReleasePre` valent et la fin a sa forme (A592, depuis A581) ; liste des réservations dues d'une frame : run de retraits en ordre inverse (A593, A582) ; composition à une arête interrompue (A618) ; corollaire : aucune ancre n'est une réservation due (A583), donc aucune ancre de la valeur livrée après un sous-appel achevé. Sans B1, le corollaire tombe : `nested` et l'arête par 4 donnent des ancres `[4]` (A595, A597). | B5.5.3, B5.5.4 | `proved` | celles de B3 ; ni `ReleasePre`, ni succès d'O3, ni couverture de `ResvRun` | 2, 3 | général |
-| C1 | Arête d'erreur livrée élaborée (`elabEdge e1`) : `edgeOrder` et `desigDisc` vrais, accepté (25), retraits `[9, 8, 7]` contre acquisitions `[7, 8, 9]`, deux protocoles imbriqués dont l'un à deux réservations, `D` aux deux feuilles `Init` (A626) ; énoncé général (A625) appliqué au run (A629). Retrait avancé : refusé par `edgeOrder`, accepté par le noyau (25 et 26) (A630). Préfixes coupés : aucun n'est l'arête (A631), aucun O4 vers `D` (A687). Arête sans réservation due (A632). Erreur traitée localement : réservations englobantes gardées (A633). Requête non activable (A665), `trap` (A664, A689), `fail` (A690), `reject` (A597, A630). | B5.3.1–B5.3.3, B5.5.3, B5.1.2 | `proved` | pour A625 : `KInv`, `HeldAnchored`, `AnchorsExist`, `DDSound`, `desigDisc p`, `edgeOrder p`, `ARun k s (edgePre p) t`, `Depth 0 … = some 0` | 2, 3 | instance par calcul + général |
+| C1 | Arête d'erreur livrée élaborée (`elabEdge e1`) : `edgeOrder` et `desigDisc` vrais, accepté (25), retraits `[9, 8, 7]` contre acquisitions `[7, 8, 9]`, deux protocoles imbriqués dont l'un à deux réservations, `D` aux deux feuilles `Init` (A626) ; énoncé général (A625) appliqué au run (A629). Retrait avancé : refusé par `edgeOrder`, accepté par le noyau (25 et 26) (A630). Préfixes coupés : aucun n'est l'arête (A631), aucun O4 vers `D` (A687). Arête sans réservation due (A632). Erreur traitée localement : réservations englobantes gardées (A633). Requête non activable (A665), `trap` (A664, A689), `fail` (A690), `reject` (A597, A630). Voir 6.1.7. | B5.3.1–B5.3.3, B5.5.3, B5.1.2 | `partial` | pour A625 : `KInv`, `HeldAnchored`, `AnchorsExist`, `DDSound`, `desigDisc p`, `edgeOrder p`, `ARun k s (edgePre p) t`, `Depth 0 … = some 0` | 2, 3 | instance par calcul + général |
 | C2 | Pour tout site `s` du fragment, l'élaboration de `match move` de référence égale l'élaboration de `try` (A637). Instances : résolution identité, directe, absente, ambiguë, de même forme non déclarée (A638) ; le site `try` donne l'arête (A639) ; construction par injection directe, feuille `Uninit` de variante inactive non transférable (arrêt à 2), écriture partielle (arrêt à 4) (A640) ; identité et effets de la charge vus par O4 (A641) ; autorité stockée qui suit la charge (A642) ; observation qui ne remplace pas l'extraction et conteneur résiduel (A643). | B5.3.1, B5.2.1, B5.2.2 | `proved` | aucune | 1, 3 | général + instance |
 | C3 | Le plan d'un littéral crée exactement les O6 de ses productions imbriquées (A646). Instances : `f(move x, try g())` (A647), `transform(move x)` (A648), modification refusée et observation admise sous réservation, en accès et en O1 (A649), double déplacement direct : premier refus au second O1 `Modify` (arrêt à 8), footprint vide accepté (9), deux sources accepté (11) (A650), valeur anonyme à devoir refusée, poignée nommée admise (A651), `x = try f(x)` interrompu (A652). | B5.4, B5.3.4 | `proved` | aucune | 1, 2, 3 | général + instance |
 | D1 | Voir 6.1.1. | B5.6.1, B5.6.2, B5.1.3 | `partial` | celles de `actions_order_run`, `exit_path_run`, `completion_path_run` | 2 | général + instance |
 | D2 | Voir 6.1.2. | B5.1.4, B5.6.3, B5.6.4 | `partial` | — | 1, 3, 4 | définition + instance |
 | D3 | Voir 6.1.3. | B5.3.3, B5.6.1, B5.6.2, B5.6.4, B5.6.5 | `partial` | — | 3 | instance par calcul |
-| E1 | Pénurie physique : `trap` avant l'entrée, aucun pas ne suit ; compteur logique : erreur ordinaire ; admis (A689). Échecs explicites d'O14 (sous `kX`) et d'O18 : état d'entrée préservé, effets d'opérandes conservés, appelant qui continue, nouvel essai après reset accepté (9) (A690). Refus de préparation d'un contexte avant C5 : lignes d'admission de l'automate (A695, A697). Limites de pile réelles : `open`, receveur réalisation (B5.7.1 [H]). | B5.7 | `proved` | — | 3, 5 | instance par calcul |
+| E1 | Pénurie physique : `trap` avant l'entrée, aucun pas ne suit ; compteur logique : erreur ordinaire ; admis (A689). Échecs explicites d'O14 (sous `kX`) et d'O18 : état d'entrée préservé, effets d'opérandes conservés, appelant qui continue, nouvel essai après reset accepté (9) (A690). Refus de préparation d'un contexte avant C5 : lignes d'admission de l'automate (A695, A697). Limites de pile réelles : `open`, receveur réalisation (B5.7.1 [H]). Voir 6.1.8. | B5.7 | `partial` | — | 3, 5 | instance par calcul |
 | E2 | Voir 6.1.4. | B5.8 | `partial` | — | 2, 3 | général + instance |
 | E3 | Voir 6.1.5. | B5.9 | `partial` | — | 3 | instance par calcul |
 | F1 | Aucun énoncé Lean. Voir 6.1.6. | B5.10.1 | `partial` | — | — | conditionnel (non écrit) |
 | F2 | Bilan de la section 6.3. | B5.10.2, B5.10.3 | `proved` | — | — | bilan |
 
-Décompte : `proved` 11 (A1, A2, B1, B2, B3, B4, C1, C2, C3, E1, F2), `partial` 7 (A3, D1, D2, D3, E2, E3, F1), `refuted` 0, `open` 0, `blocking` 0.
+Décompte : `proved` 9 (A1, A2, B1, B2, B3, B4, C2, C3, F2), `partial` 9 (A3, C1, D1, D2, D3, E1, E2, E3, F1), `refuted` 0, `open` 0, `blocking` 0. Comme au bloc B4 (B4.11.1), chaque ligne mesure la demande entière : une sous-exigence remplie seulement par un mandataire que ce rapport liste comme limite rend la ligne `partial`.
 
 #### 6.1.1 D1
 
@@ -1852,7 +1852,7 @@ Partiel : A691 n'est pas relié à la sortie de `callStep` et ne couvre que la p
 
 #### 6.1.5 E3
 
-Établi : la base ne sort jamais ; un local pinned bloque la sortie et la fin d'usage ; sortie acceptée après le retrait du pin (A698). Place statique pinned qui survit au retour de l'entrée (A699), avec le préfixe accepté et le verdict du pas suivant (A700) ; O16 accepté sous `kB`, rejeté sous `KN`, et le pin statique survit au retour sous `KN` (A701). Statut final de l'entrée propre, et ses trois jumeaux refusés : dépendance, autorité stockée, pin (A703).
+Établi : la base ne sort jamais ; un local pinned bloque la sortie et la fin d'usage ; sortie acceptée après le retrait du pin (A698). Place statique pinned qui survit au retour de l'entrée (A699), avec le préfixe accepté et le verdict du pas suivant (A700) ; sous `kB`, le run `[enter [] [lf], write 0 [0], pin 0, unpin 0]` aboutit ; sous `KN`, il n'aboutit pas (`isSome = false`), et le pin statique survit au retour sous `KN` (A701). A701 ne localise pas le pas qui échoue et ne distingue pas `reject` de `fail`. Statut final de l'entrée propre, et ses trois jumeaux refusés : dépendance, autorité stockée, pin (A703).
 
 Partiel : « un descendant dépendant d'un local mourant interdit déjà O7 » n'est pas atteint : dans les séquences de A702, la dépendance d'un local extérieur sur un local intérieur est rejetée dès sa création (O5, arrêt à 4), de même que le stockage (O8, arrêt à 4) ; la dépendance inverse est acceptée et la frame intérieure sort (6). Les contrastes de CF-T61 sur les enfants vivants restent `open` (receveur : bloc B7 et Spec 9). `ExternallyQuiescent` reste une propriété du contrat d'hébergement (B5.9.2 [O]). Les états construits sont des états mémoire du noyau ; aucune configuration de contrôle n'est atteinte sous `EndedCoherent`.
 
@@ -1864,6 +1864,18 @@ Aucun théorème de composition n'est écrit. Résultats plus faibles, distincts
 - `StorageEnded` n'est établi que par `close_post` du bloc B2 sur l'instance de référence, hors de B5.
 
 `NoInvalidSurvivor`, `TerminationObligationsSatisfied`, `BindingsClosed`, `ContinuationReady`, la justification d'O7, C6 ou C7 et l'ordre des événements : `open`. Obstacles : pas de simulation du corps sur les préfixes et les issues (L5, référence du bloc B3), pas de transport des effets ni de couverture des plans (L9, B4-O19), pas de stabilité sous interférence (bloc B7). Receveurs : référence du bloc B3, blocs B7 et B8.
+
+#### 6.1.7 C1
+
+Établi : l'arête élaborée et exécutée jusqu'au bout, ses exigences de forme (deux réservations dans un protocole, deux protocoles imbriqués, retraits en ordre inverse d'acquisition distinct de l'ordre textuel, O4 du conteneur entier), l'énoncé général des retraits (A625) et son application (A629), le retrait avancé (A630), les préfixes coupés (A631, A687) et le traitement local (A633).
+
+Partiel : la sélection du motif `Error` n'est pas reliée au plan de l'arête ; elle est établie sur la machine du bloc B2 (D1), sans correspondance construite avec `elabEdge`. La requête non activable n'est exercée que sur la machine jouet du bloc B2 (décision 15). `fail` et `trap` sont des témoins séparés, hors de l'arête (A664, A689, A690).
+
+#### 6.1.8 E1
+
+Établi : pénurie physique contre compteur logique et admission (A689) ; échecs explicites d'O14 et d'O18 avec état d'entrée préservé et effets d'opérandes conservés (A690). Aucun `fail` de noyau n'est ajouté ; le contrôle d'admission est distinct de la preuve de budget (B5.7.1 [H]).
+
+Partiel : le refus de préparation d'un contexte avant C5 n'est représenté que par l'automate abstrait de création composite (décision 13), le même qui rend E2 `partial` ; la pénurie physique est une branche abstraite de la machine jouet (décision 12).
 
 ### 6.2 Énoncés élaborés des théorèmes
 
@@ -4281,14 +4293,14 @@ Voir la section 9.
 
 Contrôle demandé : aucune fonction d'élaboration ni aucun contrôle de désignation, de formation ou de fermeture ne mentionne, dans sa fermeture de dépendances, un pas du noyau, une de ses préconditions, ni le jugement du bloc B3.
 
-Méthode (outil hors dépôt, `lake env lean`) : pour chaque racine, fermeture transitive des constantes employées (type et valeur), puis recherche de toute constante dont le nom contient `KernelOp.Step`, `lstep`, `lrun`, `judge`, `Judged`, `Outcome3`, ou, dans `Ern.MemoryModel`, `Pre` ou `Eff`. Résultat : aucune.
+Aucune fermeture ne contient de constante d'un module `Ern.MemoryModel.*`. Méthode (outil hors dépôt, `lake env lean`) : pour chaque racine, fermeture transitive des constantes employées (type et valeur), puis recherche de toute constante dont le nom contient `KernelOp.Step`, `lstep`, `lrun`, `judge`, `Judged`, `Outcome3`, ou, dans `Ern.MemoryModel`, `Pre` ou `Eff`. Résultat : aucune.
 
 | Racine | Constantes dans la fermeture | Modules `Ern.*` de la fermeture |
 |---|---|---|
 | `desigDisc` | 556 | `B4.Plan`, `B4.PlanFacts`, `B5.Discipline` |
 | `witMatchAll` | 457 | `B4.Plan`, `B5.Discipline` |
 | `elabEdge` | 156 | `B4.Plan`, `B5.Discipline`, `B5.EdgePlan` |
-| `edgeOrder` | 562 | `B4.Plan`, `B5.Discipline`, `B5.EdgePlan`, `B5.Withdrawal` (définitions `acquisitions`, `dueKeys` seulement) |
+| `edgeOrder` | 562 | `B4.Plan`, `B5.Discipline`, `B5.EdgePlan`, `B5.Withdrawal` (la définition `dueKeys` et ses auxiliaires seulement) |
 | `elabTry` | 479 | `B4.Plan`, `B5.TryMatch` |
 | `elabMatch` | 511 | `B4.Plan`, `B5.TryMatch` |
 | `asMatch` | 78 | `B4.Plan`, `B5.TryMatch` |
@@ -4388,7 +4400,7 @@ Exercice : F formation, P discipline de protocole, G énoncé général, N témo
 | CF-T60 | N | A697 coupures, A695 | C5 (B7) |
 | CF-T61 | N | A699–A703 statut d'entrée, pin statique | enfants vivants (B7, Spec 9) |
 
-Cas liés cités par B5.10.3 : CF-T13 et CF-T14 (aucun témoin) ; CF-T22, CF-T31, CF-T32, CF-T34, CF-T35, CF-T40, CF-T46, CF-T49 (aucun témoin, bloc B7) ; CF-T31 et CF-T32 (coupures de l'automate, A697) ; CF-T33 et CF-T36 (aucun témoin) ; CF-T43 (A652, partiel) ; B4-T22 (A690) ; B4-T23 (A685, partiel) ; B4-T26 (A631, A687) ; B4.6.2 (A688). Cas de B5.5.5 : `held` (A564), `nested` (A595, A604), `edge 0` et `edge 4` (A596–A598), plusieurs réservations sœurs (A563, A566–A569), O5 direct (A600), route cachée (A599).
+Cas liés cités par B5.10.3 : CF-T13 et CF-T14 (aucun témoin) ; CF-T22, CF-T34, CF-T35, CF-T40, CF-T46, CF-T49 (aucun témoin, bloc B7) ; CF-T31 et CF-T32 (coupures de l'automate abstrait, A697, sans C5 ; bloc B7) ; CF-T33 et CF-T36 (aucun témoin) ; CF-T43 (A652, partiel) ; B4-T22 (A690) ; B4-T23 (A685, partiel) ; B4-T26 (A631, A687) ; B4.6.2 (A688). Cas de B5.5.5 : `held` (A564), `nested` (A595, A604), `edge 0` et `edge 4` (A596–A598), plusieurs réservations sœurs (A563, A566–A569), O5 direct (A600), route cachée (A599).
 
 ### 9.2 Les cas B5-T01 à B5-T20
 
@@ -4423,7 +4435,7 @@ Cas liés cités par B5.10.3 : CF-T13 et CF-T14 (aucun témoin) ; CF-T22, CF-T31
 | B5-T22 | conteneur discriminé à une partie par alternative contre emplacement commun | A634 |
 | B5-T23 | double déplacement direct d'une source contre deux sources et footprint vide | A650 |
 | B5-T24 | ouvrir, écrire, fermer avec et sans bloc intérieur | A680 |
-| B5-T25 | O16 sous un contrat sans attestation | A701 |
+| B5-T25 | O16 sous un contrat sans attestation (run qui n'aboutit pas, pas non localisé) | A701 |
 | B5-T26 | dépendance d'un local extérieur sur un local plus jeune, refusée à sa création | A702 |
 | B5-T27 | coupures de création composite sur le candidat de référence | A697 |
 
@@ -4440,9 +4452,9 @@ Chaque plan que le noyau accepte et qu'une discipline de B5 refuse, avec son jum
 | retrait avancé de l'arête `e1c` | accepté (26) | `edgeOrder` | `elabEdge e1c` admis par `edgeOrder` et arrêté par le noyau à 19 : le contraste vaut dans l'autre sens | A630 |
 | discriminant de `P` réécrit après la fin de l'arête (`e1w`) | accepté (26) | `prepStable` (B5.1.3) | `e1` | A673 |
 | `depend 7 1` sur la feuille de `D` (`eD`) | accepté (26) | `destReserved` (B4.6.2) | `e1` | A688 |
-| témoin d'autorité omis (dérivation depuis la racine sans témoin) | le plan rendu est celui du jumeau, accepté (6) : le noyau ne lit pas les témoins | `witMatchAll` (B4.4) | témoin déclaré : les deux contrôles vrais, accepté (6) | A602 |
+| témoin d'autorité omis (dérivation depuis la racine sans témoin) | verdict non énoncé pour ce plan ; le jumeau avec témoin, aux mêmes opérations rendues, est accepté (6) | `witMatchAll` (B4.4) | témoin déclaré : les deux contrôles vrais, accepté (6) | A602 |
 
-Refus sans plan exécutable : T2 (A676, A677), T1 (A679), résolution d'injection (A638) : « sans objet » pour le noyau. Valeur anonyme à devoir (A651) : `dispositionOK` refuse ; le noyau, sur le mandataire, refuse aussi la sortie (arrêt à 5) ; ce n'est pas un écart.
+Refus sans plan exécutable : T2 (A676, A677), T1 (A679), résolution d'injection (A638) : « sans objet » pour le noyau. Valeur anonyme à devoir (A651) : `dispositionOK` refuse ; le noyau, sur le mandataire, refuse aussi la sortie (arrêt à 5). `dispositionOK` n'a donc pas de paire « acceptée par le noyau, refusée par B5 » : l'écart demandé par le brief manque pour cette discipline. Le contrôle de formation T2 n'a pas de plan.
 
 ## 11. Raccordements
 
@@ -4534,7 +4546,7 @@ Ils sont employés avec leurs prémisses exactes. Énoncés élaborés des princ
 Aucun énoncé retiré par le brief n'est réintroduit. Révisions faites pendant la campagne, toutes dans des fichiers créés par elle :
 
 1. **`t2` (révisé, `f9260f9` → `5f136c6`).** Texte d'origine : `| .block body yld => t2L inAct body && t2O inAct yld`, `| .is_ e body => t2 inAct e && t2L inAct body`, `| .call body _ => t2L false body`. Raison : `t2L` lisait les éléments d'un corps comme des positions de valeur et admettait une expression récupérable nue dans un bloc. Révision : `t2S` pour les positions d'instruction (`!(outer t).isRecov && t2 inAct t && t2S inAct ts`). La définition devient plus stricte, conformément à B5.1.4.
-2. **Jumeaux de T2 (révisé, `2a62bcd` → `065271f`).** Une attente initiale de `t2_twins` donnait faux pour `.defer (.block [.bind (.call …(.recov …))] none)` ; la valeur correcte est vrai (une liaison). Le jumeau faux ajouté est l'élément nu `.bind (.block [rv] none)` et `.defer (.block [rv] none)`.
+2. **Jumeaux de T2.** Avant le premier commit de `FormationWitnesses`, `try_escaping_an_action_is_ill_formed` attendait faux pour `.defer (.block [.bind (.call [.bind (.try_ rv)] (.recov .plain))] none)` ; la valeur de la définition est vrai (une liaison du résultat d'une fonction qui garde sa frontière). L'attente a été corrigée et le jumeau faux `.defer (.block [.expr (.call …)] none)` ajouté. Puis `065271f` ajoute à `t2_twins` les conjonctions `t2 false (.bind (.block [rv] none)) = false`, `t2 false (.defer (.block [rv] none)) = false` et `t2 false (.bind (.block [pv] none)) = true`, qui exercent la révision 1.
 3. **Témoins de retour d'erreur (révisé, `49c0637` → `949ecd4`).** Texte d'origine : `.xfer (.named 9) Reason.error.cls` écrit en dur dans `pInner` et `pProp`. Raison : la classe doit venir du motif que `retReason` sélectionne. Révision : `errRet := .xfer (.named 9) (retReason (some (.var (.err (.data 1))))).cls`.
 4. **Lien entre curseur et motif (ajouté, `0f0c4ba`).** `ordinary_closing_step` et `error_closing_step` relient le motif au pas de fermeture ; la docstring de `closure_under_reason` dit que l'absence de rejeu est l'équation de préfixe, et que distinction et sélection valent par construction de `selOcc`.
 5. **`CEv.admit` renommé `CEv.admitOk` (`a2e88db`).** Raison : le `grep` d'`AGENTS.md`.
@@ -4544,7 +4556,10 @@ Aucun énoncé retiré par le brief n'est réintroduit. Révisions faites pendan
 9. **`Tm` sans `deriving Repr` (`3f72590`).** La dérivation engendrait une constante `opaque` partielle, inutilisée.
 10. **Docstring de `Withdrawal` (`957315b`).** Elle nommait un module inexistant ; elle nomme maintenant `edgeOrder`.
 
-Aucun énoncé n'a été affaibli pour obtenir une preuve.
+11. **`error_exit_path_run` (révisé avant son premier commit, `6936a9d`).** Texte initial de la conclusion : `∃ trc th, cfg'.thr c = some th ∧ TRun S c th₀ trc th ∧ ∃ pre rem, exitItems t th₀.kont = pre ++ rem ∧ (labeledRemovals (exitItems t th₀.kont) th₀ trc).map (·.2) = pre ∧ (∀ x ∈ pre, x ∉ itemsOf th.kont) ∧ (rem = [] → Landed t th₀.kont th) ∧ (∀ x ∈ rem, x ∈ itemsOf th.kont)`. Raison : `exit_path_run` du bloc B2 ne donne pas l'implication `rem = [] → Landed` ; sa dernière conjonction est une disjonction (résolution en cours avec un reste `Rest`, ou atterrissage), et un run peut s'arrêter après le dernier retrait sans avoir atterri. Révision : la conclusion reprend cette disjonction telle quelle, `((∃ J Rest, th.kont = J ++ Rest ++ kept t th₀.kont ∧ itemsOf Rest = rem) ∨ (rem = [] ∧ Landed t th₀.kont th))`. La révision abandonne une conclusion que le théorème du bloc B2 ne donne pas ; elle n'affaiblit aucun énoncé prouvé.
+12. **Docstrings de la discipline et du point dû (`a45e399`, `9e7e7c5`).** `desigDisc` dit ce qu'il prend tel quel (les rôles) et ce qu'il ne contrôle pas ; `due_point_of_the_two_edges` dit qu'il est un calcul, pas une application de `plan_release_at_end`. Aucun énoncé changé.
+
+Hors la révision 11, aucun énoncé n'a été remplacé par un énoncé plus faible pour obtenir une preuve.
 
 ## 13. Constats sur les specs gelées
 
@@ -4568,6 +4583,10 @@ Aucun. Aucune obligation réfutée ; aucune prémisse nécessaire hors de la con
 6. Les théorèmes généraux portent sur un seul contexte ; aucune garantie d'interférence.
 7. `NormalTerminal` et `ExternallyQuiescent` ne sont pas représentés.
 8. Un plan produit par une élaboration brute n'établit ni qu'un programme source l'atteint ni qu'un contrôle statique l'accepte (B5.5.5 [O]).
+9. Non-vacuité : aucun témoin de B5 n'habite les prémisses de A662 (`error_exit_path_run`), de A663 (`ordinary_completion_run`) ni de A691 (`installs_phase`). Leurs prémisses sont celles des théorèmes du bloc B2 ou de l'élaboration du bloc B4 ; D1 et E2 restent `partial`.
+10. A701 lit `isSome = false` sous `KN` : il ne localise pas le pas qui échoue et ne distingue pas `reject` de `fail`.
+11. `dispositionOK` n'a pas de témoin accepté par le noyau et refusé par B5 (section 10).
+12. Des docstrings nomment les blocs précédents « B2 », « B3 », « B4 » sans le mot « bloc » (`Closure`, `ClosureWitnesses`, `ExhaustWitnesses`, `FormationWitnesses`, `Boundary`, `ResvLink`). Ce ne sont pas des étiquettes d'obligation du brief ; aucune docstring ne cite le brief, une obligation A1–F2 ni un numéro du rapport.
 
 ### 14.3 Alternatives de conception rencontrées
 
