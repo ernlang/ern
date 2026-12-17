@@ -304,3 +304,4 @@ import Ern.ControlFlow.B5.Release
 import Ern.ControlFlow.B5.WitnessBase
 import Ern.ControlFlow.B5.ReleaseWitnesses
 import Ern.ControlFlow.B5.Persist
+import Ern.ControlFlow.B5.Discipline
