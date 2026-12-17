@@ -6,7 +6,7 @@ import Ern.ControlFlow.B5.ClosureWitnesses
 The machine of B2 on its toy interface, unchanged, with the codes of the example of B6.11.3 given
 by hand: `act 1` is the action `close(file)`, `act 2` the construction of a closure by
 `move file`, `act 3` an operation after a recoverable one. The kernel verdicts of the selected
-action are those of the deferred close of a moved file (lot D witnesses); the link between the
+action are those of the deferred close of a moved file (`DutyWitnesses`); the link between the
 codes and those runs is hand-written.
 
 Not represented: the contents of the actions on the machine (its interface does not carry places
