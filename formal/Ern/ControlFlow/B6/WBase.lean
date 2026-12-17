@@ -50,14 +50,14 @@ def sw (a b n : Nat) : Nat := if n = a then b else if n = b then a else n
 
 /-- A view with the authority identities `a` and `b` exchanged: in the list of authorities, in
 origins and in anchors (places are not renamed: S1 §39, §42, two identity spaces). -/
-def View.swapA (a b : Nat) (v : View) : View :=
+def swapV (a b : Nat) (v : View) : View :=
   { v with
     auths := (List.range v.auths.length).filterMap fun i =>
       (v.auths[sw a b i]?).map fun y => { y with origin := y.origin.map (sw a b) }
     anchors := v.anchors.map (·.map (sw a b)) }
 
 /-- The final view of a trace. -/
-def STrace.last (t : STrace) : View := t.before t.steps.length
+def lastV (t : STrace) : View := t.before t.steps.length
 
 /-- An `&x` field of source `s` stored in the leaf `l`, the right over the leaf given by `dr`. -/
 def obsF (s l dr : Nat) : LField := .obs (.abs s) [] [.abs s] (.abs l) (.abs dr)
