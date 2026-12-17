@@ -309,3 +309,4 @@ import Ern.ControlFlow.B5.PlanKernel
 import Ern.ControlFlow.B5.DesigWitnesses
 import Ern.ControlFlow.B5.ResvLink
 import Ern.ControlFlow.B5.Withdrawal
+import Ern.ControlFlow.B5.EdgeInstance
