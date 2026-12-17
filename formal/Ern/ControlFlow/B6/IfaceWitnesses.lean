@@ -1,4 +1,5 @@
 import Ern.ControlFlow.B6.InvokeWitnesses
+import Ern.ControlFlow.B6.DutyWitnesses
 import Ern.ControlFlow.B6.Iface
 import Ern.ControlFlow.B6.Table
 
@@ -116,10 +117,25 @@ theorem prefix_effect_without_return :
     vd L0 preE3 dvg = some (.accepted 7) ∧ vd L0 preE3 tgt = some (.accepted 8) ∧
     (dvg.map fun q => returns q.1) = some false ∧
     chk (fun c p => decide (prefixEffects false c p = [(.param 0, .write)])) L0 preE3 dvg = some true ∧
-    chk (retOnlyOK false ifRO) L0 preE3 dvg = some true ∧
-    chk (prefixOK false ifRO) L0 preE3 dvg = some false ∧
-    chk (retOnlyOK false ifRO) L0 preE3 tgt = some false ∧
-    chk (prefixOK false ifRW) L0 preE3 dvg = some true := by
+    chk (retOnlyOK false ifRO []) L0 preE3 dvg = some true ∧
+    chk (prefixOK false ifRO []) L0 preE3 dvg = some false ∧
+    chk (retOnlyOK false ifRO []) L0 preE3 tgt = some false ∧
+    chk (prefixOK false ifRW []) L0 preE3 dvg = some true := by
+  and_intros <;> decide +kernel
+
+/-- An invocation interface in modification that declares a write through the receiver; its twin
+declares the consumption as well. -/
+def ifW : Iface := ⟨[], some .modify, [], [], [], [], [.write], [(0, [])], [], [], false, false, none⟩
+
+/-- **A consumption before an error return is a prefix effect** (B6.12.1, B6.13.3; B6.7.2): the
+extraction of the buffer by `d2neg` is read on its plan as a consumption through the receiver; an
+interface that declares only the write refuses it, its twin that declares the consumption admits
+it. -/
+theorem consumption_is_a_prefix_effect :
+    chk (fun c p => decide (prefixEffects true c p = [(.param 0, .consume)])) L0 envD1 d2neg =
+      some true ∧
+    chk (prefixOK true ifW []) L0 envD1 d2neg = some false ∧
+    chk (prefixOK true { ifW with recvPre := [.write, .consume] } []) L0 envD1 d2neg = some true := by
   and_intros <;> decide +kernel
 
 /-! ## E5. Global storage at the contract (B6.12.3; S1 §28, §90) -/
@@ -148,16 +164,21 @@ def planR3 : Option (List (PStep Nat) × Ctx) :=
 kernel. A silent contract with an ambient access: refused by both. A silent contract with the
 access through a capturing environment along a legal chain of holders: accepted by the kernel,
 refused by the contract. A declared requirement with a legal provider and transmission: admitted
-by both. A legally established capture with the chain covered by the contract: admitted by both. -/
+by both. A legally established capture with the chain covered by the contract: admitted by both;
+the same contract allows nothing through the static root, which is no capture of the receiver
+(the kernel stops that write as well). The capture `4` is a datum of the construction. -/
 theorem global_storage_at_the_contract :
-    chk (prefixOK false ifSF) LG envG (cl LG envG [] [] [] [wr (.abs 0) [.abs 0]]) = some false ∧
+    chk (prefixOK false ifSF []) LG envG (cl LG envG [] [] [] [wr (.abs 0) [.abs 0]]) = some false ∧
     vd LG envG (cl LG envG [] [] [] [wr (.abs 0) [.abs 0]]) = some (.stopped 7 .reject) ∧
-    chk (prefixOK true ifSI) LG envG (gInv envG) = some false ∧
+    chk (prefixOK true ifSI [4]) LG envG (gInv envG) = some false ∧
     vd LG envG (gInv envG) = some (.accepted 12) ∧
-    chk (prefixOK false ifRq) LG preR3 planR3 = some true ∧
+    chk (prefixOK false ifRq []) LG preR3 planR3 = some true ∧
     vd LG preR3 planR3 = some (.accepted 6) ∧
-    chk (prefixOK false ifSF) LG preR3 planR3 = some false ∧
-    chk (prefixOK true ifCv) LG envG (gInv envG) = some true := by
+    chk (prefixOK false ifSF []) LG preR3 planR3 = some false ∧
+    chk (prefixOK true ifCv [4]) LG envG (gInv envG) = some true ∧
+    chk (prefixOK true ifCv [4]) LG envG (call0 LG envG .modify envDG [wr (.abs 0) [.abs 0]]) =
+      some false ∧
+    vd LG envG (call0 LG envG .modify envDG [wr (.abs 0) [.abs 0]]) = some (.stopped 10 .reject) := by
   and_intros <;> decide +kernel
 
 /-! ## E4. Association between code and environment (B6.1.2, B6.14.1, B6.14.2) -/

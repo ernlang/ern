@@ -8,7 +8,8 @@ the elaborated plan of one call (block B4) and compared with what its interface 
 kernel verdict is read.
 
 * `Prov`: the provenance of an authority used by the callee: the parameter `i` of its `O6`, or an
-  authority of the caller reached without parameter (a capture held by the environment).
+  authority `a` of the caller reached without parameter (a capture held by the environment, or an
+  ambient authority), named by its identity.
 * `KeepKind`: where an access is kept: the delivered result, the receiver, another caller place,
   an `O5` dependency of a caller place.
 * `retained`: the retentions of a plan (B6.9.4 non-escape by default; B6.10.3; B6.9.5).
@@ -28,10 +29,11 @@ namespace Ern.ControlFlow.B6
 open Ern.ControlFlow.B4 (KOp PStep Ctx Phase)
 
 /-- The provenance of an access used by a callee (B6.9.4): a parameter of its `O6`, by signature
-position in the parameter list of the `O6`, or an authority of the caller reached directly. -/
+position in the parameter list of the `O6`, or the authority `a` of the caller reached directly,
+from which it derives. -/
 inductive Prov where
   | param (i : Nat)
-  | capture
+  | capture (a : Nat)
 deriving DecidableEq, Repr
 
 /-- Where an access is kept after the return (B6.9.4, B6.10.3, B6.9.5). -/
@@ -68,12 +70,12 @@ def under (ls : List (Option Nat × Nat)) (p0 p q : Nat) : Nat → Bool
       | some (some r, _) => under ls p0 p r n
       | _ => false)
 
-/-- The provenance of an authority for the callee: its own, or that of a parameter, or a capture
-when it existed before the call and is no parameter. -/
+/-- The provenance of an authority for the callee: its own, or that of a parameter, or the outer
+authority itself when it existed before the call and is no parameter. -/
 def Walk.provOf (w : Walk) (c0 : Ctx) (a : Nat) : Option Prov :=
   match look a w.prov with
   | some p => some p
-  | none => if a < c0.nA then some .capture else none
+  | none => if a < c0.nA then some (.capture a) else none
 
 /-- The receiver footprint: for an invocation, the region of the parameter `0` of the `O6`; a call
 without environment has no receiver (B6.6.1). -/

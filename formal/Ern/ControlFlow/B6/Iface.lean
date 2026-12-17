@@ -23,8 +23,10 @@ Pure checks of the contract level; none reads a kernel verdict.
 Not represented: the types and ordered shapes of the parameters other than as opaque codes
 (Spec 4), the composition of eligibility from the captures (given as data), semantic inclusion of
 interfaces and every variance (B6.13.2), explicit adaptations other than as callables of their own,
-the meaning of the codes of relations, duties and waiting, and effects through authorities reached
-by more than one untracked derivation (as in `retained`).
+the meaning of the codes of relations, duties and waiting, effects through authorities reached
+by more than one untracked derivation (as in `retained`), and consumptions of places reached through
+an outer authority, whose region the plan does not record. The components `rels`, `deps`, `pre`,
+`alts` and `duties` are compared as ordered lists.
 -/
 
 set_option autoImplicit false
@@ -257,7 +259,8 @@ def eligLocal (actual need : Elig) : Bool :=
   (!need.transf || actual.transf) && (!need.share || actual.share)
 
 /-- The effects of one step of a plan, read on the walk before it: reads and writes of the callee
-through an authority of known provenance. -/
+through an authority of known provenance, and the consumption of a place by a transfer out of the
+region of an authority of known provenance whose region the plan records. -/
 def effOf (c0 : Ctx) (w : Walk) (op : KOp Nat) : List (Prov × Eff) :=
   match w.p0 with
   | none => []
@@ -265,6 +268,8 @@ def effOf (c0 : Ctx) (w : Walk) (op : KOp Nat) : List (Prov × Eff) :=
     match op with
     | .read a _ => (w.provOf c0 a).toList.map (·, Eff.read)
     | .write a _ | .writeShared a _ => (w.provOf c0 a).toList.map (·, Eff.write)
+    | .transfer p _ => w.prov.filterMap fun e =>
+        if ((look e.1 w.region).getD []).contains p then some (e.2, Eff.consume) else none
     | _ => []
 
 /-- **The effects of a plan of the body** (B6.12.1, B6.13.3): every effect of every step, prefixes
@@ -279,12 +284,15 @@ def effsOf : KMode → List Eff
   | .modify => [.read, .write]
 
 /-- **The effects an interface allows** (B6.12.1, B6.12.3): on the parameters of its roles, by
-their positions after the receiver; on the receiver and through it (an invocation); on the
-providers of its requirements, passed after the parameters (block B4 implicit accesses). -/
-def allowed (inv : Bool) (I : Iface) : List (Prov × Eff) :=
+their positions after the receiver; on the receiver and through the captures `caps` it holds (an
+invocation; the identities of the captures are data of the construction of the closure); on the
+providers of its requirements, passed after the parameters (block B4 implicit accesses). An outer
+authority that is no capture of the receiver is allowed nothing. -/
+def allowed (inv : Bool) (I : Iface) (caps : List Nat) : List (Prov × Eff) :=
   let off := if inv then 1 else 0
   I.pre.map (fun e => (.param (off + I.roles.idxOf e.1), e.2)) ++
-  (if inv then I.recvPre.flatMap fun e => [(.param 0, e), (.capture, e)] else []) ++
+  (if inv then I.recvPre.flatMap fun e => (.param 0, e) :: caps.map fun a => (.capture a, e)
+   else []) ++
   (List.range I.reqs.length).flatMap fun j =>
     match I.reqs[j]? with
     | some (_, m) => (effsOf m).map (.param (off + I.roles.length + j), ·)
@@ -292,8 +300,9 @@ def allowed (inv : Bool) (I : Iface) : List (Prov × Eff) :=
 
 /-- **Definition-site check of the prefix effects** (B6.12.1, B6.12.3, B6.13.3): every effect of
 every prefix of the plan is allowed. -/
-def prefixOK (inv : Bool) (I : Iface) (c0 : Ctx) (plan : List (PStep Nat)) : Bool :=
-  (prefixEffects inv c0 plan).all (allowed inv I).contains
+def prefixOK (inv : Bool) (I : Iface) (caps : List Nat) (c0 : Ctx) (plan : List (PStep Nat)) :
+    Bool :=
+  (prefixEffects inv c0 plan).all (allowed inv I caps).contains
 
 /-- The plan returns: it contains an `O7`. -/
 def returns (plan : List (PStep Nat)) : Bool :=
@@ -303,7 +312,8 @@ def returns (plan : List (PStep Nat)) : Bool :=
 
 /-- A check limited to the returning alternatives, the contrast of B6.13.3: the effects are
 checked on returning plans only. -/
-def retOnlyOK (inv : Bool) (I : Iface) (c0 : Ctx) (plan : List (PStep Nat)) : Bool :=
-  !returns plan || prefixOK inv I c0 plan
+def retOnlyOK (inv : Bool) (I : Iface) (caps : List Nat) (c0 : Ctx) (plan : List (PStep Nat)) :
+    Bool :=
+  !returns plan || prefixOK inv I caps c0 plan
 
 end Ern.ControlFlow.B6

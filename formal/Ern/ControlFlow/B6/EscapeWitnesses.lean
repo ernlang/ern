@@ -506,8 +506,8 @@ theorem result_destination_and_contract :
       .transfer 2 0, .exit], .accepted 7) ∧
     vd L0 preI (fI preI) = some (.stopped 6 .reject) ∧
     vd L0 preM f1 = some (.stopped 7 .reject) ∧
-    ret true L0 preR d1 = some [(.result, .capture)] ∧ esc [] true L0 preR d1 = some false ∧
-    esc [(.result, .capture)] true L0 preR d1 = some true ∧
+    ret true L0 preR d1 = some [(.result, .capture 4)] ∧ esc [] true L0 preR d1 = some false ∧
+    esc [(.result, .capture 4)] true L0 preR d1 = some true ∧
     ret true L0 preL d2 = some [(.result, .param 0)] ∧ esc [] true L0 preL d2 = some false ∧
     esc [(.result, .param 0)] true L0 preL d2 = some true := by
   and_intros <;> decide +kernel
