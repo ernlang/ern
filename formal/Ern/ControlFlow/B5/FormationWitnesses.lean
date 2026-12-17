@@ -36,7 +36,8 @@ def rv : Tm := .val (.recov .plain)
 def pv : Tm := .val .plain
 
 /-- **T2 twins** (B5.1.4): refused: a bare statement; the direct action of `defer` and of
-`errdefer`; a block containing a bare statement; a block whose yielded value is discarded.
+`errdefer`; a block containing a bare statement, written as such or as a body element; a block
+whose yielded value is discarded.
 Admitted: a binding, never inspected; a `defer` and an `errdefer` whose action is a block with a
 `match`; the subject of an `is`; a block whose yielded value is bound. -/
 theorem t2_twins :
@@ -46,6 +47,8 @@ theorem t2_twins :
     t2 false (.errdefer (.block [.expr (.match_ rv [pv, pv])] none)) = true ∧
     t2 false (.defer (.block [.expr rv] none)) = false ∧
     t2 false (.bind (.block [.expr rv] none)) = false ∧
+    t2 false (.bind (.block [rv] none)) = false ∧ t2 false (.defer (.block [rv] none)) = false ∧
+    t2 false (.bind (.block [pv] none)) = true ∧
     t2 false (.expr (.block [] (some rv))) = false ∧
     t2 false (.bind (.block [] (some rv))) = true ∧
     t2 false (.expr (.is_ rv [])) = true := by
