@@ -7,9 +7,9 @@ Passe unique, livrée le 2026-12-17. Branche locale `formal/spec3-b6`.
 | Base de confiance `S` | `436141f84bf418cf7c130e614abd7ac333d8e680`, arbre `87f377326ff353c6145d5a04598ebf68639361af` |
 | `T6` (pointe de `formal/spec3-b5`) | `71e8cf931c7b6ef26380f0bf045f2c68c196ceb9`, arbre `aa1437a0cd892e8229af982c2721da179dce487b` |
 | Tête de code | `ddef2a9de5e9e4418ec24b9d35dd721f7fa28084`, arbre `356e58dd9bf8caa084310533c6c21039ab07e464` |
-| Commits de rapport antérieurs | aucun sur la branche. Un premier commit de ce rapport, `7385a2990abbc0af81ef7eead1fbdb9b79ff13f5` (arbre `5361b24d210cfe92da6b3757b65b342409b50970`), posé sur `f0c41c99`, a été retiré par `git reset --soft` avant les huit commits de docstrings (section 13) ; jamais poussé, il ne reste qu'en objet non référencé |
+| Commits de rapport antérieurs | `deb01ff9deca85c4ff156473593a967329daf429` (arbre `1de158f83938238709d7439476af9c6220b18ac4`), première version de ce rapport sur la branche, corrigée par le commit suivant. Hors branche, un premier commit de ce rapport, `7385a2990abbc0af81ef7eead1fbdb9b79ff13f5` (arbre `5361b24d210cfe92da6b3757b65b342409b50970`), posé sur `f0c41c99`, a été retiré par `git reset --soft` avant les huit commits de docstrings (section 13) ; jamais poussé, il ne reste qu'en objet non référencé |
 
-Aucun merge, push, PR ni étiquette. Ce rapport est commité après la tête de code, dans un commit qui ne touche que ce fichier ; son SHA et celui de son arbre sont donnés dans le message final.
+Aucun merge, push, PR ni étiquette. Ce rapport est commité après la tête de code, dans des commits qui ne touchent que ce fichier ; le SHA du commit qui le contient dans cette version et celui de son arbre sont donnés dans le message final.
 
 Livrables hors dépôt :
 - `~/Downloads/spec3-b6.patch` (`git diff --binary S <tête de code>`) : SHA-256 `201af7158155b7e908e5af60ff2020523ff1921009443bd63b199ec534690cf4`, 7 698 673 octets. Appliqué par `git apply --index` sur un clone propre extrait à `S` : `git write-tree` rend `356e58dd9bf8caa084310533c6c21039ab07e464`, l'arbre de la tête de code ; deux avertissements d'espaces de fin de ligne, dans `formal/reports/spec3-b4.md` (fichier antérieur à `T6`, inchangé).
@@ -334,7 +334,7 @@ Pendant le lot E, des preuves de `Iface` atteignaient `Classical.choice` par les
 
 ### 3.4 Axiomes des théorèmes nouveaux
 
-`collectAxioms` (la fonction de `#print axioms`) sur les 162 théorèmes écrits A704–A865 : 126 `[propext, Quot.sound]`, 32 `[propext]`, 4 sans axiome ; aucun `Classical.choice`. La table complète figure en 6.2 avec chaque énoncé. Sur l'ensemble des 352 théorèmes non internes des modules B6 (écrits et engendrés, noms privés exclus) : 134 `[propext, Quot.sound]`, 83 `[propext]`, 135 sans axiome.
+`collectAxioms` (la fonction de `#print axioms`) sur les 162 théorèmes écrits A704–A865 : 126 `[propext, Quot.sound]`, 32 `[propext]`, 4 sans axiome ; aucun `Classical.choice`. Calcul (`closures.lean`) exécuté sur `f0c41c99` puis relancé sur `ddef2a9d` : sorties identiques. La table complète figure en 6.2 avec chaque énoncé. Sur l'ensemble des 352 théorèmes non internes des modules B6 (écrits et engendrés, noms privés exclus) : 134 `[propext, Quot.sound]`, 83 `[propext]`, 135 sans axiome (calcul exécuté sur `f0c41c99` ; les constantes sont identiques à la tête, 3.1 et 3.2).
 
 ### 3.5 Fermetures de dépendances
 
@@ -936,7 +936,7 @@ Numérotation dans l'ordre des modules (ordre des commits) puis des sources. Lot
 
 ### 5.5 Signatures élaborées
 
-Imprimées par `PrettyPrinter.ppSignature` dans l'environnement de la tête de code (outil hors dépôt `sigs.lean`), avec les constructeurs des types inductifs et des structures ; tous les paramètres et instances sont visibles. Noms abrégés comme indiqué en tête.
+Imprimées par `PrettyPrinter.ppSignature` (outil hors dépôt `sigs.lean`), exécuté sur `f0c41c99` puis relancé sur la tête `ddef2a9d` : sorties identiques octet pour octet, avec les constructeurs des types inductifs et des structures ; tous les paramètres et instances sont visibles. Noms abrégés comme indiqué en tête.
 
 #### `Resolve`
 
@@ -2283,7 +2283,7 @@ Admissibilité du programme vérifié contre plans volontairement incorrects : `
 
 ### 6.2 Énoncés élaborés des théorèmes
 
-Pour chaque théorème écrit : identifiant, module, axiomes calculés par `collectAxioms` (la fonction de `#print axioms`), préfixes des modules dont dépend sa clôture, puis l'énoncé imprimé par `ppSignature`. Les trois théorèmes privés (`dueOK_cons`, `acquisitions_cons`, `desigFrom_cons`) sont imprimés sous leur nom interne.
+Pour chaque théorème écrit : identifiant, module, axiomes calculés par `collectAxioms` (la fonction de `#print axioms`), préfixes des modules dont dépend sa clôture, puis l'énoncé imprimé par `ppSignature`. Les trois théorèmes privés (`dueOK_cons`, `acquisitions_cons`, `desigFrom_cons`) sont imprimés sous leur nom interne. Les deux sources (`sigs.lean`, `closures.lean`) ont été relancées sur la tête `ddef2a9d` : sorties identiques à celles de `f0c41c99`.
 
 **A704** `resolve_congr` — `Resolve` — axiomes `#[propext]` — modules : B6
 
@@ -6233,7 +6233,7 @@ Les adaptateurs (`Adapter`, `Run`), les preuves sur le noyau (`OwnStoreKernel`, 
 
 | Limite de B5.11.4 | Ce que le contrôle de B6 lit | Sens de l'écart au bloc B5 | Résultat ici | Jumeau, verdicts indépendants |
 |---|---|---|---|---|
-| Témoins absents sur des pas élaborés (`elaborated_edge_fails_the_witness_correspondence`) | chaque opération produite par `elabLit6`, `elabLitInt`, `elabInvoke` porte ses témoins, reconstruits sur la trace | omission | `witTrace` vrai sur les vingt-quatre exécutions de littéraux élaborés vérifiées par `ck` (A752, A755, A757, A759–A762, A764–A769) ; non évalué sur les plans d'invocation (A780–A782 et suivants) ; aucun théorème « tout plan élaboré passe » | négatif non produit : aucun plan élaboré sans témoin n'est construit |
+| Témoins absents sur des pas élaborés (`elaborated_edge_fails_the_witness_correspondence`) | chaque opération produite par `elabLit6`, `elabLitInt`, `elabInvoke` porte ses témoins, reconstruits sur la trace | omission | `witTrace` vrai sur les vingt-six exécutions de littéraux élaborés vérifiées par `ck` (A752, A755, A757, A759–A762, A764–A769) ; non évalué sur les plans d'invocation (A780–A782 et suivants) ; aucun théorème « tout plan élaboré passe » | négatif non produit : aucun plan élaboré sans témoin n'est construit |
 | Rôles supprimables (`discipline_without_roles_admits_the_rejected_edge`) | les rôles sont produits par l'élaborateur et recalculés (`annot6`) | omission | structurel : aucune annotation n'est une entrée du contrôle | négatif non produit |
 | Numérotation fausse après une production imbriquée (`literal_plan_misnumbers_…`) | identités prises au noyau (`SRef.res`) | échec au noyau | A766 : plan B5 rejeté à 8, inchangé ; plan B6 accepté, retraits 4 et 6 ; A729 général | les deux verdicts sur la même entrée |
 | Modes et footprints non contrôlés (`witness_check_ignores_transfers_modes_and_footprints`) | mode et footprint de chaque exercice, deux côtés d'O4 (`needs`) | omission | par définition ; positif sur les instances élaborées | négatif non produit (pas de plan élaboré à témoin dégradé) |
@@ -6491,7 +6491,7 @@ Plan que le contrôle refuse et que le noyau refuse aussi, cité pour le trou co
 
 ### 12.1 Théorèmes réutilisés hors de B6
 
-Calcul hors dépôt (`reused.lean`) dans l'environnement de la tête de code : pour chaque constante des modules B6, les théorèmes `Ern.*` hors B6 que sa valeur emploie directement (auxiliaires exclus). Seize théorèmes ; pour chacun, module, axiomes (`collectAxioms`), emplois dans B6 (noms non internes, six au plus) et énoncé élaboré (`ppSignature`).
+Calcul hors dépôt (`reused.lean`) exécuté sur `f0c41c99` puis relancé sur la tête `ddef2a9d` (sorties identiques) : pour chaque constante des modules B6, les théorèmes `Ern.*` hors B6 que sa valeur emploie directement (auxiliaires exclus). Seize théorèmes ; pour chacun, module, axiomes (`collectAxioms`), emplois dans B6 (noms non internes, six au plus) et énoncé élaboré (`ppSignature`).
 
 **`B5.Due.entry`** — `Ern.ControlFlow.B5.Persist` — axiomes `#[propext]` — emplois 1: [B6.own_store_held]
 
@@ -6709,6 +6709,7 @@ Définitions réutilisées sans théorème : `B5.t1`, `RetAlt`, `Alt`, `desigDis
 | `dueOK6_lift`, `acquisitions6_lift`, `desigFrom6_lift` | `f0c41c99` : preuves dépliant par lemmes `rfl` privés ; énoncés inchangés | réalisation à nouveau de lemmes d'équation de B5 (3.2) |
 | preuves de `Iface` | `ed4a246a` : inductions locales ; énoncés inchangés | `Classical.choice` par les instances `BEq` de `Nat` |
 | docstrings des modules de témoins et de `Resolve` | huit commits `docs(control-flow)` (`c10fd66a` à `ddef2a9d`) : les docstrings et titres de section citaient des étiquettes locales (« annex 1 », « lot B », « row 1 of C1 », « C1. … », « B6-T02 ») ; ils citent désormais les sections du document de conception (B6.18, B6.9.2, B5.11.4) et les fichiers joints (`B6W1.<nom>` de `b6-temoins-etape2.lean`, `B6W2.<nom>` de `b6-temoins-etape4.lean`) ; énoncés et preuves inchangés | règle des docstrings du brief (sources documentaires) |
+| docstring de A761 (`refused_own_storage_request_corresponds`) | non modifiée : elle cite « B6.3.4 (i) », où « (i) » est la numérotation de l'obligation A2 du brief, absente de B6.3.4 ; relevé après la tête de code, laissé tel quel | règle des docstrings du brief |
 | A785, A786 | énoncés réfutés, écrits comme tels | formulations « environnement entier suffit » et « résultat actif interdit » fausses |
 
 Aucun énoncé retiré par le brief n'est réintroduit : ni capture implicite par copie, ni ordre par première occurrence, ni invocation par partition de l'environnement, ni démontage d'environnement sans invocation, ni contrat d'état résiduel comme jumeau de B6-T25.
