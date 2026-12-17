@@ -349,3 +349,4 @@ import Ern.ControlFlow.B6.Table
 import Ern.ControlFlow.B6.IfaceWitnesses
 import Ern.ControlFlow.B6.Compose
 import Ern.ControlFlow.B6.ComposeWitnesses
+import Ern.ControlFlow.B6.Export
