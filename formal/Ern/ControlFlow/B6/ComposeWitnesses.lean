@@ -158,7 +158,7 @@ def evsX : List Ev := [.req, .req, .intf (.read 0 [0])] ++ List.replicate 11 .re
 def osX : List Op := a1.take 2 ++ [.read 0 [0]] ++ a1.drop 2
 
 /-- **The composition on an instance** (B6.17.5; DS-B6-10). The plan is that of the literal
-`envMut` followed by the consuming invocation of lot B, closed by its `O7`. The premises hold with
+`envMut` followed by the consuming invocation of `InvokeWitnesses`, closed by its `O7`. The premises hold with
 the invariant "reached by the first `i` requests" and the independent class of reads (`run_prem`):
 on every raw prefix, the next request is not rejected. A raw prefix with an interfering read is
 inhabited and reaches the landing. -/
@@ -184,12 +184,12 @@ theorem composition_instance :
 
 /-! ## A plan of the corpus that is rejected -/
 
-/-- The plan of row 1 of C1 (lot C), whose delivery is rejected. -/
+/-- The plan of row 1 of the table of B6.9.2, whose delivery is rejected. -/
 def bad : List Op := cat preM f1
 
 /-- **A rejected plan satisfies the premises under no invariant** (B6.17.5): the program verified
 by the composition is distinguished from the deliberately incorrect plans of the corpus; for the
-plan of row 1 of C1, the raw prefix of its seven first requests reaches a state where the eighth,
+plan of row 1 of B6.9.2, the raw prefix of its seven first requests reaches a state where the eighth,
 `transfer 3 0`, is rejected, so no invariant satisfies the premises. -/
 theorem rejected_plan_has_no_premises :
     ¬ ∃ Inv : Nat → S3 → Prop, F1Prem kB (kp bad) isRead Inv L0.kern := by
@@ -244,7 +244,7 @@ theorem storage_ended_instance :
     subst hm; trivial
   exact ⟨n, _, hn, by rw [raw_nreq hn]; decide +kernel⟩
 
-/-! ## D1. Integrity along the body of a real run (B6.7.1) -/
+/-! ## Integrity along the body of a real run (B6.7.1) -/
 
 /-- The construction of `envD1` and the normal return of its invocation `nOk`. -/
 def fullD : List Op := cat envD1 nOk
