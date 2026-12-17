@@ -163,14 +163,15 @@ inductive IV where
   | moved
 deriving DecidableEq, Repr
 
-/-- A state, projected (S1 §38): the current frame, the frame stack, the authorities, and for
-each place its initialization state and its anchors. -/
+/-- A state, projected (S1 §38, §39): the current frame, the frame stack, the authorities, and
+for each place its initialization state, its anchors and its leaves. -/
 structure View where
   top : Nat
   frames : List Nat
   auths : List AV
   inits : List IV
   anchors : List (List Nat)
+  fps : List (List Nat)
 deriving DecidableEq, Repr
 
 /-- The verdict of a refused request (S1 §58). -/

@@ -44,13 +44,14 @@ def iview : InitSt → IV
   | .init => .init
   | .moved => .moved
 
-/-- **The projection of a kernel state** (S1 §38, §41, §42, §64): the current frame, the frame
-stack, for each authority its activity, holder, own mode, origin and footprint, for each place its
-initialization state and its anchors. -/
+/-- **The projection of a kernel state** (S1 §38, §39, §41, §42, §64): the current frame, the
+frame stack, for each authority its activity, holder, own mode, origin and footprint, for each
+place its initialization state, its anchors and its leaves. -/
 def view (s : S3) : View :=
   ⟨s.top, s.F, s.A.map fun y => ⟨y.active, hview y.holder, kmode y.mode, y.origin, y.footprint⟩,
    (List.range s.P.length).map fun l => iview (s.I l),
-   (List.range s.P.length).map s.D⟩
+   (List.range s.P.length).map s.D,
+   (List.range s.P.length).map (footprint s.P)⟩
 
 section
 variable (k : K) [∀ r r', Decidable (k.DeclaredDisjoint r r')] [DecidablePred k.SharedMutable]
