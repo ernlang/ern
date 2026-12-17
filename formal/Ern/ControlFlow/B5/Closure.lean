@@ -13,11 +13,15 @@ The machine is that of block B2 (`SStep`, `SRun`, `TRun`); nothing is added to i
   of actions (most recent first), and those the reason selects; `selectActs_occ`: the bodies
   `selectActs` runs are the bodies of the selected occurrences, in order. The number of an
   occurrence distinguishes occurrences with identical bodies.
-* `closure_under_reason`: on runs of configurations, from an activation that entered its closing
-  under a reason (`actions_order_run`, with its premises): the actions started for it are the
-  bodies of the first `k` selected occurrences, distinct, each selected by the reason; the closing
-  item keeps its reason and its continuation while it is there, its cursor is the rest of the
-  selected occurrences; once it is removed, every selected occurrence has started.
+* `ordinary_closing_step`, `error_closing_step`: the control step that closes an activation, on
+  its normal completion or on a transfer of the class of `Error`, leaves in its cursor the actions
+  `selectActs r.cls acts` of its registered occurrences `acts` (the step `SStep.ctl` takes).
+* `closure_under_reason`: on runs of configurations, from such a closing item (`actions_order_run`,
+  with its premises): the actions started for it are the bodies of the first `k` selected
+  occurrences; the closing item keeps its reason and its continuation while it is there, its
+  cursor is the rest of the selected occurrences; once it is removed, every selected occurrence
+  has started. The prefix equation is the absence of replay; distinctness of the numbers and the
+  selection of each started occurrence hold by construction of `selOcc`.
 * `error_exit_path_run`: a transfer of the `Error` reason removes the activations it leaves in
   the order of `exitItems`, innermost first (`exit_path_run`, with its premises).
 * `ordinary_completion_run`: the normal completion of an open activation closes it under
@@ -108,15 +112,40 @@ theorem selOcc_nodup (cls : ExitClass) (acts : List (DeferFilter × SProg I)) :
     ((selOcc cls acts).map (·.1)).Nodup :=
   (List.Sublist.map _ List.filter_sublist).nodup (occs_nodup 0 acts)
 
+/-- **The closing step of a normal completion selects under `Ordinary`** (B5.6.1, B5.6.2; B2.8.1,
+`SThread.ctlStep`). -/
+theorem ordinary_closing_step {th : SThread I} {kd : AKind} {acts : List (DeferFilter × SProg I)}
+    {ι : Nat} {bd : SProg I} {k : List (SKont I)} (hf : th.focus = .ret)
+    (hk : th.kont = .act kd acts ι bd :: k) :
+    th.ctlStep = some ⟨th.focus, .closing kd (selectActs Reason.ordinary.cls acts) .done ι :: k,
+      th.env, th.trapped, th.fresh⟩ := by
+  unfold SThread.ctlStep; rw [hf]; dsimp only; rw [hk]; rfl
+
+/-- **The closing step of a transfer of the class of `Error` selects under `Error`** (B5.6.1,
+B5.6.2; B2.6.1, `SThread.ctlStep`): an activation other than the root left by the transfer. -/
+theorem error_closing_step {th : SThread I} {t : Target} {kd : AKind}
+    {acts : List (DeferFilter × SProg I)} {ι : Nat} {bd : SProg I} {k : List (SKont I)}
+    (hf : th.focus = .xfer t Reason.error.cls) (hk : th.kont = .act kd acts ι bd :: k)
+    (hkd : kd ≠ .root) :
+    th.ctlStep = some ⟨.ret, .closing kd (selectActs Reason.error.cls acts)
+      (.going t Reason.error.cls) ι :: k, th.env, th.trapped, th.fresh⟩ := by
+  unfold SThread.ctlStep; rw [hf]; dsimp only; rw [hk]
+  cases kd with
+  | root => exact absurd rfl hkd
+  | iter => rfl
+  | block _ => rfl
+  | unit _ => rfl
+
 /-- **The closure under a reason** (B5.6.1, B5.6.2; B2.7.2, `actions_order_run`). From the start
-of well-formed programs, let a reached configuration have the context `c` with an activation of
-identity `ι` that entered its closing under the reason `r` (its actions left are
-`selectActs r.cls acts`). Along any run that follows, whatever the steps of the other contexts,
-there is `k` such that: the actions started for `ι` are the bodies of the first `k` selected
-occurrences, whose numbers are distinct (none is replayed) and each selected by `r`; while the
-closing item is there it keeps its kind, its continuation and what follows it (the reason does
-not change), and its cursor is the bodies of the other selected occurrences; once it is removed,
-`k` is the number of selected occurrences. -/
+of well-formed programs, let a reached configuration have the context `c` with a closing item of
+identity `ι` whose cursor is `selectActs r.cls acts` (the cursor `ordinary_closing_step` and
+`error_closing_step` produce from the registered occurrences `acts`). Along any run that follows,
+whatever the steps of the other contexts, there is `k` such that: the actions started for `ι` are
+the bodies of the first `k` selected occurrences (none is replayed); while the closing item is
+there it keeps its kind, its continuation and what follows it (the reason does not change), and
+its cursor is the bodies of the other selected occurrences; once it is removed, `k` is the number
+of selected occurrences. The distinctness of the numbers and the selection of each started
+occurrence hold by construction of `selOcc`. -/
 theorem closure_under_reason {S : ScopeOps I} {c ι : Nat} {cfg₀ cfg cfg' : SConfig I}
     {tr₀ tr : List (StepLabel I × SConfig I)} {th₀ : SThread I} {kd : AKind} {res : ARes}
     {B J : List (SKont I)} {r : Reason} {acts : List (DeferFilter × SProg I)}
