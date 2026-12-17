@@ -340,3 +340,4 @@ import Ern.ControlFlow.B6.InterruptWitnesses
 import Ern.ControlFlow.B6.Invoke
 import Ern.ControlFlow.B6.InvokeWitnesses
 import Ern.ControlFlow.B6.Escape
+import Ern.ControlFlow.B6.EscapeWitnesses
