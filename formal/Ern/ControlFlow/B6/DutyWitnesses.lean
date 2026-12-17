@@ -35,7 +35,7 @@ def whAlong (sch : List WField) (pre : List Op) (p : Option (List (PStep Nat) ×
 def bodyOps (p : Option (List (PStep Nat) × Ctx)) : Option (List (KOp Nat)) :=
   p.map fun q => (q.1.filter (·.phase = .body)).map (·.op)
 
-/-! ## D1. Integrity on the returns (B6.7.1, B6.4.3) -/
+/-! ## Integrity on the returns (B6.7.1, B6.4.3) -/
 
 /-- A source `0`, an environment `1` of a pointer leaf `2` and a value leaf `3`, a destination `4`
 (root `2`), with the `&mut x` capture `4` in the leaf `2`. -/
@@ -72,7 +72,7 @@ theorem whole_on_both_issues :
     (bodyOps nErr).map (·.all fun o => basicOp (Ern.ControlFlow.B5.kop o)) = some true := by
   and_intros <;> decide +kernel
 
-/-- The environment `withdrawn` of lot C as a schema: a pointer leaf `1` observing the source. -/
+/-- The environment `withdrawn` of `EscapeWitnesses` as a schema: a pointer leaf `1` observing the source. -/
 def schW : List WField := [.ptr 1 .observe [0]]
 
 /-- **The withdrawn capture fails `Whole`** (B6.5.4, B6.7.1): the kernel still accepts an
@@ -84,7 +84,7 @@ theorem withdrawn_capture_fails_whole :
     wh schW (withdrawn ++ [.derive 0 [0] .observe, .store 4 1]) = some true := by
   and_intros <;> decide +kernel
 
-/-! ## D2. Replacement of a capture (B6.7.2) -/
+/-! ## Replacement of a capture (B6.7.2) -/
 
 /-- `old = move environment.buffer` into the local `0`, then the allocation fails: the error is
 prepared in the local `1` and delivered. -/
@@ -138,7 +138,7 @@ theorem replacement_of_a_capture :
     vd L0 envD3 d2mv = some (.accepted 18) ∧ wh [.ptr 5 .modify [0], .val [6]] (cat envD3 d2mv) = some true := by
   and_intros <;> decide +kernel
 
-/-! ## D3, D6. Terminator of a closure with a duty; residual resource (B6.8.1–B6.8.3; B5.6.4) -/
+/-! ## Terminator of a closure with a duty; residual resource (B6.8.1–B6.8.3; B5.6.4) -/
 
 /-- A file `0`, an environment `1` of leaf `2` and a destination `3` (root `2`); the closure
 `closure [move file]`: the file moves into the leaf `2`. -/
@@ -219,7 +219,7 @@ theorem only_nonconsuming_interface_does_not_terminate :
     dischargedBy [.op (.transfer 1 4) (corrF (.transfer 1 4))] = [] := by
   and_intros <;> decide +kernel
 
-/-! ## D4. A closure never invoked (B6.8.4) -/
+/-! ## A closure never invoked (B6.8.4) -/
 
 /-- The places that end with the frame of `envF`. -/
 def dyingF : List Nat := [0, 1, 2, 3]
@@ -237,7 +237,7 @@ theorem never_invoked_closure_rows :
     noAbandon [] [] dyingF = true := by
   and_intros <;> decide +kernel
 
-/-! ## D5. Deferred actions (B6.11; B5.6) -/
+/-! ## Deferred actions (B6.11; B5.6) -/
 
 /-- **`errdefer close(file)`, then `closure [move file]`, then an error return** (B6.11.3; B5.6.1).
 The selected action designates the moved file `0`. Its acquisition stops first: the `O1 Modify`
@@ -258,13 +258,13 @@ theorem deferred_close_of_a_moved_file :
     t2 false (.defer (.block [.bind (.call [] (.recov .plain))] none)) = true := by
   and_intros <;> decide +kernel
 
-/-! ## D6. Residual resource in an error charge (B6.8.3; B5.2.2) -/
+/-! ## Residual resource in an error charge (B6.8.3; B5.2.2) -/
 
 /-- **A result carrying a duty must declare it; an error depending on a destroyed buffer is
 refused** (B6.8.3; B5.2.2; S1 §63.6, §63.7): the charge of `tE` carries the duty `1`, refused by an
 interface whose error charge declares no duty, admitted by its declared twin. An error whose
-capture observes a callee buffer stops at its delivery (row 1 of C1), against an autonomous
-diagnostic copied into the charge. The consumed closure is not reused (lot B). -/
+capture observes a callee buffer stops at its delivery (row 1 of B6.9.2), against an autonomous
+diagnostic copied into the charge. The consumed closure is not reused (B6.8.1). -/
 theorem residual_resource_in_the_error_charge :
     ((retAlt [(1, 2)] (evsOf tE []) recvF [3]).inCharge.all ([] : List Nat).contains) = false ∧
     ((retAlt [(1, 2)] (evsOf tE []) recvF [3]).inCharge.all [1].contains) = true ∧
