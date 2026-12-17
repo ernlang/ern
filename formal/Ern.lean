@@ -301,3 +301,5 @@ import Ern.ControlFlow.B4.KernelWitnesses
 import Ern.ControlFlow.B4.PlanWitnesses
 import Ern.ControlFlow.B4.CaseWitnesses
 import Ern.ControlFlow.B5.Release
+import Ern.ControlFlow.B5.WitnessBase
+import Ern.ControlFlow.B5.ReleaseWitnesses
