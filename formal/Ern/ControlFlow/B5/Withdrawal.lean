@@ -20,7 +20,7 @@ execution.
 
 The premise is the discipline on the whole plan, `desigDisc`, not its conclusions. Not
 represented: S1 §62.5, interference (B7), events, the order of the withdrawals in the plan (an
-edge-order check, `Ern.ControlFlow.B5.EdgeOrder`).
+edge-order check, `Ern.ControlFlow.B5.edgeOrder`).
 -/
 
 set_option autoImplicit false
