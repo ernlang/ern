@@ -345,3 +345,4 @@ import Ern.ControlFlow.B6.Integrity
 import Ern.ControlFlow.B6.Duty
 import Ern.ControlFlow.B6.DutyWitnesses
 import Ern.ControlFlow.B6.Iface
+import Ern.ControlFlow.B6.Table
