@@ -74,21 +74,27 @@ blocks; every other context of the fragment receives or consumes the value. Insi
 own return boundary. -/
 def t2 (inAct : Bool) : Tm → Bool
   | .val _ => true
-  | .block body yld => t2L inAct body && t2O inAct yld
+  | .block body yld => t2S inAct body && t2O inAct yld
   | .try_ e => !inAct && t2 inAct e
   | .match_ e arms => t2 inAct e && t2L inAct arms
-  | .is_ e body => t2 inAct e && t2L inAct body
-  | .call body _ => t2L false body
+  | .is_ e body => t2 inAct e && t2S inAct body
+  | .call body _ => t2S false body
   | .expr e => !(outer e).isRecov && t2 inAct e
   | .bind e => t2 inAct e
   | .ret e => t2 inAct e
   | .defer a => !(outer a).isRecov && t2 true a
   | .errdefer a => !(outer a).isRecov && t2 true a
 
-/-- `t2` on a list of terms. -/
+/-- `t2` on a list of terms in value positions (the arms of a `match`). -/
 def t2L (inAct : Bool) : List Tm → Bool
   | [] => true
   | t :: ts => t2 inAct t && t2L inAct ts
+
+/-- `t2` on a list of terms in statement positions (a body): an expression there is a standalone
+expression statement, so it is not recoverable (B5.1.4); statements have no outer type. -/
+def t2S (inAct : Bool) : List Tm → Bool
+  | [] => true
+  | t :: ts => !(outer t).isRecov && t2 inAct t && t2S inAct ts
 
 /-- `t2` on an optional term. -/
 def t2O (inAct : Bool) : Option Tm → Bool
