@@ -25,7 +25,7 @@ def chk (f : Ctx → List (PStep Nat) → Bool) (L : LState) (pre : List Op)
   let q ← p
   pure (f c q.1)
 
-/-! ## E2. Equality of resolved interfaces (B6.13.1, B6.13.2) -/
+/-! ## Equality of resolved interfaces (B6.13.1, B6.13.2) -/
 
 /-- An interface over the roles `1` and `2`. -/
 def ifR : Iface :=
@@ -61,7 +61,7 @@ theorem interface_equality_instances :
     compat ⟨3, [5], { ifR with recv := some .observe }⟩ ⟨1, [3, 4], ifR⟩ = false := by
   and_intros <;> decide +kernel
 
-/-! ## E1. Eligibility at the boundary (B6.12.1, B6.12.2; OB-C07, C9) -/
+/-! ## Eligibility at the boundary (B6.12.1, B6.12.2; OB-C07, C9) -/
 
 /-- An interface declaring nothing; one declaring transferability only. -/
 def ifN : Iface := ⟨[], some .modify, [], [], [], [], [], [(0, [])], [], [], false, false, none⟩
@@ -87,7 +87,7 @@ theorem eligibility_at_the_boundary :
       .accepted 5 := by
   and_intros <;> decide +kernel
 
-/-! ## E3. Effect on a prefix without return (B6.13.3, B6.12.1) -/
+/-! ## Effect on a prefix without return (B6.13.3, B6.12.1) -/
 
 /-- A place `0`, `Init`. -/
 def preE3 : List Op := [.enter [] [lf], .write 0 [0]]
@@ -138,7 +138,7 @@ theorem consumption_is_a_prefix_effect :
     chk (prefixOK true { ifW with recvPre := [.write, .consume] } []) L0 envD1 d2neg = some true := by
   and_intros <;> decide +kernel
 
-/-! ## E5. Global storage at the contract (B6.12.3; S1 §28, §90) -/
+/-! ## Global storage at the contract (B6.12.3; S1 §28, §90) -/
 
 /-- A silent function interface, a silent invocation interface, a declared requirement, a declared
 effect through the receiver. -/
@@ -181,7 +181,7 @@ theorem global_storage_at_the_contract :
     vd LG envG (call0 LG envG .modify envDG [wr (.abs 0) [.abs 0]]) = some (.stopped 10 .reject) := by
   and_intros <;> decide +kernel
 
-/-! ## E4. Association between code and environment (B6.1.2, B6.14.1, B6.14.2) -/
+/-! ## Association between code and environment (B6.1.2, B6.14.1, B6.14.2) -/
 
 /-- A CPU state `0`, a GPU state `1`, a table `2` of two entries `3` and `5`, with leaves `4` and
 `6`; the literal of the table captures each state in modification. -/
