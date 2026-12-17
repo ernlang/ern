@@ -89,7 +89,7 @@ theorem elabEdge_tail (e : IEdge) :
 /-- An abstract event of a composite creation (B5.8.2). -/
 inductive CEv where
   | arg (n : Nat)
-  | admit
+  | admitOk
   | admitFail
   | cancel
   | construct
@@ -118,7 +118,7 @@ then construction and consumption of the sources, the yield, publication and the
 internal cancellation-handling point; a `trap` cuts anywhere; nothing follows an end. -/
 def ccStep : CPh → CEv → Option CPh
   | .prep, .arg _ => some .prep
-  | .prep, .admit => some .admitted
+  | .prep, .admitOk => some .admitted
   | .prep, .admitFail => some .failed
   | .prep, .cancel => some .failed
   | .admitted, .cancel => some .failed
@@ -142,7 +142,7 @@ def ccRun : CPh → List CEv → Option CPh
 /-- The events of the reversible preparation. -/
 def prepEv : CEv → Bool
   | .arg _ => true
-  | .admit => true
+  | .admitOk => true
   | .admitFail => true
   | .cancel => true
   | _ => false

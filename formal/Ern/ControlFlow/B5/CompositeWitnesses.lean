@@ -64,16 +64,16 @@ theorem composite_creation_cuts :
     ccRun .prep [.arg 0, .arg 1] = some .prep ∧
     ccRun .prep [.admitFail] = some .failed ∧
     ccRun .prep [.arg 0, .admitFail] = some .failed ∧
-    ccRun .prep [.arg 0, .admit, .cancel] = some .failed ∧
-    ccRun .prep [.arg 0, .admit, .construct] = some .building ∧
-    ccRun .prep [.arg 0, .admit, .construct, .cancel] = none ∧
-    ccRun .prep [.arg 0, .admit, .construct, .consume 0, .cancel] = none ∧
-    ccRun .prep [.arg 0, .admit, .construct, .consume 0, .admitFail] = none ∧
-    ccRun .prep [.arg 0, .admit, .construct, .consume 0, .yield_, .cancel] = none ∧
-    ccRun .prep [.arg 0, .admit, .construct, .consume 0, .yield_, .publish, .start] = some .done ∧
-    ccRun .prep [.arg 0, .admit, .construct, .consume 0, .yield_, .publish, .start, .cancel] = none ∧
-    ccRun .prep [.arg 0, .admit, .construct, .consume 0, .trap] = some .trapped ∧
-    ccRun .prep [.arg 0, .admit, .construct, .consume 0, .trap, .cancel] = none := by
+    ccRun .prep [.arg 0, .admitOk, .cancel] = some .failed ∧
+    ccRun .prep [.arg 0, .admitOk, .construct] = some .building ∧
+    ccRun .prep [.arg 0, .admitOk, .construct, .cancel] = none ∧
+    ccRun .prep [.arg 0, .admitOk, .construct, .consume 0, .cancel] = none ∧
+    ccRun .prep [.arg 0, .admitOk, .construct, .consume 0, .admitFail] = none ∧
+    ccRun .prep [.arg 0, .admitOk, .construct, .consume 0, .yield_, .cancel] = none ∧
+    ccRun .prep [.arg 0, .admitOk, .construct, .consume 0, .yield_, .publish, .start] = some .done ∧
+    ccRun .prep [.arg 0, .admitOk, .construct, .consume 0, .yield_, .publish, .start, .cancel] = none ∧
+    ccRun .prep [.arg 0, .admitOk, .construct, .consume 0, .trap] = some .trapped ∧
+    ccRun .prep [.arg 0, .admitOk, .construct, .consume 0, .trap, .cancel] = none := by
   decide
 
 end Ern.ControlFlow.B5.W
