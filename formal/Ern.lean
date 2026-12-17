@@ -328,3 +328,4 @@ import Ern.ControlFlow.B5.CompositeWitnesses
 import Ern.ControlFlow.B5.TermWitnesses
 import Ern.ControlFlow.B5.DestWitnesses
 import Ern.ControlFlow.B6.Resolve
+import Ern.ControlFlow.B6.SymPlan
