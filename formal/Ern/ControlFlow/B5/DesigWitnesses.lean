@@ -266,7 +266,9 @@ theorem yielded_observation_is_reused_in_its_callee :
 
 /-! ## The conclusions of persistence on a reached state (B5.5.1, B5.5.3) -/
 
-/-- **Instance of `plan_release_at_end`** (B5.5.3): on the root edge, in the state before the
+/-- **The conclusions of `plan_release_at_end`, decided on the reached states** (B5.5.3): a
+computation, not an application of the theorem (applied in
+`Ern.ControlFlow.B5.W.root_edge_due_release`). On the root edge, in the state before the
 withdrawal, the reservation `4` is held by the frame `1`, current, releasable, and no place has it
 among its anchors; on the reservation edge it is not releasable and the delivered value is
 anchored on it. -/
