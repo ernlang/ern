@@ -333,3 +333,4 @@ import Ern.ControlFlow.B6.Literal
 import Ern.ControlFlow.B6.Adapter
 import Ern.ControlFlow.B6.Run
 import Ern.ControlFlow.B6.OwnStore
+import Ern.ControlFlow.B6.OwnStoreKernel
