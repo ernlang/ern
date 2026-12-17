@@ -61,10 +61,13 @@ theorem nested_move_consumed_the_source :
   decide +kernel
 
 /-- **Under a reservation** (B5.4.2): an overlapping ordinary modification is refused, a compatible
-observation is admitted. -/
+observation is admitted, both as an access (`O10` against `O9`) and as the `O1` of a nested
+operand (`Modify` against `Observe`). -/
 theorem reservation_refuses_modification_admits_observation :
     obs (pre ++ [.derive 0 [0] .observe, .write 0 [0]]) = .stopped 4 .reject ∧
-    obs (pre ++ [.derive 0 [0] .observe, .read 0 [0]]) = .accepted 5 := by
+    obs (pre ++ [.derive 0 [0] .observe, .read 0 [0]]) = .accepted 5 ∧
+    obs (pre ++ [.derive 0 [0] .observe, .derive 0 [0] .modify]) = .stopped 4 .reject ∧
+    obs (pre ++ [.derive 0 [0] .observe, .derive 0 [0] .observe]) = .accepted 5 := by
   decide +kernel
 
 /-! ## The success plan of a literal (B5.4.1) -/
