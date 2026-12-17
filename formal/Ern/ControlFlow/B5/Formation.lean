@@ -49,7 +49,6 @@ inductive Tm where
   | ret (e : Tm)
   | defer (a : Tm)
   | errdefer (a : Tm)
-deriving Repr
 
 /-- The resolved outer type of a term; statements have none. -/
 def outer : Tm → OTy
