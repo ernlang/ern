@@ -121,7 +121,8 @@ theorem partial_registration :
 
 /-- **The prepared outer alternative selects the reason** (B5.1.2, B5.1.3): a variable holding
 `Err(e)` and the constructor `Err(e)` both select `Error`; `Ok(Err(e))` and `Ok(v)` select
-`Ordinary`; a return without a result selects `Ordinary`. -/
+`Ordinary`; a return without a result selects `Ordinary`. The agreement of the variable and the
+constructor holds by definition of `Src.val`. -/
 theorem reason_of_the_prepared_alternative :
     retReason (some (.var (.err (.data 1)))) = .error ∧
     retReason (some (.ctor (.err (.data 1)))) = .error ∧
@@ -129,15 +130,19 @@ theorem reason_of_the_prepared_alternative :
     retReason (some (.var (.ok (.data 1)))) = .ordinary ∧ retReason none = .ordinary := by
   decide
 
+/-- The return of the variable holding the outer error `Err(e)`: its class is that of the reason
+`retReason` selects. -/
+def errRet : SProg TI := .xfer (.named 9) (retReason (some (.var (.err (.data 1))))).cls
+
 /-- An inner block producing an error as data closes before the outer return selects `Error`. -/
 def pInner : SProg TI :=
   .block 9 (sc 1 (.seq (.defer .onError (opr (.act 1)))
-    (.seq (.block 0 (sc 2 (.defer .onError (opr (.act 2))))) (.xfer (.named 9) Reason.error.cls))))
+    (.seq (.block 0 (sc 2 (.defer .onError (opr (.act 2))))) errRet)))
 
 /-- The propagation from the still active inner block. -/
 def pProp : SProg TI :=
   .block 9 (sc 1 (.seq (.defer .onError (opr (.act 1)))
-    (.block 0 (sc 2 (.seq (.defer .onError (opr (.act 2))) (.xfer (.named 9) Reason.error.cls))))))
+    (.block 0 (sc 2 (.seq (.defer .onError (opr (.act 2))) errRet)))))
 
 /-- **Inner block closed under `Ordinary` against propagation from the active block** (B5.1.3):
 the inner block closed before the error return skips its `errdefer`; a propagation from inside it
