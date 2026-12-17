@@ -146,8 +146,9 @@ def storedOnlyAt (t : STrace) (a : Nat) (j : Option Nat) : Bool :=
       | none => true
 
 /-- **The own storage correspondence of one field** (B6.3.4, nine elements). If the trace stops
-before the acquisition, or between the acquisition and the `O8` on another request, no storage is
-due. -/
+before the acquisition, or between the acquisition and the `O8` on another request, or if the
+reservation is withdrawn by its own `O3` (B6.4.1, B5.5.3), no storage is due, and none happens. A
+complete trace that never acquires the reservation fails. -/
 def ownOne (t : STrace) (sp : OwnSpec) : Bool :=
   match t.find (.acquire sp.key) with
   | none => match t.stop with
@@ -165,11 +166,14 @@ def ownOne (t : STrace) (sp : OwnSpec) : Bool :=
          | some (st, _, _) => reqOK sp (t.before j) st a f
          | none => false) &&
         effOK sp (t.after j) a && storedOnlyAt t a (some j)
-      | none => storedOnlyAt t a none && match t.stop with
-        | .done => false
-        | .refused st (.ownEnd k .store) _ =>
-          k == sp.key && reqOK sp (t.before t.steps.length) st a f
-        | _ => true
+      | none => storedOnlyAt t a none &&
+        match t.find (.ownEnd sp.key .withdraw) with
+        | some w => decide (i < w) && (t.steps[w]?.map (·.1.op)) == some (.release a)
+        | none => match t.stop with
+          | .done => false
+          | .refused st (.ownEnd k .store) _ =>
+            if k == sp.key then reqOK sp (t.before t.steps.length) st a f else true
+          | _ => true
 
 /-- **The own storage correspondence of a trace** (B6.3.4): every prescribed own storage. -/
 def ownCheck (specs : List OwnSpec) (t : STrace) : Bool := specs.all (ownOne t)
