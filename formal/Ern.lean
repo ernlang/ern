@@ -330,3 +330,4 @@ import Ern.ControlFlow.B5.DestWitnesses
 import Ern.ControlFlow.B6.Resolve
 import Ern.ControlFlow.B6.SymPlan
 import Ern.ControlFlow.B6.Literal
+import Ern.ControlFlow.B6.Adapter
