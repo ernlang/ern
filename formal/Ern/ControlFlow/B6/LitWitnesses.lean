@@ -362,7 +362,7 @@ theorem disjoint_parts_and_partial_transfers :
 /-! ## Fresh identities after a nested production (B6.3.4; B5.11.4) -/
 
 /-- A direct move of the place `s` into the root place `d`. -/
-def mv (s d : Nat) : LField := .move (.abs s) [] [.abs s] (.abs s) (.abs d) (.abs d) [.abs d]
+def mvF (s d : Nat) : LField := .move (.abs s) [] [.abs s] (.abs s) (.abs d) (.abs d) [.abs d]
 
 /-- A nested production that creates an authority and ends it. -/
 def bal : List SStep :=
@@ -382,9 +382,9 @@ theorem nested_production_does_not_shift_the_identities :
     obs (Ern.ControlFlow.B5.W.litOps
       [.move 0 [0] 0 2, .nested (balanced5 5), .move 1 [1] 1 3]) =
       .stopped 8 .reject ∧
-    ck Ern.ControlFlow.B5.W.pre (elabLit6 0 0 0 [mv 0 2, .nested bal, mv 1 3]) [] =
+    ck Ern.ControlFlow.B5.W.pre (elabLit6 0 0 0 [mvF 0 2, .nested bal, mvF 1 3]) [] =
       some (10, .done, true, true, true) ∧
-    (stB Ern.ControlFlow.B5.W.pre (elabLit6 0 0 0 [mv 0 2, .nested bal, mv 1 3])).map kopsOf =
+    (stB Ern.ControlFlow.B5.W.pre (elabLit6 0 0 0 [mvF 0 2, .nested bal, mvF 1 3])).map kopsOf =
       some [.derive 0 [0] .observe, .derive 1 [1] .observe, .release 5, .derive 1 [1] .observe,
         .release 4, .release 6, .derive 0 [0] .modify, .derive 1 [1] .modify, .transfer 0 2,
         .transfer 1 3] := by

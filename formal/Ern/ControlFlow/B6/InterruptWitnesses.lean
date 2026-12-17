@@ -22,7 +22,7 @@ def wt (a : SRef) (m : KMode) (fp : List SRef) : AWit SRef := ⟨a, [], m, fp⟩
 
 /-- `counter` `0`, `file` `1`, the destination of the result of `prepare`, discriminant `2` and
 payload `3`, and the environment `4` of fields `5` (`a`), `6` (`b`), `7` (`c`). -/
-def preI : List Op :=
+def preInt : List Op :=
   [.enter [] [lf, lf, lf, lf, lf, pt 4, pt 4, pt 4], .write 0 [0], .write 1 [1]]
 
 /-- The complete sub-call of `prepare` delivering an error (B4.4, B4.6; B5.2): the caller derives
@@ -67,25 +67,25 @@ literal. The locals and roots of the `O6` are the identities the kernel created 
 authorities `9`, `10`). The checks pass; afterwards both sources are written. The full literal,
 when `prepare` succeeds, is accepted with its `O4` and `O8`. -/
 theorem interrupted_environment_withdraws_its_reservations :
-    ck preI (elabLitInt 0 0 0 fsI 2 9) [] = some (13, .done, true, true, true) ∧
-    (stB preI (elabLitInt 0 0 0 fsI 2 9)).map kopsOf = some
+    ck preInt (elabLitInt 0 0 0 fsI 2 9) [] = some (13, .done, true, true, true) ∧
+    (stB preInt (elabLitInt 0 0 0 fsI 2 9)).map kopsOf = some
       [.derive 0 [0] .observe, .derive 1 [1] .observe, .derive 2 [2] .modify,
        .derive 3 [3] .modify, .enter [7, 8] [lf, lf], .write 9 [8], .write 10 [9],
        .transfer 8 2, .transfer 9 3, .exit, .read 2 [2], .release 6, .release 5] ∧
-    (stB preI (elabLitInt 0 0 0 fsI 2 9)).map
-      (fun t => obs (preI ++ opsOf t ++ [.write 0 [0], .write 1 [1]])) = some (.accepted 18) ∧
-    ck preI (elabLit6 0 0 0 fsI) [] = some (17, .done, true, true, true) := by
+    (stB preInt (elabLitInt 0 0 0 fsI 2 9)).map
+      (fun t => obs (preInt ++ opsOf t ++ [.write 0 [0], .write 1 [1]])) = some (.accepted 18) ∧
+    ck preInt (elabLit6 0 0 0 fsI) [] = some (17, .done, true, true, true) := by
   and_intros <;> decide +kernel
 
 /-- **The twin: the consumption by a completed nested call stays effective** (B6.4.2): only the
 reservation of `counter` is withdrawn; afterwards `file` is not readable (moved), `counter` is
 written. -/
 theorem consumption_by_a_nested_call_survives_the_error :
-    ck preI (elabLitInt 0 0 0 fsT 2 9) [] = some (15, .done, true, true, true) ∧
-    (stB preI (elabLitInt 0 0 0 fsT 2 9)).map (fun t => (t.steps.getLast?.map (·.1.op))) =
+    ck preInt (elabLitInt 0 0 0 fsT 2 9) [] = some (15, .done, true, true, true) ∧
+    (stB preInt (elabLitInt 0 0 0 fsT 2 9)).map (fun t => (t.steps.getLast?.map (·.1.op))) =
       some (some (.release 5)) ∧
-    (stB preI (elabLitInt 0 0 0 fsT 2 9)).map
-      (fun t => (obs (preI ++ opsOf t ++ [.read 1 [1]]), obs (preI ++ opsOf t ++ [.write 0 [0]]))) =
+    (stB preInt (elabLitInt 0 0 0 fsT 2 9)).map
+      (fun t => (obs (preInt ++ opsOf t ++ [.read 1 [1]]), obs (preInt ++ opsOf t ++ [.write 0 [0]]))) =
       some (.stopped 18 .reject, .accepted 19) := by
   and_intros <;> decide +kernel
 
@@ -94,11 +94,11 @@ the observation of `file` stored by the nested literal is still active in its le
 not writable while the environment holds it (restriction by the capture, not a duty); the end of
 the environment `4` lifts it. -/
 theorem completed_nested_literal_keeps_its_capture :
-    ck preI (elabLitInt 0 0 0 fsS 2 9) [⟨⟨1, 0, 0⟩, 6⟩] = some (13, .done, true, true, true) ∧
-    (stB preI (elabLitInt 0 0 0 fsS 2 9)).map
-      (fun t => (obs (preI ++ opsOf t ++ [.write 1 [1]]),
-        obs (preI ++ opsOf t ++ [.endUse 4, .write 1 [1]]),
-        obs (preI ++ opsOf t ++ [.write 0 [0]]))) =
+    ck preInt (elabLitInt 0 0 0 fsS 2 9) [⟨⟨1, 0, 0⟩, 6⟩] = some (13, .done, true, true, true) ∧
+    (stB preInt (elabLitInt 0 0 0 fsS 2 9)).map
+      (fun t => (obs (preInt ++ opsOf t ++ [.write 1 [1]]),
+        obs (preInt ++ opsOf t ++ [.endUse 4, .write 1 [1]]),
+        obs (preInt ++ opsOf t ++ [.write 0 [0]]))) =
       some (.stopped 16 .reject, .accepted 18, .accepted 17) := by
   and_intros <;> decide +kernel
 
