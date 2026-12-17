@@ -316,3 +316,4 @@ import Ern.ControlFlow.B5.TryMatch
 import Ern.ControlFlow.B5.TryWitnesses
 import Ern.ControlFlow.B5.Aggregate
 import Ern.ControlFlow.B5.AggregateWitnesses
+import Ern.ControlFlow.B5.Closure
