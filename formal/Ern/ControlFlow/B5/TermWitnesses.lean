@@ -11,9 +11,9 @@ then two, `Init` static places (S1 §47).
 * An `O16` requires its attestation: accepted under `kB` (`ExternalDone` of the obligations `0`
   and `1`), rejected under the contract with `done := []`.
 * A dynamic pin on static storage survives the return of the entry, also under that contract.
-* A dependency or a stored authority from an older place on a local of a younger frame is refused
-  when it is created: the state where it would block the `O7` of the dying frame is not reached
-  in the sequential kernel.
+* In two sequences, a dependency and a stored authority from an older place on a local of a
+  younger frame are refused when they are created, before any `O7` of that frame; this is no
+  statement on every run.
 * The final status of the entry: written into a static place, it carries no duty, validity
   dependency or stored authority; its twins carrying one are refused by `statusClean`.
 
@@ -64,10 +64,10 @@ theorem unpin_needs_external_done :
       [.pin 0, .enter [] [lf], .write 1 [1], .exit]).map (·.kern.pins.length) = some 1 := by
   decide +kernel
 
-/-- **A dependency on a dying local is refused at its creation** (B5.9.1; S1 §64, §65): from an
+/-- **A dependency on a younger local, refused at its creation** (B5.9.1; S1 §64, §65): from an
 outer frame (local `0`) and an inner frame (local `1`), the dependency of `0` on `1` and the
-storage in `0` of an authority over `1` are rejected; the dependency of `1` on `0` is accepted
-and the inner frame exits. -/
+storage in `0` of an authority over `1` are rejected in these sequences; the dependency of `1` on
+`0` is accepted and the inner frame exits. -/
 theorem dependency_on_a_dying_local_is_refused :
     obs [.enter [] [lf], .write 0 [0], .enter [] [lf], .write 1 [1], .depend 0 1] =
       .stopped 4 .reject ∧

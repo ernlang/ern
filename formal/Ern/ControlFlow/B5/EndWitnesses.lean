@@ -89,7 +89,8 @@ def uu : List Op := [.enter [] [lf, lf, lf], .write 0 [0], .alloc 0 1 [lf, pt 3,
 initialized is effective; joint `O13`, or `O12` of a part then `O13`; an active duty on a part
 blocks the `O13` until its `O16`; a distant dependency (`O5`) on the unit blocks it until the
 dependent ends; after the effective death, no access to the unit is accepted, while an unrelated
-access is. The empty footprint (`O1` over no leaf) has its own end. -/
+access is. An active authority over the empty footprint (`O1` over no leaf) does not block the
+end of use of its local. -/
 theorem unit_ends :
     obs (uu ++ [.free 3 7]) = .accepted 4 ∧
     obs (uu ++ [.write 3 [4], .free 3 7]) = .accepted 5 ∧

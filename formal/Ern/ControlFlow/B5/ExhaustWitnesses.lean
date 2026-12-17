@@ -81,10 +81,10 @@ instance : ∀ p ls s, Decidable (kX.Satisfiable p ls s) := fun _ _ _ => inferIn
 def xq : List Op := [.enter [] [lf, lf, lf, lf], .write 0 [0], .write 2 [2], .transfer 2 3]
 
 /-- **Explicit failures keep the input state** (B5.7.2; S1 §58, §71, §77): from the state after
-the operand effect, the `O14` of a unit under `kX` fails; the state from which it was requested
-still has `2` moved and `3` `Init`, and the caller goes on from it; under `kB` the same request
-is `ok`. The second issue of a region not available fails; after the end of the first block and
-the reset it is accepted. -/
+the operand effect, the `O14` of a unit under `kX` fails. A `fail` outcome carries no state
+(S1 §58), so the caller goes on from the state of the request, which has `2` moved and `3`
+`Init`; the conjuncts read that state. Under `kB` the same request is `ok`. The second issue of a
+region not available fails; after the end of the first block and the reset it is accepted. -/
 theorem explicit_failures_keep_the_input_state :
     (lrun kX (LState.init []) xq).map
       (fun L => (verdictOf (lstep kX L (.alloc 0 1 [lf])), L.kern.I 2, L.kern.I 3)) =
