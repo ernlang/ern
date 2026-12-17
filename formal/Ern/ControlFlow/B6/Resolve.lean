@@ -17,7 +17,7 @@ its dependency closure.
   site (B6.2.2 [P]). The structural order is a representative chosen by the formalization and
   transported with the renaming (`resolve_rename`); it fixes no rule of the language.
 * `resolvedOK`, `writeOK`, `recvFits`, `formOK`: the formation checks of B6.2.2: every referenced
-  outer instance is resolved (B6-T02), a body does not write through an observation capture, and a
+  outer instance is resolved, a body does not write through an observation capture, and a
   writing body needs a receiver that can modify.
 
 Not represented: the resolution of names itself (the occurrences are given resolved), parameters,
@@ -207,7 +207,7 @@ inductive RecvMode where
   | moveValue
 deriving DecidableEq, Repr
 
-/-- Every referenced instance is in scope or named by a written initializer (B6.2.1; B6-T02: an
+/-- Every referenced instance is in scope or named by a written initializer (B6.2.1: an
 outer binding used with neither capture nor parameter is refused). -/
 def resolvedOK (s : Site) (occs : List Occ) : Bool :=
   occs.all fun o => s.scope.contains o.b || writtenSrc s o.b
