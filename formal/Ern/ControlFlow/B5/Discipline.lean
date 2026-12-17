@@ -121,8 +121,9 @@ def acquisitions : List AStep → List RKey
     | .acquire r => r :: acquisitions l
     | _ => acquisitions l
 
-/-- The check at each acquisition of a plan: the step is an `O1 Observe` that creates no other
-identity than its own, and its interval satisfies `dueOK`. -/
+/-- The check at each acquisition of a plan: the step is an `O1 Observe` whose source is not the
+reservation's own identity, and its interval satisfies `dueOK`. That the identity of the key is
+the one the kernel creates is not checked here (a premise of the kernel statements). -/
 def desigFrom : List AStep → Bool
   | [] => true
   | x :: l => (match x.role, x.st.op with
@@ -141,7 +142,8 @@ included, since the interval runs over the flat plan.
 It reads the plan and its declared annotations only, not a kernel verdict. Not represented: the
 persistence of the reservation (a conclusion, `Ern.ControlFlow.B5.due_run`), remote `O5`
 anchors and indirect anchors surviving a nested exit (S1 §73.4, consequences, not designations),
-S1 §62.5, and whether a source program reaches the plan (B5.5.2 [O]). -/
+S1 §62.5, and whether a source program reaches the plan (B5.5.2 [O]). The roles are trusted:
+an `O1 Observe` annotated `other` is not a reservation for this check. -/
 def desigDisc (p : List AStep) : Bool :=
   decide ((acquisitions p).map (·.ident)).Nodup && desigFrom p
 
