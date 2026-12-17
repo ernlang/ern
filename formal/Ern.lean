@@ -306,3 +306,4 @@ import Ern.ControlFlow.B5.ReleaseWitnesses
 import Ern.ControlFlow.B5.Persist
 import Ern.ControlFlow.B5.Discipline
 import Ern.ControlFlow.B5.PlanKernel
+import Ern.ControlFlow.B5.DesigWitnesses
