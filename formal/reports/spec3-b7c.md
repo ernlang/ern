@@ -781,8 +781,9 @@ Classe : U sous prémisses, et I.
   `right`, `loss` de `Negative` ; premiers conjoints des jumeaux).
 - *Restes.*
   - Réalisation de `writeShared`, des atomiques et du mutex ; valeurs et `rf` contraint ; une
-    tentative qui lit un contrôleur. Obstacle : la réalisation physique du contrôleur et de ses
-    tentatives n'est pas fixée dans la base. Destinataires : S2-E `OB-C05` et `OB-C20` ; S2-I
+    tentative qui lit un contrôleur. Maillon manquant : R0 ne construit aucun événement de
+    contrôleur ; la base en donne le contrat relationnel, `Realizes` (`ConcurrencyModel.Controller`),
+    que rien ne relie au générateur. Destinataires : S2-E `OB-C05` et `OB-C20` ; S2-I
     `OB-C26` pour `EventConsistent` avec unités atomiques ; EX-19 (Specs 8, 10, 11, 13, ouvert).
   - Justification par la réalisation de la classification pure des marqueurs : S2-E `OB-C19`.
     Volet abstrait de l'effacement : établi sur le fragment par `gen_erase`, S2-I `OB-C19`.
@@ -880,11 +881,13 @@ déclaration nouvelle.
   | indépendance des deux ordres du CAS | `cas_orders_independent` | `[propext]` |
   | succès du CAS et du `writeShared` atomique par O11 | `cas_success_conservative`, `atomic_success_is_o11`, `writeShared_conservative` | `[propext, Quot.sound]` |
   | échec du CAS par l'observation `readShared` (C37) | `cas_failure_case` | `[propext, Quot.sound]` |
-  | O9, `readShared` | `readShared_case` | `[propext, Quot.sound]` |
+  | C37, `readShared` | `readShared_case` | `[propext, Quot.sound]` |
   | store composite et régions mixtes (C38) | `multi_atomic_rejected`, `mixed_rejected` | `[propext, Quot.sound]` |
 
-- *Restes.* O10 sous C42 ; store vide ; feuille atomique de taille nulle ; `Confined` ; `rf`
-  contraint par le modèle ; contrat de C34 distinct de la causalité finie.
+- *Restes.* O9 et O10 sous C42 (la règle est posée dans la base, `OrdinaryAtomicOK` de
+  `SafeTrace`, sans instance B7 ni théorème cité ici) ; store vide ; feuille atomique de taille
+  nulle ; `Confined` ; `rf` contraint par le modèle ; contrat de C34 distinct de la causalité
+  finie.
   - *Maillon manquant pour les instances B7 :* le lanceur n'a aucune requête atomique ni
     `readShared`, et ne dispatche pas `writeShared` (`kDispatched` le rend `unsupported`).
   - *Volet graphe :* le fragment ne réalise aucun atomique ; `stepOrders_gen` est vrai par vacuité.
@@ -1226,10 +1229,10 @@ B7-T87–90 sont les quatre cas nouveaux du premier rapport, renommés (§13).
   émise de B7-T94.
 
 Décompte : 42 lignes exercées avant et après ; 10 lignes nouvellement exercées (B7-T91–96,
-B7-T98–101) ; B7-T97 cible ouverte ; 80 lignes non exercées. Parmi ces 80, 22 n'ont aucune
-obligation qui les nomme dans les deux briefs : CF-T27, CF-T28–30 (receveur EX-15), CF-T33,
-B7-T17, B7-T22–24, B7-T32, B7-T34–37, B7-T40–44, B7-T47, B7-T52, B7-T54. Pour elles, le receveur
-est local et la cible est la clause de l'annexe A de la conception (ou la table v0.1).
+B7-T98–101) ; B7-T97 cible ouverte ; 80 lignes non exercées. L'obligation dont dépend un cas est
+lue dans les lignes F8.1 à F11.4 des deux briefs, intervalles « X à Y » développés. Parmi les 80,
+cinq ne sont nommées par aucune : CF-T27, CF-T28–30 (receveur EX-15) et B7-T17. Pour elles, le
+receveur est local et la cible est la clause de l'annexe A de la conception (ou la table v0.1).
 
 | Cas | Avant (premier rapport) | Statut avant | Apport du complément | Statut après | Receveur et clause |
 |---|---|---|---|---|---|
@@ -1245,8 +1248,8 @@ est local et la cible est la clause de l'annexe A de la conception (ou la table 
 | CF-T29 | non exercé (compatibilité) | non exercé | inchangé ; aucune sémantique de reprise introduite | non exercé | EX-15 (Spec 6 principale, avec 4 ; 10, 13), validé pour le report · O7/O12/O15/O16, C51. |
 | CF-T30 | non exercé (compatibilité) | non exercé | inchangé ; aucune sémantique de reprise introduite | non exercé | EX-15 (Spec 6 principale, avec 4 ; 10, 13), validé pour le report · C3/C9/C43–C51, OB-C07/24. |
 | CF-T31 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · CF-T31 · dépend de F8.6, F11.2 · C5, OB-C09 ; S1 §58. |
-| CF-T32 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · CF-T32 · dépend de F8.8 · C5, O4/O7/O12, OB-C09. |
-| CF-T33 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · CF-T33 · O7/O12/O15/O16, C7, OB-C09. |
+| CF-T32 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · CF-T32 · dépend de F8.8, F11.2 · C5, O4/O7/O12, OB-C09. |
+| CF-T33 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · CF-T33 · dépend de F11.2 · O7/O12/O15/O16, C7, OB-C09. |
 | CF-T34 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · CF-T34 · dépend de F11.2 · C6/C7,C45–C47,C51. |
 | CF-T35 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · CF-T35 · dépend de F11.1 · C8,C16,C26,C45. |
 | CF-T36 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · CF-T36 · dépend de F10.4 · C18,C48–C49,C51. |
@@ -1286,9 +1289,9 @@ est local et la cible est la clause de l'annexe A de la conception (ou la table 
 | B7-T19 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T19 · dépend de F10.3 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T20 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T20 · dépend de F11.3 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T21 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T21 · dépend de F11.2 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T22 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T22 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T23 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T23 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T24 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T24 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T22 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T22 · dépend de F11.2 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T23 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T23 · dépend de F11.2 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T24 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T24 · dépend de F11.2 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T25 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T25 · dépend de F11.2 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T26 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T26 · dépend de F9.6, F11.3 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T27 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T27 · dépend de F11.1 · table B7.45 de la proposition v0.1 (B7.42–45) |
@@ -1296,29 +1299,29 @@ est local et la cible est la clause de l'annexe A de la conception (ou la table 
 | B7-T29 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T29 · dépend de F11.2 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T30 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T30 · dépend de F8.8 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T31 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T31 · dépend de F10.4 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T32 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T32 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T33 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T33 · dépend de F11.1 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T34 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T34 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T35 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T35 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T36 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T36 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T37 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T37 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T32 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T32 · dépend de F10.4 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T33 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T33 · dépend de F10.4, F11.1 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T34 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T34 · dépend de F10.4 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T35 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T35 · dépend de F10.4 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T36 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T36 · dépend de F10.4 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T37 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T37 · dépend de F10.4 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T38 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T38 · dépend de F10.4 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T39 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T39 · dépend de F10.5 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T40 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T40 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T41 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T41 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T42 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T42 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T43 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T43 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T44 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T44 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T40 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T40 · dépend de F10.5 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T41 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T41 · dépend de F10.5 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T42 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T42 · dépend de F10.5 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T43 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T43 · dépend de F10.5 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T44 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T44 · dépend de F10.5 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T45 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T45 · dépend de F10.5 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T46 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T46 · dépend de F10.4 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T47 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T47 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T47 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T47 · dépend de F10.4 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T48 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T48 · dépend de F10.4 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T49 | réalisation ; encapsulation seulement ; événements ouverts | exercé | inchangé | exercé | Spec 3, reconstruction de référence, B7 · B7-T49 · dépend de F10.2 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T50 | réalisation ; non exercé ; `ungated` au noyau seulement | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T50 · dépend de F10.2 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T51 | noyau ; `kept_origin_of_the_parameter_is_no_obstacle` | exercé | inchangé | exercé | Spec 3, reconstruction de référence, B7 · B7-T51 · dépend de F9.5 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T52 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T52 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T53 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T53 · dépend de F10.3 · table B7.45 de la proposition v0.1 (B7.42–45) |
-| B7-T54 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T54 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T52 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T52 · dépend de F9.5 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T53 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T53 · dépend de F9.5, F10.3 · table B7.45 de la proposition v0.1 (B7.42–45) |
+| B7-T54 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T54 · dépend de F9.5 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T55 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T55 · dépend de F9.5 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T56 | noyau ; `movedOwner`, `movedByCall` (F9.1) | exercé | inchangé | exercé | Spec 3, reconstruction de référence, B7 · B7-T56 · dépend de F9.1 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T57 | noyau ; `posted` et `access_to_a_local_is_not_stored_above_its_frame` | exercé | inchangé | exercé | Spec 3, reconstruction de référence, B7 · B7-T57 · dépend de F9.1 · table B7.45 de la proposition v0.1 (B7.42–45) |
@@ -1326,11 +1329,11 @@ est local et la cible est la clause de l'annexe A de la conception (ou la table 
 | B7-T59 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T59 · dépend de F9.5 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T60 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T60 · dépend de F11.3 · table B7.45 de la proposition v0.1 (B7.42–45) |
 | B7-T61 | noyau `ok` ; discipline : refus ; `moved_by_call_is_refused_by_r1m` | exercé | séquence d'origine : `r1m_refuses_the_moves_under_a_foreign_derivative` (base `ok`, R1-M refuse l'O4) ; `headLink` faux | exercé | Spec 3, reconstruction de référence, B7 · B7-T61 · dépend de F8.5, F9.1 · §63.4, §63.5 ; R1-M |
-| B7-T62 | discipline ; partiel : R1-M passe après l'O3 du worker (`moved_by_call_is_refused_by_r1m`), sans restitution observée par `join` | exercé | jumeau après O3 du worker : base `ok`, R1-M passe ; `headLink` vrai | exercé | Spec 3, reconstruction de référence, B7 · B7-T62 · C8, C46 |
-| B7-T63 | noyau `ok` ; discipline : refus ; `owner_is_moved_while_…` et R1-M sur `sX` | exercé | séquence d'origine : C5 de `X` refusé par R1-M avec la dérivée gardée, jumeau sans dérivée passe (`r1m_and_the_entry_test_are_independent`) | exercé | Spec 3, reconstruction de référence, B7 · B7-T63 · C5 ; R1-M |
+| B7-T62 | discipline ; partiel : R1-M passe après l'O3 du worker (`moved_by_call_is_refused_by_r1m`), sans restitution observée par `join` | exercé | jumeau après O3 du worker : base `ok`, R1-M passe ; `headLink` vrai | exercé | Spec 3, reconstruction de référence, B7 · B7-T62 · dépend de F8.5 · C8, C46 |
+| B7-T63 | noyau `ok` ; discipline : refus ; `owner_is_moved_while_…` et R1-M sur `sX` | exercé | séquence d'origine : C5 de `X` refusé par R1-M avec la dérivée gardée, jumeau sans dérivée passe (`r1m_and_the_entry_test_are_independent`) | exercé | Spec 3, reconstruction de référence, B7 · B7-T63 · dépend de F8.5 · C5 ; R1-M |
 | B7-T64 | noyau : `terminate` refusé ; `owner_is_moved_while_…` | exercé | inchangé | exercé | Spec 3, reconstruction de référence, B7 · B7-T64 · dépend de F8.5 · C7 |
 | B7-T65 | élaboration ; le plan émis ne crée pas de témoin distinct ; l'élaborateur retiré oui (`gated`) | exercé | inchangé | exercé | Spec 3, reconstruction de référence, B7 · B7-T65 · dépend de F8.2 · C44, C46 ; R2 |
-| B7-T66 | accepté ; `without_a_separate_witness_…` | exercé | inchangé | exercé | Spec 3, reconstruction de référence, B7 · B7-T66 · C5, phase 2 |
+| B7-T66 | accepté ; `without_a_separate_witness_…` | exercé | inchangé | exercé | Spec 3, reconstruction de référence, B7 · B7-T66 · dépend de F8.2 · C5, phase 2 |
 | B7-T67 | noyau, second transfert refusé ; `order_of_the_transfers_…` | exercé | inchangé | exercé | Spec 3, reconstruction de référence, B7 · B7-T67 · dépend de F8.2 · C5, phase 2 ; §63.1 |
 | B7-T68 | noyau : refus ; `handle_keeps_the_loan_…` | exercé | inchangé | exercé | Spec 3, reconstruction de référence, B7 · B7-T68 · dépend de F9.6 · §43 |
 | B7-T69 | accepté ; partiel : écriture après l'O3 de `d0` par le créateur ; pas de terminator `join(end self)` | exercé | inchangé | exercé | Spec 3, reconstruction de référence, B7 · B7-T69 · dépend de F9.6 · C8, C47, H1–H5 |
@@ -1349,7 +1352,7 @@ est local et la cible est la clause de l'annexe A de la conception (ou la table 
 | B7-T82 | noyau `ok` ; discipline : refus ; `kept_origin_over_carried_…`, R1-M sur `sC` | exercé | R1-M refuse `carried` sur la séquence d'origine ; `headLink` faux sur son état (`head_link_on_the_witnesses`) | exercé | Spec 3, reconstruction de référence, B7 · B7-T82 · dépend de F8.5 · C7 ; R1-M |
 | B7-T83 | noyau : O3 refusé ; `view_left_…` ; H2 ouvert | exercé | inchangé | exercé | Spec 3, reconstruction de référence, B7 · B7-T83 · dépend de F9.6 · §62.3, §73.4 ; H2 |
 | B7-T84 | non exercé | non exercé | inchangé | non exercé | Spec 3, reconstruction de référence, B7 · B7-T84 · dépend de F9.6 · C8, C47 |
-| B7-T85 | noyau `ok` ; `delegate_that_released_…` ; H1 ouvert | exercé | négatif exact `delegate15_negative` (paire (9, 14), r = 10) et jumeau `delegate15_twin` (cinq paires ordonnées) ; H1 ouvert | exercé | Spec 3, reconstruction de référence, B7 · B7-T85 · dépend de F10.2 · C46, C47 ; H1 |
+| B7-T85 | noyau `ok` ; `delegate_that_released_…` ; H1 ouvert | exercé | négatif exact `delegate15_negative` (paire (9, 14), r = 10) et jumeau `delegate15_twin` (cinq paires ordonnées) ; H1 ouvert | exercé | Spec 3, reconstruction de référence, B7 · B7-T85 · dépend de F9.6, F10.2 · C46, C47 ; H1 |
 | B7-T86 | noyau `ok` ; `dependency_taken_by_identity_…` ; H3 ouvert | exercé | inchangé | exercé | Spec 3, reconstruction de référence, B7 · B7-T86 · dépend de F8.4, F9.6 · §64 ; H3 |
 | B7-T87 | discipline ; `r1mTransfers` passe, `KeptOver` refuse | exercé | inchangé sur plan émis (`posted_is_refused_by_r1m`) ; la situation d'origine correspondante est B7-T93, son contraste positif B7-T94 (`mailbox_in_four_situations`) | exercé | Spec 3, reconstruction de référence, B7 · F8.5 · B7.33 ; C5, S1 §63 |
 | B7-T88 | discipline : passe ; R1-M accepte le transport du holder avec son propriétaire | exercé | séquences d'origine : `r1m_leaves_the_place_held_case_to_the_base`, `reverse_order_and_transport` ; plan émis : `emitted_reverse`, paires lues dans la requête résolue de l'item 10 ; contraste `stored`, `X` seul : `why` = 5 (`anchorOrder`) | exercé | Spec 3, reconstruction de référence, B7 · F8.5 · B7.33 ; C5, S1 §63 |
@@ -1513,8 +1516,9 @@ S2-E `OB-C24`, B8/F12.
   pas sur les auxiliaires.
 - Les énoncés `FreshAfter`, `HeadLinkOnR1MRuns`, `RouteOneLink` sont élaborés hors dépôt ; ils ne
   sont ni prouvés ni réfutés.
-- Aucune instance B7 de F10.4 ni de F10.5 ; les théorèmes de la base cités n'ont été que vérifiés
-  par `#check` et `#print axioms` à `H7c`, non confrontés cas par cas aux sous-buts.
+- Aucune instance B7 de F10.4 ni de F10.5. Les théorèmes de la base cités sont vérifiés par `#check`
+  et `#print axioms` à `H7c` ; leur rattachement à chaque sous-but est une lecture de leurs énoncés
+  (`logs/targets.log`) et de leurs docstrings, non un contrôle mécanique.
 - Aucun contrôle de `maxHeartbeats` ou `synthInstance` autre que l'absence de leur emploi.
 
 ## Annexe A — énoncés élaborés
