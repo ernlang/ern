@@ -348,12 +348,14 @@ def EncOK (s : SC) (lbl : Label) : Prop :=
 instance (s : SC) (lbl : Label) : Decidable (EncOK ks L s lbl) := by
   unfold EncOK; infer_instance
 
-/-- One request of a script at segment `g`, item `it`, with the encapsulation check when `enc`. -/
+/-- One request of a script at segment `g`, item `it`: the verdict of the base first; an `ok`
+step that fails the encapsulation check, when `enc`, stops as `notEncap`. -/
 def tryReq (enc : Bool) (g : Nat) (it : Option Nat) (s : SC) (c : Nat) (r : Req Nat) :
-    Except Stop7 (Rec7) :=
-  if enc && !decide (EncOK ks L s (lab7 c r)) then .error (.notEncap g it (lab7 c r) s) else
+    Except Stop7 Rec7 :=
   match step7 ks s c r with
-  | .ok s' => .ok ⟨g, it, c, lab7 c r, s, s'⟩
+  | .ok s' =>
+    if enc && !decide (EncOK ks L s (lab7 c r)) then .error (.notEncap g it (lab7 c r) s)
+    else .ok ⟨g, it, c, lab7 c r, s, s'⟩
   | .refused => .error (.refused g it (lab7 c r) s)
   | .wait => .error (.wait g it (lab7 c r) s)
   | .unsupported => .error (.unsupported g it s)
@@ -413,15 +415,15 @@ theorem tryReq_ok {enc : Bool} {g : Nat} {it : Option Nat} {s : SC} {c : Nat} {r
       (enc = true → EncOK ks L s (lab7 c r)) := by
   unfold tryReq at h
   split at h
-  · cases h
-  · rename_i hn
+  · rename_i s' hs
     split at h
-    · rename_i s' hs
+    · cases h
+    · rename_i hn
       cases h
       refine ⟨rfl, rfl, hs, fun he => ?_⟩
       subst he
       simpa using hn
-    all_goals cases h
+  all_goals cases h
 
 /-- With an empty registry of synchronization entries, C22.4 holds for every step. -/
 theorem controllerRestriction_empty (pm : ProviderMeta) (s : SC) (lbl : Label)
