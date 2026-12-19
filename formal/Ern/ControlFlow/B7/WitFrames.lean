@@ -100,12 +100,17 @@ def envM : Env :=
    [⟨Au 1, [P 1], none⟩, ⟨Au 2, [P 2], none⟩, ⟨Au 3, [P 3], some (P 1)⟩, ⟨Au 4, [P 4], some (P 3)⟩,
     ⟨Au 5, [P 4], none⟩, ⟨Au 7, [P 3], none⟩]⟩
 
+/-- The C4 site of the worker: a `Modify` access on `H`. -/
+def mailSite1 : Site := site [op .modifyAccess 3 3] [] envM []
+
+/-- The C5 site of context 2: a `Modify` access on `B` through `dB`, and `X` moved by value. -/
+def mailSite2 : Site := site [op .modifyAccess 4 5, op .moveValue 1 1 0] [1] envM [(none, 0), (none, 0)]
+
 /-- `mailbox`: the worker (context 1, frame 2) by C4 with a `Modify` access on `H` (parameter 7);
 then context 2 (frame 3) by C5 with a `Modify` access on `B` through `dB` (parameter 10) and `X`
 moved by value into its local 5; its second local is the place 6 (root 13). -/
 def mailbox : List Seg :=
-  mailP ++ [pl (elabSite (site [op .modifyAccess 3 3] [] envM [])),
-    pl (elabSite (site [op .modifyAccess 4 5, op .moveValue 1 1 0] [1] envM [(none, 0), (none, 0)]))]
+  mailP ++ [pl (elabSite mailSite1), pl (elabSite mailSite2)]
 
 /-- `posted`: context 2 initialises its local 6, derives an observation 14 of it and stores it in
 the leaf of `B`. Hand-written suffix. -/
@@ -135,6 +140,26 @@ theorem worker_reads_a_local_of_a_context_created_after_it (pm : ProviderMeta) :
       (labs (posted ++ postedRel ++ [R 1 (.read 14 [6])]))
       (finS (posted ++ postedRel ++ [R 1 (.read 14 [6])]), [], []) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, encap pm _⟩ <;> decide +kernel
+
+/-- **`posted` is refused by R1-M** (B7.33): on the state just before the launch of `mailSite2`
+(item 9, its only launch item), the C5 is refused, and already its transfer of `X`: the worker holds
+the active derivative 7 over `H`, owned by `X`. Twin: after the release of that derivative by the
+worker, the transfer passes, and the C5 is still refused after the cessions, the creator keeping
+`dB` (authority 5, from which the plan derived the parameter) over the storage carried by `X`. -/
+theorem posted_is_refused_by_r1m :
+    launchIdx (elabSite mailSite2) = [9] ∧
+    r1m (mailP ++ [pl (elabSite mailSite1), pl ((elabSite mailSite2).take 9)]) [10]
+      [(none, 0), (none, 0)] [(1, 5)] = false ∧
+    (let s := finS (mailP ++ [pl (elabSite mailSite1), pl ((elabSite mailSite2).take 9)])
+     decide (r1mTransfers 0 s.nF (spawnCreate s 0 [(none, 0), (none, 0)]) [(1, 5)])) = false ∧
+    obs (mailP ++ [pl (elabSite mailSite1), R 1 (.release 7), pl ((elabSite mailSite2).take 9)]) =
+      (18, .done) ∧
+    (let s := finS (mailP ++ [pl (elabSite mailSite1), R 1 (.release 7),
+      pl ((elabSite mailSite2).take 9)])
+     decide (r1mTransfers 0 s.nF (spawnCreate s 0 [(none, 0), (none, 0)]) [(1, 5)])) = true ∧
+    r1m (mailP ++ [pl (elabSite mailSite1), R 1 (.release 7), pl ((elabSite mailSite2).take 9)])
+      [10] [(none, 0), (none, 0)] [(1, 5)] = false := by
+  and_intros <;> decide +kernel
 
 /-- Context 0 enters frame 1 with two locals and derives an observation 3 of its local 1.
 Hand-written: no launch site. -/
