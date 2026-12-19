@@ -240,7 +240,7 @@ theorem witnessEnds_roles {s : Site} {r : Req Ref} {roles : List Role}
 
 /-- The six parts of the plan of a site. -/
 theorem mem_elabSite {s : Site} {it : Item} (h : it ∈ elabSite s) :
-    it ∈ evalAll s 0 0 s.ops ∨ it = .mark .admit ∨ it = .mark .commitBegin ∨
+    it ∈ evalAll s 0 0 s.ops ∨ it = .mark .admission ∨ it = .mark .commitBegin ∨
     it ∈ withdrawals s ∨ it ∈ acquisitions s ∨ it = launchItem s ∨ it ∈ witnessEnds s := by
   simp only [elabSite, prelude, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at h
   rcases h with ((((h | h | h) | h) | h) | h) | h
@@ -312,7 +312,7 @@ theorem elab_finish (s : Site) {r : Req Ref} {roles : List Role} {k : RKey} {e :
 /-- **`CommitBegin` is always emitted** (B7.4: even when no reservation is replaced), after the
 admission and right after the evaluation items. Fragment: every resolved site. -/
 theorem elab_commit (s : Site) :
-    (elabSite s)[(evalAll s 0 0 s.ops).length]? = some (.mark .admit) ∧
+    (elabSite s)[(evalAll s 0 0 s.ops).length]? = some (.mark .admission) ∧
     (elabSite s)[(evalAll s 0 0 s.ops).length + 1]? = some (.mark .commitBegin) := by
   simp [elabSite, prelude]
 

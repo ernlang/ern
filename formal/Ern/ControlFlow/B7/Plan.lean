@@ -332,7 +332,7 @@ deriving DecidableEq, Repr
 /-- A marker of the plan that is no kernel step (B7.4): admission, `CommitBegin`, the R2 decision
 of a by-value source, the staging of a copy by its contract. -/
 inductive Mark where
-  | admit
+  | admission
   | commitBegin
   | r2 (occ : Nat) (reached : Bool)
   | copy (occ : Nat)
@@ -417,7 +417,7 @@ def acquisitions (s : Site) : List Item := s.occs.flatMap fun (i, o) => acqItems
 /-- The prefix of the plan up to the launch request: evaluation, admission, `CommitBegin`,
 withdrawals, acquisitions (B7.3, B7.4). -/
 def prelude (s : Site) : List Item :=
-  evalAll s 0 0 s.ops ++ [.mark .admit, .mark .commitBegin] ++ withdrawals s ++ acquisitions s
+  evalAll s 0 0 s.ops ++ [.mark .admission, .mark .commitBegin] ++ withdrawals s ++ acquisitions s
 
 /-- The item index of the acquisition of occurrence `i` in the prelude, if it has one. -/
 def Site.acqIndex (s : Site) (i : Nat) : Option Nat :=
