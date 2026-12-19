@@ -71,7 +71,7 @@ def elabRetired (s : Site) : Plan := elabSite { s with env := { s.env with auths
 (Spec 1 §80). -/
 theorem dd_kFrames : DDSound kFrames.toK := fun _ _ h => h.elim
 
-/-- The owner of the step-two witnesses: context 0 enters frame 1 with `X` (place 1, root 1) and a
+/-- The owner of the launch witnesses: context 0 enters frame 1 with `X` (place 1, root 1) and a
 provider (place 2, root 2), allocates `H` (place 3, root 3 held by `X`), initialises the three.
 Hand-written. -/
 def ownerP : List Seg :=

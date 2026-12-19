@@ -8,9 +8,8 @@ Witnesses of nature « élaboration » and « noyau » on plans emitted by `elab
 run from `f0` with the encapsulation check (`Ern.ControlFlow.B7.WitBase`). Prefixes, suffixes and
 insertions are hand-written and declared as such. A verdict `(n, q)` counts the executed steps of
 the script; `q` qualifies the first request without `ok` step (`refused`: no `ok` step of the base,
-`step7_complete`). The counts differ from those of the step-two and step-three files: emitted plans
-carry their reservations and withdrawals. The statements re-derive, on emitted plans, the
-regressions of those files named by B7.3 « R2 », B7.4 and B7.5.
+`step7_complete`). Emitted plans carry their reservations and withdrawals, so the counts include
+them. The statements are the witnesses of B7.3 « R2 », B7.4 and B7.5, on emitted plans.
 
 Plan items of the site `sHX` (moves of `X` then `H` in the order `H`, `X`): 0–1 reservations,
 2 admission, 3 `CommitBegin`, 4–5 withdrawals, 6 R2 decision of `X` (not reached), 7 witness of
@@ -34,7 +33,7 @@ def sHX : Site := site [op .moveValue 1 1 0, op .moveValue 3 3 1] [1, 0] envXH [
 def siteU : Site := site [op .modifyAccess 1 1, op .moveValue 3 3 0] [1] envXH
 
 /-- **R2 on the emitted plan decides the witnesses; the explicit order decides the composite**
-(B7.3 « R2 », B7.5 Transfer; CF-T22): `H` is reached through its holder `X`, which moves; `X` is
+(B7.3 « R2 », B7.5 Transfer): `H` is reached through its holder `X`, which moves; `X` is
 not reached. The emitted plan gives a witness to `X` alone. With the transfers in the order `X`,
 `H` the composite is refused; in the order `H`, `X` it is accepted (regression
 `order_of_the_transfers_decides_the_composite`, first two cases, on emitted plans). -/
@@ -118,8 +117,8 @@ theorem source_witness_is_released_after_the_composite :
     obs (wP ++ [pl (elabSite sW), R 0 (.write 1 [1])]) = (9, .done) := by
   and_intros <;> decide +kernel
 
-/-- **The `Observe` reservation of the owner blocks a `Modify` of its storage** (B7.3 table, B7.4;
-F8.1): with an `ObserveAccess` on `X` and a `ModifyAccess` on `H`, the replacement acquisition of
+/-- **The `Observe` reservation of the owner blocks a `Modify` of its storage** (B7.3 table,
+B7.4): with an `ObserveAccess` on `X` and a `ModifyAccess` on `H`, the replacement acquisition of
 `H` is refused under the reservation of `X`, which is yielded and not withdrawn; with two
 `ObserveAccess` the plan is accepted. -/
 theorem observe_reservation_of_the_owner_blocks_a_modify_of_its_storage :
@@ -132,7 +131,7 @@ theorem observe_reservation_of_the_owner_blocks_a_modify_of_its_storage :
 /-- **A borrow of the source that exists before the site** (B7.3 « R2 », B7.2.4): with a `Modify`
 borrow of `H` (authority 4), the reservation of `H` through its root is refused and through the
 borrow accepted; with an `Observe` borrow kept, the composite that moves `H` is refused; a
-`Modify` access on `H` with `H` moved by value is refused at the composite (CF-T21). -/
+`Modify` access on `H` with `H` moved by value is refused at the composite. -/
 theorem borrow_of_the_source_that_exists_before_the_site :
     obs (ownerP ++ [R 0 (.derive 3 [3] .modify),
       pl (elabSite (site [op .observeAccess 1 1, op .moveValue 3 3 0] [1] envXH))]) = (7, .refused) ∧
@@ -146,8 +145,8 @@ theorem borrow_of_the_source_that_exists_before_the_site :
 /-- **The moved environment exposes the origin of a parameter** (B7.5 Final, Spec 1 §72.3, O6.3):
 a `Modify` access on `H` with `X`, the holder of the root of `H`, moved by value is refused at the
 composite; with the provider moved instead it is accepted; so is the access alone. With an
-`ObserveAccess` on `X` added, the emitted plan stops earlier than the hand-written sequence of
-step two: the replacement acquisition over `H` is refused under the reservation of `X`. -/
+`ObserveAccess` on `X` added, the emitted plan stops at the replacement acquisition over `H`,
+refused under the reservation of `X`. -/
 theorem moved_environment_exposes_the_origin_of_a_parameter :
     obs (ownerP ++ [pl (elabSite (site [op .modifyAccess 3 3, op .moveValue 1 1 0] [1] envXH))]) =
       (11, .refused) ∧
