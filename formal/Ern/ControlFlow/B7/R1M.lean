@@ -118,7 +118,7 @@ instance (s : SC) (reg : SyncReg) (c : Nat) (needs : List (Nat × Mode)) :
     Decidable (R1A1At s reg c needs) := by
   unfold R1A1At; infer_instance
 
-/-- **R1-M reads activity, not effective modes** (B7.33 (iii)): two states that differ only by the
+/-- **R1-M reads activity, not effective modes** (B7.33): two states that differ only by the
 modes of their authorities, same activity, origins, holders and footprints, get the same verdict
 of `ForeignOver`. -/
 theorem r1m_reads_activity (s t : SC) (c : Nat) (ls : List Nat) (hl : s.A.length = t.A.length)

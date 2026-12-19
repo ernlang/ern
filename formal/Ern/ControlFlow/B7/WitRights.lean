@@ -334,7 +334,7 @@ theorem kept_origin_over_carried_storage_blocks_the_termination :
     a1 (ownerP ++ [R 0 (.derive 3 [3] .modify), pl ((elabSite sC).take 10)]) 1 [(3, .modify)] = true := by
   and_intros <;> decide +kernel
 
-/-- **storedC5 passes R1-M** (B7.33 (iv)): `dH` is held by a place, not by a frame; R1-M passes
+/-- **storedC5 passes R1-M** (B7.33): `dH` is held by a place, not by a frame; R1-M passes
 and the entry test with `Observe` on `H` fails (`stored_right_delays_the_access_of_the_new_context`). -/
 theorem stored_passes_r1m :
     r1m (storedP ++ [pl ((elabSite sS).take 9)]) [8] [(none, 0)] [(3, 5)] = true := by
