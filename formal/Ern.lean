@@ -366,3 +366,4 @@ import Ern.ControlFlow.B7.WitFrames
 import Ern.ControlFlow.B7.FrameHistory
 import Ern.ControlFlow.B7.WitControls
 import Ern.ControlFlow.B7.Gen
+import Ern.ControlFlow.B7.WitEvents
