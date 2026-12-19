@@ -22,8 +22,9 @@ The six trajectories of B7.30–32 and their verdicts: kernel, R1-M (first refus
 | `carried` | accepted | refused at the C5 (kept origin) | passes |
 | `storedC5` | accepted | passes | fails on `Observe` of `H` |
 | `reborrowed` | accepted | passes | passes |
+| `posted` | accepted | refused at the C5 (transfer of `X`) | not read |
 
-`posted` is in `Ern.ControlFlow.B7.WitFrames`.
+The theorems of `posted` are in `Ern.ControlFlow.B7.WitFrames`.
 -/
 
 set_option autoImplicit false
@@ -44,6 +45,12 @@ def r1mO4 (sc : List Seg) (c src fd : Nat) : Bool := decide (r1mAt (finS sc) c s
 /-- The entry test of R1-A.1 for context `c` on the state reached by a script. -/
 def a1 (sc : List Seg) (c : Nat) (needs : List (Nat × Mode)) : Bool :=
   decide (R1A1At (finS sc) [] c needs)
+
+/-- The indices of the items of a plan that carry the role `launch` (B7.4). -/
+def launchIdx (p : Plan) : List Nat :=
+  (p.zipIdx.filter fun x => match x.1 with
+    | .step _ roles => roles.contains .launch
+    | .mark _ => false).map (·.2)
 
 /-! ## A right stored by O8 in a place of the creator (B7.2.2) -/
 
@@ -68,7 +75,7 @@ def sS : Site := site [op .modifyAccess 1 1, op .moveValue 3 3 0] [1] envS
 /-- The same access by C4. -/
 def sSc4 : Site := site [op .modifyAccess 1 1] [] envS []
 
-/-- **A stored right delays the access of the new context** (B7.2.2; F8.3 contrast, kernel `ok`,
+/-- **A stored right delays the access of the new context** (B7.2.2; contrast: kernel `ok`,
 R1-A.1 refused, under C5 and C4): the emitted composite is accepted and the anchor orders hold; the
 new context does not read `H`, which it reaches through its parameter (authority 8); after a write
 and the release of `dH` by the creator it reads it. The same with C4. With `dH` released before
@@ -118,7 +125,7 @@ def envR : Env :=
 9 launch, 10 end of the witness of `Y`). -/
 def sR : Site := site [op .modifyAccess 1 3, op .moveValue 2 2 0] [1] envR
 
-/-- **The kept origin of the parameter is no obstacle** (B7.2.2; F8.3 twin, kernel and both checks
+/-- **The kept origin of the parameter is no obstacle** (B7.2.2; twin: kernel and both checks
 accept): the new context writes the region at once, before the end of the witness; the scope does
 not write it through `d_i`; after the plan the new context writes and terminates. R1-M and the entry
 test pass. -/
@@ -146,7 +153,7 @@ def sK : Site := site [op .modifyAccess 1 1] [] envK []
 the creator just before the launch: a declared insertion. -/
 def kd (m : KMode) : List Seg := kdP ++ [pl (elabSite sK) [(5, [(0, .k (.derive 3 [1] m))])]]
 
-/-- **A derivative of the parameter kept by the creator** (B7.2.2; F8.3 contrast in both modes):
+/-- **A derivative of the parameter kept by the creator** (B7.2.2; contrast in both modes):
 with an `Observe` derivative kept, the new context reads and does not write, its capability is
 `Observe`; with a `Modify` derivative kept, it does not read, its capability is absent; after the
 release by the creator the access is accepted. -/
@@ -172,7 +179,7 @@ def envO : Env := { envXH with auths := envXH.auths ++ [⟨Au 5, [P 3], none⟩]
 (parameter: authority 7). -/
 def tp : List Seg := owned1 ++ [pl (elabSite (site [op .modifyAccess 1 1] [] envO []))]
 
-/-- **An obstacle held by a third context** (B7.2.2; F8.3 contrast): the new context writes `X`
+/-- **An obstacle held by a third context** (B7.2.2; contrast): the new context writes `X`
 and does not read `H` until the worker has released `dH`; its capability over `H` is absent, that
 of the worker is `Modify`. Moving the content of `H` by value is refused, on the emitted plan at the
 reservation of `H` already. -/
@@ -185,7 +192,7 @@ theorem obstacle_held_by_a_third_context :
     capF tp 2 3 = none ∧ capF tp 1 3 = some .modify := by
   and_intros <;> decide +kernel
 
-/-- **The capability in the final state of the creation separates the cases** (C43; F8.3):
+/-- **The capability in the final state of the creation separates the cases** (C43; B7.2.2):
 absent for the new context in the delayed cases, `Modify` for the creator holding the obstacle,
 `Modify` in the twins and under the kept origin. -/
 theorem capability_in_the_final_state_separates_the_cases :
@@ -197,7 +204,7 @@ theorem capability_in_the_final_state_separates_the_cases :
     capF (rbP ++ [pl ((elabSite sR).take 10)]) 0 1 = none := by
   and_intros <;> decide +kernel
 
-/-- **Stability on a witness run** (B7.2.2 [R]; F8.3 (ii)): the premises of `cap_stable` are
+/-- **Stability on a witness run** (B7.2.2 [R]): the premises of `cap_stable` are
 obtained independently of the conclusion: `DDSound` of the contract `kFrames` (`dd_kFrames`),
 `StaticsOK frameStatics` (`frameStatics_ok`), and the encapsulated trace of the checked script from
 `f0 = SC.ofS3 (S3.init frameStatics)` (`encapsulated_of_runS`), with empty registries. After the
@@ -222,7 +229,7 @@ def envL : Env := ⟨[⟨P 1, [P 1], [P 1]⟩, ⟨P 2, [P 2], [P 2]⟩], [⟨Au 
 /-- A `Modify` access on the local 1 (parameter: authority 4; items: 5 launch). -/
 def sL : Site := site [op .modifyAccess 1 1] [] envL []
 
-/-- **A dependency on the parameter blocks its release only** (B7.2.3; F8.4 contrast): after the
+/-- **A dependency on the parameter blocks its release only** (B7.2.3; contrast): after the
 creation, a dependency of the local 2 of the creator on the parameter leaves the write and the
 termination of the new context accepted and refuses the release of the parameter; the same with the
 dependency inserted before the launch, a write of the dependent place not lifting it. -/
@@ -245,7 +252,7 @@ def by1 : List Seg :=
   ownerP ++ [pl (elabSite (site [op .observeAccess 2 2] [] envXH [])),
     pl (elabSite (site [op .modifyAccess 1 1] [] envXH []))]
 
-/-- **A dependency taken by a third context blocks the release** (B7.2.3; F8.4 contrast): the
+/-- **A dependency taken by a third context blocks the release** (B7.2.3; contrast): the
 worker, with no right over `X`, enters a frame and makes its local depend on the parameter of
 context 2, named by its identity; context 2 then no longer releases its parameter. -/
 theorem dependency_taken_by_a_third_context_blocks_the_release :
@@ -341,7 +348,7 @@ def sLo : Site := site [op .moveValue 1 1 0, op .moveValue 3 4 1] [0, 1]
 /-- **The creator keeps a right over storage owned by the new context** (B7.30–32; regression on
 the emitted plan): the composite is accepted, `H` is in the new frame 2; the new context does not
 write it, the creator does through its authority 4; after the release the new context writes and
-reads it. R1-M refuses the composite. -/
+reads it. R1-M refuses the composite; without the authority kept by the creator it passes. -/
 theorem creator_keeps_a_right_over_storage_owned_by_the_new_context :
     obs (ownerP ++ [R 0 (.derive 3 [3] .modify), pl (elabSite sLo)]) = (13, .done) ∧
     (finS (ownerP ++ [R 0 (.derive 3 [3] .modify), pl (elabSite sLo)])).flat.pframe 3 = some 2 ∧
@@ -351,8 +358,22 @@ theorem creator_keeps_a_right_over_storage_owned_by_the_new_context :
       (14, .done) ∧
     obs (ownerP ++ [R 0 (.derive 3 [3] .modify), pl (elabSite sLo), R 0 (.release 4),
       R 1 (.write 3 [3])]) = (15, .done) ∧
-    r1m (ownerP ++ [R 0 (.derive 3 [3] .modify), pl ((elabSite sLo).take 10)] ) []
-      [(none, 0), (none, 0)] [(1, 4), (3, 5)] = false := by
+    r1m (ownerP ++ [R 0 (.derive 3 [3] .modify), pl ((elabSite sLo).take 9)]) []
+      [(none, 0), (none, 0)] [(1, 4), (3, 5)] = false ∧
+    r1m (ownerP ++ [pl ((elabSite (site [op .moveValue 1 1 0, op .moveValue 3 3 1] [0, 1] envXH
+      [(none, 0), (none, 0)])).take 9)]) [] [(none, 0), (none, 0)] [(1, 4), (3, 5)] = true := by
+  and_intros <;> decide +kernel
+
+/-- **The launch items read by the discipline checks** (B7.4): in each emitted plan above, the only
+item with the role `launch` is the one at the index used to cut the plan (`take n` is the state
+just before the launch, `take (n + 1)` just after it). -/
+theorem launch_items :
+    launchIdx (elabSite sS) = [9] ∧ launchIdx (elabSite sR) = [9] ∧ launchIdx (elabSite sX) = [6] ∧
+    launchIdx (elabSite sC) = [9] ∧ launchIdx (elabSite sLo) = [9] ∧
+    launchIdx (elabSite (site [op .moveValue 1 1 0] [0] envO)) = [6] ∧
+    launchIdx (elabSite (site [op .moveValue 1 1 0] [0] envS)) = [6] ∧
+    launchIdx (elabSite (site [op .moveValue 1 1 0, op .moveValue 3 3 1] [0, 1] envXH
+      [(none, 0), (none, 0)])) = [9] := by
   and_intros <;> decide +kernel
 
 end Ern.ControlFlow.B7.WitRights
