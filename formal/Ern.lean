@@ -355,3 +355,4 @@ import Ern.ControlFlow.B6.DeferWitnesses
 import Ern.ControlFlow.B7.Plan
 import Ern.ControlFlow.B7.PlanFacts
 import Ern.ControlFlow.B7.Phases
+import Ern.ControlFlow.B7.Stability
