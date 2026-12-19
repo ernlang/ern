@@ -253,11 +253,33 @@ theorem adaptVs_fresh {s : SC} {ls : LocalShape} {vs vs' : List (Nat × Nat)}
 
 /-! ## Scripts and their runs -/
 
+/-- An event of an interleaved plan: an item of the plan, or a hand-written request of another
+context inserted before an item (B7.4: the operations of a launch are not one atomic step). -/
+inductive PEv where
+  | item (it : Item)
+  | foreign (c : Nat) (r : Req Nat)
+
+/-- The hand-written requests inserted before item `i`. -/
+def insAt (ins : List (Nat × List (Nat × Req Nat))) (i : Nat) : List PEv :=
+  ((ins.filter (·.1 == i)).flatMap (·.2)).map fun x => .foreign x.1 x.2
+
+/-- The plan `p` from item `i` with the insertions `ins` (before item `n`, or after the last item
+for `n = |p|`). -/
+def weave (ins : List (Nat × List (Nat × Req Nat))) : Nat → Plan → List PEv
+  | i, [] => insAt ins i
+  | i, it :: p => insAt ins i ++ .item it :: weave ins (i + 1) p
+
+/-- Without insertion, the interleaved plan is the plan itself. -/
+theorem weave_nil : ∀ (i : Nat) (p : Plan), weave [] i p = p.map PEv.item
+  | _, [] => rfl
+  | i, it :: p => by simp [weave, insAt, weave_nil (i + 1) p]
+
 /-- A segment of a script: a hand-written request of context `c`, or the plan emitted for context
-`c` (B7.42–45: the two are kept apart in the record). -/
+`c` with hand-written requests of other contexts inserted at declared item positions (B7.42–45:
+the two are kept apart in the record). -/
 inductive Seg where
   | req (c : Nat) (r : Req Nat)
-  | plan (c : Nat) (p : Plan)
+  | plan (c : Nat) (p : Plan) (ins : List (Nat × List (Nat × Req Nat)))
 
 /-- The record of one executed step: segment, plan item (none for a hand-written request),
 context, label, source and reached states (the executed trace frozen for the realization of
@@ -336,13 +358,20 @@ def tryReq (enc : Bool) (g : Nat) (it : Option Nat) (s : SC) (c : Nat) (r : Req 
   | .wait => .error (.wait g it (lab7 c r) s)
   | .unsupported => .error (.unsupported g it s)
 
-/-- The run of the items of a plan executed by `c` from item `i`, with the table `t` of the
-executed items: a marker adds an empty entry; a step resolves its request against `t` and adds the
-identities read on the reached state (B6.3.4, B7.3). -/
-def runPlan (enc : Bool) (g c : Nat) : Nat → Tbl → SC → Plan → List Rec7 × Option Stop7 × SC × Tbl
+/-- The run of an interleaved plan executed by `c`, at item `i`, with the table `t` of the executed
+items: a marker adds an empty entry; a step resolves its request against `t` and adds the
+identities read on the reached state (B6.3.4, B7.3); an inserted request runs as written. -/
+def runPlan (enc : Bool) (g c : Nat) : Nat → Tbl → SC → List PEv →
+    List Rec7 × Option Stop7 × SC × Tbl
   | _, t, s, [] => ([], none, s, t)
-  | i, t, s, .mark _ :: p => runPlan enc g c (i + 1) (t ++ [⟨[], [], [], []⟩]) s p
-  | i, t, s, .step r _ :: p =>
+  | i, t, s, .foreign d r :: p =>
+    match tryReq ks L enc g none s d r with
+    | .error e => ([], some e, s, t)
+    | .ok x =>
+      let y := runPlan enc g c i t x.post p
+      (x :: y.1, y.2)
+  | i, t, s, .item (.mark _) :: p => runPlan enc g c (i + 1) (t ++ [⟨[], [], [], []⟩]) s p
+  | i, t, s, .item (.step r _) :: p =>
     match instReq t s r with
     | none => ([], some (.unresolved g i s), s, t)
     | some r' =>
@@ -361,8 +390,8 @@ def runSeg (enc : Bool) : Nat → SC → List Seg → Res7
     | .ok x =>
       let y := runSeg enc (g + 1) x.post rest
       ⟨x :: y.recs, y.stop, y.fin, y.tbls⟩
-  | g, s, .plan c p :: rest =>
-    let x := runPlan ks L enc g c 0 [] s p
+  | g, s, .plan c p ins :: rest =>
+    let x := runPlan ks L enc g c 0 [] s (weave ins 0 p)
     match x.2.1 with
     | some e => ⟨x.1, some e, x.2.2.1, [x.2.2.2]⟩
     | none =>
@@ -403,13 +432,24 @@ theorem controllerRestriction_empty (pm : ProviderMeta) (s : SC) (lbl : Label)
 run with the encapsulation check, up to its stop or its end, form an `EncapsulatedTrace` from the
 source state to the state reached, with empty registries, for every provider metadata. -/
 theorem runPlan_sound (pm : ProviderMeta) (g c : Nat) :
-    ∀ (p : Plan) (i : Nat) (t : Tbl) (s : SC),
+    ∀ (p : List PEv) (i : Nat) (t : Tbl) (s : SC),
       EncapsulatedTrace pm ks L (s, [], [])
         ((runPlan ks L true g c i t s p).1.map (·.lbl)) ((runPlan ks L true g c i t s p).2.2.1, [], [])
   | [], i, t, s => by simpa [runPlan] using EncapsulatedTrace.nil
-  | .mark m :: p, i, t, s => by
+  | .foreign d r :: p, i, t, s => by
+    simp only [runPlan]
+    split
+    · exact .nil
+    · rename_i x hx
+      obtain ⟨hpre, hl, hs, he⟩ := tryReq_ok ks L hx
+      subst hpre
+      simp only [List.map_cons]
+      rw [hl]
+      exact .cons ⟨(he rfl).1, controllerRestriction_empty L pm _ _ _, (he rfl).2⟩
+        (step7_sound ks L [] [] hs) (runPlan_sound pm g c p _ _ _)
+  | .item (.mark m) :: p, i, t, s => by
     simpa [runPlan] using runPlan_sound pm g c p (i + 1) (t ++ [⟨[], [], [], []⟩]) s
-  | .step r rl :: p, i, t, s => by
+  | .item (.step r rl) :: p, i, t, s => by
     simp only [runPlan]
     split
     · exact .nil
@@ -441,12 +481,12 @@ theorem runSeg_sound (pm : ProviderMeta) :
       rw [hl]
       exact .cons ⟨(he rfl).1, controllerRestriction_empty L pm _ _ _, (he rfl).2⟩
         (step7_sound ks L [] [] hs) (runSeg_sound pm rest _ _)
-  | .plan c p :: rest, g, s => by
+  | .plan c p ins :: rest, g, s => by
     simp only [runSeg]
     split
-    · exact runPlan_sound ks L pm g c p 0 [] s
+    · exact runPlan_sound ks L pm g c _ 0 [] s
     · simp only [List.map_append]
-      exact encap_append (runPlan_sound ks L pm g c p 0 [] s) (runSeg_sound pm rest _ _)
+      exact encap_append (runPlan_sound ks L pm g c _ 0 [] s) (runSeg_sound pm rest _ _)
 
 /-- A script whose checked run executes every step is encapsulated from its source state. -/
 theorem encapsulated_of_runS (pm : ProviderMeta) (s : SC) (sc : List Seg) :
