@@ -177,6 +177,22 @@ theorem startChecks_ok {k : K} [DecidablePred k.Pinned] {t : SC} {c src dst i : 
     (∀ x ∈ movedDeps (t.view c) src, (t.view c).Active x) := by
   simp only [startChecks, chk_bind, chk_ok]
 
+/-- `transfersEff` on no pair (C5.2), by definition. -/
+theorem tEff_nil (c : Nat) (t : SC) : transfersEff c t [] = t := rfl
+
+/-- `transfersEff` on a first pair (C5.2), by definition. -/
+theorem tEff_cons (c : Nat) (t : SC) (v : Nat × Nat) (vs : List (Nat × Nat)) :
+    transfersEff c t (v :: vs) = transfersEff c (transferEffC t c v.1 v.2) vs := rfl
+
+/-- `ValTransfersPre` on no pair (C5.2), by definition. -/
+theorem vtp_nil (k : K) (fin : S3) (c : Nat) (t : SC) : ValTransfersPre k fin c t [] = True := rfl
+
+/-- `ValTransfersPre` on a first pair (C5.2), by definition. -/
+theorem vtp_cons (k : K) (fin : S3) (c : Nat) (t : SC) (v : Nat × Nat) (vs : List (Nat × Nat)) :
+    ValTransfersPre k fin c t (v :: vs) =
+      (ValTransferPre k fin t c v.1 v.2 ∧ ValTransfersPre k fin c (transferEffC t c v.1 v.2) vs) :=
+  rfl
+
 /-- `ValTransfersPre` without its final-state clause (C5.2). -/
 def StartPre (k : K) [DecidablePred k.Pinned] (c : Nat) : SC → List (Nat × Nat) → Prop
   | _, [] => True
@@ -196,9 +212,10 @@ theorem startChecks_idx {k : K} [DecidablePred k.Pinned] {t : SC} {c src dst i j
 theorem valTransfersPre_split {k : K} [DecidablePred k.Pinned] {fin : S3} {c : Nat} :
     ∀ {t : SC} {vs : List (Nat × Nat)},
       ValTransfersPre k fin c t vs ↔ StartPre k c t vs ∧ SelfFree fin c t vs
-  | _, [] => by simp [ValTransfersPre, StartPre, SelfFree]
+  | _, [] => by simp [vtp_nil, StartPre, SelfFree]
   | t, v :: vs => by
-    simp only [ValTransfersPre, StartPre, SelfFree, valTransfersPre_split]
+    rw [vtp_cons, valTransfersPre_split (t := transferEffC t c v.1 v.2) (vs := vs)]
+    simp only [StartPre, SelfFree]
     constructor
     · rintro ⟨h, h1, h2⟩
       exact ⟨⟨⟨(), startChecks_ok.2 ⟨h.srcUsable, h.dstUsable, h.srcRight, h.sameShape, h.srcInit,
@@ -214,10 +231,10 @@ theorem transferPhase_ok {k : K} [DecidablePred k.Pinned] {c : Nat} :
     ∀ {i : Nat} {t t' : SC} {vs : List (Nat × Nat)},
       transferPhase k c i t vs = .ok t' ↔ StartPre k c t vs ∧ t' = transfersEff c t vs
   | _, t, t', [] => by
-    simp only [transferPhase, StartPre, transfersEff, true_and, Except.ok.injEq]
+    simp only [transferPhase, StartPre, tEff_nil, true_and, Except.ok.injEq]
     exact ⟨fun h => h.symm, fun h => h.symm⟩
   | i, t, t', v :: vs => by
-    simp only [transferPhase, StartPre, transfersEff]
+    simp only [transferPhase, StartPre, tEff_cons]
     rw [bind_ok]
     constructor
     · rintro ⟨u, hu, h⟩
