@@ -213,6 +213,21 @@ theorem posted_is_accepted_only_under_the_access_of_the_worker :
       some true := by
   and_intros <;> decide +kernel
 
+/-- **The owner alone does not follow its stored right** (B7.33; C5, S1 §44, §54, §63): with `dH`
+stored in `P`, the O4 of `X` alone into a callee frame passes R1-M and is refused by the base; on
+the state that it would produce, neither anchor order holds; the same holds for the state that the
+by-value creation of `X` alone would produce. -/
+theorem stored_owner_alone_is_refused_by_the_base :
+    obs (stored ++ [K 0 (.derive 1 [1] .modify), K 0 (.enter [6] [(none, 0)]), K 0 (.transfer 1 5)]) =
+      (10, false) ∧
+    r1mO4 (stored ++ [K 0 (.derive 1 [1] .modify), K 0 (.enter [6] [(none, 0)])]) 0 1 5 = some true ∧
+    (fin (stored ++ [K 0 (.derive 1 [1] .modify), K 0 (.enter [6] [(none, 0)])])).map
+      (fun s => (decide (AnchorOrderC (transferEffC s 0 1 5)),
+        decide (AnchorOrderHeldC (transferEffC s 0 1 5)))) = some (false, false) ∧
+    (fin stored).map (fun s => (decide (AnchorOrderC (spawnValEff s 0 [] [(none, 0)] [(1, 5)])),
+      decide (AnchorOrderHeldC (spawnValEff s 0 [] [(none, 0)] [(1, 5)])))) = some (false, false) := by
+  and_intros <;> decide +kernel
+
 /-! ## The mailbox in four situations -/
 
 /-- Two fresh locals. -/
