@@ -233,13 +233,22 @@ def instReq (t : Tbl) (s : SC) (r : Req Ref) : Option (Req Nat) :=
   | some (.spawnVal ps ls vs) => (adaptVs s ls vs).map fun vs' => .spawnVal ps ls vs'
   | x => x
 
+/-- `omap` on the empty list. -/
+theorem omap_nil' {α β : Type} (f : α → Option β) : B4.omap f [] = some [] := rfl
+
+/-- `omap` on a cons. -/
+theorem omap_cons' {α β : Type} (f : α → Option β) (a : α) (l : List α) :
+    B4.omap f (a :: l) = match f a, B4.omap f l with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none := rfl
+
 /-- An adapted destination is a fresh root local of the new frame (C5 item 2). -/
 theorem adaptVs_fresh {s : SC} {ls : LocalShape} {vs vs' : List (Nat × Nat)}
     (h : adaptVs s ls vs = some vs') : ∀ v ∈ vs', FreshRootLocal s ls v.2 := by
   induction vs generalizing vs' with
-  | nil => simp [adaptVs, B4.omap] at h; subst h; simp
+  | nil => simp [adaptVs, omap_nil'] at h; subst h; simp
   | cons v vs ih =>
-    simp only [adaptVs, B4.omap] at h
+    simp only [adaptVs, omap_cons'] at h
     split at h
     · rename_i b bs hb hbs
       cases h
