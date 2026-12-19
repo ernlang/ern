@@ -48,8 +48,8 @@ theorem transfersEff_nF (c : Nat) : ∀ (t : SC) (vs : List (Nat × Nat)), (tran
   | _, [] => rfl
   | t, v :: vs => (transfersEff_nF c (transferEffC t c v.1 v.2) vs).trans rfl
 
-/-- **A labelled step does not decrease the frame counter** (C3, C4–C8, C9–C12, C29–C33; S1 §49.1:
-the counter only grows, by the entry of a frame). -/
+/-- **A labelled step does not decrease the frame counter** (C3; S1 §49.1: the counter only grows,
+by the entry of a frame). -/
 theorem lstep_nF_le {ks : KShared} {L : MutexLayout} {lbl : Label}
     {st st' : SC × SyncReg × ArenaReg} (h : LStep ks L lbl st st') : st.1.nF ≤ st'.1.nF := by
   cases h with

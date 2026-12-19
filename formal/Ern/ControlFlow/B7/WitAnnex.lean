@@ -260,13 +260,24 @@ theorem reverse_order_and_transport :
     anchored (aggPre ++ [K 0 (.transfer 1 6)]) = some true := by
   and_intros <;> decide +kernel
 
+/-- The request of the item `i` of a plan. -/
+def itemReq (p : Plan) (i : Nat) : Option (Req Ref) :=
+  match p[i]? with
+  | some (.step r _) => some r
+  | _ => none
+
 open Ern.ControlFlow.B7.Wit Ern.ControlFlow.B7.WitRights Ern.ControlFlow.B7.WitFrames
   Ern.ControlFlow.B7.WitControls in
 /-- **The emitted plan in the reverse order** (B7.3, B7.33): the plan of the holder moved with its
-owner, order `[1, 0]`, launches at item 10; its prefix up to the launch executes fourteen steps;
-R1-M passes on the pairs of that order. -/
+owner, order `[1, 0]`, launches at item 10; that item, resolved through the table of the plan on the
+state reached just before it, is the C5 with the pairs `(2, 6)` then `(1, 5)`; its prefix up to the
+launch executes fourteen steps; R1-M passes on those pairs. -/
 theorem emitted_reverse :
     launchIdx (elabSite (movedWithHolder [1, 0])) = [10] ∧
+    (let sc := storedP ++ [pl ((elabSite (movedWithHolder [1, 0])).take 10)]
+     ((runS kFrames mutexLayout true f0 sc).tbls.getLast?).bind fun t =>
+       (itemReq (elabSite (movedWithHolder [1, 0])) 10).bind (instReq t (finS sc))) =
+      some (.spawnVal [] [(none, 0), (none, 0)] [(2, 6), (1, 5)]) ∧
     Wit.obs (storedP ++ [pl ((elabSite (movedWithHolder [1, 0])).take 10)]) = (14, .done) ∧
     r1m (storedP ++ [pl ((elabSite (movedWithHolder [1, 0])).take 10)]) []
       [(none, 0), (none, 0)] [(2, 6), (1, 5)] = true := by
