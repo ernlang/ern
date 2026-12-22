@@ -683,7 +683,7 @@ abbrev hc13SF : ListGraph 6 Nat Nat Nat Nat :=
 
 /-- **S2-HC-13**, graphs alone (C28, C33, C38, C51 item 2(d)). One composite store on the region
 `{F, S}`, disjoint ranges, annotated `release` on `F` only, under two contracts of same classes and
-reverse enumerations. Expected: both contracts admit the region and the store; when P writes `F`
+reverse enumerations. Expected: both contracts allow the region and the store; when P writes `F`
 then `S`, the write of `S` is `po`-after the publication and is not ordered with the read of `S`
 that follows the acquire read of `F`: a race; when P writes `S` then `F`, with the same reading of
 `F`, the write of `S` is `hb`-before the read. Obtained: as expected. Twin: the reverse order, in
