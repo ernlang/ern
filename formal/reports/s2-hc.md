@@ -292,7 +292,7 @@ Dans les tableaux du §4, « seul » signifie que tous les autres champs de la s
 | Clauses | C28, C33, C38, C51 point 2(d) |
 | Prévu | F puis S : `Race` sur S ; S puis F : écriture de S `hb`-avant la lecture |
 | Obtenu | identique |
-| Établi | `CompositeAdmits`, `WriteDisciplineOK`, accès produits dans l'ordre de chaque contrat ; mêmes classes ; plages disjointes ; cohérence des deux graphes |
+| Établi | `CompositeAdmits` et `WriteDisciplineOK` sous chaque contrat ; énumérations `[1, 3]` et `[3, 1]` ; mêmes classes, mêmes accès `sharedWrites` ; plages disjointes ; dans chaque graphe, écritures de P placées dans l'ordre du contrat ; cohérence des deux graphes |
 | Nié | F puis S : `hb` dans les deux sens sur S |
 | Jumeau | S puis F, même énoncé |
 | État | prouvé |
@@ -424,10 +424,11 @@ Une mutation fausse par cible, hors dépôt. Chacune change un seul sous-verdict
 
 ## 7. Écarts et points de texte
 
-**Écarts avec le §6 du brief.** Aucun verdict ne diffère. Trois précisions :
+**Écarts avec le §6 du brief.** Aucun verdict ne diffère. Quatre précisions :
 
 - `HC02`, après la sortie de f. Le brief annonce `reject` par C17.2. L'O3 du grant enregistré échoue sur `active` et aussi sur `holderRight`, la frame f étant morte. Dans l'abandon de 01, `active` échoue seul.
 - `HC12`. `D.init E = false` et `¬ CorrQ1` sont prouvés pour toute donnée `D`, et non pour une seule.
+- `HC13`. `sharedWrites` donne la même liste sous les deux contrats, F puis S. L'ordre du contrat est dans `CompositeContract` et dans les positions des événements de chaque graphe ; le modèle ne le tire pas de `sharedWrites`.
 - `HC01_ends` prouve en plus que l'O3 du grant et les deux O12 qui le suivent sont admis ; `HC01_probes` fait de même pour l'O1 par 3 sur ∅.
 
 **Point de texte : C48, récupération.** Aucune clause n'a bloqué une cible, mais `HC01` donne un exemple concret d'une phrase dont la portée n'est pas fixée.
@@ -439,7 +440,7 @@ Une mutation fausse par cible, hors dépôt. Chacune change un seul sous-verdict
 
 ## 8. Axiomes
 
-`#print axioms` et un inventaire par l'environnement donnent, pour les 502 constantes des deux modules, un sous-ensemble du plafond `propext`, `Classical.choice`, `Quot.sound`.
+`#print axioms`, lancé sur chacune des 502 constantes des deux modules, et l'inventaire par l'environnement (`collectAxioms`) donnent le même résultat, toujours un sous-ensemble du plafond `propext`, `Classical.choice`, `Quot.sound`.
 
 | Dépendances | Constantes | dont théorèmes écrits |
 |---|---|---|
@@ -464,7 +465,7 @@ La liste complète est en annexe.
 ## 9. Non couvert
 
 - **C48 pour 01.** Rien ne justifie la publication de la récupération, le grant enregistré étant encore actif (`OB-C05`).
-- **Contrôleur déplacé, 06 et 17.** `kTwoPos` accorde la classe de la place 6. Ni le déplacement physique d'un contrôleur, occupé ou libre, ni la conservation de ses publications ne sont établis. W est une hypothèse sur la réalisation d'O4 ; les accès de copie aux places 2 et 6 relèvent d'`OB-C20`. `CtlAtomic` n'est pas testé à la nouvelle position.
+- **Contrôleur déplacé, 06 et 17.** `kTwoPos` accorde la classe de la place 6. Ni le déplacement physique d'un contrôleur, occupé ou libre, ni la conservation de ses publications ne sont établis. W est une hypothèse sur la réalisation d'O4 ; les accès de copie aux places 2 et 6 relèvent d'`OB-C20`.
 - **05.** La phase de contrôle d'une récupération pendante n'a pas d'étiquette publique. L'ordre abstrait du jumeau n'établit pas la condition d'environnement de C48.
 - **11.** Le jumeau affirme `PairHandoff` pour une paire, pas `HandoffOrdered`.
 - **12.** `CorrQ1` porte sur les accès du graphe ; un accès réel absent du graphe lui échappe. La valeur attendue 0 est une donnée du cas.
@@ -473,12 +474,14 @@ La liste complète est en annexe.
 - **15.** Les labels sont rapprochés des événements de T7 un à un, sans correspondance d'exécution.
 - **S1 §62.5** n'est pas représenté par `ReleasePre` ; aucun O3 ne le teste.
 
-## 10. Contrôles avant le commit du rapport
+## 10. Contrôles et commits
+
+Ces contrôles portent sur le commit `b49a97b088dd640c2d019891d4122f0bd2ea753e`. La première version de ce rapport, `55c205373352a4d8a84066910131cefdb6fde5e0`, annonçait à tort une commande `grep` sans sortie.
 
 | Contrôle | Résultat |
 |---|---|
 | `lake build` dans `formal/` | `Build completed successfully (122 jobs).`, aucun avertissement |
-| Commande `grep` d'`AGENTS.md` | aucune sortie |
+| Commande `grep` d'`AGENTS.md` | aucune sortie. Aux commits `41a7513f` et `55c20537`, elle imprimait une ligne, `S2HCE.lean:686` : le mot « admit » dans la prose de la docstring de `HC13`. Aucune preuve n'était en cause ; le mot est remplacé dans `b49a97b0` |
 | Lignes de plus de 100 caractères, espaces en fin de ligne, `#eval`, `#print`, `noncomputable` dans les deux modules | aucun |
 | Inventaire et `#print axioms` | §8, aucun dépassement du plafond |
 | Mutations | 22 négations prouvées sur 22 |
@@ -488,6 +491,10 @@ La liste complète est en annexe.
 | Base | `4a820ca9a164e69fc21ccc79e277181558f0543b` |
 | Machine et interface | `e6d8a64a4ff8a950f67147975ad96e769ef761ba` |
 | Graphes d'événements | `41a7513f49a859331c64bd40f95346b2f8e0df9e` |
+| Rapport, première version | `55c205373352a4d8a84066910131cefdb6fde5e0` |
+| Correction de la docstring de `HC13` | `b49a97b088dd640c2d019891d4122f0bd2ea753e` |
+
+Le brief prévoyait trois commits. Le commit du rapport ne devant pas être amendé, la correction et cette version du rapport en ajoutent deux.
 
 Les commits portent la ligne `Entire-Checkpoint` ajoutée par les hooks du dépôt.
 
