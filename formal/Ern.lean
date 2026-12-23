@@ -235,6 +235,7 @@ import Ern.Corpus.MM23H
 import Ern.Corpus.MM2H
 import Ern.Corpus.MM3H
 import Ern.Corpus.Runner
+import Ern.Corpus.S3HC
 import Ern.Lib.DataStack
 import Ern.Lib.HandlePool
 import Ern.MemoryModel.Access.Basic
