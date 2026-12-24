@@ -86,9 +86,15 @@ architecture requires an explicit revision of this document.
 4. Concurrency model: extends both models and the refinement.
 5. IR dialect, once its dependencies are formalized.
 
-The semantic style and target theorems of milestone 4 are set out below. The
-style and target theorems of milestone 5 must be decided through an explicit
-revision of this document before milestone 5 begins.
+The control flow model is built after milestone 4, as the control flow
+milestone: resolved constructs, plans, judgments, and their relation to the
+memory and concurrency models. It has no number. The list above is unchanged
+and milestone 5 remains the IR dialect.
+
+The semantic style and target theorems of milestone 4 and of the control flow
+milestone are set out below. The style and target theorems of milestone 5 must
+be decided through an explicit revision of this document before milestone 5
+begins.
 
 ## Milestone 4: concurrency model
 
@@ -262,6 +268,192 @@ Milestone 4 is complete when:
   obligations.
 - every limit is listed in the report;
 - the adversarial corpus is replayed against the reconstructed modules.
+
+A rule that cannot be formalized or proven as written stops the work and is
+reported (Goal). It is never worked around.
+
+## Control flow milestone
+
+Source: the control flow specification in `specs/`. Clause identifiers and
+obligation labels below are its own.
+
+### Semantic style
+
+- **The kernel is extended, never modified.** A request of a plan is checked
+  by the step relations of the memory and concurrency models. No inherited
+  outcome is redefined.
+- **Three judgments stay distinct** (B1.7): elaboration of a construction
+  into its designated plan; the judgment of a plan, giving its exits and
+  outstanding obligations; acceptance of the whole program. A legal kernel
+  script, a successful elaboration or a locally admitted launch is not
+  acceptance. The judgment is distinct from any decision procedure (B3.1.2).
+- **Five execution domains stay distinct** (B1.8): raw pre-executions,
+  consistent executions, typed pre-executions, typed executions and
+  value-justified executions. The local progress domains contain waits, cuts
+  and pending rejections. An illegal demand is visible without a successful
+  transition.
+- **Four grains of execution stay distinct** (B8.3): the kernel step, the
+  encapsulated step, the private prefix of a protocol, and its public
+  projection, including when no public success exists. A disabled request is
+  not a rejection. A legal wait or a failed attempt may perform accesses.
+- **History, graph and values stay distinct** (B8.3): the producing history,
+  the event graph, the correspondence in both directions, the justification
+  of values and the physical realization. A producing phase yields zero, one
+  or several events. The one-event-per-step correspondence of milestone 4 is
+  reused only by a statement that restricts itself to it.
+- **External contracts are parameters** (B8.4, B8.7): type, host, library
+  and realization contracts are explicit hypotheses. None restates the
+  safety of the program or the success of its requests. A check that the
+  specification requires at each use is owed by this milestone and is never
+  a hypothesis.
+
+### Scope of proofs
+
+- Scope (Main theorems) and the scope rules of milestone 4 apply.
+- Each target states its fragment. Before proof work, specify its domain,
+  premises, exclusions and proposed witnesses. Establish non-vacuity at
+  the level of the claim. Exhibit an accepted program for a claim about
+  accepted programs, a reachable instance for a claim about executions,
+  and the corresponding valid argument for a proof-condition contrast.
+  For each rejection, check the positive twin and all earlier premises
+  on both branches. A witness never replaces a quantified proof.
+- A result on a fragment does not close the general obligation. A status
+  reported by an exploratory campaign is not a result of this milestone.
+- A target fixed here is not weakened afterwards. A target that resists
+  proof stops the work on it and its exact goal is reported.
+- Three situations are kept apart: a counterexample sought against a
+  conjecture the specification already refutes, which succeeds as a test; a
+  failed proof; and a contradiction between rules, which returns to design.
+
+### Target theorems
+
+Each is proven on its declared fragment.
+
+1. Sequential conservativity (B8.5): both directions of C24 for O1–O16 on
+   corresponding single-context states, including histories that had other
+   contexts; a pure control step projects without a kernel request; a
+   compound action has its own simulation; O17–O19 stay under their library
+   invariants. For the shared write under the additional concurrent
+   contract, the directional projection with its separating witness. The
+   premises of theorem 1 of milestone 4 are reused as stated.
+2. Preservation and next demand (B8.4, point 1). Under the acceptance
+   and contract premises of B8.4, prove preservation of the applicable
+   invariants and legality of each actual next demand on all of D(P),
+   including partial prefixes, waits and interference.
+3. Path judgment (B3.6). Prove soundness for the exact kernel queries of
+   the fragment, including joins, loops and checked annotations. Derive
+   absence of PendingReject under the applicable entry conditions and
+   discharge of the plan's obligations, and connect this result to
+   SafeAccepted. Finite fact domains do not bound path length.
+4. Placement of ends (B3.1.1, B3.5). For fixed Γ and G0 prove designation
+   independent of forward legality, with formation failure or a unique
+   plan up to the permitted equivalences. On verified paths establish
+   coverage of inserted demands, actual joint effects, uniqueness,
+   legality and validity of the placed ends. Exercise both corrections
+   of B3.5.5. No general observational equivalence is claimed.
+5. Invocation entry (B4.4, B4.5): textual-order evaluation with
+   reservations; protection at entry; effective mode against actual
+   exercise; both Q7 configurations; early ends.
+6. Result delivery (B4.6, B4.7): preparation, closure, delivery, exit and
+   re-anchoring to the first surviving active origin. Completeness of
+   witnesses, isolation, public effects and `OB-C07` eligibility are
+   separate statements. Exclusions of use follow from an independently
+   justified correspondence of witnesses, never from the success of the
+   kernel steps (B4.6.2).
+7. Interruption and cleanup (B5.5, B5.6, B5.9): withdrawal of abandoned
+   reservations; selection and progression of deferred actions in reverse
+   registration order; terminal cut without fictitious cleanup; effects
+   already acquired are kept (B8.2.1).
+8. Callable values (B6.3–B6.15): interrupted construction, movement,
+   repeated invocation, consumption, escape, substitution and transmission,
+   as separate statements.
+9. By-value launch (B7.3–B7.8, B8.3): a relational refinement with a single
+   public success, failure before commitment, withdrawal, and a cut prefix
+   after commitment.
+10. Ancestry and movement (B7.30–B7.33): the counterexamples on the
+    internal domain, and the two filters of B7.33 connected to the judgment.
+    F9.a, F9.b, F9.c and F9.d stay separate. F9.c is never assumed at
+    admission.
+11. Events (B7.23–B7.29, B8.3): coverage and order over producers actually
+    reached, including an attempt or a phase without public success, and
+    the publication of a construction.
+12. Waiting and cancellation (B7.14–B7.18): interruption before commitment,
+    a request during the committed zone, continuations, losses and residual
+    obligations.
+13. Conditional composition (B8.4). Prove the composition on a named,
+    inhabited fragment, with the quantifiers of B8.4 restricted to that
+    fragment. From SafeAccepted and independently established contracts,
+    under the explicitly stated intermediate premises, derive both the
+    local conclusion on all of D(P), including prefixes without a graph
+    extension, and SafeConcurrentTrace on all of Exec_type(P). Neither
+    conclusion may be assumed. No premise asserts LocalObligations, the
+    absence of PendingReject, event safety or SafeConcurrentTrace, for
+    the fragment or for a part of it. No generator filters executions by
+    a property to be proved.
+
+    Identify the six B8.4 stages and their dependencies. Prove the links
+    used in the composition. Record each unproved intermediate obligation
+    used as a premise with its exact statement, domain and receiver.
+    A premise cannot replace a required use-site check or another target
+    on its declared fragment. Establish event safety independently of
+    VCoherent and without restricting to Exec_val. Keep actual coverage,
+    realization through first danger and the C52 premises explicit.
+    No unconditional realization or DRF claim follows.
+
+    Separately exhibit the common B1-R09 instance of the composition,
+    with its interference variants and negative control (B8.4).
+
+The compatibility boundary (B8.6) has no target theorem. Its three cases
+are exercised at their compatibility level and the boundary is documented.
+
+### Obligations
+
+Part IX of the specification assigns obligations by identifier. Each row is
+split by conclusion and by receiver. For each part the formalization
+records:
+
+- the clause, the part, and who owes it: this specification, the kernel, a
+  later specification or the realization;
+- the representation of its applicable contract, with the three statuses
+  defined for milestone 4. An out-of-scope part names the missing object;
+- the target, if any, its fragment, quantifiers, independent premises
+  and exclusions;
+- the result (general proof, conditional proof on a fragment,
+  counterexample, test or open work), the remaining obligation, its
+  receiver and where each internal dependency is taken up.
+
+Use the milestone 4 statuses for contract representation only. Track
+internal proof targets separately. A proof of an abstract part does
+not discharge the remaining exported contract.
+
+A part owed by this specification whose object is not represented remains
+owed by this specification. A responsibility of another specification may
+be stated in the model. An inherited obligation keeps its original domain.
+The labels `OB-C09`, `OB-C14`, `OB-C19`, `OB-C20` and `OB-C24` stay separate
+(B8.3). Every part that is not proven remains recorded as open.
+
+### Reference validation
+
+Part X of the specification imposes three duties (D.8.1). For each, the
+report gives the path from the case or declaration to its clause, the
+reference definitions, the test or theorem, and the result. For the
+external declarations, the comparison record keeps the external name and
+signature, the adaptations, the commands, the toolchain, the dependencies,
+the trust assumptions and the axiom check. A historical predicate and a
+corrected rule are kept distinct. A check that cannot be run stays
+outstanding.
+
+### Completion
+
+The control flow milestone is complete when:
+
+- every target theorem is proven on the fragment declared in its statement,
+  with non-vacuity established as Scope of proofs requires;
+- every row of Part IX is recorded with the fields above;
+- the three duties of Part X are carried out with their traces;
+- the permanent cases of Appendix C and the pairs of C.1 are replayed
+  against the reconstructed modules;
+- every limit is listed in the report.
 
 A rule that cannot be formalized or proven as written stops the work and is
 reported (Goal). It is never worked around.
