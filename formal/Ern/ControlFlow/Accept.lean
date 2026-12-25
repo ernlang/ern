@@ -57,6 +57,11 @@ theorem judge_iff {n : Nat} {r : Except Cause (List (Node × Clause))} (h : judg
     exact ⟨fun e => (nomatch e), fun ⟨d, hd, _⟩ => absurd hc (hd.1 c')⟩
   · cases h
 
+/-- The verdict on a source from its designated plan and the obligations that this plan leaves. -/
+theorem judge_of {n : Nat} {d : Plan Θ X} {l : List (Node × Clause)} (hd : designate Γ n b = some (.ok d))
+    (hl : d.check Γ (G.on Γ d) n = some l) : judge Γ G n b = some (.ok l) := by
+  unfold judge; rw [hd]; show Option.map _ _ = _; rw [hl]; rfl
+
 /-- Every source has a verdict (B3.6.5). -/
 theorem judge_total (Γ : Decls) (G : Rules) (b : Plan Θ X) : ∃ n r, judge Γ G n b = some r := by
   obtain ⟨n, r, h⟩ := designate_total Γ b

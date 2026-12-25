@@ -24,8 +24,9 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel
 
 /-- The atoms (B3.6.1). A name has components: 0 for a designation, `j + 1` for the designation `j` of an O2.
 
-* `bound`, `right`, `place`, `fits`, `oblig`: a name has a value; its component designates this authority, or this place;
-  it holds contents valid for these types; it holds the pinning obligation of this site;
+* `bound`, `right`, `place`, `fits`, `owing`, `oblig`: a name has a value; its component designates this authority, or this
+  place; it holds contents valid for these types; it holds one content, which has a termination duty in this type; it holds
+  the pinning obligation of this site;
 * `act`, `excl`, `framed`, `held`, `via`, `org`, `foot`: an authority is active; its mode is `Modify`; it is held by the
   current frame, or by this place, whose recorded provider is this one (B3.2.3); its origin; a leaf of its footprint;
 * `live`, `ini`: a place is usable; the initialization state of a leaf;
@@ -37,6 +38,7 @@ inductive Atom where
   | right (k : NKey) (j : Nat) (a : Ref)
   | place (k : NKey) (j : Nat) (p : Ref)
   | fits (k : NKey) (ts : List Nat)
+  | owing (k : NKey) (t : Nat)
   | oblig (k : NKey) (i : Nat)
   | act (a : Ref)
   | excl (a : Ref)
@@ -119,8 +121,8 @@ def Query.subst (σ : Atom → Query) : Query → Query
 by the designation (B3.1.1).
 
 * `ty`, `atomic`, `fixed`: the declared type of a kind of leaf, its class, and its static pinning;
-* `valid`, `owes`, `mayOwe`, `stores`: a value belongs to a type; its content has a termination duty; some content of the
-  type may have one; the type admits the passive representation of an authority;
+* `valid`, `owes`, `mayOwe`, `stores`, `quiet`: a value belongs to a type; its content has a termination duty; some content of
+  the type may have one; the type admits the passive representation of an authority, which has no duty;
 * `outer`: a place of the entry that belongs to a frame below that of the entry;
 * `rights`: the number of authorities known at the entry, that of the names, the roots and the origins included;
 * `entry`: the facts at the entry, the others being false;
@@ -138,12 +140,13 @@ structure Rules where
   owes : Nat → Nat → Bool := fun _ _ => false
   mayOwe : Nat → Bool := fun _ => false
   stores : Nat → Bool := fun _ => true
+  quiet : Nat → Bool := fun _ => false
   outer : Ref → Bool := fun _ => false
   rights : Nat := 0
   entry : List Atom := []
   cap : Nat := 0
   freeable : Bool := true
-  route : Nat → List Nat := fun _ => []
+  route : Nat → List Opd := fun _ => []
   domain : Nat → Bool := fun _ => true
   out : Nat → List Nat := fun _ => []
   args : Nat → List Nat := fun _ => []
@@ -323,13 +326,14 @@ variable {Θ : Contracts} {X : Type} (Γ : Decls) (P : Skel) (G : Rules)
 
 open Query
 
-/-- What an operand gives to a name: the component of a name, or a literal. -/
+/-- The key and the component that an operand reads. A literal has a key only if it designates (B2.1.4). -/
 def compOf : Opd → Option (NKey × Nat)
+  | .lit (.desig a p) => some (nLit a p, 0)
   | .lit _ => none
   | .var x => some (nVar x, 0)
   | .nth x i => some (nVar x, i + 1)
 
-/-- The operand designates the authority `a`, or the place `p`. A literal designates no role. -/
+/-- The operand designates the authority `a`, or the place `p`. -/
 def onRight (o : Opd) (a : Ref) : Query := (compOf o).elim .ff fun c => .fact (.right c.1 c.2 a)
 def onPlace (o : Opd) (p : Ref) : Query := (compOf o).elim .ff fun c => .fact (.place c.1 c.2 p)
 
@@ -356,11 +360,23 @@ def covers (o : Opd) (l : Ref) : Query := ex (Γ.above P l) fun p => onPlace o p
 
 /-- The key of a fact on a name. -/
 def Atom.key : Atom → Option NKey
-  | .bound k | .right k _ _ | .place k _ _ | .fits k _ | .oblig k _ => some k
+  | .bound k | .right k _ _ | .place k _ _ | .fits k _ | .owing k _ | .oblig k _ => some k
   | _ => none
 
 /-- The names of the keys that `sel` selects lose their value. -/
 def forget (sel : NKey → Bool) : Eff := ⟨fun f => Query.when ((f.key.any sel) = false), []⟩
+
+/-- The types of one leaf. -/
+def singles : List Nat := (shapes Γ P G).filterMap fun | [t] => some t | _ => none
+
+/-- A content of the type `t` that is not known may have a termination duty (B3.7.3). -/
+def unsure (t : Nat) : Query := if G.mayOwe t then .any else .ff
+
+/-- The operand holds one content, which has a duty in the type `t` (B3.7.3). -/
+def owingAt (o : Opd) (t : Nat) : Query := match o with
+  | .lit (.data [v]) => Query.when (G.owes t v = true)
+  | .var x => .fact (.owing (nVar x) t)
+  | _ => .ff
 
 /-- The facts that a name takes from the operand `o`. -/
 def fromOpd (k : NKey) (o : Opd) : List (Atom × Query) :=
@@ -372,6 +388,7 @@ def fromOpd (k : NKey) (o : Opd) : List (Atom × Query) :=
         (store Γ P).map (fun p => (.place k (j + 1) p, .fact (.place (nVar x) (j + 1) p)))
     | _ => []) ++
   (shapes Γ P G).map (fun ts => (.fits k ts, fitsAt G o ts)) ++
+  (singles Γ P G).map (fun t => (.owing k t, owingAt G o t)) ++
   (match o with
     | .var x => (pinners P).map fun i => (.oblig k i, .fact (.oblig (nVar x) i))
     | _ => [])
@@ -383,6 +400,7 @@ def fromKey (k k' : NKey) : List (Atom × Query) :=
     (auths P G).map (fun a => (.right k j a, .fact (.right k' j a))) ++
     (store Γ P).map (fun p => (.place k j p, .fact (.place k' j p)))) ++
   (shapes Γ P G).map (fun ts => (.fits k ts, .fact (.fits k' ts))) ++
+  (singles Γ P G).map (fun t => (.owing k t, .fact (.owing k' t))) ++
   (pinners P).map fun i => (.oblig k i, .fact (.oblig k' i))
 
 /-- The value given to a name: none, that of an operand, or that of another name. -/
@@ -404,16 +422,31 @@ def giving (x : Option Nat) (g : NKey → List (Atom × Query)) (E : Eff) : Eff 
   | none => E
   | some x => (forget (decide <| · = nVar x)).also { E with gain := g (nVar x) ++ E.gain }
 
-/-- A result of the types `ts`. -/
-def ofTypes (ts : List Nat) (k : NKey) : List (Atom × Query) := [(.bound k, .tt), (.fits k ts, .tt)]
+/-- A result of the types `ts`, whose value is not known. -/
+def ofTypes (ts : List Nat) (k : NKey) : List (Atom × Query) :=
+  (.bound k, .tt) :: (.fits k ts, .tt) :: (singles Γ P G).map fun t => (.owing k t, unsure G t)
 
-/-- The content of the leaf `l` has a duty after a write of the operand `e` (B3.7.3): known for a literal, possible for another
-value of a type that may have one. -/
+/-- The literal `v`. -/
+def ofLit (v : LVal) (k : NKey) : List (Atom × Query) :=
+  (.bound k, .tt) :: (shapes Γ P G).map (fun ts => (.fits k ts, fitsAt G (.lit v) ts)) ++
+    (singles Γ P G).map fun t => (.owing k t, owingAt G (.lit v) t)
+
+/-- The contents of the place of `d`, with their types and the duty of a single one. -/
+def ofPlace (d : Opd) (k : NKey) : List (Atom × Query) :=
+  (.bound k, .tt) :: (shapes Γ P G).map (fun ts =>
+      (.fits k ts, ex (store Γ P) fun p => .and (onPlace d p) (Query.when (typesOf Γ P G p = ts)))) ++
+    (singles Γ P G).map fun t => (.owing k t, ex (store Γ P) fun p => .and (onPlace d p)
+      (if typesOf Γ P G p = [t] then ex (Γ.leaves P p) fun l => .fact (.due l)
+        else if (typesOf Γ P G p).length = 1 then unsure G t else .ff))
+
+/-- The content of the leaf `l` has a duty after a write of the operand `e` (B3.7.3): that of the operand if it holds one
+content, possible for another value of a type that may have one. -/
 def dueOf (e : Option Opd) (l : Ref) : Query :=
   let t := G.ty (kindOf Γ P l)
   match e with
   | some (.lit (.data [v])) => Query.when (G.owes t v = true)
-  | _ => if G.mayOwe t then .any else .ff
+  | some (.var x) => .or (.fact (.owing (nVar x) t)) (.and (.not (.fact (.fits (nVar x) [t]))) (unsure G t))
+  | _ => unsure G t
 
 /-- The leaves of the place of `o` are established (O10, O11). -/
 def written (o : Opd) (e : Option Opd) : Eff where
@@ -481,17 +514,14 @@ def transferring (o d : Opd) : Eff :=
 obligations of the operation are met. -/
 def headEff (i : Nat) (h : Head Θ X) (x : Option Nat) : Eff :=
   match h with
-  | .value _ v => giving x (fun k => (.bound k, .tt) :: (shapes Γ P G).map fun ts => (.fits k ts, fitsAt G (.lit v) ts)) {}
-  | .pure _ _ => giving x (ofTypes (G.out i)) {}
-  | .readV d => giving x (fun k => (.bound k, .tt) :: (shapes Γ P G).map fun ts =>
-      (.fits k ts, ex (store Γ P) fun p => .and (onPlace d p) (Query.when (typesOf Γ P G p = ts)))) {}
-  | .observe d _ => giving x (fun k => (.bound k, .tt) :: (shapes Γ P G).map fun ts =>
-      (.fits k ts, ex (store Γ P) fun p => .and (onPlace d p) (Query.when (typesOf Γ P G p = ts)))) {}
+  | .value _ v => giving x (ofLit Γ P G v) {}
+  | .pure _ _ => giving x (ofTypes Γ P G (G.out i)) {}
+  | .readV d => giving x (ofPlace Γ P G d) {}
+  | .observe d _ => giving x (ofPlace Γ P G d) {}
   | .write d e => written Γ P G d (some e)
   | .store d _ e => written Γ P G d (some e)
-  | .rmw d _ _ _ => giving x (ofTypes (G.out i)) (written Γ P G d none)
-  | .cas d _ _ _ _ n => giving x (fun k => (.bound k, .tt) :: (shapes Γ P G).map fun ts =>
-      (.fits k ts, ex (store Γ P) fun p => .and (onPlace d p) (Query.when (typesOf Γ P G p = ts)))) (written Γ P G d (some n))
+  | .rmw d _ _ _ => giving x (ofTypes Γ P G (G.out i)) (written Γ P G d none)
+  | .cas d _ _ _ _ n => giving x (ofPlace Γ P G d) (written Γ P G d (some n))
   | .endV d | .fin (.endV d) => ending Γ P (store Γ P) (onPlace d) false (partsOf Γ P)
   | .release d | .fin (.release d) =>
       { keep := fun f => match f with
@@ -521,7 +551,7 @@ def headEff (i : Nat) (h : Head Θ X) (x : Option Nat) : Eff :=
             (store Γ P).flatMap (fun p => [(.held a p, .and (onRight y a) (onPlace d p)), (.dep p a, .and (onRight y a) (onPlace d p))]) ++
             (auths P G).map fun b => (.via a b, .and (onRight y a) (onRight d b))) ++
           (store Γ P).flatMap fun p => [(.ini p .init, .and (.fact (.live p)) (onPlace d p)),
-            (.due p, .and (onPlace d p) (dueOf Γ P G none p))] }
+            (.due p, if G.quiet (G.ty (kindOf Γ P p)) then .ff else .and (onPlace d p) (dueOf Γ P G none p))] }
   | .pin d => (Eff.mk (fun f => Query.when ((match f with | .pinned j _ | .oblig _ j => decide (j = i) | _ => false) = false)) []).also <|
       giving x (fun k => [(.bound k, .tt), (.oblig k i, .tt)]) { gain := (store Γ P).map fun p => (.pinned i p, onPlace d p) }
   | .unpin _ t => { keep := fun f => match f with
@@ -572,8 +602,7 @@ def edgeEff (hd : Nat → Option (Head Θ X)) (n : Node) (e : Issue) : Eff :=
   match n.cur with
   | .run i => match P.sub i, hd i with
     | some (.op _ x _ _), some h => if e = .alt then (match h with
-        | .cas d _ _ _ _ _ => giving x (fun k => (.bound k, .tt) :: (shapes Γ P G).map fun ts =>
-            (.fits k ts, ex (store Γ P) fun p => .and (onPlace d p) (Query.when (typesOf Γ P G p = ts)))) {}
+        | .cas d _ _ _ _ _ => giving x (ofPlace Γ P G d) {}
         | _ => {}) else headEff Γ P G i h x
     | _, _ => binding Γ P G n
   | .opening i => match (P.declAt i).bind (·.unit) with
@@ -602,10 +631,9 @@ variable {Θ : Contracts} {X : Type} (Γ : Decls) (P : Skel) (G : Rules)
 
 open Query
 
-/-- The designated providers of the holders for an operation of the plan: the authorities of the names of its declared
-route (B3.2.2). -/
+/-- The designated providers of the holders for an operation of the plan: the authorities of its declared route (B3.2.2). -/
 def routed (i : Nat) (_ b : Ref) : Query :=
-  ex (G.route i) fun x => ex (List.range (width P + 1)) fun j => .fact (.right (nVar x) j b)
+  ex (G.route i) fun o => onRight o b
 
 /-- The recorded provider of the holder, for the implicit end of a stored authority (B3.2.3). -/
 def recorded (a b : Ref) : Query := .fact (.via a b)
@@ -716,7 +744,7 @@ def vacant (s : Nat) : Obl := (.fresh, .and (all (rightsOf P G s) fun a => .not 
 /-- The obligations of the operation `h` of the position `i` (B3.6.3): its precondition formula, the requirements of its
 contract and the coverage of its effect (B3.9.1). -/
 def demands (i : Nat) (h : Head Θ X) : List Obl :=
-  let R := routed P G i
+  let R := routed G i
   match h with
   | .value _ _ => [(.contract, .when (G.domain i = true))]
   | .pure _ args => [(.contract, .when (G.domain i = true)), scalars G args (G.args i)]
@@ -806,7 +834,7 @@ def dueAt : List SKont → Nat
 
 /-- The obligations of the O14 of the unit `u` of the position `i` (S1 §71; B2.1.4). -/
 def creation (i : Nat) (u : UnitDecl) (k : List SKont) : List Obl :=
-  let R := routed P G i
+  let R := routed G i
   modifying Γ P G R u.prov ++ modifying Γ P G R u.owner ++
   [(.shape, .when (u.shape ≠ [] ∧ (Decls.rootsOf u.shape).length = 1 ∧
       (u.shape.zipIdx.all fun s => s.1.1.all fun j => decide (j < s.2)) = true)),

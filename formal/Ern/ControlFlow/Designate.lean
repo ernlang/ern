@@ -90,7 +90,7 @@ variable (Γ : Decls) (P : Skel)
 /-- The position of the operation of a node, with the operands that must designate a role. -/
 def asks (n : Node) : Option (Nat × List Opd) := match n.cur with
   | .run i => match P.sub i with
-    | some (.op h _ _ _) => some (i, h.operands ++ (Γ.route i).map .var)
+    | some (.op h _ _ _) => some (i, h.operands ++ Γ.route i)
     | _ => none
   | .opening i => ((P.declAt i).bind (·.unit)).map fun u => (i, [u.prov, u.owner])
   | _ => none

@@ -270,6 +270,7 @@ def Atom.code : Atom → Nat
   | .pinned i h => (i * 512 + h.site * 8 + h.ix) * 32 + 16
   | .due l => (l.site * 8 + l.ix) * 32 + 17
   | .caller => 18
+  | .owing k t => (k.2.1 * 64 + t) * 32 + 19
 
 /-- A search tree on the bits of the codes. -/
 inductive Tree where

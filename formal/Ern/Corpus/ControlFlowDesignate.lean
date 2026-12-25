@@ -28,7 +28,7 @@ def decl (places : UnitShape) (valued residual : List Nat := []) (route : List (
       rights := (List.range places.length).map fun x => (root x, { foot := [root x] }) }
   residual r := decide (r.site = 0 ∧ r.ix ∈ residual)
   valued r := decide (r.site = 0 ∧ r.ix ∈ valued)
-  route i := (pick route i).getD []
+  route i := ((pick route i).getD []).map .var
   common i := (pick common i).getD []
 
 /-- An entry with `k` places of one leaf. -/

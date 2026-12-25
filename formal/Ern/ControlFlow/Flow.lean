@@ -85,13 +85,15 @@ structure SAuth where
   on : Bool := true
 deriving DecidableEq, Repr
 
-/-- The key of a name: a name of the plan, a captured value, the payload of a transfer, or one kept by a closing. -/
+/-- The key of a name: a name of the plan, a captured value, the payload of a transfer, one kept by a closing, or an internal
+place of the elaboration, which a literal designates and which is not a source name (B2.1.4). -/
 abbrev NKey := Nat × Nat × Nat
 
 def nVar (x : Nat) : NKey := (0, x, 0)
 def nCap (r x : Nat) : NKey := (1, r, x)
 def nPay : NKey := (2, 0, 0)
 def nKept (i : Nat) : NKey := (3, i, 0)
+def nLit (a p : Nat) : NKey := (4, a, p)
 
 def NKey.lt (a b : NKey) : Bool :=
   decide (a.1 < b.1) || (decide (a.1 = b.1) && (decide (a.2.1 < b.2.1) || (decide (a.2.1 = b.2.1) && decide (a.2.2 < b.2.2))))
@@ -168,8 +170,10 @@ def name (k : NKey) (v : Option SVal) (s : Sym) : Sym := match v with
   | some v => { s with names := upd NKey.lt k v s.names }
   | none => { s with names := drop (decide <| · = k) s.names }
 
-/-- The value of an operand (B1.1.7). A literal designates no role. -/
+/-- The value of an operand (B1.1.7). A literal designates no role, except an internal place that the entry declares
+(B2.1.4). -/
 def eval (s : Sym) : Opd → Option SVal
+  | .lit (.desig a p) => some ((pick s.names (nLit a p)).getD .other)
   | .lit _ => some .other
   | .var x => pick s.names (nVar x)
   | .nth x i => match pick s.names (nVar x) with
@@ -233,7 +237,7 @@ structure Decls where
   ends : List Role := []
   residual : Ref → Bool := fun _ => false
   valued : Ref → Bool := fun _ => false
-  route : Nat → List Nat := fun _ => []
+  route : Nat → List Opd := fun _ => []
   common : Nat → List Nat := fun _ => []
   before : List ((Nat × Nat) × (Nat × Nat)) := []
 
@@ -595,7 +599,7 @@ def usesOf (i : Nat) (h : SHead) (s : Sym) : List Role :=
       | none => [])
   | .depend d x => right s d ++ right s x ++ Γ.units P false s d
   | .install x d => right s x ++ right s d ++ Γ.units P false s d
-  | .pin d | .unpin d => right s d) ++ (Γ.route i).flatMap fun x => right s (.var x)
+  | .pin d | .unpin d => right s d) ++ (Γ.route i).flatMap (right s)
 
 /-- The roles required by the action of a node (B3.5.3). The O14 of a unit exercises its owner, and its O13 the roots of the
 unit through the declared route of their owner; the other local steps and the completed plan exercise nothing. -/

@@ -302,7 +302,14 @@ theorem unname {k : NKey} {s : Sym} (h : s.Le N) : (s.name k none).Le N := { h w
 theorem eval {s : Sym} (h : s.Le N) {o : Opd} : ∀ v ∈ s.eval o, v.Le N := by
   intro v hv
   cases o with
-  | lit _ => cases hv; trivial
+  | lit c =>
+    cases c with
+    | desig a p =>
+      cases hv
+      cases hk : pick s.names (nLit a p) with
+      | none => trivial
+      | some w => exact pick_all h.names hk
+    | _ => cases hv; trivial
   | var x => exact pick_all h.names hv
   | nth x i =>
     simp only [Sym.eval, Option.mem_def] at hv
