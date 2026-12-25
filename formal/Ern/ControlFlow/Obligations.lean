@@ -18,8 +18,7 @@ no duty: **every entry of this module remains open**, and its responsibility is 
 specification. The statuses are provisional: "taken up in Bn" names the chapter whose formalization
 revises the entry. "Owed by" is this specification unless an entry says otherwise.
 
-**E1** to **E10** are the statements proved for Part I; the docstrings of their theorems carry these
-names. This module contains no declaration.
+This module contains no declaration.
 
 ## `B1-R01` (receiver B2): scopes and control structure
 
@@ -30,15 +29,16 @@ names. This module contains no declaration.
 * No implicit cleanup, no new trap policy. **Out of scope** as a contract on scopes, for the same
   reason.
 
-Target: none. Results: none for this duty. `trap_ends` and `trap_licenses_nothing` (**E4**, `B1-D01`)
+Target: none. Results: none for this duty. `trap_ends` and `trap_licenses_nothing` (`B1-D01`)
 concern the stop of the represented machine. Taken up in B2.
 
 ## `B1-R02` (receiver B3): transfer acceptance, stored rights and contents
 
 * `StoredInv` and the ordinary contents along the represented edges (B1.1.5, B1.4.2–5). **Stated**:
   `StoredInv` and `ContentInv`, carried by `storedInv_preserved`, `contentInv_step`, `contentInv_run`,
-  `init_contentInv` as conclusion. Which held authorities are counted is the parameter
-  `Contracts.countRoots`: the specification leaves two readings (`Interface`).
+  `init_contentInv` as conclusion. The authorities counted are the stored ones (`HeldBy`): active,
+  derived and held by a place (S1 §65.1; B3.9.1, rows O8 and O3). The roots of dynamic storage that a
+  place owns are not.
 * The same along the edges of a compound form. **Stated**: `Ext.KeepsContent`, carried by
   `contentInv_step` and `contentInv_run`. No instance is established.
 * Transfer acceptance and `HXfer`, at the request or by a richer representation (B1.4.5). **Out of
@@ -49,11 +49,12 @@ concern the stop of the represented machine. Taken up in B2.
 * Ordinary `NoUncoveredAt`. **Out of scope**: the predicate and the coverage of effects by events are
   missing.
 
-Target: **E9**, on every program, plan, observation and prefix of the represented operations. Premises:
-`KInvCA`, `HeldAtLeaf`, `DDSound`, `Ext.KeepsContent`. Excluded: O4, C5, O8, `issue`, effects without a
-classified write, Atomic and Synchronized contents. Results: `storedInv_preserved`, `readV_binds`,
-`endV_contents`, `contentInv_step`, `contentInv_run`. Remaining: every part above except the first on
-the represented edges. Taken up in B3, then in B7 for C5.
+Target: preservation, on every program, plan, observation and prefix of the represented operations.
+Premises: `KInvCA`, `HeldAtLeaf`, `DDSound`, `Ext.KeepsContent`. Excluded: O4, C5, O8, `issue`,
+effects without a classified write, Atomic and Synchronized contents. Results:
+`storedInv_preserved`, `readV_binds`, `endV_contents`, `contentInv_step`, `contentInv_run`.
+Remaining: every part above except the first on the represented edges. Taken up in B3, then in B7
+for C5.
 
 ## `B1-R03` (receiver B3): end of validity and eligibility
 
@@ -66,7 +67,7 @@ the represented edges. Taken up in B3, then in B7 for C5.
 * No normative birth restriction. No such restriction is stated by the model.
 * Local identity and dependency invariants for `IdsBound`. **Out of scope**: the predicate is missing.
 
-Target: the effects, within **E9**. Results: `endV_contents`, `readV_binds`. They say nothing of a later
+Target: the effects. Results: `endV_contents`, `readV_binds`. They say nothing of a later
 access to an ended storage, nor of freshness. Taken up in B3.
 
 ## `B1-R04` (receivers B4 and B6; Specification 4 for the interface of types)
@@ -101,8 +102,8 @@ Target: none. Results: none for this duty. Taken up in B5.
   stability relative to independent invariants. **Out of scope**: the reference facts of B3 and the
   invariants they are relative to are missing.
 
-Target: none. Results: none for this duty. **E7** (`judge_run`, `judge_diverges`) has `Respects` as a
-premise and does not justify it. Taken up in B7, on the facts of B3.
+Target: none. Results: none for this duty. `judge_run` and `judge_diverges` have `Respects` as a
+premise and do not justify it. Taken up in B7, on the facts of B3.
 
 ## `B1-R07` (receiver B7): lifecycle, transfer and publication
 
@@ -118,9 +119,9 @@ premise and does not justify it. Taken up in B7, on the facts of B3.
   neither assumed nor concluded: `NormalTerminal` is defined without it.
 * Accepted movement and reads of `V` under all relevant schedules. **Out of scope**: see `B1-R02`.
 
-Targets: **E2** and **E3** for C8 and the laws at the kernel, on every inherited state; **E6** for the
-boot control and the normal end, on every reachable prefix. Premises of **E6**: `InitContract`,
-`Ext.Lawful`, `Ext.KeepsBoot`. Results: `join_class`, `joinIface_laws`, `join_repeat`, `if03_kernel`,
+Targets: the classes of C8 and the laws at the kernel, on every inherited state; the boot control and the
+normal end, on every reachable prefix. Premises of the latter: `InitContract`, `Ext.Lawful`,
+`Ext.KeepsBoot`. Results: `join_class`, `joinIface_laws`, `join_repeat`, `if03_kernel`,
 `if04_kernel`, `run_bootInv`, `user_not_in_base`, `base_never_exits`, `bootCompleted_iff`,
 `normalTerminal_iff`. Remaining: every part above. Taken up in B7, then in B8 for the closure.
 
@@ -149,7 +150,10 @@ Target: none. Results: none for this duty. Taken up in B7.
   sources of an event graph are not related to them.
 * `ElabOK`: **documented** for the constructions `Src` only (`Src.elab`).
 * `LocalPres` on `D(P)`. **Documented**: `Judge`, `SafeAccepted` and `TypedPre` are represented; no
-  statement goes from the acceptance of a program to all its contexts and prefixes.
+  statement goes from the acceptance of a program to all its contexts and prefixes. `SafeAccepted` judges
+  the body of the entry only: the body of each context that the program creates remains to be judged
+  (B1.7, third judgment, row "Calls, actions and creation"). Taken up in B7 with the creation, then in
+  B8 with the composition.
 * `ContentPres`: see `B1-R02`.
 * `H3-Cover`, `GraphCover`, `EventSafe`, `VCoherent`. **Out of scope**: the transport from executions to
   `D(P)`, the correspondence of B8.3, and the coherence of contents with their history are missing.
@@ -158,18 +162,19 @@ Target: none. Results: none for this duty. Taken up in B7.
   of scope**: see the duties above and the next section.
 * Inhabitation on one common witness. **Out of scope**: the transfer C5 of that witness is missing.
 
-Targets: **E7** on any fact domain, extension and machine, for one context under a rely; **E8** on every
-represented program; **E9** as above. Results: `judge_sound`, `judge_no_reject`, `judge_wait`,
-`judge_run`, `judge_diverges`, `not_derivable`, `init_contentInv`, `execType_exec₀`, `execVal_exec₀`,
-`exec₀_preExec₀`. Remaining: the composition, and every part above. Taken up in B8.
+Targets: the local correctness of the judgments on any fact domain, extension and machine, for one
+context under a rely; the domains on every represented program; the contents as above. Results:
+`judge_sound`, `judge_no_reject`, `judge_wait`, `judge_run`, `judge_diverges`, `not_derivable`,
+`init_contentInv`, `execType_exec₀`, `execVal_exec₀`, `exec₀_preExec₀`. Remaining: the composition,
+and every part above. Taken up in B8.
 
 ## `B1-R10` (receivers B8, and the realization in Specifications 4, 8, 10, 11 and 13 by contract)
 
 * Correspondence of the producing history with an event graph, at the grain of phases (B1.8, B8.3).
   **Documented**: `EventSide.Corresponds` is a parameter without a law, so nothing is stated on access,
   content, identity, storage history, graph-only events or phases within a step.
-* Justification of contents, initial values and observations. **Documented**: `EventSide.ContentJustified`,
-  likewise.
+* Justification of contents, initial values and observations. **Documented**:
+  `EventSide.ContentJustified`, likewise.
 * Event graphs, their consistency and their finite causal past. **Documented**: the inherited objects
   `Events.Graph`, `EventConsistent`, `FiniteCausalPast` are used unchanged. The inherited
   correspondence of fragment F is at the grain of one event per step; only the test modules
@@ -178,15 +183,15 @@ represented program; **E9** as above. Results: `judge_sound`, `judge_no_reject`,
 * `Realize`, the prefixes before a danger included. **Out of scope**: the concrete behavior of a program,
   its physical accesses and the danger itself are missing.
 
-Target: **E8** for the domains. Results: those of **E8** above. The duties `OB-C19`, `OB-C20`, `OB-C22` and
-`OB-C27` stay with the owners that the specifications give them. Taken up in B8; the realization stays
-owed by the later specifications.
+Target: the domains. Results: `execType_exec₀`, `execVal_exec₀`, `exec₀_preExec₀`. The duties
+`OB-C19`, `OB-C20`, `OB-C22` and `OB-C27` stay with the owners that the specifications give them.
+Taken up in B8; the realization stays owed by the later specifications.
 
 ## Other open parts of B1
 
-* `IF-02` for a request in its declared failure class (B1.1.6, B1.2). **Stated** with the premise `¬ Fails`
-  (`Iface.IF02`), which no represented operation of the machine makes effective. See `alloc_class` for
-  O14 at the kernel.
+* `IF-02` for a request in its declared failure class (B1.1.6, B1.2). **Stated** with the premise `¬
+  Fails` (`Iface.IF02`), which no represented operation of the machine makes effective. See
+  `alloc_class` for O14 at the kernel.
 * `IF-03` at the realization boundary (B1.1.6, B1.3). **Out of scope**: the boundary is missing.
   Established: `if03_kernel`, on the inherited relations of O7 and C7. Owed to B5, B7 and the
   realization.
@@ -194,12 +199,20 @@ owed by the later specifications.
   `op_step_frame`, `step_keeps`, `localRun_good`, `bootInv_step` and `step_path` through `Ext.Lawful`.
   Established: `if04_kernel`, on the inherited
   labels of C4 and C5 along inherited runs. Owed by the creation of B7.
-* Any concrete transformation of the evaluation order, dependencies, commutation of steps (B1.5, second
-  and third paragraphs; P24–P26). **Out of scope**: dependencies and a refinement relation between
-  plans are missing. **E5** states the source order and permits no exchange. Taken up in B8 with
-  `B1-R09`.
+* Row "Designate" of B1.4.2–5: the base, indices and projections of a designation, and the bounds check
+  before the memory use. **Documented**: names and passive designations are represented
+  (`LVal.desig`, `Src.name`), a place is revalidated at its use (`Contract`), and the destination is
+  designated before the content is evaluated (`Form`, `Src.elab_order`). The indexed construction is
+  missing.
+* The rule "base before indices" of B1.5. **Out of scope**: for the same reason. The part of the order
+  statement on designations (`Evals`, `Src.elab_order`) that concerns it stays open. Both are taken up in
+  B3.
+* Any concrete transformation of the evaluation order, dependencies, commutation of steps (B1.5,
+  second and third paragraphs; P24–P26). **Out of scope**: dependencies and a refinement relation
+  between plans are missing. `run_order` and `elab_run_order` state the source order and permit no
+  exchange. Taken up in B8 with `B1-R09`.
 * Transport of fresh names (B1.5, third paragraph). **Out of scope**: a renaming by sort, with its action
-  on states, histories and controls, is missing. **E1** (`step_determined`) fixes the correspondence:
+  on states, histories and controls, is missing. `step_determined` fixes the correspondence:
   it takes the same installed identity on both sides. Taken up in B8 with `B1-R09`.
 * `HXfer`, contents under relocation and transfer (B1.4.5): see `B1-R02`. Taken up in B3 and B7.
 * O8, `issue`, effects without a separately classified write (B1.4.5): see `B1-R08`. Taken up in B7.
@@ -210,16 +223,17 @@ owed by the later specifications.
 * Prefix of a partially realized phase (B1.8). **Out of scope**: a phase is one transition of the machine,
   so its internal prefixes are missing; the phases of a compound form are distinct transitions
   (`Yield.more`). Taken up in B7 and B8.
-* `Exec_val(P) ⊆ Exec_type(P)`, transport of `Exec_type(P)` to `D(P)` (P36, `H3-Cover`). **Documented**: the
-  domains are represented, neither inclusion is stated as a contract. `Progress.typedObs` is the
-  converse direction only: a typed execution makes typed observations. Taken up in B8.
+* `Exec_val(P) ⊆ Exec_type(P)`, transport of `Exec_type(P)` to `D(P)` (P36, `H3-Cover`).
+  **Documented**: the domains are represented, neither inclusion is stated as a contract.
+  `Progress.typedObs` is the converse direction only: a typed execution makes typed observations.
+  Taken up in B8.
 * Undefined behavior in its inherited domain (B1.2). **Out of scope**: the concrete execution is missing.
   `reject` is not undefined behavior.
 * An element of `Exec_val(P)` (B1.8). **Out of scope**: a justification of contents from actual sources is
   missing. The instances of `EventSide` in the test modules justify no content, so `execVal_exec₀` has
   no witness. Taken up in B7 and B8.
-* Safety of an accepted program (B8.4). **Documented**: `SafeAccepted` is defined and inhabited in the test
-  modules; no theorem concludes from it.
+* Safety of an accepted program (B8.4). **Documented**: `SafeAccepted` is defined and inhabited in
+  the test modules; no theorem concludes from it.
 
 ## Parameters
 
@@ -228,8 +242,9 @@ A parameter is a hypothesis on a contract. It exempts no use from its required c
 * `Contracts.ks`, `Contracts.L`, `Contracts.pm`: the inherited kernel contract, mutex layout and provider
   metadata. Instantiated by the declarations of a program and its library contracts; their enforcement
   is `OB-C08`.
-* `Contracts.LTy`, `LocalOK`, `PureOp`, `pureDom`, `pureFn`, `pureTy`, `ModOp`, `modDom`, `modFn`, `modRes`: the
-  local types, pure operations and modifications. Interface in B4 and B6; rules in Specification 4.
+* `Contracts.LTy`, `LocalOK`, `PureOp`, `pureDom`, `pureFn`, `pureTy`, `ModOp`, `modDom`, `modFn`,
+  `modRes`: the local types, pure operations and modifications. Interface in B4 and B6; rules in
+  Specification 4.
 * `Contracts.Valid`, `Contracts.RawOK`: the typed domain and the raw decoding relation of a leaf. Their
   relation is owed by the type and representation contracts, with `B1-R10`; none is assumed.
 * `Contracts.CmpOp`, `cmpDom`, `Match`, `Strong`: the comparison family (B1.4.6–8). Its public equality
@@ -237,7 +252,7 @@ A parameter is a hypothesis on a contract. It exempts no use from its required c
   owner; the raw machine has its own interpretation of `Match`.
 * `Contracts.Protocol`: the protocol of a Synchronized leaf. Instantiated in B7.
 * `Contracts.EndOK`: the termination contract of a place (O12). Instantiated in B3.
-* `Contracts.repr`, `Contracts.countRoots`: the passive representation. Instantiated in B3 with `B1-R02`.
+* `Contracts.repr`: the passive representation. Instantiated in B3 with `B1-R02`.
 * `Ext`: the prefix and outcome relations of calls, actions and creation. Instantiated in B4 (calls), B5
   (actions, failures), B6 (callable values) and B7 (creation, compound observations).
 * `FactDom`: the facts, their interpretation, the obligations. Instantiated in B3; its `rely` in B7; its
@@ -247,8 +262,8 @@ A parameter is a hypothesis on a contract. It exempts no use from its required c
 
 ## Named premises
 
-* `HeldAtLeaf` (`B1-R02`): a counted authority held by a place is held by a leaf. Preserved by every
-  represented operation. With `Contracts.countRoots = true` it is a restriction of the domain.
+* `HeldAtLeaf` (`B1-R02`): a stored authority is held by a leaf. Preserved by every represented
+  operation.
 * `InitContract`: the static, library and host contracts at the start (B1.6). Owed by the program and by
   Specifications 9 and 11 for their parts.
 * `ObsInhabited`: an Atomic or Synchronized leaf has an admissible value (`IF-05`). Owed by the type and
@@ -274,8 +289,9 @@ A parameter is a hypothesis on a contract. It exempts no use from its required c
 * B1.2: regions and boundaries crossed by a transfer, survival of its payload in storage.
 * B1.3: accesses of an unsuccessful poll, interruptible waits, total attempts. O14 is represented at the
   kernel only (`allocIface`): no plan requests it.
-* B1.4.2–5: the rows `EvalInto`, copy, move, attach and store (O4, O5, O8), derivation O2 in user code,
-  intermediates with storage, contents of a zero-byte value.
+* B1.4.2–5: the indexed designation (see above); the rows `EvalInto`, copy, move, attach and store
+  (O4, O5, O8), derivation O2 in user code, intermediates with storage, contents of a zero-byte
+  value.
 * B1.4.6–8: conversions, operators that become calls, mixed observation of a region that has both
   Atomic and ordinary leaves.
 * B1.5: resolution of implicit operands, guards and reborrows; callable and receiver before arguments;

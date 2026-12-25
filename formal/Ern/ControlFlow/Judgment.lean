@@ -18,7 +18,7 @@ illegal included: no premise of a rule and no clause of `FactDom` removes such a
 rule for an operation therefore proves the legality of its request on the whole interpretation, from
 the conditions of the interface and never from the existence of a successor.
 
-**E7** is `judge_sound` with its forms on executions (`judge_run`, `judge_diverges`). It is relative to
+The local correctness is `judge_sound` with its forms on executions (`judge_run`, `judge_diverges`). It is relative to
 the premises of the rules and to a rely that the other contexts respect. It says nothing of the
 acceptance of a whole program, and the guarantees that establish the rely are owed by B7
 (`Obligations`).
@@ -328,7 +328,7 @@ theorem KontOK.mono {Out O₁ O₂ : Exits D} {k : List (Kont Θ X)} (hle : Exit
 
 variable (D E m c) in
 /-- The facts of the current point hold for the control `q` in the shared state `st`, and the rest of its
-evaluation is derived (B1.7): the invariant of **E7**. -/
+evaluation is derived (B1.7): the invariant of `judge_sound`. -/
 def Good (Out : Exits D) (q : Ctl Θ X) (st : Shared) : Prop :=
   match q.cur with
   | .run p => ∃ A O₁ o, Judge D E m c A p O₁ o ∧ Discharged D o ∧ D.γ A c ⟨q.env, q.pay, st⟩ ∧
@@ -586,7 +586,7 @@ theorem coreOK_iff {A : D.Fact} {h : Head Θ X} {x : Option Nat} {post : Edge �
   · obtain ⟨he, rfl, rfl⟩ := succ_effect hs
     exact h o ho he
 
-/-! ## E7 -/
+/-! ## Local correctness -/
 
 variable (D E m c) in
 /-- The prefixes of context `c` (B1.7; B1.3 for the waits): its own transitions, interleaved with permitted
@@ -600,7 +600,7 @@ inductive LocalRun (P : Program Θ X) (σ₀ : Config (Ctl Θ X)) : Config (Ctl 
       ControlLive σ' → LocalRun P σ₀ σ'
 
 variable (D E m c) in
-/-- The premises of **E7** at the start of a plan: a derivation whose obligations are discharged, and a
+/-- The premises of `judge_sound` at the start of a plan: a derivation whose obligations are discharged, and a
 live user control about to evaluate the plan at a point of the interpretation of its fact. -/
 structure Entry (A : D.Fact) (p : Plan Θ X) (Out : Exits D) (σ₀ : Config (Ctl Θ X)) : Prop where
   derived : ∃ O, Judge D E m c A p Out O ∧ Discharged D O
@@ -608,7 +608,7 @@ structure Entry (A : D.Fact) (p : Plan Θ X) (Out : Exits D) (σ₀ : Config (Ct
   control : ∃ q₀, σ₀.Q c = some q₀ ∧ q₀.phase.User ∧ q₀.cur = .run p ∧ q₀.kont = [] ∧
     D.γ A c ⟨q₀.env, q₀.pay, σ₀.st⟩
 
-/-- The invariant of **E7** along the prefixes of context `c`. After the epilogue of the entry the control
+/-- The invariant of `judge_sound` along the prefixes of context `c`. After the epilogue of the entry the control
 is the boot control again, of which the plan says nothing. -/
 theorem localRun_good {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X}
     {Out : Exits D} {σ₀ σ : Config (Ctl Θ X)} (h₀ : Entry D E m c A p Out σ₀)
@@ -699,7 +699,7 @@ theorem localRun_good {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Pla
       · simp [request, h] at hr
       · simp [request, h] at hr
 
-/-- What **E7** establishes for a control `q` of context `c` that evaluates a derived plan (B1.7). -/
+/-- What `judge_sound` establishes for a control `q` of context `c` that evaluates a derived plan (B1.7). -/
 structure Secured (D : FactDom Θ X) (E : Ext Θ X) (P : Program Θ X) (c : Nat) (Out : Exits D)
     (σ : Config (Ctl Θ X)) (q : Ctl Θ X) : Prop where
   /-- An operation head forms its request. -/
@@ -796,7 +796,7 @@ theorem good_secured {P : Program Θ X} {Out : Exits D} {σ : Config (Ctl Θ X)}
     obtain ⟨B', hB', e'⟩ := hk (.transfer ℓ) B hB
     exact ⟨B', hB', e' _ (e _ hp)⟩
 
-/-- **E7** (B1.7): from a derivation whose obligations are discharged, on every prefix of context `c`, the
+/-- B1.7: from a derivation whose obligations are discharged, on every prefix of context `c`, the
 facts of the current point apply, every request at the head of its control is formed and legal, no
 `PendingReject` is reached, and each exit taken is in the domain of `Out` with its fact. The
 premises are those of the rules at each point; none assumes the legality of a reached request. -/
@@ -809,7 +809,7 @@ theorem judge_sound {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan 
   · rw [h] at hu; exact hu.elim
   · rw [h] at hu; exact hu.elim
 
-/-- **E7** with the epilogue of the entry (B1.6, B1.7): when the fact of the normal exit makes the request
+/-- With the epilogue of the entry (B1.6, B1.7): when the fact of the normal exit makes the request
 of the epilogue legal, no `PendingReject` of context `c` is reached at all. -/
 theorem judge_no_reject {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X}
     {Out : Exits D} {σ₀ σ : Config (Ctl Θ X)} (h₀ : Entry D E m c A p Out σ₀)
@@ -830,7 +830,7 @@ theorem judge_no_reject {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : P
   · simp [request, h] at hreq
   · simp [request, h] at hreq
 
-/-- **E7**, row "Calls, actions and creation" (B1.7): each successful phase of a compound form satisfies
+/-- Row "Calls, actions and creation" (B1.7): each successful phase of a compound form satisfies
 the obligation of its position, on every prefix. -/
 theorem judge_duty {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X}
     {Out : Exits D} {σ₀ σ : Config (Ctl Θ X)} (h₀ : Entry D E m c A p Out σ₀)
@@ -851,7 +851,7 @@ theorem judge_duty {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan �
     · rw [h] at hu; exact hu.elim
     · rw [h] at hu; exact hu.elim
 
-/-- **E7** for a wait (B1.3, B1.7): under permitted interference a waiting request is kept with its
+/-- A wait (B1.3, B1.7): under permitted interference a waiting request is kept with its
 operands, stays legal, and is classified again on the new state. -/
 theorem judge_wait {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X}
     {Out : Exits D} {σ₀ σ σ' : Config (Ctl Θ X)} (h₀ : Entry D E m c A p Out σ₀)
@@ -867,7 +867,7 @@ theorem judge_wait {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan �
   refine ⟨hq'.trans hq, hreq, hleg, k, ?_, hk⟩
   rintro rfl; exact hk hleg
 
-/-! ## E7 on the executions of a program -/
+/-! ## Local correctness on the executions of a program -/
 
 /-- A transition of another context keeps the control of a registered context `c` (B1.1.3). -/
 theorem step_keeps {P : Program Θ X} (hE : E.Lawful m) {σ σ' : Config (Ctl Θ X)} {a : Act Θ X}
@@ -923,7 +923,7 @@ theorem Entry.registered {A : D.Fact} {p : Plan Θ X} {Out : Exits D} {σ₀ : C
   obtain ⟨-, hl, q₀, hq, -⟩ := h
   rw [live_iff_life.1 ((hl c).1 (by rw [hq]; simp))]; simp
 
-/-- **E7** on every finite prefix of an execution of the program in which the other contexts respect the
+/-- On every finite prefix of an execution of the program in which the other contexts respect the
 rely (B1.7). -/
 theorem judge_run {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X} {Out : Exits D}
     {σ₀ σ : Config (Ctl Θ X)} (h₀ : Entry D E m c A p Out σ₀)
@@ -932,7 +932,7 @@ theorem judge_run {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ
     Secured D E P c Out σ q :=
   judge_sound hE h₀ (run_local hE hr rfl .refl h₀.live h₀.registered hR _ rfl) hq hu
 
-/-- **E7** inside a divergent execution (B1.7, row Repetition): the conclusion holds at each of its
+/-- Inside a divergent execution (B1.7, row Repetition): the conclusion holds at each of its
 configurations, without any termination or fairness. -/
 theorem judge_diverges {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X}
     {Out : Exits D} {σ : Nat → Config (Ctl Θ X)} {a : Nat → Act Θ X}
@@ -953,7 +953,7 @@ theorem judge_diverges {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Pl
       · exact .env h₁ (step_keeps hE (hd n) hc h₃) (hR n hc) hl
   exact judge_sound hE h₀ (key n).1 hq hu
 
-/-- **E7**, non-derivability (B1.7): in any fact domain, if the interpretation of `A` contains a point where
+/-- Non-derivability (B1.7): in any fact domain, if the interpretation of `A` contains a point where
 the request of the operation is not formed or is illegal, no derivation from `A` has its obligations
 discharged. The inversion excludes every other last rule. The fact may be anything: the condition is
 on its interpretation, which contains the illegal configurations. -/

@@ -17,7 +17,7 @@ import Ern.ControlFlow.Boot
   and B8.3 (`Obligations`). The conditions on the graph are the inherited `EventConsistent` (S2 C34)
   and `FiniteCausalPast`.
 
-**E8**: the inclusions of the definitions, and the retention of every prefix with its pending requests,
+The inclusions of the definitions, and the retention of every prefix with its pending requests,
 whatever their class (`TypedPre.demand`, `PreExec₀.demand`), without any condition on a graph. No
 generator mentions `VInv`, a future readiness, `ScopeClosed`, an absence of rejection, `VCoherent` or
 S2 C51.
@@ -161,29 +161,29 @@ is typed is to be proved (P36). -/
 def ExecVal (P : Program Θ X) (E : Ext Θ X) (C : EventSide Θ X) (e : Exec C) : Prop :=
   Exec₀ P E C e ∧ C.ContentJustified e.t e.G e.ρ
 
-/-! ## E8 -/
+/-! ## Inclusions and retention -/
 
 section
 variable {P : Program Θ X} {E : Ext Θ X} {C : EventSide Θ X}
 
-/-- **E8** (B1.8): `Exec_type(P) ⊆ Exec_0(P)`. -/
+/-- B1.8: `Exec_type(P) ⊆ Exec_0(P)`. -/
 theorem execType_exec₀ {e : Exec C} (h : ExecType P E C e) : Exec₀ P E C e := h.1
 
-/-- **E8** (B1.8): `Exec_val(P) ⊆ Exec_0(P)`. -/
+/-- B1.8: `Exec_val(P) ⊆ Exec_0(P)`. -/
 theorem execVal_exec₀ {e : Exec C} (h : ExecVal P E C e) : Exec₀ P E C e := h.1
 
-/-- **E8** (B1.8): the first component of a triple of `Exec_0(P)` is in `PreExec_0(P)`. -/
+/-- B1.8: the first component of a triple of `Exec_0(P)` is in `PreExec_0(P)`. -/
 theorem exec₀_preExec₀ {e : Exec C} (h : Exec₀ P E C e) : PreExec₀ P E e.t := h.pre
 
-/-- **E8** (B1.8): `PreExec_0(P)` retains every finite prefix of its elements. -/
+/-- B1.8: `PreExec_0(P)` retains every finite prefix of its elements. -/
 theorem PreExec₀.cut {t : Trace Θ X} (ht : PreExec₀ P E t) {h : List (Config (Ctl Θ X) × Act Θ X)}
     {s : RunState (Ctl Θ X)} (hc : t.Cut h s) : PreExec₀ P E (.fin h s) := Progress.cut ht hc
 
-/-- **E8** (B1.8): `D(P)` retains every finite prefix of its elements. -/
+/-- B1.8: `D(P)` retains every finite prefix of its elements. -/
 theorem TypedPre.cut {t : Trace Θ X} (ht : TypedPre P E t) {h : List (Config (Ctl Θ X) × Act Θ X)}
     {s : RunState (Ctl Θ X)} (hc : t.Cut h s) : TypedPre P E (.fin h s) := ⟨ht.1, ht.2.cut hc⟩
 
-/-- **E8** (B1.8): a request pending at a cut, of any class, is exposed by a prefix of the raw domain that
+/-- B1.8: a request pending at a cut, of any class, is exposed by a prefix of the raw domain that
 ends with it: a wait, an illegal request, or an operation not yet taken. The prefix keeps its local
 obligation, and no graph is involved. -/
 theorem PreExec₀.demand {t : Trace Θ X} (ht : PreExec₀ P E t) {c : Nat} {k : OpClass}
@@ -192,14 +192,14 @@ theorem PreExec₀.demand {t : Trace Θ X} (ht : PreExec₀ P E t) {c : Nat} {k 
   let ⟨h, σ, hc, hp⟩ := hd
   ⟨h, σ, hc, ht.cut hc, hp⟩
 
-/-- **E8** (B1.8): the same for `D(P)`. -/
+/-- B1.8: the same for `D(P)`. -/
 theorem TypedPre.demand {t : Trace Θ X} (ht : TypedPre P E t) {c : Nat} {k : OpClass}
     (hd : t.Demand P E c k) : ∃ h σ, t.Cut h (.running σ) ∧ TypedPre P E (.fin h (.running σ)) ∧
       Pending P E σ c k :=
   let ⟨h, σ, hc, hp⟩ := hd
   ⟨h, σ, hc, ht.cut hc, hp⟩
 
-/-- **E8** (B1.8): a pre-execution without a corresponding graph is the projection of no triple of
+/-- B1.8: a pre-execution without a corresponding graph is the projection of no triple of
 `Exec_0(P)`. `PreExec_0(P)` and `D(P)` have no such condition: they keep it when it is theirs. -/
 theorem no_graph {t : Trace Θ X}
     (hg : ∀ (Ev : Type) (G : Events.Graph Ev Nat C.U C.V C.S) (ρ : C.Data Ev),

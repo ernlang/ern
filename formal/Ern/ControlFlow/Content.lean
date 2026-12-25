@@ -4,12 +4,11 @@ import Ern.ConcurrencyModel.Reachable
 /-!
 # Preservation of the content components (B1.1.5, B1.4.2–5)
 
-**E9**: each successful transition of a represented operation preserves the four components of
+Each successful transition of a represented operation preserves the four components of
 `StoredInv` (`storedInv_preserved`). The premises are the invariant before the transition, the
-inherited invariant `KInvCA` of the concurrency model, and `HeldAtLeaf`: a counted authority held by
-a place is held by a leaf. The stored access is installed at a leaf (S1 §65; B3.3.1, row O8), and the
-represented operations preserve this fact. For the authorities that `Contracts.countRoots` adds, it
-is a restriction: a root of dynamic storage may be held by an aggregate (S1 §71).
+inherited invariant `KInvCA` of the concurrency model, and `HeldAtLeaf`: a stored authority is held by
+a leaf. The stored access is installed at a leaf (S1 §65; B3.3.1, row O8), and the represented
+operations preserve this fact.
 
 The effect on the contents is that of the operation (`Eval.effV`). The coherence of the written
 contents with the kept authorities is a requirement checked before the operation (`Eval.WriteOK`).
@@ -26,9 +25,9 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.MemoryModel.Access.Frames Ern.Co
 variable {Θ : Contracts}
 
 variable (Θ) in
-/-- Every counted active authority held by a place is held by a leaf (module docstring; S1 §65,
+/-- Every stored authority is held by a leaf (module docstring; S1 §65,
 B3.3.1 row O8). -/
-def HeldAtLeaf (S : SC) : Prop := ∀ a q, HeldBy Θ S a q → isLeaf S.P q
+def HeldAtLeaf (S : SC) : Prop := ∀ a q, HeldBy S a q → isLeaf S.P q
 
 /-! ## Written contents -/
 
@@ -55,7 +54,7 @@ theorem assoc_none {ls vs : List Nat} {l : Nat} (hl : l ∉ ls) : assoc ls vs l 
       have hx : l ≠ x := fun e => hl (e ▸ List.mem_cons_self ..)
       simp [assoc, hx, ih fun h => hl (List.mem_cons_of_mem _ h)]
 
-/-- B1.4.2–5 (E9): the entries of `V` change only on the ordinary leaves written, which receive the
+/-- B1.4.2–5: the entries of `V` change only on the ordinary leaves written, which receive the
 value established for them. -/
 theorem setContents_eq {V : Content} {ls vs : List Nat} (h : vs.length = ls.length) (l : Nat) :
     (l ∈ ls → Ordinary Θ l → setContents Θ V ls vs l = assoc ls vs l) ∧
@@ -70,11 +69,11 @@ theorem setContents_eq {V : Content} {ls vs : List Nat} (h : vs.length = ls.leng
 
 /-! ## The three kinds of effects -/
 
-/-- A step that keeps the content leaves and adds no counted authority held by a place (B1.1.5). -/
+/-- A step that keeps the content leaves and adds no stored authority (B1.1.5). -/
 theorem storedInv_same {st st' : Shared} (hV : st'.V = st.V)
     (hC : ∀ l, ContentLeaf Θ st'.S l ↔ ContentLeaf Θ st.S l)
-    (hH : ∀ a q, HeldBy Θ st'.S a q → HeldBy Θ st.S a q)
-    (hI : ∀ a q, HeldBy Θ st.S a q → ∀ l ∈ footprint st'.S.P q,
+    (hH : ∀ a q, HeldBy st'.S a q → HeldBy st.S a q)
+    (hI : ∀ a q, HeldBy st.S a q → ∀ l ∈ footprint st'.S.P q,
       l ∈ footprint st.S.P q ∧ (st.S.I l = .init → st'.S.I l = .init))
     (h : StoredInv Θ st) : StoredInv Θ st' where
   vInvO l := by rw [hV, hC]; exact h.vInvO l
@@ -90,7 +89,7 @@ theorem storedInv_drop {st st' : Shared} {ended : List Nat}
     (hV : st'.V = dropContents st.S st'.S ended st.V) (hP : st'.S.P = st.S.P)
     (hU : ∀ q, st'.S.flat.Usable q → st.S.flat.Usable q)
     (hI : ∀ l, st'.S.I l = if l ∈ ended then .uninit else st.S.I l)
-    (hH : ∀ a q, HeldBy Θ st'.S a q → HeldBy Θ st.S a q ∧ ∀ l ∈ footprint st.S.P q, l ∉ ended)
+    (hH : ∀ a q, HeldBy st'.S a q → HeldBy st.S a q ∧ ∀ l ∈ footprint st.S.P q, l ∉ ended)
     (h : StoredInv Θ st) : StoredInv Θ st' := by
   have hC : ∀ l, ContentLeaf Θ st'.S l ↔
       ContentLeaf Θ st.S l ∧ ¬ (l ∈ ended ∨ Dying st.S st'.S l) := by
@@ -136,7 +135,7 @@ theorem storedInv_write {st st' : Shared} {c : Nat} {ls vs : List Nat}
   have hUs : ∀ q, st'.S.flat.Usable q ↔ st.S.flat.Usable q := by
     intro q; rw [hS]
     exact S3.Usable.congr (s := st.S.flat) (s' := (st.S.set (write3Eff (st.S.view c) ls)).flat) rfl rfl rfl
-  have hH : ∀ a q, HeldBy Θ st'.S a q ↔ HeldBy Θ st.S a q := by
+  have hH : ∀ a q, HeldBy st'.S a q ↔ HeldBy st.S a q := by
     intro a q; unfold HeldBy; rw [hS]; exact Iff.rfl
   have hC : ∀ l, ContentLeaf Θ st'.S l ↔
       isLeaf st.S.P l ∧ st.S.flat.Usable l ∧ (l ∈ ls ∨ st.S.I l = .init) ∧ Ordinary Θ l := by
@@ -207,10 +206,10 @@ theorem endV_usable {S : SC} {c p q : Nat} (hc : S.Live c) :
   refine Iff.trans ?_ (EndFree.cleanup_usable (endUseS (S.view c) p) q)
   exact PreservationAux.set_usable (t := endUseEff (S.view c) p) fun f => SC.mem_view_F hc
 
-/-- The counted authorities after O12 (S1 §69): held before, outside the ended place and by a place that
+/-- The stored authorities after O12 (S1 §69): held before, outside the ended place and by a place that
 does not die. -/
-theorem endV_held {S : SC} {c p a q : Nat} (h : HeldBy Θ (S.set (endUseEff (S.view c) p)) a q) :
-    HeldBy Θ S a q ∧ ¬ partOf S.P q p := by
+theorem endV_held {S : SC} {c p a q : Nat} (h : HeldBy (S.set (endUseEff (S.view c) p)) a q) :
+    HeldBy S a q ∧ ¬ partOf S.P q p := by
   obtain ⟨y, hy, ya, ho, hh⟩ := h
   obtain ⟨hy₀, hn, -⟩ := EndFree.endUse_active (s := S.view c) (p := p) hy ya
   rw [hh] at hn
@@ -252,14 +251,14 @@ theorem exit_frames_sub {S : SC} {c f : Nat} (hnd : S.frames.Nodup) (hcall : (S.
   · exact SC.mem_frames.2 ⟨c, List.mem_of_mem_tail hd⟩
   · exact SC.mem_frames.2 ⟨d, hd⟩
 
-/-! ## E9 -/
+/-! ## Preservation (B1.1.5, B1.4.5) -/
 
-/-- **E9** (B1.1.5, B1.4.5): every successful transition of a represented operation preserves the four
+/-- B1.1.5, B1.4.5: every successful transition of a represented operation preserves the four
 components of `StoredInv` and `HeldAtLeaf`. The conclusion is not a premise under another form: the
 requirements of `Succ` are those of the request before the transition. -/
 theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs}
-    {w : Edge × Option LVal} (hk : KInvCA st.S) (hL : HeldAtLeaf Θ st.S) (hs : StoredInv Θ st)
-    (h : Succ c r st o w st') : StoredInv Θ st' ∧ HeldAtLeaf Θ st'.S := by
+    {w : Edge × Option LVal} (hk : KInvCA st.S) (hL : HeldAtLeaf st.S) (hs : StoredInv Θ st)
+    (h : Succ c r st o w st') : StoredInv Θ st' ∧ HeldAtLeaf st'.S := by
   obtain ⟨hsh, hc, hout, hV, -, -⟩ := h
   obtain ⟨hpre, -, hS⟩ := kout_ok hsh hout
   have hfr := hk.1.1.1
@@ -268,11 +267,11 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
       isLeaf st.S.P l ∧ st.S.flat.Usable l := fun p hp l hl =>
     let ⟨_, h1, h2⟩ := mem_footprint.1 hl
     ⟨h1, usable_of_partOf hw _ l p (Nat.lt_succ_self l) h2 hp⟩
-  have unchanged : st'.S = st.S → st'.V = st.V → StoredInv Θ st' ∧ HeldAtLeaf Θ st'.S :=
+  have unchanged : st'.S = st.S → st'.V = st.V → StoredInv Θ st' ∧ HeldAtLeaf st'.S :=
     fun e e' => ⟨storedInv_same e' (fun _ => by rw [e]) (fun _ _ => by rw [e]; exact id)
       (fun _ _ _ _ hl => by rw [e] at hl ⊢; exact ⟨hl, id⟩) hs, by rw [e]; exact hL⟩
   have writtenLeaf : ∀ {ls : List Nat}, st'.S = st.S.set (write3Eff (st.S.view c) ls) →
-      HeldAtLeaf Θ st'.S := fun e a q ha => by rw [e] at ha ⊢; exact hL a q ha
+      HeldAtLeaf st'.S := fun e a q ha => by rw [e] at ha ⊢; exact hL a q ha
   have unitCase : ∀ {l : Nat} {p : Nat} {ord : MemOrder} {a : Nat},
       region st.S p = [l] → ReadSharedPre Θ.ks st.S c a l ord →
       ∀ l' ∈ region st.S p, ¬ Ordinary Θ l' := fun hr hp l' hl' => by
@@ -322,7 +321,7 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
     · rw [hS'] at ha ⊢; exact hL a q (endV_held ha).1
   | bootDerive src rg m =>
     have hS' : st'.S = st.S.set (deriveEff (st.S.view c) src rg m) := hS
-    have hH : ∀ a q, HeldBy Θ st'.S a q → HeldBy Θ st.S a q := by
+    have hH : ∀ a q, HeldBy st'.S a q → HeldBy st.S a q := by
       rintro a q ⟨y, hy, ya, ho, hh⟩
       rw [hS'] at hy
       rcases addAuth_get (s := st.S.view c) hy with ⟨-, hy₀⟩ | ⟨-, rfl⟩
@@ -352,7 +351,7 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
     have hP : st'.S.P = enterP (st.S.view c) ls := by rw [hS']; rfl
     have hI : ∀ l, st'.S.I l = if st.S.P.length ≤ l then .uninit else st.S.I l := by
       intro l; rw [hS']; rfl
-    have hH : ∀ a q, HeldBy Θ st'.S a q → HeldBy Θ st.S a q := by
+    have hH : ∀ a q, HeldBy st'.S a q → HeldBy st.S a q := by
       rintro a q ⟨y, hy, ya, ho, hh⟩
       rw [hS'] at hy
       rcases enter_get (s := st.S.view c) (ps := ps) (ls := ls) hy with
@@ -361,7 +360,7 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
         · cases hh
         · rename_i hn; simp only [hn, ite_false] at ya ho; exact ⟨y₀, hy₀, ya, ho, hh⟩
       · cases hh
-    have hold : ∀ a q, HeldBy Θ st.S a q → q < st.S.P.length := by
+    have hold : ∀ a q, HeldBy st.S a q → q < st.S.P.length := by
       rintro a q ⟨y, hy, ya, -, hh⟩
       have := hw.holders a y hy ya
       rw [hh] at this; exact this.lt
@@ -392,18 +391,16 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
         (hL a q ha₀)
   | bootExit =>
     have hS' : st'.S = exitEffC st.S c := hS
-    have hH : ∀ a q, HeldBy Θ st'.S a q → HeldBy Θ st.S a q := by
+    have hH : ∀ a q, HeldBy st'.S a q → HeldBy st.S a q := by
       rintro a q ⟨y, hy, ya, ho, hh⟩
       rw [hS'] at hy
       obtain ⟨y₀, hy₀, rfl⟩ := exit_get (s := st.S.view c) hy
       refine ⟨y₀, hy₀, exitG_active' hy₀ ya, ?_, ?_⟩
-      · rcases ho with ho | ho
-        · exact .inl ho
-        · refine .inr fun hn => ho ?_
-          rcases exitG_origin (s := st.S.view c) (F₀ := (st.S.view c).F.tail) (a := a) (y := y₀)
-            with e | ⟨-, hne, -⟩
-          · rw [e]; exact hn
-          · exact absurd hn hne
+      · refine fun hn => ho ?_
+        rcases exitG_origin (s := st.S.view c) (F₀ := (st.S.view c).F.tail) (a := a) (y := y₀)
+          with e | ⟨-, hne, -⟩
+        · rw [e]; exact hn
+        · exact absurd hn hne
       · rw [← hh]; exact (exitG_same _ _ _ _).2.2.symm
     refine ⟨storedInv_drop (ended := []) (by rw [hV, hS]; rfl) (by rw [hS']; rfl)
       (fun q hq => ?_) (fun l => by rw [hS']; rfl) (fun a q ha => ⟨hH a q ha, by simp⟩) hs,
@@ -413,7 +410,7 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
         (fun f hf => exit_frames_sub hfr.nodup hpre.hasCaller hf) (fun _ h => h) hq
     · have := hL a q (hH a q ha); rw [hS']; exact this
 
-/-- **E9** for O9 (B1.4.2–5, row Read): a successful ordinary read changes no shared component, and its
+/-- O9 (B1.4.2–5, row Read): a successful ordinary read changes no shared component, and its
 result is, on each ordinary leaf of the region, the content of `V` at this transition. -/
 theorem readV_binds {m : Mach} {c a p : Nat} {st st' : Shared} {o : Obs} {w : Edge × Option LVal}
     (ho : Adm m (.readV a p : Demand Θ) st o) (h : Succ c (.readV a p : Demand Θ) st o w st') :
@@ -428,7 +425,7 @@ theorem readV_binds {m : Mach} {c a p : Nat} {st st' : Shared} {o : Obs} {w : Ed
   | content vs => exact ⟨vs, rfl, hsh, rfl, fun l hl ho' => (ho.2 l hl).1 ho'⟩
   | _ => exact hsh.elim
 
-/-- **E9** for O12 (B1.4.5; S1 §69): the entries of the ended leaves and of the leaves whose storage dies
+/-- O12 (B1.4.5; S1 §69): the entries of the ended leaves and of the leaves whose storage dies
 are removed, the other entries are kept, and the ended place itself stays usable. The loss of the
 content of a leaf is distinct from the end of its identity: an ended leaf that does not die stays
 usable. -/
@@ -475,7 +472,7 @@ variable (Θ) in
 model, the premise `HeldAtLeaf` and the four components of `StoredInv`. -/
 structure ContentInv (st : Shared) : Prop where
   kernel : KInvCA st.S
-  heldAtLeaf : HeldAtLeaf Θ st.S
+  heldAtLeaf : HeldAtLeaf st.S
   stored : StoredInv Θ st
 
 /-- The inherited invariant is preserved by a run of inherited transitions (S2 C23, C51). -/
@@ -492,7 +489,7 @@ def Ext.KeepsContent {X : Type} (E : Ext Θ X) : Prop :=
   (∀ c x args st o out, ContentInv Θ st → E.Succ c x args st o out → ContentInv Θ out.st) ∧
     ∀ c x args st lbls st', ContentInv Θ st → E.FailTo c x args st lbls st' → ContentInv Θ st'
 
-/-- **E9** along the machine (B1.1.5, B1.4.5): every transition preserves the content invariant, the
+/-- Along the machine (B1.1.5, B1.4.5): every transition preserves the content invariant, the
 transitions of an extension by the obligation of its provider. -/
 theorem contentInv_step {X : Type} {P : Program Θ X} {E : Ext Θ X} {m : Mach}
     (hdd : DDSound Θ.ks.toK) (hX : E.KeepsContent) {σ : Config (Ctl Θ X)} {a : Act Θ X}
@@ -513,7 +510,7 @@ theorem contentInv_step {X : Type} {P : Program Θ X} {E : Ext Θ X} {m : Mach}
       exact ⟨lrun_kInvCA hdd (succ_trace hs).restricted.run hi.kernel, h₂, h₁⟩
     | ext x args => exact hX.1 _ _ _ _ _ _ hi hout
 
-/-- **E9** on every prefix: the content invariant holds in every configuration that an execution
+/-- On every prefix: the content invariant holds in every configuration that an execution
 traverses, a stop included. -/
 theorem contentInv_run {X : Type} {P : Program Θ X} {E : Ext Θ X} {m : Mach}
     (hdd : DDSound Θ.ks.toK) (hX : E.KeepsContent) {σ : Config (Ctl Θ X)}

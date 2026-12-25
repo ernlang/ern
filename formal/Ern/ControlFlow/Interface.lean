@@ -13,10 +13,10 @@ import Ern.ControlFlow.State
 * the interface of an operation (`Iface`) and the laws `IF-01`, `IF-02` and `IF-05` (B1.1.6).
   `IF-03` and `IF-04` concern named operations and are stated in `Waiting`.
 
-**Which authorities `StoredInv` counts.** B1.1.5 speaks of every held authority; B3.9.1 (O8, O3) and
-S1 §65 speak of the stored access, which is derived. The two readings differ on a leaf that owns the
-roots of two allocations (S1 §40, §71). No reading is chosen here: the field `Contracts.countRoots`
-is a parameter, and every statement on `StoredInv` holds for both of its values.
+**Which authorities `StoredInv` counts.** The stored ones (`HeldBy`): active, derived and held by a
+place. A root is never stored (S1 §65.1), and B3.9.1 (rows O8 and O3) speaks of the installed access.
+The roots of dynamic storage that a place owns (S1 §71) are not counted: O14 asks its owner neither
+to be `Init` nor to own a single root.
 -/
 
 namespace Ern.ControlFlow
@@ -87,8 +87,6 @@ structure Contracts where
   EndOK : Nat → Prop
   /-- The passive representation of the authority of a given identity (B1.1.5). -/
   repr : Nat → Nat
-  /-- Whether the root authorities held by a place are counted by `StoredInv` (module docstring). -/
-  countRoots : Bool
 
 variable (Θ : Contracts)
 
@@ -108,34 +106,34 @@ def ContentLeaf (S : SC) (l : Nat) : Prop :=
 instance (S : SC) (l : Nat) : Decidable (ContentLeaf Θ S l) := by
   unfold ContentLeaf; infer_instance
 
-/-- Authority `a` is active, counted by `StoredInv` and held by the place `q` (B1.1.5; module
-docstring for the counted class). -/
+/-- Authority `a` is stored in the place `q`: active, derived and held by `q` (B1.1.5; B3.9.1;
+S1 §65.1). These are the authorities that `StoredInv` counts. -/
 def HeldBy (S : SC) (a q : Nat) : Prop :=
-  ∃ y, S.A[a]? = some y ∧ y.active = true ∧ (Θ.countRoots = true ∨ y.origin ≠ none) ∧
+  ∃ y, S.A[a]? = some y ∧ y.active = true ∧ y.origin ≠ none ∧
     y.holder = .place q
 
 /-- `HeldBy` on the entry of `A` (decision procedure). -/
-theorem heldBy_iff {S : SC} {a q : Nat} : HeldBy Θ S a q ↔ OptP (S.A[a]?) (fun y =>
-    y.active = true ∧ (Θ.countRoots = true ∨ y.origin ≠ none) ∧ y.holder = .place q) False := by
+theorem heldBy_iff {S : SC} {a q : Nat} : HeldBy S a q ↔ OptP (S.A[a]?) (fun y =>
+    y.active = true ∧ y.origin ≠ none ∧ y.holder = .place q) False := by
   unfold HeldBy
   cases S.A[a]? with
   | none => simp [OptP]
   | some y => simp [OptP]
 
-instance (S : SC) (a q : Nat) : Decidable (HeldBy Θ S a q) := decidable_of_iff _ (heldBy_iff Θ).symm
+instance (S : SC) (a q : Nat) : Decidable (HeldBy S a q) := decidable_of_iff _ heldBy_iff.symm
 
 /-- `StoredInv` (B1.1.5; B3.9.1; `B1-R02`): its four components, on the shared components. -/
 structure StoredInv (st : Shared) : Prop where
   /-- `VInvO`: `V` is defined exactly on the content leaves (B1.1.5; B1.4.5 for the removal of
   unusable or no longer initialized leaves). -/
   vInvO : ∀ l, st.V l ≠ none ↔ ContentLeaf Θ st.S l
-  /-- `StoredRepr`: a content leaf that holds an active counted authority contains its passive
+  /-- `StoredRepr`: a content leaf that holds a stored authority contains its passive
   representation. -/
-  storedRepr : ∀ a l, HeldBy Θ st.S a l → ContentLeaf Θ st.S l → st.V l = some (Θ.repr a)
-  /-- `StoredUnique`: a place holds at most one active counted authority. -/
-  storedUnique : ∀ a b q, HeldBy Θ st.S a q → HeldBy Θ st.S b q → a = b
-  /-- `HolderInit`: the leaves of a place that holds an active counted authority are `Init`. -/
-  holderInit : ∀ a q, HeldBy Θ st.S a q → ∀ l ∈ footprint st.S.P q, st.S.I l = .init
+  storedRepr : ∀ a l, HeldBy st.S a l → ContentLeaf Θ st.S l → st.V l = some (Θ.repr a)
+  /-- `StoredUnique`: a place holds at most one stored authority. -/
+  storedUnique : ∀ a b q, HeldBy st.S a q → HeldBy st.S b q → a = b
+  /-- `HolderInit`: the leaves of a place that holds a stored authority are `Init`. -/
+  holderInit : ∀ a q, HeldBy st.S a q → ∀ l ∈ footprint st.S.P q, st.S.I l = .init
 
 /-! ## Operation interfaces and their laws (B1.1.6) -/
 

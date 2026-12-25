@@ -7,7 +7,7 @@ import Ern.Corpus.ControlFlowJudgment
 /-!
 # Control flow corpus: the execution domains and the case B-07 (test module)
 
-Witnesses of **E8** (`specs/ERN_Control_Flow_Specification_v0.md`, B1.8), on executions from the initial
+Witnesses for the domains (`specs/ERN_Control_Flow_Specification_v0.md`, B1.8), on executions from the initial
 configuration of a program:
 
 * `b07`: the case B-07 (C.1) on its two branches. On the branch that does not initialize `b`, a legal
@@ -28,13 +28,13 @@ namespace Ern.Corpus.ControlFlow
 open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
 
 section
-variable {at4 : List Nat} {roots : Bool} {X : Type} [A : Adapter at4 roots X]
+variable {at4 : List Nat} {X : Type} [A : Adapter at4 X]
 
 /-- The finite pre-execution of a schedule from the initial configuration. -/
-def preOf (P : Program (wΘ at4 roots) X) (ts : List (Nat × Obs)) : Trace (wΘ at4 roots) X :=
+def preOf (P : Program (wΘ at4) X) (ts : List (Nat × Obs)) : Trace (wΘ at4) X :=
   .fin (trace P P.init ts) (.running (after P P.init ts))
 
-theorem preOf_progress {P : Program (wΘ at4 roots) X} {m : Mach} {ts : List (Nat × Obs)}
+theorem preOf_progress {P : Program (wΘ at4) X} {m : Mach} {ts : List (Nat × Obs)}
     (h : Runs P m P.init ts) : Progress P A.ext m P.init (preOf P ts) := runs_run h
 
 end
@@ -98,13 +98,13 @@ theorem b07_points (m : Mach) (hr : Runs (b07 0) m (b07 0).init (b07Joined (b07 
   · show ¬ Enabled (.join 1 : Demand Θ₂) (from₀ (b07 0) (b07Wait (b07 0))).st; decide
   · exact ⟨(by decide : Enabled (.join 1 : Demand Θ₂) (from₀ (b07 0) (b07Ended (b07 0))).st), id⟩
 
-/-- **E8**, B-07 in `PreExec_0`: the prefixes of the raw machine. -/
+/-- B-07 in `PreExec_0`: the prefixes of the raw machine. -/
 theorem b07_raw : B07Points .raw (b07 0) ∧ PreExec₀ (b07 0) wExt (preOf (b07 0) (b07Joined (b07 0))) ∧
     (preOf (b07 0) (b07Joined (b07 0))).Demand (b07 0) wExt 0 .reject := by
   have h := b07_points .raw (by decide) (by decide) (by decide)
   exact ⟨h, h.2.2.2.2.2.2.1, _, _, .inl ⟨rfl, rfl⟩, h.2.2.2.2.2.2.2.2.2.2.1⟩
 
-/-- **E8**, B-07 in `D(P)`: the prefixes of the typed machine, under the formation and entry contracts. -/
+/-- B-07 in `D(P)`: the prefixes of the typed machine, under the formation and entry contracts. -/
 theorem b07_typed : B07Points .typed (b07 0) ∧
     TypedPre (b07 0) wExt (preOf (b07 0) (b07Joined (b07 0))) ∧
     (preOf (b07 0) (b07Joined (b07 0))).Demand (b07 0) wExt 0 .reject := by
@@ -114,7 +114,7 @@ theorem b07_typed : B07Points .typed (b07 0) ∧
 /-- The rest of an execution of `b07Of`: the read of `b`, the epilogue and the record of completion. -/
 def rest : List Obs := [.content [4], .none, .none]
 
-/-- **E8**, B-07, contrasts: with `b` initialized before the read, on the alternative that writes it, or
+/-- B-07, contrasts: with `b` initialized before the read, on the alternative that writes it, or
 after the success of C8 on the other one, the same read O9 is legal, observes the written content,
 and the program reaches its normal end. Both machines have these executions. -/
 theorem b07_initialized : ∀ m : Mach,
@@ -166,7 +166,7 @@ def b07G : Events.ListGraph 8 Nat Nat Nat Unit where
 /-- The correspondence of `b07G`. -/
 def b07K : StepEvents (Fin 8) := listK [0, 1, 2, 3, 5, 7] [(1, 4)] [(1, 6)]
 
-/-- **E8**, non-vacuity of `Exec_0` and `Exec_type`: the B-07 prefix whose last request is illegal belongs
+/-- Non-vacuity of `Exec_0` and `Exec_type`: the B-07 prefix whose last request is illegal belongs
 to both, for the inherited correspondence and a consistent graph in which the end of the child
 happens before the observation (`sw` from `complete(1)` to `join(1)`). Neither domain removes the
 prefix for its pending request. -/
@@ -195,7 +195,7 @@ def Sourced {Ev : Type} (lbls : List Label) (G : Events.Graph Ev Nat Nat Nat Uni
   ∀ i c a l ord v, lbls[i]? = some (.readShared c a l ord v) → ∃ e w j c' a' ls ord' k,
     K.ev i = some e ∧ G.rf w e ∧ K.ev j = some w ∧ lbls[j]? = some (.writeShared c' a' ls ord' k) ∧ l ∈ ls
 
-/-- **E8** (B1.8): the raw machine observes 200 on a leaf that nothing wrote. The prefix is in
+/-- B1.8: the raw machine observes 200 on a leaf that nothing wrote. The prefix is in
 `PreExec_0`; it has no graph with a source for its observation, so it is the projection of no triple
 of `Exec_0` for this event side, and the domain keeps it. The observation is not typed: no
 pre-execution of the typed machine has this last transition. The value 6 is typed and has no source

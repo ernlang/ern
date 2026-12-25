@@ -3,7 +3,7 @@ import Ern.ControlFlow.Machine
 /-!
 # Local evaluation order (B1.5, P23)
 
-**E5**. Two objects are kept apart:
+Two objects are kept apart:
 
 * the order that elaboration fixes (B1.7, first judgment). An operand is an elaborated subevaluation
   with the operand that carries its result and the slot it is associated with, by position or by
@@ -520,7 +520,7 @@ theorem step_dead {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
       · exact h'
   exact key (step_trace hE h).restricted.run hd
 
-/-- **E5** (B1.5), on every prefix of every execution: the heads that a context issues form a sequence
+/-- B1.5, on every prefix of every execution: the heads that a context issues form a sequence
 allowed by its control at the start of the prefix. The interleaving with the other contexts, the
 observations and the end of the prefix are arbitrary; a prefix that waits, is illegal, stops or
 diverges later is included. -/
@@ -865,7 +865,7 @@ theorem Form.head_kind {h : Form Θ} {os : List Opd} {hd : Head Θ X} (e : h.hea
 
 mutual
 
-/-- **E5** (B1.5; B1.7, first judgment): the heads allowed by the plan that elaboration gives to a
+/-- B1.5; B1.7, first judgment: the heads allowed by the plan that elaboration gives to a
 construction are, in kind and in order, those that B1.5 allows for the construction, and the plan
 is left by no transfer. -/
 theorem Src.elab_order : ∀ (s : Src Θ) (n : Nat) {t : Plan Θ X × Option Opd × Nat},
@@ -1054,7 +1054,7 @@ theorem Src.elab_order : ∀ (s : Src Θ) (n : Nat) {t : Plan Θ X × Option Opd
           · cases h
           · exact ⟨.bind h₃ h₁, h₂⟩
 
-/-- **E5** for arguments: in presentation order. -/
+/-- The same for arguments, in presentation order (B1.5). -/
 theorem Args.elab_order : ∀ (args : Args Θ) (n : Nat) {t : List (Operand Θ X) × Nat},
     args.elab n = some t → ∀ hs e, OpsPath t.1 hs e →
       ArgsEvals args (hs.map Head.kind) e.done ∧ ∀ ℓ, e ≠ .transfer ℓ
@@ -1080,7 +1080,7 @@ theorem Args.elab_order : ∀ (args : Args Θ) (n : Nat) {t : List (Operand Θ X
 
 end
 
-/-- **E5** (B1.5; P23): along every execution that starts with the plan of a source construction, with
+/-- B1.5; P23: along every execution that starts with the plan of a source construction, with
 nothing after it, the operations that the context issues are, on every prefix, those that B1.5
 allows for the construction, in this order. -/
 theorem elab_run_order {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {c n : Nat}

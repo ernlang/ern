@@ -56,10 +56,10 @@ def dropContents (S S' : SC) (ended : List Nat) (V : Content) : Content := fun l
   if l ∈ ended ∨ Dying S S' l then none else V l
 
 /-- Coherence of written contents with the authorities that the written leaves keep (B1.4.2–5, row
-ordinary or shared write; B1.1.5): on an ordinary leaf that holds an active counted authority, the
+ordinary or shared write; B1.1.5): on an ordinary leaf that holds a stored authority, the
 value written is its passive representation. -/
 def HeldCompat (S : SC) (ls vs : List Nat) : Prop :=
-  ∀ l ∈ ls, Ordinary Θ l → ∀ a ∈ List.range S.A.length, HeldBy Θ S a l →
+  ∀ l ∈ ls, Ordinary Θ l → ∀ a ∈ List.range S.A.length, HeldBy S a l →
     assoc ls vs l = some (Θ.repr a)
 
 /-! ## Labels and effects -/
@@ -310,7 +310,7 @@ theorem viewStep_guarded {P : Prop} {S : SC} {c : Nat} {t : S3} {R : S3 → Outc
     | ok hp => exact ⟨.ok t, (hR _).2 (.ok hp), rfl⟩
     | reject hn => exact ⟨.reject, (hR _).2 (.reject hn), rfl⟩
 
-/-- B1.2, E2: the inherited relation of an enabled request with an observation of its shape. When the
+/-- B1.2: the inherited relation of an enabled request with an observation of its shape. When the
 kernel preconditions hold its only outcome is success, with the effect `effS`; otherwise its only
 outcome is `reject`. -/
 theorem kout_agrees {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} (ho : Shape st.S r o)
@@ -424,7 +424,7 @@ def coreIface : Iface (Demand Θ) where
   Succ c r st o w st' := ∃ res, Succ c r st o res st' ∧ w = .done res.1 res.2
   FailTo _ _ _ _ := False
 
-/-- **E2** (B1.2): the class of a request, read on the conditions of the interface, agrees with the
+/-- B1.2: the class of a request, read on the conditions of the interface, agrees with the
 inherited outcomes, for every observation of its shape: an `ok` request has only the success with
 the declared effect; a waiting one has no outcome; a rejected one violates a kernel precondition
 and has the only outcome `reject`, or violates a requirement of the safe interface; no request
@@ -482,7 +482,7 @@ theorem readShared_not_ordinary {S : SC} {c a l : Nat} {ord : MemOrder}
   obtain ⟨sz, al, hd⟩ := h.atomic
   exact fun ho => ho.1 (by simp [AtomicLeaf, hd, Discipline.cls])
 
-/-- **E3** (B1.1.6) for the represented operations: `IF-01` and `IF-02` on every request and state, and
+/-- B1.1.6 for the represented operations: `IF-01` and `IF-02` on every request and state, and
 `IF-05` under the inhabitation of the observed types (`ObsInhabited`). The domain of a nonobserving
 operation is a singleton. No law is a premise. -/
 theorem coreIface_laws (m : Mach) :

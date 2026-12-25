@@ -33,10 +33,10 @@ inductive WX where
 deriving DecidableEq, Repr
 
 section
-variable {at4 : List Nat} {roots : Bool}
+variable {at4 : List Nat}
 
 /-- The body of a child: its termination C7. -/
-def childCtl : Ctl (wΘ at4 roots) WX :=
+def childCtl : Ctl (wΘ at4) WX :=
   { phase := .body, env := fun _ => none, cur := .run (.op (.ext .term []) none .skip .skip) }
 
 variable (at4) in
@@ -51,7 +51,7 @@ instance (c : Nat) (x : WX) (args : List LVal) (st : Shared) : Decidable (wChk a
 
 /-- The effect of the two kernel transitions: C4 installs the control of the child and yields its
 identity; C7 removes the control of the acting context and the contents that die with it. -/
-def wOut (c : Nat) (x : WX) (_ : List LVal) (st : Shared) : Out (wΘ at4 roots) WX :=
+def wOut (c : Nat) (x : WX) (_ : List LVal) (st : Shared) : Out (wΘ at4) WX :=
   match x with
   | .spawn => ⟨.done .normal (some (.data [st.S.C.length])), [.spawn c [] [(none, 0)]],
       some (st.S.C.length, childCtl), false, ⟨spawnEff st.S c [] [(none, 0)], st.V, st.L⟩⟩
@@ -59,7 +59,7 @@ def wOut (c : Nat) (x : WX) (_ : List LVal) (st : Shared) : Out (wΘ at4 roots) 
       ⟨termEffC st.S c, dropContents st.S (termEffC st.S c) [] st.V, st.L⟩⟩
 
 /-- The adapter as an extension (B1.7, last row): no form waits, fails or observes. -/
-def wExt : Ext (wΘ at4 roots) WX where
+def wExt : Ext (wΘ at4) WX where
   Legal := wChk at4
   Enabled _ _ _ _ := True
   Fails _ _ _ _ := False
@@ -67,7 +67,7 @@ def wExt : Ext (wΘ at4 roots) WX where
   Succ c x args st o out := wChk at4 c x args st ∧ o = .none ∧ out = wOut c x args st
   FailTo _ _ _ _ _ _ := False
 
-instance : Adapter at4 roots WX where
+instance : Adapter at4 WX where
   ext := wExt
   chk := wChk at4
   dec := fun _ _ _ _ => inferInstance
@@ -77,9 +77,9 @@ instance : Adapter at4 roots WX where
 /-- Without library entries, a creation C4 or a termination C7 is a step of the safe abstraction (S2 C22,
 C51). -/
 theorem wExt_trace {c : Nat} {x : WX} {args : List LVal} {st : Shared} (h : wChk at4 c x args st) :
-    EncapsulatedTrace (wΘ at4 roots).pm (wΘ at4 roots).ks (wΘ at4 roots).L st.kern
-      (wOut (at4 := at4) (roots := roots) c x args st).lbls
-      (wOut (at4 := at4) (roots := roots) c x args st).st.kern := by
+    EncapsulatedTrace (wΘ at4).pm (wΘ at4).ks (wΘ at4).L st.kern
+      (wOut (at4 := at4) c x args st).lbls
+      (wOut (at4 := at4) c x args st).st.kern := by
   obtain ⟨S, V, reg, ar⟩ := st
   obtain ⟨-, h₁, h₂, h₃⟩ := h
   have hr : reg = [] := List.isEmpty_iff.1 h₁
@@ -94,7 +94,7 @@ theorem wExt_trace {c : Nat} {x : WX} {args : List LVal} {st : Shared} (h : wChk
       ⟨trivial, (fun _ hi => absurd (List.mem_range.1 hi) (Nat.not_lt_zero _)), trivial⟩ (.terminate (.ok h₃)) .nil
 
 /-- The adapter satisfies the obligations of its provider (B1.1.6; B1.7, last row). -/
-theorem wExt_lawful (m : Mach) : (wExt (at4 := at4) (roots := roots)).Lawful m where
+theorem wExt_lawful (m : Mach) : (wExt (at4 := at4)).Lawful m where
   sound _ _ _ _ _ _ h := ⟨h.1, trivial, id⟩
   if02 _ _ _ _ _ hl _ _ ho := ⟨_, hl, ho, rfl⟩
   if05 _ _ _ _ _ := ⟨.none, rfl⟩
@@ -114,7 +114,7 @@ theorem wExt_lawful (m : Mach) : (wExt (at4 := at4) (roots := roots)).Lawful m w
     | term => cases hf
   control c x args st _ _ h d := by
     obtain ⟨h, -, rfl⟩ := h
-    have hrun := (wExt_trace (roots := roots) h).restricted.run
+    have hrun := (wExt_trace h).restricted.run
     obtain ⟨-, -, -, h₃⟩ := h
     cases x with
     | spawn =>
@@ -160,7 +160,7 @@ theorem wExt_lawful (m : Mach) : (wExt (at4 := at4) (roots := roots)).Lawful m w
   failControl _ _ _ _ _ _ h := h.elim
 
 /-- The adapter keeps the stack of the initial context and installs the control of a body (B1.6). -/
-theorem wExt_keepsBoot : (wExt (at4 := at4) (roots := roots)).KeepsBoot where
+theorem wExt_keepsBoot : (wExt (at4 := at4)).KeepsBoot where
   body _ x _ _ _ _ _ _ h hf := by
     obtain ⟨-, -, rfl⟩ := h
     cases x with
@@ -193,8 +193,8 @@ end
 
 /-! ## A closed program -/
 
-/-- The contracts of this module: no Atomic leaf, and the derived authorities counted. -/
-abbrev Θ₂ : Contracts := wΘ [] false
+/-- The contracts of this module: no Atomic leaf. -/
+abbrev Θ₂ : Contracts := wΘ []
 
 /-- A closed program with two static leaves, the first one initialized with 5. The boot control derives a
 right on each and yields both to the entry, which receives their designations under the names 0
@@ -208,9 +208,9 @@ def closed (k : Nat) (p : Plan Θ₂ WX) : Program Θ₂ WX where
     | 0 => some (.desig 2 0) | 1 => some (.desig 3 1) | 2 => some (.data [k]) | _ => none
   entry := p
 
-/-- **E6**, premises: the static, library and host contracts of B1.6 hold for `closed`. -/
+/-- Premises: the static, library and host contracts of B1.6 hold for `closed`. -/
 theorem closed_init (k : Nat) (p : Plan Θ₂ WX) : InitContract (closed k p) where
-  disjoint := wΘ_dd _ _
+  disjoint := wΘ_dd _
   statics := by show StaticsOK [((none, none, 0), true), ((none, none, 0), false)]; decide
   sources l := by
     match l with
@@ -226,7 +226,7 @@ theorem closed_init (k : Nat) (p : Plan Θ₂ WX) : InitContract (closed k p) wh
     split at h
     · cases h; show 5 < 100; decide
     · cases h
-  holders a q h := absurd h (init_no_holder _ rfl a q)
+  holders a q h := absurd h (init_no_holder _ a q)
 
 /-- The observations of a schedule in which the contexts `cs` act in turn without observation. -/
 def silent (cs : List Nat) : List (Nat × Obs) := cs.map fun c => (c, .none)
@@ -250,7 +250,7 @@ def t61Open : List (Nat × Obs) := silent [0, 0, 0, 0]
 /-- The same, then the epilogue O7. -/
 def t61Back : List (Nat × Obs) := silent [0, 0, 0, 0, 0]
 
-/-- **CF-T61**, **E6**: after the entry O6, the creation C4 of context 1 from frame 1 and the return
+/-- **CF-T61**: after the entry O6, the creation C4 of context 1 from frame 1 and the return
 O7/C6, the boot control has resumed in the live base frame 0, and the child was reparented from
 frame 1 to frame 0. The return is not an exit of the base, and it is no normal end while the
 child lives, even once the boot control has recorded completion. -/
@@ -308,7 +308,7 @@ theorem t61_not_completed :
   · exact ⟨by decide, by decide, fun h =>
       absurd ((completed_of_phase (ph := .returned) rfl).1 h.1) (by simp)⟩
 
-/-- **E6**: the general theorems apply to this program and this extension; none of their premises is
+/-- The general theorems apply to this program and this extension; none of their premises is
 empty. -/
 theorem t61_boot {ts : List (Nat × Obs)} (h : Runs t61 .typed t61.init ts) :
     BootInv (from₀ t61 ts) (trace t61 t61.init ts) ∧
@@ -318,7 +318,7 @@ theorem t61_boot {ts : List (Nat × Obs)} (h : Runs t61 .typed t61.init ts) :
   ⟨run_bootInv (closed_init _ _) (wExt_lawful _) wExt_keepsBoot (runs_run h) _ (.inl rfl),
     normalTerminal_iff (closed_init _ _) (wExt_lawful _) wExt_keepsBoot (runs_run h)⟩
 
-/-! ## E4: the global stop (B1-D01) -/
+/-! ## The global stop (B1-D01) -/
 
 /-- `leaf0 := 7`, then a construct whose guard on the scalar 2 selects a defined stop when it is zero, and
 otherwise `leaf0 := 8`. -/
@@ -329,7 +329,7 @@ def guarded (k : Nat) : Program Θ₂ WX := closed k
 /-- The boot transitions, the first write and the test. -/
 def toGuard : List (Nat × Obs) := silent [0, 0, 0, 0, 0, 0, 0]
 
-/-- **E4**: with a zero guard the program stops after its first write. The effect is kept, the frame of the
+/-- With a zero guard the program stops after its first write. The effect is kept, the frame of the
 entry is not exited, nothing follows, and the stop is no normal end. With another guard, the same
 program continues to its second write and to a normal end. -/
 theorem stop_after_effect :
@@ -371,7 +371,7 @@ theorem stuck_alone {P : Program Θ₂ WX} {m : Mach} {σ : Config (Ctl Θ₂ WX
 def readThenStop : Program Θ₂ WX := closed 0
   (.seq (.op (.readV (.var 1)) none .skip .skip) .trap)
 
-/-- **E4**, B1-D01, last sentence: the prefix exposes the illegal read, for lack of `Init` only. The stop that the continuation
+/-- B1-D01, last sentence: the prefix exposes the illegal read, for lack of `Init` only. The stop that the continuation
 contains is not reachable from it and justifies nothing: the program has no transition, and the
 absence of transition is neither a stop, nor a normal end, nor a blocking. -/
 theorem illegal_before_stop :
@@ -409,7 +409,7 @@ theorem illegal_before_stop :
 /-- The initial context observes its own end (C8). -/
 def selfJoin : Program Θ₂ WX := closed 0 (.op (.join (.lit (.data [0]))) none .skip .skip)
 
-/-- **E4**, B1.2: a blocked execution. The request is legal and waits; no transition exists, and this is
+/-- B1.2: a blocked execution. The request is legal and waits; no transition exists, and this is
 neither a stop nor a normal end. -/
 theorem blocked_self_join :
     Runs selfJoin .typed selfJoin.init (silent [0, 0, 0]) ∧
@@ -431,7 +431,7 @@ theorem blocked_self_join :
 /-- An entry that repeats without end and without request. -/
 def spin : Program Θ₂ WX := closed 0 (.loop .skip)
 
-/-- **E4**, B1.2: a divergent execution. Each of its cuts is a finite prefix, and none is blocked. -/
+/-- B1.2: a divergent execution. Each of its cuts is a finite prefix, and none is blocked. -/
 theorem spin_diverges : ∃ σ a, (sem spin wExt .typed).Diverges σ a ∧ σ 0 = from₀ spin (silent [0, 0, 0]) ∧
     Runs spin .typed spin.init (silent [0, 0, 0]) ∧
     ∀ n, Run (Step spin wExt .typed) (.running (σ 0)) (Sem.cutHistory σ a n) (.running (σ n)) ∧

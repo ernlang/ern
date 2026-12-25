@@ -5,7 +5,7 @@ import Ern.Corpus.ControlFlowBoot
 /-!
 # Control flow corpus: the second judgment and its correctness (test module)
 
-Witnesses of **E7** (`specs/ERN_Control_Flow_Specification_v0.md`, B1.7):
+Witnesses for the judgments (`specs/ERN_Control_Flow_Specification_v0.md`, B1.7):
 
 * `wD`: a finite fact domain, which is an instance for the tests and not the domain of B3. A fact lists
   the possible shared states, the known bindings, and the names bound to some scalar;
@@ -14,7 +14,7 @@ Witnesses of **E7** (`specs/ERN_Control_Flow_Specification_v0.md`, B1.7):
   impossible alternative, repetition with a structured transfer, and creation followed by the
   observation C8, whose request waits while the child lives;
 * `full_derived`, `full_secured`, `full_reaches`: its derivation without outstanding obligation, and the conclusion of
-  **E7** on every finite prefix of its executions, with the rely established from the program;
+  `judge_run` on every finite prefix of its executions, with the rely established from the program;
 * `spin_secured`: the same inside a divergent loop;
 * `uninit_not_derivable`: the O9 contrast on an `Uninit` leaf, for every fact domain;
 * `full_accepted`, `claimed_derivation`, `derived_not_accepted`: the second judgment is not the third one.
@@ -29,7 +29,7 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
 /-! ## The instance of the fact domain -/
 
 /-- The contracts of this module: the leaf 1 is Atomic. -/
-abbrev Θ₃ : Contracts := wΘ [1] false
+abbrev Θ₃ : Contracts := wΘ [1]
 
 /-- A finite fact: the possible shared states, the known bindings, the names bound to some scalar, and
 whether a transfer carries a scalar. -/
@@ -51,12 +51,12 @@ variable (at4 : List Nat)
 /-- The interference allowed around `c`: another context may end (C7). -/
 def wRely (c : Nat) (st st' : Shared) : Prop :=
   st' = st ∨ ∃ d, d ≠ c ∧ wChk at4 d .term [] st ∧
-    st' = (wOut (at4 := at4) (roots := false) d .term [] st).st
+    st' = (wOut (at4 := at4) d .term [] st).st
 
 /-- The obligation of the two phases of the adapter at their position (B1.7, last row): a creation installs
 the control of a live child under a new identity; a termination withdraws the control of the context,
 which is no longer live. -/
-def wDuty (c : Nat) (x : WX) (_ : List LVal) (st : Shared) (out : Out (wΘ at4 false) WX) :
+def wDuty (c : Nat) (x : WX) (_ : List LVal) (st : Shared) (out : Out (wΘ at4) WX) :
     Prop :=
   match x with
   | .spawn => out.fresh = some (st.S.C.length, childCtl) ∧ out.st.S.Live st.S.C.length ∧
@@ -64,7 +64,7 @@ def wDuty (c : Nat) (x : WX) (_ : List LVal) (st : Shared) (out : Out (wΘ at4 f
   | .term => out.retire = true ∧ ¬ out.st.S.Live c
 
 /-- The instance: an obligation is a claim, discharged by its proof. -/
-def wD : FactDom (wΘ at4 false) WX where
+def wD : FactDom (wΘ at4) WX where
   Fact := WFact
   γ A _ pt := A.Holds pt
   rely := wRely at4
@@ -139,9 +139,9 @@ def f₃ : Shared := effect 0 (.rmw 3 1 .acqRel () [.data [1]] : Demand Θ₃) .
 /-- After the end of the value of the local place. -/
 def f₄ : Shared := effect 0 (.endV 2 : Demand Θ₃) .none f₃
 /-- After the creation of the child. -/
-def f₅ : Shared := (wOut (at4 := [1]) (roots := false) 0 .spawn [] f₄).st
+def f₅ : Shared := (wOut (at4 := [1]) 0 .spawn [] f₄).st
 /-- After the end of the child. -/
-def f₆ : Shared := (wOut (at4 := [1]) (roots := false) 1 .term [] f₅).st
+def f₆ : Shared := (wOut (at4 := [1]) 1 .term [] f₅).st
 /-- After a CAS that writes. -/
 def f₇ : Shared := effect 0 (.cas 3 1 .acqRel .acquire true 6 9 : Demand Θ₃) (.cas 6 true) f₆
 
@@ -208,8 +208,8 @@ theorem holds_det {A B : WFact} {env : Env} {pay : Option LVal} {st st' : Shared
   holds_bind h hs hk (fun y hy => .inl (hc y hy)) hp
 
 /-- An operation with a single next state, whose request does not depend on an unknown binding. -/
-theorem core_one {A B : WFact} {h : Head (wΘ at4 false) WX} {x : Option Nat}
-    {d : Demand (wΘ at4 false)} {st : Shared} (hA : A.sts = [st])
+theorem core_one {A B : WFact} {h : Head (wΘ at4) WX} {x : Option Nat}
+    {d : Demand (wΘ at4)} {st : Shared} (hA : A.sts = [st])
     (hreq : ∀ env, (∀ p ∈ A.known, env p.1 = some p.2) → h.request env = some (.core d))
     (hL : st.L = ⟨[], []⟩) (hc : Check 0 d st.S st.V)
     (hB : ∀ env pay o, A.Holds ⟨env, pay, st⟩ → Adm m d st o → (result d o).1 = .normal ∧
@@ -224,7 +224,7 @@ theorem core_one {A B : WFact} {h : Head (wΘ at4 false) WX} {x : Option Nat}
 
 /-- The rows of the operations and Sequence together (B1.7): an operation without failure branch, then the
 rest. -/
-theorem op_then {A B : WFact} {h : Head (wΘ at4 false) WX} {x : Option Nat} {q : Plan (wΘ at4 false) WX}
+theorem op_then {A B : WFact} {h : Head (wΘ at4) WX} {x : Option Nat} {q : Plan (wΘ at4) WX}
     {Out : Exits (wD at4)} {o : List Prop} (hA : Stable (wD at4) 0 A) (hB : Stable (wD at4) 0 B)
     (hc : CoreOK (wD at4) m 0 A h x
       (fun e => match e with | .normal => some B | .casFailure => none))
@@ -404,7 +404,7 @@ theorem spawn_ok : ExtOK (wD [1]) wExt m 0 A₁₂ .spawn [] (some 12)
     refine ⟨⟨rfl, (by decide : f₅.S.Live f₄.S.C.length), rfl⟩, fun _ => ⟨A₁₃, rfl, ?_⟩⟩
     exact holds_det (some (.data [1])) hp (.head _) (by decide) (by decide) rfl
 
-/-- **E7**, B1.3: the observation C8 of the child. The request is legal while the child lives and after its
+/-- B1.3: the observation C8 of the child. The request is legal while the child lives and after its
 end, and the only state that the success leads to is the one after the end. -/
 theorem join_ok : CoreOK (wD [1]) m 0 A₁₃ (.join (.var 12)) none
     (fun e => match e with | .normal => some A₁₄ | .casFailure => none) := by
@@ -421,7 +421,7 @@ theorem join_ok : CoreOK (wD [1]) m 0 A₁₃ (.join (.var 12)) none
     · exact ⟨A₁₄, rfl, hp.2.1 |> fun h => ⟨.head _, fun p hp => h p (.tail _ hp),
         fun _ h => (by cases h), hp.2.2.2⟩⟩
 
-/-- **E7**, row `rmw`/`cas` (B1.7): both branches of the CAS are covered, each with the observed value that
+/-- Row `rmw`/`cas` (B1.7): both branches of the CAS are covered, each with the observed value that
 it binds and its own effect. -/
 theorem attempt_derived : Judge (wD [1]) wExt m 0 A₁₄ attempt (only A₁₆) [] := by
   refine .core (O := []) (O' := []) (post := fun e => match e with
@@ -454,7 +454,7 @@ theorem attempt_derived : Judge (wD [1]) wExt m 0 A₁₄ attempt (only A₁₆)
     · rintro _ ⟨⟩; exact ⟨s₆ (by simp [A₁₆]), rfl⟩
     · rintro _ ⟨⟩
 
-/-- The premises of **E7** for `full`: a derivation of its entry, without outstanding obligation, for the
+/-- The premises of `judge_run` for `full`: a derivation of its entry, without outstanding obligation, for the
 observations of either machine. It uses every row of the table of B1.7. -/
 theorem full_derived : Judge (wD [1]) wExt m 0 A₀ fullEntry (only A₁₆) [] := by
   have e0 : ∀ {env : Env}, (∀ p ∈ env₃, env p.1 = some p.2) → env 0 = some (.desig 2 0) :=
@@ -536,16 +536,16 @@ theorem full_derived : Judge (wD [1]) wExt m 0 A₀ fullEntry (only A₁₆) [] 
 /-! ## The rely, from the program -/
 
 /-- Every context other than the initial one runs the body of the children of the adapter. -/
-def Kids {at4 : List Nat} (σ : Config (Ctl (wΘ at4 false) WX)) : Prop :=
+def Kids {at4 : List Nat} (σ : Config (Ctl (wΘ at4) WX)) : Prop :=
   ∀ d, d ≠ 0 → ∀ q, σ.Q d = some q → q = childCtl
 
 /-- Whatever the plans of the initial context, a transition of another context is the end of a child. -/
-theorem step_kids {at4 : List Nat} {P : Program (wΘ at4 false) WX}
-    {σ σ' : Config (Ctl (wΘ at4 false) WX)} {a : Act (wΘ at4 false) WX}
+theorem step_kids {at4 : List Nat} {P : Program (wΘ at4) WX}
+    {σ σ' : Config (Ctl (wΘ at4) WX)} {a : Act (wΘ at4) WX}
     (h : Step P wExt m σ a (.running σ')) (hk : Kids σ) :
     Kids σ' ∧ (a.ctx ≠ 0 → wRely at4 0 σ.st σ'.st) := by
-  have other : ∀ {c d : Nat} {ch : CtlChange (Ctl (wΘ at4 false) WX)} {st : Shared}
-      {q : Ctl (wΘ at4 false) WX}, d ≠ c → ch.fresh = none → (σ.next c ch st).Q d = some q →
+  have other : ∀ {c d : Nat} {ch : CtlChange (Ctl (wΘ at4) WX)} {st : Shared}
+      {q : Ctl (wΘ at4) WX}, d ≠ c → ch.fresh = none → (σ.next c ch st).Q d = some q →
         σ.Q d = some q := by
     intro c d ch st q hd hf hq
     rwa [next_other hd (by rw [hf]; rintro _ _ ⟨⟩)] at hq
@@ -588,9 +588,9 @@ theorem step_kids {at4 : List Nat} {P : Program (wΘ at4 false) WX}
       · exact hk d hd q' (other he rfl hq')
 
 /-- The premise on the other contexts (B1.7), for every execution of a program over the adapter. -/
-theorem kids_respect {at4 : List Nat} {P : Program (wΘ at4 false) WX}
-    {h : List (Config (Ctl (wΘ at4 false) WX) × Act (wΘ at4 false) WX)}
-    {s s' : RunState (Ctl (wΘ at4 false) WX)} (hr : Run (Step P wExt m) s h s') :
+theorem kids_respect {at4 : List Nat} {P : Program (wΘ at4) WX}
+    {h : List (Config (Ctl (wΘ at4) WX) × Act (wΘ at4) WX)}
+    {s s' : RunState (Ctl (wΘ at4) WX)} (hr : Run (Step P wExt m) s h s') :
     ∀ σ, s = .running σ → Kids σ → Respects (wD at4) 0 h s' := by
   induction hr with
   | nil => intros; trivial
@@ -601,7 +601,7 @@ theorem kids_respect {at4 : List Nat} {P : Program (wΘ at4 false) WX}
     | cons hst' hr' =>
       exact ⟨(step_kids hst hk).2, ih _ rfl (step_kids hst hk).1⟩
 
-/-! ## E7 on the executions of `full` -/
+/-! ## The executions of `full` -/
 
 /-- The configuration that starts the entry of `full`. -/
 def full₀ : Config (Ctl Θ₃ WX) := after full full.init (silent [0, 0, 0])
@@ -615,7 +615,7 @@ theorem full_entry : Entry (wD [1]) wExt m 0 A₀ fullEntry (only A₁₆) full�
         show 1 ≤ n + 1; omega))⟩
   control := ⟨_, rfl, trivial, rfl, rfl, .head _, by decide, (fun _ h => by cases h), rfl⟩
 
-/-- **E7** for `full` (B1.7): on every finite prefix of every execution of its entry, for either machine and
+/-- `full` (B1.7): on every finite prefix of every execution of its entry, for either machine and
 any schedule, the request of the initial context is formed and legal and its exits have their facts.
 No premise concerns the prefix: the rely comes from the program (`kids_respect`). -/
 theorem full_secured {h : List (Config (Ctl Θ₃ WX) × Act Θ₃ WX)} {σ : Config (Ctl Θ₃ WX)}
@@ -626,7 +626,7 @@ theorem full_secured {h : List (Config (Ctl Θ₃ WX) × Act Θ₃ WX)} {σ : Co
     match d, hd with
     | n + 1, _ => cases hq) hq hu
 
-/-- **E7** for `full`: no prefix exposes an illegal request of the initial context, the epilogue included. -/
+/-- `full`: no prefix exposes an illegal request of the initial context, the epilogue included. -/
 theorem full_no_reject {h : List (Config (Ctl Θ₃ WX) × Act Θ₃ WX)} {σ : Config (Ctl Θ₃ WX)}
     (hr : Run (Step full wExt m) (.running full₀) h (.running σ)) : ¬ Pending full wExt σ 0 .reject := by
   refine judge_no_reject (D := wD [1]) (wExt_lawful m) full_entry ?_
@@ -647,7 +647,7 @@ def toJoin : List (Nat × Obs) := solo full 0 80 full₀
 def fromJoin (os : List Obs) : List (Nat × Obs) :=
   (1, .none) :: solo full 0 40 (after full full₀ (toJoin ++ [(1, .none)])) (.none :: os ++ [.none, .none])
 
-/-- **E7**, non-vacuity: the prefixes of `full` reach every represented form. The observation C8 waits,
+/-- Non-vacuity: the prefixes of `full` reach every represented form. The observation C8 waits,
 legal, while the child lives; it is kept by the end of the child, then succeeds; both branches of
 the CAS are reached, and the program ends normally. -/
 theorem full_reaches :
@@ -681,7 +681,7 @@ def G₀ : WFact := { sts := [g₀], known := [(1, .desig 3 1)] }
 def g₁ : Shared := effect 0 (.write 3 1 [4] : Demand Θ₂) .none g₀
 def G₁ : WFact := { sts := [g₁], known := [(1, .desig 3 1)] }
 
-/-- **E7**, the O9 contrast (B1.7; S1 §66.1). The entry is reached from the initial configuration, at a point
+/-- The O9 contrast (B1.7; S1 §66.1). The entry is reached from the initial configuration, at a point
 where the leaf is `Uninit` and every other condition of O9 holds. In every fact domain, for every extension, no derivation of the read
 from a fact whose interpretation contains this point discharges its obligations: the reached state
 is the counterexample to the legality that the rule requires. In particular, none exists without
@@ -721,9 +721,9 @@ theorem init_derivable : Judge (wD []) wExt m 0 G₀
   · rintro _ ⟨⟩; exact ⟨hs, rfl⟩
   · rintro _ ⟨⟩
 
-/-! ## E7 inside a divergent loop -/
+/-! ## Inside a divergent loop -/
 
-/-- **E7**, row Repetition (B1.7): the loop of `spin` is derived with no exit at all, its execution
+/-- Row Repetition (B1.7): the loop of `spin` is derived with no exit at all, its execution
 diverges (`spin_diverges`), and the conclusion holds at each of its configurations. -/
 theorem spin_secured : Judge (wD []) wExt .typed 0 { sts := [g₀] } spin.entry (fun _ => none) [] ∧
     ∃ σ a, (sem spin wExt .typed).Diverges σ a ∧ ∀ n q, (σ n).Q 0 = some q → q.phase.User →
@@ -768,7 +768,7 @@ theorem claimed_derivation : ∃ O, Judge (wD []) wExt m 0 G₀ readFirst.entry 
 
 /-- The premises of `SafeAccepted` on the formation of `full` (B1.6). -/
 theorem full_init : InitContract full where
-  disjoint := wΘ_dd _ _
+  disjoint := wΘ_dd _
   statics := by show StaticsOK [((none, none, 0), true), ((none, none, 0), true)]; decide
   sources l := by
     match l with
@@ -784,7 +784,7 @@ theorem full_init : InitContract full where
     split at h
     · cases h; show 5 < 100; decide
     · cases h
-  holders a q h := absurd h (init_no_holder _ rfl a q)
+  holders a q h := absurd h (init_no_holder _ a q)
 
 /-- The third judgment is satisfiable (B1.7): `full` is accepted relative to the instance `wD` and the
 adapter. Nothing is concluded from it here. -/

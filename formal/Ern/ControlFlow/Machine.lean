@@ -10,8 +10,8 @@ import Ern.ControlFlow.Eval
   phases `Yield.more` and an outcome relation by `Yield.done` (B1.7, last row). It is a parameter:
   no instance is given here, and its laws (`Ext.Lawful`) are obligations of the provider of an
   instance (B1.1.6);
-* the step relation (`Step`), for each of the two machines of B1.8, its determination (**E1**, B1.1.7)
-  and its frames (**E10**, B1.1.3, B1.4.1).
+* the step relation (`Step`), for each of the two machines of B1.8, its determination (B1.1.7)
+  and its frames (B1.1.3, B1.4.1).
 
 A waiting request and an illegal one have no step (B1.2): they are read on the configuration
 (`Pending`). The machine adds no filter to the steps of the interface.
@@ -385,7 +385,7 @@ theorem pending_no_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Law
       obtain ⟨h₁, h₂, -⟩ := hfail.1 c (.ext x args) σ.st st' ⟨lbls, hf⟩
       exact no h₁ h₂
 
-/-! ## E1: determination -/
+/-! ## Determination (B1.1.7) -/
 
 /-- A functional transition contract up to the correspondence of fresh names (B1.1.7): the request, the
 state, the observation, the exposed labels and the identity of the installed control determine the
@@ -411,7 +411,7 @@ theorem outRel_core_det {E : Ext Θ X} {c : Nat} {d : Demand Θ} {st : Shared} {
   subst hres
   simp [hw, hw', hl, hl', hf, hf', hr, hr', hst]
 
-/-- **E1** (B1.1.7), first part: the demand is a function of the private control and of the resolved
+/-- B1.1.7, first part: the demand is a function of the private control and of the resolved
 declarations. Two controls with the same phase, bindings, active evaluation and continuations have
 the same demand, whatever the configurations they belong to. -/
 theorem request_determined (P : Program Θ X) {q q' : Ctl Θ X} (h1 : q.phase = q'.phase)
@@ -422,7 +422,7 @@ theorem request_determined (P : Program Θ X) {q q' : Ctl Θ X} (h1 : q.phase = 
   simp only at h1 h2 h3 h4
   subst h1; subst h2; subst h3; subst h4; rfl
 
-/-- **E1** (B1.1.7), second part: with a functional transition contract, the configuration, the acting
+/-- B1.1.7, second part: with a functional transition contract, the configuration, the acting
 context with its request, its actual observation and branch, the exposed labels and the
 correspondence of fresh names determine the local bindings, the continuation and the whole next
 state. Nothing is said on the choice of the context, of the observation or on progress. -/
@@ -456,7 +456,7 @@ theorem step_determined {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Fun
     | complete hq' _ => rw [hq] at hq'; cases hq'; rfl
   | trap => cases h₂; rfl
 
-/-! ## E10: locality -/
+/-! ## Locality (B1.1.3, B1.4.1) -/
 
 theorem next_other {σ : Config (Ctl Θ X)} {c d : Nat} {ch : CtlChange (Ctl Θ X)} {st : Shared}
     (hd : d ≠ c) (hf : ∀ e q, ch.fresh = some (e, q) → e ≠ d) : (σ.next c ch st).Q d = σ.Q d := by
@@ -468,7 +468,7 @@ theorem next_other {σ : Config (Ctl Θ X)} {c d : Nat} {ch : CtlChange (Ctl Θ 
     have := hf e q h
     simp [hd, Ne.symm this]
 
-/-- **E10** (B1.1.3, B1.4.1): a local control step and the record of completion change only the control
+/-- B1.1.3, B1.4.1: a local control step and the record of completion change only the control
 that acts: `S_C`, `V`, `L` and every other control are unchanged. -/
 theorem local_step_frame {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : Config (Ctl Θ X)}
     {a : Act Θ X} {c : Nat} (h : Step P E m σ a (.running σ')) (ha : a = .tau c ∨ a = .complete ∧ c = 0) :
@@ -479,7 +479,7 @@ theorem local_step_frame {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : 
   · cases h with
     | complete => exact ⟨rfl, fun d hd => next_other hd (by simp)⟩
 
-/-- **E10** for the forms without a kernel request (B1.4.1): `value` and `local` leave the shared
+/-- The forms without a kernel request (B1.4.1): `value` and `local` leave the shared
 components unchanged as well. -/
 theorem pure_step_frame {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : Config (Ctl Θ X)}
     {c : Nat} {r : Demand Θ} {o : Obs} {lbls : List Label} {new : Option Nat}
@@ -497,7 +497,7 @@ theorem pure_step_frame {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : C
     have : out.st = ⟨out.st.S, out.st.V, out.st.L⟩ := rfl
     rw [this, hS, hV, hl]
 
-/-- **E10** (B1.1.3): every transition of context `c` preserves every other pre-existing control. An
+/-- B1.1.3: every transition of context `c` preserves every other pre-existing control. An
 installed control concerns an identity without a live control, by the law `IF-04` owed by the
 extension; the live controls are those of the live contexts (`ControlLive`). A stop is not a
 transition to a running configuration (B1-D01). -/

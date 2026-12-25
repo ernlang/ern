@@ -53,15 +53,14 @@ structure InitContract (P : Program Θ X) : Prop where
   sources : ∀ l, P.initV l ≠ none ↔ ContentLeaf Θ P.initShared.S l
   /-- The declared contents satisfy their type contract (B1.6). -/
   valid : ∀ l v, P.initV l = some v → Θ.Valid l v
-  /-- The static that holds a counted authority is a leaf with its passive representation, initialized,
-  and holds no other one (B1.1.5). The clause is empty when only derived authorities count: none
-  exists at the start (S1 §47). -/
-  holders : ∀ a q, HeldBy Θ P.initShared.S a q → isLeaf P.initShared.S.P q ∧
+  /-- The static that holds a stored authority is a leaf with its passive representation, initialized,
+  and holds no other one (B1.1.5). The clause holds for every program (`init_no_holder`). -/
+  holders : ∀ a q, HeldBy P.initShared.S a q → isLeaf P.initShared.S.P q ∧
     (ContentLeaf Θ P.initShared.S q → P.initV q = some (Θ.repr a)) ∧
     (∀ l ∈ footprint P.initShared.S.P q, P.initShared.S.I l = .init) ∧
-    ∀ b, HeldBy Θ P.initShared.S b q → a = b
+    ∀ b, HeldBy P.initShared.S b q → a = b
 
-/-- **E6**: the initial configuration satisfies the inherited invariants (S2 C23), the correspondence of
+/-- The initial configuration satisfies the inherited invariants (S2 C23), the correspondence of
 controls and contexts (B1.1.3) and the content invariant (B1.1.5). -/
 theorem init_contentInv {P : Program Θ X} (hP : InitContract P) :
     ContentInv Θ P.init.st ∧ ControlLive P.init := by
@@ -75,16 +74,14 @@ theorem init_contentInv {P : Program Θ X} (hP : InitContract P) :
   · refine ⟨fun h => absurd (by simp [Program.init, hc]) h, fun h => absurd h (not_live_of_ge ?_)⟩
     show 1 ≤ c; omega
 
-/-- Without counted roots, the clause `holders` holds for every program: no derived authority exists at the
-start (S1 §47). -/
-theorem init_no_holder (P : Program Θ X) (hr : Θ.countRoots = false) (a q : Nat) :
-    ¬ HeldBy Θ P.initShared.S a q := by
-  rintro ⟨y, hy, -, h | h, -⟩
-  · rw [hr] at h; cases h
-  · have : (S3.init P.statics).A[a]? = some y := hy
-    simp only [S3.init, List.getElem?_map, Option.map_eq_some_iff] at this
-    obtain ⟨i, -, rfl⟩ := this
-    exact h rfl
+/-- The clause `holders` holds for every program: no derived authority exists at the start (S1 §47). -/
+theorem init_no_holder (P : Program Θ X) (a q : Nat) :
+    ¬ HeldBy P.initShared.S a q := by
+  rintro ⟨y, hy, -, h, -⟩
+  have : (S3.init P.statics).A[a]? = some y := hy
+  simp only [S3.init, List.getElem?_map, Option.map_eq_some_iff] at this
+  obtain ⟨i, -, rfl⟩ := this
+  exact h rfl
 
 /-! ## Requests of the boot control -/
 
@@ -265,7 +262,7 @@ theorem live_zero {S : SC} (hk : KInvCA S) : S.Live 0 := by
   | none => rw [hx] at h; exact h.elim
   | some x => rw [hx] at h; exact h.1
 
-/-- **E6**: every transition preserves the invariant of the boot control (B1.6), with its element added to
+/-- Every transition preserves the invariant of the boot control (B1.6), with its element added to
 the history; a stop keeps the configuration (B1-D01). -/
 theorem bootInv_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hdd : DDSound Θ.ks.toK)
     (hE : E.Lawful m) (hB : E.KeepsBoot) {σ : Config (Ctl Θ X)} {a : Act Θ X}
@@ -471,7 +468,7 @@ theorem run_public {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m
       cases hst with
       | trap => rcases h' with h' | h' <;> cases h'; exact .nil
 
-/-- **E6**: the invariant of the boot control holds on every prefix from the initial configuration, a stop
+/-- The invariant of the boot control holds on every prefix from the initial configuration, a stop
 included. -/
 theorem run_bootInv {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hP : InitContract P)
     (hE : E.Lawful m) (hB : E.KeepsBoot) {h : List (Config (Ctl Θ X) × Act Θ X)}
@@ -493,7 +490,7 @@ theorem run_bootInv {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hP : InitContr
     exact init_bootInv hP) σ' hs
   simpa using this
 
-/-- **E6** (B1.6): no user code runs in the base. In a context that runs user code, the current frame is
+/-- B1.6: no user code runs in the base. In a context that runs user code, the current frame is
 not the base frame 0; it is a frame that O6 entered in the initial context, or a frame of another
 context. -/
 theorem user_not_in_base {σ : Config (Ctl Θ X)} {h : List (Config (Ctl Θ X) × Act Θ X)}
@@ -528,7 +525,7 @@ theorem user_not_in_base {σ : Config (Ctl Θ X)} {h : List (Config (Ctl Θ X) �
     exact hc (disjoint_of_flatMap hi.kernel.1.1.1.nodup List.nodup_range (lt hlive)
       (lt (live_zero hi.kernel)) hmem hbase)
 
-/-- **E6** (B1.6; S2 C3): on every prefix, whatever a lawful extension does, the initial context is live and
+/-- B1.6; S2 C3: on every prefix, whatever a lawful extension does, the initial context is live and
 the base frame 0 is the bottom of its stack: the base never exits. -/
 theorem base_never_exits {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hP : InitContract P)
     (hE : E.Lawful m) {h : List (Config (Ctl Θ X) × Act Θ X)} {σ' : Config (Ctl Θ X)}
@@ -548,7 +545,7 @@ def BootCompleted (σ : Config (Ctl Θ X)) : Prop := ∃ q, σ.Q 0 = some q ∧ 
 def NormalTerminal (σ : Config (Ctl Θ X)) : Prop :=
   BootCompleted σ ∧ ∀ c, c ≠ 0 → ¬ σ.st.S.Live c
 
-/-- **E6** (B1.6): `BootCompleted` holds exactly when the history contains the record of completion; the
+/-- B1.6: `BootCompleted` holds exactly when the history contains the record of completion; the
 entry O6 and its epilogue O7 then precede. -/
 theorem bootCompleted_iff {σ : Config (Ctl Θ X)} {h : List (Config (Ctl Θ X) × Act Θ X)}
     (hi : BootInv σ h) : (BootCompleted σ ↔ Has Act.IsComplete h) ∧
@@ -594,7 +591,7 @@ theorem lrun_done {ks : KShared} {L : MutexLayout} {st st' : SC × SyncReg × Ar
           simp only [Option.map_some, ↓reduceIte]
           split <;> rfl
 
-/-- **E6** (B1.6): along an execution, `NormalTerminal` holds exactly when the record of completion is in
+/-- B1.6: along an execution, `NormalTerminal` holds exactly when the record of completion is in
 the history and every other registered context has its transition `terminate` in the public
 history. -/
 theorem normalTerminal_iff {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hP : InitContract P)
@@ -647,7 +644,7 @@ pending requests, and `NormalTerminal` for the normal end. -/
 def sem (P : Program Θ X) (E : Ext Θ X) (m : Mach) : Sem (Ctl Θ X) (Act Θ X) :=
   ⟨Step P E m, Pending P E, NormalTerminal⟩
 
-/-- **E4** (B1-D01): a stop comes from a defined `trap` only. It keeps the shared components and every
+/-- B1-D01: a stop comes from a defined `trap` only. It keeps the shared components and every
 control, projects to no inherited transition, and no transition of any kind follows it: no public
 step, implicit action, return, completion, cleanup or restoration. -/
 theorem trap_ends {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : Config (Ctl Θ X)} {a : Act Θ X}
@@ -656,7 +653,7 @@ theorem trap_ends {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : Config 
   cases h with
   | trap => exact ⟨⟨_, rfl⟩, rfl, rfl, fun _ _ hr => hr.stopped⟩
 
-/-- **E4** (B1-D01, last sentence): an illegal request exposed before a stop stays a defect of the stopped
+/-- B1-D01, last sentence: an illegal request exposed before a stop stays a defect of the stopped
 prefix; the context that exposed it has no transition from that configuration, the stop
 included. -/
 theorem trap_licenses_nothing {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)

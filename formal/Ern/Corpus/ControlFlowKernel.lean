@@ -44,7 +44,7 @@ def allocReq : AllocReq := ⟨2, 1, [(none, 0)]⟩
 by the suspended base frame, so its metadata cannot be updated (S1 §71.2). -/
 def allocBad : AllocReq := ⟨0, 1, [(none, 0)]⟩
 
-/-- **E2**, O14: the static preconditions hold in both cases and only the availability changes. A
+/-- O14: the static preconditions hold in both cases and only the availability changes. A
 satisfiable demand has class `ok` and its success; an unsatisfiable one has class `fail`, keeps the
 state unchanged and has no success. -/
 theorem alloc_ok_fail :
@@ -64,7 +64,7 @@ theorem alloc_ok_fail :
   exact ⟨ho, (allocIface_laws (allocK 1) .raw).2.2.1 0 allocReq _ .none ho.1 ho.2.1 ho.2.2 rfl,
     h0, hf, ⟨alloc_class.2.1.1 hf, rfl⟩, fun o w st' h => (hs _ _ _ _ _ _ h).2.2 hf.2.2⟩
 
-/-- **E2**, O14: an illegal provider rejects although the demand is also unsatisfiable (B1.3: the
+/-- O14: an illegal provider rejects although the demand is also unsatisfiable (B1.3: the
 illegality is checked first). The provider is usable and `Init`, the shape is that of `allocReq`: the
 discriminator is the missing right on the provider. Its twins are the two cases of
 `alloc_ok_fail`. -/
@@ -96,7 +96,7 @@ theorem kernel_steps :
   ⟨.spawn (.ok (by decide)), .terminate (.ok (by decide)), .spawn (.ok (by decide)),
     .kernel (.ok (by decide))⟩
 
-/-- **E2**, C8 (S3-REF-02, HC-03, CF-T46): the live requester 0 is rejected on an unknown target, waits
+/-- C8 (S3-REF-02, HC-03, CF-T46): the live requester 0 is rejected on an unknown target, waits
 legally on the live target 1 with no inherited outcome, and succeeds once context 1 has really
 ended. -/
 theorem join_classes_reached :
@@ -111,7 +111,7 @@ theorem join_classes_reached :
     show JoinLegal g2 0 1 ∧ JoinEnabled g2 1 ∧ ¬ False; decide
   exact ⟨hr, join_class.2.1.1 hr, hw, join_class.2.2.2.1 hw, hk, join_class.2.2.2.2.2.1.1 hk⟩
 
-/-- **E2**, C8: a requester that is not live is rejected even though its target 2 lives; restoring the
+/-- C8: a requester that is not live is rejected even though its target 2 lives; restoring the
 legality of the requester alone isolates the wait on the same target. -/
 theorem join_dead_requester :
     ¬ g2.Live 1 ∧ g2.Live 2 ∧ joinIface.HasClass 1 2 (bare g2) .reject ∧ JoinStep g2 1 2 .reject ∧
@@ -142,14 +142,14 @@ theorem join_wait_then_ok : JoinNotEnabled g1 0 1 ∧ JoinEnabled g2 1 ∧
 
 /-! ## IF-03 and IF-04 -/
 
-/-- **E3**, `IF-03`: the lawful end of context 1 (C7) and the lawful exit of frame 1 (O7, C6) succeed, and
+/-- `IF-03`: the lawful end of context 1 (C7) and the lawful exit of frame 1 (O7, C6) succeed, and
 neither relation has the outcome `fail` at these states. -/
 theorem if03_reached :
     TermStep kFrames.toK g1 1 (.ok g2) ∧ ¬ TermStep kFrames.toK g1 1 .fail ∧
     opStepC kFrames.toK .exit 0 g3 (.ok (exitEffC g3 0)) ∧ ¬ opStepC kFrames.toK .exit 0 g3 .fail :=
   ⟨.ok (by decide), if03_kernel.2, .ok (by decide), if03_kernel.1⟩
 
-/-- **E3**, `IF-04`: the creation that follows the end of context 1 takes the identity 3, registered in no
+/-- `IF-04`: the creation that follows the end of context 1 takes the identity 3, registered in no
 earlier state of the run; the record of the ended context is kept and its identity is not taken
 again. -/
 theorem if04_reached :
