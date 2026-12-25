@@ -81,6 +81,7 @@ import Ern.ControlFlow.Content
 import Ern.ControlFlow.Defer
 import Ern.ControlFlow.Demand
 import Ern.ControlFlow.Derive
+import Ern.ControlFlow.Designate
 import Ern.ControlFlow.Domains
 import Ern.ControlFlow.Eval
 import Ern.ControlFlow.Exit
@@ -118,15 +119,18 @@ import Ern.Corpus.ControlFlowComplete
 import Ern.Corpus.ControlFlowContent
 import Ern.Corpus.ControlFlowDefer
 import Ern.Corpus.ControlFlowDerive
+import Ern.Corpus.ControlFlowDesignate
 import Ern.Corpus.ControlFlowDomains
 import Ern.Corpus.ControlFlowExit
 import Ern.Corpus.ControlFlowForms
+import Ern.Corpus.ControlFlowJoins
 import Ern.Corpus.ControlFlowJudgment
 import Ern.Corpus.ControlFlowKernel
 import Ern.Corpus.ControlFlowReuse
 import Ern.Corpus.ControlFlowScope
 import Ern.Corpus.ControlFlowSource
 import Ern.Corpus.ControlFlowStructured
+import Ern.Corpus.ControlFlowTurns
 import Ern.Corpus.DataStack
 import Ern.Corpus.Lib
 import Ern.Corpus.LibRunner
