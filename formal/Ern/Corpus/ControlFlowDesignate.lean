@@ -1,4 +1,4 @@
-import Ern.ControlFlow.Designate
+import Ern.ControlFlow.Total
 import Ern.Corpus.ControlFlowAuthority
 
 /-!
@@ -42,6 +42,17 @@ abbrev Frontiers (Γ : Decls) (b : Plan Θ₂ WX) (t : List (Slot × List EndOp)
 
 /-- The plan `b` has the formation error `c`. -/
 abbrev Misformed (Γ : Decls) (b : Plan Θ₂ WX) (c : Cause) : Prop := placement Γ b.skel 1000 = some (.error c)
+
+/-- The frontiers found give the designated plan, which is the only one (B3.1.1). -/
+theorem designated_of {Γ : Decls} {b : Plan Θ₂ WX} {t : List (Slot × List EndOp)} (h : Frontiers Γ b t) :
+    Designated Γ b (b.insert (endsIn t)) ∧ ∀ d, Designated Γ b d → d = b.insert (endsIn t) :=
+  have h' : Designated Γ b (b.insert (endsIn t)) := ⟨(placement_ok h).1, _, (placement_ok h).2, rfl⟩
+  ⟨h', fun _ hd => designated_unique hd h'⟩
+
+/-- The error found holds, and the plan has no designated plan (B3.1.1). -/
+theorem no_plan {Γ : Decls} {b : Plan Θ₂ WX} {c : Cause} (h : Misformed Γ b c) :
+    Γ.Faulty b.skel c ∧ ∀ d, ¬ Designated Γ b d :=
+  ⟨placement_error h, fun _ hd => hd.1 c (placement_error h)⟩
 
 /-- The boundary after the operation at the position `i`. -/
 abbrev aft (i : Nat) (v : Option (Option Way) := none) : Slot := .after i false v
@@ -226,6 +237,19 @@ theorem designate_of {Θ : Contracts} {X : Type} {Γ : Decls} {n : Nat} {b d : P
 /-- The plan with the end of the observation between the last read and the write. -/
 theorem woven_line : designate (flat 3) 1000 (line [put 1 5, obs 1 20, look 20, put 1 6]) =
     some (.ok (line [put 1 5, obs 1 20, .seq (look 20) (finR 20), put 1 6])) := designate_of last_read.1 rfl
+
+/-- The rule itself designates this plan, and refuses the one that ends the observation after the write (B3.5.5, step 3). -/
+theorem line_designated :
+    Designated (flat 3) (line [put 1 5, obs 1 20, look 20, put 1 6])
+      (line [put 1 5, obs 1 20, .seq (look 20) (finR 20), put 1 6]) ∧
+    ¬ Designated (flat 3) (line [put 1 5, obs 1 20, look 20, put 1 6])
+      (line [put 1 5, obs 1 20, look 20, .seq (put 1 6) (finR 20)]) := by
+  have h := ((designate_iff woven_line).1 _).1 rfl
+  exact ⟨h, fun h' => nomatch designated_unique h h'⟩
+
+/-- A role with two instances leaves the plan without designation. -/
+theorem kept_undesignated : ∀ d, ¬ Designated (flat 3)
+    (local' [obs 1 21, .loop (line [obs 1 20, look 21, .intro 21 (.var 20)])]) d := (no_plan kept_across_turns.1).2
 
 /-- An end at the start of a branch. -/
 theorem woven_branch : designate (flat 3) 1000 (line [put 1 5, obs 1 20, when' (look 20), put 1 6]) =

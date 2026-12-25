@@ -6,7 +6,7 @@ import Ern.ControlFlow.Designated
 * `Runs`: a path of the flow that follows a role by its correspondences;
 * `Decls.Ends.unused`: after its individual end, a role is no operand and no support of anything on any path;
 * `Decls.Ends.once`: on a path that keeps it, it has no second individual end;
-* `Decls.carried_inj`: the correspondence of an O4 is injective on the parts of its source;
+* `Decls.corr_inj`: the correspondence of an O4 is injective on the parts of its source;
 * `carry_injective`: two distinct roles keep distinct names along an edge, apart from the instances of one site and from
   the two occurrences of one unit, which the formation refuses.
 -/
