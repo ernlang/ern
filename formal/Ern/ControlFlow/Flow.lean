@@ -46,6 +46,11 @@ inductive Role where
   | val (u : Ref)
 deriving DecidableEq, Repr
 
+/-- The role after the renaming `f` of the authorities and `g` of the places. -/
+def Role.rename (f g : Ref → Ref) : Role → Role
+  | .aut a => .aut (f a)
+  | .val u => .val (g u)
+
 /-- A creation rank (B3.5.6): the ordinal of the creation site, the position in its result, then the projection, which is
 `(0, 0)` for an authority and `(site + 1, ix)` for the unit of a place. -/
 abbrev Rank := Nat × Nat × Nat × Nat
@@ -130,19 +135,19 @@ def merge (y : SAuth) : Option SAuth → SAuth
   | some z => { y with on := y.on || z.on }
   | none => y
 
-/-- The state after the renaming `f` of the places and of the authorities. -/
-def rename (f : Ref → Ref) (s : Sym) : Sym where
+/-- The state after the renaming `f` of the authorities and `g` of the places. -/
+def rename (f g : Ref → Ref) (s : Sym) : Sym where
   names := s.names.map fun p => (p.1, match p.2 with
-    | .desig a q => .desig (f a) (f q)
-    | .desigs l => .desigs (l.map fun t => (f t.1, f t.2))
+    | .desig a q => .desig (f a) (g q)
+    | .desigs l => .desigs (l.map fun t => (f t.1, g t.2))
     | .other => .other)
   rights := s.rights.foldl (fun l p => upd Ref.lt (f p.1) (merge { p.2 with
-    hold := p.2.hold.map f, via := p.2.via.map f, org := p.2.org.map f, foot := p.2.foot.map f } (pick l (f p.1))) l) []
-  occ := s.occ.foldl (fun l p => upd Ref.lt (f p.1) p.2 l) []
-  est := s.est.foldl (fun l q => ins Ref.lt (f q) l) []
-  deps := s.deps.foldl (fun l p => ins pairLt (f p.1, f p.2) l) []
-  stores := s.stores.map fun p => (p.1, f p.2)
-  pins := s.pins.foldl (fun l q => ins Ref.lt (f q) l) []
+    hold := p.2.hold.map g, via := p.2.via.map f, org := p.2.org.map f, foot := p.2.foot.map g } (pick l (f p.1))) l) []
+  occ := s.occ.foldl (fun l p => upd Ref.lt (g p.1) p.2 l) []
+  est := s.est.foldl (fun l q => ins Ref.lt (g q) l) []
+  deps := s.deps.foldl (fun l p => ins pairLt (g p.1, f p.2) l) []
+  stores := s.stores.map fun p => (p.1, g p.2)
+  pins := s.pins.foldl (fun l q => ins Ref.lt (g q) l) []
 
 /-- The state with a name bound to a value, or without binding (B1.2, table). -/
 def name (k : NKey) (v : Option SVal) (s : Sym) : Sym := match v with
@@ -396,14 +401,14 @@ def effect (i : Nat) (h : SHead) (x : Option Nat) (s : Sym) : Sym :=
   | .derive d => match s.desig d with
     | some (a, p) =>
         let f := Ref.age (i + 1)
-        let s' := s.rename f
+        let s' := s.rename f f
         out (.desig ⟨i + 1, 0, false⟩ (f p))
           { s' with rights := upd Ref.lt ⟨i + 1, 0, false⟩ { org := some (f a), foot := [f p] } s'.rights }
     | none => out .other s
   | .split d rs => match s.desig d with
     | some (a, p) =>
         let f := Ref.age (i + 1)
-        let s' := s.rename f
+        let s' := s.rename f f
         let rs' := (rs.map fun r => r.filterMap fun o => (s.desig o).map fun t => f t.2).zipIdx
         out (.desigs (rs'.map fun r => (⟨i + 1, r.2, false⟩, match r.1 with | [q] => q | _ => f p)))
           { s' with rights := (rs'.foldl (fun l r =>
@@ -435,7 +440,7 @@ def allocate (i : Nat) (u : UnitDecl) (s : Sym) : Sym :=
   match s.desig u.owner with
   | some (a, o) =>
       let f := Ref.age (i + 1)
-      let s' := s.rename f
+      let s' := s.rename f f
       let s₁ : Sym := { s' with
         rights := ((rootsOf u.shape).zipIdx.foldl (fun l r => upd Ref.lt ⟨i + 1, r.2, false⟩
           { hold := some (f o), via := some (f a), foot := [⟨i + 1, r.1, false⟩] } l) s'.rights)
@@ -513,26 +518,21 @@ def post (n : Node) (e : Issue) (s : Sym) : Sym :=
     | some (.op h x _ _) => if e = .alt then (match x with
         | some x => s.name (nVar x) (some .other)
         | none => s) else Γ.effect P i h x s
-    | _ => let t := rebind P n s; (join P n).elim t fun j => t.rename (Γ.arrive j t)
+    | _ => let t := rebind P n s; (join P n).elim t fun j => t.rename (Γ.arrive j t) id
   | .opening i => match (P.declAt i).bind (·.unit) with
     | some u => allocate i u s
     | none => s
   | .close _ _ (.fin x :: _) => Γ.effect P 0 (.fin x) none s
   | .close _ A [] => if A.made then deallocate A.pos s else rebind P n s
-  | _ => let t := rebind P n s; (join P n).elim t fun j => t.rename (Γ.arrive j t)
+  | _ => let t := rebind P n s; (join P n).elim t fun j => t.rename (Γ.arrive j t) id
 
 /-- The position of a role after an edge, if the edge does not end it (B3.5.4): a transfer is not an end. -/
 def carry (n : Node) (e : Issue) (s : Sym) (r : Role) : Option Role :=
-  let by' := fun (f : Ref → Ref) => match r with
-    | .aut a => some (Role.aut (f a))
-    | .val u => some (.val (f u))
-  let kept := match by' id with
-    | some r' => if (Γ.post P n e s).Open r' ∨ ¬ s.Open r then some r' else none
-    | none => none
+  let kept := if (Γ.post P n e s).Open r ∨ ¬ s.Open r then some r else none
   match n.cur with
   | .run i => match P.sub i with
     | some (.op h _ _ _) => if e = .alt then some r else match h with
-      | .derive d | .split d _ => if (s.desig d).isSome then by' (Ref.age (i + 1)) else some r
+      | .derive d | .split d _ => if (s.desig d).isSome then some (r.rename (Ref.age (i + 1)) (Ref.age (i + 1))) else some r
       | .transfer o d => match s.desig o, s.desig d with
         | some (_, p), some (_, q) => match r with
           | .aut a => some (.aut a)
@@ -541,13 +541,13 @@ def carry (n : Node) (e : Issue) (s : Sym) (r : Role) : Option Role :=
             | none => none
         | _, _ => some r
       | _ => kept
-    | _ => (join P n).elim (some r) fun j => by' (Γ.arrive j (rebind P n s))
+    | _ => some ((join P n).elim r fun j => r.rename (Γ.arrive j (rebind P n s)) id)
   | .opening i => match (P.declAt i).bind (·.unit) with
-    | some u => if (s.desig u.owner).isSome then by' (Ref.age (i + 1)) else some r
+    | some u => if (s.desig u.owner).isSome then some (r.rename (Ref.age (i + 1)) (Ref.age (i + 1))) else some r
     | none => some r
   | .close _ _ (.fin _ :: _) => kept
   | .close _ A [] => if A.made then kept else some r
-  | _ => (join P n).elim (some r) fun j => by' (Γ.arrive j (rebind P n s))
+  | _ => some ((join P n).elim r fun j => r.rename (Γ.arrive j (rebind P n s)) id)
 
 /-! ## Demands and supports (B3.5.3) -/
 

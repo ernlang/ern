@@ -4,7 +4,7 @@ import Ern.ControlFlow.Demand
 # The designated plan (B3.1.1, B3.5.5, B3.5.6)
 
 * `Faulty`: the causes of a formation error (B3.5.2, B3.5.5, step 5; B3.5.6; B3.5.7);
-* `Places`: the ends that the frontiers upd at the insertion boundaries;
+* `Places`: the ends that the frontiers put at the insertion boundaries;
 * `Plan.weave`: a plan with ends inserted at its boundaries, and `Plan.erase`, which removes them;
 * `Designated`: the relation between the declarations, a base plan and its designated plan. It is stated from the rules of
   `Ern.ControlFlow.Demand`, before any computation;
@@ -195,7 +195,7 @@ def Faulty : Cause → Prop
   | .unnamed r => ∃ e, Γ.Edge P e ∧ Γ.Ends P e r ∧ (Γ.linkOf P e).dst.2.operands r = []
   | .nowhere n => ∃ e, Γ.Edge P e ∧ Decls.nodeOf P e = n ∧ Decls.boundary P e = none ∧ ∃ r, Γ.Ends P e r
 
-/-- The ends that the frontiers upd at the boundaries of a plan (B3.5.5): those of the edges of a boundary, with the first
+/-- The ends that the frontiers put at the boundaries of a plan (B3.5.5): those of the edges of a boundary, with the first
 operands that serve all of them, and nothing elsewhere. -/
 structure Places (ins : Slot → List EndOp) : Prop where
   edge : ∀ p, Γ.Serves P p (ins p)
@@ -283,6 +283,34 @@ def Skel.closings (P : Skel) : List (Option Way) := (none :: P.ways).foldl (fun 
 def Plan.insert (ins : Slot → List EndOp) (p : Plan Θ X) : Plan Θ X :=
   before (ins .entry) (p.weave ins p.skel.closings p.skel.fresh none 0)
 
+/-- One inserted end. -/
+def Plan.isFin : Plan Θ X → Bool
+  | .op (.fin _) none .skip .skip => true
+  | _ => false
+
+/-- The plan is a list of inserted ends. -/
+def Plan.isFins : Plan Θ X → Bool
+  | .seq p q => p.isFin && q.isFins
+  | p => p.isFin
+
+def SHead.isCas : SHead → Bool
+  | .cas _ => true
+  | _ => false
+
+/-- The plan without the inserted ends (B3.1.1): the inverse of `Plan.insert` on base plans. -/
+def Plan.erase : Plan Θ X → Plan Θ X
+  | .op h x p q => .op h x p.erase q.erase
+  | .seq p q => if p.isFins then q.erase else if q.isFins then p.erase else .seq p.erase q.erase
+  | .cond t p q => .cond t p.erase q.erase
+  | .loop p => .loop p.erase
+  | .block ℓ x (.seq (.op h y (.seq p e) q) r) =>
+      if h.skel.isCas && r.isFins then .op h y p.erase q.erase else .block ℓ x (Plan.erase (.seq (.op h y (.seq p e) q) r))
+  | .block ℓ x p => .block ℓ x p.erase
+  | .scope d p => if d.ends = [] then .scope d p.erase else p.erase
+  | .register a p => .register a p.erase
+  | .edge _ _ q => q.erase
+  | p => p
+
 /-- `Designate` as a relation (B3.1.1): `d` is the plan designated by the declarations `Γ` for the base plan `b`. There is no
 formation error, and `d` is `b` with, at each boundary, the ends of its frontier in the order of their cohort. -/
 def Designated (Γ : Decls) (b d : Plan Θ X) : Prop :=
@@ -312,9 +340,9 @@ structure Arc where
 def Arc.cohort (e : Arc) : List Role :=
   let l := Γ.linkOf P e.from?
   let due := l.dst.2.roles.filter fun r => decide (Lapses Γ P (· ∈ e.before) (· ∈ e.after.1) l r)
-  due.filter fun r => due.all fun u => match u with
+  addAll (due.filter fun r => due.all fun u => match u with
     | .val u => !decide (Γ.Inside P l.dst.2 u r)
-    | .aut _ => true
+    | .aut _ => true) []
 
 /-- What a role requires directly. -/
 def pulls (s : Sym) (ars : List (Role × Role)) (r : Role) : List Role :=
@@ -327,11 +355,10 @@ def Arc.before? (e : Arc) (need : Role → List Role) (a b : Role) : Bool :=
   let xs := Γ.reach P s a
   let ys := Γ.reach P s b
   (need a).any (fun y => decide (y ∈ ys)) ||
-  xs.any fun x => ys.any fun y => match x, y with
-    | .aut c, .aut o => decide (s.Descends c o) || decide ((x, y) ∈ Γ.bars P s ∧ (x, y) ∈ e.after.2) ||
-        decide (((c.site, c.ix), (o.site, o.ix)) ∈ Γ.before)
+  xs.any fun x => ys.any fun y => decide ((x, y) ∈ Γ.bars P s ∧ (x, y) ∈ e.after.2) || match x, y with
+    | .aut c, .aut o => decide (s.Descends c o) || decide (((c.site, c.ix), (o.site, o.ix)) ∈ Γ.before)
     | .val u, .aut o => s.deps.any fun q => decide (Γ.Part P q.1 u ∧ q.2 = o)
-    | _, _ => decide ((x, y) ∈ Γ.bars P s ∧ (x, y) ∈ e.after.2)
+    | _, _ => false
 
 /-- The roles that each request of a list requires. -/
 def Arc.needs (e : Arc) (n : Nat) : List Role → Option (List (Role × List Role))
@@ -412,14 +439,17 @@ def firstOpd (q : Opd → Bool) (os : List Opd) : Option Opd :=
   let l := os.filter q
   l.find? fun o => l.all fun o' => !o'.lt o
 
-/-- The first ends that serve the lists of requests `qs`, each with the state of its edge (B3.5.2). -/
+/-- The first ends that serve the requests `q` in the state `s` and the other lists of requests, each with the state of its
+edge (B3.5.2). -/
+def serveFrom (s : Sym) : List Role → List (Sym × List Role) → Option (List EndOp)
+  | [], ts => if ts.all (·.2.isEmpty) then some [] else none
+  | r :: q, ts =>
+      (firstOpd (fun o => ts.all fun t => t.2.head?.any fun r' => decide (r'.endBy o = r.endBy o ∧ o ∈ t.1.operands r'))
+        (s.operands r)).bind fun o => (serveFrom s q (ts.map fun t => (t.1, t.2.tail))).map (r.endBy o :: ·)
+
 def serve : List (Sym × List Role) → Option (List EndOp)
   | [] => some []
-  | (_, []) :: ts => if ts.all (·.2.isEmpty) then some [] else none
-  | (s, r :: q) :: ts =>
-      (firstOpd (fun o => ts.all fun t => t.2.head?.any fun r' => decide (r'.endBy o = r.endBy o ∧ o ∈ t.1.operands r'))
-        (s.operands r)).bind fun o => (serve ((s, q) :: ts.map fun t => (t.1, t.2.tail))).map (r.endBy o :: ·)
-termination_by l => (l.head?.map (·.2.length)).getD 0
+  | (s, q) :: ts => serveFrom s q ts
 
 /-- The ends at a boundary, from the ordered edges. -/
 def placed (l : List (Arc × Option (List Role))) (p : Slot) : Option (List EndOp) :=
@@ -430,17 +460,25 @@ def placed (l : List (Arc × Option (List Role))) (p : Slot) : Option (List EndO
 def slots (l : List (Arc × Option (List Role))) : List Slot :=
   (l.filterMap fun t => Decls.boundary P t.1.from?).foldl (fun q p => if p ∈ q then q else q ++ [p]) []
 
+/-- The formation errors of an explored flow with its ordered edges: at the vertices, at the edges, at the joins and at the
+boundaries. -/
+def causes (F : Explored) (l : List (Arc × Option (List Role))) : List Cause :=
+  F.faults Γ P ++ l.flatMap (fun t => t.1.faults Γ P t.2) ++ F.forks ++
+    (slots P l).filterMap fun p => if placed Γ P l p = none then some (.conditional p) else none
+
+/-- The boundaries that have ends, with them. -/
+def table (l : List (Arc × Option (List Role))) : List (Slot × List EndOp) :=
+  (slots P l).filterMap fun p => match placed Γ P l p with
+    | some (e :: es) => some (p, e :: es)
+    | _ => none
+
 /-- The placement of the individual ends in a skeleton: the boundaries with their ends, or a formation error; no result when
 the fuel runs out. It reads no contract (B3.1.1). -/
 def placement (n : Nat) : Option (Except Cause (List (Slot × List EndOp))) :=
   if P.Base then
-    (exploreFlow Γ P n).bind fun F => (orders Γ P n (F.steps Γ P)).map fun l =>
-      match F.faults Γ P ++ l.flatMap (fun t => t.1.faults Γ P t.2) ++ F.forks ++
-          (slots P l).filterMap (fun p => if placed Γ P l p = none then some (.conditional p) else none) with
+    (exploreFlow Γ P n).bind fun F => (orders Γ P n (F.steps Γ P)).map fun l => match causes Γ P F l with
       | c :: _ => .error c
-      | [] => .ok ((slots P l).filterMap fun p => match placed Γ P l p with
-          | some (e :: es) => some (p, e :: es)
-          | _ => none)
+      | [] => .ok (table Γ P l)
   else some (.error .prepared)
 
 /-- The ends of a table at a boundary. -/

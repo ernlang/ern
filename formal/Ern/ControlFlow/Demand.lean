@@ -117,7 +117,8 @@ inductive Ahead (Γ : Decls) (P : Skel) (s : Sym) (arisen : Role → Role → Pr
   | requires {x y : Role} : x ∈ Γ.reach P s a → Leans Γ P s arisen x y → y ∈ Γ.reach P s b → Ahead Γ P s arisen a b
   | suspends {c x : Role} : c ∈ Γ.reach P s a → x ∈ Γ.reach P s b → (c, x) ∈ Γ.bars P s → arisen c x →
       Ahead Γ P s arisen a b
-  | declared {x y : Ref} : .aut x ∈ Γ.reach P s a → .aut y ∈ Γ.reach P s b → ((x.site, x.ix), (y.site, y.ix)) ∈ Γ.before → Ahead Γ P s arisen a b
+  | declared {x y : Ref} : .aut x ∈ Γ.reach P s a → .aut y ∈ Γ.reach P s b → ((x.site, x.ix), (y.site, y.ix)) ∈ Γ.before →
+      Ahead Γ P s arisen a b
 
 /-- The creation rank of a role (B3.5.6): that of its structural name for an authority, common positions included, and that
 of its open occurrence for a unit. -/

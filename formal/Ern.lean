@@ -82,6 +82,7 @@ import Ern.ControlFlow.Defer
 import Ern.ControlFlow.Demand
 import Ern.ControlFlow.Derive
 import Ern.ControlFlow.Designate
+import Ern.ControlFlow.Designated
 import Ern.ControlFlow.Domains
 import Ern.ControlFlow.Eval
 import Ern.ControlFlow.Exit

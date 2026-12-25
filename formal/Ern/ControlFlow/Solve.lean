@@ -31,23 +31,23 @@ def explore (next : V → List V) : Nat → List V → List V → Option (List V
   | n + 1, seen, v :: todo =>
       if v ∈ seen then explore next n seen todo else explore next n (v :: seen) (next v ++ todo)
 
-theorem explore_sound {next : V → List V} {v₀ : V} : ∀ {n : Nat} {seen todo R : List V},
-    explore next n seen todo = some R → (∀ v ∈ seen, Reach next v₀ v) → (∀ v ∈ todo, Reach next v₀ v) →
-    ∀ v ∈ R, Reach next v₀ v
+theorem explore_sound {next : V → List V} {Q : V → Prop} (hQ : ∀ v, Q v → ∀ u ∈ next v, Q u) :
+    ∀ {n : Nat} {seen todo R : List V},
+    explore next n seen todo = some R → (∀ v ∈ seen, Q v) → (∀ v ∈ todo, Q v) → ∀ v ∈ R, Q v
   | _, _, [], _, h, hs, _ => by simp only [explore, Option.some.injEq] at h; exact h ▸ hs
   | 0, _, _ :: _, _, h, _, _ => by cases h
   | n + 1, seen, v :: todo, R, h, hs, ht => by
     have hv := ht v (List.mem_cons_self ..)
-    have ht' : ∀ u ∈ todo, Reach next v₀ u := fun u hu => ht u (List.mem_cons_of_mem _ hu)
+    have ht' : ∀ u ∈ todo, Q u := fun u hu => ht u (List.mem_cons_of_mem _ hu)
     simp only [explore] at h
     split at h
-    · exact explore_sound h hs ht'
-    · refine explore_sound h (fun u hu => ?_) (fun u hu => ?_)
+    · exact explore_sound hQ h hs ht'
+    · refine explore_sound hQ h (fun u hu => ?_) (fun u hu => ?_)
       · rcases List.mem_cons.1 hu with rfl | hu
         · exact hv
         · exact hs u hu
       · rcases List.mem_append.1 hu with hu | hu
-        · exact .step hv hu
+        · exact hQ _ hv _ hu
         · exact ht' u hu
 
 theorem explore_closed {next : V → List V} : ∀ {n : Nat} {seen todo R : List V},
@@ -88,17 +88,30 @@ theorem explore_closed {next : V → List V} : ∀ {n : Nat} {seen todo R : List
         · exact h₁ w (.inl (List.mem_cons_self ..))
         · exact h₁ w (.inr (List.mem_append_right _ hw))
 
-/-- A completed exploration gives exactly the reached vertices. -/
-theorem explore_iff {next : V → List V} {v₀ : V} {n : Nat} {R : List V} (h : explore next n [] [v₀] = some R) (v : V) :
-    v ∈ R ↔ Reach next v₀ v := by
+theorem explore_nodup {next : V → List V} : ∀ {n : Nat} {seen todo R : List V},
+    explore next n seen todo = some R → seen.Nodup → R.Nodup
+  | _, _, [], _, h, hs => by simp only [explore, Option.some.injEq] at h; exact h ▸ hs
+  | 0, _, _ :: _, _, h, _ => by cases h
+  | n + 1, seen, v :: todo, R, h, hs => by
+    simp only [explore] at h
+    split at h
+    · exact explore_nodup h hs
+    · rename_i hv; exact explore_nodup h (List.nodup_cons.2 ⟨hv, hs⟩)
+
+/-- A completed exploration gives exactly the vertices that the starting ones reach. -/
+theorem explore_from {next : V → List V} {n : Nat} {l R : List V} (h : explore next n [] l = some R) (v : V) :
+    v ∈ R ↔ ∃ u ∈ l, Reach next u v := by
   constructor
-  · exact explore_sound h (fun _ h => by cases h)
-      (fun u hu => by rw [List.mem_singleton.1 hu]; exact .start) v
+  · exact explore_sound (Q := fun v => ∃ u ∈ l, Reach next u v) (fun _ ⟨u, hu, hv⟩ _ hw => ⟨u, hu, .step hv hw⟩) h
+      (fun _ h => by cases h) (fun u hu => ⟨u, hu, .start⟩) v
   · obtain ⟨h₁, h₂⟩ := explore_closed h (fun _ h => by cases h)
-    intro hv
+    rintro ⟨u, hu, hv⟩
     induction hv with
-    | start => exact h₁ _ (.inr (List.mem_singleton.2 rfl))
-    | step _ hu ih => exact h₂ _ ih _ hu
+    | start => exact h₁ _ (.inr hu)
+    | step _ hw ih => exact h₂ _ ih _ hw
+
+theorem explore_iff {next : V → List V} {v₀ : V} {n : Nat} {R : List V} (h : explore next n [] [v₀] = some R) (v : V) :
+    v ∈ R ↔ Reach next v₀ v := by simp [explore_from h]
 
 end
 
