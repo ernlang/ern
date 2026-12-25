@@ -199,13 +199,24 @@ def Check (c : Nat) (r : Demand (wΘ at4 roots)) (S : SC) (V : Content) : Prop :
       vs.length = (region S p).length ∧ (∀ v ∈ vs, v < 100) ∧
       HeldCompat (wΘ at4 roots) S (region S p) vs
   | .endV p => EndUsePre (wΘ at4 roots).ks.toK (S.view c) p
+  | .observe a p ord => S.flat.Usable p ∧
+      OptP (unitOf (region S p)) (fun l => Read3Pre (S.view c) a [l] ∧ l ∈ at4 ∧ LoadOrderOK ord) False
+  | .store a p ord vs => WriteSharedPre (wΘ at4 roots).ks.toK (S.view c) a (region S p) ∧
+      WriteDisciplineOK (wΘ at4 roots).ks (region S p) ord .store ∧ S.flat.Usable p ∧
+      vs.length = (region S p).length ∧ (∀ v ∈ vs, v < 100) ∧
+      HeldCompat (wΘ at4 roots) S (region S p) vs
+  | .rmw a p ord _ args => WriteSharedPre (wΘ at4 roots).ks.toK (S.view c) a (region S p) ∧
+      S.flat.Usable p ∧ RMWOrderOK ord ∧ (match args with | [.data [_]] => True | _ => False) ∧
+      OptP (unitOf (region S p)) (fun l => region S p = [l] ∧ l ∈ at4 ∧ (S.view c).I l = .init) False
   | .cas a p sc fl _ _ n => CasOrdersOK sc fl ∧ S.flat.Usable p ∧ n < 100 ∧
       OptP (unitOf (region S p)) (fun l => Read3Pre (S.view c) a [l] ∧ l ∈ at4 ∧ LoadOrderOK fl) False
   | .join d => JoinLegal S c d
   | .bootDerive src rg m => DerivePre (S.view c) src rg m
   | .bootEnter ps ls => EnterPreC S c ps ls
   | .bootExit => ExitPreC (wΘ at4 roots).ks.toK S c
-  | _ => False
+
+instance (args : List LVal) :
+    Decidable (match args with | [.data [_]] => True | _ => False) := by split <;> infer_instance
 
 instance (S : SC) (c a : Nat) (ls : List Nat) : Decidable (ExclusiveOK (Θ := wΘ at4 roots) S c a ls) := by
   unfold ExclusiveOK; infer_instance
@@ -221,8 +232,8 @@ def AdmCheck (m : Mach) (r : Demand (wΘ at4 roots)) (S : SC) (V : Content) (o :
       ∀ l ∈ region S p, Ordinary (wΘ at4 roots) l ∧ assoc (region S p) vs l = V l
   | .cas _ _ _ _ q e _, .cas v b => (m = .typed → v < 100) ∧ (b = true → e = v) ∧
       (q = true → e = v → b = true)
-  | .readV _ _, _ | .cas _ _ _ _ _ _ _, _ | .observe _ _ _, _ | .rmw _ _ _ _ _, _
-  | .store _ _ _ _, _ => False
+  | .observe _ _ _, .val v | .rmw _ _ _ _ _, .val v => m = .typed → v < 100
+  | .readV _ _, _ | .cas _ _ _ _ _ _ _, _ | .observe _ _ _, _ | .rmw _ _ _ _ _, _ => False
   | _, o => o = .none
 
 instance (m : Mach) (r : Demand (wΘ at4 roots)) (S : SC) (V : Content) (o : Obs) :
@@ -244,7 +255,14 @@ theorem adm_of_check {m : Mach} {r : Demand (wΘ at4 roots)} {st : Shared} {o : 
       | raw => trivial
       | typed => exact h.1 rfl
     | _ => exact h.elim
-  | observe | rmw | store => exact h.elim
+  | observe | rmw =>
+    cases o with
+    | val v =>
+      refine ⟨trivial, fun l _ => ?_⟩
+      cases m with
+      | raw => trivial
+      | typed => exact h rfl
+    | _ => exact h.elim
   | _ => cases h; exact ⟨rfl, trivial⟩
 
 instance {Θ : Contracts} (d : Demand Θ) (st : Shared) : Decidable (Enabled d st) := by
@@ -288,6 +306,12 @@ theorem onlyInit_of_check {c a p : Nat} {st : Shared} (hL : st.L = ⟨[], []⟩)
       (.kernel c (.read a (region S p))) (S, [], []) := fun _ hi => by simp at hi
   exact ⟨trivial, ctl, exerFree_of_exercisable hng hx⟩
 
+/-- The discipline of the leaves `at4` (S2 C35). -/
+theorem disc4 {l : Nat} (h : l ∈ at4) :
+    (wΘ at4 roots).ks.SharedDiscipline l = some (.atomic 4 4) := by
+  show (if l ∈ at4 then _ else _) = _
+  simp [h]
+
 /-- `Check` implies legality when the registries are empty. -/
 theorem legal_of_check {c : Nat} {r : Demand (wΘ at4 roots)} {st : Shared} (hL : st.L = ⟨[], []⟩)
     (h : Check c r st.S st.V) : Legal c r st := by
@@ -307,16 +331,40 @@ theorem legal_of_check {c : Nat} {r : Demand (wΘ at4 roots)} {st : Shared} (hL 
     | none => simp [he, OptP] at hr
     | some l =>
       simp only [he, OptP] at hr ⊢
-      have hd : (wΘ at4 roots).ks.SharedDiscipline l = some (.atomic 4 4) := by
-        show (if l ∈ at4 then _ else _) = _
-        simp [hr.2.1]
+      have hd := disc4 (roots := roots) hr.2.1
       refine ⟨hr.1, hr.2.1, ⟨4, 4, hd⟩, ?_, hr.2.2⟩
       rintro ⟨al, h'⟩; rw [hd] at h'; cases h'
+  | observe a p ord =>
+    obtain ⟨hu, hr⟩ := h
+    refine mk ?_ fun hk => ⟨encap_empty hL hk, hu⟩
+    simp only [KPre]
+    cases he : unitOf (region st.S p) with
+    | none => simp [he, OptP] at hr
+    | some l =>
+      simp only [he, OptP] at hr ⊢
+      have hd := disc4 (roots := roots) hr.2.1
+      refine ⟨hr.1, hr.2.1, ⟨4, 4, hd⟩, ?_, hr.2.2⟩
+      rintro ⟨al, h'⟩; rw [hd] at h'; cases h'
+  | store a p ord vs =>
+    exact mk ⟨h.1, h.2.1, fun hn => absurd rfl hn⟩ fun hk => ⟨encap_empty hL hk, h.2.2.1, no_protocol,
+      h.2.2.2.1, fun l _ v hv => h.2.2.2.2.1 v (assoc_mem hv), h.2.2.2.2.2⟩
+  | rmw a p ord f args =>
+    obtain ⟨hw, hu, ho, ha, hr⟩ := h
+    cases he : unitOf (region st.S p) with
+    | none => simp [he, OptP] at hr
+    | some l =>
+      simp only [he, OptP] at hr
+      obtain ⟨hreg, hl, hi⟩ := hr
+      refine mk (fun v => ⟨hw, ⟨l, 4, 4, hreg, disc4 (roots := roots) hl, by decide, ho⟩,
+        fun _ l' hl' => ?_⟩) fun hk => ⟨encap_empty hL hk, hu, ?_⟩
+      · rw [hreg, List.mem_singleton] at hl'; subst hl'; exact hi
+      · split at ha
+        · exact ⟨⟨_, rfl⟩, fun _ _ v _ => Nat.mod_lt _ (by decide)⟩
+        · exact ha.elim
   | join d => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
   | bootDerive src rg m => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
   | bootEnter ps ls => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
   | bootExit => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
-  | _ => exact h.elim
 
 /-! ## The content invariant -/
 
