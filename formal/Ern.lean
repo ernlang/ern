@@ -78,6 +78,7 @@ import Ern.ControlFlow.Capacity
 import Ern.ControlFlow.Closed
 import Ern.ControlFlow.Content
 import Ern.ControlFlow.Defer
+import Ern.ControlFlow.Derive
 import Ern.ControlFlow.Domains
 import Ern.ControlFlow.Eval
 import Ern.ControlFlow.Exit
@@ -108,6 +109,7 @@ import Ern.Corpus.ControlFlowCases
 import Ern.Corpus.ControlFlowClosed
 import Ern.Corpus.ControlFlowContent
 import Ern.Corpus.ControlFlowDefer
+import Ern.Corpus.ControlFlowDerive
 import Ern.Corpus.ControlFlowDomains
 import Ern.Corpus.ControlFlowExit
 import Ern.Corpus.ControlFlowForms

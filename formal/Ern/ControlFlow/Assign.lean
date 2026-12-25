@@ -602,8 +602,8 @@ def Desig.name (d : Desig Θ) : Nat := (d.path.getLast?.map Access.name).getD d.
 
 variable (Θ) in
 /-- The case of an assignment (B3.3.2), which its contract resolves: an initialization; a write that preserves the
-resources; or a replacement, with the prescribed end of the old content, `Oper` being an O12 or a
-declared terminating protocol. When the represented states differ, a replacement ends the old content by one
+resources; or a replacement, with the prescribed end `fin` of the old content: an O12, or the protocol that its
+contract declares. When the represented states differ, a replacement ends the old content by one
 protocol valid in all of them (`reset`), or under a control that its contract permits (`tested`). No case is
 chosen from a state. -/
 inductive Case where

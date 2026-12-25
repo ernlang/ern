@@ -10,8 +10,9 @@ import Ern.ControlFlow.Boot
 * the second one, `Γ; A ⊢ plan ⇒ exits, obligations`, is `Judge`: an inductive relation whose rules are
   the rows of the table of B1.7, and the consequence that weakens facts. It is relative to a fact
   domain (`FactDom`), a parameter that B3 instantiates;
-* the third one is `SafeAccepted`, a separate predicate on programs: formation, the requests of the
-  boot control, and the discharge of the obligations that the second judgment leaves outstanding.
+* the third one, `SafeAccepted`, is a separate predicate on programs: formation, the requests of the
+  boot control (`BootOK`), and the discharge of the obligations that the second judgment leaves outstanding.
+  It is stated with the second judgment on all the forms of a plan (`Derive`).
 
 The interpretation of a fact contains every configuration consistent with it, one whose next request is
 illegal included: no premise of a rule and no clause of `FactDom` removes such a configuration. Each
@@ -1059,17 +1060,6 @@ structure BootOK (P : Program Θ X) (B : Nat → D.Fact) (A C : D.Fact) : Prop w
     Legal 0 (.bootEnter P.params P.locals : Demand Θ) pt.st ∧ ∀ o w st',
       Succ 0 (.bootEnter P.params P.locals : Demand Θ) pt.st o w st' → D.γ A 0 ⟨P.entryEnv, none, st'⟩
   exit : ∀ pt, D.γ C 0 pt → Legal 0 (.bootExit : Demand Θ) pt.st
-
-/-- `Γ ⊢ program : SafeAccepted` (B1.7): the formation of the program, a derivation of its entry between the
-requests of the boot control, no transfer without a target, and the discharge of every obligation
-left outstanding, among them the verification of each implementation against the interface on which
-its clients rely (`FactDom.Holds`). It mentions no execution, schedule, resource supply nor event
-graph. It is a definition: no theorem of this module concludes from it, and its safety is the
-target of B8.4. -/
-structure SafeAccepted (P : Program Θ X) : Prop where
-  formed : InitContract P
-  checked : ∃ B A C Out O, BootOK D P B A C ∧ Judge D E m 0 A P.entry Out O ∧
-    (∀ C', Out .normal = some C' → C' = C) ∧ (∀ ℓ, Out (.transfer ℓ) = none) ∧ Discharged D O
 
 end
 

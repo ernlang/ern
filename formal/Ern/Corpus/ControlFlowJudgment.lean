@@ -1,4 +1,4 @@
-import Ern.ControlFlow.Judgment
+import Ern.ControlFlow.Derive
 import Ern.ControlFlow.Order
 import Ern.Corpus.ControlFlowBoot
 
@@ -788,13 +788,13 @@ theorem full_init : InitContract full where
 
 /-- The third judgment is satisfiable (B1.7): `full` is accepted relative to the instance `wD` and the
 adapter. Nothing is concluded from it here. -/
-theorem full_accepted : SafeAccepted (wD [1]) wExt m full := by
+theorem full_accepted : SafeAccepted (wD [1]).lift wExt m full := by
   let i₀ : Shared := full.initShared
   let i₁ : Shared := effect 0 (.bootDerive 0 [0] .modify : Demand Θ₃) .none i₀
   let i₂ : Shared := effect 0 (.bootDerive 1 [1] .modify : Demand Θ₃) .none i₁
   let B : Nat → WFact := fun n => match n with
     | 0 => { sts := [i₀] } | 1 => { sts := [i₁] } | _ => { sts := [i₂] }
-  refine ⟨full_init, B, A₀, A₁₆, only A₁₆, [], ⟨?_, fun n => ?_, ?_, ?_, ?_⟩, full_derived, ?_,
+  refine .of_judge full_init ⟨B, A₀, A₁₆, only A₁₆, [], ⟨?_, fun n => ?_, ?_, ?_, ?_⟩, full_derived, ?_,
     fun _ => rfl, fun _ h => by cases h⟩
   · exact ⟨.head _, (fun _ h => by cases h), (fun _ h => by cases h), rfl⟩
   · match n with
@@ -841,7 +841,7 @@ def malformed : Program Θ₃ WX := { full with initV := fun l => if l = 0 then 
 /-- The second judgment is not the third one (B1.7): the entry of `malformed` has the same derivation,
 without outstanding obligation, and the program is accepted for no fact domain. -/
 theorem derived_not_accepted : Judge (wD [1]) wExt m 0 A₀ malformed.entry (only A₁₆) [] ∧
-    ∀ (D : FactDom Θ₃ WX) (E : Ext Θ₃ WX), ¬ SafeAccepted D E m malformed :=
+    ∀ (D : Dom Θ₃ WX) (E : Ext Θ₃ WX), ¬ SafeAccepted D E m malformed :=
   ⟨full_derived, fun _ _ h => absurd (h.formed.valid 0 200 rfl) (by decide : ¬ 200 < 100)⟩
 
 end Ern.Corpus.ControlFlow
