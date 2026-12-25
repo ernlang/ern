@@ -144,7 +144,9 @@ import Ern.Corpus.ControlFlowJoins
 import Ern.Corpus.ControlFlowJudgment
 import Ern.Corpus.ControlFlowKernel
 import Ern.Corpus.ControlFlowLoops
+import Ern.Corpus.ControlFlowOccurrences
 import Ern.Corpus.ControlFlowPlaced
+import Ern.Corpus.ControlFlowResumed
 import Ern.Corpus.ControlFlowReuse
 import Ern.Corpus.ControlFlowRoutes
 import Ern.Corpus.ControlFlowScope

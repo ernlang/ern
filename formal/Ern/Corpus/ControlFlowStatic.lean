@@ -5,8 +5,8 @@ import Ern.Corpus.ControlFlowTurns
 # Verdicts of the static judgment: paths and loops (B3.6, Appendix C)
 
 Each statement evaluates `judge` on a source: the designation, then the judgment of the designated plan. A refusal gives the
-points and the clauses that are not guaranteed, written from the specification. The expected verdict of a case and that of
-its variation are in one theorem. No statement here bears on an execution.
+points and the clauses that the computation leaves without a guarantee. The verdict of a case and that of its variation are in
+one theorem. No statement here bears on an execution.
 -/
 
 namespace Ern.Corpus.ControlFlow
