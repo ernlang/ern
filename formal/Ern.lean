@@ -79,6 +79,7 @@ import Ern.ControlFlow.Eval
 import Ern.ControlFlow.Interface
 import Ern.ControlFlow.Judgment
 import Ern.ControlFlow.Machine
+import Ern.ControlFlow.Obligations
 import Ern.ControlFlow.Order
 import Ern.ControlFlow.Outcome
 import Ern.ControlFlow.Request

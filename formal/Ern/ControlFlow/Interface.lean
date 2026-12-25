@@ -124,7 +124,7 @@ theorem heldBy_iff {S : SC} {a q : Nat} : HeldBy Θ S a q ↔ OptP (S.A[a]?) (fu
 
 instance (S : SC) (a q : Nat) : Decidable (HeldBy Θ S a q) := decidable_of_iff _ (heldBy_iff Θ).symm
 
-/-- `StoredInv` (B1.1.5; B3.9.1): its four components, on the shared components. -/
+/-- `StoredInv` (B1.1.5; B3.9.1; `B1-R02`): its four components, on the shared components. -/
 structure StoredInv (st : Shared) : Prop where
   /-- `VInvO`: `V` is defined exactly on the content leaves (B1.1.5; B1.4.5 for the removal of
   unusable or no longer initialized leaves). -/

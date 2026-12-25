@@ -885,7 +885,7 @@ theorem step_keeps {P : Program Θ X} (hE : E.Lawful m) {σ σ' : Config (Ctl Θ
     | ext x args => exact hreg (hE.fresh _ _ _ _ _ _ _ _ hout hf)
 
 variable (D c) in
-/-- The other contexts respect the rely of `c` along a history that ends in `s` (B1.7). It is a premise on
+/-- The other contexts respect the rely of `c` along a history that ends in `s` (B1.7; `B1-R06`). It is a premise on
 the transitions of the others; B7 owes the guarantees that establish it. A history in which `c` acts
 alone satisfies it. -/
 def Respects : List (Config (Ctl Θ X) × Act Θ X) → RunState (Ctl Θ X) → Prop

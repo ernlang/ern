@@ -471,7 +471,7 @@ theorem endV_contents {c p : Nat} {st st' : Shared} {o : Obs} {w : Edge × Optio
 /-! ## Along an execution -/
 
 variable (Θ) in
-/-- The invariant carried along an execution (B1.1.5; B3.9.1): the inherited invariant of the concurrency
+/-- The invariant carried along an execution (B1.1.5; B3.9.1; `B1-R02`): the inherited invariant of the concurrency
 model, the premise `HeldAtLeaf` and the four components of `StoredInv`. -/
 structure ContentInv (st : Shared) : Prop where
   kernel : KInvCA st.S
@@ -485,7 +485,7 @@ theorem lrun_kInvCA {st st' : SC × SyncReg × ArenaReg} {lbls : List Label}
   | nil => exact id
   | cons hs _ ih => exact fun hk => ih (lstep_kInvCA hdd hs hk)
 
-/-- The content obligation of the provider of an extension (B1.4.2–5: `HXfer`, O8, `issue` and the other
+/-- The content obligation of the provider of an extension (`B1-R02`, `B1-R07`; B1.4.2–5: `HXfer`, O8, `issue` and the other
 effects of the compound forms; B1.7, last row): its transitions preserve `ContentInv`. It is owed by
 each instance and established by none here (`Obligations`). -/
 def Ext.KeepsContent {X : Type} (E : Ext Θ X) : Prop :=
