@@ -8,7 +8,7 @@ import Ern.ControlFlow.Interface
 * the enriched history and its public projection (B1.1.8–9).
 
 A plan is the result of elaboration (B1.7, first judgment). Calls, actions and creation enter only as
-the extension head `Head.ext`, whose relations are declared by an interface (`Eval.Ext`; B1.7, last
+the extension head `Head.ext`, whose relations are declared by an interface (`Machine.Ext`; B1.7, last
 row); the plan syntax gives them no rule. Names of local bindings are numbers.
 -/
 

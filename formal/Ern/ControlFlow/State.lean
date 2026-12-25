@@ -7,7 +7,7 @@ The three levels of B1.1.1–3 are kept in distinct objects:
 
 1. abstract control: the private controls `Config.Q` and their requests (`Request`, `Eval`);
 2. protocol realization: the phases of a compound form, which the enriched history retains
-   (`Request.Act`) and which an extension interface declares (`Eval.Ext`);
+   (`Request.Act`) and which an extension interface declares (`Machine.Ext`);
 3. concrete correspondence: a parameter of the execution domains (`Domains`), never derived from
    the projection of control steps.
 
