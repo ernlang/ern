@@ -46,6 +46,10 @@ inductive Role where
   | val (u : Ref)
 deriving DecidableEq, Repr
 
+/-- The role is that of an earlier execution of its site (B3.2.1). -/
+def Role.old : Role → Bool
+  | .aut a | .val a => a.old
+
 /-- The role after the renaming `f` of the authorities and `g` of the places. -/
 def Role.rename (f g : Ref → Ref) : Role → Role
   | .aut a => .aut (f a)

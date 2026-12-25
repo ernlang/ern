@@ -79,6 +79,7 @@ import Ern.ControlFlow.Closed
 import Ern.ControlFlow.Complete
 import Ern.ControlFlow.Content
 import Ern.ControlFlow.Defer
+import Ern.ControlFlow.Covered
 import Ern.ControlFlow.Demand
 import Ern.ControlFlow.Derive
 import Ern.ControlFlow.Designate

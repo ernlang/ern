@@ -683,18 +683,15 @@ theorem mem_forks {F : Explored} {c : Cause} : c ∈ F.forks ↔ ∃ v ∈ F.spo
 
 /-- The errors read at an ordered edge. -/
 theorem mem_arc_faults {e : Arc} {q : Option (List Role)} {c : Cause} : c ∈ e.faults Γ P q ↔
-    (∃ a, (∃ y, (a, y) ∈ (Γ.linkOf P e.from?).dst.2.rights) ∧ a.old = true ∧ (Γ.linkOf P e.from?).dst.2.Open (.aut a) ∧
-      (.aut a ∈ e.after.1 ∨ .aut a ∈ e.cohort Γ P) ∧ c = .multiple a) ∨
+    (∃ r ∈ (Γ.linkOf P e.from?).dst.2.roles, (r.old = true ∧ (Γ.linkOf P e.from?).dst.2.Open r ∧
+      (r ∈ e.after.1 ∨ r ∈ e.cohort Γ P)) ∧ c = .multiple r) ∨
     (q = none ∧ c = .cyclic (Decls.nodeOf P e.from?)) ∨
     (∃ r ∈ e.cohort Γ P, (Γ.linkOf P e.from?).dst.2.operands r = [] ∧ c = .unnamed r) ∨
     ((Decls.boundary P e.from? = none ∧ e.cohort Γ P ≠ []) ∧ c = .nowhere (Decls.nodeOf P e.from?)) := by
   simp only [Arc.faults, List.mem_append, List.mem_filterMap, List.mem_ite_nil_right, List.mem_singleton,
     Option.ite_none_right_eq_some, Option.some.injEq, or_assoc]
-  refine or_congr ⟨?_, ?_⟩ (or_congr Iff.rfl (or_congr ?_ Iff.rfl))
-  · rintro ⟨⟨a, y⟩, hy, ⟨h₁, h₂, h₃⟩, rfl⟩
-    exact ⟨a, ⟨y, hy⟩, h₁, h₂, h₃, rfl⟩
-  · rintro ⟨a, ⟨y, hy⟩, h₁, h₂, h₃, rfl⟩
-    exact ⟨(a, y), hy, ⟨h₁, h₂, h₃⟩, rfl⟩
+  refine or_congr ?_ (or_congr Iff.rfl (or_congr ?_ Iff.rfl))
+  · exact exists_congr fun r => and_congr_right fun _ => and_congr_right fun _ => eq_comm
   · exact exists_congr fun r => and_congr_right fun _ => and_congr_right fun _ => eq_comm
 
 theorem arc_faults_sound {l : List (Arc × Option (List Role))} (hl : Ordered Γ P l) {t : Arc × Option (List Role)}
@@ -703,7 +700,7 @@ theorem arc_faults_sound {l : List (Arc × Option (List Role))} (hl : Ordered Γ
   have hc := hf.cohort.1
   have h' := mem_arc_faults.1 h
   clear h
-  rcases h' with ⟨a, -, h₁, h₂, h₃, rfl⟩ | ⟨h, rfl⟩ | ⟨r, hr, h, rfl⟩ | ⟨⟨h₁, h₂⟩, rfl⟩
+  rcases h' with ⟨r, -, ⟨h₁, h₂, h₃⟩, rfl⟩ | ⟨h, rfl⟩ | ⟨r, hr, h, rfl⟩ | ⟨⟨h₁, h₂⟩, rfl⟩
   · exact ⟨_, hf.edge, h₁, h₂, h₃.imp (hf.after _).1 (hc _).1⟩
   · exact ⟨_, hf.edge, rfl, (hl.order t ht).2.1 h⟩
   · exact ⟨_, hf.edge, (hc _).1 hr, h⟩
@@ -935,12 +932,11 @@ theorem placement_ok {n : Nat} {t : List (Slot × List EndOp)} (h : placement Γ
     | repeats i =>
       obtain ⟨v, hv, hi, h⟩ := hf
       exact no₁ (mem_faults.2 ⟨v, (h₁ v).2 hv, .inl ⟨i, hi, .inr (.inl ⟨rfl, h⟩)⟩⟩)
-    | multiple a =>
+    | multiple r =>
       obtain ⟨e, he, ho, hop, h⟩ := hf
       obtain ⟨t, ht, rfl⟩ := hO.all e he
-      obtain ⟨y, hy, -⟩ := Option.map_eq_some_iff.1 hop
-      exact no₂ ht (mem_arc_faults.2 (.inl ⟨a, ⟨y, pick_mem hy⟩, ho, hop,
-        h.imp ((hO.fits t ht).after _).2 ((hO.fits t ht).cohort.1 _).2, rfl⟩))
+      exact no₂ ht (mem_arc_faults.2 (.inl ⟨r, hop.mem, ⟨ho, hop,
+        h.imp ((hO.fits t ht).after _).2 ((hO.fits t ht).cohort.1 _).2⟩, rfl⟩))
     | route i =>
       obtain ⟨v, hv, os, ha, h⟩ := hf
       exact no₁ (mem_faults.2 ⟨v, (h₁ v).2 hv, .inr ⟨i, os, ha, .inr (.inl ⟨rfl, h⟩)⟩⟩)

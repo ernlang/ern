@@ -82,7 +82,7 @@ theorem one_path_only :
 before the backedge separates them. -/
 theorem kept_across_turns :
     Misformed (flat 3) (local' [obs 1 21, .loop (line [obs 1 20, look 21, .intro 21 (.var 20)])])
-      (.multiple ⟨8, 0, true⟩) ∧
+      (.multiple (.aut ⟨8, 0, true⟩)) ∧
     Frontiers (flat 3) (local' [.loop (line [obs 1 20, look 20])]) [(aft 6, [o3 20])] := by decide +kernel
 
 /-- A unit with an end of its own ends once, after the write that opens it, even without a read; without an establishing

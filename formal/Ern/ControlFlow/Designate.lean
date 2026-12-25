@@ -55,7 +55,7 @@ instance : (p : Skel) → Decidable p.Base
   `role`, a required authority with two origins, holders or routes at a join (B3.2.1, B3.2.3); `collision`, an O4 onto a unit with an open
   occurrence (B3.5.5, step 1); `conditional`, two lists of ends at one boundary (B3.5.2);
 * unsupported multiplicity (B3.2.1): `repeats`, a site registered twice in one activation; `multiple`, a required
-  authority of an earlier execution of its site;
+  role of an earlier execution of its site;
 * unavailable witness (B3.2.2): `route`, a stored operand without a declared route;
 * individual ends that cannot be scheduled: `cyclic` (B3.5.6); `unnamed`, no operand designates the role; `nowhere`, the
   plan has no boundary at the frontier (B3.5.5, step 5). -/
@@ -68,7 +68,7 @@ inductive Cause where
   | collision (i : Nat)
   | conditional (p : Slot)
   | repeats (i : Nat)
-  | multiple (a : Ref)
+  | multiple (r : Role)
   | route (i : Nat)
   | cyclic (n : Node)
   | unnamed (r : Role)
@@ -101,11 +101,12 @@ def Stored (s : Sym) (o : Opd) : Prop :=
 
 instance (s : Sym) (o : Opd) : Decidable (Stored s o) := by unfold Stored; infer_instance
 
-/-- An O4 at the position `i` carries an open occurrence onto a unit whose occurrence is open (B3.5.5, step 1). -/
+/-- An O4 at the position `i` has an ambiguous role map (B3.5.5, step 1): it carries an open occurrence onto a unit whose
+occurrence is open, or two open occurrences onto one unit. -/
 def Collides (n : Node) (s : Sym) (i : Nat) : Prop := n.cur = .run i ∧ match P.sub i with
   | some (.op (.transfer o d) _ _ _) => match s.desig o, s.desig d with
-    | some (_, p), some (_, q) => ∃ u ∈ s.occ, Γ.Part P u.1 p ∧
-        ∃ u' ∈ Γ.carried P p q u.1, (pick s.occ u').isSome
+    | some (_, p), some (_, q) => ∃ u ∈ s.occ, ∃ w ∈ s.occ, w.1 ≠ u.1 ∧
+        ∃ x ∈ Γ.carried P p q u.1, x = w.1 ∨ Γ.carried P p q w.1 = some x
     | _, _ => False
   | _ => False
 
@@ -113,7 +114,8 @@ instance (n : Node) (s : Sym) (i : Nat) : Decidable (Γ.Collides P n s i) := by
   unfold Collides
   have : Decidable (match P.sub i with
     | some (.op (.transfer o d) _ _ _) => match s.desig o, s.desig d with
-      | some (_, p), some (_, q) => ∃ u ∈ s.occ, Γ.Part P u.1 p ∧ ∃ u' ∈ Γ.carried P p q u.1, (pick s.occ u').isSome
+      | some (_, p), some (_, q) => ∃ u ∈ s.occ, ∃ w ∈ s.occ, w.1 ≠ u.1 ∧
+          ∃ x ∈ Γ.carried P p q u.1, x = w.1 ∨ Γ.carried P p q w.1 = some x
       | _, _ => False
     | _ => False) := by
     split
@@ -172,10 +174,10 @@ def Orders (e : Option (Spot × (Issue × Node))) (q : List Role) : Prop :=
 def Serves (p : Slot) (es : List EndOp) : Prop :=
   ∀ e, Γ.Edge P e → Decls.boundary P e = some p → ∃ q, Γ.Orders P e q ∧ (Γ.linkOf P e).dst.2.Names es q
 
-/-- An authority of an earlier execution of its site is open, and it is required, or its last segment ends, at an edge
-(B3.2.1): one role would have two instances. -/
-def Doubled (e : Option (Spot × (Issue × Node))) (a : Ref) : Prop :=
-  a.old = true ∧ (Γ.linkOf P e).dst.2.Open (.aut a) ∧ (Γ.Needed P (Γ.linkOf P e).dst (.aut a) ∨ Γ.Ends P e (.aut a))
+/-- A role of an earlier execution of its site is open, and it is required, or its last segment ends, at an edge (B3.2.1):
+one role would have two instances. -/
+def Doubled (e : Option (Spot × (Issue × Node))) (r : Role) : Prop :=
+  r.old = true ∧ (Γ.linkOf P e).dst.2.Open r ∧ (Γ.Needed P (Γ.linkOf P e).dst r ∨ Γ.Ends P e r)
 
 /-- The formation errors of a plan (B3.5.2, B3.5.5, B3.5.6, B3.5.7). -/
 def Faulty : Cause → Prop
@@ -189,7 +191,7 @@ def Faulty : Cause → Prop
   | .conditional p => (∀ e, Γ.Edge P e → Decls.boundary P e = some p → ∃ q es, Γ.Orders P e q ∧
       (Γ.linkOf P e).dst.2.Names es q) ∧ ¬ ∃ es, Γ.Serves P p es
   | .repeats i => ∃ v, Γ.Reached P v ∧ v.1.cur = .run i ∧ P.Repeats v.1
-  | .multiple a => ∃ e, Γ.Edge P e ∧ Γ.Doubled P e a
+  | .multiple r => ∃ e, Γ.Edge P e ∧ Γ.Doubled P e r
   | .route i => ∃ v, Γ.Reached P v ∧ ∃ os, Γ.asks P v.1 = some (i, os) ∧ Γ.route i = [] ∧ ∃ o ∈ os, Stored v.2 o
   | .cyclic n => ∃ e, Γ.Edge P e ∧ Decls.nodeOf P e = n ∧ Cyclic (Γ.Precedes P e) (Γ.Ends P e)
   | .unnamed r => ∃ e, Γ.Edge P e ∧ Γ.Ends P e r ∧ (Γ.linkOf P e).dst.2.operands r = []
@@ -423,8 +425,7 @@ def Explored.forks (F : Explored) : List Cause :=
 def Arc.faults (e : Arc) (q : Option (List Role)) : List Cause :=
   let s := (Γ.linkOf P e.from?).dst.2
   let c := e.cohort Γ P
-  (s.rights.filterMap fun p => if p.1.old = true ∧ s.Open (.aut p.1) ∧ (.aut p.1 ∈ e.after.1 ∨ .aut p.1 ∈ c) then
-    some (.multiple p.1) else none) ++
+  (s.roles.filterMap fun r => if r.old = true ∧ s.Open r ∧ (r ∈ e.after.1 ∨ r ∈ c) then some (.multiple r) else none) ++
   (if q = none then [.cyclic (Decls.nodeOf P e.from?)] else []) ++
   (c.filterMap fun r => if s.operands r = [] then some (.unnamed r) else none) ++
   if Decls.boundary P e.from? = none ∧ c ≠ [] then [.nowhere (Decls.nodeOf P e.from?)] else []
