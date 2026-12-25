@@ -1,0 +1,71 @@
+import Ern.ControlFlow.Origin
+import Ern.ControlFlow.Static
+import Ern.ControlFlow.Total
+
+/-!
+# The judgment of a source on its designated plan (B3.1.1, B3.6, B3.7)
+
+* `Rules.on`: the contracts name the positions of the base plan (B3.1.1); the judgment reads them at the positions of the
+  designated plan;
+* `Judged`: the static judgment of a source is that of its designated plan. No other plan is considered (B3.1.1, B3.7.1);
+* `judge`: the verdict, which is computed, with the unmet obligations or the formation error.
+-/
+
+namespace Ern.ControlFlow
+
+open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel
+
+variable {Θ : Contracts} {X : Type}
+
+/-- The data of the base plan at the positions of a designated plan (B3.1.1): an operation keeps its own, and an inserted end
+has none. -/
+def Rules.on (Γ : Decls) (G : Rules) (d : Plan Θ X) : Rules :=
+  let at_ := fun {α : Type} (f : Nat → α) (z : α) (i : Nat) => (((d.trace 0)[i]?).join).elim z f
+  { G with
+    route := at_ Γ.route [], domain := at_ G.domain true, out := at_ G.out [], args := at_ G.args [],
+    truth := at_ G.truth 0, real := at_ G.real true, ended := at_ G.ended false }
+
+/-- The static judgment of a source (B3.6, B3.7): it holds of the designated plan of its base plan. -/
+def Judged (Γ : Decls) (G : Rules) (b : Plan Θ X) : Prop := ∃ d, Designated Γ b d ∧ Static Γ (G.on Γ d) d
+
+/-- The verdict on a source: a formation error, or the obligations of the designated plan that are not guaranteed. -/
+def judge (Γ : Decls) (G : Rules) (n : Nat) (b : Plan Θ X) : Option (Except Cause (List (Node × Clause))) :=
+  match designate Γ n b with
+  | some (.ok d) => (d.check Γ (G.on Γ d) n).map .ok
+  | some (.error c) => some (.error c)
+  | none => none
+
+variable {Γ : Decls} {G : Rules} {b : Plan Θ X}
+
+/-- The judgment bears on the only designated plan (B3.1.1): a legal plan with other placements gives no verdict. -/
+theorem judged_iff {d : Plan Θ X} (h : Designated Γ b d) : Judged Γ G b ↔ Static Γ (G.on Γ d) d :=
+  ⟨fun ⟨_, h', hs⟩ => designated_unique h' h ▸ hs, fun hs => ⟨d, h, hs⟩⟩
+
+/-- **The computed verdict is the judgment** (B3.6.5–6): it accepts exactly when the static judgment of the designated plan
+holds. The other verdicts are refusals of the judgment. -/
+theorem judge_iff {n : Nat} {r : Except Cause (List (Node × Clause))} (h : judge Γ G n b = some r) :
+    r = .ok [] ↔ Judged Γ G b := by
+  unfold judge at h
+  split at h
+  · rename_i d hd
+    obtain ⟨l, hl, rfl⟩ := Option.map_eq_some_iff.1 h
+    rw [judged_iff (((designate_iff hd).1 d).1 rfl), ← Plan.check_iff hl]
+    exact ⟨fun e => by injection e, congrArg _⟩
+  · rename_i c hd
+    cases h
+    obtain ⟨c', hc⟩ := (designate_iff hd).2.1 ⟨c, rfl⟩
+    exact ⟨fun e => (nomatch e), fun ⟨d, hd, _⟩ => absurd hc (hd.1 c')⟩
+  · cases h
+
+/-- Every source has a verdict (B3.6.5). -/
+theorem judge_total (Γ : Decls) (G : Rules) (b : Plan Θ X) : ∃ n r, judge Γ G n b = some r := by
+  obtain ⟨n, r, h⟩ := designate_total Γ b
+  rcases r with c | d
+  · exact ⟨n, .error c, by unfold judge; rw [h]⟩
+  · obtain ⟨m, l, hl⟩ := d.check_total Γ (G.on Γ d)
+    exact ⟨max n m, .ok l, by
+      unfold judge
+      rw [designate_mono (Nat.le_max_left ..) h]
+      exact congrArg (Option.map _) (Plan.check_mono hl (Nat.le_max_right ..))⟩
+
+end Ern.ControlFlow
