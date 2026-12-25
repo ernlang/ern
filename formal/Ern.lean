@@ -88,6 +88,7 @@ import Ern.ControlFlow.Places
 import Ern.ControlFlow.Request
 import Ern.ControlFlow.Scope
 import Ern.ControlFlow.State
+import Ern.ControlFlow.Structured
 import Ern.ControlFlow.Waiting
 import Ern.Corpus.ConcurrencyEncap
 import Ern.Corpus.ConcurrencyExec
@@ -96,6 +97,7 @@ import Ern.Corpus.ConcurrencyMutex
 import Ern.Corpus.ConcurrencySafe
 import Ern.Corpus.ControlFlowBase
 import Ern.Corpus.ControlFlowBoot
+import Ern.Corpus.ControlFlowCases
 import Ern.Corpus.ControlFlowDefer
 import Ern.Corpus.ControlFlowDomains
 import Ern.Corpus.ControlFlowExit
@@ -103,6 +105,8 @@ import Ern.Corpus.ControlFlowForms
 import Ern.Corpus.ControlFlowJudgment
 import Ern.Corpus.ControlFlowKernel
 import Ern.Corpus.ControlFlowScope
+import Ern.Corpus.ControlFlowSource
+import Ern.Corpus.ControlFlowStructured
 import Ern.Corpus.DataStack
 import Ern.Corpus.Lib
 import Ern.Corpus.LibRunner
