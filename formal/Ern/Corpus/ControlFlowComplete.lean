@@ -1,0 +1,273 @@
+import Ern.ControlFlow.Complete
+import Ern.Corpus.ControlFlowDefer
+import Ern.Corpus.ControlFlowDerive
+
+/-!
+# Control flow corpus: a derived plan with all the local forms (test module)
+
+* `rel_of_path`: the configurations of a complete path whose observations are the only admissible ones form a relation
+  of `derive_complete`;
+* `turning`: a loop of two turns, each with its automatic unit, a `defer`, an `errdefer`, an O4 and an authority that
+  each closing ends. It has a derivation from its concrete start, and it runs to the end of the program;
+* the same plan without the end of the authority on the edge of the first turn has no derivation from this start,
+  in any fact domain that represents it.
+
+This is a test module: no model module imports it.
+-/
+
+namespace Ern.Corpus.ControlFlow
+
+open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Tag
+
+/-- `o` is the only observation that both machines admit for `r`: it has none, or it reads one ordinary leaf. -/
+def Sole (r : Demand Θ₂) (st : Shared) (o : Obs) : Prop :=
+  match r, o with
+  | .readV _ p, .content [v] => ∃ l ∈ region st.S p, region st.S p = [l] ∧ Ordinary Θ₂ l ∧ st.V l = some v
+  | .readV _ _, _ | .observe _ _ _, _ | .rmw _ _ _ _ _, _ | .cas _ _ _ _ _ _ _, _ => False
+  | _, o => o = .none
+
+instance (l : Nat) : Decidable (Ordinary Θ₂ l) := by unfold Ordinary; infer_instance
+
+instance (r : Demand Θ₂) (st : Shared) (o : Obs) : Decidable (Sole r st o) := by
+  unfold Sole; split <;> infer_instance
+
+theorem Sole.eq {r : Demand Θ₂} {st : Shared} {o o' : Obs} {m : Mach} (h : Sole r st o) (ha : Adm m r st o') :
+    o' = o := by
+  obtain ⟨hs, hv⟩ := ha
+  cases r with
+  | readV a p =>
+    cases o with
+    | content vs =>
+      match vs, h with
+      | [v], ⟨l, hl, hr, ho, hV⟩ =>
+        cases o' with
+        | content vs' =>
+          have hv := (hv l hl).1 ho
+          simp only [Shape, hr, List.length_singleton] at hs
+          match vs', hs with
+          | [v'], _ =>
+            rw [hr, hV] at hv
+            simp only [assoc, ite_true, Option.some.injEq] at hv
+            rw [hv]
+        | _ => exact hs.elim
+    | _ => exact h.elim
+  | observe | rmw | cas => exact h.elim
+  | _ => exact (show o' = .none from hs).trans (show o = .none from h).symm
+
+/-- `Ctl.Done`, decided. -/
+def isDone (q : Ctl Θ₂ WX) : Bool := match q.cur, q.kont with
+  | .run .skip, [] => true
+  | _, _ => false
+
+theorem isDone_iff {q : Ctl Θ₂ WX} : isDone q = true ↔ q.Done := by
+  obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+  unfold isDone Ctl.Done
+  constructor
+  · intro h; split at h
+    · rename_i h₁ h₂; exact ⟨h₁, h₂⟩
+    · cases h
+  · rintro ⟨h₁, h₂⟩; simp only at h₁ h₂; subst h₁; subst h₂; rfl
+
+/-- The control of context 0 is in user code, its plan is not completed, and its head, if it is a request, is covered
+and has the only observation `o`. -/
+def Fixed (P : Program Θ₂ WX) (σ : Config (Ctl Θ₂ WX)) (o : Obs) : Prop :=
+  match σ.Q 0 with
+  | none => False
+  | some q => q.phase.User ∧ isDone q = false ∧ match tauStep q, request P q with
+    | some _, _ => True
+    | none, some (.core d) => Sole d σ.st o ∧ Covered Θ₂ σ.st.S d
+    | none, _ => False
+
+instance (P : Program Θ₂ WX) (σ : Config (Ctl Θ₂ WX)) (o : Obs) : Decidable (Fixed P σ o) := by
+  unfold Fixed; split
+  · infer_instance
+  · refine @instDecidableAnd _ _ _ (@instDecidableAnd _ _ _ ?_)
+    split <;> infer_instance
+
+/-- The control of context 0 has completed its plan. -/
+def Finished (σ : Config (Ctl Θ₂ WX)) : Prop :=
+  match σ.Q 0 with
+  | none => False
+  | some q => q.phase.User ∧ isDone q = true
+
+instance (σ : Config (Ctl Θ₂ WX)) : Decidable (Finished σ) := by unfold Finished; split <;> infer_instance
+
+/-- Along the schedule, each transition is that of context 0, is ready, and has the only observation of its head, which
+is covered; at its end the plan is completed. -/
+def Firm (P : Program Θ₂ WX) (σ : Config (Ctl Θ₂ WX)) : List (Nat × Obs) → Prop
+  | [] => Finished σ
+  | t :: ts => t.1 = 0 ∧ Ready P .typed 0 t.2 σ ∧ Fixed P σ t.2 ∧ Firm P (advance P 0 t.2 σ).2 ts
+
+instance decFirm (P : Program Θ₂ WX) : ∀ (σ : Config (Ctl Θ₂ WX)) (ts : List (Nat × Obs)), Decidable (Firm P σ ts)
+  | σ, [] => inferInstanceAs (Decidable (Finished σ))
+  | σ, t :: ts =>
+    haveI := decFirm P (advance P 0 t.2 σ).2 ts
+    inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _))
+
+/-- The configurations of a schedule. -/
+def along (P : Program Θ₂ WX) (σ : Config (Ctl Θ₂ WX)) : List (Nat × Obs) → List (Config (Ctl Θ₂ WX))
+  | [] => [σ]
+  | t :: ts => σ :: along P (advance P 0 t.2 σ).2 ts
+
+/-- The controls and the states of the configurations of a schedule. -/
+def OnPath (P : Program Θ₂ WX) (σ : Config (Ctl Θ₂ WX)) (ts : List (Nat × Obs)) (q : Ctl Θ₂ WX) (st : Shared) : Prop :=
+  ∃ σ' ∈ along P σ ts, σ'.Q 0 = some q ∧ σ'.st = st
+
+theorem along_head (P : Program Θ₂ WX) (σ : Config (Ctl Θ₂ WX)) (ts : List (Nat × Obs)) : σ ∈ along P σ ts := by
+  cases ts <;> simp [along]
+
+/-- Each configuration of a firm schedule is its last one, or its step is the only one of context 0. -/
+theorem firm_at {P : Program Θ₂ WX} : ∀ {ts : List (Nat × Obs)} {σ σ' : Config (Ctl Θ₂ WX)}, Firm P σ ts →
+    σ' ∈ along P σ ts → Finished σ' ∨
+      ∃ o, Ready P .typed 0 o σ' ∧ Fixed P σ' o ∧ (advance P 0 o σ').2 ∈ along P σ ts
+  | [], σ, σ', h, hm => by
+    simp only [along, List.mem_singleton] at hm; subst hm; exact .inl h
+  | t :: ts, σ, σ', ⟨_, hr, hf, h⟩, hm => by
+    simp only [along, List.mem_cons] at hm
+    rcases hm with rfl | hm
+    · exact .inr ⟨t.2, hr, hf, List.mem_cons_of_mem _ (along_head P _ ts)⟩
+    · rcases firm_at h hm with h | ⟨o, h₁, h₂, h₃⟩
+      · exact .inl h
+      · exact .inr ⟨o, h₁, h₂, List.mem_cons_of_mem _ h₃⟩
+
+/-- The configurations of a complete path whose observations are the only admissible ones form a relation of
+`derive_complete`, with no interference. The path is an execution: no bound is involved. -/
+theorem rel_of_path {P : Program Θ₂ WX} {σ : Config (Ctl Θ₂ WX)} {ts : List (Nat × Obs)} (h : Firm P σ ts) :
+    SafeRel P .typed 0 (fun _ s s' => s' = s) (OnPath P σ ts) := by
+  have user : ∀ {q st}, OnPath P σ ts q st → q.phase.User := by
+    rintro q st ⟨σ', hm, hq, -⟩
+    rcases firm_at h hm with h | ⟨o, -, h, -⟩
+    · simp only [Finished, hq] at h; exact h.1
+    · simp only [Fixed, hq] at h; exact h.1
+  have head : ∀ {q st}, OnPath P σ ts q st → ¬ q.Done → ∃ σ' o, σ'.Q 0 = some q ∧ σ'.st = st ∧
+      Ready P .typed 0 o σ' ∧ Fixed P σ' o ∧ (advance P 0 o σ').2 ∈ along P σ ts := by
+    rintro q st ⟨σ', hm, hq, hst⟩ hd
+    rcases firm_at h hm with h | ⟨o, h₁, h₂, h₃⟩
+    · simp only [Finished, hq] at h; exact absurd (isDone_iff.1 h.2) hd
+    · exact ⟨σ', o, hq, hst, h₁, h₂, h₃⟩
+  have core : ∀ {q st r}, OnPath P σ ts q st → ¬ q.Done → request P q = some (.core r) → ∃ o,
+      Sole r st o ∧ Covered Θ₂ st.S r ∧ Legal 0 r st ∧ ¬ Fails 0 r st ∧
+        OnPath P σ ts (resumeDone P q (result st.S r o).1 (result st.S r o).2) (effect 0 r o st) := by
+    intro q st r hq hd hr
+    have hu := user hq
+    obtain ⟨σ', o, hq', rfl, h₁, h₂, h₃⟩ := head hq hd
+    have ht : tauStep q = none := by
+      rcases request_head hr with h | ⟨n, h⟩
+      · exact h.1
+      · rw [h] at hu; exact hu.elim
+    simp only [Fixed, hq', ht, hr] at h₂
+    simp only [Ready, hq', ht, hr] at h₁
+    obtain ⟨e₁, e₂, hc, he, ho, hp⟩ := h₁
+    have hL : σ'.st.L = ⟨[], []⟩ := by
+      rw [show σ'.st.L = ⟨σ'.st.L.reg, σ'.st.L.ar⟩ from rfl, List.isEmpty_iff.1 e₁, List.isEmpty_iff.1 e₂]
+    refine ⟨o, h₂.2.2.1, h₂.2.2.2, legal_of_checks hL hc.1 hc.2, hp.not_fails, _, h₃, ?_, ?_⟩ <;>
+    · simp only [advance, hq', ht, hr]; rfl
+  refine ⟨user, ?_, ?_, ?_, ?_, ?_⟩
+  · rintro q st st' h rfl; exact h
+  · intro q q' st hq ht
+    have hd : ¬ q.Done := by
+      rintro ⟨h₁, h₂⟩
+      obtain ⟨-, ⟨_, _, h, -⟩ | ⟨_, _, _, _, h, -⟩⟩ := tauStep_iff.1 ht
+      · rw [h₁] at h; cases h
+      · rw [h₁, h₂] at h; cases h
+    obtain ⟨σ', o, hq', rfl, -, -, h₃⟩ := head hq hd
+    refine ⟨_, h₃, ?_, ?_⟩ <;>
+    · simp only [advance, hq', ht]; rfl
+  · intro q st r o w st' hq hd hr ha hs
+    obtain ⟨o', h₁, -, -, -, h⟩ := core hq hd hr
+    obtain rfl := h₁.eq ha
+    obtain ⟨h₂, -, h₃, h₄, h₅, rfl⟩ := hs
+    have : st' = effect 0 r o st := by
+      obtain ⟨S, V, L⟩ := st'
+      simp only at h₃ h₄ h₅
+      obtain ⟨-, -, -, h₃⟩ := kout_ok h₂ h₃
+      rw [h₃, h₄, h₅]; rfl
+    rw [this]; exact h
+  · intro q st hq hd
+    obtain ⟨σ', o, hq', rfl, -, h₂, -⟩ := head hq hd
+    cases ht : tauStep q with
+    | some q' => exact .inr (.inl ⟨_, rfl⟩)
+    | none =>
+      simp only [Fixed, hq', ht] at h₂
+      cases hr : request P q with
+      | none => rw [hr] at h₂; exact h₂.2.2.elim
+      | some r =>
+        cases r with
+        | ext x args => rw [hr] at h₂; exact h₂.2.2.elim
+        | core r => obtain ⟨_, _, _, h₃, h₄, _⟩ := core hq hd hr; exact .inr (.inr ⟨r, rfl, h₃, h₄⟩)
+  · intro q st h x alt fail hq hc env st' he r hr o w st'' _ _
+    obtain ⟨rfl, rfl⟩ := he
+    have hd : ¬ q.Done := fun hd => by rw [hd.1] at hc; cases hc
+    have hu := user hq
+    have hr' : request P q = some (.core r) := by
+      rw [← hr]
+      obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+      simp only at hc; subst hc
+      cases ph <;> first | exact hu.elim | rfl
+    obtain ⟨-, -, h, -⟩ := core hq hd hr'
+    exact h
+
+/-! ## Loop, unit, `defer`, `errdefer` and O4 -/
+
+/-- A loop whose turns each open a scope with an automatic unit (30, owned by the place 3), register a `defer` that
+reads the unit and an `errdefer` that writes the place 3, derive an observation 20 of the place 2, read the place 2
+through it, and move the place 1 to the unit. A turn that reads 1 leaves the loop with the reason `Error`; the
+other one goes on, and the place 2 is written before the next turn. `first` is the end of the authority 20
+on the normal edge of the scope. -/
+def turning (first : List ((Option Way × Pos) × EndOp)) : Plan Θ₂ WX :=
+  line [put 1 5, put 2 0,
+    .block 9 none (.loop (line [
+      .scope { id := 0, unit := some ⟨.var 0, .var 3, [(none, 0)], [(30, 0)]⟩, names := [20, 30, 40],
+               ends := first ++ [((some ⟨9, .error, 0⟩, .last), .release (.var 20))] }
+        (line [later 0 (look 30), later 1 (put 3 7) true, obs 2 20, look 20 (some 40), mv 1 30,
+          .cond (.var 40) (.exit ⟨9, .error, 0⟩ none) .skip]),
+      put 2 1, put 1 6])),
+    put 2 3]
+
+/-- The end of the authority on the normal edge. -/
+abbrev firstEnd : List ((Option Way × Pos) × EndOp) := [((none, .last), .release (.var 20))]
+
+/-- The observations up to the closing of the first turn, without its O3, and those of the whole path. -/
+def oneTurn : List Obs := [.none, .none, .none, .none, .content [0], .none, .content [5], .none]
+def twoTurn : List Obs :=
+  oneTurn ++ [.none, .none, .none, .none, .none, .content [1], .none, .none, .content [6], .none, .none, .none]
+
+/-- The plan with the end of the authority on both edges has a derivation from its start, with nothing left to
+discharge and no transfer out of it (B1.7, B3.6). It runs to the end of the program: two turns, two units, two
+authorities, each ended once; the `errdefer` runs in the second closing only. -/
+theorem turning_derived :
+    (∃ (A : (Dom.all (Θ := Θ₂) (X := WX) (fun _ s s' => s' = s) fun _ _ _ _ _ => True).Fact) (Out : Outs _),
+      A [] ⟨(frame 4 (turning firstEnd)).entryEnv, none, (start 4 (turning firstEnd)).st⟩ ∧
+      Derives (Dom.all (fun _ s s' => s' = s) fun _ _ _ _ _ => True) wExt .typed 0 A (.run (turning firstEnd)) Out [] ∧
+      ∀ w, Out (some w) = none) ∧
+    Ends 4 (turning firstEnd) (twoTurn ++ [.none])
+      [.write 1 [5], .write 2 [0],
+        .alloc 4, .derive 2, .read 2 [0], .transfer 1 4, .read 4 [5], .release 5, .free 4, .write 2 [1], .write 1 [6],
+        .alloc 5, .derive 2, .read 2 [1], .transfer 1 5, .write 3 [7], .read 5 [6], .release 7, .free 5,
+        .write 2 [3]] := by
+  have hq := (frame_start (turning firstEnd) .typed 4 (by decide)).2
+  have hR := rel_of_path (P := frame 4 (turning firstEnd)) (σ := start 4 (turning firstEnd))
+    (ts := path 4 (turning firstEnd) 200 twoTurn) (by decide +kernel)
+  obtain ⟨Out, h₁, h₂, -⟩ := derive_complete hR wExt (fun _ _ _ _ _ => True) (turning firstEnd)
+    ⟨_, _, ⟨_, along_head _ _ _, hq, rfl⟩, rfl, rfl⟩
+  exact ⟨⟨_, Out, ⟨_, ⟨_, along_head _ _ _, hq, rfl⟩, rfl, rfl, rfl, trivial, rfl⟩, h₁, h₂⟩, by decide +kernel⟩
+
+theorem turning_head : Heads (frame 4 (turning [])) (halt 4 (turning []) oneTurn) (.write 2 2 [1]) := rfl
+
+theorem turning_right : ¬ Write3Pre ((halt 4 (turning []) oneTurn).st.S.view 0) 2
+    (region (halt 4 (turning []) oneTurn).st.S 2) := by decide +kernel
+
+/-- After the first turn of the plan without the end of the authority on the normal edge, the write of the place 2 is
+pending and it is illegal through the root (S1 §67). -/
+theorem turning_stuck : Meets 4 (turning []) oneTurn (.write 2 2 [1]) ∧
+    Pending (frame 4 (turning [])) wExt (halt 4 (turning []) oneTurn) 0 .reject :=
+  ⟨⟨by decide, fun m => by cases m <;> decide +kernel, turning_head⟩, reject_of turning_head turning_right⟩
+
+/-- Without this end the plan has no derivation from the same start, in any fact domain that represents it, on either
+machine (B1.7). -/
+theorem turning_end_needed (m : Mach) (D : Dom Θ₂ WX) (A : D.Fact) (Out : Outs D) (O : List D.Ob)
+    (hp : D.γ A 0 [] ⟨(frame 4 (turning [])).entryEnv, none, (start 4 (turning [])).st⟩) :
+    ¬ (Derives D wExt m 0 A (.run (turning [])) Out O ∧ Settled D O) :=
+  underivable (by decide) turning_stuck.1 turning_stuck.2 (by simp) (by decide +kernel) (by decide +kernel) m D A Out O hp
+
+end Ern.Corpus.ControlFlow

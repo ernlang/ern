@@ -76,6 +76,7 @@ import Ern.ControlFlow.Assign
 import Ern.ControlFlow.Boot
 import Ern.ControlFlow.Capacity
 import Ern.ControlFlow.Closed
+import Ern.ControlFlow.Complete
 import Ern.ControlFlow.Content
 import Ern.ControlFlow.Defer
 import Ern.ControlFlow.Derive
@@ -109,6 +110,7 @@ import Ern.Corpus.ControlFlowBoot
 import Ern.Corpus.ControlFlowCapacity
 import Ern.Corpus.ControlFlowCases
 import Ern.Corpus.ControlFlowClosed
+import Ern.Corpus.ControlFlowComplete
 import Ern.Corpus.ControlFlowContent
 import Ern.Corpus.ControlFlowDefer
 import Ern.Corpus.ControlFlowDerive
