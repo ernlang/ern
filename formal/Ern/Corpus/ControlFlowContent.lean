@@ -146,9 +146,9 @@ def shift (at4 : List Nat) : Program (wΘ at4) Empty :=
   bare at4 [(none, 0), (none, 0), (none, 0)] [(0, 0, 0), (1, 1, 1), (2, 2, 2)]
     (line at4 [put at4 1 [7], mv at4 1 2])
 
-/-- The point of the last request of a schedule: its environment and state alone. -/
-abbrev here {at4 : List Nat} (P : Program (wΘ at4) Empty) (os : List Obs) (env : Env) (st : Shared) : Prop :=
-  env = P.entryEnv ∧ st = (halt P os).st
+/-- The point of the pending request of context 0: its environment and state alone. -/
+abbrev at₀ {at4 : List Nat} (σ : Config (Ctl (wΘ at4) Empty)) (env : Env) (st : Shared) : Prop :=
+  ∃ q, σ.Q 0 = some q ∧ env = q.env ∧ st = σ.st
 
 /-- `HXfer` holds and the machine performs the O4: it is legal. The destination becomes `Init`, but no write
 observation gives it a content and `V` has no entry for it, so `NoUncoveredAt` fails at this point. This is no
@@ -159,38 +159,49 @@ theorem observed_transfer :
      let st' := (halt P [.none, .none]).st
      Plays P [.none, .none] ∧ HXfer (wΘ [1, 2]) st.S.P 1 2 ∧ st.S.I 2 = .uninit ∧ st'.S.I 2 = .init ∧
       st'.V 2 = none ∧
-      ∀ m, ¬ NoUncoveredAt m 0 (here P [.none]) (.transfer (.var 1) (.var 2) : Head (wΘ [1, 2]) Empty)) ∧
+      ∀ m, ¬ NoUncoveredAt m 0 (at₀ (halt P [.none])) (.transfer (.var 1) (.var 2) : Head (wΘ [1, 2]) Empty)) ∧
     (let P := shift []
      Plays P [.none, .none] ∧ (halt P [.none, .none]).st.V 2 = some 7 ∧
-      ∀ m, NoUncoveredAt m 0 (here P [.none]) (.transfer (.var 1) (.var 2) : Head (wΘ []) Empty)) := by
+      ∀ m, NoUncoveredAt m 0 (at₀ (halt P [.none])) (.transfer (.var 1) (.var 2) : Head (wΘ []) Empty)) := by
   refine ⟨⟨by decide, by decide, by decide, by decide, by decide, fun m h => ?_⟩, by decide, by decide,
-    fun m env st ⟨he, hs⟩ r hr o w st' _ _ => ?_⟩
+    fun m env st ⟨q, hq, he, hs⟩ r hr o w st' _ _ => ?_⟩
   · have hl : Legal 0 (.transfer 1 1 2 2 : Demand (wΘ [1, 2])) (halt (shift [1, 2]) [.none]).st :=
       legal_of_check rfl (by decide)
     have hs : Succ 0 (.transfer 1 1 2 2 : Demand (wΘ [1, 2])) (halt (shift [1, 2]) [.none]).st .none
         (.normal, none) (effect 0 (.transfer 1 1 2 2 : Demand (wΘ [1, 2])) .none (halt (shift [1, 2]) [.none]).st) :=
       ⟨rfl, hl.2, ((kout_agrees (r := (.transfer 1 1 2 2 : Demand (wΘ [1, 2]))) (o := .none) rfl trivial).1
         hl.1 id _).2 rfl, rfl, rfl, rfl⟩
-    exact absurd (h _ _ ⟨rfl, rfl⟩ _ rfl _ _ _ ⟨rfl, trivial⟩ hs) (by decide)
-  · subst he; subst hs; cases hr; decide
+    exact absurd (h _ _ ⟨_, rfl, rfl, rfl⟩ _ rfl _ _ _ ⟨rfl, trivial⟩ hs) (by decide)
+  · subst hs; cases hq; subst he; cases hr; decide
 
 /-- The O8 of an observation of the leaf 0 in the leaf 1. -/
 def stow (at4 : List Nat) : Program (wΘ at4) Empty :=
   bare at4 [(none, 0), (none, 0)] [(0, 0, 0), (1, 1, 1)] (line at4 [put at4 0 [7], obs at4 0 20, keep at4 20 1])
 
 /-- An O8 in an Atomic leaf is legal and performed, and the authority is stored there; `V` has no entry for the
-leaf and its coverage check fails. In an ordinary leaf the same O8 is covered and establishes the passive
-representation. -/
+leaf, and `NoUncoveredAt` fails at this point. In an ordinary leaf the same O8 satisfies it and establishes the
+passive representation. -/
 theorem observed_install :
     (let P := stow [1]
      let st := (halt P [.none, .none, .none]).st
      Plays P [.none, .none, .none] ∧ HeldBy st.S 2 1 ∧ st.S.I 1 = .init ∧ st.V 1 = none ∧
-      ¬ Covered (wΘ [1]) (halt P [.none, .none]).st.S (.install 2 1 1)) ∧
+      ∀ m, ¬ NoUncoveredAt m 0 (at₀ (halt P [.none, .none]))
+        (.install (.var 20) (.var 1) : Head (wΘ [1]) Empty)) ∧
     (let P := stow []
      let st := (halt P [.none, .none, .none]).st
      Plays P [.none, .none, .none] ∧ HeldBy st.S 2 1 ∧ st.V 1 = some 52 ∧
-      Covered (wΘ []) (halt P [.none, .none]).st.S (.install 2 1 1)) := by
-  decide
+      ∀ m, NoUncoveredAt m 0 (at₀ (halt P [.none, .none]))
+        (.install (.var 20) (.var 1) : Head (wΘ []) Empty)) := by
+  refine ⟨⟨by decide, by decide, by decide, by decide, fun m h => ?_⟩, by decide, by decide, by decide,
+    fun m env st ⟨q, hq, he, hs⟩ r hr o w st' _ _ => ?_⟩
+  · have hl : Legal 0 (.install 2 1 1 : Demand (wΘ [1])) (halt (stow [1]) [.none, .none]).st :=
+      legal_of_check rfl (by decide)
+    have hs : Succ 0 (.install 2 1 1 : Demand (wΘ [1])) (halt (stow [1]) [.none, .none]).st .none
+        (.normal, none) (effect 0 (.install 2 1 1 : Demand (wΘ [1])) .none (halt (stow [1]) [.none, .none]).st) :=
+      ⟨rfl, hl.2, ((kout_agrees (r := (.install 2 1 1 : Demand (wΘ [1]))) (o := .none) rfl trivial).1
+        hl.1 id _).2 rfl, rfl, rfl, rfl⟩
+    exact absurd (h _ _ ⟨_, rfl, rfl, rfl⟩ _ rfl _ _ _ ⟨rfl, trivial⟩ hs) (by decide)
+  · subst hs; cases hq; subst he; cases hr; decide
 
 /-! ## Contents that move and that remain (B1.1.5, B3.9.1) -/
 
