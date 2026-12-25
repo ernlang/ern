@@ -101,12 +101,11 @@ def Stored (s : Sym) (o : Opd) : Prop :=
 
 instance (s : Sym) (o : Opd) : Decidable (Stored s o) := by unfold Stored; infer_instance
 
-/-- An O4 at the position `i` has an ambiguous role map (B3.5.5, step 1): it carries an open occurrence onto a unit whose
-occurrence is open, or two open occurrences onto one unit. -/
+/-- An O4 at the position `i` carries an open occurrence onto a unit whose occurrence is open (B3.5.5, step 1). -/
 def Collides (n : Node) (s : Sym) (i : Nat) : Prop := n.cur = .run i ∧ match P.sub i with
   | some (.op (.transfer o d) _ _ _) => match s.desig o, s.desig d with
-    | some (_, p), some (_, q) => ∃ u ∈ s.occ, ∃ w ∈ s.occ, w.1 ≠ u.1 ∧
-        ∃ x ∈ Γ.carried P p q u.1, x = w.1 ∨ Γ.carried P p q w.1 = some x
+    | some (_, p), some (_, q) => ∃ u ∈ s.occ, Γ.Part P u.1 p ∧
+        ∃ u' ∈ Γ.carried P p q u.1, (pick s.occ u').isSome
     | _, _ => False
   | _ => False
 
@@ -114,8 +113,7 @@ instance (n : Node) (s : Sym) (i : Nat) : Decidable (Γ.Collides P n s i) := by
   unfold Collides
   have : Decidable (match P.sub i with
     | some (.op (.transfer o d) _ _ _) => match s.desig o, s.desig d with
-      | some (_, p), some (_, q) => ∃ u ∈ s.occ, ∃ w ∈ s.occ, w.1 ≠ u.1 ∧
-          ∃ x ∈ Γ.carried P p q u.1, x = w.1 ∨ Γ.carried P p q w.1 = some x
+      | some (_, p), some (_, q) => ∃ u ∈ s.occ, Γ.Part P u.1 p ∧ ∃ u' ∈ Γ.carried P p q u.1, (pick s.occ u').isSome
       | _, _ => False
     | _ => False) := by
     split
@@ -131,7 +129,7 @@ instance (s s' : Sym) (a : Ref) : Decidable (Forked s s' a) := by unfold Forked;
 
 /-- The virtual edge that enters the plan: every open role of the entry starts its first segment there (B3.5.5, step 1). -/
 def entryLink : Link Spot Role :=
-  { dst := Γ.init P, map := [], new := Γ.entry.roles.filter fun r => decide (Γ.entry.Open r) }
+  { dst := Γ.init P, map := [], new := Γ.entry.canon.roles.filter fun r => decide (Γ.entry.canon.Open r) }
 
 /-- The edges of the flow with the demands before them, that of the entry first: `none`, or its source and its issue. -/
 def Edge (e : Option (Spot × (Issue × Node))) : Prop := match e with

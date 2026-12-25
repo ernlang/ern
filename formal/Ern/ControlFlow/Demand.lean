@@ -30,7 +30,7 @@ variable (Γ : Decls) (P : Skel)
 def next (v : Spot) : List Spot := (P.succ v.1).map fun e => (e.2, Γ.post P v.1 e.1 v.2)
 
 /-- The vertex of the entry. -/
-def init : Spot := (P.first, Γ.entry)
+def init : Spot := (P.first, Γ.entry.canon)
 
 /-- The flow of the plan (B3.5.2): the least set of vertices that contains the entry and the end of each of its edges. -/
 def Reached (v : Spot) : Prop := Reach (Γ.next P) (Γ.init P) v

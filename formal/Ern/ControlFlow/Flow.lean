@@ -153,6 +153,16 @@ def rename (f g : Ref → Ref) (s : Sym) : Sym where
   stores := s.stores.map fun p => (p.1, g p.2)
   pins := s.pins.foldl (fun l q => ins Ref.lt (g q) l) []
 
+/-- The same state with each list in its canonical order, one entry for each key. -/
+def canon (s : Sym) : Sym where
+  names := s.names.foldl (fun l p => upd NKey.lt p.1 p.2 l) []
+  rights := s.rights.foldl (fun l p => upd Ref.lt p.1 p.2 l) []
+  occ := s.occ.foldl (fun l p => upd Ref.lt p.1 p.2 l) []
+  est := s.est.foldl (fun l q => ins Ref.lt q l) []
+  deps := s.deps.foldl (fun l q => ins pairLt q l) []
+  stores := s.stores.foldl (fun l p => upd natLt p.1 p.2 l) []
+  pins := s.pins.foldl (fun l q => ins Ref.lt q l) []
+
 /-- The state with a name bound to a value, or without binding (B1.2, table). -/
 def name (k : NKey) (v : Option SVal) (s : Sym) : Sym := match v with
   | some v => { s with names := upd NKey.lt k v s.names }
@@ -244,8 +254,9 @@ def shape (i : Nat) : UnitShape := match i with
   | 0 => Γ.places
   | i + 1 => ((P.declAt i).bind (·.unit)).elim [] (·.shape)
 
-/-- The part that contains directly a part (S1 §40). -/
-def parent (p : Ref) : Option Ref := (((Γ.shape P p.site)[p.ix]?).bind (·.1)).map fun j => { p with ix := j }
+/-- The part that contains directly a part (S1 §40). As in the kernel, only a link to a smaller index is followed (S1 §49). -/
+def parent (p : Ref) : Option Ref :=
+  (((Γ.shape P p.site)[p.ix]?).bind (·.1)).bind fun j => if j < p.ix then some { p with ix := j } else none
 
 /-- A place with the places that contain it, itself first (S1 §40). -/
 def above (p : Ref) : List Ref := go (p.ix + 1) p where

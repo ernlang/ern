@@ -78,8 +78,8 @@ import Ern.ControlFlow.Capacity
 import Ern.ControlFlow.Closed
 import Ern.ControlFlow.Complete
 import Ern.ControlFlow.Content
-import Ern.ControlFlow.Defer
 import Ern.ControlFlow.Covered
+import Ern.ControlFlow.Defer
 import Ern.ControlFlow.Demand
 import Ern.ControlFlow.Derive
 import Ern.ControlFlow.Designate
@@ -87,6 +87,7 @@ import Ern.ControlFlow.Designated
 import Ern.ControlFlow.Domains
 import Ern.ControlFlow.Eval
 import Ern.ControlFlow.Exit
+import Ern.ControlFlow.Finite
 import Ern.ControlFlow.Flow
 import Ern.ControlFlow.Graph
 import Ern.ControlFlow.Identity
@@ -103,6 +104,7 @@ import Ern.ControlFlow.Scope
 import Ern.ControlFlow.Solve
 import Ern.ControlFlow.State
 import Ern.ControlFlow.Structured
+import Ern.ControlFlow.Total
 import Ern.ControlFlow.Waiting
 import Ern.Corpus.ConcurrencyEncap
 import Ern.Corpus.ConcurrencyExec

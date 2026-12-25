@@ -6,6 +6,7 @@ import Ern.ControlFlow.Designated
 * `Runs`: a path of the flow that follows a role by its correspondences;
 * `Decls.Ends.unused`: after its individual end, a role is no operand and no support of anything on any path;
 * `Decls.Ends.once`: on a path that keeps it, it has no second individual end;
+* `Decls.carried_inj`: the correspondence of an O4 is injective on the parts of its source;
 * `carry_injective`: two distinct roles keep distinct names along an edge, apart from the instances of one site and from
   the two occurrences of one unit, which the formation refuses.
 -/
@@ -85,6 +86,68 @@ theorem Decls.gather_inj {i : Nat} {xs : List Nat} {s : Sym} {a b : Ref} (h : De
     rw [h] at this
     cases this
   · exact Ref.age_inj h
+
+theorem pick_isSome {K A : Type} [DecidableEq K] {l : List (K × A)} {k : K} {a : A} (h : (k, a) ∈ l) :
+    (pick l k).isSome := by
+  unfold pick
+  rw [Option.isSome_map, List.find?_isSome]
+  exact ⟨_, h, decide_eq_true rfl⟩
+
+theorem Decls.parent_lt {p q : Ref} (h : Γ.parent P p = some q) : q.ix < p.ix := by
+  obtain ⟨j, -, h⟩ := Option.bind_eq_some_iff.1 h
+  split at h
+  · rename_i hj; cases h; exact hj
+  · cases h
+
+theorem Decls.mem_kids {p q : Ref} (h : q ∈ Γ.kids P p) : Γ.parent P q = some p :=
+  of_decide_eq_true (List.mem_filter.1 h).2
+
+theorem Decls.kids_nodup (p : Ref) : (Γ.kids P p).Nodup := by
+  refine List.Nodup.sublist List.filter_sublist ?_
+  exact List.Pairwise.map _ (fun a b h e => h (congrArg Ref.ix e)) List.nodup_range
+
+theorem Decls.corr_go {src dst : Ref} : ∀ {n : Nat} {r u : Ref}, Decls.corr.go Γ P src dst n r = some u →
+    dst.ix ≤ u.ix ∧ (r ≠ src → dst.ix < u.ix)
+  | n + 1, r, u, h => by
+    simp only [Decls.corr.go] at h
+    split at h
+    · rename_i hr; cases h; exact ⟨Nat.le_refl _, fun hn => absurd hr hn⟩
+    · obtain ⟨q, -, h⟩ := Option.bind_eq_some_iff.1 h
+      obtain ⟨q', hq', h⟩ := Option.bind_eq_some_iff.1 h
+      obtain ⟨k, -, h⟩ := Option.bind_eq_some_iff.1 h
+      have h₁ := Decls.parent_lt (Decls.mem_kids (List.mem_of_getElem? h))
+      have h₂ := (Decls.corr_go hq').1
+      exact ⟨by omega, fun _ => by omega⟩
+
+theorem Decls.corr_go_inj {src dst : Ref} : ∀ {n m : Nat} {r r' u : Ref}, Decls.corr.go Γ P src dst n r = some u →
+    Decls.corr.go Γ P src dst m r' = some u → r = r'
+  | n + 1, m + 1, r, r', u, h, h' => by
+    have g := Decls.corr_go h
+    have g' := Decls.corr_go h'
+    simp only [Decls.corr.go] at h h'
+    split at h <;> rename_i hr <;> split at h' <;> rename_i hr'
+    · exact hr.trans hr'.symm
+    · cases h; exact absurd (g'.2 hr') (Nat.lt_irrefl _)
+    · cases h'; exact absurd (g.2 hr) (Nat.lt_irrefl _)
+    · obtain ⟨q, hq, h⟩ := Option.bind_eq_some_iff.1 h
+      obtain ⟨p, hp, h⟩ := Option.bind_eq_some_iff.1 h
+      obtain ⟨k, hk, hu⟩ := Option.bind_eq_some_iff.1 h
+      obtain ⟨q', hq', h'⟩ := Option.bind_eq_some_iff.1 h'
+      obtain ⟨p', hp', h'⟩ := Option.bind_eq_some_iff.1 h'
+      obtain ⟨k', hk', hu'⟩ := Option.bind_eq_some_iff.1 h'
+      obtain rfl : p = p' := Option.some.inj
+        ((Decls.mem_kids (List.mem_of_getElem? hu)).symm.trans (Decls.mem_kids (List.mem_of_getElem? hu')))
+      obtain rfl : q = q' := Decls.corr_go_inj hp hp'
+      obtain ⟨h₁, e₁⟩ := List.getElem?_eq_some_iff.1 hu
+      obtain ⟨h₂, e₂⟩ := List.getElem?_eq_some_iff.1 hu'
+      obtain rfl : k = k' := (Decls.kids_nodup p).getElem_inj.1 (e₁.trans e₂.symm)
+      obtain ⟨_, a, -⟩ := List.findIdx?_eq_some_iff_getElem.1 hk
+      obtain ⟨_, b, -⟩ := List.findIdx?_eq_some_iff_getElem.1 hk'
+      exact (of_decide_eq_true a).symm.trans (of_decide_eq_true b)
+
+/-- The correspondence of an O4 is injective on the parts of the source (S1 §63.2). -/
+theorem Decls.corr_inj {src dst r r' u : Ref} (h : Γ.corr P src dst r = some u) (h' : Γ.corr P src dst r' = some u) :
+    r = r' := Decls.corr_go_inj h h'
 
 theorem Role.rename_inj {f g : Ref → Ref} (hf : ∀ a b, f a = f b → a = b ∨ (f a).old = true)
     (hg : ∀ a b, g a = g b → a = b ∨ (g a).old = true) {r r' : Role} (h : r.rename f g = r'.rename f g) :
@@ -193,18 +256,42 @@ theorem carry_injective {v : Spot} {e : Issue × Node} {r r' x : Role} (h : (r, 
                     split at hc'
                     · cases hc
                       cases hc'
-                      by_cases he : u = u'
-                      · exact .inl (he ▸ rfl)
-                      · refine .inr (.inr ⟨i, hn, ?_⟩)
+                      have hocc : ∀ {u}, Role.val u ∈ v.2.roles → ∃ k, (u, k) ∈ v.2.occ := by
+                        intro u h
+                        rcases List.mem_append.1 h with h | h
+                        · obtain ⟨_, _, e⟩ := List.mem_map.1 h; cases e
+                        · obtain ⟨⟨_, k⟩, h₀, e⟩ := List.mem_map.1 h; cases e; exact ⟨k, h₀⟩
+                      obtain ⟨k, hk⟩ := hocc hm
+                      obtain ⟨k', hk'⟩ := hocc hm'
+                      have col : ∀ {u u' k k'}, (u, k) ∈ v.2.occ → (u', k') ∈ v.2.occ → Γ.Part P u p' →
+                          Γ.carried P p' q' u = some u' → ∃ i, Γ.Collides P v.1 v.2 i := by
+                        intro u u' k k' h₁ h₂ hu hw
+                        refine ⟨i, hn, ?_⟩
                         simp only [hs, ho, hd]
-                        have hocc : ∀ {u}, Role.val u ∈ v.2.roles → ∃ k, (u, k) ∈ v.2.occ := by
-                          intro u h
-                          rcases List.mem_append.1 h with h | h
-                          · obtain ⟨_, _, e⟩ := List.mem_map.1 h; cases e
-                          · obtain ⟨⟨_, k⟩, h₀, e⟩ := List.mem_map.1 h; cases e; exact ⟨k, h₀⟩
-                        obtain ⟨k, hk⟩ := hocc hm
-                        obtain ⟨k', hk'⟩ := hocc hm'
-                        exact ⟨_, hk, _, hk', fun h => he h.symm, _, hw, .inr hw'⟩
+                        exact ⟨_, h₁, hu, _, hw, pick_isSome h₂⟩
+                      by_cases hu : Γ.Part P u p' <;> by_cases hu' : Γ.Part P u' p'
+                      · have hv : ∀ {u}, Γ.Part P u p' → Γ.carried P p' q' u = some w →
+                            Γ.corr P p' q' u = some w ∨ u = w := by
+                          intro u hu h
+                          simp only [Decls.carried, Decls.moved, hu, ite_true] at h
+                          split at h
+                          · cases hcu : Γ.corr P p' q' u with
+                            | none => rw [hcu] at h; right; cases h; rfl
+                            | some y => rw [hcu] at h; left; cases h; rfl
+                          · cases h
+                        rcases hv hu hw with h₁ | rfl
+                        · rcases hv hu' hw' with h₂ | rfl
+                          · exact .inl (Decls.corr_inj h₁ h₂ ▸ rfl)
+                          · exact .inr (.inr (col hk hk' hu hw))
+                        · exact .inr (.inr (col hk' hk hu' hw'))
+                      · have : u' = w := by simpa [Decls.carried, hu'] using hw'
+                        exact .inr (.inr (col hk (this ▸ hk') hu hw))
+                      · have : u = w := by simpa [Decls.carried, hu] using hw
+                        exact .inr (.inr (col hk' (this ▸ hk) hu' hw'))
+                      · left
+                        have h₁ : u = w := by simpa [Decls.carried, hu] using hw
+                        have h₂ : u' = w := by simpa [Decls.carried, hu'] using hw'
+                        rw [h₁, h₂]
                     · cases hc'
                   · cases hc'
                 · cases hc
