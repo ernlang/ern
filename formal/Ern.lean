@@ -73,6 +73,7 @@ import Ern.ConcurrencyModel.WitnessSafeCycle
 import Ern.ConcurrencyModel.WitnessSafeExec
 import Ern.ConcurrencyModel.WitnessSafeShared
 import Ern.ControlFlow.Boot
+import Ern.ControlFlow.Capacity
 import Ern.ControlFlow.Closed
 import Ern.ControlFlow.Content
 import Ern.ControlFlow.Defer
@@ -98,6 +99,7 @@ import Ern.Corpus.ConcurrencyMutex
 import Ern.Corpus.ConcurrencySafe
 import Ern.Corpus.ControlFlowBase
 import Ern.Corpus.ControlFlowBoot
+import Ern.Corpus.ControlFlowCapacity
 import Ern.Corpus.ControlFlowCases
 import Ern.Corpus.ControlFlowClosed
 import Ern.Corpus.ControlFlowDefer
