@@ -346,7 +346,28 @@ theorem contentInv_of_check {Θ : Contracts} {st : Shared} (hk : KInvCA st.S)
 
 /-! ## The step function of the witnesses -/
 
-variable {X : Type}
+/-- An extension of the witnesses with a decidable sufficient condition for its transitions without
+observation and the function that gives their result (B1.7, last row). -/
+class Adapter (at4 : List Nat) (roots : Bool) (X : Type) where
+  ext : Ext (wΘ at4 roots) X
+  chk : Nat → X → List LVal → Shared → Prop
+  dec : ∀ c x args st, Decidable (chk c x args st)
+  out : Nat → X → List LVal → Shared → Out (wΘ at4 roots) X
+  sound : ∀ {m c x args st}, chk c x args st → ext.Adm m c x args st .none ∧
+    ext.Succ c x args st .none (out c x args st)
+
+instance {X : Type} [A : Adapter at4 roots X] (c : Nat) (x : X) (args : List LVal) (st : Shared) :
+    Decidable (A.chk c x args st) := A.dec c x args st
+
+/-- The plans of the represented forms alone need no extension (B1.7). -/
+instance : Adapter at4 roots Empty where
+  ext := Ext.empty _
+  chk _ x := x.elim
+  dec _ x := x.elim
+  out _ x := x.elim
+  sound {_ _ x} := x.elim
+
+variable {X : Type} [A : Adapter at4 roots X]
 
 /-- One transition of context `c` for the observation `o` (B1.1.7–9). -/
 def advance (P : Program (wΘ at4 roots) X) (c : Nat) (o : Obs) (σ : Config (Ctl (wΘ at4 roots) X)) :
@@ -358,10 +379,16 @@ def advance (P : Program (wΘ at4 roots) X) (c : Nat) (o : Obs) (σ : Config (Ct
     | none => match request P q with
       | some (.core d) => (.op c (.core d) o (labels σ.st.S c d o) none, σ.next c
           ⟨some (resumeDone P q (result d o).1 (result d o).2), none⟩ (effect c d o σ.st))
-      | _ => (.tau c, σ)
+      | some (.ext x args) =>
+        let out := A.out c x args σ.st
+        (.op c (.ext x args) .none out.lbls (out.fresh.map Prod.fst), σ.next c
+          ⟨if out.retire then none else some (resume P q out.w), out.fresh⟩ out.st)
+      | none => if c = 0 ∧ q.phase = .returned then
+            (.complete, σ.next 0 ⟨some { q with phase := .completed }, none⟩ σ.st)
+          else (.tau c, σ)
 
-/-- The next transition of `c` is a local one, or a request that is legal, enabled and has the admissible
-observation `o`. -/
+/-- The next transition of `c` is a local one, the record of completion, or a request that is legal,
+enabled and has the admissible observation `o`. -/
 def Ready (P : Program (wΘ at4 roots) X) (m : Mach) (c : Nat) (o : Obs)
     (σ : Config (Ctl (wΘ at4 roots) X)) : Prop :=
   match σ.Q c with
@@ -371,7 +398,8 @@ def Ready (P : Program (wΘ at4 roots) X) (m : Mach) (c : Nat) (o : Obs)
     | none => match request P q with
       | some (.core d) => σ.st.L.reg.isEmpty = true ∧ σ.st.L.ar.isEmpty = true ∧
           Check c d σ.st.S σ.st.V ∧ Enabled d σ.st ∧ AdmCheck m d σ.st.S σ.st.V o
-      | _ => False
+      | some (.ext x args) => o = .none ∧ A.chk c x args σ.st
+      | none => c = 0 ∧ q.phase = .returned
 
 instance (P : Program (wΘ at4 roots) X) (m : Mach) (c : Nat) (o : Obs)
     (σ : Config (Ctl (wΘ at4 roots) X)) : Decidable (Ready P m c o σ) := by
@@ -382,9 +410,9 @@ instance (P : Program (wΘ at4 roots) X) (m : Mach) (c : Nat) (o : Obs)
     · split <;> infer_instance
 
 /-- `advance` is a transition of the machine. -/
-theorem advance_step {P : Program (wΘ at4 roots) X} {E : Ext (wΘ at4 roots) X} {m : Mach} {c : Nat}
+theorem advance_step {P : Program (wΘ at4 roots) X} {m : Mach} {c : Nat}
     {o : Obs} {σ : Config (Ctl (wΘ at4 roots) X)} (h : Ready P m c o σ) :
-    Step P E m σ (advance P c o σ).1 (.running (advance P c o σ).2) := by
+    Step P A.ext m σ (advance P c o σ).1 (.running (advance P c o σ).2) := by
   unfold Ready at h
   cases hq : σ.Q c with
   | none => simp [hq] at h
@@ -407,7 +435,20 @@ theorem advance_step {P : Program (wΘ at4 roots) X} {E : Ext (wΘ at4 roots) X}
             ⟨some (resumeDone P q (result d o).1 (result d o).2), none⟩ (effect c d o σ.st)) := by
           simp [advance, hq, ht, hr]
         rw [this]; exact step_core hq hr (legal_of_check hL hc) he (adm_of_check ho)
-      · exact h.elim
+      · rename_i x args hr
+        obtain ⟨rfl, hc⟩ := h
+        obtain ⟨ha, hs⟩ := A.sound (m := m) hc
+        have : advance P c .none σ = (.op c (.ext x args) .none (A.out c x args σ.st).lbls
+            ((A.out c x args σ.st).fresh.map Prod.fst), σ.next c
+              ⟨if (A.out c x args σ.st).retire then none else some (resume P q (A.out c x args σ.st).w),
+                (A.out c x args σ.st).fresh⟩ (A.out c x args σ.st).st) := by
+          simp [advance, hq, ht, hr]
+        rw [this]; exact .op (out := A.out c x args σ.st) hq hr ha hs
+      · rename_i hr
+        obtain ⟨rfl, hp⟩ := h
+        have : advance P 0 o σ = (.complete, σ.next 0 ⟨some { q with phase := .completed }, none⟩
+            σ.st) := by simp [advance, hq, ht, hr, hp]
+        rw [this]; exact .complete hq hp
 
 /-- The configurations of a schedule: each entry gives the acting context and its observation. -/
 def after (P : Program (wΘ at4 roots) X) (σ : Config (Ctl (wΘ at4 roots) X)) :
@@ -435,9 +476,9 @@ instance instDecidableRuns (P : Program (wΘ at4 roots) X) (m : Mach) :
     inferInstanceAs (Decidable (Ready P m t.1 t.2 σ ∧ _))
 
 /-- A schedule whose transitions are ready is a finite prefix of an execution. -/
-theorem runs_run {P : Program (wΘ at4 roots) X} {E : Ext (wΘ at4 roots) X} {m : Mach} :
+theorem runs_run {P : Program (wΘ at4 roots) X} {m : Mach} :
     ∀ {ts : List (Nat × Obs)} {σ : Config (Ctl (wΘ at4 roots) X)}, Runs P m σ ts →
-      Run (Step P E m) (.running σ) (trace P σ ts) (.running (after P σ ts))
+      Run (Step P A.ext m) (.running σ) (trace P σ ts) (.running (after P σ ts))
   | [], _, _ => .nil _
   | _ :: _, _, h => .cons (advance_step h.1) (runs_run h.2)
 

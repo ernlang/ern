@@ -382,7 +382,7 @@ theorem runs_keep_content {p : Plan Θ₁ Empty} {ts : List (Nat × Obs)}
     (h : Runs (prog p) .typed (cfg 0 p) ts) :
     (∀ x ∈ trace (prog p) (cfg 0 p) ts, ContentInv Θ₁ x.1.st) ∧
       ContentInv Θ₁ (after (prog p) (cfg 0 p) ts).st :=
-  let ⟨h₁, h₂⟩ := contentInv_run (wΘ_dd _ _) Ext.empty_keepsContent (runs_run (E := Ext.empty Θ₁) h)
+  let ⟨h₁, h₂⟩ := contentInv_run (wΘ_dd _ _) Ext.empty_keepsContent (runs_run h)
     setup_content.1
   ⟨h₁, h₂ _ (.inl rfl)⟩
 
