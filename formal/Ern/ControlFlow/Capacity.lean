@@ -47,10 +47,31 @@ def ScopeDecl.around (d : ScopeDecl) (b : Nat × Nat) : Nat × Nat :=
 the actions that it leaves registered in the enclosing activation. -/
 def Plan.bounds : Plan Θ X → Nat × Nat
   | .skip | .exit _ _ | .trap | .intro _ _ => (0, 0)
-  | .op _ _ p q | .seq p q | .cond _ p q => (max p.bounds.1 q.bounds.1, max p.bounds.2 q.bounds.2)
+  | .op _ _ p q | .seq p q | .cond _ p q | .edge _ p q =>
+      (max p.bounds.1 q.bounds.1, max p.bounds.2 q.bounds.2)
   | .loop p | .block _ _ p => p.bounds
   | .scope d p => d.around p.bounds
   | .register a p => (0, (a.region.around p.bounds).1)
+
+theorem ScopeDecl.around_mono (d : ScopeDecl) {b b' : Nat × Nat} (h₁ : b.1 ≤ b'.1) (h₂ : b.2 ≤ b'.2) :
+    (d.around b).1 ≤ (d.around b').1 ∧ (d.around b).2 ≤ (d.around b').2 := by
+  unfold ScopeDecl.around; split <;> constructor <;> simp only <;> omega
+
+/-- The body of an action placed on an edge is within the bounds of the body (B2.1.4). -/
+theorem Plan.atEdge_bounds (v : Option Way) : ∀ (p : Plan Θ X),
+    (p.atEdge v).bounds.1 ≤ p.bounds.1 ∧ (p.atEdge v).bounds.2 ≤ p.bounds.2
+  | .op _ _ p q | .seq p q | .cond _ p q => by
+    have h₁ := atEdge_bounds v p
+    have h₂ := atEdge_bounds v q
+    simp only [Plan.atEdge, Plan.bounds]; omega
+  | .edge w p q => by
+    have h₁ := atEdge_bounds v p
+    have h₂ := atEdge_bounds v q
+    unfold Plan.atEdge
+    split <;> simp only [Plan.bounds] <;> omega
+  | .loop p | .block _ _ p => atEdge_bounds v p
+  | .scope d p => d.around_mono (atEdge_bounds v p).1 (atEdge_bounds v p).2
+  | .register _ _ | .skip | .exit _ _ | .trap | .intro _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩
 
 /-- The bound of the units due at once during the run of a plan (B2.1.4). -/
 def Plan.peak (p : Plan Θ X) : Nat := p.bounds.1
@@ -209,6 +230,7 @@ theorem move_room {M : Nat} {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move �
     cases b
     · exact (two hq).2
     · exact (two hq).1
+  case edge => exact (two hq).2
   case loop => exact ⟨hq.1, hq.1, RoomK.mono (Nat.le_of_eq (Nat.max_self _)) hq.2⟩
   case block => exact hq
   case exit => exact hq.2
@@ -253,7 +275,9 @@ theorem move_room {M : Nat} {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move �
     have h₄ : dueK (.closing w pay A a t :: k) = total A.due + dueK k := total_append ..
     have h₅ := A.due_le
     simp only at h
-    exact ⟨show dueK (.closing w pay A a t :: k) + a.peak ≤ M by omega, h₁, fun a h => h₂ a (.tail _ h), h₃⟩
+    have h₆ : (Plan.scope a.decl.region (a.body.atEdge w)).peak ≤ a.peak :=
+      (a.decl.region.around_mono (a.body.atEdge_bounds w).1 (a.body.atEdge_bounds w).2).1
+    exact ⟨show dueK (.closing w pay A a t :: k) + _ ≤ M by omega, h₁, fun a h => h₂ a (.tail _ h), h₃⟩
   case finish => exact ⟨hq.2.1, hq.2.2.1, hq.2.2.2⟩
   case free => exact hq
   case retire w _ _ _ _ _ =>
@@ -315,12 +339,13 @@ def Reserve.Has (R : Reserve) (p : Nat) : Prop := p = R.prov ∨ p ∈ R.slots
 /-- The passive value does not designate a reserved place (B2.1.4: an internal name is not a source binding). -/
 def LVal.Tidy (R : Reserve) : LVal → Prop
   | .desig _ p => ¬ R.Has p
+  | .desigs l => ∀ t ∈ l, ¬ R.Has t.2
   | .data _ => True
 
 /-- The operand is not the literal designation of a reserved place. -/
 def Opd.Tidy (R : Reserve) : Opd → Prop
   | .lit v => v.Tidy R
-  | .var _ => True
+  | .var _ | .nth _ _ => True
 
 /-- No binding designates a reserved place. -/
 def TidyEnv (R : Reserve) (env : Env) : Prop := ∀ x v, env x = some v → v.Tidy R
@@ -355,6 +380,10 @@ def Head.Tidy (R : Reserve) : Head Θ X → Prop
   | .readV d | .write d _ | .endV d | .observe d _ | .store d _ _ | .cas d _ _ _ _ _ | .derive d _
   | .release d => d.Tidy R
   | .rmw d _ f _ => d.Tidy R ∧ ∀ vs v v', (Θ.modRes f vs v v').Tidy R
+  | .split d rs => d.Tidy R ∧ ∀ r ∈ rs, ∀ o ∈ r, o.Tidy R
+  | .transfer s d => s.Tidy R ∧ d.Tidy R
+  | .depend d _ | .install _ d | .pin d | .unpin d _ => d.Tidy R
+  | .fin e => e.Tidy R
   | .join _ => True
   | .ext _ _ => False
 
@@ -363,12 +392,25 @@ the preparations, the deferred bodies and the lists of ends. -/
 def Plan.Tidy (R : Reserve) : Plan Θ X → Prop
   | .skip | .trap => True
   | .op h _ p q => h.Tidy R ∧ p.Tidy R ∧ q.Tidy R
-  | .seq p q | .cond _ p q => p.Tidy R ∧ q.Tidy R
+  | .seq p q | .cond _ p q | .edge _ p q => p.Tidy R ∧ q.Tidy R
   | .loop p | .block _ _ p => p.Tidy R
   | .exit _ o => ∀ e, o = some e → e.Tidy R
   | .scope d p => d.Tidy R ∧ p.Tidy R
   | .intro _ o => o.Tidy R
   | .register a p => (∀ e ∈ a.prep, e.2.Tidy R) ∧ a.region.Tidy R ∧ p.Tidy R
+
+/-- A tidy body stays tidy once placed on an edge (B2.1.4). -/
+theorem Plan.Tidy.atEdge {R : Reserve} (v : Option Way) : ∀ {p : Plan Θ X}, p.Tidy R → (p.atEdge v).Tidy R
+  | .op _ _ _ _, h => ⟨h.1, atEdge v h.2.1, atEdge v h.2.2⟩
+  | .seq _ _, h | .cond _ _ _, h => ⟨atEdge v h.1, atEdge v h.2⟩
+  | .loop p, h | .block _ _ p, h => atEdge (p := p) v h
+  | .scope _ _, h => ⟨h.1, atEdge v h.2⟩
+  | .edge w _ _, h => by
+    unfold Plan.atEdge
+    split
+    · exact atEdge v h.1
+    · exact atEdge v h.2
+  | .register _ _, h | .skip, h | .exit _ _, h | .trap, h | .intro _ _, h => h
 
 /-! ## The hygiene of a control -/
 
@@ -415,6 +457,13 @@ theorem Opd.Tidy.eval {env : Env} (he : TidyEnv R env) {o : Opd} (h : o.Tidy R) 
   cases o with
   | lit w => cases hv; exact h
   | var x => exact he x v hv
+  | nth x i =>
+    simp only [Opd.eval] at hv
+    split at hv
+    · rename_i l hl
+      obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.1 hv
+      exact he x _ hl t (List.mem_of_getElem? ht)
+    · cases hv
 
 theorem evalAll_tidy {env : Env} (he : TidyEnv R env) : ∀ {os : List Opd} {vs : List LVal},
     (∀ o ∈ os, o.Tidy R) → evalAll env os = some vs → ∀ v ∈ vs, v.Tidy R
@@ -517,44 +566,45 @@ theorem tau_tidy {q q' : Ctl Θ X} (h : tauStep q = some q') (hq : q.Tidy R) : q
       cases b
       · exact hc.2
       · exact hc.1
-    case h_6 => cases h; exact ⟨he, hp, hc, List.forall_mem_cons.2 ⟨hc, hk⟩⟩
-    case h_7 => cases h; exact ⟨he, hp, hc, List.forall_mem_cons.2 ⟨trivial, hk⟩⟩
-    case h_8 => cases h; exact ⟨he, none_, trivial, hk⟩
-    case h_9 =>
+    case h_6 => cases h; exact ⟨he, hp, hc.2, hk⟩
+    case h_7 => cases h; exact ⟨he, hp, hc, List.forall_mem_cons.2 ⟨hc, hk⟩⟩
+    case h_8 => cases h; exact ⟨he, hp, hc, List.forall_mem_cons.2 ⟨trivial, hk⟩⟩
+    case h_9 => cases h; exact ⟨he, none_, trivial, hk⟩
+    case h_10 =>
       obtain ⟨v, hv, h⟩ := Option.map_eq_some_iff.1 h
       cases h
       exact ⟨he, fun w hw => by cases hw; exact (hc _ rfl).eval he hv, trivial, hk⟩
-    case h_10 => cases h; exact ⟨he, hp, trivial, hk.2⟩
     case h_11 => cases h; exact ⟨he, hp, trivial, hk.2⟩
-    case h_12 =>
+    case h_12 => cases h; exact ⟨he, hp, trivial, hk.2⟩
+    case h_13 =>
       split at h
       · cases h; exact ⟨bind_tidy he _ hp, none_, trivial, hk.2⟩
       · cases h; exact ⟨he, hp, trivial, hk.2⟩
-    case h_13 =>
+    case h_14 =>
       obtain ⟨v, hv, h⟩ := Option.bind_eq_some_iff.1 h
       obtain ⟨k₁, hk', h⟩ := Option.map_eq_some_iff.1 h
       cases h
       have hv' : TidyPay R (some v) := fun w hw => by cases hw; exact Opd.Tidy.eval he hc hv
       exact ⟨bind_tidy he (some _) hv', hp, trivial, onLexical_tidy (f := (·.introduce _)) (fun A h => h) hk' hk⟩
-    case h_14 =>
+    case h_15 =>
       obtain ⟨vs, hv, h⟩ := Option.bind_eq_some_iff.1 h
       obtain ⟨k₁, hk', h⟩ := Option.map_eq_some_iff.1 h
       cases h
       exact ⟨he, hp, trivial, onLexical_tidy (f := (·.enroll ⟨_, vs, _⟩)) (fun A h => ⟨h.1,
         List.forall_mem_cons.2 ⟨⟨hc.2.1, capture_tidy he hc.1 hv, hc.2.2⟩, h.2⟩⟩) hk' hk⟩
-    case h_15 =>
+    case h_16 =>
       split at h
       · cases h; exact ⟨he, hp, hc.2, List.forall_mem_cons.2 ⟨hc.1, hk⟩⟩
       · cases h
-    case h_16 => cases h; exact ⟨he, hp, ⟨hk.1, agenda_tidy hk.1 _⟩, hk.2⟩
     case h_17 => cases h; exact ⟨he, hp, ⟨hk.1, agenda_tidy hk.1 _⟩, hk.2⟩
-    case h_18 =>
+    case h_18 => cases h; exact ⟨he, hp, ⟨hk.1, agenda_tidy hk.1 _⟩, hk.2⟩
+    case h_19 =>
       cases h
       obtain ⟨hA, ht⟩ := hc
       obtain ⟨ha, ht⟩ := List.forall_mem_cons.1 ht
-      exact ⟨install_tidy he ha.2.1, none_, ⟨ha.1, ha.2.2⟩, List.forall_mem_cons.2 ⟨⟨hp, hA, ht⟩, hk⟩⟩
-    case h_19 => cases h; exact ⟨he, hk.1.1, hk.1.2, hk.2⟩
-    case h_20 =>
+      exact ⟨install_tidy he ha.2.1, none_, ⟨ha.1, ha.2.2.atEdge _⟩, List.forall_mem_cons.2 ⟨⟨hp, hA, ht⟩, hk⟩⟩
+    case h_20 => cases h; exact ⟨he, hk.1.1, hk.1.2, hk.2⟩
+    case h_21 =>
       split at h
       · cases h
         refine ⟨fun x v hv => ?_, hp, ?_, hk⟩
@@ -564,7 +614,7 @@ theorem tau_tidy {q q' : Ctl Θ X} (h : tauStep q = some q') (hq : q.Tidy R) : q
           · exact he x v hv
         · cases ‹Option Way› <;> exact trivial
       · cases h
-    case h_21 => cases h
+    case h_22 => cases h
 
 /-! ## The requests of the fragment -/
 
@@ -577,6 +627,9 @@ def Demand.Within (R : Reserve) : Demand Θ → Prop
   | .readV _ p | .write _ p _ | .endV p | .observe _ p _ | .store _ p _ _ | .cas _ p _ _ _ _ _
   | .derive _ p _ => ¬ R.Has p
   | .rmw _ p _ f _ => ¬ R.Has p ∧ ∀ vs v v', (Θ.modRes f vs v v').Tidy R
+  | .split _ p rs => ¬ R.Has p ∧ ∀ r ∈ rs, ∀ q ∈ r, ¬ R.Has q
+  | .transfer _ src _ dst => ¬ R.Has src ∧ ¬ R.Has dst
+  | .depend _ p _ | .install _ _ p | .pin _ p | .unpin _ p _ => ¬ R.Has p
   | .alloc pr ow s => pr = R.prov ∧ ow ∈ R.slots ∧ s.OneRoot
   | .join _ | .release _ | .free _ _ | .bootExit => True
   | .bootDerive _ _ _ | .bootEnter _ _ => False
@@ -587,7 +640,25 @@ theorem Opd.Tidy.desig {env : Env} (he : TidyEnv R env) {o : Opd} (h : o.Tidy R)
   have := h.eval he h₁
   cases v with
   | desig a p => cases h₂; exact this
-  | data => cases h₂
+  | data | desigs => cases h₂
+
+theorem placesOf_tidy {env : Env} (he : TidyEnv R env) : ∀ {os : List Opd} {ps : List Nat},
+    (∀ o ∈ os, o.Tidy R) → placesOf env os = some ps → ∀ q ∈ ps, ¬ R.Has q
+  | [], _, _, h => by cases h; simp
+  | o :: os, ps, ho, h => by
+    obtain ⟨t, ht, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨ps', h', rfl⟩ := Option.map_eq_some_iff.1 h
+    exact List.forall_mem_cons.2 ⟨Opd.Tidy.desig he (ho o (.head _)) ht,
+      placesOf_tidy he (fun o h => ho o (.tail _ h)) h'⟩
+
+theorem regionsOf_tidy {env : Env} (he : TidyEnv R env) : ∀ {rs : List (List Opd)} {ps : List (List Nat)},
+    (∀ r ∈ rs, ∀ o ∈ r, o.Tidy R) → regionsOf env rs = some ps → ∀ r ∈ ps, ∀ q ∈ r, ¬ R.Has q
+  | [], _, _, h => by cases h; simp
+  | r :: rs, ps, ho, h => by
+    obtain ⟨t, ht, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨ps', h', rfl⟩ := Option.map_eq_some_iff.1 h
+    exact List.forall_mem_cons.2 ⟨placesOf_tidy he (ho r (.head _)) ht,
+      regionsOf_tidy he (fun r h => ho r (.tail _ h)) h'⟩
 
 theorem Head.Tidy.within {env : Env} (he : TidyEnv R env) {h : Head Θ X} (hh : h.Tidy R) {r : Req Θ X}
     (hr : h.request env = some r) : ∃ d, r = .core d ∧ d.Within R ∧ ∀ pr ow s, d ≠ .alloc pr ow s := by
@@ -598,7 +669,31 @@ theorem Head.Tidy.within {env : Env} (he : TidyEnv R env) {h : Head Θ X} (hh : 
     exact ⟨_, rfl, hh.2 _ (evalAll_tidy he hh.1 h), by simp⟩
   | ext => exact hh.elim
   | join t => obtain ⟨v, h, rfl⟩ := Option.map_eq_some_iff.1 hr; exact ⟨_, rfl, trivial, by simp⟩
-  | readV | endV | observe | derive | release =>
+  | split =>
+    obtain ⟨t, h, hr⟩ := Option.bind_eq_some_iff.1 hr
+    obtain ⟨ps, hp, rfl⟩ := Option.map_eq_some_iff.1 hr
+    exact ⟨_, rfl, ⟨Opd.Tidy.desig he hh.1 h, regionsOf_tidy he hh.2 hp⟩, by simp⟩
+  | transfer =>
+    obtain ⟨t, h, hr⟩ := Option.bind_eq_some_iff.1 hr
+    obtain ⟨u, h', rfl⟩ := Option.map_eq_some_iff.1 hr
+    exact ⟨_, rfl, ⟨Opd.Tidy.desig he hh.1 h, Opd.Tidy.desig he hh.2 h'⟩, by simp⟩
+  | depend | unpin =>
+    obtain ⟨t, h, hr⟩ := Option.bind_eq_some_iff.1 hr
+    obtain ⟨u, h', rfl⟩ := Option.map_eq_some_iff.1 hr
+    exact ⟨_, rfl, Opd.Tidy.desig he hh h, by simp⟩
+  | install =>
+    obtain ⟨u, h', hr⟩ := Option.bind_eq_some_iff.1 hr
+    obtain ⟨t, h, rfl⟩ := Option.map_eq_some_iff.1 hr
+    exact ⟨_, rfl, Opd.Tidy.desig he hh h, by simp⟩
+  | fin e =>
+    obtain ⟨d, h, rfl⟩ := Option.map_eq_some_iff.1 hr
+    cases e with
+    | release o => obtain ⟨t, h, rfl⟩ := Option.map_eq_some_iff.1 h; exact ⟨_, rfl, trivial, by simp⟩
+    | endV o =>
+      obtain ⟨t, h', rfl⟩ := Option.map_eq_some_iff.1 h
+      have hh : o.Tidy R := hh
+      exact ⟨_, rfl, Opd.Tidy.desig he hh h', by simp⟩
+  | readV | endV | observe | derive | release | pin =>
     obtain ⟨t, h, rfl⟩ := Option.map_eq_some_iff.1 hr
     first
       | exact ⟨_, rfl, Opd.Tidy.desig he hh h, by simp⟩
@@ -644,8 +739,17 @@ theorem Ctl.Tidy.request {P : Program Θ X} {q : Ctl Θ X} (hq : q.Tidy R) (hu :
     · exact ⟨_, rfl, Opd.Tidy.desig hq.env he h, by simp⟩
   · exact ⟨_, rfl, trivial, by simp⟩
 
-/-- The result of a request of the fragment designates no reserved place: an O1 keeps its region, and an O14
-returns a new place (S1 §60, §71). -/
+theorem splitDesigs_tidy {n p : Nat} {rs : List (List Nat)} (hp : ¬ R.Has p)
+    (hr : ∀ r ∈ rs, ∀ q ∈ r, ¬ R.Has q) : (LVal.desigs (splitDesigs n p rs)).Tidy R := by
+  intro t ht
+  obtain ⟨⟨r, i⟩, hm, rfl⟩ := List.mem_map.1 ht
+  have hm : r ∈ rs := by rw [(List.mem_zipIdx hm).2.2]; exact List.getElem_mem _
+  match r, hm with
+  | [q], hm => exact hr _ hm _ (.head _)
+  | [], _ | _ :: _ :: _, _ => exact hp
+
+/-- The result of a request of the fragment designates no reserved place: an O1 keeps its region, the regions of
+an O2 are among those it names, and an O14 returns a new place (S1 §60, §61, §71). -/
 theorem Demand.Within.result {S : SC} (hlt : ∀ p, R.Has p → p < S.P.length) {d : Demand Θ} (hd : d.Within R)
     (o : Obs) : TidyPay R (Ern.ControlFlow.result S d o).2 := by
   intro v hv
@@ -654,6 +758,7 @@ theorem Demand.Within.result {S : SC} (hlt : ∀ p, R.Has p → p < S.P.length) 
     | exact hd
     | exact hd.2 _ _ _
     | trivial
+    | exact splitDesigs_tidy hd.1 hd.2
     | exact fun h => Nat.lt_irrefl _ (hlt _ h)
 
 /-- The continuation of an operation keeps the hygiene of the control (B2.1.4). -/
@@ -772,7 +877,8 @@ private theorem cleanup_active {s : S3} {j : Nat} {y : Authority} (h : (cleanup 
     (fun y h => by by_cases hy : HolderLive s y.holder <;> simp_all) h ha
 
 /-- An operation of the fragment keeps the isolation of each reserved place, by its direct and its indirect
-effects (S1 §§60–71; B2.1.4): an O1 covers no reserved leaf; the storage that dies with an O12 or an O13 is
+effects (S1 §§60–75; B2.1.4): an O1 and an O2 cover no reserved leaf; an O4 moves the storage that its
+source owns, and no reserved place is owned by a place; the storage that dies with an O12 or an O13 is
 owned by a place, and a reserved place is owned by the frame. -/
 theorem Reserved.step {R : Reserve} (h : Reserved S f x) (hx : R.Has x) {V : Content} {L : Admin}
     {c : Nat} {d : Demand Θ} {o : Obs} (hk : KPre c d ⟨S, V, L⟩) (hd : d.Within R)
@@ -793,6 +899,45 @@ theorem Reserved.step {R : Reserve} (h : Reserved S f x) (hx : R.Has x) {V : Con
     · exact ⟨y, h', ha, hl, rfl⟩
     · obtain ⟨-, -, hp⟩ := mem_footprint.1 hl
       exact absurd hp (h.not_part (hne hd))
+  | split a p rs =>
+    refine h.same rfl h.alive fun j y hy ha hl => ?_
+    have hy : (S.A ++ (splitRegions S rs).map fun r =>
+      ⟨.modify, some a, r, .frame (S.view c).top, true⟩)[j]? = some y := hy
+    rcases Nat.lt_or_ge j S.A.length with hj | hj
+    · rw [List.getElem?_append_left hj] at hy; exact ⟨y, hy, ha, hl, rfl⟩
+    · rw [List.getElem?_append_right hj] at hy
+      obtain ⟨r, hr, rfl⟩ := List.mem_map.1 (List.mem_of_getElem? hy)
+      obtain ⟨qs, hqs, rfl⟩ := List.mem_map.1 hr
+      obtain ⟨q, hq, hl⟩ := List.mem_flatMap.1 hl
+      exact absurd (mem_footprint.1 hl).2.2 (h.not_part (hne (hd.2 qs hqs q hq)))
+  | transfer a src a' dst =>
+    obtain ⟨⟨pl, h₁, h₂, h₃⟩, h₄, h₅, h₆⟩ := h
+    have hP : (transferEffC S c src dst).P[x]? = some pl := by
+      show (transferEff (S.view c) src dst).P[x]? = _
+      rw [transfer_P_get, show (S.view c).P[x]? = some pl from h₁]
+      simp [h₃, heldIn]
+    refine ⟨⟨pl, hP, h₂, h₃⟩, ?_, h₅, fun j y hy ha hl => ?_⟩
+    · show isLeaf (transferEff (S.view c) src dst).P x
+      simp only [isLeaf, transfer_len, transfer_parentOf]; exact h₄
+    · have hy : (transferEff (S.view c) src dst).A[j]? = some y := hy
+      rw [transfer_A_get] at hy
+      obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.1 hy
+      have := h₆ j z hz (by revert ha; split <;> exact id) (by revert hl; split <;> exact id)
+      split <;> exact this
+  | install b a p =>
+    show Reserved (S.set (storeEff (S.view c) b p)) f x
+    unfold storeEff
+    split
+    · rename_i z hz
+      refine h.same rfl h.alive fun j y hy ha hl => ?_
+      have hy : (S.A.set b { z with holder := .place p })[j]? = some y := hy
+      rw [List.getElem?_set] at hy
+      split at hy
+      · rename_i e
+        split at hy <;> cases hy
+        exact ⟨z, e ▸ hz, ha, hl, rfl⟩
+      · exact ⟨y, hy, ha, hl, rfl⟩
+    · exact keep rfl rfl rfl
   | release a =>
     show Reserved (S.set (releaseEff (S.view c) a)) f x
     unfold releaseEff
@@ -960,6 +1105,60 @@ theorem Units.keep {S' : SC} (h : Units R S L) (hf : f ∈ S.frames) (hf' : f �
   exact ⟨fun ⟨pl, o, h₁, h₂, h₃, h₄⟩ => ⟨pl, o, h₁, h₂, h₃, hd x pl o h₁ h₂ h₃ ▸ h₄⟩,
     fun ⟨pl, o, h₁, h₂, h₃, h₄⟩ => ⟨pl, o, h₁, h₂, h₃, (hd x pl o h₁ h₂ h₃).trans h₄⟩⟩
 
+/-- The part that corresponds to a part of the source is the destination or has a parent (S1 §63.2). -/
+theorem corr_root {P : List Place} {src dst r r' : Nat} (h : corr P src dst r = some r') :
+    r' = dst ∨ parentOf P r' ≠ none := by
+  unfold corr at h
+  cases r with
+  | zero => simp only [corrF] at h; split at h <;> cases h; exact .inl rfl
+  | succ n =>
+    simp only [corrF] at h
+    split at h
+    · cases h; exact .inl rfl
+    · split at h
+      · split at h
+        · obtain ⟨p', -, h⟩ := Option.bind_eq_some_iff.1 h
+          exact .inr (by rw [(mem_kids.1 (List.mem_of_getElem? h)).2]; simp)
+        · cases h
+      · cases h
+
+/-- An O4 between two places that are not slots keeps the units: the storage that it moves is owned within its
+source before, and within its destination after (S1 §63). -/
+theorem Units.transfer (h : Units R S L) {c src dst : Nat} (hf : f ∈ S.frames)
+    (hs : ∀ o ∈ R.slots, Reserved S f o) (hs' : ∀ o ∈ R.slots, Reserved (transferEffC S c src dst) f o)
+    (h₁ : ∀ o ∈ R.slots, o ≠ src) (h₂ : ∀ o ∈ R.slots, o ≠ dst) : Units R (transferEffC S c src dst) L := by
+  have hlen : (transferEffC S c src dst).P.length = S.P.length := transfer_len (S.view c) src dst
+  refine ⟨fun x => ?_, fun t ht x => ?_, h.apart, fun t ht => hlen ▸ h.old t ht⟩
+  · rw [← h.supplied x, Reserved.supplied (S := transferEffC S c src dst) hf hs', Reserved.supplied hf hs]
+    have hP : (transferEffC S c src dst).P[x]? = _ := transfer_P_get (S.view c) src dst x
+    rw [hP]
+    constructor
+    · rintro ⟨pl, o, h₃, ho, h₄, h₅⟩
+      obtain ⟨pl', h₆, rfl⟩ := Option.map_eq_some_iff.1 h₃
+      split at h₄
+      · rename_i hh
+        cases hw : pl'.owner with
+        | frame g => rw [hw] at hh; exact hh.elim
+        | place r =>
+          have h₄ : mvTo S.P src dst pl'.owner = .place o := h₄
+          rw [hw] at h₄
+          simp only [mvTo, Holder.place.injEq] at h₄
+          cases hc : corr S.P src dst r with
+          | none => rw [hc] at h₄; exact absurd h₄.symm (h₂ o ho)
+          | some r' =>
+            rw [hc] at h₄
+            obtain rfl : r' = o := h₄
+            obtain ⟨p, h₇, h₈, -⟩ := (hs _ ho).place
+            rcases corr_root hc with h₉ | h₉
+            · exact absurd h₉ (h₂ _ ho)
+            · exact absurd (by unfold parentOf; rw [h₇]; exact h₈) h₉
+      · exact ⟨pl', o, h₆, ho, h₄, h₅⟩
+    · rintro ⟨pl, o, h₃, ho, h₄, h₅⟩
+      refine ⟨pl, o, ?_, ho, h₄, h₅⟩
+      rw [show (S.view c).P[x]? = some pl from h₃, Option.map_some,
+        ite_eq_right (by rw [h₄]; exact (hs o ho).not_part (h₁ o ho))]
+  · exact (transfer_partOf (S.view c) src dst x t.1.root).trans (h.parts t ht x)
+
 /-- The O14 of a unit adds its shape to the load, and nothing else (S1 §71). -/
 theorem Units.alloc (h : Units R S L) {k : K} {c pr ow : Nat} {s : UnitShape}
     (hst : AllocStatic k (S.view c) pr ow (s.at S.P.length)) (ho : ow ∈ R.slots) (hf : f ∈ S.frames)
@@ -1111,6 +1310,16 @@ theorem effS_init {S : SC} (h : Reserved S f R.prov) (hi : S.I R.prov = .init) {
       · exact wr p
     | _ => exact hi
   | release a => unfold effS releaseEff; dsimp only; split <;> exact hi
+  | transfer a src a' dst =>
+    show (if R.prov ∈ footprint S.P dst then InitSt.init else
+      if R.prov ∈ footprint S.P src then .moved else S.I R.prov) = .init
+    rw [ite_eq_right fun hl => h.not_part (fun e => hd.1 (.inl e.symm)) (mem_footprint.1 hl).2.2]
+    split <;> first | rfl | exact hi
+  | install b a p =>
+    unfold effS storeEffC storeEff; dsimp only; split
+    · show (if R.prov = p then InitSt.init else S.I R.prov) = .init
+      split <;> first | rfl | exact hi
+    · exact hi
   | endV p =>
     show (if R.prov ∈ footprint S.P p then InitSt.uninit else S.I R.prov) = .init
     rw [ite_eq_right fun hl => h.not_part (fun e => hd (.inl e.symm)) (mem_footprint.1 hl).2.2]
@@ -1188,6 +1397,12 @@ theorem units_step {P : Program Θ X} {st : Shared} {q q' : Ctl Θ X} {d : Deman
   | release a =>
     refine keep (by simp) (by simp) ?_ fun x _ _ _ _ _ => ?_ <;> unfold effS releaseEff <;> dsimp only <;>
       split <;> rfl
+  | install b a p =>
+    refine keep (by simp) (by simp) ?_ fun x _ _ _ _ _ => ?_ <;> unfold effS storeEffC storeEff <;>
+      dsimp only <;> split <;> rfl
+  | transfer a src a' dst =>
+    rw [same (by simp) (by simp)]
+    exact h.units.transfer hf hs hs'' (fun o ho e => hd.1 (.inr (e ▸ ho))) fun o ho e => hd.2 (.inr (e ▸ ho))
   | cas => cases o with
     | cas _ b => cases b <;> exact keep (by simp) (by simp) rfl fun _ _ _ _ _ _ => rfl
     | _ => exact keep (by simp) (by simp) rfl fun _ _ _ _ _ _ => rfl

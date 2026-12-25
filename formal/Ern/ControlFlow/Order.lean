@@ -107,6 +107,8 @@ inductive Path : Option Nat → Plan Θ X → List (Item Θ X) → List (Action 
       {R : List (Action Θ X)} {e : Leave} : Path s p is R e → Path s (.cond t p q) is R e
   | condFalse {s : Option Nat} {t : Opd} {p q : Plan Θ X} {is : List (Item Θ X)}
       {R : List (Action Θ X)} {e : Leave} : Path s q is R e → Path s (.cond t p q) is R e
+  | edge {s : Option Nat} {w : Option Way} {p q : Plan Θ X} {is : List (Item Θ X)}
+      {R : List (Action Θ X)} {e : Leave} : Path s q is R e → Path s (.edge w p q) is R e
   | loopLeave {s : Option Nat} {p : Plan Θ X} {is : List (Item Θ X)} {R : List (Action Θ X)}
       {e : Leave} : e ≠ .normal → Path s p is R e → Path s (.loop p) is R e
   | loopNext {s : Option Nat} {p : Plan Θ X} {is is' : List (Item Θ X)}
@@ -127,25 +129,25 @@ inductive Path : Option Nat → Plan Θ X → List (Item Θ X) → List (Action 
       Path s (.scope d p) (d.creates ++ is) (d.passed R) .cut
   | scope {s : Option Nat} {d : ScopeDecl} {p : Plan Θ X} {is is' : List (Item Θ X)}
       {R : List (Action Θ X)} {w : Option Way} {b : Bool} : Path (some d.id) p is R (leaveOf w) →
-      Closes d.id (d.toClose d.unit.isSome (d.owned R) w) d.unit.isSome is' b →
+      Closes d.id w (d.toClose d.unit.isSome (d.owned R) w) d.unit.isSome is' b →
       Path s (.scope d p) (d.creates ++ is ++ is') (d.passed R) (if b then leaveOf w else .cut)
 
-/-- `Closes i t u is b`: a closing of the scope or region `i` that still has to do `t`, then the O13 of its
-unit if `u`, can issue exactly the requests `is`, in this order; `b` when it is complete (B2.8.1;
+/-- `Closes i v t u is b`: a closing of the scope or region `i` by `v` that still has to do `t`, then the O13
+of its unit if `u`, can issue exactly the requests `is`, in this order; `b` when it is complete (B2.8.1;
 B5.6.2). A deferred action runs in its own region, and only its normal completion lets the closing go
 on; it registers nothing in the enclosing activations (B2.7.3). -/
-inductive Closes : Nat → List (Todo Θ X) → Bool → List (Item Θ X) → Bool → Prop where
-  | cut (i : Nat) (t : List (Todo Θ X)) (u : Bool) : Closes i t u [] false
-  | done {i : Nat} : Closes i [] false [] true
-  | free {i : Nat} : Closes i [] true [.free i] true
-  | fin {i : Nat} {e : EndOp} {t : List (Todo Θ X)} {u b : Bool} {is : List (Item Θ X)} :
-      Closes i t u is b → Closes i (.fin e :: t) u (.fin i e :: is) b
-  | act {i : Nat} {a : Action Θ X} {t : List (Todo Θ X)} {u b : Bool} {is is' : List (Item Θ X)} :
-      Path (some i) (.scope a.decl.region a.body) is [] .normal → Closes i t u is' b →
-      Closes i (.act a :: t) u (is ++ is') b
-  | actCut {i : Nat} {a : Action Θ X} {t : List (Todo Θ X)} {u : Bool} {is : List (Item Θ X)}
+inductive Closes : Nat → Option Way → List (Todo Θ X) → Bool → List (Item Θ X) → Bool → Prop where
+  | cut (i : Nat) (v : Option Way) (t : List (Todo Θ X)) (u : Bool) : Closes i v t u [] false
+  | done {i : Nat} {v : Option Way} : Closes i v [] false [] true
+  | free {i : Nat} {v : Option Way} : Closes i v [] true [.free i] true
+  | fin {i : Nat} {v : Option Way} {e : EndOp} {t : List (Todo Θ X)} {u b : Bool} {is : List (Item Θ X)} :
+      Closes i v t u is b → Closes i v (.fin e :: t) u (.fin i e :: is) b
+  | act {i : Nat} {v : Option Way} {a : Action Θ X} {t : List (Todo Θ X)} {u b : Bool} {is is' : List (Item Θ X)} :
+      Path (some i) (.scope a.decl.region (a.body.atEdge v)) is [] .normal → Closes i v t u is' b →
+      Closes i v (.act a :: t) u (is ++ is') b
+  | actCut {i : Nat} {v : Option Way} {a : Action Θ X} {t : List (Todo Θ X)} {u : Bool} {is : List (Item Θ X)}
       {R : List (Action Θ X)} {e : Leave} :
-      Path (some i) (.scope a.decl.region a.body) is R e → Closes i (.act a :: t) u is false
+      Path (some i) (.scope a.decl.region (a.body.atEdge v)) is R e → Closes i v (.act a :: t) u is false
 
 end
 
@@ -169,14 +171,14 @@ def KPath : List (Kont Θ X) → List (Action Θ X) → Leave → List (Item Θ 
   | .block ℓ _ :: k, R, .transfer w, is =>
       if w.target = ℓ then KPath k R .normal is else KPath k R (.transfer w) is
   | .scope A :: k, R, .normal, is => ∃ i₁ i₂ b,
-      Closes A.decl.id (A.decl.toClose A.unit.isSome (A.decl.owned R ++ A.acts) none) A.unit.isSome i₁ b ∧
+      Closes A.decl.id none (A.decl.toClose A.unit.isSome (A.decl.owned R ++ A.acts) none) A.unit.isSome i₁ b ∧
         is = i₁ ++ i₂ ∧ if b then KPath k (A.decl.passed R) .normal i₂ else i₂ = []
   | .scope A :: k, R, .transfer w, is => ∃ i₁ i₂ b,
-      Closes A.decl.id (A.decl.toClose A.unit.isSome (A.decl.owned R ++ A.acts) (some w)) A.unit.isSome
+      Closes A.decl.id (some w) (A.decl.toClose A.unit.isSome (A.decl.owned R ++ A.acts) (some w)) A.unit.isSome
           i₁ b ∧
         is = i₁ ++ i₂ ∧ if b then KPath k (A.decl.passed R) (.transfer w) i₂ else i₂ = []
   | .closing w _ A _ t :: k, R, .normal, is => is = [] ∨ R = [] ∧ ∃ i₁ i₂ b,
-      Closes A.decl.id t A.unit.isSome i₁ b ∧ is = i₁ ++ i₂ ∧
+      Closes A.decl.id w t A.unit.isSome i₁ b ∧ is = i₁ ++ i₂ ∧
         if b then KPath k [] (leaveOf w) i₂ else i₂ = []
   | .closing _ _ _ _ _ :: _, _, .transfer _, is => is = []
 
@@ -190,7 +192,7 @@ def CurPath : Cur Θ X → List (Kont Θ X) → List (Item Θ X) → Prop
   | .leave w, k, is => KPath k [] (.transfer w) is
   | .opening A p, k, is => is = [] ∨ ∃ i₁ i₂ R e, Path (some A.decl.id) p i₁ R e ∧
       is = A.decl.creates ++ i₁ ++ i₂ ∧ KPath (.scope A.opened :: k) R e i₂
-  | .close w A t, k, is => ∃ i₁ i₂ b, Closes A.decl.id t A.unit.isSome i₁ b ∧ is = i₁ ++ i₂ ∧
+  | .close w A t, k, is => ∃ i₁ i₂ b, Closes A.decl.id w t A.unit.isSome i₁ b ∧ is = i₁ ++ i₂ ∧
       if b then KPath k [] (leaveOf w) i₂ else i₂ = []
 
 theorem KPath.cut_iff {k : List (Kont Θ X)} {R : List (Action Θ X)} {is : List (Item Θ X)} :
@@ -209,8 +211,8 @@ theorem KPath.empty : ∀ (k : List (Kont Θ X)) (R : List (Action Θ X)) (e : L
       unfold KPath; split
       · exact KPath.empty k R .normal
       · exact KPath.empty k R (.transfer w)
-  | .scope _ :: _, _, .normal => ⟨[], [], false, .cut _ _ _, rfl, rfl⟩
-  | .scope _ :: _, _, .transfer _ => ⟨[], [], false, .cut _ _ _, rfl, rfl⟩
+  | .scope _ :: _, _, .normal => ⟨[], [], false, .cut _ _ _ _, rfl, rfl⟩
+  | .scope _ :: _, _, .transfer _ => ⟨[], [], false, .cut _ _ _ _, rfl, rfl⟩
   | .closing _ _ _ _ _ :: _, _, .transfer _ => rfl
   | .closing _ _ _ _ _ :: _, _, .normal => .inl rfl
 
@@ -219,7 +221,7 @@ theorem CurPath.empty (cur : Cur Θ X) (k : List (Kont Θ X)) : CurPath cur k []
   | run p => exact ⟨[], [], [], .cut, .cut _ p, rfl, KPath.cut_iff.2 rfl⟩
   | leave w => exact KPath.empty k _ _
   | opening A p => exact .inl rfl
-  | close w A t => exact ⟨[], [], false, .cut _ _ _, rfl, rfl⟩
+  | close w A t => exact ⟨[], [], false, .cut _ _ _ _, rfl, rfl⟩
 
 theorem ScopeDecl.owned_nil (d : ScopeDecl) : d.owned ([] : List (Action Θ X)) = [] := by
   unfold ScopeDecl.owned; split <;> rfl
@@ -450,6 +452,10 @@ theorem tauCur_path {env env' : Env} {pay pay' : Option LVal} {cur cur' : Cur Θ
       cases b with
       | true => exact ⟨i₁, i₂, R, e, .condTrue hp, rfl, hk⟩
       | false => exact ⟨i₁, i₂, R, e, .condFalse hp, rfl, hk⟩
+    | edge w p q =>
+      cases h
+      obtain ⟨i₁, i₂, R, e, hp, rfl, hk⟩ := hp
+      exact ⟨i₁, i₂, R, e, .edge hp, rfl, hk⟩
     | loop p =>
       cases h
       obtain ⟨i₁, i₂, R, e, hp, rfl, hk⟩ := hp
@@ -735,7 +741,7 @@ theorem resume_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
       refine (CtlPath.user hu).2 ?_
       rw [hcur]
       obtain ⟨i₁, i₂, b, hc, rfl, hk⟩ := hp
-      have hf : Closes A.decl.id ([] : List (Todo Θ X)) A.unit.isSome [.free A.decl.id] true := by
+      have hf : Closes A.decl.id w ([] : List (Todo Θ X)) A.unit.isSome [.free A.decl.id] true := by
         rw [hau]; exact .free
       cases hc with
       | cut => exact ⟨[_], [], true, hf, by rw [show i₂ = [] from hk]; rfl, KPath.empty _ _ _⟩
@@ -778,7 +784,7 @@ theorem pending_path (P : Program Θ X) (q : Ctl Θ X) : CtlPath P q (itemOf q).
         exact .inr ⟨[], [], [], .cut, .cut _ _, by simp [ScopeDecl.creates, ha], KPath.cut_iff.2 rfl⟩
       · exact .inl rfl
     · rename_i w A e t hc
-      rw [hc]; exact ⟨[_], [], false, .fin (.cut _ _ _), rfl, rfl⟩
+      rw [hc]; exact ⟨[_], [], false, .fin (.cut _ _ _ _), rfl, rfl⟩
     · rename_i w A hc
       rw [hc]
       split
@@ -1079,7 +1085,10 @@ theorem operands_order {s : Option Nat} {ops : List (Operand Θ X)} {p : Plan Θ
 
 variable (Θ) in
 /-- The represented source operations with a fixed operand order (B1.4.2–8, B1.5): the designation of the
-accessed place, then the content or the other operands. -/
+accessed place, then the content or the other operands. O4 takes its source, then its destination (S1 §63);
+O5 its result, then its anchor (S1 §64); O8 its authority, then its target (S1 §65); O16 the place, then the
+obligation (S1 §75). An O2 takes the designation of its source, then the places of its regions, whose
+numbers are declared (S1 §61). -/
 inductive Form where
   | readV
   | write
@@ -1090,6 +1099,30 @@ inductive Form where
   | join
   | derive (m : Mode)
   | release
+  | split (ns : List Nat)
+  | transfer
+  | depend
+  | install
+  | pin
+  | unpin
+
+/-- The consecutive groups of `l` of the sizes `ns`, if they make up `l` (S1 §61: the declared regions). -/
+def groups {α : Type} : List Nat → List α → Option (List (List α))
+  | [], [] => some []
+  | [], _ :: _ => none
+  | n :: ns, l => if n ≤ l.length then (groups ns (l.drop n)).map (l.take n :: ·) else none
+
+theorem groups_sizes {α : Type} : ∀ {ns : List Nat} {l : List α} {gs : List (List α)},
+    groups ns l = some gs → gs.map List.length = ns ∧ gs.flatten = l
+  | [], [], _, h => by cases h; exact ⟨rfl, rfl⟩
+  | n :: ns, l, _, h => by
+    unfold groups at h
+    split at h
+    · rename_i hn
+      obtain ⟨gs, h', rfl⟩ := Option.map_eq_some_iff.1 h
+      obtain ⟨e₁, e₂⟩ := groups_sizes h'
+      exact ⟨by simp [e₁, Nat.min_eq_left hn], by simp [e₂]⟩
+    · cases h
 
 /-- The head of a source operation from its operands in the order of B1.5. -/
 def Form.head : Form Θ → List Opd → Option (Head Θ X)
@@ -1102,16 +1135,23 @@ def Form.head : Form Θ → List Opd → Option (Head Θ X)
   | .join, [t] => some (.join t)
   | .derive m, [d] => some (.derive d m)
   | .release, [d] => some (.release d)
+  | .split ns, d :: ps => (groups ns ps).map (.split d)
+  | .transfer, [s, d] => some (.transfer s d)
+  | .depend, [d, x] => some (.depend d x)
+  | .install, [x, d] => some (.install x d)
+  | .pin, [d] => some (.pin d)
+  | .unpin, [d, t] => some (.unpin d t)
   | _, _ => none
 
 /-- Whether a source operation completes with a value (B1.1.4). -/
 def Form.valued : Form Θ → Bool
-  | .readV | .observe _ | .rmw _ _ | .derive _ => true
+  | .readV | .observe _ | .rmw _ _ | .derive _ | .split _ | .pin => true
   | _ => false
 
 mutual
 
-/-- The represented source constructions (B1.4, B1.5): a literal and a bound local name; a pure operation
+/-- The represented source constructions (B1.4, B1.5): a literal and a bound local name; the designation of a
+region of a bound O2 (S1 §61); a pure operation
 with its declared slots and its arguments in presentation order; an operation of fixed operand
 order; a CAS that binds the observed value and evaluates one of two continuations by its actual
 branch (B1.2); a conditional evaluation; and the evaluation of a construction whose result is bound
@@ -1119,6 +1159,7 @@ to a name, or discarded, before another one. This abstract syntax fixes no spell
 inductive Src (Θ : Contracts) where
   | value (τ : Θ.LTy) (v : LVal)
   | name (x : Nat)
+  | part (x i : Nat)
   | pure (f : Θ.PureOp) (slots : List Nat) (args : Args Θ)
   | op (h : Form Θ) (args : Args Θ)
   | cas (x : Nat) (succ fail : MemOrder) (q : Θ.CmpOp) (args : Args Θ) (a b : Src Θ)
@@ -1151,6 +1192,7 @@ def Src.elab : Src Θ → Nat → Option (Plan Θ X × Option Opd × Nat)
   | .value τ v, n =>
       some (.op (.value τ v) (some (tempVar n)) .skip .skip, some (.var (tempVar n)), n + 1)
   | .name x, n => some (.skip, some (.var (nameVar x)), n)
+  | .part x i, n => some (.skip, some (.nth (nameVar x) i), n)
   | .pure f slots args, n => (args.elab n).bind fun t => (arrange slots t.1).map fun os =>
       (present t.1 (.op (.pure f os) (some (tempVar t.2)) .skip .skip), some (.var (tempVar t.2)),
         t.2 + 1)
@@ -1207,7 +1249,13 @@ def Head.kind : Head Θ X → Kind Θ
   | .join _ => .op .join
   | .derive _ m => .op (.derive m)
   | .release _ => .op .release
-  | .ext _ _ => .other
+  | .split _ rs => .op (.split (rs.map List.length))
+  | .transfer _ _ => .op .transfer
+  | .depend _ _ => .op .depend
+  | .install _ _ => .op .install
+  | .pin _ => .op .pin
+  | .unpin _ _ => .op .unpin
+  | .fin _ | .ext _ _ => .other
 
 /-- The operations of the subconstruction at the position `j`, seen from the whole. An occurrence is the path
 that leads to it in the syntax, so that two operations of the same kind stay distinct: the arguments of
@@ -1229,6 +1277,7 @@ inductive Evals : Src Θ → List (List Nat × Kind Θ) → Bool → Prop where
   | before {s : Src Θ} {os : List (List Nat × Kind Θ)} : Evals s os true → Evals s os false
   | value {τ : Θ.LTy} {v : LVal} : Evals (.value τ v) [([], .value τ v)] true
   | name {x : Nat} : Evals (.name x) [] true
+  | part {x i : Nat} : Evals (.part x i) [] true
   | pureArgs {f : Θ.PureOp} {slots : List Nat} {args : Args Θ} {os : List (List Nat × Kind Θ)}
       {b : Bool} : ArgsEvals args os b → Evals (.pure f slots args) (under 0 os) false
   | pure {f : Θ.PureOp} {slots : List Nat} {args : Args Θ} {os : List (List Nat × Kind Θ)} :
@@ -1405,7 +1454,11 @@ theorem deliver_conforms {i : Option Nat} {n k : Nat} {s : Src Θ} {p : Plan Θ 
 theorem Form.head_kind {h : Form Θ} {os : List Opd} {hd : Head Θ X} (e : h.head os = some hd) :
     hd.kind = .op h ∧ ∀ x args, hd ≠ .ext x args := by
   unfold Form.head at e
-  split at e <;> first | cases e; exact ⟨rfl, by simp⟩ | cases e
+  split at e
+  case h_10 ns d ps =>
+    obtain ⟨gs, hg, rfl⟩ := Option.map_eq_some_iff.1 e
+    exact ⟨by simp [Head.kind, (groups_sizes hg).1], by simp⟩
+  all_goals first | cases e; exact ⟨rfl, by simp⟩ | cases e
 
 mutual
 
@@ -1427,6 +1480,12 @@ theorem Src.elab_order : ∀ (s : Src Θ) (n : Nat) {t : Plan Θ X × Option Opd
     cases hp with
     | cut => exact ⟨[], .cut _, .nil, rfl, by simp⟩
     | skip => exact ⟨[], .name, .nil, rfl, by simp⟩
+  | .part x i, n, t, h => by
+    simp only [Src.elab, Option.some.injEq] at h
+    subst h; intro i is R e hp
+    cases hp with
+    | cut => exact ⟨[], .cut _, .nil, rfl, by simp⟩
+    | skip => exact ⟨[], .part, .nil, rfl, by simp⟩
   | .pure f slots args, n, t, h => by
     simp only [Src.elab, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
     obtain ⟨⟨ops, k⟩, ha, os, hs, rfl⟩ := h

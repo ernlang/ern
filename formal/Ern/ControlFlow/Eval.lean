@@ -33,6 +33,16 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel
 /-- The region of the place `p`, resolved against the current state (B1.1.7): its leaves. -/
 def region (S : SC) (p : Nat) : List Nat := footprint S.P p
 
+/-- The regions of an O2 (S1 §61; B1.1.7), each the union of the leaves of its places. -/
+def splitRegions (S : SC) (rs : List (List Nat)) : List (List Nat) := rs.map fun r => r.flatMap (region S)
+
+/-- The designations that an O2 of the authority designated on `p` returns (S1 §61): the authorities of the
+regions in their order, each on its place when the region is one place, on `p` otherwise. -/
+def splitDesigs (n p : Nat) (rs : List (List Nat)) : List (Nat × Nat) :=
+  rs.zipIdx.map fun r => (n + r.2, match r.1 with
+    | [q] => q
+    | _ => p)
+
 /-- The single unit of a region (S2 C37, C38), absent when the region is not one leaf. -/
 def unitOf : List Nat → Option Nat
   | [l] => some l
@@ -49,6 +59,17 @@ variable (Θ : Contracts)
 ordinary leaves written have an entry in `V` (B1.1.5). -/
 def setContents (V : Content) (ls vs : List Nat) : Content := fun l =>
   if Ordinary Θ l then (assoc ls vs l).or (V l) else V l
+
+/-- The leaf of `src` whose content an O4 to `dst` puts on the leaf `l` (S1 §63.2), if any. -/
+def sourceOf (S : SC) (src dst l : Nat) : Option Nat :=
+  (region S src).find? fun l₀ => decide (corr S.P src dst l₀ = some l)
+
+/-- The contents after an O4 (B1.4.5; B3.9.1; S1 §63): each corresponding leaf of the destination receives the
+entry of its source leaf, the source leaves lose theirs, and the others keep it. -/
+def moveContents (S : SC) (src dst : Nat) (V : Content) : Content := fun l =>
+  match sourceOf S src dst l with
+  | some l₀ => V l₀
+  | none => if l ∈ region S src then none else V l
 
 /-- The contents after a step from `S` to `S'` that ends the leaves `ended` (B1.4.5): the entries of
 these leaves and of the leaves whose storage dies with the step (S2 C22.4, `Dying`) are removed. -/
@@ -82,6 +103,12 @@ def labels (S : SC) (c : Nat) : Demand Θ → Obs → List Label
   | .join d, _ => [.join c d]
   | .derive a p m, _ => [.kernel c (.derive a (region S p) m)]
   | .release a, _ => [.kernel c (.release a)]
+  | .split a _ rs, _ => [.kernel c (.split a (splitRegions S rs))]
+  | .transfer _ src _ dst, _ => [.kernel c (.transfer src dst)]
+  | .depend _ q x, _ => [.kernel c (.depend q x)]
+  | .install x _ p, _ => [.kernel c (.store x p)]
+  | .pin _ p, _ => [.kernel c (.pin p)]
+  | .unpin _ _ o, _ => [.kernel c (.unpin o)]
   | .alloc pr ow s, _ => [.kernel c (.alloc pr ow (s.at S.P.length))]
   | .free p a, _ => [.kernel c (.free p a)]
   | .bootDerive src rg m, _ => [.kernel c (.derive src rg m)]
@@ -89,8 +116,8 @@ def labels (S : SC) (c : Nat) : Demand Θ → Obs → List Label
   | .bootExit, _ => [.kernel c .exit]
   | _, _ => []
 
-/-- The effect of a successful request on the authority state (B1.4.2–8, B2.1.4–5; the effects of S1 §60,
-§62, §67–§73 and S2 C6, C39). -/
+/-- The effect of a successful request on the authority state (B1.4.2–8, B2.1.4–5; the effects of S1 §60–§65,
+§67–§75 and S2 C6, C39). -/
 def effS (S : SC) (c : Nat) : Demand Θ → Obs → SC
   | .write _ p _, _ => S.set (write3Eff (S.view c) (region S p))
   | .endV p, _ => S.set (endUseEff (S.view c) p)
@@ -98,6 +125,12 @@ def effS (S : SC) (c : Nat) : Demand Θ → Obs → SC
       writeSharedCEff S c (region S p)
   | .derive a p m, _ => S.set (deriveEff (S.view c) a (region S p) m)
   | .release a, _ => S.set (releaseEff (S.view c) a)
+  | .split a _ rs, _ => S.set (splitEff (S.view c) a (splitRegions S rs))
+  | .transfer _ src _ dst, _ => transferEffC S c src dst
+  | .depend _ q x, _ => dependEffC S c q x
+  | .install x _ p, _ => storeEffC S c x p
+  | .pin _ p, _ => S.set (pinEff (S.view c) p)
+  | .unpin _ _ o, _ => S.set (unpinEff (S.view c) o)
   | .alloc _ ow s, _ => S.set (allocEff (S.view c) ow (s.at S.P.length))
   | .free p _, _ => S.set (freeEff (S.view c) p)
   | .bootDerive src rg m, _ => S.set (deriveEff (S.view c) src rg m)
@@ -107,18 +140,23 @@ def effS (S : SC) (c : Nat) : Demand Θ → Obs → SC
 
 /-- The effect of a successful request on the contents (B1.4.2–5, B1.4.5): the written leaves receive
 the established contents; `endV` removes the leaves it ends and those that die with it; O13 and the frame
-exit remove the leaves that die. O3 keeps the passive content (B1.1.5), and the leaves of a new unit have
-none (S1 §71). A single RMW or CAS writes one Atomic unit, outside `V`. -/
+exit remove the leaves that die. O4 moves the entries with the value, and O8 establishes the passive
+representation of the authority on its target, if that is an ordinary leaf (B3.9.1). O3 keeps the passive
+content (B1.1.5), and the leaves of a new unit have none (S1 §71); O2, O5, O15 and O16 change no content.
+A single RMW or CAS writes one Atomic unit, outside `V`. -/
 def effV (S : SC) (c : Nat) (V : Content) : Demand Θ → Obs → Content
   | .write _ p vs, _ | .store _ p _ vs, _ => setContents Θ V (region S p) vs
   | .endV p, o => dropContents S (effS S c (.endV p : Demand Θ) o) (region S p) V
+  | .transfer _ src _ dst, _ => moveContents S src dst V
+  | .install x _ p, _ => setContents Θ V [p] [Θ.repr x]
   | .free p a, o => dropContents S (effS S c (.free p a : Demand Θ) o) [] V
   | .bootExit, o => dropContents S (effS S c (.bootExit : Demand Θ) o) [] V
   | _, _ => V
 
 /-- The result edge and the result of a successful request in the state `S`, from the actual observation of
 the transition (B1.2, B1.4.1, B1.4.6–8). O1 returns the designation of its region through the new
-authority, and O14 that of the new root through its root authority (S1 §60, §71; B2.1.4). The operations
+authority, O2 one for each region, and O14 that of the new root through its root authority (S1 §60, §61, §71;
+B2.1.4). O15 returns the identity of its obligation (S1 §74). The operations
 without a value complete without a result. -/
 def result (S : SC) : Demand Θ → Obs → Edge × Option LVal
   | .value _ v, _ => (.normal, some v)
@@ -128,6 +166,8 @@ def result (S : SC) : Demand Θ → Obs → Edge × Option LVal
   | .rmw _ _ _ f args, .val v => (.normal, some (Θ.modRes f args v (Θ.modFn f args v)))
   | .cas _ _ _ _ _ _ _, .cas v b => (if b then .normal else .casFailure, some (.data [v]))
   | .derive _ p _, _ => (.normal, some (.desig S.A.length p))
+  | .split _ p rs, _ => (.normal, some (.desigs (splitDesigs S.A.length p rs)))
+  | .pin _ _, _ => (.normal, some (.data [S.pins.length]))
   | .alloc _ _ _, _ => (.normal, some (.desig S.A.length S.P.length))
   | _, _ => (.normal, none)
 
@@ -188,6 +228,12 @@ def KPre (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   | .join d => JoinLegal st.S c d
   | .derive a p m => DerivePre (st.S.view c) a (region st.S p) m
   | .release a => ReleasePre (st.S.view c) a
+  | .split a _ rs => SplitPre Θ.ks.toK (st.S.view c) a (splitRegions st.S rs)
+  | .transfer _ src _ dst => TransferPreC Θ.ks.toK st.S c src dst
+  | .depend _ q x => DependPreC st.S c q x
+  | .install x _ p => StorePreC st.S c x p
+  | .pin _ p => PinPre (st.S.view c) p
+  | .unpin _ _ o => UnpinPre Θ.ks.toK (st.S.view c) o
   | .alloc pr ow s => AllocStatic Θ.ks.toK (st.S.view c) pr ow (s.at st.S.P.length)
   | .free p a => FreePre Θ.ks.toK (st.S.view c) p a
   | .bootDerive src rg m => DerivePre (st.S.view c) src rg m
@@ -224,7 +270,13 @@ def Ended (S : SC) (c : Nat) (r : Demand Θ) (q : Nat) : Prop :=
     | _ => False) ∨ (S.flat.Usable q ∧ ¬ (effS S c r .none).flat.Usable q)
 
 /-- The value or typed part held by the place `q` (B2.3.2), with the contents of its leaves. -/
-def partAt (st : Shared) (q : Nat) : EndPart := ⟨q, (region st.S q).map fun l => (l, st.V l)⟩
+def partAt (st : Shared) (q : Nat) : EndPart := .place q ((region st.S q).map fun l => (l, st.V l))
+
+/-- The carrier of the authority `a` (B3.7.3): the value of the place that holds it, or the authority itself
+when a frame holds it. -/
+def carrier (st : Shared) (a : Nat) : EndPart := match st.S.A[a]? with
+  | some ⟨_, _, _, .place q, _⟩ => partAt st q
+  | _ => .authority a
 
 /-- The check of `EndAdmissible` (B2.3.2) on every value that the step `r` ends at the boundary `k`: the
 designated place, its parts, and the places and contents that end transitively. It is a requirement of the
@@ -232,9 +284,22 @@ interface: when it fails, the request is illegal and nothing is discharged. -/
 def EndsOK (c : Nat) (r : Demand Θ) (st : Shared) (k : Boundary) : Prop :=
   ∀ q ∈ List.range st.S.P.length, Ended st.S c r q → Θ.EndAdmissible ⟨c, st⟩ (partAt st q) k
 
+variable (Θ) in
+/-- `HXfer` (B3.9.1): two corresponding leaves of the source and of the destination of an O4 are both observed
+or both ordinary, and have the same declared type. It says nothing of a leaf without correspondent. -/
+def HXfer (P : List Place) (src dst : Nat) : Prop :=
+  ∀ l ∈ footprint P src, OptP (corr P src dst l)
+    (fun l' => (¬ Ordinary Θ l ↔ ¬ Ordinary Θ l') ∧ Θ.ty l = Θ.ty l') True
+
+instance (P : List Place) (src dst : Nat) : Decidable (HXfer Θ P src dst) := by
+  unfold HXfer; infer_instance
+
 /-- The requirements of the safe interface on a request (B1.1.6; B1.4.2–8; B2.3.2): the encapsulation, and,
 for each form, the revalidation of the designated place at its use, and the type, content,
-classification, representation, comparison and termination contracts. -/
+classification, representation, comparison and termination contracts. The release of an authority
+is an end for the responsibility of its carrier (B3.7.3). An O4 requires `HXfer`, and an O8 on an ordinary
+leaf a representation that its type admits (B3.9.1); an O5 requires the real dependency (S1 §64.2); an O16
+designates the place of its obligation (S1 §75). -/
 def Contract (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   Encap c r st ∧ match r with
   | .value τ v => Θ.LocalOK τ v
@@ -254,7 +319,14 @@ def Contract (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   | .rmw _ p _ f args => st.S.flat.Usable p ∧ Θ.modDom f args ∧
       ∀ l ∈ region st.S p, ∀ v, Θ.Valid l v → Θ.Valid l (Θ.modFn f args v)
   | .cas _ p _ _ q e n => st.S.flat.Usable p ∧ Θ.cmpDom q e ∧ ∀ l ∈ region st.S p, Θ.Valid l n
-  | .join _ | .release _ | .alloc _ _ _ | .bootDerive _ _ _ | .bootEnter _ _ => True
+  | .release a => Θ.EndAdmissible ⟨c, st⟩ (carrier st a) (.release a)
+  | .split _ p rs => st.S.flat.Usable p ∧ ∀ r ∈ rs, ∀ q ∈ r, st.S.flat.Usable q
+  | .transfer a src a' dst => HXfer Θ st.S.P src dst ∧
+      ProtocolOK (Θ := Θ) st c a (region st.S src) ∧ ProtocolOK (Θ := Θ) st c a' (region st.S dst)
+  | .depend _ q x => Θ.Depends c st q x
+  | .install x a p => ProtocolOK (Θ := Θ) st c a (region st.S p) ∧ (Ordinary Θ p → Θ.Valid p (Θ.repr x))
+  | .unpin _ p o => OptP (st.S.pins[o]?) (fun ob => ob.place = p) False
+  | .pin _ _ | .join _ | .alloc _ _ _ | .bootDerive _ _ _ | .bootEnter _ _ => True
 
 /-- The independent legality of a request (B1.1.6, B1.2). -/
 def Legal (c : Nat) (r : Demand Θ) (st : Shared) : Prop := KPre c r st ∧ Contract c r st
@@ -272,10 +344,11 @@ def Fails (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   | .alloc pr _ s => ¬ Θ.ks.toK.Satisfiable pr (s.at st.S.P.length) (st.S.view c)
   | _ => False
 
-/-- The demands of the forms of B1.4 and of the boot control (B1.6): all but O1 and O3 in user code and the
-O14 and O13 of the automatic units. -/
+/-- The demands of the forms of B1.4 and of the boot control (B1.6): all but the authority operations O1–O5, O8,
+O15 and O16 in user code and the O14 and O13 of the automatic units. -/
 def Demand.Basic : Demand Θ → Prop
-  | .derive _ _ _ | .release _ | .alloc _ _ _ | .free _ _ => False
+  | .derive _ _ _ | .release _ | .alloc _ _ _ | .free _ _ | .split _ _ _ | .transfer _ _ _ _
+  | .depend _ _ _ | .install _ _ _ | .pin _ _ | .unpin _ _ _ => False
   | _ => True
 
 /-- No demand but O14 has a declared failure (B1.3). -/
@@ -309,6 +382,12 @@ def KOut (c : Nat) (r : Demand Θ) (S : SC) (o : Obs) : Outcome3 SC → Prop :=
   | .join d, _ => JoinStep S c d
   | .derive a p m, _ => opStepC Θ.ks.toK (.derive a (region S p) m) c S
   | .release a, _ => opStepC Θ.ks.toK (.release a) c S
+  | .split a _ rs, _ => opStepC Θ.ks.toK (.split a (splitRegions S rs)) c S
+  | .transfer _ src _ dst, _ => opStepC Θ.ks.toK (.transfer src dst) c S
+  | .depend _ q x, _ => opStepC Θ.ks.toK (.depend q x) c S
+  | .install x _ p, _ => opStepC Θ.ks.toK (.store x p) c S
+  | .pin _ p, _ => opStepC Θ.ks.toK (.pin p) c S
+  | .unpin _ _ o, _ => opStepC Θ.ks.toK (.unpin o) c S
   | .alloc pr ow s, _ => opStepC Θ.ks.toK (.alloc pr ow (s.at S.P.length)) c S
   | .free p a, _ => opStepC Θ.ks.toK (.free p a) c S
   | .bootDerive src rg m, _ => opStepC Θ.ks.toK (.derive src rg m) c S
@@ -414,7 +493,9 @@ theorem kout_agrees {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} (ho : Shap
   cases r with
   | alloc pr ow s => exact absurd ⟨pr, ow, s, rfl⟩ hal
   | derive a p md => exact guarded_agrees (viewStep_guarded fun _ => Iff.rfl)
-  | release a => exact guarded_agrees (viewStep_guarded fun _ => Iff.rfl)
+  | release a | split a p rs | pin a p | unpin a p t =>
+    exact guarded_agrees (viewStep_guarded fun _ => Iff.rfl)
+  | transfer a s a' d | depend a q x | install x a p => exact guarded_agrees fun _ => Iff.rfl
   | free p a => exact guarded_agrees (viewStep_guarded fun _ => Iff.rfl)
   | value τ v => exact ⟨fun _ _ => Iff.rfl, fun h => (h trivial).elim⟩
   | pure f args => exact ⟨fun _ _ => Iff.rfl, fun h => (h trivial).elim⟩
@@ -621,9 +702,9 @@ theorem coreIface_laws (m : Mach) :
         cases r with
         | alloc pr ow s => exact ⟨pr, ow, s, rfl⟩
         | value | pure => cases hk
-        | readV | write | endV | derive | release | free | bootDerive =>
+        | readV | write | endV | derive | release | free | bootDerive | split | pin | unpin =>
           obtain ⟨o, hg, ho⟩ := hk; cases hg <;> cases ho
-        | store | bootEnter | bootExit => cases hk
+        | store | transfer | depend | install | bootEnter | bootExit => cases hk
         | observe a p ord =>
           simp only [KOut] at hk
           cases hu : unitOf (region st.S p) with
@@ -756,6 +837,12 @@ theorem succ_trace {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
   | join d => exact one _ rfl (.join hk)
   | derive a p md => exact one _ rfl (.kernel hk)
   | release a => exact one _ rfl (.kernel hk)
+  | split a p rs => exact one _ rfl (.kernel hk)
+  | transfer a s a' d => exact one _ rfl (.kernel hk)
+  | depend a q x => exact one _ rfl (.kernel hk)
+  | install x a p => exact one _ rfl (.kernel hk)
+  | pin a p => exact one _ rfl (.kernel hk)
+  | unpin a p t => exact one _ rfl (.kernel hk)
   | alloc pr ow s => exact one _ rfl (.kernel hk)
   | free p a => exact one _ rfl (.kernel hk)
   | bootDerive src rg m => exact one _ rfl (.kernel hk)

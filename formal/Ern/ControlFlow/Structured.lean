@@ -157,7 +157,7 @@ mutual
 /-- Every name of an evaluation is available among `Γ` or bound before its use inside it (B2.2.1). -/
 def Src.scoped : Src Θ → List Nat → Bool
   | .value _ _, _ => true
-  | .name x, Γ => decide (x ∈ Γ)
+  | .name x, Γ | .part x _, Γ => decide (x ∈ Γ)
   | .pure _ _ args, Γ | .op _ args, Γ => args.scoped Γ
   | .cas x _ _ _ args a b, Γ => args.scoped Γ && a.scoped (x :: Γ) && b.scoped (x :: Γ)
   | .select t a b, Γ => t.scoped Γ && a.scoped Γ && b.scoped Γ
@@ -761,11 +761,185 @@ theorem Layout.decl_endsAt (L : Layout) (J : Nat) (r : Bool) (xs : List Nat) (x 
     exact ⟨fun h => ⟨Departure.way_inj h.1, h.2⟩, fun h => ⟨by rw [h.1], h.2⟩⟩
   rw [this]; rfl
 
+/-! ## The elaborated plans have no placement by edge (B3.5.5) -/
+
+theorem Plan.Uniform.seq {p q : Plan Θ X} (hp : p.Uniform) (hq : q.Uniform) : (Plan.seq p q).Uniform := ⟨hp, hq⟩
+
+theorem Plan.Uniform.exit {w : Way} {o : Option Opd} : (Plan.exit w o : Plan Θ X).Uniform := trivial
+
+theorem present_uniform {p : Plan Θ X} : ∀ {ops : List (Operand Θ X)}, (∀ o ∈ ops, o.plan.Uniform) →
+    p.Uniform → (present ops p).Uniform
+  | [], _, h => h
+  | o :: _, h, hp => ⟨h o List.mem_cons_self,
+      present_uniform (fun o' h' => h o' (List.mem_cons_of_mem _ h')) hp⟩
+
+mutual
+
+theorem Src.elab_uniform : ∀ (s : Src Θ) (n : Nat) {t : Plan Θ X × Option Opd × Nat}, s.elab n = some t →
+    t.1.Uniform
+  | .value _ _, n, t, h => by cases h; exact ⟨trivial, trivial⟩
+  | .name _, n, t, h => by cases h; exact trivial
+  | .part _ _, n, t, h => by cases h; exact trivial
+  | .pure f sl args, n, t, h => by
+    simp only [Src.elab, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨u, ha, os, -, rfl⟩ := h
+    exact present_uniform (args.elab_uniform n ha) ⟨trivial, trivial⟩
+  | .op f args, n, t, h => by
+    simp only [Src.elab, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨u, ha, os, -, rfl⟩ := h
+    exact present_uniform (args.elab_uniform n ha) ⟨trivial, trivial⟩
+  | .cas x sc fl q args a b, n, t, h => by
+    simp only [Src.elab, Option.bind_eq_some_iff] at h
+    obtain ⟨u, ha, h⟩ := h
+    split at h
+    · simp only [Option.bind_eq_some_iff] at h
+      obtain ⟨pa, hpa, pb, hpb, h⟩ := h
+      split at h
+      · cases h
+        exact present_uniform (args.elab_uniform n ha)
+          ⟨⟨⟨b.elab_uniform _ hpb, trivial⟩, trivial⟩, a.elab_uniform _ hpa, trivial⟩
+      · cases h
+    · cases h
+  | .select c a b, n, t, h => by
+    simp only [Src.elab, Option.bind_eq_some_iff] at h
+    obtain ⟨pt, hpt, ot, -, pa, hpa, pb, hpb, h⟩ := h
+    split at h
+    · cases h
+      exact ⟨c.elab_uniform _ hpt, ⟨a.elab_uniform _ hpa, trivial⟩, b.elab_uniform _ hpb, trivial⟩
+    · cases h
+  | .bind x a b, n, t, h => by
+    simp only [Src.elab, Option.bind_eq_some_iff] at h
+    obtain ⟨pa, hpa, pb, hpb, h⟩ := h
+    split at h
+    · cases h
+    · cases h
+      exact ⟨⟨a.elab_uniform _ hpa, trivial⟩, b.elab_uniform _ hpb⟩
+
+theorem Args.elab_uniform : ∀ (args : Args Θ) (n : Nat) {t : List (Operand Θ X) × Nat},
+    args.elab n = some t → ∀ o ∈ t.1, o.plan.Uniform
+  | .nil, n, t, h => by cases h; simp
+  | .cons slot s rest, n, t, h => by
+    simp only [Args.elab, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨ps, hps, o, -, r, hr, rfl⟩ := h
+    intro o' ho
+    rcases List.mem_cons.1 ho with rfl | ho
+    · exact s.elab_uniform _ hps
+    · exact rest.elab_uniform _ hr o' ho
+
+end
+
+theorem evalIn_uniform {L : Layout} {s : Src Θ} {t : Plan Θ X × Fate} (h : evalIn L s = some t) :
+    t.1.Uniform := by
+  simp only [evalIn, Option.map_eq_some_iff] at h
+  obtain ⟨u, hu, rfl⟩ := h
+  exact ⟨s.elab_uniform _ hu, trivial⟩
+
+mutual
+
+/-- The plan of a structured construction has no placement by edge: each action has one body for every edge
+(B1.7, first judgment). -/
+theorem Stmt.elab_uniform : ∀ (c : Stmt Θ) {T : List (Nat × Bool)} {κ : Option (List Nat)} {Γ : List Nat}
+    {t : Plan Θ X × Fate × List Nat}, c.elab T κ Γ = some t → t.1.Uniform
+  | .nop, T, κ, Γ, t, h => by cases h; exact trivial
+  | .trap, T, κ, Γ, t, h => by cases h; exact trivial
+  | .leaf L s, T, κ, Γ, t, h => by
+    simp only [Stmt.elab, Option.ite_none_right_eq_some, Option.map_eq_some_iff] at h
+    obtain ⟨-, u, hu, rfl⟩ := h
+    exact evalIn_uniform hu
+  | .seq a b, T, κ, Γ, t, h => by
+    simp only [Stmt.elab, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨pa, ha, pb, hb, rfl⟩ := h
+    exact ⟨a.elab_uniform ha, b.elab_uniform hb⟩
+  | .decl x c, T, κ, Γ, t, h => by
+    simp only [Stmt.elab, Option.bind_eq_some_iff, Option.ite_none_right_eq_some] at h
+    obtain ⟨pc, hc, -, h⟩ := h
+    cases h
+    exact ⟨c.elab_uniform hc, trivial⟩
+  | .place x p, T, κ, Γ, t, h => by
+    simp only [Stmt.elab, Option.ite_none_right_eq_some, Option.some.injEq] at h
+    obtain ⟨-, rfl⟩ := h
+    exact trivial
+  | .placeInit x p L s, T, κ, Γ, t, h => by
+    simp only [Stmt.elab, Option.ite_none_right_eq_some, Option.map_eq_some_iff] at h
+    obtain ⟨-, u, hu, rfl⟩ := h
+    exact ⟨evalIn_uniform hu, trivial⟩
+  | .block L c, T, κ, Γ, t, h => by
+    simp only [Stmt.elab, Option.bind_eq_some_iff, Option.ite_none_right_eq_some, Option.some.injEq] at h
+    obtain ⟨pc, hc, -, rfl⟩ := h
+    exact ⟨c.elab_uniform hc, trivial⟩
+  | .ite j c a b, T, κ, Γ, t, h => by
+    simp only [Stmt.elab, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨pa, ha, pb, hb, f, hf, pc, hc, rfl⟩ := h
+    exact ⟨c.plan_uniform (.seq (a.elab_uniform ha) .exit) hc, b.elab_uniform hb, trivial⟩
+  | .sel j L s as, T, κ, Γ, t, h => by
+    simp only [Stmt.elab, Option.ite_none_right_eq_some, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨-, u, hu, pa, ha, rfl⟩ := h
+    exact ⟨s.elab_uniform _ hu, as.elab_uniform ha⟩
+  | .loop ℓ v L I c els prog body, T, κ, Γ, t, h => by
+    simp only [Stmt.elab, Option.ite_none_left_eq_some, Option.ite_none_right_eq_some,
+      Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨hℓ, pb, hb, pe, he, pp, hp, -, pc, hc, rfl⟩ := h
+    exact ⟨⟨c.plan_uniform (k := .scope _ (.seq _ (.exit _ _))) ⟨body.elab_uniform hb, trivial⟩ hc, els.elab_uniform he, trivial⟩,
+      prog.elab_uniform hp⟩
+  | .jump t', T, κ, Γ, t, h => by
+    obtain ⟨ht, h⟩ := Option.ite_none_right_eq_some.1 (show (if _ then _ else none) = _ from h)
+    cases h
+    exact trivial
+  | .jumpWith t' c, T, κ, Γ, t, h => by
+    simp only [Stmt.elab, Option.ite_none_right_eq_some, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨-, pc, hc, -, rfl⟩ := h
+    exact ⟨c.elab_uniform hc, trivial⟩
+  | .defer k err caps c, T, κ, Γ, t, h => by
+    simp only [Stmt.elab, Option.ite_none_right_eq_some, Option.map_eq_some_iff] at h
+    obtain ⟨-, pc, hc, rfl⟩ := h
+    exact (c.elab_uniform hc : pc.1.Uniform)
+
+theorem Test.plan_uniform : ∀ (c : Test Θ) {T : List (Nat × Bool)} {Γ : List Nat} {J : Nat} {k p : Plan Θ X},
+    k.Uniform → c.plan T Γ J k = some p → p.Uniform
+  | .always, T, Γ, J, k, p, hk, h => by cases h; exact hk
+  | .test c, T, Γ, J, k, p, hk, h => by
+    simp only [Test.plan, Option.bind_eq_some_iff, Option.ite_none_right_eq_some, Option.some.injEq] at h
+    obtain ⟨pc, hc, -, rfl⟩ := h
+    exact ⟨c.elab_uniform hc, hk, trivial⟩
+  | .held L s, T, Γ, J, k, p, hk, h => by
+    simp only [Test.plan, Option.ite_none_right_eq_some, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨-, t, ht, o, -, rfl⟩ := h
+    exact ⟨s.elab_uniform _ ht, hk, trivial⟩
+  | .bind L x c, T, Γ, J, k, p, hk, h => by
+    simp only [Test.plan, Option.bind_eq_some_iff, Option.ite_none_right_eq_some, Option.some.injEq] at h
+    obtain ⟨pc, hc, -, rfl⟩ := h
+    exact ⟨c.elab_uniform hc, trivial, hk⟩
+  | .and a b, T, Γ, J, k, p, hk, h => by
+    simp only [Test.plan, Option.bind_eq_some_iff] at h
+    obtain ⟨pb, hb, ha⟩ := h
+    exact a.plan_uniform (b.plan_uniform hk hb) ha
+  | .or j a b, T, Γ, J, k, p, hk, h => by
+    simp only [Test.plan, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨pa, ha, pb, hb, rfl⟩ := h
+    exact ⟨⟨a.plan_uniform (k := .exit _ _) trivial ha, b.plan_uniform (k := .exit _ _) trivial hb, trivial⟩, hk⟩
+  | .orBind j L y x₁ x₂ a b, T, Γ, J, k, p, hk, h => by
+    simp only [Test.plan, Option.ite_none_right_eq_some, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨-, pa, ha, pb, hb, rfl⟩ := h
+    exact ⟨⟨a.plan_uniform (k := .exit _ _) trivial ha, b.plan_uniform (k := .exit _ _) trivial hb, trivial⟩, trivial, hk⟩
+
+theorem Arms.elab_uniform : ∀ (as : Arms Θ) {T : List (Nat × Bool)} {Γ : List Nat} {J : Nat}
+    {t : Plan Θ X × Fate}, as.elab T Γ J = some t → t.1.Uniform
+  | .last c, T, Γ, J, t, h => by
+    simp only [Arms.elab, Option.map_eq_some_iff] at h
+    obtain ⟨pc, hc, rfl⟩ := h
+    exact ⟨c.elab_uniform hc, trivial⟩
+  | .cons a c rest, T, Γ, J, t, h => by
+    simp only [Arms.elab, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨pc, hc, pr, hr, g, hg, pt, ht, rfl⟩ := h
+    exact ⟨a.plan_uniform (.seq (c.elab_uniform hc) .exit) ht, rest.elab_uniform hr⟩
+
+end
+
 /-! ## Closings -/
 
-/-- The registered occurrence `a` of the plan runs the action `b` of the source (B2.7.1–3). -/
+/-- The registered occurrence `a` of the plan runs the action `b` of the source, on every edge (B2.7.1–3). -/
 def Same (b : Later Θ) (a : Action Θ X) : Prop :=
-  a.decl.site = b.site ∧ a.decl.errOnly = b.err ∧
+  a.decl.site = b.site ∧ a.decl.errOnly = b.err ∧ a.body.Uniform ∧
     ∀ {s is R e}, Path s (.scope a.decl.region a.body) is R e → ∃ ds, Reads is ds ∧
       ((e = .normal ∧ ∃ xs, Does b.scope b.body ds [] (.fall xs)) ∨
         (e ≠ .normal ∧ Does b.scope b.body ds [] .cut))
@@ -822,7 +996,7 @@ theorem due_same (L : Layout) (J : Nat) (r : Bool) (xs : List Nat) (x : Departur
       | cons a R =>
         simp only [List.flatMap_cons]
         refine .append ?_ (ih h.2)
-        obtain ⟨h₁, h₂, h₃⟩ := h.1
+        obtain ⟨h₁, h₂, -⟩ := h.1
         have : a.decl.selected x.reason = b.runs x.reason := by
           unfold ActDecl.selected Later.runs; rw [h₂]; cases x.reason <;> simp
         rw [this, h₁]
@@ -834,9 +1008,9 @@ theorem due_same (L : Layout) (J : Nat) (r : Bool) (xs : List Nat) (x : Departur
     · exact trivial
 
 /-- The requests of a closing (B2.8.1; B5.6.2). -/
-theorem closes_reads {i : Nat} {u b : Bool} : ∀ {t : List (Due Θ)} {t' : List (Todo Θ X)}
-    {is : List (Item Θ X)}, SameDue t t' → Closes i t' u is b → ∃ ds, Shuts i t u ds b ∧ Reads is ds
-  | _, _, _, _, .cut _ _ _ => ⟨[], .cut, .nil⟩
+theorem closes_reads {i : Nat} {v : Option Way} {u b : Bool} : ∀ {t : List (Due Θ)} {t' : List (Todo Θ X)}
+    {is : List (Item Θ X)}, SameDue t t' → Closes i v t' u is b → ∃ ds, Shuts i t u ds b ∧ Reads is ds
+  | _, _, _, _, .cut _ _ _ _ => ⟨[], .cut, .nil⟩
   | [], [], _, _, .done => ⟨[], .done, .nil⟩
   | [], [], _, _, .free => ⟨[.free i], .free, .cons rfl rfl .nil⟩
   | .fin _ :: _, .fin _ :: _, _, h, .fin hc => by
@@ -844,12 +1018,14 @@ theorem closes_reads {i : Nat} {u b : Bool} : ∀ {t : List (Due Θ)} {t' : List
     obtain ⟨ds, h₁, h₂⟩ := closes_reads h hc
     exact ⟨_, .fin h₁, .cons rfl rfl h₂⟩
   | .act b :: _, .act a :: _, _, h, .act hp hc => by
-    obtain ⟨ds, h₁, ⟨-, xs, h₂⟩ | ⟨h, -⟩⟩ := h.1.2.2 hp
+    rw [Plan.atEdge_uniform v h.1.2.2.1] at hp
+    obtain ⟨ds, h₁, ⟨-, xs, h₂⟩ | ⟨h, -⟩⟩ := h.1.2.2.2 hp
     · obtain ⟨ds', h₃, h₄⟩ := closes_reads h.2 hc
       exact ⟨_, .act h₂ h₃, h₁.append h₄⟩
     · exact absurd rfl h
   | .act b :: _, .act a :: _, _, h, .actCut hp => by
-    obtain ⟨ds, h₁, ⟨-, xs, h₂⟩ | ⟨-, h₂⟩⟩ := h.1.2.2 hp
+    rw [Plan.atEdge_uniform v h.1.2.2.1] at hp
+    obtain ⟨ds, h₁, ⟨-, xs, h₂⟩ | ⟨-, h₂⟩⟩ := h.1.2.2.2 hp
     · exact ⟨ds, .actCut h₂.before, h₁⟩
     · exact ⟨ds, .actCut h₂, h₁⟩
   | [], _ :: _, _, h, _ => h.elim
@@ -1139,9 +1315,10 @@ theorem Src.scoped_mono : (s : Src Θ) → {Γ Γ' : List Nat} → (∀ x ∈ Γ
   intro s
   refine Src.rec (motive_1 := fun s => ∀ {Γ Γ' : List Nat}, (∀ x ∈ Γ, x ∈ Γ') → s.scoped Γ → s.scoped Γ')
     (motive_2 := fun a => ∀ {Γ Γ' : List Nat}, (∀ x ∈ Γ, x ∈ Γ') → a.scoped Γ → a.scoped Γ')
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ s
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ s
   · intros; rfl
   · intro x Γ Γ' h hs; simp only [Src.scoped, decide_eq_true_eq] at hs ⊢; exact h _ hs
+  · intro x _ Γ Γ' h hs; simp only [Src.scoped, decide_eq_true_eq] at hs ⊢; exact h _ hs
   · intro f sl a ih Γ Γ' h hs; exact ih h hs
   · intro f a ih Γ Γ' h hs; exact ih h hs
   · intro x _ _ _ a b c iha ihb ihc Γ Γ' h hs
@@ -1879,7 +2056,7 @@ theorem loop_path {s : Option Nat} {p : Plan Θ X}
     (next : ∀ {is R is' R' e}, Path s p is R .normal → M is' R' e → M (is ++ is') (R' ++ R) e)
     {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave} (h : Path s (.loop p) is R e) : M is R e := by
   refine Path.rec (motive_1 := fun s' q is R e _ => s' = s → q = .loop p → M is R e)
-    (motive_2 := fun _ _ _ _ _ _ => True) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+    (motive_2 := fun _ _ _ _ _ _ _ => True) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
     h rfl rfl
   case refine_1 => intros; exact cut
   all_goals intros
@@ -2182,12 +2359,13 @@ theorem Stmt.elab_agrees : ∀ (c : Stmt Θ) {T : List (Nat × Bool)} {κ : Opti
   | .defer k err caps c, T, κ, Γ, t, h => by
     simp only [Stmt.elab, Option.ite_none_right_eq_some, Option.map_eq_some_iff] at h
     obtain ⟨⟨hκ, hz⟩, pc, hc, rfl⟩ := h
+    have hu : pc.1.Uniform := c.elab_uniform hc
     have hc := c.elab_agrees hc
     refine ⟨fun _ => rfl, fun {s is R e} hp => ?_⟩
     cases hp with
     | cut => exact ⟨[], [], .cut, .cut, .nil, trivial, by simp, trivial, by simp, by simp⟩
     | @register _ _ _ vs =>
-      refine ⟨[], [⟨k, err, caps.map (·.1) ++ Γ, c⟩], _, .defer hz, .nil, ⟨⟨rfl, rfl, ?_⟩, trivial⟩,
+      refine ⟨[], [⟨k, err, caps.map (·.1) ++ Γ, c⟩], _, .defer hz, .nil, ⟨⟨rfl, rfl, hu, ?_⟩, trivial⟩,
         fun h => (by simp [h] at hκ), trivial, by simp, by simp⟩
       intro s is R e hp
       obtain ⟨rfl, ⟨rfl, rfl⟩ | ⟨is₀, is₁, is₂, R₁, e₁, rfl, h₀, h₁, h₂⟩⟩ :=
@@ -2325,7 +2503,8 @@ theorem loop_order {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m
 
 theorem Plan.Formed.mono : ∀ {p : Plan Θ X} {T T' : List Nat} {l l' : Bool}, p.Formed T l →
     (∀ t ∈ T, t ∈ T') → (l = true → l' = true) → p.Formed T' l'
-  | .op _ _ _ _, _, _, _, _, h, hT, hl | .seq _ _, _, _, _, _, h, hT, hl | .cond _ _ _, _, _, _, _, h, hT, hl =>
+  | .op _ _ _ _, _, _, _, _, h, hT, hl | .seq _ _, _, _, _, _, h, hT, hl | .cond _ _ _, _, _, _, _, h, hT, hl
+  | .edge _ _ _, _, _, _, _, h, hT, hl =>
     ⟨Plan.Formed.mono h.1 hT hl, Plan.Formed.mono h.2 hT hl⟩
   | .loop p, _, _, _, _, h, hT, _ => Plan.Formed.mono (p := p) h hT id
   | .block ℓ x p, T, T', _, _, h, hT, hl => Plan.Formed.mono (p := p) h (fun t ht => by
@@ -2364,7 +2543,7 @@ mutual
 theorem Src.elab_plain : ∀ (s : Src Θ) (n : Nat) {t : Plan Θ X × Option Opd × Nat}, s.elab n = some t →
     t.1.Plain []
   | .value _ _, n, t, h => by cases h; exact ⟨⟨trivial, trivial⟩, rfl⟩
-  | .name _, n, t, h => by cases h; exact ⟨trivial, rfl⟩
+  | .name _, n, t, h | .part _ _, n, t, h => by cases h; exact ⟨trivial, rfl⟩
   | .pure f sl args, n, t, h => by
     simp only [Src.elab, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
     obtain ⟨u, ha, os, -, rfl⟩ := h
@@ -2669,7 +2848,7 @@ theorem leaves_sound {p : Plan Θ X} (hl : p.leaves = true) {s : Option Nat} {is
 completion, which would supply none (B2.6.2): `T` gives the enclosing targets, with whether they bind a
 result. -/
 def Plan.Supplies : List (Nat × Bool) → Plan Θ X → Prop
-  | T, .op _ _ p q | T, .seq p q | T, .cond _ p q => p.Supplies T ∧ q.Supplies T
+  | T, .op _ _ p q | T, .seq p q | T, .cond _ p q | T, .edge _ p q => p.Supplies T ∧ q.Supplies T
   | T, .loop p | T, .scope _ p => p.Supplies T
   | T, .block ℓ x p => p.Supplies ((ℓ, x.isSome) :: T) ∧ (x.isSome = true → p.leaves = true)
   | T, .exit w o => T.lookup w.target = some true → o.isSome = true
@@ -2734,7 +2913,7 @@ mutual
 theorem Src.elab_supplies : ∀ (s : Src Θ) (n : Nat) {t : Plan Θ X × Option Opd × Nat} (U : List (Nat × Bool)),
     s.elab n = some t → t.1.Supplies U
   | .value _ _, n, t, U, h => by cases h; exact ⟨trivial, trivial⟩
-  | .name _, n, t, U, h => by cases h; exact trivial
+  | .name _, n, t, U, h | .part _ _, n, t, U, h => by cases h; exact trivial
   | .pure f sl args, n, t, U, h => by
     simp only [Src.elab, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
     obtain ⟨u, ha, os, -, rfl⟩ := h

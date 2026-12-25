@@ -347,8 +347,9 @@ theorem suffix_open {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
 
 /-- The registration, the start and the completion of an occurrence, read on the control that performs them.
 An occurrence is registered at its site, by one local step that needs all the values of its immediate
-preparation, in the enclosing lexical activation, with these values. Its body starts with these same values
-and the bindings of the closing, whatever the state then holds. No operation has one of these events. -/
+preparation, in the enclosing lexical activation, with these values. Its body, with the ends placed on the
+edge of the closing (B3.5.5), starts with these same values and the bindings of the closing, whatever the
+state then holds. No operation has one of these events. -/
 theorem enroll_step {q : Ctl Θ X} :
     (∀ i a, tauEvent q = some (.enroll i a) ↔ ∃ d p vs A, q.cur = .run (.register d p) ∧
       capture q.env d.prep = some vs ∧ lexical q.kont = some A ∧ A.id = i ∧ a = ⟨d, vs, p⟩) ∧
@@ -358,7 +359,7 @@ theorem enroll_step {q : Ctl Θ X} :
     (∀ (S : SC) (o : Obs) (r : Req Θ X) i a, opEvent q S o r ≠ some (.enroll i a) ∧
       opEvent q S o r ≠ some (.start i a) ∧ opEvent q S o r ≠ some (.finish i a)) ∧
     ∀ q' w A a t, q.cur = .close w A (.act a :: t) → tauStep q = some q' →
-      q'.env = install q.env a.vals ∧ q'.cur = .run (.scope a.decl.region a.body) := by
+      q'.env = install q.env a.vals ∧ q'.cur = .run (.scope a.decl.region (a.body.atEdge w)) := by
   obtain ⟨ph, env, pay, cur, k, n⟩ := q
   refine ⟨fun i a => ⟨fun h => ?_, ?_⟩, fun i a => ⟨fun h => ?_, ?_⟩, fun i a => ⟨fun h => ?_, ?_⟩,
     fun S o r i a => ?_, ?_⟩
@@ -387,6 +388,14 @@ theorem enroll_step {q : Ctl Θ X} :
   · intro q' w A a t hc h
     simp only at hc; subst hc
     cases ph <;> cases h <;> exact ⟨rfl, rfl⟩
+
+/-- The start of an action without placement by edge (B2.7.3; B5.6.2): the same body on every edge. -/
+theorem start_uniform {q q' : Ctl Θ X} {w : Option Way} {A : Activation Θ X} {a : Action Θ X}
+    {t : List (Todo Θ X)} (hu : a.body.Uniform) (hc : q.cur = .close w A (.act a :: t))
+    (h : tauStep q = some q') :
+    q'.env = install q.env a.vals ∧ q'.cur = .run (.scope a.decl.region a.body) := by
+  have := (enroll_step (q := q)).2.2.2.2 q' w A a t hc h
+  rwa [Plan.atEdge_uniform w hu] at this
 
 /-! ## Each site at most once in an activation (B2-H13) -/
 
@@ -495,7 +504,7 @@ theorem SitesK.lexical : ∀ {k : List (Kont Θ X)} {S : List Nat} {A : Activati
 
 /-- A formed plan without carrier has no site of its own. -/
 theorem formed_sites : ∀ {p : Plan Θ X} {T : List Nat}, p.Formed T false → p.sites = []
-  | .op _ _ p q, T, h | .seq p q, T, h | .cond _ p q, T, h => by
+  | .op _ _ p q, T, h | .seq p q, T, h | .cond _ p q, T, h | .edge _ p q, T, h => by
     simp only [Plan.sites, formed_sites h.1, formed_sites h.2, List.append_nil]
   | .loop p, T, h => formed_sites (p := p) h
   | .block _ _ p, T, h => formed_sites (p := p) h
@@ -520,6 +529,7 @@ theorem move_sites {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e q
     cases b
     · exact SitesK.mono hs (List.sublist_append_right _ _)
     · exact SitesK.mono hs (List.sublist_append_left _ _)
+  | edge => exact SitesK.mono hs (List.sublist_append_right _ _)
   | loop => exact hs
   | block => exact hs
   | exit => exact hs

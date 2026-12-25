@@ -13,9 +13,11 @@ operations preserve this fact.
 The effect on the contents is that of the operation (`Eval.effV`). The coherence of the written
 contents with the kept authorities is a requirement checked before the operation (`Eval.WriteOK`).
 
-Not covered, see `Obligations`: the relocation of O4 and of the C5 transfer phases (`HXfer`), the
-installation of O8, `issue`, the other effects without a separately classified write, and the
-content of Atomic and Synchronized leaves.
+An O4 moves the entries of `V` with the value (`storedInv_transfer`), under the `HXfer` that its legality
+requires; an O8 establishes the passive representation of the stored authority (`storedInv_install`).
+
+Not covered, see `Obligations`: the C5 transfer phases, `issue`, the other effects without a separately
+classified write, and the content of Atomic and Synchronized leaves.
 -/
 
 namespace Ern.ControlFlow
@@ -275,6 +277,276 @@ theorem exit_frames_sub {S : SC} {c f : Nat} (hnd : S.frames.Nodup) (hcall : (S.
   · exact SC.mem_frames.2 ⟨c, List.mem_of_mem_tail hd⟩
   · exact SC.mem_frames.2 ⟨d, hd⟩
 
+/-! ## The transfer O4 (S1 §63; B3.9.1) -/
+
+/-- A leaf put on `l` by an O4 is a leaf of the source that corresponds to `l` (S1 §63.2). -/
+theorem sourceOf_some {S : SC} {src dst l l₀ : Nat} (h : sourceOf S src dst l = some l₀) :
+    l₀ ∈ region S src ∧ corr S.P src dst l₀ = some l :=
+  ⟨List.mem_of_find?_eq_some h, by simpa using List.find?_some h⟩
+
+/-- The source of the leaf that corresponds to a leaf of the source is this leaf (S1 §63.2: the
+correspondence is positional). -/
+theorem sourceOf_corr {S : SC} (hw : WF3 S.flat) {src dst l l₀ : Nat} (hd : dst < S.P.length)
+    (hl : l₀ ∈ region S src) (hc : corr S.P src dst l₀ = some l) : sourceOf S src dst l = some l₀ := by
+  cases h : sourceOf S src dst l with
+  | none => exact absurd hc (by simpa using List.find?_eq_none.1 h l₀ hl)
+  | some l₁ =>
+    obtain ⟨h₁, h₂⟩ := sourceOf_some h
+    rw [SyncInitAux.corr_inj (t := S.flat) hw hd (l₀ + l₁ + 1) l₁ l₀ (by omega) (by omega) h₂ hc
+      (mem_footprint.1 h₁).2.2 (mem_footprint.1 hl).2.2]
+
+/-- Under the same shape, each leaf of the destination has a source leaf (S1 §63.2). -/
+theorem sourceOf_dst {S : SC} (hw : WF3 S.flat) {src dst l : Nat} (hsh : SameShape S.P src dst)
+    (hd : dst < S.P.length) (hl : l ∈ region S dst) : ∃ l₀, sourceOf S src dst l = some l₀ := by
+  obtain ⟨hlt, hlf, hp⟩ := mem_footprint.1 hl
+  obtain ⟨r, hr, hrs, hc⟩ := hsh.2 l (List.mem_range.2 hlt) hp
+  have hk := hsh.1 r hr hrs
+  rw [hc] at hk
+  simp only [OptP, kids_nil_iff.2 hlf, List.length_nil] at hk
+  have hrl := kids_nil_iff.1 (List.eq_nil_of_length_eq_zero hk.symm)
+  exact ⟨r, sourceOf_corr hw hd (mem_footprint.2 ⟨List.mem_range.1 hr, hrl, hrs⟩) hc⟩
+
+/-- The effect of an O4 on the leaves, the holders and the usability (S1 §63; S2 C2), in terms of the state of
+all contexts. -/
+theorem transfer_facts {k : K} {S : SC} {c src dst : Nat} (hk : KInvCA S)
+    (hp : TransferPreC k S c src dst) :
+    (transferEffC S c src dst).P.length = S.P.length ∧
+    (∀ l, isLeaf (transferEffC S c src dst).P l ↔ isLeaf S.P l) ∧
+    (∀ q l, l ∈ region (transferEffC S c src dst) q ↔ l ∈ region S q) ∧
+    (∀ q, (transferEffC S c src dst).flat.Usable q ↔ S.flat.Usable q) ∧
+    (∀ l, (transferEffC S c src dst).I l =
+      if l ∈ region S dst then .init else if l ∈ region S src then .moved else S.I l) ∧
+    ∀ a q, HeldBy (transferEffC S c src dst) a q ↔
+      (HeldBy S a q ∧ ¬ partOf S.P q src) ∨
+        ∃ r, HeldBy S a r ∧ partOf S.P r src ∧ corr S.P src dst r = some q := by
+  have hlive : S.Live c := SC.live_of_hasRight hp.srcRight
+  have hw : WF3 (S.view c) := (PreservationAux.view_facts hk hlive).1
+  have hP : ∀ l, isLeaf (transferEffC S c src dst).P l ↔ isLeaf S.P l := fun l => by
+    show isLeaf (transferEff (S.view c) src dst).P l ↔ isLeaf (S.view c).P l
+    simp only [isLeaf, transfer_len, transfer_parentOf]
+  refine ⟨transfer_len (S.view c) src dst, hP, fun q l => ?_, fun q => ?_, fun l => rfl, fun a q => ?_⟩
+  · simp only [region, mem_footprint, hP]
+    show (l < (transferEff (S.view c) src dst).P.length ∧ _ ∧
+      partOf (transferEff (S.view c) src dst).P l q) ↔ _
+    rw [transfer_len, transfer_partOf]; exact Iff.rfl
+  · refine (PreservationAux.set_usable (t := transferEff (S.view c) src dst)
+      fun f => SC.mem_view_F hlive).trans ⟨fun h => ?_, fun h => ?_⟩
+    · exact PreservationAux.view_usable_flat hlive (transfer_usable_back hw hp.srcUsable h)
+    · exact transfer_usable_fwd hw hp.dstUsableAfter
+        ((usable_mem_congr (t := S.flat) (F' := (S.view c).F) fun _ => SC.mem_view_F hlive).2 h)
+  · have hA : (transferEffC S c src dst).A[a]? = (S.A[a]?).map fun y =>
+        if heldIn S.P src y.holder then { y with holder := mvTo S.P src dst y.holder } else y :=
+      transfer_A_get (S.view c) src dst a
+    unfold HeldBy
+    rw [hA]
+    cases hy : S.A[a]? with
+    | none => simp
+    | some y =>
+      simp only [Option.map_some, Option.some.injEq, exists_eq_left']
+      cases hh : y.holder with
+      | frame f => simp [heldIn, hh]
+      | place r =>
+        by_cases hr : partOf S.P r src
+        · have hc := hp.sameShape.1 r (List.mem_range.2 hr.1) hr
+          obtain ⟨r', hr'⟩ : ∃ r', corr S.P src dst r = some r' := by
+            cases h : corr S.P src dst r with
+            | none => rw [show corr (S.view c).P src dst r = none from h] at hc; exact hc.elim
+            | some r' => exact ⟨r', rfl⟩
+          simp only [heldIn, hr, ite_true, mvTo, hr', Option.getD_some, Holder.place.injEq]
+          constructor
+          · rintro ⟨h₁, h₂, rfl⟩; exact .inr ⟨r, ⟨h₁, h₂, rfl⟩, hr, hr'⟩
+          · rintro (⟨⟨-, -, rfl⟩, hn⟩ | ⟨r₂, ⟨h₁, h₂, rfl⟩, -, hc'⟩)
+            · exact absurd hr hn
+            · rw [hr'] at hc'; exact ⟨h₁, h₂, Option.some.inj hc'⟩
+        · simp only [heldIn, hr, ite_false, hh, Holder.place.injEq]
+          constructor
+          · rintro ⟨h₁, h₂, rfl⟩; exact .inl ⟨⟨h₁, h₂, rfl⟩, hr⟩
+          · rintro (⟨h, -⟩ | ⟨r₂, ⟨-, -, rfl⟩, hr₂, -⟩)
+            · exact h
+            · exact absurd hr₂ hr
+
+/-- B3.9.1, row of O4: with `HXfer`, a transfer moves the entries of `V` with the value and keeps the four
+components of `StoredInv`. -/
+theorem storedInv_transfer {k : K} {st st' : Shared} {c src dst : Nat} (hk : KInvCA st.S)
+    (hp : TransferPreC k st.S c src dst) (hx : HXfer Θ st.S.P src dst)
+    (hS : st'.S = transferEffC st.S c src dst) (hV : st'.V = moveContents st.S src dst st.V)
+    (hL : HeldAtLeaf st.S) (h : StoredInv Θ st) : StoredInv Θ st' ∧ HeldAtLeaf st'.S := by
+  have hlive : st.S.Live c := SC.live_of_hasRight hp.srcRight
+  have hw : WF3 st.S.flat := hk.1.1.2
+  obtain ⟨-, fL, fR, fU, fI, fH⟩ := transfer_facts hk hp
+  have hd : dst < st.S.P.length := hp.dstUsable.lt
+  have hdf : st.S.flat.Usable dst := PreservationAux.view_usable_flat hlive hp.dstUsable
+  have hsf : st.S.flat.Usable src := PreservationAux.view_usable_flat hlive hp.srcUsable
+  have hsd : ∀ {l}, l ∈ region st.S src → l ∉ region st.S dst := fun h₁ h₂ => hp.disjoint ⟨_, h₁, h₂⟩
+  have under : ∀ {q l}, st.S.flat.Usable q → l ∈ region st.S q → st.S.flat.Usable l := fun hq hl =>
+    usable_of_partOf hw _ _ _ (Nat.lt_succ_self _) (mem_footprint.1 hl).2.2 hq
+  have onDst : ∀ {l₀ l}, l₀ ∈ region st.S src → corr st.S.P src dst l₀ = some l → l ∈ region st.S dst :=
+    fun h₁ h₂ => (SyncInitAux.corr_leaf' (t := st.S.flat) hw hd hp.sameShape h₁ h₂).1
+  have regime : ∀ {l₀ l}, l₀ ∈ region st.S src → corr st.S.P src dst l₀ = some l →
+      (Ordinary Θ l₀ ↔ Ordinary Θ l) := fun h₁ h₂ => by
+    have := hx _ h₁; rw [h₂] at this; exact Decidable.not_iff_not.1 this.1
+  have noneS : ∀ {l}, l ∉ region st.S dst → sourceOf st.S src dst l = none := fun {l} hl => by
+    cases e : sourceOf st.S src dst l with
+    | none => rfl
+    | some l₀ => obtain ⟨h₁, h₂⟩ := sourceOf_some e; exact absurd (onDst h₁ h₂) hl
+  have cont : ∀ {l}, ContentLeaf Θ st'.S l ↔ isLeaf st.S.P l ∧ st.S.flat.Usable l ∧
+      (l ∈ region st.S dst ∨ l ∉ region st.S src ∧ st.S.I l = .init) ∧ Ordinary Θ l := fun {l} => by
+    unfold ContentLeaf
+    rw [hS, fL, fU, fI]
+    by_cases h₁ : l ∈ region st.S dst
+    · simp [h₁]
+    · by_cases h₂ : l ∈ region st.S src <;> simp [h₁, h₂]
+  have srcLeaf : ∀ {l₀}, l₀ ∈ region st.S src → Ordinary Θ l₀ → ContentLeaf Θ st.S l₀ := fun h₁ ho =>
+    ⟨(mem_footprint.1 h₁).2.1, under hsf h₁, hp.srcInit _ h₁, ho⟩
+  have heldPart : ∀ {a q}, HeldBy st.S a q → ∀ l ∈ region st.S q, l = q := fun ha l hl =>
+    Ern.ControlFlow.partOf_leaf (hL _ _ ha) (mem_footprint.1 hl).2.2
+  have leafAt : ∀ {a q}, HeldBy st.S a q → q ∈ region st.S q := fun {a q} ha => by
+    have hlf := hL a q ha
+    obtain ⟨y, hy, ya, -, hh⟩ := ha
+    have := hw.holders a y hy ya
+    rw [hh] at this
+    exact mem_footprint.2 ⟨this.lt, hlf, this.lt, .inl rfl⟩
+  have srcHeld : ∀ {a r}, HeldBy st.S a r → partOf st.S.P r src → r ∈ region st.S src := fun ha hr =>
+    mem_footprint.2 ⟨hr.1, hL _ _ ha, hr⟩
+  have noDst : ∀ {a q}, HeldBy st.S a q → q ∉ region st.S dst := fun {a q} ha hq =>
+    hp.dstNotInit q hq (h.holderInit a q ha q (leafAt ha))
+  refine ⟨⟨fun l => ?_, fun a l ha hl => ?_, fun a b q ha hb => ?_, fun a q ha l hl => ?_⟩, fun a q ha => ?_⟩
+  · rw [cont, hV]
+    unfold moveContents
+    by_cases h₁ : l ∈ region st.S dst
+    · obtain ⟨l₀, e⟩ := sourceOf_dst hw hp.sameShape hd h₁
+      obtain ⟨h₂, h₃⟩ := sourceOf_some e
+      rw [e]
+      show st.V l₀ ≠ none ↔ _
+      rw [h.vInvO l₀]
+      exact ⟨fun hc => ⟨(mem_footprint.1 h₁).2.1, under hdf h₁, .inl h₁, (regime h₂ h₃).1 hc.2.2.2⟩,
+        fun hc => srcLeaf h₂ ((regime h₂ h₃).2 hc.2.2.2)⟩
+    · rw [noneS h₁]
+      by_cases h₂ : l ∈ region st.S src
+      · simp [h₁, h₂]
+      · simp only [h₂, ite_false, h₁, false_or, not_false_eq_true, true_and]; exact h.vInvO l
+  · rw [hS, fH] at ha
+    obtain ⟨-, -, -, ho⟩ := cont.1 hl
+    rw [hV]; unfold moveContents
+    rcases ha with ⟨ha, hn⟩ | ⟨r, ha, hr, hc⟩
+    · have hl' : l ∉ region st.S src := fun hs => hn (mem_footprint.1 hs).2.2
+      rw [noneS (noDst ha)]
+      simp only [hl', ite_false]
+      obtain ⟨h₁, h₂, h₃, -⟩ := cont.1 hl
+      exact h.storedRepr a l ha ⟨h₁, h₂, h₃.elim (fun hd' => absurd hd' (noDst ha)) (·.2), ho⟩
+    · have hrs := srcHeld ha hr
+      rw [sourceOf_corr hw hd hrs hc]
+      exact h.storedRepr a r ha (srcLeaf hrs ((regime hrs hc).2 ho))
+  · rw [hS, fH] at ha hb
+    rcases ha with ⟨ha, hn⟩ | ⟨r, ha, hr, hc⟩ <;> rcases hb with ⟨hb, hn'⟩ | ⟨r', hb, hr', hc'⟩
+    · exact h.storedUnique a b q ha hb
+    · exact absurd (onDst (srcHeld hb hr') hc') (noDst ha)
+    · exact absurd (onDst (srcHeld ha hr) hc) (noDst hb)
+    · have : r = r' := SyncInitAux.corr_inj (t := st.S.flat) hw hd (r + r' + 1) r r' (by omega) (by omega) hc hc' hr hr'
+      subst this; exact h.storedUnique a b r ha hb
+  · rw [hS] at ha hl ⊢
+    replace hl := (fR q l).1 hl
+    rw [fH] at ha
+    rw [fI]
+    rcases ha with ⟨ha, hn⟩ | ⟨r, ha, hr, hc⟩
+    · obtain rfl := heldPart ha l hl
+      have : l ∉ region st.S src := fun hs => hn (mem_footprint.1 hs).2.2
+      simp only [noDst ha, this, ite_false]
+      exact h.holderInit a l ha l hl
+    · have hq := onDst (srcHeld ha hr) hc
+      obtain rfl := Ern.ControlFlow.partOf_leaf (mem_footprint.1 hq).2.1 (mem_footprint.1 hl).2.2
+      simp [hq]
+  · rw [hS] at ha ⊢
+    rw [fH] at ha
+    rw [fL]
+    rcases ha with ⟨ha, -⟩ | ⟨r, ha, hr, hc⟩
+    · exact hL a q ha
+    · exact (mem_footprint.1 (onDst (srcHeld ha hr) hc)).2.1
+
+/-! ## The installation O8 (S1 §65; B3.9.1) -/
+
+/-- B3.9.1, row of O8: the installation of the authority `x` in the leaf `p` establishes its passive
+representation there if the leaf is ordinary, and keeps the four components of `StoredInv`. -/
+theorem storedInv_install {st st' : Shared} {c x p : Nat} (hk : KInvCA st.S) (hp : StorePreC st.S c x p)
+    (hS : st'.S = storeEffC st.S c x p) (hV : st'.V = setContents Θ st.V [p] [Θ.repr x])
+    (hL : HeldAtLeaf st.S) (h : StoredInv Θ st) : StoredInv Θ st' ∧ HeldAtLeaf st'.S := by
+  have hlive : st.S.Live c := SC.live_of_hasRight hp.right
+  have hw : WF3 st.S.flat := hk.1.1.2
+  have hdh := hp.derivedHeld
+  obtain ⟨y, hy, ya, yo, -⟩ : ∃ y, st.S.A[x]? = some y ∧ y.active = true ∧ y.origin ≠ none ∧
+      y.holder = .frame (st.S.view c).top := by
+    cases e : (st.S.view c).A[x]? with
+    | none => rw [e] at hdh; exact hdh.elim
+    | some y => rw [e] at hdh; exact ⟨y, e, hdh⟩
+  have hv : (st.S.view c).A[x]? = some y := hy
+  have hE : st'.S = st.S.set { st.S.view c with
+      A := (st.S.view c).A.set x { y with holder := .place p }
+      D := fun q => if q = p then (st.S.view c).D p ++ [x] else (st.S.view c).D q
+      I := fun l => if l = p then .init else (st.S.view c).I l } := by
+    rw [hS]; unfold storeEffC storeEff; rw [hv]
+  have hP : st'.S.P = st.S.P := by rw [hE]; rfl
+  have hI : ∀ l, st'.S.I l = if l = p then .init else st.S.I l := fun l => by rw [hE]; rfl
+  have hU : ∀ q, st'.S.flat.Usable q ↔ st.S.flat.Usable q := fun q => by
+    rw [hE]; exact PreservationAux.set_usable_iff rfl rfl
+  have hA : ∀ b, st'.S.A[b]? = if b = x then some { y with holder := .place p } else st.S.A[b]? := fun b => by
+    rw [hE]
+    show ((st.S.view c).A.set x { y with holder := .place p })[b]? = _
+    rw [List.getElem?_set]
+    by_cases e : b = x
+    · subst e; simp [lt_of_getElem? hv]
+    · simp only [Ne.symm e, e, ite_false]; rfl
+  have hH : ∀ a q, HeldBy st'.S a q ↔ (a = x ∧ q = p) ∨ (a ≠ x ∧ HeldBy st.S a q) := fun a q => by
+    unfold HeldBy; rw [hA]
+    by_cases e : a = x
+    · subst e
+      simp only [ite_true, Option.some.injEq, exists_eq_left', ya, Holder.place.injEq, true_and, ne_eq,
+        not_true_eq_false, false_and, or_false]
+      exact ⟨fun h => h.2.symm, fun h => ⟨yo, h.symm⟩⟩
+    · simp [e]
+  have noP : ∀ {a}, ¬ HeldBy st.S a p := fun {a} hz => by
+    obtain ⟨z, hz, za, -, zh⟩ := hz
+    have := hp.free a (List.mem_range.2 (lt_of_getElem? hz))
+    rw [show (st.S.view c).A[a]? = some z from hz] at this
+    exact this za zh
+  have hpl : isLeaf st.S.P p := hp.leaf
+  have hpu : st.S.flat.Usable p := PreservationAux.view_usable_flat hlive hp.usable
+  have hset : ∀ l, setContents Θ st.V [p] [Θ.repr x] l =
+      if l = p ∧ Ordinary Θ l then some (Θ.repr x) else st.V l := fun l => by
+    unfold setContents
+    by_cases ho : Ordinary Θ l <;> by_cases e : l = p <;> simp [assoc, ho, e]
+  have hC : ∀ l, ContentLeaf Θ st'.S l ↔ (l = p ∧ Ordinary Θ l) ∨ ContentLeaf Θ st.S l := fun l => by
+    unfold ContentLeaf; rw [hP, hU, hI]
+    by_cases e : l = p
+    · subst e; simp only [ite_true, true_and]
+      exact ⟨fun h => .inl h.2.2, fun h => ⟨hpl, hpu, h.elim id (·.2.2.2)⟩⟩
+    · simp [e]
+  refine ⟨⟨fun l => ?_, fun a l ha hl => ?_, fun a b q ha hb => ?_, fun a q ha l hl => ?_⟩, fun a q ha => ?_⟩
+  · rw [hV, hset, hC]
+    by_cases e : l = p ∧ Ordinary Θ l
+    · rw [ite_eq_left e]; exact ⟨fun _ => .inl e, fun _ => by simp⟩
+    · rw [ite_eq_right e]; exact (h.vInvO l).trans ⟨.inr, fun h' => h'.resolve_left e⟩
+  · rw [hV, hset]
+    rcases (hH a l).1 ha with ⟨rfl, rfl⟩ | ⟨hn, ha⟩
+    · simp [hl.2.2.2]
+    · have e : l ≠ p := fun e => noP (e ▸ ha)
+      simp only [e, false_and, ite_false]
+      exact h.storedRepr a l ha (((hC l).1 hl).resolve_left fun h => e h.1)
+  · rcases (hH a q).1 ha with ⟨rfl, rfl⟩ | ⟨-, ha⟩ <;> rcases (hH b q).1 hb with ⟨rfl, e⟩ | ⟨-, hb⟩
+    · rfl
+    · exact absurd hb noP
+    · exact absurd (e ▸ ha) noP
+    · exact h.storedUnique a b q ha hb
+  · rw [hP] at hl; rw [hI]
+    rcases (hH a q).1 ha with ⟨rfl, rfl⟩ | ⟨-, ha⟩
+    · simp [Ern.ControlFlow.partOf_leaf hpl (mem_footprint.1 hl).2.2]
+    · split
+      · rfl
+      · exact h.holderInit a q ha l hl
+  · rw [hP]
+    rcases (hH a q).1 ha with ⟨rfl, rfl⟩ | ⟨-, ha⟩
+    · exact hpl
+    · exact hL a q ha
+
 /-! ## Preservation (B1.1.5, B1.4.5) -/
 
 /-- B1.1.5, B1.4.5: every successful transition of a represented operation preserves the four
@@ -318,6 +590,19 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
       rw [this]; exact Iff.rfl
     · rw [hS'] at hl ⊢; exact ⟨hl, id⟩
     · have := hL a q (hH a q ha); rw [hS']; exact this
+  have quiet : ∀ {t : S3}, t.P = st.S.P → t.A = st.S.A → t.I = st.S.I → t.dead = st.S.dead →
+      st'.S = st.S.set t → st'.V = st.V → StoredInv Θ st' ∧ HeldAtLeaf st'.S := by
+    intro t e₁ e₂ e₃ e₄ hS' hV
+    have hH : ∀ a q, HeldBy st'.S a q ↔ HeldBy st.S a q := fun a q => by
+      unfold HeldBy; rw [hS']; show (∃ y, t.A[a]? = _ ∧ _) ↔ _; rw [e₂]
+    refine ⟨storedInv_same hV (fun l => ?_) (fun a q => (hH a q).1) (fun a q _ l hl => ?_) hs,
+      fun a q ha => ?_⟩
+    · have hu : st'.S.flat.Usable l ↔ st.S.flat.Usable l := by
+        rw [hS']; exact PreservationAux.set_usable_iff e₁ e₄
+      unfold ContentLeaf; rw [hu, hS']; show isLeaf t.P l ∧ _ ∧ t.I l = _ ∧ _ ↔ _; rw [e₁, e₃]
+    · rw [hS'] at hl ⊢
+      exact ⟨by rw [← e₁]; exact hl, by show _ → t.I l = _; rw [e₃]; exact id⟩
+    · have := hL a q ((hH a q).1 ha); rw [hS']; show isLeaf t.P q; rw [e₁]; exact this
   cases r with
   | value τ v => exact unchanged hS hV
   | pure f args => exact unchanged hS hV
@@ -380,6 +665,30 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
       unfold ContentLeaf; rw [hu, hS', releaseEff_eq hx]; exact Iff.rfl
     · rw [hS', releaseEff_eq hx] at hl ⊢; exact ⟨hl, id⟩
     · have := hL b q (hH b q hb); rw [hS', releaseEff_eq hx]; exact this
+  | split a p rs =>
+    have hS' : st'.S = st.S.set (splitEff (st.S.view c) a (splitRegions st.S rs)) := hS
+    have hH : ∀ b q, HeldBy st'.S b q → HeldBy st.S b q := by
+      rintro b q ⟨y, hy, ya, ho, hh⟩
+      rw [hS'] at hy
+      have hy : ((st.S.view c).A ++ (splitRegions st.S rs).map fun r =>
+        ⟨.modify, some a, r, .frame (st.S.view c).top, true⟩)[b]? = some y := hy
+      rcases Nat.lt_or_ge b (st.S.view c).A.length with hb | hb
+      · rw [List.getElem?_append_left hb] at hy; exact ⟨y, hy, ya, ho, hh⟩
+      · rw [List.getElem?_append_right hb] at hy
+        obtain ⟨r, -, rfl⟩ := List.mem_map.1 (List.mem_of_getElem? hy)
+        cases hh
+    refine ⟨storedInv_same hV (fun l => ?_) hH (fun b q _ l hl => ?_) hs, fun b q hb => ?_⟩
+    · have hu : st'.S.flat.Usable l ↔ st.S.flat.Usable l := by
+        rw [hS']; exact PreservationAux.set_usable_iff rfl rfl
+      unfold ContentLeaf; rw [hu, hS']; exact Iff.rfl
+    · rw [hS'] at hl ⊢; exact ⟨hl, id⟩
+    · have := hL b q (hH b q hb); rw [hS']; exact this
+  | transfer a src a' dst => exact storedInv_transfer hk hpre hc.2.1 hS hV hL hs
+  | install x a p => exact storedInv_install hk hpre hS hV hL hs
+  | depend a q x =>
+    exact quiet rfl rfl rfl rfl (show st'.S = st.S.set (dependEff (st.S.view c) q x) from hS) hV
+  | pin a p => exact quiet rfl rfl rfl rfl (show st'.S = st.S.set (pinEff (st.S.view c) p) from hS) hV
+  | unpin a p t => exact quiet rfl rfl rfl rfl (show st'.S = st.S.set (unpinEff (st.S.view c) t) from hS) hV
   | alloc pr ow s =>
     have hS' : st'.S = st.S.set (allocEff (st.S.view c) ow (s.at st.S.P.length)) := hS
     have hlive : st.S.Live c := SC.live_of_hasRight hpre.ownerRight

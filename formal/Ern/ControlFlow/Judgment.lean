@@ -257,7 +257,7 @@ def Struct (D : FactDom Θ X) (E : Ext Θ X) (m : Mach) (c : Nat) (A : D.Fact) (
       ∀ pt, D.γ A c pt → ∃ v, (∀ o, e = some o → o.eval pt.env = v ∧ v ≠ none) ∧
         (e = none → v = none) ∧ D.γ B c ⟨pt.env, v, pt.st⟩
   | .trap => True
-  | .scope _ _ | .intro _ _ | .register _ _ => False
+  | .edge _ _ _ | .scope _ _ | .intro _ _ | .register _ _ => False
 
 /-- Inversion of the second judgment: up to the consequence rule, a derivation ends with the rule of the
 construct, at a stable fact. No other rule can be the last one. -/
@@ -293,7 +293,7 @@ theorem Judge.inv {A : D.Fact} {p : Plan Θ X} {Out : Exits D} {O : List D.Ob}
 def Plan.Ruled : Plan Θ X → Prop
   | .op h _ _ _ => h.Basic
   | .exit w _ => w = (w.target : Way)
-  | .scope _ _ | .intro _ _ | .register _ _ => False
+  | .edge _ _ _ | .scope _ _ | .intro _ _ | .register _ _ => False
   | _ => True
 
 /-- A construct without a rule has no derivation, whatever the facts and the obligations (B1.7): a scope, an
@@ -307,7 +307,7 @@ theorem Judge.ruled {A : D.Fact} {p : Plan Θ X} {Out : Exits D} {O : List D.Ob}
     · exact hb
     · trivial
   | exit => exact hst.1
-  | scope | intro | register => exact hst.elim
+  | edge | scope | intro | register => exact hst.elim
   | _ => trivial
 
 /-- The restriction of the rule `core` removes no derivation of the forms of B1.2 and B1.7: on a plan made of
@@ -457,7 +457,7 @@ theorem good_tau {Out : Exits D} {q q' : Ctl Θ X} {st : Shared} (h : Good D E m
     cases p with
     | op => cases ht
     | trap => cases ht
-    | scope | intro | register => exact hst.elim
+    | edge | scope | intro | register => exact hst.elim
     | skip =>
       cases k with
       | nil => cases ht
@@ -833,7 +833,7 @@ theorem good_secured {P : Program Θ X} {Out : Exits D} {σ : Config (Ctl Θ X)}
       cases p with
       | op h x alt fail => exact .inl ⟨h, x, alt, fail, rfl⟩
       | trap => exact .inr (.inl rfl)
-      | scope | intro | register =>
+      | edge | scope | intro | register =>
         obtain ⟨_, _, _, hj, -⟩ := hg
         obtain ⟨_, _, _, -, -, -, -, -, hst⟩ := hj.inv
         exact hst.elim

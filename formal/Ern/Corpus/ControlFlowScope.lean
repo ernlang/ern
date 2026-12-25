@@ -83,6 +83,12 @@ inductive Tag where
   | alloc (root : Nat)
   | free (root : Nat)
   | join (d : Nat)
+  | split (a : Nat) (rs : List (List Nat))
+  | transfer (src dst : Nat)
+  | depend (q x : Nat)
+  | install (x p : Nat)
+  | pin (p : Nat)
+  | unpin (o : Nat)
   | exit
   | other
 deriving DecidableEq, Repr
@@ -100,6 +106,12 @@ def tagOf (p : Config (Ctl Θ₂ WX) × Act Θ₂ WX) : List Tag := match p.2 wi
     | .alloc _ _ _, _ => [.alloc p.1.st.S.P.length]
     | .free q _, _ => [.free q]
     | .join d, _ => [.join d]
+    | .split a _ rs, _ => [.split a rs]
+    | .transfer _ src _ dst, _ => [.transfer src dst]
+    | .depend _ q x, _ => [.depend q x]
+    | .install x _ p, _ => [.install x p]
+    | .pin _ p, _ => [.pin p]
+    | .unpin _ _ o, _ => [.unpin o]
     | .bootExit, _ => [.exit]
     | _, _ => [.other]
   | .op _ _ _ _ _ => [.other]

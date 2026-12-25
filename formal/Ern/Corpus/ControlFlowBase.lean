@@ -83,7 +83,8 @@ def wPureFn : WOp → List LVal → LVal
 /-- The contracts of the witnesses, with the availability `sat` of the providers. The valid values of a leaf are the numbers below 100, its raw
 decoding admits every number (B1.4.6–8: the two are kept apart); a modification adds its operand
 modulo 100; the comparison is equality, strong or weak; no protocol of a Synchronized leaf is
-named; the passive representation of the authority `a` is `a + 50`. -/
+named; the passive representation of the authority `a` is `a + 50`; the leaves have one type (B3.9.1); a
+declared dependency is taken as real (S1 §64.2). -/
 abbrev capΘ (at4 : List Nat) (sat : Sat) : Contracts where
   ks := capK at4 sat
   L := mutexLayout
@@ -111,6 +112,9 @@ abbrev capΘ (at4 : List Nat) (sat : Sat) : Contracts where
   Protocol _ _ _ _ := False
   EndAdmissible := endByPlace fun _ => True
   repr a := a + 50
+  ty _ := 0
+  ty_law _ _ _ _ := ⟨Iff.rfl, Iff.rfl⟩
+  Depends _ _ _ _ := True
 
 /-- The contracts of the witnesses without a limit of capacity: every O14 is satisfied, so no request has a
 declared failure (B1.2; B2.1.4). -/
@@ -215,6 +219,26 @@ theorem encap_empty {Θ : Contracts} {c : Nat} {r : Demand Θ} {st : Shared} (hL
       simp only [labels, List.mem_singleton] at hl; subst hl
       obtain ⟨g, hg, ⟨hg₁, hg₂, hg₃⟩, hall'⟩ := hk.access
       exact ⟨right hk.right, g, hg, ⟨hg₁, free hg₂, hg₃⟩, hall'⟩
+    | split a p rs => simp only [labels, List.mem_singleton] at hl; subst hl; exact free hk.exercisable
+    | transfer a src a' dst =>
+      simp only [labels, List.mem_singleton] at hl; subst hl
+      obtain ⟨g, hg, ⟨hg₁, hg₂, hg₃⟩, hall⟩ := hk.noOutsideDerived
+      exact ⟨right hk.srcRight, right hk.dstRight, g, hg, ⟨hg₁, free hg₂, hg₃⟩, hall⟩
+    | depend a q x => simp only [labels, List.mem_singleton] at hl; subst hl; exact right hk.right
+    | install x a p =>
+      simp only [labels, List.mem_singleton] at hl; subst hl
+      have hk' := hk.keepsTarget
+      rw [← view_storeEffC x p (SC.live_of_hasRight hk.right)] at hk'
+      obtain ⟨b, hb, hx, hall⟩ := hk'
+      exact ⟨right hk.right, b, hb, exerFree_of_exercisable (fun _ he => by cases he) hx, hall⟩
+    | pin a p => simp only [labels, List.mem_singleton] at hl; subst hl; exact right hk.right
+    | unpin a p t =>
+      simp only [labels, List.mem_singleton] at hl; subst hl
+      have h : OptP (S.pins[t]?) (fun ob => HasRight (S.view c) .modify ob.place) False := hk.right
+      show OptP (S.pins[t]?) (fun ob => HasRightFree (S, []) c .modify ob.place) False
+      cases hy : S.pins[t]? with
+      | none => rw [hy] at h; exact h
+      | some ob => rw [hy] at h; exact right h
     | bootDerive src rg m =>
       simp only [labels, List.mem_singleton] at hl; subst hl; exact free hk.exercisable
     | bootEnter ps ls => simp only [labels, List.mem_singleton] at hl; subst hl; trivial
@@ -275,6 +299,15 @@ def Check (c : Nat) (r : Demand (capΘ at4 sat)) (S : SC) (V : Content) : Prop :
   | .join d => JoinLegal S c d
   | .derive a p m => DerivePre (S.view c) a (region S p) m ∧ S.flat.Usable p
   | .release a => ReleasePre (S.view c) a
+  | .split a p rs => SplitPre (capΘ at4 sat).ks.toK (S.view c) a (splitRegions S rs) ∧ S.flat.Usable p ∧
+      ∀ r ∈ rs, ∀ q ∈ r, S.flat.Usable q
+  | .transfer _ src _ dst => TransferPreC (capΘ at4 sat).ks.toK S c src dst ∧
+      HXfer (capΘ at4 sat) S.P src dst
+  | .depend _ q x => DependPreC S c q x
+  | .install x _ p => StorePreC S c x p ∧ (Ordinary (capΘ at4 sat) p → x + 50 < 100)
+  | .pin _ p => PinPre (S.view c) p
+  | .unpin _ p o => UnpinPre (capΘ at4 sat).ks.toK (S.view c) o ∧
+      OptP (S.pins[o]?) (fun ob => ob.place = p) False
   | .alloc pr ow s => AllocStatic (capΘ at4 sat).ks.toK (S.view c) pr ow (s.at S.P.length)
   | .free p a => FreePre (capΘ at4 sat).ks.toK (S.view c) p a
   | .bootDerive src rg m => DerivePre (S.view c) src rg m
@@ -430,6 +463,13 @@ theorem legal_of_check {c : Nat} {r : Demand (capΘ at4 sat)} {st : Shared} (hL 
   | join d => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
   | derive a p m => exact mk h.1 fun hk => ⟨encap_empty hL hk, h.2⟩
   | release a => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
+  | split a p rs => exact mk h.1 fun hk => ⟨encap_empty hL hk, h.2⟩
+  | transfer a src a' dst =>
+    exact mk h.1 fun hk => ⟨encap_empty hL hk, h.2, no_protocol, no_protocol⟩
+  | depend a q x => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
+  | install x a p => exact mk h.1 fun hk => ⟨encap_empty hL hk, no_protocol, h.2⟩
+  | pin a p => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
+  | unpin a p t => exact mk h.1 fun hk => ⟨encap_empty hL hk, h.2⟩
   | alloc pr ow s => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
   | free p a => exact mk h fun hk => ⟨encap_empty hL hk, fun _ _ _ => trivial⟩
   | bootDerive src rg m => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩

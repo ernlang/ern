@@ -82,8 +82,9 @@ request, a stop, an exhausted continuation, an operand without the expected valu
 without target. A transfer passes the continuations up to its matching target, which binds its
 payload; it issues no request. The normal end of the body of an activation, or a transfer that leaves it,
 starts its closing with the actions and ends that the plan and the reason designate (`agenda`). A
-selected action runs in its own region, the payload being kept aside; its normal end resumes the closing
-where it was suspended (B5.6.2). A transfer that would leave a deferred body has no step (B2.7.3). The
+selected action runs in its own region, with the placement of the edge of the closing (`Plan.atEdge`), the
+payload being kept aside; its normal end resumes the closing where it was suspended (B5.6.2). Outside a
+deferred body there is no closing edge, and a placement by edge has its second alternative. A transfer that would leave a deferred body has no step (B2.7.3). The
 activation is removed with its names once nothing remains to do and its unit, if any, is freed. -/
 def tauCur (env : Env) (pay : Option LVal) : Cur Θ X → List (Kont Θ X) →
     Option (Env × Option LVal × Cur Θ X × List (Kont Θ X))
@@ -93,6 +94,7 @@ def tauCur (env : Env) (pay : Option LVal) : Cur Θ X → List (Kont Θ X) →
   | .run (.seq p q), k => some (env, pay, .run p, .seq q :: k)
   | .run (.cond t p q), k =>
       (testOf env t).map fun b => (env, pay, .run (if b then p else q), k)
+  | .run (.edge _ _ q), k => some (env, pay, .run q, k)
   | .run (.loop p), k => some (env, pay, .run p, .loop p :: k)
   | .run (.block ℓ x p), k => some (env, pay, .run p, .block ℓ x :: k)
   | .run (.exit w none), k => some (env, none, .leave w, k)
@@ -109,7 +111,8 @@ def tauCur (env : Env) (pay : Option LVal) : Cur Θ X → List (Kont Θ X) →
   | .run .skip, .scope A :: k => some (env, pay, .close none A (A.agenda none), k)
   | .leave w, .scope A :: k => some (env, pay, .close (some w) A (A.agenda (some w)), k)
   | .close w A (.act a :: t), k =>
-      some (install env a.vals, none, .run (.scope a.decl.region a.body), .closing w pay A a t :: k)
+      some (install env a.vals, none, .run (.scope a.decl.region (a.body.atEdge w)),
+        .closing w pay A a t :: k)
   | .run .skip, .closing w v A _ t :: k => some (env, v, .close w A t, k)
   | .close w A [], k => if A.unit.isNone then
       some (unbind env (A.binds ++ A.decl.names), pay, afterClose w, k) else none
@@ -540,7 +543,12 @@ theorem head_not_fails {env : Env} {h : Head Θ X} {d : Demand Θ} (hr : h.reque
     (c : Nat) (st : Shared) : ¬ Fails c d st := by
   cases d with
   | alloc =>
-    cases h <;> simp [Head.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at hr
+    cases h with
+    | fin e =>
+      obtain ⟨d, hd, hr⟩ := Option.map_eq_some_iff.1 hr
+      cases hr
+      cases e <;> obtain ⟨t, -, hd⟩ := Option.map_eq_some_iff.1 hd <;> cases hd
+    | _ => simp [Head.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at hr
   | _ => exact id
 
 /-- The request of a user control (B1.1.7): that of its head; the O7 of the entry epilogue (B1.6); the O14

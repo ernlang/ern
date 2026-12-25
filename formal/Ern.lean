@@ -97,6 +97,7 @@ import Ern.Corpus.ConcurrencyExec
 import Ern.Corpus.ConcurrencyFrames
 import Ern.Corpus.ConcurrencyMutex
 import Ern.Corpus.ConcurrencySafe
+import Ern.Corpus.ControlFlowAuthority
 import Ern.Corpus.ControlFlowBase
 import Ern.Corpus.ControlFlowBoot
 import Ern.Corpus.ControlFlowCapacity

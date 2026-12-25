@@ -88,19 +88,28 @@ def Demand.boundary? : Demand Θ → Option Boundary
   | .bootExit => some .exit
   | _ => none
 
-/-- A represented request without boundary spares every place (S1 §§60–68, §71, §72). -/
-theorem labels_spare {S : SC} {c : Nat} {d : Demand Θ} {o : Obs} (hd : d.boundary? = none) (q : Nat) :
+/-- A represented request without boundary spares every place (S1 §§60–68, §71, §72), an O4 those whose owner is
+not a part of its source (S1 §63). -/
+theorem labels_spare {S : SC} {c : Nat} {d : Demand Θ} {o : Obs} (hd : d.boundary? = none) (q : Nat)
+    (ht : ∀ a src a' dst, d = .transfer a src a' dst → ∀ pl, S.P[q]? = some pl → ¬ heldIn S.P src pl.owner) :
     ∀ lbl ∈ labels S c d o, Spares S.P q lbl := by
   intro lbl hl
   cases d <;> cases o <;> simp only [labels, Demand.boundary?, List.mem_singleton, List.not_mem_nil,
     List.mem_map, reduceCtorEq] at hl hd <;> first
     | exact hl.elim
+    | (subst hl; exact ht _ _ _ _ rfl)
     | (subst hl; trivial)
     | (obtain ⟨_, -, rfl⟩ := hl; trivial)
 
-/-- A represented request ends the use of a place only at one of its boundaries (B2.3.2; S1 §69, §70, §73). -/
+/-- A represented request ends the use of a place only at one of its boundaries (B2.3.2; S1 §69, §70, §73). For an
+O4, which moves the owned storage, this rests on its preconditions (S1 §63.9). -/
 theorem effS_usable {S : SC} {c : Nat} {d : Demand Θ} (o : Obs) (hd : d.boundary? = none) {q : Nat}
+    (ht : ∀ a src a' dst, d = .transfer a src a' dst → KInvCA S ∧ TransferPreC Θ.ks.toK S c src dst)
     (hu : S.flat.Usable q) : (effS S c d o).flat.Usable q := by
+  by_cases hx : ∃ a src a' dst, d = .transfer a src a' dst
+  · obtain ⟨a, src, a', dst, rfl⟩ := hx
+    obtain ⟨hk, hp⟩ := ht _ _ _ _ rfl
+    exact ((transfer_facts hk hp).2.2.2.1 q).2 hu
   have hstay : ∀ q < S.P.length, Stays S (effS S c d o) q := by
     intro q hq
     cases d with
@@ -108,6 +117,8 @@ theorem effS_usable {S : SC} {c : Nat} {d : Demand Θ} (o : Obs) (hd : d.boundar
     | alloc | bootEnter =>
       exact ⟨(stays_shape (s := S.view c) hq).1, (stays_shape (s := S.view c) (h := .frame 0) (ls := []) hq).2⟩
     | release a => unfold effS releaseEff; dsimp only; split <;> exact ⟨rfl, rfl⟩
+    | transfer a src a' dst => exact absurd ⟨_, _, _, _, rfl⟩ hx
+    | install x a p => unfold effS storeEffC storeEff; dsimp only; split <;> exact ⟨rfl, rfl⟩
     | cas => cases o with
       | cas _ b => cases b <;> exact ⟨rfl, rfl⟩
       | _ => exact ⟨rfl, rfl⟩
@@ -645,10 +656,13 @@ theorem actions_resolved {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.La
     have := (List.mem_filter.1 hst).2
     rw [hsel] at this; cases this
 
-/-- Every represented operation of a history has had the check of its boundary (B2.3.2). -/
+/-- Every represented operation of a history has had the check of its boundary (B2.3.2). The premise bears on the
+O4 of the history alone; the inherited invariant gives it. -/
 theorem obligations_checked {P : Program Θ X} {E : Ext Θ X} {m : Mach}
     {h : List (Config (Ctl Θ X) × Act Θ X)} {s s' : RunState (Ctl Θ X)}
-    (hr : Run (Step P E m) s h s') : ObligationsChecked h := by
+    (hr : Run (Step P E m) s h s')
+    (ht : ∀ σa c a src a' dst o ls n, (σa, .op c (.core (.transfer a src a' dst)) o ls n) ∈ h → KInvCA σa.st.S) :
+    ObligationsChecked h := by
   intro σa c d o ls n hm q he
   obtain ⟨s₁, hs⟩ := hr.step_of hm
   have hleg : Legal c d σa.st := by
@@ -666,7 +680,8 @@ theorem obligations_checked {P : Program Θ X} {E : Ext Θ X} {m : Mach}
     exfalso
     rcases he with he | he
     · cases d <;> first | exact he | cases hd
-    · exact he.2 (effS_usable .none hd he.1)
+    · refine he.2 (effS_usable .none hd (fun a src a' dst e => ?_) he.1)
+      subst e; exact ⟨ht _ _ _ _ _ _ _ _ _ hm, hleg.1⟩
   | some k =>
     refine ⟨k, rfl, ?_⟩
     cases d <;> cases hd <;> exact hleg.2.2 q hlt he
@@ -721,8 +736,12 @@ theorem closed_at_landing {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.L
   have hret' : ∀ i, Exited D q.next q₁.next i → .retire i ∈ trail c (h₀ ++ h) := fun i hi => by
     rw [trail_append]; exact List.mem_append_right _ (hret i hi)
   have hkI : KInvCA σ₁.st.S := run_kInvCA hE hdd hrun hk
+  have hkA : ∀ {σa a}, (σa, a) ∈ h₀ ++ h → KInvCA σa.st.S := fun hm => by
+    obtain ⟨ha, hb, he⟩ := List.append_of_mem hm
+    obtain ⟨s₁, h₁, -, -⟩ := (he ▸ hrun).at
+    exact run_kInvCA hE hdd h₁ hk
   refine ⟨fun i hi => storage_ended hE hrun hσ hq₀ h0 (hret' i hi), hkI, fun i hi u hu => ?_,
-    obligations_checked hrun, fun i hi => ?_, hkept,
+    obligations_checked hrun fun _ _ _ _ _ _ _ _ _ hm => hkA hm, fun i hi => ?_, hkept,
     fun i hi => names_removed hE hl.run hσ' hq hbeg (hret i hi) hl.control,
     fun i hi => ⟨hnotK i hi, fun h' s hr' => ?_⟩, hland.resumed, ?_⟩
   · obtain ⟨-, hdead⟩ := storage_ended hE hrun hσ hq₀ h0 (hret' i hi)

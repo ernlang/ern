@@ -26,16 +26,21 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel
 /-- The local bindings of a control (B1.1.1–3: intermediate results). -/
 abbrev Env := Nat → Option LVal
 
-/-- An operand (B1.1.7): a literal, or a local binding. -/
+/-- An operand (B1.1.7): a literal, a local binding, or the designation of the `i`-th region in the result of
+an O2 (S1 §61). -/
 inductive Opd where
   | lit (v : LVal)
   | var (x : Nat)
+  | nth (x i : Nat)
 deriving DecidableEq, Repr
 
 /-- The value of an operand, if it is bound (B1.1.7). -/
 def Opd.eval (env : Env) : Opd → Option LVal
   | .lit v => some v
   | .var x => env x
+  | .nth x i => match env x with
+    | some (.desigs l) => l[i]?.map fun t => .desig t.1 t.2
+    | _ => none
 
 /-- The values of the operands, if all are bound (B1.1.7). -/
 def evalAll (env : Env) : List Opd → Option (List LVal)
@@ -45,17 +50,27 @@ def evalAll (env : Env) : List Opd → Option (List LVal)
 /-- The passive designation carried by a local value (B1.1.4). -/
 def LVal.desig? : LVal → Option (Nat × Nat)
   | .desig a p => some (a, p)
-  | .data _ => none
+  | .data _ | .desigs _ => none
 
 /-- The passive data carried by a local value (B1.1.4). -/
 def LVal.data? : LVal → Option (List Nat)
   | .data vs => some vs
-  | .desig _ _ => none
+  | .desig _ _ | .desigs _ => none
 
 /-- The single number carried by a local value (B1.1.4): a scalar, or a context identity. -/
 def LVal.one? : LVal → Option Nat
   | .data [n] => some n
   | _ => none
+
+/-- The places designated by the operands `os` (B1.1.7), if all are designations. -/
+def placesOf (env : Env) : List Opd → Option (List Nat)
+  | [] => some []
+  | o :: os => ((o.eval env).bind LVal.desig?).bind fun t => (placesOf env os).map (t.2 :: ·)
+
+/-- The regions of an O2 (S1 §61), each given by the places it unites, possibly none. -/
+def regionsOf (env : Env) : List (List Opd) → Option (List (List Nat))
+  | [] => some []
+  | r :: rs => (placesOf env r).bind fun ps => (regionsOf env rs).map (ps :: ·)
 
 /-! ## Transfers, scopes and regions -/
 
@@ -153,6 +168,12 @@ against the current state at the operation (`Eval.region`).
 * `join`: C8 (B1.3);
 * `derive`, `release`: O1 on the region of a designated place, and O3 (S1 §60, §62), in user code; a
   closing also issues O3 (B2.8.1, step 3);
+* `split`: O2 of the authority `a` on the regions `rs`, each the union of the leaves of its places
+  (S1 §61); the region of no place is empty and needs no storage;
+* `transfer`: O4 of the value of `src` to `dst` (S1 §63); `depend`: O5 of the anchor `x` to the result
+  `q` (S1 §64); `install`: O8 of the authority `x` in `p` (S1 §65); `pin`, `unpin`: O15 on `p`, and O16 of
+  its obligation `o` (S1 §74, §75). Each keeps the authority `a` through which it exercises `Modify` on
+  each place that it modifies (B3.2.2);
 * `alloc`, `free`: O14 and O13 of an automatic unit (B2.1.4–5; S1 §71, §70), issued by the control only;
 * `bootDerive`, `bootEnter`, `bootExit`: O1, O6 and O7 issued by the boot control only (B1.6). -/
 inductive Demand where
@@ -168,6 +189,12 @@ inductive Demand where
   | join (d : Nat)
   | derive (a p : Nat) (m : Mode)
   | release (a : Nat)
+  | split (a p : Nat) (rs : List (List Nat))
+  | transfer (a src a' dst : Nat)
+  | depend (a q x : Nat)
+  | install (x a p : Nat)
+  | pin (a p : Nat)
+  | unpin (a p o : Nat)
   | alloc (prov owner : Nat) (shape : UnitShape)
   | free (p a : Nat)
   | bootDerive (src : Nat) (region : List Nat) (m : Mode)
@@ -180,7 +207,9 @@ inductive Req where
   | core (r : Demand Θ)
   | ext (x : X) (args : List LVal)
 
-/-- The operation heads of a plan (B1.4.1, B1.7), with their operands. -/
+/-- The operation heads of a plan (B1.4.1, B1.7), with their operands. `fin e` is an end of rights that the
+placement of the ends inserts between two operations (B3.5.5): its request is that of `e`, and the head
+keeps its origin apart from the explicit O3 and O12. -/
 inductive Head where
   | value (τ : Θ.LTy) (v : LVal)
   | pure (f : Θ.PureOp) (args : List Opd)
@@ -194,6 +223,13 @@ inductive Head where
   | join (t : Opd)
   | derive (d : Opd) (m : Mode)
   | release (d : Opd)
+  | split (d : Opd) (rs : List (List Opd))
+  | transfer (s d : Opd)
+  | depend (d x : Opd)
+  | install (x d : Opd)
+  | pin (d : Opd)
+  | unpin (d t : Opd)
+  | fin (e : EndOp)
   | ext (x : X) (args : List Opd)
 
 /-- The plans of the represented forms (B1.2, B1.7):
@@ -211,7 +247,10 @@ inductive Head where
 * `intro x o`: the introduction of the binding `x` in the enclosing lexical activation, once its
   initializer has completed (B2.2.1);
 * `register a p`: the registration of the deferred action `a` with the body `p` in the enclosing lexical
-  activation, once its preparation has completed (B2.7.1). -/
+  activation, once its preparation has completed (B2.7.1);
+* `edge w p q`: in the body of a deferred action, `p` when the closing that runs it follows the edge `w`,
+  and `q` otherwise (B3.5.5, B5.6.2). The alternatives of one body differ only by the ends of rights that
+  the placement inserts: the registration and its captures are shared. -/
 inductive Plan where
   | skip
   | op (h : Head Θ X) (x : Option Nat) (alt fail : Plan)
@@ -224,6 +263,7 @@ inductive Plan where
   | scope (d : ScopeDecl) (p : Plan)
   | intro (x : Nat) (o : Opd)
   | register (a : ActDecl) (p : Plan)
+  | edge (w : Option Way) (p q : Plan)
 
 /-- A registered action (B2.7.1): its site, the values that its preparation captured, and its body. -/
 structure Action where
@@ -319,6 +359,40 @@ structure Program (Θ : Contracts) (X : Type) where
 section
 variable {Θ : Contracts} {X : Type}
 
+/-- The body of a deferred action for the closing that follows the edge `v` (B3.5.5; B5.6.2): each placement
+by edge keeps its alternative for `v`. The body of an action registered inside belongs to another
+closing. -/
+def Plan.atEdge (v : Option Way) : Plan Θ X → Plan Θ X
+  | .op h x p q => .op h x (p.atEdge v) (q.atEdge v)
+  | .seq p q => .seq (p.atEdge v) (q.atEdge v)
+  | .cond t p q => .cond t (p.atEdge v) (q.atEdge v)
+  | .loop p => .loop (p.atEdge v)
+  | .block ℓ x p => .block ℓ x (p.atEdge v)
+  | .scope d p => .scope d (p.atEdge v)
+  | .edge w p q => if v = w then p.atEdge v else q.atEdge v
+  | p => p
+
+/-- A plan without placement by edge: its actions issue the same requests on every closing edge. -/
+def Plan.Uniform : Plan Θ X → Prop
+  | .op _ _ p q | .seq p q | .cond _ p q => p.Uniform ∧ q.Uniform
+  | .loop p | .block _ _ p | .scope _ p | .register _ p => p.Uniform
+  | .edge _ _ _ => False
+  | .skip | .exit _ _ | .trap | .intro _ _ => True
+
+/-- The uniform case (B2.8.1): a body without placement by edge is the same on every edge. -/
+theorem Plan.atEdge_uniform (v : Option Way) : ∀ {p : Plan Θ X}, p.Uniform → p.atEdge v = p
+  | .op _ _ _ _, h | .seq _ _, h | .cond _ _ _, h => by
+    simp only [Plan.atEdge, atEdge_uniform v h.1, atEdge_uniform v h.2]
+  | .loop p, h => congrArg Plan.loop (atEdge_uniform (p := p) v h)
+  | .block ℓ x p, h => congrArg (Plan.block ℓ x) (atEdge_uniform (p := p) v h)
+  | .scope d p, h => congrArg (Plan.scope d) (atEdge_uniform (p := p) v h)
+  | .register _ _, _ | .skip, _ | .exit _ _, _ | .trap, _ | .intro _ _, _ => rfl
+
+/-- The request of an end of rights (B2.8.1, step 3). -/
+def EndOp.request (env : Env) : EndOp → Option (Demand Θ)
+  | .release d => ((d.eval env).bind LVal.desig?).map fun t => .release t.1
+  | .endV d => ((d.eval env).bind LVal.desig?).map fun t => .endV t.2
+
 /-- The request of an operation head from the bound operands (B1.1.7). It is absent when an operand is
 not bound or does not have the sort that the head expects: no request is formed. -/
 def Head.request (env : Env) : Head Θ X → Option (Req Θ X)
@@ -339,26 +413,36 @@ def Head.request (env : Env) : Head Θ X → Option (Req Θ X)
   | .join t => ((t.eval env).bind LVal.one?).map fun d => .core (.join d)
   | .derive d m => ((d.eval env).bind LVal.desig?).map fun t => .core (.derive t.1 t.2 m)
   | .release d => ((d.eval env).bind LVal.desig?).map fun t => .core (.release t.1)
+  | .split d rs => ((d.eval env).bind LVal.desig?).bind fun t =>
+      (regionsOf env rs).map fun ps => .core (.split t.1 t.2 ps)
+  | .transfer s d => ((s.eval env).bind LVal.desig?).bind fun t =>
+      ((d.eval env).bind LVal.desig?).map fun u => .core (.transfer t.1 t.2 u.1 u.2)
+  | .depend d x => ((d.eval env).bind LVal.desig?).bind fun t =>
+      ((x.eval env).bind LVal.desig?).map fun u => .core (.depend t.1 t.2 u.1)
+  | .install x d => ((x.eval env).bind LVal.desig?).bind fun u =>
+      ((d.eval env).bind LVal.desig?).map fun t => .core (.install u.1 t.1 t.2)
+  | .pin d => ((d.eval env).bind LVal.desig?).map fun t => .core (.pin t.1 t.2)
+  | .unpin d o => ((d.eval env).bind LVal.desig?).bind fun t =>
+      ((o.eval env).bind LVal.one?).map fun n => .core (.unpin t.1 t.2 n)
+  | .fin e => (e.request env).map .core
   | .ext x args => (evalAll env args).map fun vs => .ext x vs
 
-/-- The heads of the forms of B1.4 and of B1.7: all but O1 and O3 in user code. -/
+/-- The heads of the forms of B1.4 and of B1.7: all but the authority operations O1–O5, O8, O15 and O16 in
+user code, and the inserted ends of rights. -/
 def Head.Basic : Head Θ X → Prop
-  | .derive _ _ | .release _ => False
+  | .derive _ _ | .release _ | .split _ _ | .transfer _ _ | .depend _ _ | .install _ _ | .pin _
+  | .unpin _ _ | .fin _ => False
   | _ => True
 
-/-- The plans of B1.2 and B1.7 alone: no scope, no deferred action, no O1 or O3, and ordinary transfers. -/
+/-- The plans of B1.2 and B1.7 alone: no scope, no deferred action, no authority operation, and ordinary
+transfers. -/
 def Plan.Basic : Plan Θ X → Prop
   | .skip | .trap => True
   | .op h _ alt fail => h.Basic ∧ alt.Basic ∧ fail.Basic
   | .seq p q | .cond _ p q => p.Basic ∧ q.Basic
   | .loop p | .block _ _ p => p.Basic
   | .exit w _ => w = (w.target : Way)
-  | .scope _ _ | .intro _ _ | .register _ _ => False
-
-/-- The request of an end of rights (B2.8.1, step 3). -/
-def EndOp.request (env : Env) : EndOp → Option (Demand Θ)
-  | .release d => ((d.eval env).bind LVal.desig?).map fun t => .release t.1
-  | .endV d => ((d.eval env).bind LVal.desig?).map fun t => .endV t.2
+  | .scope _ _ | .intro _ _ | .register _ _ | .edge _ _ _ => False
 
 /-- The request of the automatic O14 of a unit (B2.1.4). -/
 def UnitDecl.request (env : Env) (u : UnitDecl) : Option (Demand Θ) :=

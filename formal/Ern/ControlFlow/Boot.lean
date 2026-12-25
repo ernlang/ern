@@ -92,7 +92,12 @@ def Req.IsBoot : Req Θ X → Prop
 
 theorem head_not_boot {env : Env} {h : Head Θ X} {r : Req Θ X} (hr : h.request env = some r) :
     ¬ r.IsBoot := by
-  cases h <;> simp only [Head.request, Option.map_eq_some_iff, Option.bind_eq_some_iff,
+  cases h with
+  | fin e =>
+    obtain ⟨d, hd, rfl⟩ := Option.map_eq_some_iff.1 hr
+    cases e <;> obtain ⟨t, -, rfl⟩ := Option.map_eq_some_iff.1 hd <;> exact id
+  | _ => ?_
+  all_goals simp only [Head.request, Option.map_eq_some_iff, Option.bind_eq_some_iff,
     Option.some.injEq] at hr
   case value => subst hr; exact id
   case pure => obtain ⟨_, -, rfl⟩ := hr; exact id
@@ -106,6 +111,12 @@ theorem head_not_boot {env : Env} {h : Head Θ X} {r : Req Θ X} (hr : h.request
   case join => obtain ⟨_, -, rfl⟩ := hr; exact id
   case derive => obtain ⟨_, -, rfl⟩ := hr; exact id
   case release => obtain ⟨_, -, rfl⟩ := hr; exact id
+  case split => obtain ⟨_, -, _, -, rfl⟩ := hr; exact id
+  case transfer => obtain ⟨_, -, _, -, rfl⟩ := hr; exact id
+  case depend => obtain ⟨_, -, _, -, rfl⟩ := hr; exact id
+  case install => obtain ⟨_, -, _, -, rfl⟩ := hr; exact id
+  case pin => obtain ⟨_, -, rfl⟩ := hr; exact id
+  case unpin => obtain ⟨_, -, _, -, rfl⟩ := hr; exact id
   case ext => obtain ⟨_, -, rfl⟩ := hr; exact id
 
 /-- The position at which each request is issued (B1.6): a preparation, the entry, the epilogue of the

@@ -172,6 +172,8 @@ inductive Move : Ctl Θ X → Option (Ev Θ X) → Ctl Θ X → Prop where
       Move ⟨ph, env, pay, .run (.seq p q), k, n⟩ none ⟨ph, env, pay, .run p, .seq q :: k, n⟩
   | cond {ph env pay t p q k n} {b : Bool} : Phase.User ph → testOf env t = some b →
       Move ⟨ph, env, pay, .run (.cond t p q), k, n⟩ none ⟨ph, env, pay, .run (if b then p else q), k, n⟩
+  | edge {ph env pay w p q k n} : Phase.User ph →
+      Move ⟨ph, env, pay, .run (.edge w p q), k, n⟩ none ⟨ph, env, pay, .run q, k, n⟩
   | loop {ph env pay p k n} : Phase.User ph →
       Move ⟨ph, env, pay, .run (.loop p), k, n⟩ none ⟨ph, env, pay, .run p, .loop p :: k, n⟩
   | block {ph env pay ℓ x p k n} : Phase.User ph →
@@ -212,7 +214,8 @@ inductive Move : Ctl Θ X → Option (Ev Θ X) → Ctl Θ X → Prop where
       Move ⟨ph, env, pay, .close w A (.fin e :: t), k, n⟩ none ⟨ph, env, pay, .close w A t, k, n⟩
   | start {ph env pay w A a t k n} : Phase.User ph →
       Move ⟨ph, env, pay, .close w A (.act a :: t), k, n⟩ (some (.start A.id a))
-        ⟨ph, install env a.vals, none, .run (.scope a.decl.region a.body), .closing w pay A a t :: k, n⟩
+        ⟨ph, install env a.vals, none, .run (.scope a.decl.region (a.body.atEdge w)),
+          .closing w pay A a t :: k, n⟩
   | finish {ph env pay w v A a t k n} : Phase.User ph →
       Move ⟨ph, env, pay, .run .skip, .closing w v A a t :: k, n⟩ (some (.finish A.id a))
         ⟨ph, env, v, .close w A t, k, n⟩
@@ -261,42 +264,43 @@ theorem tau_move {q q' : Ctl Θ X} (h : tauStep q = some q') : Move Θ X q (tauE
     case h_5 =>
       obtain ⟨b, hb, h⟩ := Option.map_eq_some_iff.1 h
       cases h; exact .cond hu hb
-    case h_6 => cases h; exact .loop hu
-    case h_7 => cases h; exact .block hu
-    case h_8 => cases h; exact .exit hu (by simp) (by simp)
-    case h_9 =>
+    case h_6 => cases h; exact .edge hu
+    case h_7 => cases h; exact .loop hu
+    case h_8 => cases h; exact .block hu
+    case h_9 => cases h; exact .exit hu (by simp) (by simp)
+    case h_10 =>
       obtain ⟨v, hv, h⟩ := Option.map_eq_some_iff.1 h
       cases h; exact .exit hu (by simp [hv]) (by simp)
-    case h_10 => cases h; exact .passSeq hu
-    case h_11 => cases h; exact .passLoop hu
-    case h_12 =>
+    case h_11 => cases h; exact .passSeq hu
+    case h_12 => cases h; exact .passLoop hu
+    case h_13 =>
       split at h
       · cases h; exact .land hu ‹_›
       · cases h; exact .passBlock hu ‹_›
-    case h_13 =>
+    case h_14 =>
       obtain ⟨v, hv, h⟩ := Option.bind_eq_some_iff.1 h
       obtain ⟨k₁, hk, h⟩ := Option.map_eq_some_iff.1 h
       cases h; exact .intro hu hv hk
-    case h_14 =>
+    case h_15 =>
       obtain ⟨vs, hv, h⟩ := Option.bind_eq_some_iff.1 h
       obtain ⟨k₁, hk, h⟩ := Option.map_eq_some_iff.1 h
       cases h
       obtain ⟨-, A, -, hA, -⟩ := onLexical_live hk
       simp only [tauEvent, hv, hA, Option.bind_some, Option.map_some]
       exact .register hu hv hA hk
-    case h_15 =>
+    case h_16 =>
       split at h
       · rename_i hn; cases h; exact .opened hu (by simpa using hn)
       · cases h
-    case h_16 => cases h; exact .bodyEnd hu
-    case h_17 => cases h; exact .bodyLeft hu
-    case h_18 => cases h; exact .start hu
-    case h_19 => cases h; exact .finish hu
-    case h_20 =>
+    case h_17 => cases h; exact .bodyEnd hu
+    case h_18 => cases h; exact .bodyLeft hu
+    case h_19 => cases h; exact .start hu
+    case h_20 => cases h; exact .finish hu
+    case h_21 =>
       split at h
       · rename_i hn; cases h; exact .retire hu (by simpa using hn)
       · cases h
-    case h_21 => cases h
+    case h_22 => cases h
 
 /-- A successful operation of the machine is a step of the control, with its event. -/
 theorem op_move {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {q : Ctl Θ X} {c : Nat}
@@ -861,8 +865,10 @@ theorem unit_event {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} {S : SC} {o 
   have hhead : ∀ {env : Env} {h : Head Θ X}, h.request env = some r →
       (∀ pr ow s, r ≠ .core (.alloc pr ow s)) ∧ ∀ p a, r ≠ .core (.free p a) := by
     intro env h h'
-    constructor <;> intros <;> rintro rfl <;>
-      cases h <;> simp [Head.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h'
+    constructor <;> intros <;> rintro rfl <;> cases h <;>
+      simp [Head.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h' <;>
+      rename_i e <;> cases e <;>
+      simp [EndOp.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h'
   by_cases hu : q.phase.User
   · rcases request_user hu hr with ⟨hd, x, alt, fail, hcur, hreq⟩ | ⟨h1, h2, h3, rfl⟩ |
       ⟨A, p, d, d', hcur, hau, hreq, rfl⟩ | ⟨w, A, e, t, d, hcur, hreq, rfl⟩ | ⟨w, A, u, hcur, hau, rfl⟩

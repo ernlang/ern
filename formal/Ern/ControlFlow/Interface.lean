@@ -25,11 +25,12 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel
 
 /-- A control-local value (B1.1.4): self-contained passive data, or a passive designation of the
 place `p` with the identity `a` of the authority named for its later exercise. The authority itself
-stays in `S_C` with its holder. Completion without a value is the absence of a result
-(`Option LVal`). -/
+stays in `S_C` with its holder. `desigs` is the result of O2 (S1 §61): one designation for each region, in
+the declared order. Completion without a value is the absence of a result (`Option LVal`). -/
 inductive LVal where
   | data (vs : List Nat)
   | desig (a p : Nat)
+  | desigs (l : List (Nat × Nat))
 deriving DecidableEq, Repr
 
 /-- The two local machines of B1.8: raw structural observations, or typed ones. -/
@@ -44,17 +45,21 @@ structure EndPoint where
   ctx : Nat
   st : Shared
 
-/-- The value or typed part that ends, `p` (B2.3.2): its place, and its leaves with their contents. -/
-structure EndPart where
-  place : Nat
-  leaves : List (Nat × Option Nat)
+/-- The value or typed part that ends, `p` (B2.3.2): its place, and its leaves with their contents. At the
+release of an authority that a frame holds, the carrier is the authority itself (B3.7.3). -/
+inductive EndPart where
+  | place (q : Nat) (leaves : List (Nat × Option Nat))
+  | authority (a : Nat)
+deriving DecidableEq, Repr
 
-/-- The boundary of an end with its operation, `k` (B2.3.2): O12 or O13 on a designated place, or the exit
-O7 of an invocation. -/
+/-- The boundary of an end with its operation, `k` (B2.3.2): O12 or O13 on a designated place, the exit
+O7 of an invocation, or the O3 of an authority, insofar as it abandons the responsibility of its carrier
+(B3.5.1, B3.7.3). -/
 inductive Boundary where
   | endV (p : Nat)
   | free (p : Nat)
   | exit
+  | release (a : Nat)
 deriving DecidableEq, Repr
 
 /-- The external contracts of the represented forms (B1.1.6, B1.4.2–8; B8.7), the parameters `Θ` of
@@ -83,6 +88,10 @@ structure Contracts where
   /-- `RawOK l v`: the raw decoding relation of leaf `l` admits `v` (B1.4.6–8, B1.8). Independent of
   `Valid`. -/
   RawOK : Nat → Nat → Prop
+  /-- The declared type of a leaf (S1 §40; B3.9.1), as a code. -/
+  ty : Nat → Nat
+  /-- Two leaves of one declared type have the same valid values and the same raw decoding. -/
+  ty_law : ∀ l l', ty l = ty l' → ∀ v, (Valid l v ↔ Valid l' v) ∧ (RawOK l v ↔ RawOK l' v)
   /-- Declared modifications of an unconditional RMW (B1.4.6–8). -/
   ModOp : Type
   /-- Domain of the evaluated operands of a modification (B1.4.6–8). -/
@@ -106,12 +115,19 @@ structure Contracts where
   `p` at the boundary `k`, with the facts established at the point. Its content belongs to
   Specification 4. -/
   EndAdmissible : EndPoint → EndPart → Boundary → Prop
+  /-- `Depends c st q x`: at an O5 of context `c`, the anchor `x` represents a real dependency of the rights
+  or of the storage of the result in `q` (S1 §64.2; B3.2.2). It is a declared contract of the operation that
+  produced the result; the kernel does not check it. -/
+  Depends : Nat → Shared → Nat → Nat → Prop
   /-- The passive representation of the authority of a given identity (B1.1.5). -/
   repr : Nat → Nat
 
-/-- The termination contract that reads the place only (B2.3.2): neither the facts, nor the content, nor the
-boundary. -/
-def endByPlace (ok : Nat → Prop) : EndPoint → EndPart → Boundary → Prop := fun _ p _ => ok p.place
+/-- The termination contract that reads the place only (B2.3.2): neither the facts, nor the content. It
+concerns the ends of places: it admits every release (B3.7.3). -/
+def endByPlace (ok : Nat → Prop) : EndPoint → EndPart → Boundary → Prop
+  | _, _, .release _ => True
+  | _, .place q _, _ => ok q
+  | _, .authority _, _ => True
 
 variable (Θ : Contracts)
 
