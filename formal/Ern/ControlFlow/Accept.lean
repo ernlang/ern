@@ -25,6 +25,18 @@ def Rules.on (Γ : Decls) (G : Rules) (d : Plan Θ X) : Rules :=
     route := at_ Γ.route [], domain := at_ G.domain true, out := at_ G.out [], args := at_ G.args [],
     truth := at_ G.truth 0, real := at_ G.real true, ended := at_ G.ended false }
 
+/-- An operation of the designated plan that keeps a position is that of the base plan at this position, and the judgment reads
+for it the data of this position (B3.1.1, B3.2.2). -/
+theorem Rules.on_kept {Γ : Decls} {G : Rules} {b d : Plan Θ X} (h : Designated Γ b d) {i j : Nat} {o : Head Θ X}
+    (ht : (d.trace 0)[i]? = some (some j)) (ho : d.heads[i]? = some (some o)) :
+    b.heads[j]? = some (some o) ∧ (G.on Γ d).route i = Γ.route j ∧ (G.on Γ d).domain i = G.domain j ∧
+      (G.on Γ d).out i = G.out j ∧ (G.on Γ d).args i = G.args j ∧ (G.on Γ d).real i = G.real j ∧
+      (G.on Γ d).ended i = G.ended j := by
+  have hk := (d.trace_heads 0 (shared_designated h)) i j o ht ho
+  rw [erase_designated h] at hk
+  exact ⟨by simpa using hk, by simp [Rules.on, ht], by simp [Rules.on, ht], by simp [Rules.on, ht],
+    by simp [Rules.on, ht], by simp [Rules.on, ht], by simp [Rules.on, ht]⟩
+
 /-- The static judgment of a source (B3.6, B3.7): it holds of the designated plan of its base plan. -/
 def Judged (Γ : Decls) (G : Rules) (b : Plan Θ X) : Prop := ∃ d, Designated Γ b d ∧ Static Γ (G.on Γ d) d
 

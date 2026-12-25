@@ -96,6 +96,7 @@ import Ern.ControlFlow.Hygiene
 import Ern.ControlFlow.Identity
 import Ern.ControlFlow.Interface
 import Ern.ControlFlow.Judgment
+import Ern.ControlFlow.Located
 import Ern.ControlFlow.Machine
 import Ern.ControlFlow.Obligations
 import Ern.ControlFlow.Order

@@ -352,7 +352,8 @@ Target: none beyond `closed_at_landing`. No closure of this duty. Taken up in B8
 
 Each entry gives the parts of its line by conclusion, then the checks that await another chapter. "The flow"
 is the set of the nodes and symbolic states that `Decls.Reached` gives for the declarations and the skeleton of a
-plan; a result on the flow bears on no execution.
+plan; a result on the flow bears on no execution, except `located_flow`, which gives the node of a control and says nothing
+of its symbolic state.
 
 ### Line L1, P26, `B1-R01`, `B2-R01`: roles, routes and frames
 
@@ -391,7 +392,9 @@ plan; a result on the flow bears on no execution.
   Results: `Query.may_of` and `Query.must_holds`, for a valuation of the atoms; `Query.may_exact`, on a state
   that gives one truth to each atom, for a query without the unknown constant; `Query.may_mono` and `Query.must_anti`.
 * Paths of the actual graph, no edge being absent by default (B3.6.4). **Documented**: `Plan.flow`, on `Skel.succ`, whose
-  edges contain every declared issue whatever the obligations are.
+  edges contain every declared issue whatever the obligations are. Results: `At.tau`, `At.done`, `located`, on every
+  prefix of a formed plan without extension, on both machines: each step of the control follows an edge, that of the actual
+  alternative and issue. `flow_covers` gives the same nodes to the flow of the designation.
 * Least solution, joins and loops (B3.6.5). **Stated**: `Flows`. Results: `flows_least`, `flows_closed`, `flows_iff`,
   `flows_total`, `Plan.check_iff`, `Plan.check_mono`, `Plan.check_total`.
 * Queries on the frozen state, and on the state after O4 and O8 (B3.6.3). **Documented**: `oblsAt`, `Eff.post`,
@@ -406,8 +409,8 @@ plan; a result on the flow bears on no execution.
 
 * An interpretation of the atoms on the configurations of the machine, and its preservation by each operation, by each
   local step, and at the entry. **Out of scope** of what is defined: the map from the names `Ref` to the identities
-  of an execution is missing. Until it is given, a verdict of `judge` bears on the plan and concludes nothing
-  on its executions.
+  of an execution is missing. The control part is established (`located`): the node of a control is a reached one. Until the
+  map is given, a verdict of `judge` bears on the plan and concludes nothing on the requests of its executions.
 * Preservation from facts given by points, with independent premises. **Stated**: `Derives`, `SafeRel`. Results:
   `derive_sound`, `derive_run`, `derive_complete`, `SafeAccepted.of_rel`.
 * Checks that await: B7 for the stability and the concurrent invariants.
