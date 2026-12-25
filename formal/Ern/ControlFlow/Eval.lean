@@ -282,6 +282,11 @@ def Demand.Basic : Demand Θ → Prop
 theorem Demand.Basic.not_fails {c : Nat} {r : Demand Θ} {st : Shared} (h : r.Basic) : ¬ Fails c r st := by
   cases r <;> first | exact h.elim | exact id
 
+/-- The result of a demand of B1.4 or of the boot control does not depend on the state (B1.4.1). -/
+theorem Demand.Basic.result_eq {r : Demand Θ} (h : r.Basic) (S S' : SC) (o : Obs) :
+    result S r o = result S' r o := by
+  cases r <;> first | exact h.elim | rfl | (cases o <;> rfl)
+
 /-! ## The inherited relations -/
 
 /-- The inherited step relation to which a request projects, for an actual observation (B1.1.6). The
@@ -478,6 +483,13 @@ theorem kout_agrees {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} (ho : Shap
   | bootDerive src rg m => exact guarded_agrees (viewStep_guarded fun _ => Iff.rfl)
   | bootEnter ps ls => exact guarded_agrees fun _ => Iff.rfl
   | bootExit => exact guarded_agrees fun _ => Iff.rfl
+
+/-- `kout_agrees` for the demands of B1.4 and of the boot control: `ok` or `reject` (B1.2, B1.3). -/
+theorem kout_agrees_basic {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} (hb : r.Basic)
+    (ho : Shape st.S r o) (he : Enabled r st) :
+    (KPre c r st → ∀ out, KOut c r st.S o out ↔ out = .ok (effS st.S c r o)) ∧
+    (¬ KPre c r st → ∀ out, KOut c r st.S o out ↔ out = .reject) :=
+  ⟨fun hk => (kout_agrees ho he).1 hk hb.not_fails, (kout_agrees ho he).2.2⟩
 
 /-- A waiting request has no inherited outcome (B1.2, last row; B1.3). -/
 theorem kout_waiting {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} (hl : KPre c r st)

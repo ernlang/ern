@@ -143,6 +143,21 @@ theorem request_position {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (h : r
   | completed => cases h
   | entry | body => exact absurd trivial hu
 
+/-- `request_position` for a control that neither enters nor closes a scope: the requests of user code are
+operation heads (B1.2, B1.6). -/
+theorem request_position_plain {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X}
+    (ho : ∀ A p, q.cur ≠ .opening A p) (hc : ∀ w A t, q.cur ≠ .close w A t) (h : request P q = some r) :
+    (∃ n, q.phase = .prep n ∧ (n < P.prep.length ∧ (∃ s g m, r = .core (.bootDerive s g m)) ∨
+      P.prep.length ≤ n ∧ r = .core (.bootEnter P.params P.locals))) ∨
+    (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .bootExit) ∨
+    (q.phase.User ∧ (∃ hd x a f, q.cur = .run (.op hd x a f)) ∧ ¬ r.IsBoot) := by
+  rcases request_position h with h' | h' | ⟨hu, hn, hb⟩
+  · exact .inl h'
+  · exact .inr (.inl h')
+  · rcases request_plain hu ho hc h with ⟨hd, x, a, f, h', -⟩ | ⟨-, h', -⟩
+    · exact .inr (.inr ⟨hu, ⟨hd, x, a, f, h'⟩, hb⟩)
+    · exact absurd h' hn
+
 /-! ## Stacks -/
 
 /-- The local stacks after a represented operation (S2 C2, C6; S1 §72): O6 and O7 change that of the

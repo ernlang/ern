@@ -613,6 +613,19 @@ theorem request_user {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.ph
       | _ => cases h
   all_goals exact False.elim hu
 
+/-- `request_user` for a control that neither enters nor closes a scope: an operation head, or the O7 of the entry
+(B1.2, B1.6). -/
+theorem request_plain {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.phase.User)
+    (ho : ∀ A p, q.cur ≠ .opening A p) (hc : ∀ w A t, q.cur ≠ .close w A t) (h : request P q = some r) :
+    (∃ hd x alt fail, q.cur = .run (.op hd x alt fail) ∧ hd.request q.env = some r) ∨
+      (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .bootExit) := by
+  rcases request_user hu h with h | h | ⟨A, p, _, _, h, -⟩ | ⟨w, A, _, _, _, h, -⟩ | ⟨w, A, _, h, -⟩
+  · exact .inl h
+  · exact .inr h
+  · exact absurd h (ho _ _)
+  · exact absurd h (hc _ _ _)
+  · exact absurd h (hc _ _ _)
+
 /-- The result of a represented request (B1.2). -/
 theorem outRel_core {E : Ext Θ X} {c : Nat} {d : Demand Θ} {st : Shared} {o : Obs} {out : Out Θ X}
     (h : OutRel E c (.core d) st o out) :
