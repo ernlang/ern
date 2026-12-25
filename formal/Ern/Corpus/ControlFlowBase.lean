@@ -46,11 +46,15 @@ instance : ∀ p a, Decidable ((capK at4 sat).toK.FreeCompat p a) :=
 
 end
 
-/-- The pure operations of the witnesses (B1.4.6): the pair of two scalars, and the test of a scalar for
-zero. -/
+/-- The pure operations of the witnesses (B1.4.6): the pair of two scalars, the test of a scalar for zero, the
+projection of a designation on the part at the distance `i`, the projection on the element of an index
+in a sequence of `n` elements placed after their root, and the test that an index is below `n`. -/
 inductive WOp where
   | pair
   | isZero
+  | field (i : Nat)
+  | at (n : Nat)
+  | below (n : Nat)
 deriving DecidableEq, Repr
 
 /-- The local types of the witnesses (B1.1.4): a scalar tuple of a given length, or a designation. -/
@@ -68,7 +72,8 @@ instance (τ : WTy) (v : LVal) : Decidable (wLocalOK τ v) := by
 /-- The domain of the pure operations (B1.4.6). -/
 def wPureDom : WOp → List LVal → Prop
   | .pair, [.data [_], .data [_]] => True
-  | .isZero, [.data [_]] => True
+  | .isZero, [.data [_]] | .below _, [.data [_]] | .field _, [.desig _ _] => True
+  | .at n, [.desig _ _, .data [i]] => i < n
   | _, _ => False
 
 instance (f : WOp) (vs : List LVal) : Decidable (wPureDom f vs) := by
@@ -78,14 +83,19 @@ instance (f : WOp) (vs : List LVal) : Decidable (wPureDom f vs) := by
 def wPureFn : WOp → List LVal → LVal
   | .pair, [.data [a], .data [b]] => .data [a, b]
   | .isZero, [.data [a]] => .data [if a = 0 then 1 else 0]
+  | .below n, [.data [a]] => .data [if a < n then 1 else 0]
+  | .field i, [.desig a p] => .desig a (p + i)
+  | .at _, [.desig a p, .data [i]] => .desig a (p + 1 + i)
   | _, _ => .data []
 
-/-- The contracts of the witnesses, with the availability `sat` of the providers. The valid values of a leaf are the numbers below 100, its raw
+/-- The contracts of the witnesses, with the availability `sat` of the providers and the termination contract
+`ends`, which admits every end unless a witness declares one (B2.3.2). The valid values of a leaf are the numbers below 100, its raw
 decoding admits every number (B1.4.6–8: the two are kept apart); a modification adds its operand
 modulo 100; the comparison is equality, strong or weak; no protocol of a Synchronized leaf is
 named; the passive representation of the authority `a` is `a + 50`; the leaves have one type (B3.9.1); a
 declared dependency is taken as real (S1 §64.2). -/
-abbrev capΘ (at4 : List Nat) (sat : Sat) : Contracts where
+abbrev capΘ (at4 : List Nat) (sat : Sat)
+    (ends : EndPoint → EndPart → Boundary → Prop := endByPlace fun _ => True) : Contracts where
   ks := capK at4 sat
   L := mutexLayout
   pm := fun _ _ _ _ _ _ => false
@@ -96,7 +106,8 @@ abbrev capΘ (at4 : List Nat) (sat : Sat) : Contracts where
   pureFn := wPureFn
   pureTy f := match f with
     | .pair => some 2
-    | .isZero => some 1
+    | .isZero | .below _ => some 1
+    | .field _ | .at _ => none
   Valid _ v := v < 100
   RawOK _ _ := True
   ModOp := Unit
@@ -110,11 +121,14 @@ abbrev capΘ (at4 : List Nat) (sat : Sat) : Contracts where
   Match _ _ e v := e = v
   Strong q := q = true
   Protocol _ _ _ _ := False
-  EndAdmissible := endByPlace fun _ => True
+  EndAdmissible := ends
   repr a := a + 50
   ty _ := 0
   ty_law _ _ _ _ := ⟨Iff.rfl, Iff.rfl⟩
   Depends _ _ _ _ := True
+
+instance (ok : Nat → Prop) [DecidablePred ok] (e : EndPoint) (p : EndPart) (k : Boundary) :
+    Decidable (endByPlace ok e p k) := by unfold endByPlace; split <;> infer_instance
 
 /-- The contracts of the witnesses without a limit of capacity: every O14 is satisfied, so no request has a
 declared failure (B1.2; B2.1.4). -/
@@ -128,16 +142,17 @@ theorem wΘ_inhabited (at4 : List Nat) {sat : Sat} (m : Mach) : ObsInhabited (ca
 
 /-- The availability of the provider of an O14 under `sat` (S1 §71), the only declared failure of a represented
 request (B1.3). -/
-def Provided {at4 : List Nat} {sat : Sat} (c : Nat) (d : Demand (capΘ at4 sat)) (S : SC) : Prop :=
+def Provided {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Boundary → Prop} (c : Nat) (d : Demand (capΘ at4 sat ends)) (S : SC) : Prop :=
   match d with
   | .alloc pr _ s => sat pr (s.at S.P.length) (S.view c)
   | _ => True
 
-instance {at4 : List Nat} {sat : Sat} [∀ p ls s, Decidable (sat p ls s)] (c : Nat)
-    (d : Demand (capΘ at4 sat)) (S : SC) : Decidable (Provided c d S) := by
+instance {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Boundary → Prop}
+    [∀ p ls s, Decidable (sat p ls s)] (c : Nat)
+    (d : Demand (capΘ at4 sat ends)) (S : SC) : Decidable (Provided c d S) := by
   unfold Provided; split <;> infer_instance
 
-theorem Provided.not_fails {at4 : List Nat} {sat : Sat} {c : Nat} {d : Demand (capΘ at4 sat)}
+theorem Provided.not_fails {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Boundary → Prop} {c : Nat} {d : Demand (capΘ at4 sat ends)}
     {st : Shared} (h : Provided c d st.S) : ¬ Fails c d st := by
   cases d with
   | alloc => exact fun hn => hn h
@@ -270,28 +285,28 @@ theorem OnlyInitFails.illegal {Θ : Contracts} {c a p : Nat} {st : Shared}
 /-! ## A decidable legality check -/
 
 section
-variable {at4 : List Nat} {sat : Sat}
+variable {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Boundary → Prop}
 
 /-- A decidable condition for the legality of a request under `capΘ` (B1.1.6), for the forms used by the
 witnesses. The C37 and C39 forms are checked in the terms of S2 C37 and C39. -/
-def Check (c : Nat) (r : Demand (capΘ at4 sat)) (S : SC) (V : Content) : Prop :=
+def Check (c : Nat) (r : Demand (capΘ at4 sat ends)) (S : SC) (V : Content) : Prop :=
   match r with
   | .value τ v => wLocalOK τ v
-  | .pure f args => wPureDom f args ∧ wLocalOK ((capΘ at4 sat).pureTy f) (wPureFn f args)
+  | .pure f args => wPureDom f args ∧ wLocalOK ((capΘ at4 sat ends).pureTy f) (wPureFn f args)
   | .readV a p => Read3Pre (S.view c) a (region S p) ∧ S.flat.Usable p ∧
-      ExclusiveOK (Θ := capΘ at4 sat) S c a (region S p) ∧
-      ∀ l ∈ region S p, Ordinary (capΘ at4 sat) l → OptP (V l) (fun v => v < 100) False
+      ExclusiveOK (Θ := capΘ at4 sat ends) S c a (region S p) ∧
+      ∀ l ∈ region S p, Ordinary (capΘ at4 sat ends) l → OptP (V l) (fun v => v < 100) False
   | .write a p vs => Write3Pre (S.view c) a (region S p) ∧ S.flat.Usable p ∧
       vs.length = (region S p).length ∧ (∀ v ∈ vs, v < 100) ∧
-      HeldCompat (capΘ at4 sat) S (region S p) vs
-  | .endV p => EndUsePre (capΘ at4 sat).ks.toK (S.view c) p
+      HeldCompat (capΘ at4 sat ends) S (region S p) vs
+  | .endV p => EndUsePre (capΘ at4 sat ends).ks.toK (S.view c) p
   | .observe a p ord => S.flat.Usable p ∧
       OptP (unitOf (region S p)) (fun l => Read3Pre (S.view c) a [l] ∧ l ∈ at4 ∧ LoadOrderOK ord) False
-  | .store a p ord vs => WriteSharedPre (capΘ at4 sat).ks.toK (S.view c) a (region S p) ∧
-      WriteDisciplineOK (capΘ at4 sat).ks (region S p) ord .store ∧ S.flat.Usable p ∧
+  | .store a p ord vs => WriteSharedPre (capΘ at4 sat ends).ks.toK (S.view c) a (region S p) ∧
+      WriteDisciplineOK (capΘ at4 sat ends).ks (region S p) ord .store ∧ S.flat.Usable p ∧
       vs.length = (region S p).length ∧ (∀ v ∈ vs, v < 100) ∧
-      HeldCompat (capΘ at4 sat) S (region S p) vs
-  | .rmw a p ord _ args => WriteSharedPre (capΘ at4 sat).ks.toK (S.view c) a (region S p) ∧
+      HeldCompat (capΘ at4 sat ends) S (region S p) vs
+  | .rmw a p ord _ args => WriteSharedPre (capΘ at4 sat ends).ks.toK (S.view c) a (region S p) ∧
       S.flat.Usable p ∧ RMWOrderOK ord ∧ (match args with | [.data [_]] => True | _ => False) ∧
       OptP (unitOf (region S p)) (fun l => region S p = [l] ∧ l ∈ at4 ∧ (S.view c).I l = .init) False
   | .cas a p sc fl _ _ n => CasOrdersOK sc fl ∧ S.flat.Usable p ∧ n < 100 ∧
@@ -299,47 +314,47 @@ def Check (c : Nat) (r : Demand (capΘ at4 sat)) (S : SC) (V : Content) : Prop :
   | .join d => JoinLegal S c d
   | .derive a p m => DerivePre (S.view c) a (region S p) m ∧ S.flat.Usable p
   | .release a => ReleasePre (S.view c) a
-  | .split a p rs => SplitPre (capΘ at4 sat).ks.toK (S.view c) a (splitRegions S rs) ∧ S.flat.Usable p ∧
+  | .split a p rs => SplitPre (capΘ at4 sat ends).ks.toK (S.view c) a (splitRegions S rs) ∧ S.flat.Usable p ∧
       ∀ r ∈ rs, ∀ q ∈ r, S.flat.Usable q
-  | .transfer _ src _ dst => TransferPreC (capΘ at4 sat).ks.toK S c src dst ∧
-      HXfer (capΘ at4 sat) S.P src dst
+  | .transfer _ src _ dst => TransferPreC (capΘ at4 sat ends).ks.toK S c src dst ∧
+      HXfer (capΘ at4 sat ends) S.P src dst
   | .depend _ q x => DependPreC S c q x
-  | .install x _ p => StorePreC S c x p ∧ (Ordinary (capΘ at4 sat) p → x + 50 < 100)
+  | .install x _ p => StorePreC S c x p ∧ (Ordinary (capΘ at4 sat ends) p → x + 50 < 100)
   | .pin _ p => PinPre (S.view c) p
-  | .unpin _ p o => UnpinPre (capΘ at4 sat).ks.toK (S.view c) o ∧
+  | .unpin _ p o => UnpinPre (capΘ at4 sat ends).ks.toK (S.view c) o ∧
       OptP (S.pins[o]?) (fun ob => ob.place = p) False
-  | .alloc pr ow s => AllocStatic (capΘ at4 sat).ks.toK (S.view c) pr ow (s.at S.P.length)
-  | .free p a => FreePre (capΘ at4 sat).ks.toK (S.view c) p a
+  | .alloc pr ow s => AllocStatic (capΘ at4 sat ends).ks.toK (S.view c) pr ow (s.at S.P.length)
+  | .free p a => FreePre (capΘ at4 sat ends).ks.toK (S.view c) p a
   | .bootDerive src rg m => DerivePre (S.view c) src rg m
   | .bootEnter ps ls => EnterPreC S c ps ls
-  | .bootExit => ExitPreC (capΘ at4 sat).ks.toK S c
+  | .bootExit => ExitPreC (capΘ at4 sat ends).ks.toK S c
 
 instance (args : List LVal) :
     Decidable (match args with | [.data [_]] => True | _ => False) := by split <;> infer_instance
 
-instance (S : SC) (c a : Nat) (ls : List Nat) : Decidable (ExclusiveOK (Θ := capΘ at4 sat) S c a ls) := by
+instance (S : SC) (c a : Nat) (ls : List Nat) : Decidable (ExclusiveOK (Θ := capΘ at4 sat ends) S c a ls) := by
   unfold ExclusiveOK; infer_instance
 
-instance (c : Nat) (r : Demand (capΘ at4 sat)) (S : SC) (V : Content) : Decidable (Check c r S V) := by
+instance (c : Nat) (r : Demand (capΘ at4 sat ends)) (S : SC) (V : Content) : Decidable (Check c r S V) := by
   unfold Check ExclusiveOK HeldCompat; split <;> infer_instance
 
 /-- A decidable condition for the admissibility of an observation under `capΘ` (B1.4.6–8), for the same
 forms; an ordinary read is checked on regions of ordinary leaves. -/
-def AdmCheck (m : Mach) (r : Demand (capΘ at4 sat)) (S : SC) (V : Content) (o : Obs) : Prop :=
+def AdmCheck (m : Mach) (r : Demand (capΘ at4 sat ends)) (S : SC) (V : Content) (o : Obs) : Prop :=
   match r, o with
   | .readV _ p, .content vs => vs.length = (region S p).length ∧
-      ∀ l ∈ region S p, Ordinary (capΘ at4 sat) l ∧ assoc (region S p) vs l = V l
+      ∀ l ∈ region S p, Ordinary (capΘ at4 sat ends) l ∧ assoc (region S p) vs l = V l
   | .cas _ _ _ _ q e _, .cas v b => (m = .typed → v < 100) ∧ (b = true → e = v) ∧
       (q = true → e = v → b = true)
   | .observe _ _ _, .val v | .rmw _ _ _ _ _, .val v => m = .typed → v < 100
   | .readV _ _, _ | .cas _ _ _ _ _ _ _, _ | .observe _ _ _, _ | .rmw _ _ _ _ _, _ => False
   | _, o => o = .none
 
-instance (m : Mach) (r : Demand (capΘ at4 sat)) (S : SC) (V : Content) (o : Obs) :
+instance (m : Mach) (r : Demand (capΘ at4 sat ends)) (S : SC) (V : Content) (o : Obs) :
     Decidable (AdmCheck m r S V o) := by
   unfold AdmCheck; split <;> infer_instance
 
-theorem adm_of_check {m : Mach} {r : Demand (capΘ at4 sat)} {st : Shared} {o : Obs}
+theorem adm_of_check {m : Mach} {r : Demand (capΘ at4 sat ends)} {st : Shared} {o : Obs}
     (h : AdmCheck m r st.S st.V o) : Adm m r st o := by
   cases r with
   | readV a p =>
@@ -381,7 +396,7 @@ theorem assoc_mem {ls vs : List Nat} {l v : Nat} (h : assoc ls vs l = some v) : 
 
 /-- No leaf of these contracts is Synchronized. -/
 theorem no_protocol {st : Shared} {c a : Nat} {ls : List Nat} :
-    ProtocolOK (Θ := capΘ at4 sat) st c a ls := by
+    ProtocolOK (Θ := capΘ at4 sat ends) st c a ls := by
   intro l _ h
   exfalso
   have : (if l ∈ at4 then some (Discipline.atomic 4 4) else none) = some .synchronized := h
@@ -391,8 +406,8 @@ theorem no_protocol {st : Shared} {c a : Nat} {ls : List Nat} :
 theorem onlyInit_of_check {c a p : Nat} {st : Shared} (hL : st.L = ⟨[], []⟩)
     (h : (∀ l ∈ region st.S p, LeafOfUsable (st.S.view c) l ∧ effective (st.S.view c) a l ≠ none ∧
       DepsValid (st.S.view c) l) ∧ (st.S.view c).ExercisableAt a .observe ∧ st.S.flat.Usable p ∧
-      ExclusiveOK (Θ := capΘ at4 sat) st.S c a (region st.S p) ∧ ∃ l ∈ region st.S p, st.S.I l = .uninit) :
-    OnlyInitFails (Θ := capΘ at4 sat) c a p st := by
+      ExclusiveOK (Θ := capΘ at4 sat ends) st.S c a (region st.S p) ∧ ∃ l ∈ region st.S p, st.S.I l = .uninit) :
+    OnlyInitFails (Θ := capΘ at4 sat ends) c a p st := by
   obtain ⟨hl, hx, hp, ha, hu⟩ := h
   refine ⟨fun l h => (hl l h).1, hx, fun l h => (hl l h).2.1, fun l h => (hl l h).2.2, ?_, hp,
     no_protocol, ha, hu⟩
@@ -401,19 +416,33 @@ theorem onlyInit_of_check {c a p : Nat} {st : Shared} (hL : st.L = ⟨[], []⟩)
   intro o _ lbl hm
   simp only [labels, List.mem_singleton] at hm; subst hm
   have hng : ∀ e ∈ ([] : SyncReg), ¬ e.Live S := by simp
-  have ctl : ControllerRestriction (capΘ at4 sat).pm (capΘ at4 sat).L (S, [], [])
+  have ctl : ControllerRestriction (capΘ at4 sat ends).pm (capΘ at4 sat ends).L (S, [], [])
       (.kernel c (.read a (region S p))) (S, [], []) := fun _ hi => by simp at hi
   exact ⟨trivial, ctl, exerFree_of_exercisable hng hx⟩
 
 /-- The discipline of the leaves `at4` (S2 C35). -/
 theorem disc4 {l : Nat} (h : l ∈ at4) :
-    (capΘ at4 sat).ks.SharedDiscipline l = some (.atomic 4 4) := by
+    (capΘ at4 sat ends).ks.SharedDiscipline l = some (.atomic 4 4) := by
   show (if l ∈ at4 then _ else _) = _
   simp [h]
 
-/-- `Check` implies legality when the registries are empty. -/
-theorem legal_of_check {c : Nat} {r : Demand (capΘ at4 sat)} {st : Shared} (hL : st.L = ⟨[], []⟩)
-    (h : Check c r st.S st.V) : Legal c r st := by
+/-- The termination contract at the ends of a request (B2.3.2, B3.7.3), the only condition that `Check` leaves
+out. -/
+def EndsMet (c : Nat) (r : Demand (capΘ at4 sat ends)) (st : Shared) : Prop :=
+  match r with
+  | .endV p => ∀ q ∈ List.range st.S.P.length, ends ⟨c, st⟩ (partAt st q) (.endV p) ∨ ¬ Ended st.S c r q
+  | .free p _ => ∀ q ∈ List.range st.S.P.length, ends ⟨c, st⟩ (partAt st q) (.free p) ∨ ¬ Ended st.S c r q
+  | .bootExit => ∀ q ∈ List.range st.S.P.length, ends ⟨c, st⟩ (partAt st q) .exit ∨ ¬ Ended st.S c r q
+  | .release a => ends ⟨c, st⟩ (carrier st a) (.release a)
+  | _ => True
+
+instance [∀ e p k, Decidable (ends e p k)] (c : Nat) (r : Demand (capΘ at4 sat ends)) (st : Shared) :
+    Decidable (EndsMet c r st) := by
+  unfold EndsMet Ended; split <;> infer_instance
+
+/-- `Check` and `EndsMet` imply legality when the registries are empty. -/
+theorem legal_of_checks {c : Nat} {r : Demand (capΘ at4 sat ends)} {st : Shared} (hL : st.L = ⟨[], []⟩)
+    (h : Check c r st.S st.V) (hd : EndsMet c r st) : Legal c r st := by
   have mk : KPre c r st → (KPre c r st → Contract c r st) → Legal c r st := fun a b => ⟨a, b a⟩
   cases r with
   | value τ v => exact mk trivial fun hk => ⟨encap_empty hL hk, h⟩
@@ -422,7 +451,7 @@ theorem legal_of_check {c : Nat} {r : Demand (capΘ at4 sat)} {st : Shared} (hL 
   | write a p vs =>
     exact mk h.1 fun hk => ⟨encap_empty hL hk, h.2.1, no_protocol, h.2.2.1,
       fun l _ v hv => h.2.2.2.1 v (assoc_mem hv), h.2.2.2.2⟩
-  | endV p => exact mk h fun hk => ⟨encap_empty hL hk, fun _ _ _ => trivial⟩
+  | endV p => exact mk h fun hk => ⟨encap_empty hL hk, fun q hq he => (hd q hq).resolve_right (· he)⟩
   | cas a p sc fl q e n =>
     obtain ⟨ho, hu, hn, hr⟩ := h
     refine mk ⟨ho, ?_⟩ fun hk => ⟨encap_empty hL hk, hu, trivial, fun _ _ => hn⟩
@@ -430,7 +459,7 @@ theorem legal_of_check {c : Nat} {r : Demand (capΘ at4 sat)} {st : Shared} (hL 
     | none => simp [he, OptP] at hr
     | some l =>
       simp only [he, OptP] at hr ⊢
-      have hd := disc4 (sat := sat) hr.2.1
+      have hd := disc4 (sat := sat) (ends := ends) hr.2.1
       refine ⟨hr.1, hr.2.1, ⟨4, 4, hd⟩, ?_, hr.2.2⟩
       rintro ⟨al, h'⟩; rw [hd] at h'; cases h'
   | observe a p ord =>
@@ -441,7 +470,7 @@ theorem legal_of_check {c : Nat} {r : Demand (capΘ at4 sat)} {st : Shared} (hL 
     | none => simp [he, OptP] at hr
     | some l =>
       simp only [he, OptP] at hr ⊢
-      have hd := disc4 (sat := sat) hr.2.1
+      have hd := disc4 (sat := sat) (ends := ends) hr.2.1
       refine ⟨hr.1, hr.2.1, ⟨4, 4, hd⟩, ?_, hr.2.2⟩
       rintro ⟨al, h'⟩; rw [hd] at h'; cases h'
   | store a p ord vs =>
@@ -454,7 +483,7 @@ theorem legal_of_check {c : Nat} {r : Demand (capΘ at4 sat)} {st : Shared} (hL 
     | some l =>
       simp only [he, OptP] at hr
       obtain ⟨hreg, hl, hi⟩ := hr
-      refine mk (fun v => ⟨hw, ⟨l, 4, 4, hreg, disc4 hl, by decide, ho⟩,
+      refine mk (fun v => ⟨hw, ⟨l, 4, 4, hreg, disc4 (ends := ends) hl, by decide, ho⟩,
         fun _ l' hl' => ?_⟩) fun hk => ⟨encap_empty hL hk, hu, ?_⟩
       · rw [hreg, List.mem_singleton] at hl'; subst hl'; exact hi
       · split at ha
@@ -462,7 +491,7 @@ theorem legal_of_check {c : Nat} {r : Demand (capΘ at4 sat)} {st : Shared} (hL 
         · exact ha.elim
   | join d => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
   | derive a p m => exact mk h.1 fun hk => ⟨encap_empty hL hk, h.2⟩
-  | release a => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
+  | release a => exact mk h fun hk => ⟨encap_empty hL hk, hd⟩
   | split a p rs => exact mk h.1 fun hk => ⟨encap_empty hL hk, h.2⟩
   | transfer a src a' dst =>
     exact mk h.1 fun hk => ⟨encap_empty hL hk, h.2, no_protocol, no_protocol⟩
@@ -471,10 +500,19 @@ theorem legal_of_check {c : Nat} {r : Demand (capΘ at4 sat)} {st : Shared} (hL 
   | pin a p => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
   | unpin a p t => exact mk h.1 fun hk => ⟨encap_empty hL hk, h.2⟩
   | alloc pr ow s => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
-  | free p a => exact mk h fun hk => ⟨encap_empty hL hk, fun _ _ _ => trivial⟩
+  | free p a => exact mk h fun hk => ⟨encap_empty hL hk, fun q hq he => (hd q hq).resolve_right (· he)⟩
   | bootDerive src rg m => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
   | bootEnter ps ls => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
-  | bootExit => exact mk h fun hk => ⟨encap_empty hL hk, fun _ _ _ => trivial⟩
+  | bootExit => exact mk h fun hk => ⟨encap_empty hL hk, fun q hq he => (hd q hq).resolve_right (· he)⟩
+
+/-- `Check` alone, under the contract that admits every end. -/
+theorem legal_of_check {c : Nat} {r : Demand (capΘ at4 sat)} {st : Shared} (hL : st.L = ⟨[], []⟩)
+    (h : Check c r st.S st.V) : Legal c r st := by
+  refine legal_of_checks hL h ?_
+  cases r with
+  | endV | free | bootExit => exact fun _ _ => .inl trivial
+  | release a => simp only [EndsMet, endByPlace]
+  | _ => trivial
 
 /-! ## The content invariant -/
 
@@ -506,30 +544,31 @@ theorem contentInv_of_check {Θ : Contracts} {st : Shared} (hk : KInvCA st.S)
 
 /-- An extension of the witnesses with a decidable sufficient condition for its transitions without
 observation and the function that gives their result (B1.7, last row). -/
-class Adapter (at4 : List Nat) (X : Type) (sat : Sat := fun _ _ _ => True) where
-  ext : Ext (capΘ at4 sat) X
+class Adapter (at4 : List Nat) (X : Type) (sat : Sat := fun _ _ _ => True)
+    (ends : EndPoint → EndPart → Boundary → Prop := endByPlace fun _ => True) where
+  ext : Ext (capΘ at4 sat ends) X
   chk : Nat → X → List LVal → Shared → Prop
   dec : ∀ c x args st, Decidable (chk c x args st)
-  out : Nat → X → List LVal → Shared → Out (capΘ at4 sat) X
+  out : Nat → X → List LVal → Shared → Out (capΘ at4 sat ends) X
   sound : ∀ {m c x args st}, chk c x args st → ext.Adm m c x args st .none ∧
     ext.Succ c x args st .none (out c x args st)
 
-instance {X : Type} [A : Adapter at4 X sat] (c : Nat) (x : X) (args : List LVal) (st : Shared) :
+instance {X : Type} [A : Adapter at4 X sat ends] (c : Nat) (x : X) (args : List LVal) (st : Shared) :
     Decidable (A.chk c x args st) := A.dec c x args st
 
 /-- The plans of the represented forms alone need no extension (B1.7). -/
-instance : Adapter at4 Empty sat where
+instance : Adapter at4 Empty sat ends where
   ext := Ext.empty _
   chk _ x := x.elim
   dec _ x := x.elim
   out _ x := x.elim
   sound {_ _ x} := x.elim
 
-variable {X : Type} [A : Adapter at4 X sat]
+variable {X : Type} [A : Adapter at4 X sat ends]
 
 /-- One transition of context `c` for the observation `o` (B1.1.7–9). -/
-def advance (P : Program (capΘ at4 sat) X) (c : Nat) (o : Obs) (σ : Config (Ctl (capΘ at4 sat) X)) :
-    Act (capΘ at4 sat) X × Config (Ctl (capΘ at4 sat) X) :=
+def advance (P : Program (capΘ at4 sat ends) X) (c : Nat) (o : Obs) (σ : Config (Ctl (capΘ at4 sat ends) X)) :
+    Act (capΘ at4 sat ends) X × Config (Ctl (capΘ at4 sat ends) X) :=
   match σ.Q c with
   | none => (.tau c, σ)
   | some q => match tauStep q with
@@ -547,20 +586,21 @@ def advance (P : Program (capΘ at4 sat) X) (c : Nat) (o : Obs) (σ : Config (Ct
 
 /-- The next transition of `c` is a local one, the record of completion, or a request that is legal,
 enabled and has the admissible observation `o`. -/
-def Ready (P : Program (capΘ at4 sat) X) (m : Mach) (c : Nat) (o : Obs)
-    (σ : Config (Ctl (capΘ at4 sat) X)) : Prop :=
+def Ready (P : Program (capΘ at4 sat ends) X) (m : Mach) (c : Nat) (o : Obs)
+    (σ : Config (Ctl (capΘ at4 sat ends) X)) : Prop :=
   match σ.Q c with
   | none => False
   | some q => match tauStep q with
     | some _ => True
     | none => match request P q with
       | some (.core d) => σ.st.L.reg.isEmpty = true ∧ σ.st.L.ar.isEmpty = true ∧
-          Check c d σ.st.S σ.st.V ∧ Enabled d σ.st ∧ AdmCheck m d σ.st.S σ.st.V o ∧ Provided c d σ.st.S
+          (Check c d σ.st.S σ.st.V ∧ EndsMet c d σ.st) ∧ Enabled d σ.st ∧ AdmCheck m d σ.st.S σ.st.V o ∧
+            Provided c d σ.st.S
       | some (.ext x args) => o = .none ∧ A.chk c x args σ.st
       | none => c = 0 ∧ q.phase = .returned
 
-instance [∀ p ls s, Decidable (sat p ls s)] (P : Program (capΘ at4 sat) X) (m : Mach) (c : Nat) (o : Obs)
-    (σ : Config (Ctl (capΘ at4 sat) X)) : Decidable (Ready P m c o σ) := by
+instance [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)] (P : Program (capΘ at4 sat ends) X) (m : Mach) (c : Nat) (o : Obs)
+    (σ : Config (Ctl (capΘ at4 sat ends) X)) : Decidable (Ready P m c o σ) := by
   unfold Ready; split
   · infer_instance
   · split
@@ -568,8 +608,8 @@ instance [∀ p ls s, Decidable (sat p ls s)] (P : Program (capΘ at4 sat) X) (m
     · split <;> infer_instance
 
 /-- `advance` is a transition of the machine. -/
-theorem advance_step {P : Program (capΘ at4 sat) X} {m : Mach} {c : Nat}
-    {o : Obs} {σ : Config (Ctl (capΘ at4 sat) X)} (h : Ready P m c o σ) :
+theorem advance_step {P : Program (capΘ at4 sat ends) X} {m : Mach} {c : Nat}
+    {o : Obs} {σ : Config (Ctl (capΘ at4 sat ends) X)} (h : Ready P m c o σ) :
     Step P A.ext m σ (advance P c o σ).1 (.running (advance P c o σ).2) := by
   unfold Ready at h
   cases hq : σ.Q c with
@@ -592,7 +632,7 @@ theorem advance_step {P : Program (capΘ at4 sat) X} {m : Mach} {c : Nat}
         have : advance P c o σ = (.op c (.core d) o (labels σ.st.S c d o) none, σ.next c
             ⟨some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2), none⟩ (effect c d o σ.st)) := by
           simp [advance, hq, ht, hr]
-        rw [this]; exact step_core hq hr (legal_of_check hL hc) he hp.not_fails (adm_of_check ho)
+        rw [this]; exact step_core hq hr (legal_of_checks hL hc.1 hc.2) he hp.not_fails (adm_of_check ho)
       · rename_i x args hr
         obtain ⟨rfl, hc⟩ := h
         obtain ⟨ha, hs⟩ := A.sound (m := m) hc
@@ -609,33 +649,34 @@ theorem advance_step {P : Program (capΘ at4 sat) X} {m : Mach} {c : Nat}
         rw [this]; exact .complete hq hp
 
 /-- The configurations of a schedule: each entry gives the acting context and its observation. -/
-def after (P : Program (capΘ at4 sat) X) (σ : Config (Ctl (capΘ at4 sat) X)) :
-    List (Nat × Obs) → Config (Ctl (capΘ at4 sat) X)
+def after (P : Program (capΘ at4 sat ends) X) (σ : Config (Ctl (capΘ at4 sat ends) X)) :
+    List (Nat × Obs) → Config (Ctl (capΘ at4 sat ends) X)
   | [] => σ
   | t :: ts => after P (advance P t.1 t.2 σ).2 ts
 
 /-- The history of a schedule. -/
-def trace (P : Program (capΘ at4 sat) X) (σ : Config (Ctl (capΘ at4 sat) X)) :
-    List (Nat × Obs) → List (Config (Ctl (capΘ at4 sat) X) × Act (capΘ at4 sat) X)
+def trace (P : Program (capΘ at4 sat ends) X) (σ : Config (Ctl (capΘ at4 sat ends) X)) :
+    List (Nat × Obs) → List (Config (Ctl (capΘ at4 sat ends) X) × Act (capΘ at4 sat ends) X)
   | [] => []
   | t :: ts => (σ, (advance P t.1 t.2 σ).1) :: trace P (advance P t.1 t.2 σ).2 ts
 
 /-- Every transition of a schedule is ready when it is taken. -/
-def Runs (P : Program (capΘ at4 sat) X) (m : Mach) (σ : Config (Ctl (capΘ at4 sat) X)) :
+def Runs (P : Program (capΘ at4 sat ends) X) (m : Mach) (σ : Config (Ctl (capΘ at4 sat ends) X)) :
     List (Nat × Obs) → Prop
   | [] => True
   | t :: ts => Ready P m t.1 t.2 σ ∧ Runs P m (advance P t.1 t.2 σ).2 ts
 
-instance instDecidableRuns [∀ p ls s, Decidable (sat p ls s)] (P : Program (capΘ at4 sat) X) (m : Mach) :
-    (σ : Config (Ctl (capΘ at4 sat) X)) → (ts : List (Nat × Obs)) → Decidable (Runs P m σ ts)
+instance instDecidableRuns [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)]
+    (P : Program (capΘ at4 sat ends) X) (m : Mach) :
+    (σ : Config (Ctl (capΘ at4 sat ends) X)) → (ts : List (Nat × Obs)) → Decidable (Runs P m σ ts)
   | _, [] => isTrue trivial
   | σ, t :: ts =>
     haveI := instDecidableRuns P m (advance P t.1 t.2 σ).2 ts
     inferInstanceAs (Decidable (Ready P m t.1 t.2 σ ∧ _))
 
 /-- A schedule whose transitions are ready is a finite prefix of an execution. -/
-theorem runs_run {P : Program (capΘ at4 sat) X} {m : Mach} :
-    ∀ {ts : List (Nat × Obs)} {σ : Config (Ctl (capΘ at4 sat) X)}, Runs P m σ ts →
+theorem runs_run {P : Program (capΘ at4 sat ends) X} {m : Mach} :
+    ∀ {ts : List (Nat × Obs)} {σ : Config (Ctl (capΘ at4 sat ends) X)}, Runs P m σ ts →
       Run (Step P A.ext m) (.running σ) (trace P σ ts) (.running (after P σ ts))
   | [], _, _ => .nil _
   | _ :: _, _, h => .cons (advance_step h.1) (runs_run h.2)
@@ -643,8 +684,8 @@ theorem runs_run {P : Program (capΘ at4 sat) X} {m : Mach} :
 /-- A schedule of context `c` alone, of at most `n` transitions: its local steps, with the observations `os`
 given in turn to its operations. It only proposes a schedule, which `Runs` checks: reaching the bound
 `n` ends the proposal and claims nothing (DESIGN, "Representation"). -/
-def solo (P : Program (capΘ at4 sat) X) (c : Nat) :
-    Nat → Config (Ctl (capΘ at4 sat) X) → List Obs → List (Nat × Obs)
+def solo (P : Program (capΘ at4 sat ends) X) (c : Nat) :
+    Nat → Config (Ctl (capΘ at4 sat ends) X) → List Obs → List (Nat × Obs)
   | 0, _, _ => []
   | n + 1, σ, os => match (σ.Q c).bind tauStep, os with
     | some _, _ => (c, .none) :: solo P c n (advance P c .none σ).2 os

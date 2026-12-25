@@ -85,12 +85,6 @@ def Asks (σ : Config (Ctl (wΘ at4) Empty)) (d : Demand (wΘ at4)) : Prop :=
 
 end
 
-/-- The represented operations of the records with a transition of memory, in order. -/
-def ops {at4 : List Nat} (rs : List (Rec (wΘ at4) Empty)) : List Nat :=
-  rs.zipIdx.filterMap fun r => match r.1.demand with
-    | some (.value _ _, _) | some (.pure _ _, _) | none => none
-    | some _ => some r.2
-
 abbrev obs (at4 : List Nat) (d x : Nat) : Plan (wΘ at4) Empty := act at4 (.derive (.var d) .observe) (some x)
 abbrev put (at4 : List Nat) (d : Nat) (vs : List Nat) : Plan (wΘ at4) Empty :=
   act at4 (.write (.var d) (.lit (.data vs)))
