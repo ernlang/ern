@@ -74,6 +74,7 @@ import Ern.ConcurrencyModel.WitnessSafeExec
 import Ern.ConcurrencyModel.WitnessSafeShared
 import Ern.ControlFlow.Boot
 import Ern.ControlFlow.Content
+import Ern.ControlFlow.Defer
 import Ern.ControlFlow.Domains
 import Ern.ControlFlow.Eval
 import Ern.ControlFlow.Exit
@@ -95,6 +96,7 @@ import Ern.Corpus.ConcurrencyMutex
 import Ern.Corpus.ConcurrencySafe
 import Ern.Corpus.ControlFlowBase
 import Ern.Corpus.ControlFlowBoot
+import Ern.Corpus.ControlFlowDefer
 import Ern.Corpus.ControlFlowDomains
 import Ern.Corpus.ControlFlowExit
 import Ern.Corpus.ControlFlowForms

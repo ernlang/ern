@@ -396,13 +396,19 @@ theorem Shift.above {n₀ n n' : Nat} {L L' : List (Activation Θ X × Stage Θ 
     exact ⟨hn, List.forall_mem_cons.2 (List.forall_mem_cons.1 hL), by
       simp [Ev.id, (List.forall_mem_cons.1 hL).1]⟩
 
+/-- An event of a closing by `w` that has the activations `D` to leave: it concerns one of them, or an
+activation entered since the departure, whose identity is from `n₀` on; the closing of one of the first is by
+the same way, so with the same reason (B5.6.1). -/
+def Ev.OnWay (n₀ : Nat) (w : Option Way) (D : List Nat) (e : Ev Θ X) : Prop :=
+  (e.id ∈ D ∨ n₀ ≤ e.id) ∧ ∀ i w', e = .close i w' → i < n₀ → w' = w
+
 /-- One step on the exit path (B2.8.1): it stays on the path, or it lands. It removes at most one activation
 of the suffix, the innermost one that remains, or one entered since the departure; its event concerns no
 activation of the retained prefix. -/
 theorem path_move {n₀ : Nat} {w : Option Way} {v : Option LVal} {K : List (Kont Θ X)} {D : List Nat}
     {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (hp : OnPath n₀ w v K D q) (hD : ∀ i ∈ D, i < n₀)
     (h : Move Θ X q e q') :
-    ∃ D', D = (removals e.toList).filter (· < n₀) ++ D' ∧ (∀ e', e = some e' → e'.id ∈ D ∨ n₀ ≤ e'.id) ∧
+    ∃ D', D = (removals e.toList).filter (· < n₀) ++ D' ∧ (∀ e', e = some e' → e'.OnWay n₀ w D) ∧
       (OnPath n₀ w v K D' q' ∨ D' = [] ∧ Landed v K q' w ∧ q.phase.User ∧
         ∀ h x a f, q.cur ≠ .run (.op h x a f)) := by
   cases hp with
@@ -422,16 +428,16 @@ theorem path_move {n₀ : Nat} {w : Option Way} {v : Option LVal} {K : List (Kon
       | passLoop => exact ⟨ids J, rfl, by simp, .inl (.leave rfl hs' hn)⟩
       | passBlock => exact ⟨ids J, rfl, by simp, .inl (.leave rfl hs' hn)⟩
       | land _ he => exact absurd he (List.forall_mem_cons.1 hJ).1
-      | bodyLeft => exact ⟨_, rfl, by simp [ids, liveK, Ev.id], .inl (.close hs' hn)⟩
+      | bodyLeft => exact ⟨_, rfl, by simp [ids, liveK, Ev.OnWay, Ev.id], .inl (.close hs' hn)⟩
       | complete => exact ⟨_, rfl, by simp, .inl (.leave (J := κ :: J) rfl ⟨hJ, x, R, rfl⟩ hn)⟩
   | @close ph env A t J n hs hn =>
     have hA := (List.forall_mem_cons.1 hD).1
     cases h with
     | fin => exact ⟨_, rfl, by simp, .inl (.close hs hn)⟩
-    | start => exact ⟨_, rfl, by simp [Ev.id], .inl (.act (N := []) hs hn (by simp [Cur.live, liveK]))⟩
-    | free => exact ⟨_, rfl, by simp [Ev.id], .inl (.close (A := { A with unit := none }) hs hn)⟩
+    | start => exact ⟨_, rfl, by simp [Ev.OnWay, Ev.id], .inl (.act (N := []) hs hn (by simp [Cur.live, liveK]))⟩
+    | free => exact ⟨_, rfl, by simp [Ev.OnWay, Ev.id], .inl (.close (A := { A with unit := none }) hs hn)⟩
     | retire hu =>
-      refine ⟨ids J, by simp [removals, Ev.retired?, hA], by simp [Ev.id], ?_⟩
+      refine ⟨ids J, by simp [removals, Ev.retired?, hA], by simp [Ev.OnWay, Ev.id], ?_⟩
       cases w with
       | none =>
         have hJ : J = [] := hs
@@ -441,16 +447,19 @@ theorem path_move {n₀ : Nat} {w : Option Way} {v : Option LVal} {K : List (Kon
     | complete => exact ⟨_, rfl, by simp, .inl (.close hs hn)⟩
   | @act ph env pay cur N A a t J n hs hn hN =>
     rcases move_frame h rfl with ⟨rfl, h₁, rfl, rfl⟩ | ⟨N', h₁, hm⟩
-    · exact ⟨_, rfl, by simp [Ev.id], .inl (.close hs hn)⟩
+    · exact ⟨_, rfl, by simp [Ev.OnWay, Ev.id], .inl (.close hs hn)⟩
     · obtain ⟨h₂, h₃, h₄⟩ := (move_shift hm).above hn hN
       obtain ⟨ph', env', pay', cur', k', n'⟩ := q'
       simp only at h₁; subst h₁
-      refine ⟨_, ?_, fun e' he => .inr (h₄ e' he), .inl (.act hs h₂ h₃)⟩
-      cases e with
-      | none => rfl
-      | some e =>
-        have := h₄ e rfl
-        cases e <;> first | rfl | (simp only [Ev.id] at this; simp [removals, Ev.retired?, Nat.not_lt.2 this])
+      refine ⟨_, ?_, fun e' he => ⟨.inr (h₄ e' he), fun i w' hc hi => ?_⟩, .inl (.act hs h₂ h₃)⟩
+      · cases e with
+        | none => rfl
+        | some e =>
+          have := h₄ e rfl
+          cases e <;>
+            first | rfl | (simp only [Ev.id] at this; simp [removals, Ev.retired?, Nat.not_lt.2 this])
+      · have := h₄ e' he
+        subst hc; exact absurd hi (Nat.not_lt.2 this)
 
 /-- A local position of the exit path is kept by the transition of the machine that makes it: only an
 operation of a user form can end the context of the control (B1.1.3). -/
@@ -530,11 +539,11 @@ theorem run_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) 
     ∀ (σ : Config (Ctl Θ X)) (q : Ctl Θ X) (D : List Nat), s₀ = .running σ → ControlLive σ →
       σ.Q c = some q → q.phase.Begun → OnPath n₀ w v K D q → (∀ i ∈ D, i < n₀) →
       (∃ q' D', (∀ q₁, ctlAt c s = some q₁ → q₁ = q') ∧ OnPath n₀ w v K D' q' ∧
-        D = (removals (trail c h)).filter (· < n₀) ++ D' ∧ ∀ e ∈ trail c h, e.id ∈ D ∨ n₀ ≤ e.id) ∨
+        D = (removals (trail c h)).filter (· < n₀) ++ D' ∧ ∀ e ∈ trail c h, e.OnWay n₀ w D) ∨
       ∃ h₁ h₂ σ₁ q₁, h = h₁ ++ h₂ ∧ Run (Step P E m) s₀ h₁ (.running σ₁) ∧
         Run (Step P E m) (.running σ₁) h₂ s ∧ σ₁.Q c = some q₁ ∧ Landed v K q₁ w ∧
         (∀ p ∈ h₁, ∃ q' D', p.1.Q c = some q' ∧ OnPath n₀ w v K D' q') ∧
-        (removals (trail c h₁)).filter (· < n₀) = D ∧ ∀ e ∈ trail c h₁, e.id ∈ D ∨ n₀ ≤ e.id := by
+        (removals (trail c h₁)).filter (· < n₀) = D ∧ ∀ e ∈ trail c h₁, e.OnWay n₀ w D := by
   induction hr with
   | nil s =>
     intro σ q D h₀ _ hq _ hp _
@@ -573,14 +582,14 @@ theorem run_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) 
         have he : eventAt c (σ, a) = (eventOf q σ.st.S a).toList := by simp [eventAt, hd, hq]
         obtain ⟨D', hD', hev, hnext⟩ := path_move hp hD hmv
         have hsub : ∀ i ∈ D', i ∈ D := fun i hi => by rw [hD']; simp [hi]
-        have hev' : ∀ e ∈ eventAt c (σ, a), e.id ∈ D ∨ n₀ ≤ e.id := by
+        have hev' : ∀ e ∈ eventAt c (σ, a), e.OnWay n₀ w D := by
           rw [he]; intro e hm; exact hev e (by simpa using hm)
-        have join : ∀ {g : List (Config (Ctl Θ X) × Act Θ X)}, (∀ e ∈ trail c g, e.id ∈ D' ∨ n₀ ≤ e.id) →
-            ∀ e ∈ trail c ((σ, a) :: g), e.id ∈ D ∨ n₀ ≤ e.id := by
+        have join : ∀ {g : List (Config (Ctl Θ X) × Act Θ X)}, (∀ e ∈ trail c g, e.OnWay n₀ w D') →
+            ∀ e ∈ trail c ((σ, a) :: g), e.OnWay n₀ w D := by
           intro g hg e hm
           rcases List.mem_append.1 (show e ∈ eventAt c (σ, a) ++ trail c g from hm) with hm | hm
           · exact hev' e hm
-          · exact (hg e hm).imp (hsub _) id
+          · exact ⟨(hg e hm).1.imp (hsub _) id, (hg e hm).2⟩
         have cat : ∀ g : List (Config (Ctl Θ X) × Act Θ X),
             (removals (trail c ((σ, a) :: g))).filter (· < n₀) =
               (removals (eventOf q σ.st.S a).toList).filter (· < n₀) ++
@@ -671,21 +680,21 @@ theorem path_of {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {
     (hs : D.Sublist (q.live.map (·.1.id))) :
     D.Nodup ∧
     ((∃ q' D', (∀ q₁, ctlAt c s = some q₁ → q₁ = q') ∧ OnPath q.next w q.pay K D' q' ∧
-        D = (removals (trail c h)).filter (· ∈ D) ++ D' ∧ ∀ e ∈ trail c h, e.id ∈ D ∨ q.next ≤ e.id) ∨
+        D = (removals (trail c h)).filter (· ∈ D) ++ D' ∧ ∀ e ∈ trail c h, e.OnWay q.next w D) ∨
       ∃ h₁ h₂ σ₁ q₁, h = h₁ ++ h₂ ∧ Run (Step P E m) (.running σ) h₁ (.running σ₁) ∧
         Run (Step P E m) (.running σ₁) h₂ s ∧ σ₁.Q c = some q₁ ∧ Landed q.pay K q₁ w ∧
         (∀ p ∈ h₁, ∃ q' D', p.1.Q c = some q' ∧ OnPath q.next w q.pay K D' q') ∧
-        (removals (trail c h₁)).filter (· ∈ D) = D ∧ ∀ e ∈ trail c h₁, e.id ∈ D ∨ q.next ≤ e.id) := by
+        (removals (trail c h₁)).filter (· ∈ D) = D ∧ ∀ e ∈ trail c h₁, e.OnWay q.next w D) := by
   obtain ⟨-, hb, hL⟩ := reached hE hr₀ hσ hq₀ h0 (show ctlAt c (.running σ) = some q from hq)
   obtain ⟨hnd, hlt⟩ := hL.part hs
   have hσ₁ : ControlLive σ := controlLive_run hE hσ hr₀
-  have conv : ∀ es : List (Ev Θ X), (∀ e ∈ es, e.id ∈ D ∨ q.next ≤ e.id) →
+  have conv : ∀ es : List (Ev Θ X), (∀ e ∈ es, e.OnWay q.next w D) →
       (removals es).filter (· < q.next) = (removals es).filter (· ∈ D) := by
     intro es hes
     refine List.filter_congr fun i hi => ?_
     obtain ⟨e, he, hi⟩ := List.mem_filterMap.1 hi
     have hid : e.id = i := by cases e <;> simp_all [Ev.retired?, Ev.id]
-    have := hes e he
+    have := (hes e he).1
     rw [hid] at this
     by_cases hd : i ∈ D
     · simp [hd, hlt i hd]
@@ -706,7 +715,8 @@ a suffix `J` and a retained prefix `K` that begins with the target. Then:
 * or the prefix has a first landing, before which the control was on the path: every activation of the suffix
   has been removed, in order and once, and the continuation of the target has received the payload.
 
-No event concerns an activation of the retained prefix before the landing. -/
+No event concerns an activation of the retained prefix before the landing, and each activation of the suffix
+is closed by `w` itself, so with its reason (B5.6.1). -/
 theorem exit_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {c : Nat}
     {h₀ h : List (Config (Ctl Θ X) × Act Θ X)} {σ₀ σ : Config (Ctl Θ X)} {s : RunState (Ctl Θ X)}
     {q₀ q : Ctl Θ X} {w : Way} (hr₀ : Run (Step P E m) (.running σ₀) h₀ (.running σ))
@@ -715,12 +725,12 @@ theorem exit_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
     ∃ J K, q.kont = J ++ K ∧ Suffix (some w) J K ∧ (ids J).Nodup ∧
       ((∃ q' D', (∀ q₁, ctlAt c s = some q₁ → q₁ = q') ∧ OnPath q.next (some w) q.pay K D' q' ∧
           ids J = (removals (trail c h)).filter (· ∈ ids J) ++ D' ∧
-          ∀ e ∈ trail c h, e.id ∈ ids J ∨ q.next ≤ e.id) ∨
+          ∀ e ∈ trail c h, e.OnWay q.next (some w) (ids J)) ∨
         ∃ h₁ h₂ σ₁ q₁, h = h₁ ++ h₂ ∧ Run (Step P E m) (.running σ) h₁ (.running σ₁) ∧
           Run (Step P E m) (.running σ₁) h₂ s ∧ σ₁.Q c = some q₁ ∧ Landed q.pay K q₁ (some w) ∧
           (∀ p ∈ h₁, ∃ q' D', p.1.Q c = some q' ∧ OnPath q.next (some w) q.pay K D' q') ∧
           (removals (trail c h₁)).filter (· ∈ ids J) = ids J ∧
-          ∀ e ∈ trail c h₁, e.id ∈ ids J ∨ q.next ≤ e.id) := by
+          ∀ e ∈ trail c h₁, e.OnWay q.next (some w) (ids J)) := by
   obtain ⟨hf, -, -⟩ := reached hE hr₀ hσ hq₀ h0 (show ctlAt c (.running σ) = some q from hq)
   have ht : w.target ∈ targets q.kont := by have := hf.1; rwa [hc] at this
   obtain ⟨J, K, hk, hs⟩ := suffix_of_target ht
@@ -740,12 +750,12 @@ theorem end_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) 
     (hr : Run (Step P E m) (.running σ) h s) :
     (∃ q' D', (∀ q₁, ctlAt c s = some q₁ → q₁ = q') ∧ OnPath q.next none q.pay q.kont D' q' ∧
         [A.id] = (removals (trail c h)).filter (· ∈ [A.id]) ++ D' ∧
-        ∀ e ∈ trail c h, e.id ∈ [A.id] ∨ q.next ≤ e.id) ∨
+        ∀ e ∈ trail c h, e.OnWay q.next none [A.id]) ∨
       ∃ h₁ h₂ σ₁ q₁, h = h₁ ++ h₂ ∧ Run (Step P E m) (.running σ) h₁ (.running σ₁) ∧
         Run (Step P E m) (.running σ₁) h₂ s ∧ σ₁.Q c = some q₁ ∧ Landed q.pay q.kont q₁ none ∧
         (∀ p ∈ h₁, ∃ q' D', p.1.Q c = some q' ∧ OnPath q.next none q.pay q.kont D' q') ∧
         (removals (trail c h₁)).filter (· ∈ [A.id]) = [A.id] ∧
-        ∀ e ∈ trail c h₁, e.id ∈ [A.id] ∨ q.next ≤ e.id := by
+        ∀ e ∈ trail c h₁, e.OnWay q.next none [A.id] := by
   refine (path_of hE hr₀ hσ hq₀ h0 hq hr ?_ ?_).2
   · obtain ⟨ph, env, pay, cur, k, n⟩ := q
     simp only at hc; subst hc
@@ -795,30 +805,39 @@ theorem Moves.split {q q' : Ctl Θ X} {es : List (Ev Θ X)} (h : Moves Θ X q es
 theorem Story.gone {i : Nat} {E : List (Ev Θ X)} (h : Story Θ X i E none) : .retire i ∈ E := by
   cases h; simp
 
-/-- B2.8.1: when an activation is removed, every activation entered inside it has been removed before; in
-particular those of an action are removed before the activation that carries the action. -/
+/-- The steps of a closing concern the innermost live activation. -/
+theorem Shift.innermost {n n' : Nat} {L L' : List (Activation Θ X × Stage Θ X)} {e : Ev Θ X}
+    (h : Shift Θ X n L (some e) n' L') (hd : ∀ i d, e ≠ .enter i d) (ha : ∀ i a, e ≠ .enroll i a) :
+    ∃ A s L₀, L = (A, s) :: L₀ ∧ A.id = e.id := by
+  cases h with
+  | enter => exact absurd rfl (hd _ _)
+  | enroll => exact absurd rfl (ha _ _)
+  | _ => exact ⟨_, _, _, rfl, rfl⟩
+
+/-- B2.8.1, B5.6.2: when an activation is removed, frees its unit, or completes one of its actions, every
+activation entered inside it before has been removed. In particular the activations of an action are removed
+before the activation that carries it, and the cursor of a closing advances only after the action and
+all its nested closings are complete. -/
 theorem nested_first {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {c : Nat}
     {h : List (Config (Ctl Θ X) × Act Θ X)} {σ : Config (Ctl Θ X)} {s : RunState (Ctl Θ X)}
     {q : Ctl Θ X} (hr : Run (Step P E m) (.running σ) h s) (hσ : ControlLive σ)
-    (hq : σ.Q c = some q) (h0 : q.Starts) {es₁ es₂ : List (Ev Θ X)} {i : Nat}
-    (ht : trail c h = es₁ ++ .retire i :: es₂) :
-    ∀ j d, .enter j d ∈ es₁ → i < j → .retire j ∈ es₁ := by
+    (hq : σ.Q c = some q) (h0 : q.Starts) {es₁ es₂ : List (Ev Θ X)} {e : Ev Θ X}
+    (ht : trail c h = es₁ ++ e :: es₂) (hd : ∀ i d, e ≠ .enter i d) (ha : ∀ i a, e ≠ .enroll i a) :
+    ∀ j d, .enter j d ∈ es₁ → e.id < j → .retire j ∈ es₁ := by
   intro j d hj hij
   obtain ⟨q', hm, -⟩ := run_moves hE hr hσ hq h0.user.begun
   obtain ⟨q₁, q₂, h₁, h₂⟩ := hm.split ht
   have hL := moves_ledger h₁ h0.live
-  have hs := move_shift h₂
-  generalize q₁.live = L₁, q₁.next = n₁, q₂.live = L₂, q₂.next = n₂ at hs hL
-  cases hs with
-  | @retire A L _ hu =>
-    have hin : j ∈ es₁.filterMap Ev.entered? := List.mem_filterMap.2 ⟨_, hj, rfl⟩
-    rw [hL.entered, List.mem_range'] at hin
-    obtain ⟨x, hx, rfl⟩ := hin
-    have hgone := hL.gone (q.next + 1 * x) (by omega) (by omega) fun hm => by
-      rcases List.mem_cons.1 hm with h | h
-      · simp only at h; omega
-      · have := (List.pairwise_cons.1 hL.sorted).1 _ h; simp only at this; omega
-    exact (List.mem_filter.1 hgone.gone).1
+  obtain ⟨A, s, L, hl, hid⟩ := (move_shift h₂).innermost hd ha
+  rw [hl] at hL
+  have hin : j ∈ es₁.filterMap Ev.entered? := List.mem_filterMap.2 ⟨_, hj, rfl⟩
+  rw [hL.entered, List.mem_range'] at hin
+  obtain ⟨x, hx, rfl⟩ := hin
+  have hgone := hL.gone (q.next + 1 * x) (by omega) (by omega) fun hm => by
+    rcases List.mem_cons.1 hm with h | h
+    · simp only at h; omega
+    · have := (List.pairwise_cons.1 hL.sorted).1 _ h; simp only at this; omega
+  exact (List.mem_filter.1 hgone.gone).1
 
 /-! ## The closing of the units -/
 
