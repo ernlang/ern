@@ -267,9 +267,10 @@ Target: none. Results: none for this duty. Taken up in B4.
   transfer.
 * Failures and escapes in an action, partial captures and results, abnormal exits, exhaustion before an
   entry. **Out of scope**: missing. An action has no target outside of itself (`Action.Formed`).
-* The clause names a classification that changes during cleanup; B5.6.2 fixes the reason of a closing at
-  its start. The model follows B5.6.2 (`closing_fixed`). The relation between the two texts is left to
-  the owner of the duty.
+* A classification that changes during cleanup. The clause is a duty addressed to B5, and B5 answers it: the
+  reason is fixed at the start of the closing (B5.6.1–2), and it stays stable for a failure inside an action
+  (B6.11.4). The two texts do not conflict. **Documented**: the model fixes the reason
+  (`closing_fixed`).
 * Prepared values of an action that the reason does not select (B5.6.1). **Documented**: they end by the lists
   `ScopeDecl.ends` of this way out, and by no other rule. The check by edge, which rejects a prepared
   observation in conflict with a later modification, is missing. Taken up in B3 and B5.
@@ -344,6 +345,13 @@ Target: none beyond `closed_at_landing`. No closure of this duty. Taken up in B8
 * `EvalInto` with a legal destination in place of a unit (B2.1.3, B2.3.1), and with it the results and the
   prepared values that need storage (B2.6.2, B2.7.1). **Out of scope**: missing. The result of a block and a
   prepared value are values of the control. Taken up in B3 and B4.
+* The value that decides a condition (B2.4.2, B1.4.6–8). **Out of scope** of the order relations: they state
+  which evaluations follow which, not the link between the value produced and the alternative taken. `Tests`
+  admits the same evaluations for a true and for a false outcome, up to the closing of a retained region, and
+  what uses it (`Either`, `Selects`, `Turn`, `structured_order`) inherits this; `Evals` does the same for the
+  two alternatives of a `select` and for the two branches of a `cas`, which only their positions distinguish.
+  The branch of an execution is that of the machine (`testOf`, `Edge`). A lemma on the value of the control
+  has to complete these relations. Taken up in B3 with the facts of the branches.
 * Exhaustiveness and disjointness of patterns, legality of guards (B2.4.3). **Out of scope**: `Arms` runs in
   its order and has a declared last alternative. Owed by Specification 4.
 * Iterator loops (B2.5.1). **Out of scope**: they need the calls of B4 and library contracts.
