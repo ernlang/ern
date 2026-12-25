@@ -84,6 +84,10 @@ import Ern.Corpus.MM23H
 import Ern.Corpus.MM2H
 import Ern.Corpus.MM3H
 import Ern.Corpus.Runner
+import Ern.Corpus.S1HC
+import Ern.Corpus.S1HCR
+import Ern.Corpus.S2HC
+import Ern.Corpus.S2HCE
 import Ern.Corpus.Stability
 import Ern.Lib.DataStack
 import Ern.Lib.HandlePool
