@@ -4,7 +4,9 @@ import Ern.ControlFlow.Eval
 # The step relation of the control machine (B1.1.7–9, B1.2, B1.4.1)
 
 * the local control steps (`tauStep`): sequence, conditional, repetition, block and the unwinding of a
-  structured transfer up to its matching target (B1.2);
+  structured transfer up to its matching target (B1.2); the entry of an activation with its fresh
+  identity (B2.2.2), the introduction of a binding (B2.2.1), the registration of an action (B2.7.1), the
+  steps of a closing that issue no request, and the removal of the activation (B2.8.1);
 * the continuation of a control after an operation (`resume`, `resumeFail`; B1.2, table);
 * the interface of the calls, actions and creation (`Ext`), which declares a prefix relation by the
   phases `Yield.more` and an outcome relation by `Yield.done` (B1.7, last row). It is a parameter:
@@ -14,7 +16,8 @@ import Ern.ControlFlow.Eval
   and its frames (B1.1.3, B1.4.1).
 
 A waiting request and an illegal one have no step (B1.2): they are read on the configuration
-(`Pending`). The machine adds no filter to the steps of the interface.
+(`Pending`). So is the failure of the O14 of an automatic unit: it has no transition, no continuation and
+no defined stop (B2.1.4). The machine adds no filter to the steps of the interface.
 -/
 
 namespace Ern.ControlFlow
@@ -36,10 +39,52 @@ zero for the second alternative. It is absent when the operand holds no scalar. 
 def testOf (env : Env) (t : Opd) : Option Bool :=
   ((t.eval env).bind LVal.one?).map fun n => decide (n ≠ 0)
 
-/-- The local step of an active evaluation with its continuations (B1.2, B1.7): absent for an operation
-head, a stop, an exhausted continuation, an operand without the expected value, or a transfer
+/-- The values that the immediate preparation of an action captures (B2.7.1), if all its operands are
+bound. -/
+def capture (env : Env) : List (Nat × Opd) → Option (List (Nat × LVal))
+  | [] => some []
+  | (x, o) :: l => (o.eval env).bind fun v => (capture env l).map ((x, v) :: ·)
+
+/-- The bindings of prepared values (B2.7.1). -/
+def install (env : Env) (vs : List (Nat × LVal)) : Env :=
+  vs.foldl (fun e p => bind e (some p.1) (some p.2)) env
+
+/-- The bindings after the removal of the names `xs` (B2.8.1, step 5). -/
+def unbind (env : Env) (xs : List Nat) : Env := fun n => if n ∈ xs then none else env n
+
+/-- The update of the enclosing lexical activation (B2.2.2, B2.7.1): the nearest one that is not an
+evaluation region. It is absent when there is none before the start of a deferred body or of the user
+code: the body of an action has its own activations (B2.7.3). -/
+def onLexical (f : Activation Θ X → Activation Θ X) : List (Kont Θ X) → Option (List (Kont Θ X))
+  | .scope A :: k => if A.decl.region then (onLexical f k).map (.scope A :: ·)
+      else some (.scope (f A) :: k)
+  | .seq q :: k => (onLexical f k).map (.seq q :: ·)
+  | .loop p :: k => (onLexical f k).map (.loop p :: ·)
+  | .block ℓ x :: k => (onLexical f k).map (.block ℓ x :: ·)
+  | _ => none
+
+/-- The activation with one more binding (B2.2.1, step 4). -/
+def Activation.introduce (x : Nat) (A : Activation Θ X) : Activation Θ X :=
+  { A with binds := x :: A.binds }
+
+/-- The activation with one more registered action, the last one first (B2.7.1–2). -/
+def Activation.enroll (a : Action Θ X) (A : Activation Θ X) : Activation Θ X :=
+  { A with acts := a :: A.acts }
+
+/-- The control at the end of a closing (B2.8.1, step 5): the normal continuation, or the transfer that
+goes on. -/
+def afterClose : Option Way → Cur Θ X
+  | none => .run .skip
+  | some w => .leave w
+
+/-- The local step of an active evaluation with its continuations (B1.2, B1.7; B2.2–B2.8): absent for a
+request, a stop, an exhausted continuation, an operand without the expected value, or a transfer
 without target. A transfer passes the continuations up to its matching target, which binds its
-payload; it issues no request. -/
+payload; it issues no request. The normal end of the body of an activation, or a transfer that leaves it,
+starts its closing with the actions and ends that the plan and the reason designate (`agenda`). A
+selected action runs in its own region, the payload being kept aside; its normal end resumes the closing
+where it was suspended (B5.6.2). A transfer that would leave a deferred body has no step (B2.7.3). The
+activation is removed with its names once nothing remains to do and its unit, if any, is freed. -/
 def tauCur (env : Env) (pay : Option LVal) : Cur Θ X → List (Kont Θ X) →
     Option (Env × Option LVal × Cur Θ X × List (Kont Θ X))
   | .run .skip, .seq q :: k => some (env, pay, .run q, k)
@@ -50,12 +95,24 @@ def tauCur (env : Env) (pay : Option LVal) : Cur Θ X → List (Kont Θ X) →
       (testOf env t).map fun b => (env, pay, .run (if b then p else q), k)
   | .run (.loop p), k => some (env, pay, .run p, .loop p :: k)
   | .run (.block ℓ x p), k => some (env, pay, .run p, .block ℓ x :: k)
-  | .run (.exit ℓ none), k => some (env, none, .leave ℓ, k)
-  | .run (.exit ℓ (some o)), k => (o.eval env).map fun v => (env, some v, .leave ℓ, k)
-  | .leave ℓ, .seq _ :: k => some (env, pay, .leave ℓ, k)
-  | .leave ℓ, .loop _ :: k => some (env, pay, .leave ℓ, k)
-  | .leave ℓ, .block ℓ' x :: k =>
-      if ℓ = ℓ' then some (bind env x pay, none, .run .skip, k) else some (env, pay, .leave ℓ, k)
+  | .run (.exit w none), k => some (env, none, .leave w, k)
+  | .run (.exit w (some o)), k => (o.eval env).map fun v => (env, some v, .leave w, k)
+  | .leave w, .seq _ :: k => some (env, pay, .leave w, k)
+  | .leave w, .loop _ :: k => some (env, pay, .leave w, k)
+  | .leave w, .block ℓ x :: k =>
+      if w.target = ℓ then some (bind env x pay, none, .run .skip, k) else some (env, pay, .leave w, k)
+  | .run (.intro x o), k => (o.eval env).bind fun v => (onLexical (·.introduce x) k).map fun k' =>
+      (bind env (some x) (some v), pay, .run .skip, k')
+  | .run (.register a p), k => (capture env a.prep).bind fun vs =>
+      (onLexical (·.enroll ⟨a, vs, p⟩) k).map fun k' => (env, pay, .run .skip, k')
+  | .opening A p, k => if A.decl.unit.isNone then some (env, pay, .run p, .scope A :: k) else none
+  | .run .skip, .scope A :: k => some (env, pay, .close none A (A.agenda none), k)
+  | .leave w, .scope A :: k => some (env, pay, .close (some w) A (A.agenda (some w)), k)
+  | .close w A (.act a :: t), k =>
+      some (install env a.vals, none, .run (.scope a.decl.region a.body), .closing w pay A a t :: k)
+  | .run .skip, .closing w v A _ t :: k => some (env, v, .close w A t, k)
+  | .close w A [], k => if A.unit.isNone then
+      some (unbind env (A.binds ++ A.decl.names), pay, afterClose w, k) else none
   | _, _ => none
 
 /-- User code runs in the phases `entry` and `body` (B1.6). -/
@@ -67,16 +124,78 @@ instance (ph : Phase) : Decidable ph.User := by cases ph <;> unfold Phase.User <
 
 /-- The local control step (B1.1.3, B1.4.1), a partial function of the private control only: it reads
 no shared component, as its type shows. The boot control has none before the entry code and after
-its epilogue; the record of completion is a separate transition (B1.6). -/
+its epilogue; the record of completion is a separate transition (B1.6). The entry of a scope or a region
+takes the next identity of the context, which is never used again (B2.2.2). -/
 def tauStep (q : Ctl Θ X) : Option (Ctl Θ X) :=
   if q.phase.User then
-    (tauCur q.env q.pay q.cur q.kont).map fun t =>
-      { q with env := t.1, pay := t.2.1, cur := t.2.2.1, kont := t.2.2.2 }
+    match q.cur with
+    | .run (.scope d p) => some { q with cur := .opening ⟨q.next, d, none, [], []⟩ p, next := q.next + 1 }
+    | _ => (tauCur q.env q.pay q.cur q.kont).map fun t =>
+        { q with env := t.1, pay := t.2.1, cur := t.2.2.1, kont := t.2.2.2 }
   else none
+
+/-- The two kinds of local steps: the entry of a scope or region with a fresh identity (B2.2.2), and the
+steps of `tauCur`. -/
+theorem tauStep_iff {q q' : Ctl Θ X} : tauStep q = some q' ↔ q.phase.User ∧
+    ((∃ d p, q.cur = .run (.scope d p) ∧
+      q' = { q with cur := .opening ⟨q.next, d, none, [], []⟩ p, next := q.next + 1 }) ∨
+    ∃ env pay cur k, tauCur q.env q.pay q.cur q.kont = some (env, pay, cur, k) ∧
+      q' = { q with env := env, pay := pay, cur := cur, kont := k }) := by
+  unfold tauStep
+  by_cases hu : q.phase.User
+  · simp only [hu, ite_true, true_and]
+    split
+    · rename_i d p hc
+      simp only [Option.some.injEq, hc, tauCur]
+      constructor
+      · rintro rfl; exact .inl ⟨d, p, rfl, rfl⟩
+      · rintro (⟨d', p', h, rfl⟩ | ⟨_, _, _, _, h, -⟩)
+        · cases h; rfl
+        · cases h
+    · rename_i hn
+      constructor
+      · intro h
+        obtain ⟨⟨env, pay, cur, k⟩, h', rfl⟩ := Option.map_eq_some_iff.1 h
+        exact .inr ⟨env, pay, cur, k, h', rfl⟩
+      · rintro (⟨d, p, h, -⟩ | ⟨env, pay, cur, k, h, rfl⟩)
+        · exact absurd h (hn d p)
+        · rw [h]; rfl
+  · simp [hu]
+
+/-- A user control without a local step has none of its active evaluation (B1.1.3). -/
+theorem tauCur_none {q : Ctl Θ X} (hu : q.phase.User) (h : tauStep q = none) :
+    tauCur q.env q.pay q.cur q.kont = none := by
+  cases ht : tauCur q.env q.pay q.cur q.kont with
+  | none => rfl
+  | some t => rw [tauStep_iff.2 ⟨hu, .inr ⟨_, _, _, _, ht, rfl⟩⟩] at h; cases h
+
+/-- The bindings of the parts of a unit whose root is the place `r` with the root authority `a` (B2.1.3,
+B2.2.2): passive designations of the places of its shape. -/
+def UnitDecl.designate (u : UnitDecl) (env : Env) (a r : Nat) : Env :=
+  install env (u.parts.map fun p => (p.1, .desig a (r + p.2)))
+
+/-- The bindings and the activation after the O14 of the unit of `A` (B2.1.4, B2.2.1–2), from the result of
+the operation. -/
+def Activation.created (A : Activation Θ X) (env : Env) (res : Option LVal) : Option (Env × UnitRef) :=
+  A.decl.unit.bind fun u => ((u.owner.eval env).bind LVal.desig?).bind fun o =>
+    (res.bind LVal.desig?).map fun t => (u.designate env t.1 t.2, ⟨t.2, t.1, o.2⟩)
+
+/-- The O14 of a unit resolves its owner, and its result designates the new root through the root authority
+(B2.1.4; S1 §71): the activation then holds its unit. -/
+theorem Activation.created_eq {A : Activation Θ X} {u : UnitDecl} {env : Env} {d : Demand Θ} {S : SC}
+    {o : Obs} (hu : A.decl.unit = some u) (hd : u.request env = some d) :
+    ∃ pr ow, d = .alloc pr ow u.shape ∧ A.created env (result S d o).2 =
+      some (u.designate env S.A.length S.P.length, ⟨S.P.length, S.A.length, ow⟩) := by
+  simp only [UnitDecl.request, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hd
+  obtain ⟨p, -, ow, ⟨v, hv, how⟩, rfl⟩ := hd
+  refine ⟨p.2, ow.2, rfl, ?_⟩
+  cases v <;> cases how
+  simp [Activation.created, hu, hv, result, LVal.desig?]
 
 /-- The control after the `done` transition of its request (B1.2, table; B1.6): the result is bound and
 the designated edge is followed. In the boot control, a preparation leads to the next one, O6 to the
-declared user code, and O7 to the resumption of the base. -/
+declared user code, and O7 to the resumption of the base. After the O14 of its unit an activation runs its
+body; an end of rights leaves the rest of the closing; after O13 the unit is no longer due (B2.8.1). -/
 def resumeDone (P : Program Θ X) (q : Ctl Θ X) (e : Edge) (res : Option LVal) : Ctl Θ X :=
   match q.phase, q.cur with
   | .prep n, _ => if n < P.prep.length then { q with phase := .prep (n + 1) }
@@ -86,6 +205,12 @@ def resumeDone (P : Program Θ X) (q : Ctl Θ X) (e : Edge) (res : Option LVal) 
       { q with env := bind q.env x res, cur := .run (match e with
         | .normal => .skip
         | .casFailure => alt) }
+  | _, .opening A p => match A.created q.env res with
+      | some (env, u) =>
+          { q with env := env, cur := .run p, kont := .scope { A with unit := some u } :: q.kont }
+      | none => q
+  | _, .close w A (.fin _ :: t) => { q with cur := .close w A t }
+  | _, .close w A [] => { q with cur := .close w { A with unit := none } [] }
   | _, _ => q
 
 /-- The control after a phase of a compound form that requests a next one (B1.7, last row): the
@@ -159,14 +284,14 @@ def reqIface (E : Ext Θ X) : Iface (Req Θ X) where
     | .core d => Enabled d st
     | .ext x args => E.Enabled c x args st
   Fails c r st := match r with
-    | .core _ => False
+    | .core d => Fails c d st
     | .ext x args => E.Fails c x args st
   Adm m c r st o := match r with
     | .core d => Adm m d st o
     | .ext x args => E.Adm m c x args st o
   Succ c r st o w st' := ∃ out, OutRel E c r st o out ∧ out.w = w ∧ out.st = st'
   FailTo c r st st' := match r with
-    | .core _ => False
+    | .core d => (coreIface Θ).FailTo c d st st'
     | .ext x args => ∃ lbls, E.FailTo c x args st lbls st'
 
 /-- The laws owed by the provider of an extension (B1.1.6; B1.7, last row): the interface laws, the
@@ -216,7 +341,7 @@ operations and those owed by the extension. -/
 theorem reqIface_laws {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) :
     (reqIface E).Sound ∧ (reqIface E).IF01 m ∧ (reqIface E).IF02 m ∧
       (ObsInhabited Θ m → (reqIface E).IF05 m) ∧ (reqIface E).FailContract := by
-  obtain ⟨hs, -, h2, h5, -, -⟩ := coreIface_laws (Θ := Θ) m
+  obtain ⟨hs, -, h2, h5, h6, -⟩ := coreIface_laws (Θ := Θ) m
   have hs' : (reqIface E).Sound := by
     rintro c r st o w st' ⟨out, h, -, rfl⟩
     cases r with
@@ -240,11 +365,11 @@ theorem reqIface_laws {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) :
     | ext x args => exact hE.if05 c x args st hl
   · intro c r st st' h
     cases r with
-    | core d => exact h.elim
+    | core d => exact h6.1 c d st st' h
     | ext x args => obtain ⟨lbls, h⟩ := h; exact hE.failSound c x args st lbls st' h
   · intro c r st h
     cases r with
-    | core d => exact h.2.2.elim
+    | core d => exact h6.2 c d st h
     | ext x args =>
       obtain ⟨lbls, st', h⟩ := hE.failTotal c x args st h.1 h.2.1 h.2.2
       exact ⟨st', lbls, h⟩
@@ -266,7 +391,8 @@ inductive Step : Config (Ctl Θ X) → Act Θ X → RunState (Ctl Θ X) → Prop
       OutRel E c r σ.st o out →
       Step σ (.op c r o out.lbls (out.fresh.map Prod.fst)) (.running (σ.next c
         ⟨if out.retire then none else some (resume P q out.w), out.fresh⟩ out.st))
-  /-- A declared recoverable failure (B1.2, row `fail`): only an extension declares one. -/
+  /-- A declared recoverable failure (B1.2, row `fail`): only an extension declares one with a
+  continuation. A failed O14 of an automatic unit has no transition (B2.1.4). -/
   | failed {σ : Config (Ctl Θ X)} {c : Nat} {q : Ctl Θ X} {x : X} {args : List LVal}
       {lbls : List Label} {st' : Shared} :
       σ.Q c = some q → request P q = some (.ext x args) → E.FailTo c x args σ.st lbls st' →
@@ -282,18 +408,29 @@ inductive Step : Config (Ctl Θ X) → Act Θ X → RunState (Ctl Θ X) → Prop
 def effect (c : Nat) (d : Demand Θ) (o : Obs) (st : Shared) : Shared :=
   ⟨effS st.S c d o, effV st.S c st.V d o, st.L⟩
 
-/-- A legal and enabled represented request has a transition for each admissible observation (B1.2, row
-`ok`; `IF-02`), with the declared effect and result. -/
+/-- A legal and enabled represented request outside its declared failure has a transition for each
+admissible observation (B1.2, row `ok`; `IF-02`), with the declared effect and result. The premise on
+`Fails` is effective for O14 only (`step_basic`). -/
 theorem step_core {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ : Config (Ctl Θ X)} {c : Nat}
     {q : Ctl Θ X} {d : Demand Θ} {o : Obs} (hq : σ.Q c = some q)
     (hr : request P q = some (.core d)) (hl : Legal c d σ.st) (he : Enabled d σ.st)
+    (hf : ¬ Fails c d σ.st) (ho : Adm m d σ.st o) :
+    Step P E m σ (.op c (.core d) o (labels σ.st.S c d o) none) (.running (σ.next c
+      ⟨some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2), none⟩ (effect c d o σ.st))) := by
+  have hs : Succ c d σ.st o (result σ.st.S d o) (effect c d o σ.st) :=
+    ⟨ho.1, hl.2, ((kout_agrees ho.1 he).1 hl.1 hf _).2 rfl, rfl, rfl, rfl⟩
+  exact Step.op (out := ⟨.done (result σ.st.S d o).1 (result σ.st.S d o).2, labels σ.st.S c d o, none,
+    false, effect c d o σ.st⟩) hq hr ho ⟨result σ.st.S d o, hs, rfl, rfl, rfl, rfl⟩
+
+/-- `step_core` for the demands of B1.4 and of the boot control, none of which has a declared failure
+(`Demand.Basic.not_fails`; B1.2, row `ok`; `IF-02`). -/
+theorem step_basic {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ : Config (Ctl Θ X)} {c : Nat}
+    {q : Ctl Θ X} {d : Demand Θ} {o : Obs} (hb : d.Basic) (hq : σ.Q c = some q)
+    (hr : request P q = some (.core d)) (hl : Legal c d σ.st) (he : Enabled d σ.st)
     (ho : Adm m d σ.st o) :
     Step P E m σ (.op c (.core d) o (labels σ.st.S c d o) none) (.running (σ.next c
-      ⟨some (resumeDone P q (result d o).1 (result d o).2), none⟩ (effect c d o σ.st))) := by
-  have hs : Succ c d σ.st o (result d o) (effect c d o σ.st) :=
-    ⟨ho.1, hl.2, ((kout_agrees ho.1 he).1 hl.1 _).2 rfl, rfl, rfl, rfl⟩
-  exact Step.op (out := ⟨.done (result d o).1 (result d o).2, labels σ.st.S c d o, none, false,
-    effect c d o σ.st⟩) hq hr ho ⟨result d o, hs, rfl, rfl, rfl, rfl⟩
+      ⟨some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2), none⟩ (effect c d o σ.st))) :=
+  step_core hq hr hl he hb.not_fails ho
 
 /-- The class of the pending request of context `c` (B1.2): a property of its control and of the current
 state. -/
@@ -322,7 +459,20 @@ theorem request_head {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (h : reque
   | entry | body =>
     left
     cases cur with
-    | leave ℓ => cases h
+    | leave w => cases h
+    | opening A p =>
+      cases hu : A.decl.unit with
+      | none => simp [request, hu] at h
+      | some u => exact ⟨by simp [tauStep, Phase.User, tauCur, hu], by simp, by simp⟩
+    | close w A t =>
+      cases t with
+      | nil =>
+        cases hu : A.unit with
+        | none => simp [request, hu] at h
+        | some u => exact ⟨by simp [tauStep, Phase.User, tauCur, hu], by simp, by simp⟩
+      | cons e t => cases e with
+        | fin e => exact ⟨rfl, by simp, by simp⟩
+        | act a => cases h
     | run p =>
       cases p with
       | op => exact ⟨rfl, by simp, by simp⟩
@@ -384,6 +534,106 @@ theorem pending_no_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Law
     | @failed _ _ x args _ st' _ _ hf =>
       obtain ⟨h₁, h₂, -⟩ := hfail.1 c (.ext x args) σ.st st' ⟨lbls, hf⟩
       exact no h₁ h₂
+
+/-- An operation head never requests an O14 (B2.1.4), so its request has no declared failure (B1.2). -/
+theorem head_not_fails {env : Env} {h : Head Θ X} {d : Demand Θ} (hr : h.request env = some (.core d))
+    (c : Nat) (st : Shared) : ¬ Fails c d st := by
+  cases d with
+  | alloc =>
+    cases h <;> simp [Head.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at hr
+  | _ => exact id
+
+/-- The request of a user control (B1.1.7): that of its head; the O7 of the entry epilogue (B1.6); the O14
+of an entered activation (B2.1.4); an end of rights of a closing, or the O13 of a created unit
+(B2.8.1). -/
+theorem request_user {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.phase.User)
+    (h : request P q = some r) :
+    (∃ hd x alt fail, q.cur = .run (.op hd x alt fail) ∧ hd.request q.env = some r) ∨
+      (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .bootExit) ∨
+      (∃ A p u d, q.cur = .opening A p ∧ A.decl.unit = some u ∧ u.request q.env = some d ∧
+        r = .core d) ∨
+      (∃ w A e t d, q.cur = .close w A (.fin e :: t) ∧ e.request q.env = some d ∧ r = .core d) ∨
+      ∃ w A u, q.cur = .close w A [] ∧ A.unit = some u ∧ r = .core (.free u.root u.auth) := by
+  obtain ⟨ph, env, pay, cur, k⟩ := q
+  have user : ∀ {hd : Option (Req Θ X)}, hd = some r → (∀ p, cur ≠ .run p) →
+      (hd = match cur with
+        | .opening A _ => (A.decl.unit.bind (·.request env)).map .core
+        | .close _ _ (.fin e :: _) => (e.request env).map .core
+        | .close _ A [] => A.unit.map fun u => .core (.free u.root u.auth)
+        | _ => none) →
+      (∃ A p u d, cur = .opening A p ∧ A.decl.unit = some u ∧ u.request env = some d ∧ r = .core d) ∨
+      (∃ w A e t d, cur = .close w A (.fin e :: t) ∧ e.request env = some d ∧ r = .core d) ∨
+      ∃ w A u, cur = .close w A [] ∧ A.unit = some u ∧ r = .core (.free u.root u.auth) := by
+    intro hd hr hn he
+    subst hr
+    cases cur with
+    | run p => exact absurd rfl (hn p)
+    | leave w => cases he
+    | opening A p =>
+      obtain ⟨d, hd, rfl⟩ := Option.map_eq_some_iff.1 he.symm
+      obtain ⟨u, hu, hd⟩ := Option.bind_eq_some_iff.1 hd
+      exact .inl ⟨A, p, u, d, rfl, hu, hd, rfl⟩
+    | close w A t =>
+      cases t with
+      | nil =>
+        obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.1 he.symm
+        exact .inr (.inr ⟨w, A, u, rfl, hu, rfl⟩)
+      | cons x t => cases x with
+        | act a => cases he
+        | fin e =>
+          obtain ⟨d, hd, rfl⟩ := Option.map_eq_some_iff.1 he.symm
+          exact .inr (.inl ⟨w, A, e, t, d, rfl, hd, rfl⟩)
+  cases ph
+  case entry =>
+    cases cur with
+    | leave w => cases h
+    | opening A p => exact .inr (.inr (user h (by simp) rfl))
+    | close w A t =>
+      refine .inr (.inr (user h (by simp) ?_))
+      cases t with
+      | nil => rfl
+      | cons x t => cases x <;> rfl
+    | run p => cases p with
+      | skip => cases k with
+        | nil => cases h; exact .inr (.inl ⟨rfl, rfl, rfl, rfl⟩)
+        | cons => cases h
+      | op hd x alt fail => exact .inl ⟨hd, x, alt, fail, rfl, h⟩
+      | _ => cases h
+  case body =>
+    cases cur with
+    | leave w => cases h
+    | opening A p => exact .inr (.inr (user h (by simp) rfl))
+    | close w A t =>
+      refine .inr (.inr (user h (by simp) ?_))
+      cases t with
+      | nil => rfl
+      | cons x t => cases x <;> rfl
+    | run p => cases p with
+      | op hd x alt fail => exact .inl ⟨hd, x, alt, fail, rfl, h⟩
+      | _ => cases h
+  all_goals exact False.elim hu
+
+/-- The result of a represented request (B1.2). -/
+theorem outRel_core {E : Ext Θ X} {c : Nat} {d : Demand Θ} {st : Shared} {o : Obs} {out : Out Θ X}
+    (h : OutRel E c (.core d) st o out) :
+    out.w = .done (result st.S d o).1 (result st.S d o).2 := by
+  obtain ⟨res, hs, hw, -⟩ := h
+  rw [hw, hs.2.2.2.2.2]
+
+/-- B1.2, row `fail`, and B2.1.4: a context whose O14 fails has no transition. The configuration keeps the
+request at its head, so the preceding effects remain and nothing is resumed; there is no wait and no
+stop. -/
+theorem fail_no_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ : Config (Ctl Θ X)} {c : Nat}
+    {q : Ctl Θ X} {d : Demand Θ} (hq : σ.Q c = some q) (hr : request P q = some (.core d))
+    (hf : Fails c d σ.st) {a : Act Θ X} {s : RunState (Ctl Θ X)} (hs : Step P E m σ a s) :
+    a.ctx ≠ c := by
+  intro hc
+  rcases step_of_pending hq hr hs hc with ⟨o, lbls, new, rfl⟩ | ⟨lbls, rfl⟩
+  · cases hs with
+    | op _ _ _ hout =>
+      obtain ⟨res, h, -⟩ := hout
+      exact (kout_ok h.1 h.2.2.1).2.2.1 hf
+  · cases hs
 
 /-! ## Determination (B1.1.7) -/
 
@@ -547,6 +797,22 @@ theorem step_registered {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Law
 
 /-! ## The controls follow the lifecycle (B1.1.3) -/
 
+/-- A transition of another context keeps the control of a registered context `c` (B1.1.3). -/
+theorem step_keeps {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
+    {σ σ' : Config (Ctl Θ X)} {a : Act Θ X} {c : Nat}
+    (h : Step P E m σ a (.running σ')) (hc : a.ctx ≠ c) (hreg : lifeOf σ.st.S c ≠ none) :
+    σ'.Q c = σ.Q c := by
+  cases h with
+  | tau => exact next_other (Ne.symm hc) (by simp)
+  | complete => exact next_other (Ne.symm hc) (by simp)
+  | failed => exact next_other (Ne.symm hc) (by simp)
+  | @op d q r o out _ _ _ hout =>
+    refine next_other (Ne.symm hc) fun e q' hf he => ?_
+    subst he
+    cases r with
+    | core _ => obtain ⟨-, -, -, -, hn, -⟩ := hout; rw [hn] at hf; cases hf
+    | ext x args => exact hreg (hE.fresh _ _ _ _ _ _ _ _ hout hf)
+
 theorem live_iff_life {S : SC} {d : Nat} : S.Live d ↔ lifeOf S d = some .live := by
   unfold SC.Live lifeOf
   cases S.C[d]? <;> simp [OptP]
@@ -555,7 +821,7 @@ theorem live_iff_life {S : SC} {d : Nat} : S.Live d ↔ lifeOf S d = some .live 
 theorem succ_live {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal}
     (h : Succ c r st o w st') (d : Nat) : st'.S.Live d ↔ st.S.Live d := by
   obtain ⟨hsh, -, hk, -⟩ := h
-  obtain ⟨-, -, hS⟩ := kout_ok hsh hk
+  obtain ⟨-, -, -, hS⟩ := kout_ok hsh hk
   have same : st'.S.C = st.S.C → (st'.S.Live d ↔ st.S.Live d) := fun e => by
     unfold SC.Live; rw [e]
   have viaOp : ∀ {op : KernelOp}, opStepC Θ.ks.toK op c st.S (.ok st'.S) →

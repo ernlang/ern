@@ -239,6 +239,30 @@ theorem partOf_leaf {P : List Place} {l q : Nat} (hq : isLeaf P q) (h : partOf P
           · simp [ho] at hi
     exact key l l h hl
 
+/-! ## The free of an automatic unit O13 (S1 §70; B2.1.5) -/
+
+/-- The usability after O13, read on the state of the context that executes it (S1 §70, S2 C2): the places
+usable before and outside the freed unit and the storage that it owns transitively. -/
+theorem free_usable {S : SC} {c p q : Nat} (hc : S.Live c) :
+    (S.set (freeEff (S.view c) p)).flat.Usable q ↔
+      (S.view c).Usable q ∧ ¬ FreedPlace S.P p q := by
+  have back : (S.view c).Usable q → ¬ FreedPlace S.P p q → (freeS (S.view c) p).Usable q := by
+    intro h
+    induction h with
+    | frame hp hd ho hF =>
+      exact fun hn => .frame hp
+        (by simp only [freeS, Bool.or_eq_false_iff, decide_eq_false_iff_not]; exact ⟨hd, hn⟩) ho hF
+    | place hp hd ho _ ih =>
+      exact fun hn => .place hp
+        (by simp only [freeS, Bool.or_eq_false_iff, decide_eq_false_iff_not]; exact ⟨hd, hn⟩) ho
+        (ih fun h => hn (.inr (h.elim (.direct hp ho) (.step hp ho))))
+  refine (PreservationAux.set_usable (t := freeEff (S.view c) p) fun f => SC.mem_view_F hc).trans
+    ((EndFree.cleanup_usable (freeS (S.view c) p) q).trans
+      ⟨fun h => ⟨EndFree.freeS_usable h, fun hf => ?_⟩, fun ⟨h, hn⟩ => back h hn⟩)
+  cases h with
+    | frame _ hd _ _ => simp only [freeS, Bool.or_eq_false_iff, decide_eq_false_iff_not] at hd; exact hd.2 hf
+    | place _ hd _ _ => simp only [freeS, Bool.or_eq_false_iff, decide_eq_false_iff_not] at hd; exact hd.2 hf
+
 /-! ## Boot derivation, entry and exit (S1 §60, §72, §73; S2 C6) -/
 
 /-- The frames after O7 executed by `c` are live before it (S2 C6). -/
@@ -260,7 +284,7 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
     {w : Edge × Option LVal} (hk : KInvCA st.S) (hL : HeldAtLeaf st.S) (hs : StoredInv Θ st)
     (h : Succ c r st o w st') : StoredInv Θ st' ∧ HeldAtLeaf st'.S := by
   obtain ⟨hsh, hc, hout, hV, -, -⟩ := h
-  obtain ⟨hpre, -, hS⟩ := kout_ok hsh hout
+  obtain ⟨hpre, -, -, hS⟩ := kout_ok hsh hout
   have hfr := hk.1.1.1
   have hw : WF3 st.S.flat := hk.1.1.2
   have hregion : ∀ p, st.S.flat.Usable p → ∀ l ∈ region st.S p,
@@ -276,6 +300,24 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
       region st.S p = [l] → ReadSharedPre Θ.ks st.S c a l ord →
       ∀ l' ∈ region st.S p, ¬ Ordinary Θ l' := fun hr hp l' hl' => by
     rw [hr, List.mem_singleton] at hl'; subst hl'; exact readShared_not_ordinary hp
+  have derived : ∀ {src : Nat} {rg : List Nat} {md : Mode},
+      st'.S = st.S.set (deriveEff (st.S.view c) src rg md) → st'.V = st.V →
+      StoredInv Θ st' ∧ HeldAtLeaf st'.S := by
+    intro src rg m hS' hV
+    have hH : ∀ a q, HeldBy st'.S a q → HeldBy st.S a q := by
+      rintro a q ⟨y, hy, ya, ho, hh⟩
+      rw [hS'] at hy
+      rcases addAuth_get (s := st.S.view c) hy with ⟨-, hy₀⟩ | ⟨-, rfl⟩
+      · exact ⟨y, hy₀, ya, ho, hh⟩
+      · cases hh
+    refine ⟨storedInv_same hV (fun l => ?_) hH (fun a q _ l hl => ?_) hs, fun a q ha => ?_⟩
+    · rw [hS']; unfold ContentLeaf
+      have : (st.S.set (deriveEff (st.S.view c) src rg m)).flat.Usable l ↔ st.S.flat.Usable l :=
+        S3.Usable.congr (s := st.S.flat)
+          (s' := (st.S.set (deriveEff (st.S.view c) src rg m)).flat) rfl rfl rfl
+      rw [this]; exact Iff.rfl
+    · rw [hS'] at hl ⊢; exact ⟨hl, id⟩
+    · have := hL a q (hH a q ha); rw [hS']; exact this
   cases r with
   | value τ v => exact unchanged hS hV
   | pure f args => exact unchanged hS hV
@@ -319,22 +361,82 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
       obtain ⟨-, -, hlp⟩ := mem_footprint.1 hl'
       rwa [partOf_leaf (hL a q ha₀) hlq] at hlp
     · rw [hS'] at ha ⊢; exact hL a q (endV_held ha).1
-  | bootDerive src rg m =>
-    have hS' : st'.S = st.S.set (deriveEff (st.S.view c) src rg m) := hS
+  | bootDerive src rg m => exact derived hS hV
+  | derive a p m => exact derived hS hV
+  | release a =>
+    have hS' : st'.S = st.S.set (releaseEff (st.S.view c) a) := hS
+    obtain ⟨x, hx, -⟩ := hpre.active
+    have hH : ∀ b q, HeldBy st'.S b q → HeldBy st.S b q := by
+      rintro b q ⟨y, hy, ya, ho, hh⟩
+      rw [hS', releaseEff_eq hx] at hy
+      rcases (set_get (lt_of_getElem? hx)).symm.trans hy |> fun e => (by
+        split at e
+        · cases e; cases ya
+        · exact e : (st.S.view c).A[b]? = some y) with hy₀
+      exact ⟨y, hy₀, ya, ho, hh⟩
+    refine ⟨storedInv_same hV (fun l => ?_) hH (fun b q _ l hl => ?_) hs, fun b q hb => ?_⟩
+    · have hu : st'.S.flat.Usable l ↔ st.S.flat.Usable l := by
+        rw [hS', releaseEff_eq hx]; refine S3.Usable.congr ?_ ?_ ?_ <;> rfl
+      unfold ContentLeaf; rw [hu, hS', releaseEff_eq hx]; exact Iff.rfl
+    · rw [hS', releaseEff_eq hx] at hl ⊢; exact ⟨hl, id⟩
+    · have := hL b q (hH b q hb); rw [hS', releaseEff_eq hx]; exact this
+  | alloc pr ow s =>
+    have hS' : st'.S = st.S.set (allocEff (st.S.view c) ow (s.at st.S.P.length)) := hS
+    have hlive : st.S.Live c := SC.live_of_hasRight hpre.ownerRight
+    have hwv : WF3 (st.S.view c) := (PreservationAux.view_facts hk hlive).1
+    have hsh' := hpre.shapeOK
+    have hU : ∀ q, st'.S.flat.Usable q ↔
+        (allocEff (st.S.view c) ow (s.at st.S.P.length)).Usable q := fun q => by
+      rw [hS']
+      exact PreservationAux.set_usable (t := allocEff (st.S.view c) ow (s.at st.S.P.length))
+        fun f => SC.mem_view_F hlive
+    have hP : st'.S.P = allocP (st.S.view c) ow (s.at st.S.P.length) := by rw [hS']; rfl
+    have hI : ∀ l, st'.S.I l = if st.S.P.length ≤ l then .uninit else st.S.I l := by
+      intro l; rw [hS']; rfl
     have hH : ∀ a q, HeldBy st'.S a q → HeldBy st.S a q := by
       rintro a q ⟨y, hy, ya, ho, hh⟩
       rw [hS'] at hy
-      rcases addAuth_get (s := st.S.view c) hy with ⟨-, hy₀⟩ | ⟨-, rfl⟩
+      rcases Alloc.allocA_get hpre hy with ⟨-, hy₀⟩ | ⟨-, rfl⟩
       · exact ⟨y, hy₀, ya, ho, hh⟩
-      · cases hh
-    refine ⟨storedInv_same hV (fun l => ?_) hH (fun a q _ l hl => ?_) hs, fun a q ha => ?_⟩
-    · rw [hS']; unfold ContentLeaf
-      have : (st.S.set (deriveEff (st.S.view c) src rg m)).flat.Usable l ↔ st.S.flat.Usable l :=
-        S3.Usable.congr (s := st.S.flat)
-          (s' := (st.S.set (deriveEff (st.S.view c) src rg m)).flat) rfl rfl rfl
-      rw [this]; exact Iff.rfl
-    · rw [hS'] at hl ⊢; exact ⟨hl, id⟩
-    · have := hL a q (hH a q ha); rw [hS']; exact this
+      · exact absurd rfl ho
+    have hold : ∀ a q, HeldBy st.S a q → q < st.S.P.length := by
+      rintro a q ⟨y, hy, ya, -, hh⟩
+      have := hw.holders a y hy ya
+      rw [hh] at this; exact this.lt
+    refine ⟨storedInv_same hV (fun l => ?_) hH (fun a q ha l hl => ?_) hs, fun a q ha => ?_⟩
+    · unfold ContentLeaf
+      rw [hP, hU l, hI l]
+      by_cases hl : st.S.P.length ≤ l
+      · simp only [hl, ite_true]
+        exact ⟨fun h => by simp at h, fun h => absurd h.2.1.lt (Nat.not_lt.2 hl)⟩
+      · have hl' : l < (st.S.view c).P.length := Nat.lt_of_not_le hl
+        simp only [hl, ite_false]
+        rw [Alloc.isLeaf_old hsh' hl']
+        have : (allocEff (st.S.view c) ow (s.at st.S.P.length)).Usable l ↔ st.S.flat.Usable l :=
+          ⟨fun h => PreservationAux.view_usable_flat hlive (Alloc.usable_back hwv h hl'),
+            fun h => Alloc.usable_old ((usable_mem_congr (t := st.S.flat) (F' := (st.S.view c).F)
+              fun _ => SC.mem_view_F hlive).2 h)⟩
+        rw [this]; exact Iff.rfl
+    · rw [hP] at hl
+      have hl₀ := (Alloc.footprint_old (s := st.S.view c) hsh' (hold a q ha) l).1 hl
+      refine ⟨hl₀, fun hi => ?_⟩
+      have hn : ¬ st.S.P.length ≤ l := Nat.not_le.2 (mem_footprint.1 hl₀).1
+      rw [hI l]; simp only [hn, ite_false]; exact hi
+    · have ha₀ := hH a q ha
+      rw [hP]; exact (Alloc.isLeaf_old (s := st.S.view c) hsh' (hold a q ha₀)).2 (hL a q ha₀)
+  | free p a =>
+    have hlive : st.S.Live c := SC.live_of_hasRight hpre.right
+    have hS' : st'.S = st.S.set (freeEff (st.S.view c) p) := hS
+    have hH : ∀ b q, HeldBy st'.S b q → HeldBy st.S b q := by
+      rintro b q ⟨y, hy, ya, ho, hh⟩
+      rw [hS'] at hy
+      exact ⟨y, (EndFree.free_active (s := st.S.view c) hy ya).1, ya, ho, hh⟩
+    refine ⟨storedInv_drop (ended := []) (by rw [hV, hS]; rfl) (by rw [hS']; rfl)
+      (fun q hq => ?_) (fun l => by rw [hS']; rfl) (fun b q hb => ⟨hH b q hb, by simp⟩) hs,
+      fun b q hb => ?_⟩
+    · rw [hS'] at hq
+      exact PreservationAux.view_usable_flat hlive ((free_usable hlive).1 hq).1
+    · have := hL b q (hH b q hb); rw [hS']; exact this
   | bootEnter ps ls =>
     have hS' : st'.S = enterEffC st.S c ps ls := hS
     have hlive : st.S.Live c := SC.live_of_stk hpre.callerLive
@@ -418,7 +520,7 @@ theorem readV_binds {m : Mach} {c a p : Nat} {st st' : Shared} {o : Obs} {w : Ed
       w = (.normal, some (.data vs)) ∧ ∀ l ∈ region st.S p, Ordinary Θ l →
         assoc (region st.S p) vs l = st.V l := by
   obtain ⟨hsh, -, hout, hV, hl, rfl⟩ := h
-  obtain ⟨-, -, hS⟩ := kout_ok hsh hout
+  obtain ⟨-, -, -, hS⟩ := kout_ok hsh hout
   have : st' = ⟨st'.S, st'.V, st'.L⟩ := rfl
   refine ⟨by rw [this, hS, hV, hl]; rfl, ?_⟩
   cases o with
@@ -435,7 +537,7 @@ theorem endV_contents {c p : Nat} {st st' : Shared} {o : Obs} {w : Edge × Optio
     (∀ l, l ∉ region st.S p → ¬ Dying st.S st'.S l → st'.V l = st.V l) ∧
     st'.S.flat.Usable p ∧ ∀ l ∈ region st.S p, st'.S.flat.Usable l ∧ st'.S.I l = .uninit := by
   obtain ⟨hsh, -, hout, hV, -, -⟩ := h
-  obtain ⟨hpre, -, hS⟩ := kout_ok hsh hout
+  obtain ⟨hpre, -, -, hS⟩ := kout_ok hsh hout
   have hlive : st.S.Live c := SC.live_of_hasRight hpre.right
   have hS' : st'.S = st.S.set (endUseEff (st.S.view c) p) := hS
   have hV' : st'.V = dropContents st.S st'.S (region st.S p) st.V := by rw [hV, hS]; rfl

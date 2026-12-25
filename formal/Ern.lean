@@ -82,7 +82,9 @@ import Ern.ControlFlow.Machine
 import Ern.ControlFlow.Obligations
 import Ern.ControlFlow.Order
 import Ern.ControlFlow.Outcome
+import Ern.ControlFlow.Places
 import Ern.ControlFlow.Request
+import Ern.ControlFlow.Scope
 import Ern.ControlFlow.State
 import Ern.ControlFlow.Waiting
 import Ern.Corpus.ConcurrencyEncap
@@ -96,6 +98,7 @@ import Ern.Corpus.ControlFlowDomains
 import Ern.Corpus.ControlFlowForms
 import Ern.Corpus.ControlFlowJudgment
 import Ern.Corpus.ControlFlowKernel
+import Ern.Corpus.ControlFlowScope
 import Ern.Corpus.DataStack
 import Ern.Corpus.Lib
 import Ern.Corpus.LibRunner

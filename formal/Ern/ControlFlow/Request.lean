@@ -3,13 +3,20 @@ import Ern.ControlFlow.Interface
 /-!
 # Plans, private control and requests; histories (B1.1.1–3, B1.1.7–9)
 
-* the operands, operation heads and plans of the represented forms (B1.4.1, B1.7);
+* the operands, operation heads and plans of the represented forms (B1.4.1, B1.7), with the scopes,
+  evaluation regions and deferred actions of B2 (B2.2, B2.3, B2.7);
+* the activations of a control (`Activation`, B2.2.2) and the plan of their closing (`agenda`, B2.8.1);
 * the private control `q_c` (`Ctl`, B1.1.1–3) and the function `request` (B1.1.7);
 * the enriched history and its public projection (B1.1.8–9).
 
 A plan is the result of elaboration (B1.7, first judgment). Calls, actions and creation enter only as
 the extension head `Head.ext`, whose relations are declared by an interface (`Machine.Ext`; B1.7, last
 row); the plan syntax gives them no rule. Names of local bindings are numbers.
+
+A scope or a region declares at most one automatic unit (B2.1.3), whose shape is static. Its owner is a
+place designated by an operand; the control keeps passive designations and holds no authority (B2.1.4).
+The ends of rights that a closing performs are data of the plan (`ScopeDecl.ends`), indexed by the edge and
+by their position; nothing here justifies their placement, which belongs to B3.5.
 -/
 
 namespace Ern.ControlFlow
@@ -50,6 +57,88 @@ def LVal.one? : LVal → Option Nat
   | .data [n] => some n
   | _ => none
 
+/-! ## Transfers, scopes and regions -/
+
+/-- The class of the reason of an exit (B2.7.2, B5.6.1). It is an input of the machine: the transfer
+carries it, and its computation belongs to B5. -/
+inductive Reason where
+  | ordinary
+  | error
+deriving DecidableEq, Repr
+
+/-- The resolved way of a structured transfer (B1.2; B2.6): its target, the reason of the exit and the
+edge of the plan it follows. A number stands for the ordinary transfer to this target. -/
+structure Way where
+  target : Nat
+  reason : Reason := .ordinary
+  edge : Nat := 0
+deriving DecidableEq, Repr
+
+instance : Coe Nat Way := ⟨fun ℓ => { target := ℓ }⟩
+instance {n : Nat} : OfNat Way n := ⟨{ target := n }⟩
+
+/-- The reason of a closing (B2.7.2): that of the transfer, `Ordinary` for a normal end. -/
+def reasonOf : Option Way → Reason
+  | some w => w.reason
+  | none => .ordinary
+
+/-- The shape of an automatic unit (B2.1.3–4; S1 §71.1): for each element its parent, an earlier element of
+the shape, and its kind. It is static; the operation places it at the end of the current places. -/
+abbrev UnitShape := List (Option Nat × Nat)
+
+/-- The inherited shape of a unit placed after `n` places (S1 §71.1; B1.1.7: resolution against the
+current state). -/
+def UnitShape.at (s : UnitShape) (n : Nat) : LocalShape := s.map fun e => (e.1.map (n + ·), e.2)
+
+/-- The automatic unit that a scope or a region requires (B2.1.3–4): the provider, the reserved owner
+place, its static shape, and the internal names of its parts with their index in the shape. -/
+structure UnitDecl where
+  prov : Opd
+  owner : Opd
+  shape : UnitShape
+  parts : List (Nat × Nat) := []
+
+/-- An end of rights performed by a closing (B2.8.1, step 3; B5.6.2): O3 or O12. -/
+inductive EndOp where
+  | release (d : Opd)
+  | endV (d : Opd)
+deriving DecidableEq, Repr
+
+/-- The positions of the ends of rights in a closing (B2.8.1, step 3; B5.6.1–2): before the first action,
+after the occurrence registered at a site, after the last one, and before the O13 of the unit. -/
+inductive Pos where
+  | start
+  | after (site : Nat)
+  | last
+  | free
+deriving DecidableEq, Repr
+
+/-- A lexical scope or an evaluation region (B2.2.2, B2.3.1): its static identity, whether it is an
+evaluation region, the automatic unit it requires, if any, its internal names, and the ends of rights
+that the plan designates on each edge that closes it: `none` for the normal end, or the way of the
+transfer. -/
+structure ScopeDecl where
+  id : Nat
+  region : Bool := false
+  unit : Option UnitDecl := none
+  names : List Nat := []
+  ends : List ((Option Way × Pos) × EndOp) := []
+
+/-- The ends designated at a position of the closing by `w` (B2.8.1, step 3), possibly none. -/
+def ScopeDecl.endsAt (d : ScopeDecl) (w : Option Way) (p : Pos) : List EndOp :=
+  (d.ends.filter fun e => decide (e.1 = (w, p))).map (·.2)
+
+/-- The registration site of a deferred action (B2.7.1–2): its identity, whether it is an `errdefer`, the
+values that its immediate preparation captures, and the region in which its body runs (B2.7.3). -/
+structure ActDecl where
+  site : Nat
+  errOnly : Bool := false
+  prep : List (Nat × Opd) := []
+  region : ScopeDecl
+
+/-- The selection of an action by the reason of the exit (B2.7.2, table; B5.6.1). -/
+def ActDecl.selected (a : ActDecl) (r : Reason) : Bool := !a.errOnly || decide (r = .error)
+
 section
 variable (Θ : Contracts) (X : Type)
 
@@ -62,6 +151,9 @@ against the current state at the operation (`Eval.region`).
 * `observe`, `store`, `rmw`, `cas`: the shared observation C37, the store without read, the
   unconditional RMW and the CAS (B1.4.6–8; S2 C37, C39);
 * `join`: C8 (B1.3);
+* `derive`, `release`: O1 on the region of a designated place, and O3 (S1 §60, §62), in user code; a
+  closing also issues O3 (B2.8.1, step 3);
+* `alloc`, `free`: O14 and O13 of an automatic unit (B2.1.4–5; S1 §71, §70), issued by the control only;
 * `bootDerive`, `bootEnter`, `bootExit`: O1, O6 and O7 issued by the boot control only (B1.6). -/
 inductive Demand where
   | value (τ : Θ.LTy) (v : LVal)
@@ -74,6 +166,10 @@ inductive Demand where
   | rmw (a p : Nat) (ord : MemOrder) (f : Θ.ModOp) (args : List LVal)
   | cas (a p : Nat) (succ fail : MemOrder) (q : Θ.CmpOp) (expected replacement : Nat)
   | join (d : Nat)
+  | derive (a p : Nat) (m : Mode)
+  | release (a : Nat)
+  | alloc (prov owner : Nat) (shape : UnitShape)
+  | free (p a : Nat)
   | bootDerive (src : Nat) (region : List Nat) (m : Mode)
   | bootEnter (ps : List Nat) (ls : LocalShape)
   | bootExit
@@ -96,6 +192,8 @@ inductive Head where
   | rmw (d : Opd) (ord : MemOrder) (f : Θ.ModOp) (args : List Opd)
   | cas (d : Opd) (succ fail : MemOrder) (q : Θ.CmpOp) (expected replacement : Opd)
   | join (t : Opd)
+  | derive (d : Opd) (m : Mode)
+  | release (d : Opd)
   | ext (x : X) (args : List Opd)
 
 /-- The plans of the represented forms (B1.2, B1.7):
@@ -107,8 +205,13 @@ inductive Head where
 * `seq`, `cond`, `loop`: the rows Sequence, Conditional and Repetition of B1.7; a repetition ends
   only by a transfer;
 * `block ℓ x p`: the target of the transfers to `ℓ` of `p`, which binds their payload to `x`;
-* `exit ℓ o`: `transfer(ℓ, o)` (B1.2);
-* `trap`: the defined global stop (B1-D01). -/
+* `exit w o`: `transfer(ℓ, o)` (B1.2), with its reason and its edge (B2.6);
+* `trap`: the defined global stop (B1-D01);
+* `scope d p`: a new activation of the scope or region `d` around `p` (B2.2.2, B2.3.1);
+* `intro x o`: the introduction of the binding `x` in the enclosing lexical activation, once its
+  initializer has completed (B2.2.1);
+* `register a p`: the registration of the deferred action `a` with the body `p` in the enclosing lexical
+  activation, once its preparation has completed (B2.7.1). -/
 inductive Plan where
   | skip
   | op (h : Head Θ X) (x : Option Nat) (alt fail : Plan)
@@ -116,20 +219,65 @@ inductive Plan where
   | cond (t : Opd) (p q : Plan)
   | loop (p : Plan)
   | block (ℓ : Nat) (x : Option Nat) (p : Plan)
-  | exit (ℓ : Nat) (o : Option Opd)
+  | exit (w : Way) (o : Option Opd)
   | trap
+  | scope (d : ScopeDecl) (p : Plan)
+  | intro (x : Nat) (o : Opd)
+  | register (a : ActDecl) (p : Plan)
 
-/-- A private continuation (B1.1.1–3). -/
+/-- A registered action (B2.7.1): its site, the values that its preparation captured, and its body. -/
+structure Action where
+  decl : ActDecl
+  vals : List (Nat × LVal)
+  body : Plan Θ X
+
+/-- What remains to do in a closing (B2.8.1; B5.6.2): an end of rights, or a selected action. -/
+inductive Todo where
+  | fin (e : EndOp)
+  | act (a : Action Θ X)
+
+end
+
+/-- The live automatic unit of an activation (B2.2.2, `storageUnitRefs`): its root place, its root
+authority and its owner place, as passive data (B2.1.4). -/
+structure UnitRef where
+  root : Nat
+  auth : Nat
+  owner : Nat
+deriving DecidableEq, Repr
+
+/-- The dynamic activation of a scope or region (B2.2.2): its identity, its declaration, its created and
+due unit, the bindings it has introduced, and its registered actions, the last one first. The owning
+frame, the continuation and the closing phase of B2.2.2 are read on the control that holds it. -/
+structure Activation (Θ : Contracts) (X : Type) where
+  id : Nat
+  decl : ScopeDecl
+  unit : Option UnitRef := none
+  binds : List Nat := []
+  acts : List (Action Θ X) := []
+
+section
+variable (Θ : Contracts) (X : Type)
+
+/-- A private continuation (B1.1.1–3). `scope A` is the end of the body of the activation `A`;
+`closing w v A a t` is a closing of `A` by `w`, with the payload `v` and the rest `t` to do, suspended while
+the deferred action `a` runs (B2.7.3; B5.6.2). -/
 inductive Kont where
   | seq (q : Plan Θ X)
   | loop (p : Plan Θ X)
   | block (ℓ : Nat) (x : Option Nat)
+  | scope (A : Activation Θ X)
+  | closing (w : Option Way) (v : Option LVal) (A : Activation Θ X) (a : Action Θ X)
+      (t : List (Todo Θ X))
 
-/-- The active evaluation of a control (B1.1.1–3): a plan, or a structured transfer in progress
-towards its target (B1.2). -/
+/-- The active evaluation of a control (B1.1.1–3): a plan, a structured transfer in progress towards its
+target (B1.2), an activation that is entered and whose unit, if any, is not created yet (B2.2.1), or
+the closing of an activation, by its normal end or by a transfer, with what remains to do (B2.8.1). -/
 inductive Cur where
   | run (p : Plan Θ X)
-  | leave (ℓ : Nat)
+  | leave (w : Way)
+  | opening (A : Activation Θ X) (p : Plan Θ X)
+  | close (w : Option Way) (A : Activation Θ X) (t : List (Todo Θ X))
 
 end
 
@@ -146,14 +294,15 @@ inductive Phase where
 deriving DecidableEq, Repr
 
 /-- The private control `q_c` (B1.1.1–3): its phase, its local bindings, the payload of a transfer in
-progress, its active evaluation and its continuations. The pending request is a function of these
-components (`request`; B1.1.7). -/
+progress, its active evaluation, its continuations, and the next identity of an activation in this
+context (B2.2.2). The pending request is a function of these components (`request`; B1.1.7). -/
 structure Ctl (Θ : Contracts) (X : Type) where
   phase : Phase
   env : Env
   pay : Option LVal := none
   cur : Cur Θ X
   kont : List (Kont Θ X) := []
+  next : Nat := 0
 
 /-- The resolved declarations of a program (B1.1.1–3, B1.6): the statics and their declared initial
 contents (S1 §47), the rights that the boot control derives and yields, the locals and the plan of
@@ -188,21 +337,71 @@ def Head.request (env : Env) : Head Θ X → Option (Req Θ X)
       ((e.eval env).bind LVal.one?).bind fun ve =>
         ((n.eval env).bind LVal.one?).map fun vn => .core (.cas t.1 t.2 s f q ve vn)
   | .join t => ((t.eval env).bind LVal.one?).map fun d => .core (.join d)
+  | .derive d m => ((d.eval env).bind LVal.desig?).map fun t => .core (.derive t.1 t.2 m)
+  | .release d => ((d.eval env).bind LVal.desig?).map fun t => .core (.release t.1)
   | .ext x args => (evalAll env args).map fun vs => .ext x vs
+
+/-- The heads of the forms of B1.4 and of B1.7: all but O1 and O3 in user code. -/
+def Head.Basic : Head Θ X → Prop
+  | .derive _ _ | .release _ => False
+  | _ => True
+
+/-- The plans of B1.2 and B1.7 alone: no scope, no deferred action, no O1 or O3, and ordinary transfers. -/
+def Plan.Basic : Plan Θ X → Prop
+  | .skip | .trap => True
+  | .op h _ alt fail => h.Basic ∧ alt.Basic ∧ fail.Basic
+  | .seq p q | .cond _ p q => p.Basic ∧ q.Basic
+  | .loop p | .block _ _ p => p.Basic
+  | .exit w _ => w = (w.target : Way)
+  | .scope _ _ | .intro _ _ | .register _ _ => False
+
+/-- The request of an end of rights (B2.8.1, step 3). -/
+def EndOp.request (env : Env) : EndOp → Option (Demand Θ)
+  | .release d => ((d.eval env).bind LVal.desig?).map fun t => .release t.1
+  | .endV d => ((d.eval env).bind LVal.desig?).map fun t => .endV t.2
+
+/-- The request of the automatic O14 of a unit (B2.1.4). -/
+def UnitDecl.request (env : Env) (u : UnitDecl) : Option (Demand Θ) :=
+  ((u.prov.eval env).bind LVal.desig?).bind fun t =>
+    ((u.owner.eval env).bind LVal.desig?).map fun o => .alloc t.2 o.2 u.shape
+
+/-- What a closing by `w` has to do before its O13 (B2.8.1, steps 2 and 3; B5.6.1–2), for the scope or
+region `d`, whose unit is created or not, with the registered occurrences `acts`, the last one first:
+each occurrence in this order if the reason selects it, and the ends that the plan designates before the
+first one, after each of them, after the last one, and before the O13 of a created unit. An action that
+the reason does not select contributes no body. -/
+def ScopeDecl.toClose (d : ScopeDecl) (created : Bool) (acts : List (Action Θ X)) (w : Option Way) :
+    List (Todo Θ X) :=
+  (d.endsAt w .start).map .fin ++
+    acts.flatMap (fun a => (if a.decl.selected (reasonOf w) then [.act a] else []) ++
+      (d.endsAt w (.after a.decl.site)).map .fin) ++
+    (d.endsAt w .last).map .fin ++
+    if created then (d.endsAt w .free).map .fin else []
+
+/-- What a closing of the activation `A` by `w` has to do before its O13 (B2.8.1; B5.6.1–2). -/
+def Activation.agenda (A : Activation Θ X) (w : Option Way) : List (Todo Θ X) :=
+  A.decl.toClose A.unit.isSome A.acts w
 
 /-- `Request(q_c)` (B1.1.7): the request of a private control under the resolved declarations `P`. It
 reads neither the shared components, nor another control, nor an event graph (B1.4.1), as its type
 shows. It is absent when the next step of the control is local, when the control has none, or when no
 request is formed. The boot control issues the declared preparations, then O6, and O7 once the user
-code has completed (B1.6). -/
+code has completed (B1.6). The control issues the O14 of a unit at the entry of its activation (B2.2.1), the
+ends of rights of a closing, and the O13 of a created unit once the rest of the closing is done,
+whatever the state of its leaves (B2.1.5; B2.8.1, step 4). -/
 def request (P : Program Θ X) (q : Ctl Θ X) : Option (Req Θ X) :=
   match q.phase, q.cur, q.kont with
   | .prep n, _, _ => match P.prep[n]? with
     | some (src, region, m) => some (.core (.bootDerive src region m))
     | none => some (.core (.bootEnter P.params P.locals))
   | .entry, .run .skip, [] => some (.core .bootExit)
-  | .entry, .run (.op h _ _ _), _ => h.request q.env
-  | .body, .run (.op h _ _ _), _ => h.request q.env
+  | .entry, .run (.op h _ _ _), _ | .body, .run (.op h _ _ _), _ => h.request q.env
+  | .entry, .opening A _, _ | .body, .opening A _, _ =>
+      (A.decl.unit.bind (·.request q.env)).map .core
+  | .entry, .close _ _ (.fin e :: _), _ | .body, .close _ _ (.fin e :: _), _ =>
+      (e.request q.env).map .core
+  | .entry, .close _ A [], _ | .body, .close _ A [], _ =>
+      A.unit.map fun u => .core (.free u.root u.auth)
   | _, _, _ => none
 
 /-- An element of the enriched history (B1.1.8–9): a local control step, an operation with its request,

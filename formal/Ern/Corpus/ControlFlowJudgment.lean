@@ -212,8 +212,8 @@ theorem core_one {A B : WFact} {h : Head (wΘ at4) WX} {x : Option Nat}
     {d : Demand (wΘ at4)} {st : Shared} (hA : A.sts = [st])
     (hreq : ∀ env, (∀ p ∈ A.known, env p.1 = some p.2) → h.request env = some (.core d))
     (hL : st.L = ⟨[], []⟩) (hc : Check 0 d st.S st.V)
-    (hB : ∀ env pay o, A.Holds ⟨env, pay, st⟩ → Adm m d st o → (result d o).1 = .normal ∧
-      B.Holds ⟨bind env x (result d o).2, pay, effect 0 d o st⟩) :
+    (hB : ∀ env pay o, A.Holds ⟨env, pay, st⟩ → Adm m d st o → (result st.S d o).1 = .normal ∧
+      B.Holds ⟨bind env x (result st.S d o).2, pay, effect 0 d o st⟩) :
     CoreOK (wD at4) m 0 A h x (fun e => match e with | .normal => some B | .casFailure => none) := by
   refine coreOK_iff.2 fun pt hp => ?_
   obtain ⟨env, pay, st₁⟩ := pt
@@ -228,9 +228,9 @@ theorem op_then {A B : WFact} {h : Head (wΘ at4) WX} {x : Option Nat} {q : Plan
     {Out : Exits (wD at4)} {o : List Prop} (hA : Stable (wD at4) 0 A) (hB : Stable (wD at4) 0 B)
     (hc : CoreOK (wD at4) m 0 A h x
       (fun e => match e with | .normal => some B | .casFailure => none))
-    (hq : Judge (wD at4) wExt m 0 B q Out o) :
+    (hq : Judge (wD at4) wExt m 0 B q Out o) (hb : h.Basic := by trivial) :
     Judge (wD at4) wExt m 0 A (.seq (.op h x .skip .skip) q) Out o := by
-  refine .seq (O₁ := only B) (o₁ := []) hA (.core (O := []) (O' := []) hA (fun _ => hc) ?_ ?_) ?_ ?_
+  refine .seq (O₁ := only B) (o₁ := []) hA (.core (O := []) (O' := []) hA hb (fun _ => hc) ?_ ?_) ?_ ?_
   · rintro _ ⟨⟩; exact ⟨hB, rfl⟩
   · rintro _ ⟨⟩
   · rintro _ ⟨⟩; exact hq
@@ -425,7 +425,7 @@ theorem join_ok : CoreOK (wD [1]) m 0 A₁₃ (.join (.var 12)) none
 it binds and its own effect. -/
 theorem attempt_derived : Judge (wD [1]) wExt m 0 A₁₄ attempt (only A₁₆) [] := by
   refine .core (O := []) (O' := []) (post := fun e => match e with
-    | .normal => some A₁₆ | .casFailure => some A₁₅) (s₆ (by simp [A₁₄])) (fun _ => ?_) ?_ ?_
+    | .normal => some A₁₆ | .casFailure => some A₁₅) (s₆ (by simp [A₁₄])) trivial (fun _ => ?_) ?_ ?_
   · refine coreOK_iff.2 fun pt hp => ?_
     obtain ⟨env, pay, st⟩ := pt
     obtain rfl : st = f₆ := List.mem_singleton.1 hp.1
@@ -447,7 +447,7 @@ theorem attempt_derived : Judge (wD [1]) wExt m 0 A₁₄ attempt (only A₁₆)
   · rintro _ ⟨⟩; exact ⟨s₆ (by simp [A₁₆]), rfl⟩
   · rintro _ ⟨⟩
     refine .core (O := []) (O' := []) (post := fun e => match e with
-      | .normal => some A₁₆ | .casFailure => none) (s₆ (by simp [A₁₅])) (fun _ => ?_) ?_ ?_
+      | .normal => some A₁₆ | .casFailure => none) (s₆ (by simp [A₁₅])) trivial (fun _ => ?_) ?_ ?_
     · refine core_one (d := .value (some 1) (.data [0])) rfl (fun _ _ => rfl) rfl (by decide)
         fun env pay o h _ => ⟨rfl, ?_⟩
       exact holds_det (some (.data [0])) h (.head _) (by decide) (by decide) rfl
@@ -711,7 +711,7 @@ theorem init_derivable : Judge (wD []) wExt m 0 G₀
       rfl (by decide) fun env pay o h _ => ⟨rfl, holds_det none h (.head _) (by decide) (by decide) rfl⟩) ?_
   have hs : Stable (wD []) 0 G₁ :=
     single_stable (by intro st h; cases List.mem_singleton.1 h; rfl)
-  refine .core (O := []) (O' := []) hs (fun _ => core_one (B := G₁) (d := .readV 3 1) rfl (fun env h => by
+  refine .core (O := []) (O' := []) hs trivial (fun _ => core_one (B := G₁) (d := .readV 3 1) rfl (fun env h => by
       simp [Head.request, Opd.eval, h (1, .desig 3 1) (by decide), LVal.desig?])
       rfl (by decide) fun env pay o h ho => ?_) ?_ ?_
   · cases o with
@@ -761,7 +761,7 @@ theorem claimed_derivation : ∃ O, Judge (wD []) wExt m 0 G₀ readFirst.entry 
   have hs : Stable (wD []) 0 G₀ :=
     single_stable (by intro st h; cases List.mem_singleton.1 h; rfl)
   refine ⟨[False], .core (O := [False]) (O' := []) (post := fun e => match e with
-    | .normal => some G₀ | .casFailure => none) hs (fun h => (h False (.head _)).elim) ?_ ?_,
+    | .normal => some G₀ | .casFailure => none) hs trivial (fun h => (h False (.head _)).elim) ?_ ?_,
     fun h => h False (.head _)⟩
   · rintro _ ⟨⟩; exact ⟨hs, rfl⟩
   · rintro _ ⟨⟩
@@ -809,14 +809,14 @@ theorem full_accepted : SafeAccepted (wD [1]) wExt m full := by
       obtain rfl : st = i₀ := List.mem_singleton.1 hp.1
       refine ⟨legal_of_check rfl (by decide : Check 0 (.bootDerive 0 [0] .modify) i₀.S i₀.V),
         fun o w st' hs => ?_⟩
-      obtain ⟨-, -, rfl⟩ := succ_effect hs
+      obtain ⟨-, -, -, rfl⟩ := succ_effect hs
       exact ⟨.head _, hp.2⟩
     | 1 =>
       cases hn
       obtain rfl : st = i₁ := List.mem_singleton.1 hp.1
       refine ⟨legal_of_check rfl (by decide : Check 0 (.bootDerive 1 [1] .modify) i₁.S i₁.V),
         fun o w st' hs => ?_⟩
-      obtain ⟨-, -, rfl⟩ := succ_effect hs
+      obtain ⟨-, -, -, rfl⟩ := succ_effect hs
       exact ⟨.head _, hp.2⟩
     | n + 2 => cases hn
   · intro pt hp
@@ -824,7 +824,7 @@ theorem full_accepted : SafeAccepted (wD [1]) wExt m full := by
     obtain rfl : st = i₂ := List.mem_singleton.1 hp.1
     refine ⟨legal_of_check rfl (by decide : Check 0 (.bootEnter [2, 3] [(none, 0)]) i₂.S i₂.V),
       fun o w st' hs => ?_⟩
-    obtain ⟨-, -, rfl⟩ := succ_effect hs
+    obtain ⟨-, -, -, rfl⟩ := succ_effect hs
     exact ⟨.head _, (by decide : ∀ p ∈ env₃, full.entryEnv p.1 = some p.2),
       (fun _ h => by cases h), rfl⟩
   · intro pt hp

@@ -38,6 +38,25 @@ inductive Mach where
   | typed
 deriving DecidableEq, Repr
 
+/-- The point at which an end is checked, `Γ` (B2.3.2): the acting context and the shared components before
+the operation. -/
+structure EndPoint where
+  ctx : Nat
+  st : Shared
+
+/-- The value or typed part that ends, `p` (B2.3.2): its place, and its leaves with their contents. -/
+structure EndPart where
+  place : Nat
+  leaves : List (Nat × Option Nat)
+
+/-- The boundary of an end with its operation, `k` (B2.3.2): O12 or O13 on a designated place, or the exit
+O7 of an invocation. -/
+inductive Boundary where
+  | endV (p : Nat)
+  | free (p : Nat)
+  | exit
+deriving DecidableEq, Repr
+
 /-- The external contracts of the represented forms (B1.1.6, B1.4.2–8; B8.7), the parameters `Θ` of
 B1.1.1–3 other than the declarations. -/
 structure Contracts where
@@ -83,10 +102,16 @@ structure Contracts where
   /-- `Protocol st c a l`: the named protocol on which an access of context `c` through the authority
   `a` to the Synchronized leaf `l` relies is established in the state `st` (B1.4.6–8). -/
   Protocol : SC × SyncReg × ArenaReg → Nat → Nat → Nat → Prop
-  /-- The termination contract of a place admits its logical end (B1.1.6; B3.3.1, row O12). -/
-  EndOK : Nat → Prop
+  /-- `EndAdmissible_T(Γ, p, k)` (B2.3.2): the termination contract admits the end of the value or typed part
+  `p` at the boundary `k`, with the facts established at the point. Its content belongs to
+  Specification 4. -/
+  EndAdmissible : EndPoint → EndPart → Boundary → Prop
   /-- The passive representation of the authority of a given identity (B1.1.5). -/
   repr : Nat → Nat
+
+/-- The termination contract that reads the place only (B2.3.2): neither the facts, nor the content, nor the
+boundary. -/
+def endByPlace (ok : Nat → Prop) : EndPoint → EndPart → Boundary → Prop := fun _ p _ => ok p.place
 
 variable (Θ : Contracts)
 

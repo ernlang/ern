@@ -3,7 +3,7 @@ import Ern.ControlFlow.Waiting
 /-!
 # The represented operations and their interface (B1.4)
 
-For each request of `Request.Demand` (B1.4.2–8, B1.3, B1.6):
+For each request of `Request.Demand` (B1.4.2–8, B1.3, B1.6; B2.1.4–5 for O14 and O13):
 
 * the resolution of its region against the current state (`region`; B1.1.7);
 * its legality (`Legal`), the conjunction of the inherited kernel preconditions (`KPre`) and of the
@@ -80,41 +80,55 @@ def labels (S : SC) (c : Nat) : Demand Θ → Obs → List Label
   | .cas a p sc fl _ _ _, .cas v b => (unitOf (region S p)).toList.map fun l =>
       .cas c a l sc fl (if b then .success v else .failure v)
   | .join d, _ => [.join c d]
+  | .derive a p m, _ => [.kernel c (.derive a (region S p) m)]
+  | .release a, _ => [.kernel c (.release a)]
+  | .alloc pr ow s, _ => [.kernel c (.alloc pr ow (s.at S.P.length))]
+  | .free p a, _ => [.kernel c (.free p a)]
   | .bootDerive src rg m, _ => [.kernel c (.derive src rg m)]
   | .bootEnter ps ls, _ => [.kernel c (.enter ps ls)]
   | .bootExit, _ => [.kernel c .exit]
   | _, _ => []
 
-/-- The effect of a successful request on the authority state (B1.4.2–8; the effects of S1 §60, §67–§69,
-§72, §73 and S2 C6, C39). -/
+/-- The effect of a successful request on the authority state (B1.4.2–8, B2.1.4–5; the effects of S1 §60,
+§62, §67–§73 and S2 C6, C39). -/
 def effS (S : SC) (c : Nat) : Demand Θ → Obs → SC
   | .write _ p _, _ => S.set (write3Eff (S.view c) (region S p))
   | .endV p, _ => S.set (endUseEff (S.view c) p)
   | .store _ p _ _, _ | .rmw _ p _ _ _, _ | .cas _ p _ _ _ _ _, .cas _ true =>
       writeSharedCEff S c (region S p)
+  | .derive a p m, _ => S.set (deriveEff (S.view c) a (region S p) m)
+  | .release a, _ => S.set (releaseEff (S.view c) a)
+  | .alloc _ ow s, _ => S.set (allocEff (S.view c) ow (s.at S.P.length))
+  | .free p _, _ => S.set (freeEff (S.view c) p)
   | .bootDerive src rg m, _ => S.set (deriveEff (S.view c) src rg m)
   | .bootEnter ps ls, _ => enterEffC S c ps ls
   | .bootExit, _ => exitEffC S c
   | _, _ => S
 
 /-- The effect of a successful request on the contents (B1.4.2–5, B1.4.5): the written leaves receive
-the established contents; `endV` removes the leaves it ends and those that die with it; the frame
-exit removes the leaves that die. A single RMW or CAS writes one Atomic unit, outside `V`. -/
+the established contents; `endV` removes the leaves it ends and those that die with it; O13 and the frame
+exit remove the leaves that die. O3 keeps the passive content (B1.1.5), and the leaves of a new unit have
+none (S1 §71). A single RMW or CAS writes one Atomic unit, outside `V`. -/
 def effV (S : SC) (c : Nat) (V : Content) : Demand Θ → Obs → Content
   | .write _ p vs, _ | .store _ p _ vs, _ => setContents Θ V (region S p) vs
   | .endV p, o => dropContents S (effS S c (.endV p : Demand Θ) o) (region S p) V
+  | .free p a, o => dropContents S (effS S c (.free p a : Demand Θ) o) [] V
   | .bootExit, o => dropContents S (effS S c (.bootExit : Demand Θ) o) [] V
   | _, _ => V
 
-/-- The result edge and the result of a successful request, from the actual observation of the
-transition (B1.2, B1.4.1, B1.4.6–8). The operations without a value complete without a result. -/
-def result : Demand Θ → Obs → Edge × Option LVal
+/-- The result edge and the result of a successful request in the state `S`, from the actual observation of
+the transition (B1.2, B1.4.1, B1.4.6–8). O1 returns the designation of its region through the new
+authority, and O14 that of the new root through its root authority (S1 §60, §71; B2.1.4). The operations
+without a value complete without a result. -/
+def result (S : SC) : Demand Θ → Obs → Edge × Option LVal
   | .value _ v, _ => (.normal, some v)
   | .pure f args, _ => (.normal, some (Θ.pureFn f args))
   | .readV _ _, .content vs => (.normal, some (.data vs))
   | .observe _ _ _, .val v => (.normal, some (.data [v]))
   | .rmw _ _ _ f args, .val v => (.normal, some (Θ.modRes f args v (Θ.modFn f args v)))
   | .cas _ _ _ _ _ _ _, .cas v b => (if b then .normal else .casFailure, some (.data [v]))
+  | .derive _ p _, _ => (.normal, some (.desig S.A.length p))
+  | .alloc _ _ _, _ => (.normal, some (.desig S.A.length S.P.length))
   | _, _ => (.normal, none)
 
 /-! ## Observations (B1.4.6–8, B1.8) -/
@@ -157,8 +171,8 @@ def Adm (m : Mach) (r : Demand Θ) (st : Shared) (o : Obs) : Prop :=
 
 /-- The inherited kernel preconditions of a request (B1.1.6). For an RMW the condition is required
 whatever the observed value; for a CAS it is that of the C37 observation of the failure branch,
-which `cas_branches` shows equal to that of the success branch. The enablement of `join` is not part
-of it (B1.3). -/
+which `cas_branches` shows equal to that of the success branch. The enablement of `join` and the
+availability of the provider of O14 are not part of it (B1.3). -/
 def KPre (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   match r with
   | .value _ _ | .pure _ _ => True
@@ -172,6 +186,10 @@ def KPre (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   | .cas a p sc fl _ _ _ => CasOrdersOK sc fl ∧ OptP (unitOf (region st.S p))
       (fun l => ReadSharedPre Θ.ks st.S c a l fl) False
   | .join d => JoinLegal st.S c d
+  | .derive a p m => DerivePre (st.S.view c) a (region st.S p) m
+  | .release a => ReleasePre (st.S.view c) a
+  | .alloc pr ow s => AllocStatic Θ.ks.toK (st.S.view c) pr ow (s.at st.S.P.length)
+  | .free p a => FreePre Θ.ks.toK (st.S.view c) p a
   | .bootDerive src rg m => DerivePre (st.S.view c) src rg m
   | .bootEnter ps ls => EnterPreC st.S c ps ls
   | .bootExit => ExitPreC Θ.ks.toK st.S c
@@ -198,9 +216,25 @@ leaf, valid for its type, and coherent with the authorities that the leaves keep
 def WriteOK (S : SC) (ls vs : List Nat) : Prop :=
   vs.length = ls.length ∧ (∀ l ∈ ls, ∀ v, assoc ls vs l = some v → Θ.Valid l v) ∧ HeldCompat Θ S ls vs
 
-/-- The requirements of the safe interface on a request (B1.1.6; B1.4.2–8): the encapsulation, and, for
-each form, the revalidation of the designated place at its use, and the type, content,
-classification, representation and comparison contracts. -/
+/-- The places that the step `r` ends (B2.3.2): the designated place of O12 or O13 with its parts, and every
+place that stops being usable with the step, storage owned transitively included (S1 §69, §70, §73). -/
+def Ended (S : SC) (c : Nat) (r : Demand Θ) (q : Nat) : Prop :=
+  (match r with
+    | .endV p | .free p _ => partOf S.P q p
+    | _ => False) ∨ (S.flat.Usable q ∧ ¬ (effS S c r .none).flat.Usable q)
+
+/-- The value or typed part held by the place `q` (B2.3.2), with the contents of its leaves. -/
+def partAt (st : Shared) (q : Nat) : EndPart := ⟨q, (region st.S q).map fun l => (l, st.V l)⟩
+
+/-- The check of `EndAdmissible` (B2.3.2) on every value that the step `r` ends at the boundary `k`: the
+designated place, its parts, and the places and contents that end transitively. It is a requirement of the
+interface: when it fails, the request is illegal and nothing is discharged. -/
+def EndsOK (c : Nat) (r : Demand Θ) (st : Shared) (k : Boundary) : Prop :=
+  ∀ q ∈ List.range st.S.P.length, Ended st.S c r q → Θ.EndAdmissible ⟨c, st⟩ (partAt st q) k
+
+/-- The requirements of the safe interface on a request (B1.1.6; B1.4.2–8; B2.3.2): the encapsulation, and,
+for each form, the revalidation of the designated place at its use, and the type, content,
+classification, representation, comparison and termination contracts. -/
 def Contract (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   Encap c r st ∧ match r with
   | .value τ v => Θ.LocalOK τ v
@@ -210,14 +244,17 @@ def Contract (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
       ∀ l ∈ region st.S p, Ordinary Θ l → OptP (st.V l) (fun v => Θ.Valid l v) False
   | .write a p vs => st.S.flat.Usable p ∧ ProtocolOK (Θ := Θ) st c a (region st.S p) ∧
       WriteOK (Θ := Θ) st.S (region st.S p) vs
-  | .endV p => Θ.EndOK p
+  | .endV p => EndsOK c r st (.endV p)
+  | .free p _ => EndsOK c r st (.free p)
+  | .bootExit => EndsOK c r st .exit
+  | .derive _ p _ => st.S.flat.Usable p
   | .observe _ p _ => st.S.flat.Usable p
   | .store a p _ vs => st.S.flat.Usable p ∧ ProtocolOK (Θ := Θ) st c a (region st.S p) ∧
       WriteOK (Θ := Θ) st.S (region st.S p) vs
   | .rmw _ p _ f args => st.S.flat.Usable p ∧ Θ.modDom f args ∧
       ∀ l ∈ region st.S p, ∀ v, Θ.Valid l v → Θ.Valid l (Θ.modFn f args v)
   | .cas _ p _ _ q e n => st.S.flat.Usable p ∧ Θ.cmpDom q e ∧ ∀ l ∈ region st.S p, Θ.Valid l n
-  | .join _ | .bootDerive _ _ _ | .bootEnter _ _ | .bootExit => True
+  | .join _ | .release _ | .alloc _ _ _ | .bootDerive _ _ _ | .bootEnter _ _ => True
 
 /-- The independent legality of a request (B1.1.6, B1.2). -/
 def Legal (c : Nat) (r : Demand Θ) (st : Shared) : Prop := KPre c r st ∧ Contract c r st
@@ -227,6 +264,23 @@ def Enabled (r : Demand Θ) (st : Shared) : Prop :=
   match r with
   | .join d => JoinEnabled st.S d
   | _ => True
+
+/-- The declared failure of a request at the current availability (B1.2, row `fail`; B1.3): only the O14 of an
+automatic unit has one, when its provider cannot satisfy the shape (B2.1.4; S1 §71). -/
+def Fails (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
+  match r with
+  | .alloc pr _ s => ¬ Θ.ks.toK.Satisfiable pr (s.at st.S.P.length) (st.S.view c)
+  | _ => False
+
+/-- The demands of the forms of B1.4 and of the boot control (B1.6): all but O1 and O3 in user code and the
+O14 and O13 of the automatic units. -/
+def Demand.Basic : Demand Θ → Prop
+  | .derive _ _ _ | .release _ | .alloc _ _ _ | .free _ _ => False
+  | _ => True
+
+/-- No demand but O14 has a declared failure (B1.3). -/
+theorem Demand.Basic.not_fails {c : Nat} {r : Demand Θ} {st : Shared} (h : r.Basic) : ¬ Fails c r st := by
+  cases r <;> first | exact h.elim | exact id
 
 /-! ## The inherited relations -/
 
@@ -248,6 +302,10 @@ def KOut (c : Nat) (r : Demand Θ) (S : SC) (o : Obs) : Outcome3 SC → Prop :=
     | some l => CasStep Θ.ks S c a l sc fl (if b then .success v else .failure v)
     | none => fun out => out = .reject
   | .join d, _ => JoinStep S c d
+  | .derive a p m, _ => opStepC Θ.ks.toK (.derive a (region S p) m) c S
+  | .release a, _ => opStepC Θ.ks.toK (.release a) c S
+  | .alloc pr ow s, _ => opStepC Θ.ks.toK (.alloc pr ow (s.at S.P.length)) c S
+  | .free p a, _ => opStepC Θ.ks.toK (.free p a) c S
   | .bootDerive src rg m, _ => opStepC Θ.ks.toK (.derive src rg m) c S
   | .bootEnter ps ls, _ => opStepC Θ.ks.toK (.enter ps ls) c S
   | .bootExit, _ => opStepC Θ.ks.toK .exit c S
@@ -259,7 +317,7 @@ administration is unchanged, and the result is that of the observation of this t
 def Succ (c : Nat) (r : Demand Θ) (st : Shared) (o : Obs) (w : Edge × Option LVal) (st' : Shared) :
     Prop :=
   Shape st.S r o ∧ Contract c r st ∧ KOut c r st.S o (.ok st'.S) ∧
-    st'.V = effV st.S c st.V r o ∧ st'.L = st.L ∧ w = result r o
+    st'.V = effV st.S c st.V r o ∧ st'.L = st.L ∧ w = result st.S r o
 
 /-! ## Agreement with the inherited outcomes (B1.2) -/
 
@@ -310,14 +368,49 @@ theorem viewStep_guarded {P : Prop} {S : SC} {c : Nat} {t : S3} {R : S3 → Outc
     | ok hp => exact ⟨.ok t, (hR _).2 (.ok hp), rfl⟩
     | reject hn => exact ⟨.reject, (hR _).2 (.reject hn), rfl⟩
 
+/-- The three outcomes of the inherited O14 (S1 §71), run on the view of its context (S2 C2). -/
+theorem alloc_agrees {k : K} {pr ow c : Nat} {ls : LocalShape} {S : SC} :
+    (AllocStatic k (S.view c) pr ow ls → k.Satisfiable pr ls (S.view c) →
+      ∀ out, opStepC k (.alloc pr ow ls) c S out ↔ out = .ok (S.set (allocEff (S.view c) ow ls))) ∧
+    (AllocStatic k (S.view c) pr ow ls → ¬ k.Satisfiable pr ls (S.view c) →
+      ∀ out, opStepC k (.alloc pr ow ls) c S out ↔ out = .fail) ∧
+    (¬ AllocStatic k (S.view c) pr ow ls → ∀ out, opStepC k (.alloc pr ow ls) c S out ↔ out = .reject) := by
+  refine ⟨fun hs hk out => ⟨?_, fun h => h ▸ ⟨_, .ok hs hk, rfl⟩⟩,
+    fun hs hk out => ⟨?_, fun h => h ▸ ⟨_, .fail hs hk, rfl⟩⟩,
+    fun hs out => ⟨?_, fun h => h ▸ ⟨_, .reject hs, rfl⟩⟩⟩
+  all_goals
+    rintro ⟨o, h, rfl⟩
+    cases h with
+    | ok h₁ h₂ => first | rfl | exact absurd h₂ hk | exact absurd h₁ hs
+    | fail h₁ h₂ => first | rfl | exact absurd hk h₂ | exact absurd h₁ hs
+    | reject h₁ => first | rfl | exact absurd hs h₁
+
 /-- B1.2: the inherited relation of an enabled request with an observation of its shape. When the
-kernel preconditions hold its only outcome is success, with the effect `effS`; otherwise its only
-outcome is `reject`. -/
+kernel preconditions hold its only outcome is success, with the effect `effS`, or `fail` when the
+request is in its declared failure; otherwise its only outcome is `reject`. -/
 theorem kout_agrees {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} (ho : Shape st.S r o)
     (he : Enabled r st) :
-    (KPre c r st → ∀ out, KOut c r st.S o out ↔ out = .ok (effS st.S c r o)) ∧
+    (KPre c r st → ¬ Fails c r st → ∀ out, KOut c r st.S o out ↔ out = .ok (effS st.S c r o)) ∧
+    (KPre c r st → Fails c r st → ∀ out, KOut c r st.S o out ↔ out = .fail) ∧
     (¬ KPre c r st → ∀ out, KOut c r st.S o out ↔ out = .reject) := by
+  by_cases hal : ∃ pr ow s, r = .alloc pr ow s
+  · obtain ⟨pr, ow, s, rfl⟩ := hal
+    obtain ⟨h₁, h₂, h₃⟩ := alloc_agrees (k := Θ.ks.toK) (pr := pr) (ow := ow) (c := c)
+      (ls := s.at st.S.P.length) (S := st.S)
+    exact ⟨fun hk hf => h₁ hk (Classical.not_not.1 hf), h₂, h₃⟩
+  have hnf : ¬ Fails c r st := by
+    cases r with
+    | alloc pr ow s => exact absurd ⟨pr, ow, s, rfl⟩ hal
+    | _ => exact id
+  suffices h : (KPre c r st → ∀ out, KOut c r st.S o out ↔ out = .ok (effS st.S c r o)) ∧
+      (¬ KPre c r st → ∀ out, KOut c r st.S o out ↔ out = .reject) from
+    ⟨fun hk _ => h.1 hk, fun _ hf => absurd hf hnf, h.2⟩
+  clear hnf
   cases r with
+  | alloc pr ow s => exact absurd ⟨pr, ow, s, rfl⟩ hal
+  | derive a p md => exact guarded_agrees (viewStep_guarded fun _ => Iff.rfl)
+  | release a => exact guarded_agrees (viewStep_guarded fun _ => Iff.rfl)
+  | free p a => exact guarded_agrees (viewStep_guarded fun _ => Iff.rfl)
   | value τ v => exact ⟨fun _ _ => Iff.rfl, fun h => (h trivial).elim⟩
   | pure f args => exact ⟨fun _ _ => Iff.rfl, fun h => (h trivial).elim⟩
   | readV a p =>
@@ -398,38 +491,44 @@ theorem kout_waiting {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} (hl : KPr
     | unknown hn => exact hl.2 hn
   | _ => exact (he trivial).elim
 
-/-- An inherited success requires the kernel preconditions and the enablement (B1.2). -/
+/-- An inherited success requires the kernel preconditions, the enablement and the availability (B1.2). -/
 theorem kout_ok {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} {S' : SC} (ho : Shape st.S r o)
-    (h : KOut c r st.S o (.ok S')) : KPre c r st ∧ Enabled r st ∧ S' = effS st.S c r o := by
+    (h : KOut c r st.S o (.ok S')) :
+    KPre c r st ∧ Enabled r st ∧ ¬ Fails c r st ∧ S' = effS st.S c r o := by
   have he : Enabled r st := by
     cases r with
     | join d => cases h with
       | ok _ hd => exact hd
     | _ => trivial
   have hk : KPre c r st := Classical.byContradiction fun hn => by
-    have := ((kout_agrees ho he).2 hn _).1 h
+    have := ((kout_agrees ho he).2.2 hn _).1 h
     cases this
-  exact ⟨hk, he, by simpa using ((kout_agrees ho he).1 hk _).1 h⟩
+  have hf : ¬ Fails c r st := fun hf => by
+    have := ((kout_agrees ho he).2.1 hk hf _).1 h
+    cases this
+  exact ⟨hk, he, hf, by simpa using ((kout_agrees ho he).1 hk hf _).1 h⟩
 
 /-! ## The interface of the represented operations (B1.1.6) -/
 
 variable (Θ) in
-/-- The interface of the represented operations (B1.1.6). None declares a recoverable failure: the
-inherited failure of O14 belongs to no represented form (B1.3). -/
+/-- The interface of the represented operations (B1.1.6). Only O14 declares a failure (B1.3; S1 §71): its
+contract is the inherited one, with the state unchanged, as for `allocIface`. It has no
+continuation in the plan (B2.1.4). -/
 def coreIface : Iface (Demand Θ) where
   Legal := Legal
   Enabled _ := Enabled
-  Fails _ _ _ := False
+  Fails := Fails
   Adm m _ := Adm m
   Succ c r st o w st' := ∃ res, Succ c r st o res st' ∧ w = .done res.1 res.2
-  FailTo _ _ _ _ := False
+  FailTo c r st st' := Contract c r st ∧ KOut c r st.S .none .fail ∧ st' = st
 
 /-- B1.2: the class of a request, read on the conditions of the interface, agrees with the
 inherited outcomes, for every observation of its shape: an `ok` request has only the success with
 the declared effect; a waiting one has no outcome; a rejected one violates a kernel precondition
-and has the only outcome `reject`, or violates a requirement of the safe interface; no request
-has the class or the outcome `fail`. The illegality is read first: it does not depend on the
-enablement. -/
+and has the only outcome `reject`, or violates a requirement of the safe interface; a request of
+the class `fail` has the only outcome `fail`, no success, and is an O14; a demand of B1.4 or of the boot
+control has neither this class nor this outcome. The illegality is read first: it depends neither
+on the enablement nor on the availability. -/
 theorem class_outcomes (c : Nat) (r : Demand Θ) (st : Shared) :
     ((coreIface Θ).HasClass c r st .ok → ∀ o, Shape st.S r o →
       ∀ out, KOut c r st.S o out ↔ out = .ok (effS st.S c r o)) ∧
@@ -437,30 +536,38 @@ theorem class_outcomes (c : Nat) (r : Demand Θ) (st : Shared) :
     ((coreIface Θ).HasClass c r st .reject ↔ ¬ KPre c r st ∨ ¬ Contract c r st) ∧
     (¬ KPre c r st → ∀ o, Shape st.S r o → KOut c r st.S o .reject) ∧
     ((coreIface Θ).HasClass c r st .reject → ∀ o w st', ¬ Succ c r st o w st') ∧
-    ¬ (coreIface Θ).HasClass c r st .fail ∧
-    ∀ o, Shape st.S r o → ¬ KOut c r st.S o .fail := by
+    ((coreIface Θ).HasClass c r st .fail → (∃ pr ow s, r = .alloc pr ow s) ∧
+      (∀ o, Shape st.S r o → ∀ out, KOut c r st.S o out ↔ out = .fail) ∧
+      ∀ o w st', ¬ Succ c r st o w st') ∧
+    (r.Basic → ¬ (coreIface Θ).HasClass c r st .fail ∧
+      ∀ o, Shape st.S r o → ¬ KOut c r st.S o .fail) := by
   have hrej : ¬ KPre c r st → ∀ o, Shape st.S r o → KOut c r st.S o .reject := by
     intro hn o ho
     by_cases he : Enabled r st
-    · exact ((kout_agrees ho he).2 hn _).2 rfl
+    · exact ((kout_agrees ho he).2.2 hn _).2 rfl
     · cases r with
       | join d =>
         rcases Classical.not_not.1 (fun h' => hn (joinLegal_iff.2 h')) with hd | hd
         · exact .deadRequester hd
         · exact .unknown hd
       | _ => exact (he trivial).elim
-  refine ⟨fun h o ho => (kout_agrees ho h.2.1).1 h.1.1, fun h o out => kout_waiting h.1.1 h.2 out,
+  refine ⟨fun h o ho => (kout_agrees ho h.2.1).1 h.1.1 h.2.2, fun h o out => kout_waiting h.1.1 h.2 out,
     Classical.not_and_iff_not_or_not, hrej, fun h o w st' hs => h ⟨(kout_ok hs.1 hs.2.2.1).1, hs.2.1⟩,
-    fun h => h.2.2, fun o ho hf => ?_⟩
-  by_cases he : Enabled r st
-  · by_cases hk : KPre c r st
-    · cases ((kout_agrees ho he).1 hk _).1 hf
-    · cases ((kout_agrees ho he).2 hk _).1 hf
-  · by_cases hk : KPre c r st
-    · exact kout_waiting hk he _ hf
-    · cases r with
-      | join d => cases hf
-      | _ => exact (he trivial).elim
+    fun h => ⟨?_, fun o ho => (kout_agrees ho h.2.1).2.1 h.1.1 h.2.2,
+      fun o w st' hs => (kout_ok hs.1 hs.2.2.1).2.2.1 h.2.2⟩,
+    fun hb => ⟨fun h => hb.not_fails h.2.2, fun o ho hf => ?_⟩⟩
+  · cases r with
+    | alloc pr ow s => exact ⟨pr, ow, s, rfl⟩
+    | _ => exact h.2.2.elim
+  · by_cases he : Enabled r st
+    · by_cases hk : KPre c r st
+      · cases ((kout_agrees ho he).1 hk hb.not_fails _).1 hf
+      · cases ((kout_agrees ho he).2.2 hk _).1 hf
+    · by_cases hk : KPre c r st
+      · exact kout_waiting hk he _ hf
+      · cases r with
+        | join d => cases hf
+        | _ => exact (he trivial).elim
 
 /-- The leaves outside the ordinary class have an admissible value for the machine `m` (B1.1.6,
 `IF-05`; B1.4.6–8): a premise on the type and representation contracts, stated for each machine.
@@ -484,19 +591,43 @@ theorem readShared_not_ordinary {S : SC} {c a l : Nat} {ord : MemOrder}
 
 /-- B1.1.6 for the represented operations: `IF-01` and `IF-02` on every request and state, and
 `IF-05` under the inhabitation of the observed types (`ObsInhabited`). The domain of a nonobserving
-operation is a singleton. No law is a premise. -/
+operation is a singleton. No law is a premise. `IF-02` keeps the premise on the declared failure
+(`Iface.IF02`), effective for O14; the failure contract is that of the inherited relation. -/
 theorem coreIface_laws (m : Mach) :
     (coreIface Θ).Sound ∧ (coreIface Θ).IF01 m ∧ (coreIface Θ).IF02 m ∧
       (ObsInhabited Θ m → (coreIface Θ).IF05 m) ∧ (coreIface Θ).FailContract ∧
       (coreIface Θ).Functional := by
   have hs : (coreIface Θ).Sound := fun c r st o w st' ⟨res, h, _⟩ =>
-    let ⟨hk, he, _⟩ := kout_ok h.1 h.2.2.1
-    ⟨⟨hk, h.2.1⟩, he, id⟩
-  have h2 : (coreIface Θ).IF02 m := fun c r st o hl he _ ho =>
+    let ⟨hk, he, hf, _⟩ := kout_ok h.1 h.2.2.1
+    ⟨⟨hk, h.2.1⟩, he, hf⟩
+  have h2 : (coreIface Θ).IF02 m := fun c r st o hl he hf ho =>
     ⟨_, ⟨effS st.S c r o, effV st.S c st.V r o, st.L⟩, _,
-      ⟨ho.1, hl.2, ((kout_agrees ho.1 he).1 hl.1 _).2 rfl, rfl, rfl, rfl⟩, rfl⟩
-  refine ⟨hs, (coreIface Θ).if01_of hs h2, h2, fun hinh c r st hl => ?_,
-    ⟨fun _ _ _ _ h => h.elim, fun _ _ _ h => h.2.2.elim⟩, ?_⟩
+      ⟨ho.1, hl.2, ((kout_agrees ho.1 he).1 hl.1 hf _).2 rfl, rfl, rfl, rfl⟩, rfl⟩
+  have hfail : (coreIface Θ).FailContract := by
+    refine ⟨fun c r st st' ⟨hc, hk, _⟩ => ?_, fun c r st h => ⟨st, h.1.2, ?_, rfl⟩⟩
+    · have hal : ∃ pr ow s, r = .alloc pr ow s := by
+        cases r with
+        | alloc pr ow s => exact ⟨pr, ow, s, rfl⟩
+        | value | pure => cases hk
+        | readV | write | endV | derive | release | free | bootDerive =>
+          obtain ⟨o, hg, ho⟩ := hk; cases hg <;> cases ho
+        | store | bootEnter | bootExit => cases hk
+        | observe a p ord =>
+          simp only [KOut] at hk
+          cases hu : unitOf (region st.S p) with
+          | none => rw [hu] at hk; cases hk
+          | some l => rw [hu] at hk; cases hk
+        | rmw | cas => exact hk.elim
+        | join => cases hk
+      obtain ⟨pr, ow, s, rfl⟩ := hal
+      have ha := alloc_agrees (k := Θ.ks.toK) (pr := pr) (ow := ow) (c := c)
+        (ls := s.at st.S.P.length) (S := st.S)
+      have hst : AllocStatic Θ.ks.toK (st.S.view c) pr ow (s.at st.S.P.length) :=
+        Classical.byContradiction fun hn => by cases (ha.2.2 hn _).1 hk
+      exact ⟨⟨hst, hc⟩, trivial, fun hsat => by cases (ha.1 hst hsat _).1 hk⟩
+    · obtain ⟨⟨pr, ow, s, rfl⟩, h', -⟩ := (class_outcomes c r st).2.2.2.2.2.1 h
+      exact (h' .none rfl _).2 rfl
+  refine ⟨hs, (coreIface Θ).if01_of hs h2, h2, fun hinh c r st hl => ?_, hfail, ?_⟩
   · have hatom : ∀ {l : Nat} {a : Nat} {ord : MemOrder}, ReadSharedPre Θ.ks st.S c a l ord →
         ∃ v, LeafDom Θ m l v := fun h => hinh _ (readShared_not_ordinary h)
     cases r with
@@ -544,8 +675,8 @@ theorem coreIface_laws (m : Mach) :
             fun _ h => absurd h hm⟩
     | _ => exact ⟨.none, rfl, trivial⟩
   · rintro c r st o w w' ⟨S₁, V₁, L₁⟩ ⟨S₂, V₂, L₂⟩ ⟨res, h, rfl⟩ ⟨res', h', rfl⟩
-    obtain ⟨-, -, e₁⟩ := kout_ok h.1 h.2.2.1
-    obtain ⟨-, -, e₂⟩ := kout_ok h'.1 h'.2.2.1
+    obtain ⟨-, -, -, e₁⟩ := kout_ok h.1 h.2.2.1
+    obtain ⟨-, -, -, e₂⟩ := kout_ok h'.1 h'.2.2.1
     obtain ⟨-, -, -, v₁, l₁, w₁⟩ := h
     obtain ⟨-, -, -, v₂, l₂, w₂⟩ := h'
     simp only at e₁ e₂ v₁ v₂ l₁ l₂
@@ -566,7 +697,7 @@ theorem succ_trace {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
   obtain ⟨S', V', L'⟩ := st'
   obtain ⟨S, V, reg, ar⟩ := st
   obtain ⟨hsh, hc, hk, -, rfl, -⟩ := h
-  obtain ⟨-, -, he⟩ := kout_ok (st := ⟨S, V, reg, ar⟩) hsh hk
+  obtain ⟨-, -, -, he⟩ := kout_ok (st := ⟨S, V, reg, ar⟩) hsh hk
   simp only at he hk
   have henc := hc.1 o hsh
   have one : ∀ lbl, labels S c r o = [lbl] → LStep Θ.ks Θ.L lbl (S, reg, ar) (S', reg, ar) →
@@ -611,6 +742,10 @@ theorem succ_trace {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
         exact one _ (by simp [labels, hu]) (.cas hk)
     | _ => exact hsh.elim
   | join d => exact one _ rfl (.join hk)
+  | derive a p md => exact one _ rfl (.kernel hk)
+  | release a => exact one _ rfl (.kernel hk)
+  | alloc pr ow s => exact one _ rfl (.kernel hk)
+  | free p a => exact one _ rfl (.kernel hk)
   | bootDerive src rg m => exact one _ rfl (.kernel hk)
   | bootEnter ps ls => exact one _ rfl (.kernel hk)
   | bootExit => exact one _ rfl (.kernel hk)

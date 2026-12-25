@@ -104,15 +104,29 @@ theorem head_not_boot {env : Env} {h : Head Θ X} {r : Req Θ X} (hr : h.request
   case rmw => obtain ⟨_, -, _, -, rfl⟩ := hr; exact id
   case cas => obtain ⟨_, -, _, -, _, -, rfl⟩ := hr; exact id
   case join => obtain ⟨_, -, rfl⟩ := hr; exact id
+  case derive => obtain ⟨_, -, rfl⟩ := hr; exact id
+  case release => obtain ⟨_, -, rfl⟩ := hr; exact id
   case ext => obtain ⟨_, -, rfl⟩ := hr; exact id
 
 /-- The position at which each request is issued (B1.6): a preparation, the entry, the epilogue of the
-entry once its code has completed, or an operation head of user code. -/
+entry once its code has completed, or user code: an operation head, or an automatic request of a scope
+(B2.1.4, B2.8.1). -/
 theorem request_position {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (h : request P q = some r) :
     (∃ n, q.phase = .prep n ∧ (n < P.prep.length ∧ (∃ s g m, r = .core (.bootDerive s g m)) ∨
       P.prep.length ≤ n ∧ r = .core (.bootEnter P.params P.locals))) ∨
     (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .bootExit) ∨
-    (q.phase.User ∧ (∃ hd x a f, q.cur = .run (.op hd x a f)) ∧ ¬ r.IsBoot) := by
+    (q.phase.User ∧ q.cur ≠ .run .skip ∧ ¬ r.IsBoot) := by
+  by_cases hu : q.phase.User
+  · rcases request_user hu h with ⟨hd, x, a, f, hc, hr⟩ | ⟨h₁, h₂, h₃, h₄⟩ | ⟨A, p, u, d, hc, hau, hr, rfl⟩ |
+      ⟨w, A, e, t, d, hc, hr, rfl⟩ | ⟨w, A, u, hc, -, rfl⟩
+    · exact .inr (.inr ⟨hu, by rw [hc]; simp, head_not_boot hr⟩)
+    · exact .inr (.inl ⟨h₁, h₂, h₃, h₄⟩)
+    · obtain ⟨pr, ow, rfl, -⟩ := Activation.created_eq (A := A) (S := P.initShared.S) (o := .none)
+        hau hr
+      exact .inr (.inr ⟨hu, by rw [hc]; simp, id⟩)
+    · refine .inr (.inr ⟨hu, by rw [hc]; simp, ?_⟩)
+      cases e <;> obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.1 hr <;> exact id
+    · exact .inr (.inr ⟨hu, by rw [hc]; simp, id⟩)
   obtain ⟨ph, env, pay, cur, k⟩ := q
   cases ph with
   | prep n =>
@@ -127,16 +141,7 @@ theorem request_position {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (h : r
       exact .inr ⟨List.getElem?_eq_none_iff.1 hn, rfl⟩
   | returned => cases h
   | completed => cases h
-  | entry | body =>
-    cases cur with
-    | leave ℓ => cases h
-    | run p =>
-      cases p with
-      | op hd x a f => exact .inr (.inr ⟨trivial, ⟨_, _, _, _, rfl⟩, head_not_boot h⟩)
-      | skip => cases k with
-        | nil => first | (cases h; done) | (cases h; exact .inr (.inl ⟨rfl, rfl, rfl, rfl⟩))
-        | cons => cases h
-      | _ => cases h
+  | entry | body => exact absurd trivial hu
 
 /-! ## Stacks -/
 
@@ -150,7 +155,7 @@ theorem succ_stk {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge
         ∀ d, st'.S.stk d = if d = c then (st.S.stk c).tail else st.S.stk d
     | _ => ∀ d, st'.S.stk d = st.S.stk d := by
   obtain ⟨hsh, -, hko, -⟩ := h
-  obtain ⟨hpre, -, hS⟩ := kout_ok hsh hko
+  obtain ⟨hpre, -, -, hS⟩ := kout_ok hsh hko
   have same : st'.S.C = st.S.C → ∀ d, st'.S.stk d = st.S.stk d := fun e d => by
     unfold SC.stk; rw [e]
   cases r with
@@ -162,6 +167,8 @@ theorem succ_stk {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge
     cases o with
     | cas v b => cases b <;> exact same (by rw [hS]; rfl)
     | _ => exact hsh.elim
+  | release a =>
+    exact same (by rw [hS]; simp only [effS, releaseEff]; split <;> rfl)
   | _ => exact same (by rw [hS]; rfl)
 
 /-! ## Obligation of the extension -/
@@ -230,21 +237,23 @@ theorem PhaseInv.snoc {h : List (Config (Ctl Θ X) × Act Θ X)} {stk : List Nat
   | _ => simpa only [PhaseInv, has_snoc, h₁, h₂, h₃, or_false] using hp
 
 theorem tauStep_phase {q q' : Ctl Θ X} (h : tauStep q = some q') : q'.phase = q.phase := by
-  unfold tauStep at h
-  split at h
-  · obtain ⟨t, -, rfl⟩ := Option.map_eq_some_iff.1 h; rfl
-  · cases h
+  obtain ⟨-, ⟨_, _, -, rfl⟩ | ⟨_, _, _, _, -, rfl⟩⟩ := tauStep_iff.1 h <;> rfl
 
 /-- The phase after the resumption of an operation of user code is unchanged (B1.6). -/
-theorem resume_phase {P : Program Θ X} {q : Ctl Θ X} {hd : Head Θ X} {x : Option Nat}
-    {a f : Plan Θ X} (hu : q.phase.User) (hc : q.cur = .run (.op hd x a f)) (w : Yield (Req Θ X)) :
-    (resume P q w).phase = q.phase ∧ (resumeFail q).phase = q.phase := by
+theorem resume_phase {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) (hc : q.cur ≠ .run .skip)
+    (w : Yield (Req Θ X)) : (resume P q w).phase = q.phase ∧ (resumeFail q).phase = q.phase := by
   obtain ⟨ph, env, pay, cur, k⟩ := q
-  simp only at hc; subst hc
-  refine ⟨?_, rfl⟩
-  cases w with
-  | more r => cases r <;> rfl
-  | done e res => cases ph <;> first | exact hu.elim | rfl
+  constructor
+  · cases w with
+    | more r => simp only [resume, resumeMore]; split <;> rfl
+    | done e res =>
+      simp only [resume, resumeDone]
+      split <;> first
+        | rfl
+        | exact hu.elim
+        | exact absurd rfl hc
+        | (split <;> rfl)
+  · simp only [resumeFail]; split <;> rfl
 
 /-- The initial configuration satisfies the invariant with the empty history (B1.6). -/
 theorem init_bootInv {P : Program Θ X} (hP : InitContract P) : BootInv P.init [] := by
@@ -295,7 +304,7 @@ theorem bootInv_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hdd : DDSound
         by_cases hc : c = 0
         · subst hc; rw [hq₀] at hq; cases hq
           rcases request_position hr with ⟨n, -, ⟨-, _, _, _, h⟩ | ⟨-, h⟩⟩ | ⟨-, -, -, h⟩ |
-            ⟨hu, ⟨_, _, _, _, hcur⟩, -⟩
+            ⟨hu, hcur, -⟩
           · cases h
           · cases h
           · cases h
@@ -332,7 +341,7 @@ theorem bootInv_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hdd : DDSound
               | false => rfl
               | true => rw [hrt] at this; simp [setAt] at this
             rcases request_position hr with ⟨n, -, ⟨-, _, _, _, h⟩ | ⟨-, h⟩⟩ | ⟨-, -, -, h⟩ |
-              ⟨hu, ⟨_, _, _, _, hcur⟩, -⟩
+              ⟨hu, hcur, -⟩
             · cases h
             · cases h
             · cases h
@@ -352,7 +361,7 @@ theorem bootInv_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hdd : DDSound
             show PhaseInv _ (out.st.S.stk 0) _
             rw [hw]
             rcases request_position hr with ⟨n, hpn, ⟨hn, s', g, m', h⟩ | ⟨hn, h⟩⟩ |
-              ⟨hpe, hcur, hkt, h⟩ | ⟨hu, ⟨hd, x, a', f, hcur⟩, hnb⟩
+              ⟨hpe, hcur, hkt, h⟩ | ⟨hu, hcur, hnb⟩
             · cases h
               have hp' : (resume P q₀ (.done res.1 res.2)).phase = .prep (n + 1) := by
                 simp [resume, resumeDone, hpn, hn]
@@ -419,14 +428,14 @@ theorem bootInv_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hdd : DDSound
       | @failed c q x args _ _ hq hr hf =>
         refine keep (b := false) hq (fun hc => ?_) (by simp) hq'
         have hbody := hi.others c q hc hq
-        rcases request_position hr with ⟨n, hpn, -⟩ | ⟨hpe, -⟩ | ⟨hu, ⟨_, _, _, _, hcur⟩, -⟩
+        rcases request_position hr with ⟨n, hpn, -⟩ | ⟨hpe, -⟩ | ⟨hu, hcur, -⟩
         · rw [hbody] at hpn; cases hpn
         · rw [hbody] at hpe; cases hpe
         · exact (resume_phase (P := P) hu hcur (.more (.ext x args))).2
       | @op c q r o out hq hr _ hout =>
         refine keep hq (fun hc => ?_) (fun e q₂ hf => ?_) hq'
         · have hbody := hi.others c q hc hq
-          rcases request_position hr with ⟨n, hpn, -⟩ | ⟨hpe, -⟩ | ⟨hu, ⟨_, _, _, _, hcur⟩, -⟩
+          rcases request_position hr with ⟨n, hpn, -⟩ | ⟨hpe, -⟩ | ⟨hu, hcur, -⟩
           · rw [hbody] at hpn; cases hpn
           · rw [hbody] at hpe; cases hpe
           · exact (resume_phase hu hcur _).1

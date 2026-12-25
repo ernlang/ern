@@ -444,15 +444,15 @@ theorem spin_diverges : ∃ σ a, (sem spin wExt .typed).Diverges σ a ∧ σ 0 
     induction n with
     | zero => exact ⟨_, rfl, rfl, .inl ⟨rfl, rfl⟩⟩
     | succ n ih =>
-      obtain ⟨⟨ph, env, pay, cur, k⟩, h, hp, hc⟩ := ih
+      obtain ⟨⟨ph, env, pay, cur, k, nx⟩, h, hp, hc⟩ := ih
       simp only at hp hc
       subst hp
       have : σ (n + 1) = next (σ n) := rfl
       rcases hc with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · refine ⟨⟨.entry, env, pay, .run .skip, [.loop .skip]⟩, ?_, rfl, .inr ⟨rfl, rfl⟩⟩
+      · refine ⟨⟨.entry, env, pay, .run .skip, [.loop .skip], nx⟩, ?_, rfl, .inr ⟨rfl, rfl⟩⟩
         rw [this]
         simp [next, advance, h, tauStep, tauCur, Phase.User, Config.next, CtlChange.apply, setAt]
-      · refine ⟨⟨.entry, env, pay, .run .skip, [.loop .skip]⟩, ?_, rfl, .inr ⟨rfl, rfl⟩⟩
+      · refine ⟨⟨.entry, env, pay, .run .skip, [.loop .skip], nx⟩, ?_, rfl, .inr ⟨rfl, rfl⟩⟩
         rw [this]
         simp [next, advance, h, tauStep, tauCur, Phase.User, Config.next, CtlChange.apply, setAt]
   have hd : (sem spin wExt .typed).Diverges σ (fun n => (advance spin 0 .none (σ n)).1) := by

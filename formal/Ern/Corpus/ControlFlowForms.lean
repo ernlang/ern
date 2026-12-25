@@ -61,7 +61,7 @@ theorem setup_steps : LRun kW mutexLayout (SC.ofS3 (S3.init [((none, none, 0), t
 
 theorem setup_kInv : KInvCA s8 :=
   lrun_kInvCA (Θ := wΘ [4]) (wΘ_dd _) setup_steps
-    (init_inv (wΘ_dd [4]) (by decide) mutexLayout).1
+    (init_inv (k := kW.toK) (wΘ_dd [4]) (by decide) mutexLayout).1
 
 /-- The contents of the setup state (B1.1.5): the static place, `x`, the passive representation of the
 authority 1 stored in `h`, `y`, and the owned place 5. The Atomic leaf `t` has none. -/

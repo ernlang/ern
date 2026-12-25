@@ -122,8 +122,9 @@ structure ExtOK (A : D.Fact) (z : X) (args : List Opd) (x : Option Nat)
 
 /-! ## The second judgment -/
 
-/-- `Γ; A ⊢ plan ⇒ exits, obligations` (B1.7), in context `c`, for the observations of the machine `m`. The
-rules are the rows of the table of B1.7:
+/-- `Γ; A ⊢ plan ⇒ exits, obligations` (B1.7), in context `c`, for the observations of the machine `m`, with the
+rule `core` for the heads `H`; `Judge` is the instance of the reference. The rules are the rows of the table
+of B1.7:
 
 * `core`: rows `value`/`local`, `readV`/`observe`, `write`/`sharedStore`, `rmw`/`cas`, and the
   observation C8 (B1.3);
@@ -133,57 +134,63 @@ rules are the rows of the table of B1.7:
 * `trap`: a stop has no exit;
 * `conseq`: the weakening of facts.
 
+The scopes, the deferred actions, the closings and the ends with a reason have no rule: they wait for
+B3.6 and B5.6 (`Obligations`), and a plan with such a form is not derivable (`Judge.ruled`).
+
 The semantic premises of an operation or of a refinement may use the obligations it leaves outstanding.
 Every fact at which a control can be interrupted is stable. -/
-inductive Judge : D.Fact → Plan Θ X → Exits D → List D.Ob → Prop where
-  | skip {A : D.Fact} {Out : Exits D} : Stable D c A → Out .normal = some A → Judge A .skip Out []
+inductive JudgeFor (H : Head Θ X → Prop) : D.Fact → Plan Θ X → Exits D → List D.Ob → Prop where
+  | skip {A : D.Fact} {Out : Exits D} : Stable D c A → Out .normal = some A → JudgeFor H A .skip Out []
   | core {A : D.Fact} {h : Head Θ X} {x : Option Nat} {alt fail : Plan Θ X} {Out : Exits D}
-      {post : Edge → Option D.Fact} {O O' : List D.Ob} : Stable D c A →
+      {post : Edge → Option D.Fact} {O O' : List D.Ob} : Stable D c A → H h →
       (Discharged D O → CoreOK D m c A h x post) →
       (∀ B, post .normal = some B → Stable D c B ∧ Out .normal = some B) →
-      (∀ B, post .casFailure = some B → Judge B alt Out O') →
-      Judge A (.op h x alt fail) Out (O ++ O')
+      (∀ B, post .casFailure = some B → JudgeFor H B alt Out O') →
+      JudgeFor H A (.op h x alt fail) Out (O ++ O')
   | ext {A : D.Fact} {z : X} {args : List Opd} {x : Option Nat} {alt fail : Plan Θ X}
       {Out : Exits D} {J : X → List LVal → Option D.Fact} {post : Edge → Option D.Fact}
       {G : Option D.Fact} {O O₁ O₂ : List D.Ob} : Stable D c A →
       (∀ y vs B, J y vs = some B → Stable D c B) →
       (Discharged D O → ExtOK D E m c A z args x J post G) →
       (∀ B, post .normal = some B → Stable D c B ∧ Out .normal = some B) →
-      (∀ B, post .casFailure = some B → Judge B alt Out O₁) →
-      (∀ B, G = some B → Judge B fail Out O₂) →
-      Judge A (.op (.ext z args) x alt fail) Out (O ++ (O₁ ++ O₂))
+      (∀ B, post .casFailure = some B → JudgeFor H B alt Out O₁) →
+      (∀ B, G = some B → JudgeFor H B fail Out O₂) →
+      JudgeFor H A (.op (.ext z args) x alt fail) Out (O ++ (O₁ ++ O₂))
   | seq {A : D.Fact} {p q : Plan Θ X} {O₁ Out : Exits D} {o₁ o₂ : List D.Ob} : Stable D c A →
-      Judge A p O₁ o₁ → (∀ B, O₁ .normal = some B → Judge B q Out o₂) → Carries D c O₁ Out →
-      Judge A (.seq p q) Out (o₁ ++ o₂)
+      JudgeFor H A p O₁ o₁ → (∀ B, O₁ .normal = some B → JudgeFor H B q Out o₂) → Carries D c O₁ Out →
+      JudgeFor H A (.seq p q) Out (o₁ ++ o₂)
   /-- `side b` is the refined fact of the alternative `b`; its absence claims this edge impossible, which
   the premise justifies. -/
   | cond {A : D.Fact} {t : Opd} {p q : Plan Θ X} {Out : Exits D} {side : Bool → Option D.Fact}
       {O o₁ o₂ : List D.Ob} : Stable D c A →
       (Discharged D O → ∀ pt, D.γ A c pt → ∃ b B, testOf pt.env t = some b ∧ side b = some B ∧
         D.γ B c pt) →
-      (∀ B, side true = some B → Judge B p Out o₁) → (∀ B, side false = some B → Judge B q Out o₂) →
-      Judge A (.cond t p q) Out (O ++ (o₁ ++ o₂))
+      (∀ B, side true = some B → JudgeFor H B p Out o₁) → (∀ B, side false = some B → JudgeFor H B q Out o₂) →
+      JudgeFor H A (.cond t p q) Out (O ++ (o₁ ++ o₂))
   /-- The fact `A` is inductive: it holds at the entry and at every backedge. -/
   | loop {A : D.Fact} {p : Plan Θ X} {O₁ Out : Exits D} {o : List D.Ob} : Stable D c A →
-      Judge A p O₁ o → (∀ B, O₁ .normal = some B → Entails D c B A) → Carries D c O₁ Out →
-      Judge A (.loop p) Out o
+      JudgeFor H A p O₁ o → (∀ B, O₁ .normal = some B → Entails D c B A) → Carries D c O₁ Out →
+      JudgeFor H A (.loop p) Out o
   /-- The matching target binds the payload; the other transfers pass. -/
   | block {A : D.Fact} {ℓ : Nat} {x : Option Nat} {p : Plan Θ X} {O₁ Out : Exits D}
-      {o : List D.Ob} : Stable D c A → Judge A p O₁ o →
+      {o : List D.Ob} : Stable D c A → JudgeFor H A p O₁ o →
       (∀ B, O₁ .normal = some B → ∃ B', Out .normal = some B' ∧ Stable D c B' ∧ Entails D c B B') →
       (∀ B, O₁ (.transfer ℓ) = some B → ∃ B', Out .normal = some B' ∧ Stable D c B' ∧
         ∀ pt, D.γ B c pt → D.γ B' c ⟨bind pt.env x pt.pay, none, pt.st⟩) →
       (∀ ℓ' B, ℓ' ≠ ℓ → O₁ (.transfer ℓ') = some B →
         ∃ B', Out (.transfer ℓ') = some B' ∧ Entails D c B B') →
-      Judge A (.block ℓ x p) Out o
+      JudgeFor H A (.block ℓ x p) Out o
   | exit {A B : D.Fact} {ℓ : Nat} {e : Option Opd} {Out : Exits D} : Stable D c A → Stable D c B →
       Out (.transfer ℓ) = some B →
       (∀ pt, D.γ A c pt → ∃ v, (∀ o, e = some o → o.eval pt.env = v ∧ v ≠ none) ∧
         (e = none → v = none) ∧ D.γ B c ⟨pt.env, v, pt.st⟩) →
-      Judge A (.exit ℓ e) Out []
-  | trap {A : D.Fact} {Out : Exits D} : Stable D c A → Judge A .trap Out []
+      JudgeFor H A (.exit ℓ e) Out []
+  | trap {A : D.Fact} {Out : Exits D} : Stable D c A → JudgeFor H A .trap Out []
   | conseq {A A' : D.Fact} {p : Plan Θ X} {O₁ Out : Exits D} {o o' : List D.Ob} : Entails D c A A' →
-      Judge A' p O₁ o → ExitsLe D c O₁ Out → (∀ x ∈ o, x ∈ o') → Judge A p Out o'
+      JudgeFor H A' p O₁ o → ExitsLe D c O₁ Out → (∀ x ∈ o, x ∈ o') → JudgeFor H A p Out o'
+
+/-- The second judgment (B1.7): its rule for the represented operations covers the heads of B1.4 and B1.7. -/
+abbrev Judge : D.Fact → Plan Θ X → Exits D → List D.Ob → Prop := JudgeFor D E m c Head.Basic
 
 end
 
@@ -213,12 +220,13 @@ theorem discharged_append {O O' : List D.Ob} :
     Discharged D (O ++ O') ↔ Discharged D O ∧ Discharged D O' := by
   simp [Discharged, or_imp, forall_and]
 
-/-- The premises of a derivation at its last structural rule, for each construct. -/
+/-- The premises of a derivation at its last structural rule, for each construct; none for a construct
+without a rule. -/
 def Struct (D : FactDom Θ X) (E : Ext Θ X) (m : Mach) (c : Nat) (A : D.Fact) (Out : Exits D)
     (O : List D.Ob) : Plan Θ X → Prop
   | .skip => Out .normal = some A
   | .op h x alt fail =>
-      (∃ post O₁ O₂, (Discharged D O₁ → CoreOK D m c A h x post) ∧
+      (h.Basic ∧ ∃ post O₁ O₂, (Discharged D O₁ → CoreOK D m c A h x post) ∧
         (∀ B, post .normal = some B → Stable D c B ∧ Out .normal = some B) ∧
         (∀ B, post .casFailure = some B → Judge D E m c B alt Out O₂) ∧
         (Discharged D O → Discharged D O₁ ∧ Discharged D O₂)) ∨
@@ -245,10 +253,11 @@ def Struct (D : FactDom Θ X) (E : Ext Θ X) (m : Mach) (c : Nat) (A : D.Fact) (
         ∀ pt, D.γ B c pt → D.γ B' c ⟨bind pt.env x pt.pay, none, pt.st⟩) ∧
       ∀ ℓ' B, ℓ' ≠ ℓ → O₁ (.transfer ℓ') = some B →
         ∃ B', Out (.transfer ℓ') = some B' ∧ Entails D c B B'
-  | .exit ℓ e => ∃ B, Stable D c B ∧ Out (.transfer ℓ) = some B ∧
+  | .exit w e => w = (w.target : Way) ∧ ∃ B, Stable D c B ∧ Out (.transfer w.target) = some B ∧
       ∀ pt, D.γ A c pt → ∃ v, (∀ o, e = some o → o.eval pt.env = v ∧ v ≠ none) ∧
         (e = none → v = none) ∧ D.γ B c ⟨pt.env, v, pt.st⟩
   | .trap => True
+  | .scope _ _ | .intro _ _ | .register _ _ => False
 
 /-- Inversion of the second judgment: up to the consequence rule, a derivation ends with the rule of the
 construct, at a stable fact. No other rule can be the last one. -/
@@ -263,7 +272,7 @@ theorem Judge.inv {A : D.Fact} {p : Plan Θ X} {Out : Exits D} {O : List D.Ob}
     fun hs hj hst => ⟨_, _, _, .refl _, hs, .refl _, id, hj, hst⟩
   induction h with
   | skip hA hO => exact base hA (.skip hA hO) hO
-  | core hA h₁ h₂ h₃ => exact base hA (.core hA h₁ h₂ h₃) (.inl ⟨_, _, _, h₁, h₂, h₃,
+  | core hA hb h₁ h₂ h₃ => exact base hA (.core hA hb h₁ h₂ h₃) (.inl ⟨hb, _, _, _, h₁, h₂, h₃,
       discharged_append.1⟩)
   | ext hA hJ h₁ h₂ h₃ h₄ => exact base hA (.ext hA hJ h₁ h₂ h₃ h₄) (.inr ⟨_, _, _, _, _, _, _, _,
       rfl, hJ, h₁, h₂, h₃, h₄, fun h => by simpa only [discharged_append] using h⟩)
@@ -272,12 +281,52 @@ theorem Judge.inv {A : D.Fact} {p : Plan Θ X} {Out : Exits D} {O : List D.Ob}
       simpa only [discharged_append] using h⟩
   | loop hA h₁ h₂ h₃ => exact base hA (.loop hA h₁ h₂ h₃) ⟨_, h₁, h₂, h₃⟩
   | block hA h₁ h₂ h₃ h₄ => exact base hA (.block hA h₁ h₂ h₃ h₄) ⟨_, h₁, h₂, h₃, h₄⟩
-  | exit hA hB hO h => exact base hA (.exit hA hB hO h) ⟨_, hB, hO, h⟩
+  | exit hA hB hO h => exact base hA (.exit hA hB hO h) ⟨rfl, _, hB, hO, h⟩
   | trap hA => exact base hA (.trap hA) trivial
   | conseq he _ hle hsub ih =>
     obtain ⟨A', Out', O', h₁, h₂, h₃, h₄, h₅, h₆⟩ := ih
     exact ⟨A', Out', O', fun pt hp => h₁ pt (he pt hp), h₂, h₃.trans hle,
       fun hd => h₄ fun x hx => hd x (hsub x hx), h₅, h₆⟩
+
+/-- The constructs with a rule of the second judgment (B1.7): all those of B1.2 and B1.7, with the heads of
+`Head.Basic` and the ordinary transfers. -/
+def Plan.Ruled : Plan Θ X → Prop
+  | .op h _ _ _ => h.Basic
+  | .exit w _ => w = (w.target : Way)
+  | .scope _ _ | .intro _ _ | .register _ _ => False
+  | _ => True
+
+/-- A construct without a rule has no derivation, whatever the facts and the obligations (B1.7): a scope, an
+introduction, the registration of an action, O1, O3, and a transfer with a reason or an edge of its own. -/
+theorem Judge.ruled {A : D.Fact} {p : Plan Θ X} {Out : Exits D} {O : List D.Ob}
+    (h : Judge D E m c A p Out O) : p.Ruled := by
+  obtain ⟨_, _, _, -, -, -, -, -, hst⟩ := h.inv
+  cases p with
+  | op h =>
+    rcases hst with ⟨hb, -⟩ | ⟨_, _, _, _, _, _, _, _, rfl, -⟩
+    · exact hb
+    · trivial
+  | exit => exact hst.1
+  | scope | intro | register => exact hst.elim
+  | _ => trivial
+
+/-- The restriction of the rule `core` removes no derivation of the forms of B1.2 and B1.7: on a plan made of
+them alone, a derivation with the rule open to every head is a derivation of `Judge`. -/
+theorem JudgeFor.judge {A : D.Fact} {p : Plan Θ X} {Out : Exits D} {O : List D.Ob}
+    (h : JudgeFor D E m c (fun _ => True) A p Out O) (hp : p.Basic) : Judge D E m c A p Out O := by
+  induction h with
+  | skip hA hO => exact .skip hA hO
+  | core hA _ h₁ h₂ _ ih => exact .core hA hp.1 h₁ h₂ fun B hB => ih B hB hp.2.1
+  | ext hA hJ h₁ h₂ _ _ ih ih' =>
+    exact .ext hA hJ h₁ h₂ (fun B hB => ih B hB hp.2.1) fun B hB => ih' B hB hp.2.2
+  | seq hA _ _ h₃ ih ih' => exact .seq hA (ih hp.1) (fun B hB => ih' B hB hp.2) h₃
+  | cond hA h₁ _ _ ih ih' =>
+    exact .cond hA h₁ (fun B hB => ih B hB hp.1) fun B hB => ih' B hB hp.2
+  | loop hA _ h₂ h₃ ih => exact .loop hA (ih hp) h₂ h₃
+  | block hA _ h₂ h₃ h₄ ih => exact .block hA (ih hp) h₂ h₃ h₄
+  | exit hA hB hO h => exact .exit hA hB hO h
+  | trap hA => exact .trap hA
+  | conseq he _ hle hsub ih => exact .conseq he (ih hp) hle hsub
 
 /-! ## The facts along the control -/
 
@@ -296,6 +345,7 @@ def KontOK (Out : Exits D) : Exits D → List (Kont Θ X) → Prop
         ∀ pt, D.γ B c pt → D.γ B' c ⟨bind pt.env x pt.pay, none, pt.st⟩) ∧
       (∀ ℓ' B, ℓ' ≠ ℓ → O₁ (.transfer ℓ') = some B →
         ∃ B', O₂ (.transfer ℓ') = some B' ∧ Entails D c B B') ∧ KontOK Out O₂ k
+  | _, .scope _ :: _ | _, .closing _ _ _ _ _ :: _ => False
 
 theorem KontOK.mono {Out O₁ O₂ : Exits D} {k : List (Kont Θ X)} (hle : ExitsLe D c O₁ O₂)
     (h : KontOK D E m c Out O₂ k) : KontOK D E m c Out O₁ k := by
@@ -325,16 +375,19 @@ theorem KontOK.mono {Out O₁ O₂ : Exits D} {k : List (Kont Θ X)} (hle : Exit
       · obtain ⟨B', hB', e⟩ := hle _ B hB
         obtain ⟨B'', h₁, h₂⟩ := ho ℓ' B' hℓ hB'
         exact ⟨B'', h₁, fun pt hp => h₂ pt (e pt hp)⟩
+    | scope | closing => exact h.elim
 
 variable (D E m c) in
 /-- The facts of the current point hold for the control `q` in the shared state `st`, and the rest of its
-evaluation is derived (B1.7): the invariant of `judge_sound`. -/
+evaluation is derived (B1.7): the invariant of `judge_sound`. No activation is open: a derived plan has
+none. -/
 def Good (Out : Exits D) (q : Ctl Θ X) (st : Shared) : Prop :=
   match q.cur with
   | .run p => ∃ A O₁ o, Judge D E m c A p O₁ o ∧ Discharged D o ∧ D.γ A c ⟨q.env, q.pay, st⟩ ∧
       KontOK D E m c Out O₁ q.kont
-  | .leave ℓ => ∃ O₁ A B, Stable D c A ∧ D.γ A c ⟨q.env, q.pay, st⟩ ∧ Entails D c A B ∧
-      O₁ (.transfer ℓ) = some B ∧ KontOK D E m c Out O₁ q.kont
+  | .leave w => ∃ O₁ A B, Stable D c A ∧ D.γ A c ⟨q.env, q.pay, st⟩ ∧ Entails D c A B ∧
+      O₁ (.transfer w.target) = some B ∧ KontOK D E m c Out O₁ q.kont
+  | .opening _ _ | .close _ _ _ => False
 
 /-- The permitted interference keeps the invariant (B1.7: stability after every permitted
 interference). -/
@@ -342,6 +395,7 @@ theorem good_rely {Out : Exits D} {q : Ctl Θ X} {st st' : Shared} (h : Good D E
     (hr : D.rely c st st') : Good D E m c Out q st' := by
   obtain ⟨ph, env, pay, cur, k⟩ := q
   cases cur with
+  | opening | close => exact h.elim
   | run p =>
     obtain ⟨A, O₁, o, hj, hd, hp, hk⟩ := h
     obtain ⟨A', O₂, o', e, hs, hle, hd', hj', -⟩ := hj.inv
@@ -354,17 +408,18 @@ theorem good_rely {Out : Exits D} {q : Ctl Θ X} {st st' : Shared} (h : Good D E
 transfers). -/
 theorem good_tau {Out : Exits D} {q q' : Ctl Θ X} {st : Shared} (h : Good D E m c Out q st)
     (ht : tauStep q = some q') : Good D E m c Out q' st := by
-  unfold tauStep at ht
-  split at ht
-  case isFalse => cases ht
-  obtain ⟨ph, env, pay, cur, k⟩ := q
-  obtain ⟨⟨env', pay', cur', k'⟩, ht', rfl⟩ := Option.map_eq_some_iff.1 ht
-  clear ht
+  obtain ⟨-, ⟨d, p, hc, -⟩ | ⟨env', pay', cur', k', ht', rfl⟩⟩ := tauStep_iff.1 ht
+  · unfold Good at h
+    rw [hc] at h
+    obtain ⟨_, _, _, hj, -⟩ := h
+    obtain ⟨_, _, _, -, -, -, -, -, hst⟩ := hj.inv
+    exact hst.elim
+  obtain ⟨ph, env, pay, cur, k, nx⟩ := q
   have ht : tauCur env pay cur k = some (env', pay', cur', k') := ht'
-  clear ht'
-  show Good D E m c Out { phase := ph, env := env', pay := pay', cur := cur', kont := k' } st
+  show Good D E m c Out { phase := ph, env := env', pay := pay', cur := cur', kont := k', next := nx } st
   cases cur with
-  | leave ℓ =>
+  | opening | close => exact h.elim
+  | leave w =>
     obtain ⟨O₁, A, B, hs, hp, e, hB, hk⟩ := h
     cases k with
     | nil => cases ht
@@ -373,16 +428,16 @@ theorem good_tau {Out : Exits D} {q q' : Ctl Θ X} {st : Shared} (h : Good D E m
       | seq q =>
         cases ht
         obtain ⟨O₂, o, hd, hn, hc, hk⟩ := hk
-        obtain ⟨B', hB', e'⟩ := hc ℓ B hB
+        obtain ⟨B', hB', e'⟩ := hc w.target B hB
         exact ⟨O₂, A, B', hs, hp, fun pt h => e' pt (e pt h), hB', hk⟩
       | loop p =>
         cases ht
         obtain ⟨O₂, o, hd, hn, hc, hk⟩ := hk
-        obtain ⟨B', hB', e'⟩ := hc ℓ B hB
+        obtain ⟨B', hB', e'⟩ := hc w.target B hB
         exact ⟨O₂, A, B', hs, hp, fun pt h => e' pt (e pt h), hB', hk⟩
       | block ℓ' x =>
         obtain ⟨O₂, hn, hm, ho, hk⟩ := hk
-        by_cases hℓ : ℓ = ℓ'
+        by_cases hℓ : w.target = ℓ'
         · subst hℓ
           simp only [tauCur, ite_true, Option.some.injEq, Prod.mk.injEq] at ht
           obtain ⟨rfl, rfl, rfl, rfl⟩ := ht
@@ -390,8 +445,9 @@ theorem good_tau {Out : Exits D} {q q' : Ctl Θ X} {st : Shared} (h : Good D E m
           exact ⟨B', O₂, [], .skip hs' hB', (fun _ h => by cases h), e' _ (e _ hp), hk⟩
         · simp only [tauCur, hℓ, ite_false, Option.some.injEq, Prod.mk.injEq] at ht
           obtain ⟨rfl, rfl, rfl, rfl⟩ := ht
-          obtain ⟨B', hB', e'⟩ := ho ℓ B hℓ hB
+          obtain ⟨B', hB', e'⟩ := ho w.target B hℓ hB
           exact ⟨O₂, A, B', hs, hp, fun pt h => e' pt (e pt h), hB', hk⟩
+      | scope | closing => exact hk.elim
   | run p =>
     obtain ⟨A₀, O₀, o₀, hj, hd, hp, hk⟩ := h
     obtain ⟨A, O₁, o, e, hs, hle, hd', hj', hst⟩ := hj.inv
@@ -401,6 +457,7 @@ theorem good_tau {Out : Exits D} {q q' : Ctl Θ X} {st : Shared} (h : Good D E m
     cases p with
     | op => cases ht
     | trap => cases ht
+    | scope | intro | register => exact hst.elim
     | skip =>
       cases k with
       | nil => cases ht
@@ -421,6 +478,7 @@ theorem good_tau {Out : Exits D} {q q' : Ctl Θ X} {st : Shared} (h : Good D E m
           obtain ⟨O₂, hn, -, -, hk⟩ := hk
           obtain ⟨B', hB', hs', e'⟩ := hn A hst
           exact ⟨B', O₂, [], .skip hs' hB', (fun _ h => by cases h), e' _ hp, hk⟩
+        | scope | closing => exact hk.elim
     | seq p q =>
       cases ht
       obtain ⟨O₂, o₁, o₂, h₁, h₂, h₃, hdd⟩ := hst
@@ -444,8 +502,8 @@ theorem good_tau {Out : Exits D} {q q' : Ctl Θ X} {st : Shared} (h : Good D E m
       cases ht
       obtain ⟨O₂, h₁, h₂, h₃, h₄⟩ := hst
       exact ⟨A, O₂, o, h₁, hd, hp, O₁, h₂, h₃, h₄, hk⟩
-    | exit ℓ eo =>
-      obtain ⟨B, hsB, hB, h₁⟩ := hst
+    | exit w eo =>
+      obtain ⟨-, B, hsB, hB, h₁⟩ := hst
       obtain ⟨v, hv, hn, hpB⟩ := h₁ _ hp
       cases eo with
       | none =>
@@ -453,14 +511,26 @@ theorem good_tau {Out : Exits D} {q q' : Ctl Θ X} {st : Shared} (h : Good D E m
         rw [hn rfl] at hpB
         exact ⟨O₁, B, B, hsB, hpB, .refl _, hB, hk⟩
       | some oo =>
-        have ht : (oo.eval env).map (fun v => (env, some v, Cur.leave ℓ, k)) =
+        have ht : (oo.eval env).map (fun v => (env, some v, Cur.leave w, k)) =
           some (env', pay', cur', k') := ht
-        obtain ⟨w, hw, ht⟩ := Option.map_eq_some_iff.1 ht
+        obtain ⟨v', hw, ht⟩ := Option.map_eq_some_iff.1 ht
         cases ht
         have := (hv oo rfl).1
         simp only at this
         rw [hw] at this; subst this
         exact ⟨O₁, B, B, hsB, hpB, .refl _, hB, hk⟩
+
+/-- A derived plan issues the requests of its operation heads only (B1.7): no form without a rule is
+reached. -/
+theorem good_head {P : Program Θ X} {Out : Exits D} {q : Ctl Θ X} {st : Shared}
+    (h : Good D E m c Out q st) (hu : q.phase.User) {r : Req Θ X} (hr : request P q = some r)
+    (hc : q.cur ≠ .run .skip) : ∃ hd x a f, q.cur = .run (.op hd x a f) := by
+  unfold Good at h
+  rcases request_user hu hr with ⟨hd, x, a, f, h', -⟩ | ⟨-, h', -⟩ | ⟨_, _, _, _, h', -⟩ |
+    ⟨_, _, _, _, _, h', -⟩ | ⟨_, _, _, h', -⟩
+  · exact ⟨hd, x, a, f, h'⟩
+  · exact absurd h' hc
+  all_goals rw [h'] at h; exact h.elim
 
 /-- What the invariant gives at an operation head (B1.7): its request is formed and legal in the current
 state, before any observation. -/
@@ -472,7 +542,7 @@ theorem good_request {Out : Exits D} {q : Ctl Θ X} {st : Shared} (h : Good D E 
   obtain ⟨A₀, O₀, o₀, hj, hdis, hp, -⟩ := h
   obtain ⟨A, O₁, o, e, -, -, hd', -, hst⟩ := hj.inv
   have hp := e _ hp
-  rcases hst with ⟨post, o₁, o₂, h₁, -, -, hdd⟩ | ⟨z, args, J, post, G, o₁, o₂, o₃, rfl, -, h₁, -, -, -, hdd⟩
+  rcases hst with ⟨-, post, o₁, o₂, h₁, -, -, hdd⟩ | ⟨z, args, J, post, G, o₁, o₂, o₃, rfl, -, h₁, -, -, -, hdd⟩
   · obtain ⟨d, hr, hl, -⟩ := h₁ (hdd (hd' hdis)).1 _ hp
     exact ⟨_, hr, hl⟩
   · have hx := h₁ (hdd (hd' hdis)).1
@@ -496,18 +566,18 @@ theorem good_op {P : Program Θ X} {Out : Exits D} {q : Ctl Θ X} {st : Shared}
       (out.retire = false → Good D E m c Out (resume P q out.w) out.st)) ∧
     ∀ y vs lbls st', r = .ext y vs → E.FailTo c y vs st lbls st' →
       Good D E m c Out (resumeFail q) st' := by
-  obtain ⟨ph, env, pay, cur, k⟩ := q
+  obtain ⟨ph, env, pay, cur, k, nx⟩ := q
   simp only at hc hr hu; subst hc
   obtain ⟨A₀, O₀, o₀, hj, hdis, hp, hk⟩ := h
   obtain ⟨A, O₁, o, e, -, hle, hd', -, hst⟩ := hj.inv
   have hp := e _ hp
   have hk := hk.mono hle
   have hdis := hd' hdis
-  have hres : ∀ e' res, resume P ⟨ph, env, pay, .run (.op hd x alt fail), k⟩ (.done e' res) =
-      ⟨ph, bind env x res, pay, .run (match e' with | .normal => .skip | .casFailure => alt), k⟩ := by
+  have hres : ∀ e' res, resume P ⟨ph, env, pay, .run (.op hd x alt fail), k, nx⟩ (.done e' res) =
+      ⟨ph, bind env x res, pay, .run (match e' with | .normal => .skip | .casFailure => alt), k, nx⟩ := by
     intro e' res
     cases ph <;> first | exact hu.elim | rfl
-  rcases hst with ⟨post, o₁, o₂, h₁, h₂, h₃, hdd⟩ |
+  rcases hst with ⟨-, post, o₁, o₂, h₁, h₂, h₃, hdd⟩ |
     ⟨z, args, J, post, G, o₁, o₂, o₃, rfl, hJ, h₁, h₂, h₃, h₄, hdd⟩
   · obtain ⟨hd₁, hd₂⟩ := hdd hdis
     obtain ⟨d, hr', hl, ht⟩ := h₁ hd₁ _ hp
@@ -562,10 +632,11 @@ theorem good_op {P : Program Θ X} {Out : Exits D} {q : Ctl Θ X} {st : Shared}
 
 /-- The state after a success is the declared effect for the actual observation (B1.1.6). -/
 theorem succ_effect {d : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal}
-    (hs : Succ c d st o w st') : Enabled d st ∧ w = result d o ∧ st' = effect c d o st := by
+    (hs : Succ c d st o w st') : Enabled d st ∧ ¬ Fails c d st ∧ w = result st.S d o ∧
+      st' = effect c d o st := by
   obtain ⟨hsh, -, hk, hV, hL, rfl⟩ := hs
-  obtain ⟨-, he, hS⟩ := kout_ok hsh hk
-  refine ⟨he, rfl, ?_⟩
+  obtain ⟨-, he, hf, hS⟩ := kout_ok hsh hk
+  refine ⟨he, hf, rfl, ?_⟩
   obtain ⟨S', V', L'⟩ := st'
   simp only at hS hV hL
   rw [hS, hV, hL]; rfl
@@ -577,13 +648,13 @@ without observation there is one case; for C8, the condition concerns the states
 has terminated, and the legality concerns the others as well. -/
 theorem coreOK_iff {A : D.Fact} {h : Head Θ X} {x : Option Nat} {post : Edge → Option D.Fact} :
     CoreOK D m c A h x post ↔ ∀ pt, D.γ A c pt → ∃ d, h.request pt.env = some (.core d) ∧
-      Legal c d pt.st ∧ ∀ o, Adm m d pt.st o → Enabled d pt.st → ∃ B, post (result d o).1 = some B ∧
-        D.γ B c ⟨bind pt.env x (result d o).2, pt.pay, effect c d o pt.st⟩ := by
+      Legal c d pt.st ∧ ∀ o, Adm m d pt.st o → Enabled d pt.st → ∃ B, post (result pt.st.S d o).1 = some B ∧
+        D.γ B c ⟨bind pt.env x (result pt.st.S d o).2, pt.pay, effect c d o pt.st⟩ := by
   refine forall_congr' fun pt => imp_congr_right fun _ => exists_congr fun d => and_congr_right
-    fun _ => and_congr_right fun hl => ⟨fun h o ho he => ?_, fun h o w st' ho hs => ?_⟩
-  · exact h o (result d o) (effect c d o pt.st) ho
-      ⟨ho.1, hl.2, ((kout_agrees ho.1 he).1 hl.1 _).2 rfl, rfl, rfl, rfl⟩
-  · obtain ⟨he, rfl, rfl⟩ := succ_effect hs
+    fun hr => and_congr_right fun hl => ⟨fun h o ho he => ?_, fun h o w st' ho hs => ?_⟩
+  · exact h o (result pt.st.S d o) (effect c d o pt.st) ho
+      ⟨ho.1, hl.2, ((kout_agrees ho.1 he).1 hl.1 (head_not_fails hr c pt.st) _).2 rfl, rfl, rfl, rfl⟩
+  · obtain ⟨he, -, rfl, rfl⟩ := succ_effect hs
     exact h o ho he
 
 /-! ## Local correctness -/
@@ -653,14 +724,15 @@ theorem localRun_good {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Pla
       have : q' = resumeFail q := by simpa [Config.next, CtlChange.apply, setAt] using hq'.symm
       subst this
       rcases ih q hq with ⟨hu, hg⟩ | h | h
-      · rcases request_position hr with ⟨n, hn, -⟩ | ⟨-, -, -, h⟩ | ⟨-, ⟨hd, x', alt, fail, hc⟩, -⟩
+      · rcases request_position hr with ⟨n, hn, -⟩ | ⟨-, -, -, h⟩ | ⟨-, hc, -⟩
         · rw [hn] at hu; exact hu.elim
         · cases h
-        · have hr' : hd.request q.env = some (.ext x args) := by
+        · obtain ⟨hd, x', alt, fail, hc⟩ := good_head hg hu hr hc
+          have hr' : hd.request q.env = some (.ext x args) := by
             obtain ⟨ph, env, pay, cur, k⟩ := q
             simp only at hc; subst hc
             cases ph <;> first | exact hu.elim | exact hr
-          exact .inl ⟨by rw [(resume_phase (P := P) hu hc (.more (.ext x args))).2]; exact hu,
+          exact .inl ⟨by rw [(resume_phase (P := P) hu (by rw [hc]; simp) (.more (.ext x args))).2]; exact hu,
             (good_op (P := P) hg hu hc hr').2 _ _ _ _ rfl hf⟩
       · simp [request, h] at hr
       · simp [request, h] at hr
@@ -686,15 +758,16 @@ theorem localRun_good {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Pla
       obtain ⟨hnr, rfl⟩ := hself
       rcases ih q hq with ⟨hu, hg⟩ | h | h
       · rcases request_position hr with ⟨n, hn, -⟩ | ⟨hpe, hc, -, rfl⟩ |
-          ⟨-, ⟨hd, x', alt, fail, hc⟩, -⟩
+          ⟨-, hc, -⟩
         · rw [hn] at hu; exact hu.elim
         · obtain ⟨res, -, hw, -⟩ := hout
           exact .inr (.inl (by rw [hw]; simp [resume, resumeDone, hpe, hc]))
-        · have hr' : hd.request q.env = some r := by
+        · obtain ⟨hd, x', alt, fail, hc⟩ := good_head hg hu hr hc
+          have hr' : hd.request q.env = some r := by
             obtain ⟨ph, env, pay, cur, k⟩ := q
             simp only at hc; subst hc
             cases ph <;> first | exact hu.elim | exact hr
-          exact .inl ⟨by rw [(resume_phase hu hc out.w).1]; exact hu,
+          exact .inl ⟨by rw [(resume_phase hu (by rw [hc]; simp) out.w).1]; exact hu,
             ((good_op hg hu hc hr').1 o out ho hout).2 hnr⟩
       · simp [request, h] at hr
       · simp [request, h] at hr
@@ -711,13 +784,13 @@ structure Secured (D : FactDom Θ X) (E : Ext Θ X) (P : Program Θ X) (c : Nat)
   /-- The control is not stuck on a local head: without a local step it is at an operation, at a stop,
   or at an exit of the whole plan. -/
   local_ : tauStep q = none → (∃ h x alt fail, q.cur = .run (.op h x alt fail)) ∨ q.cur = .run .trap ∨
-    (q.kont = [] ∧ (q.cur = .run .skip ∨ ∃ ℓ, q.cur = .leave ℓ))
+    (q.kont = [] ∧ (q.cur = .run .skip ∨ ∃ w, q.cur = .leave w))
   /-- The normal exit has a fact, which holds. -/
   normal : q.cur = .run .skip → q.kont = [] →
     ∃ B, Out .normal = some B ∧ D.γ B c ⟨q.env, q.pay, σ.st⟩
   /-- Each transfer that leaves the plan has a fact, which holds with its payload. -/
-  transfer : ∀ ℓ, q.cur = .leave ℓ → q.kont = [] →
-    ∃ B, Out (.transfer ℓ) = some B ∧ D.γ B c ⟨q.env, q.pay, σ.st⟩
+  transfer : ∀ w, q.cur = .leave w → q.kont = [] →
+    ∃ B, Out (.transfer w.target) = some B ∧ D.γ B c ⟨q.env, q.pay, σ.st⟩
 
 theorem good_secured {P : Program Θ X} {Out : Exits D} {σ : Config (Ctl Θ X)} {q : Ctl Θ X}
     (hq : σ.Q c = some q) (hu : q.phase.User) (hg : Good D E m c Out q σ.st) :
@@ -734,16 +807,16 @@ theorem good_secured {P : Program Θ X} {Out : Exits D} {σ : Config (Ctl Θ X)}
   refine ⟨hform, ?_, fun ht => ?_, fun hc hk => ?_, fun ℓ hc hk => ?_⟩
   · rintro ⟨q', r, hq', hr, hrej⟩
     rw [hq] at hq'; cases hq'
-    rcases request_position hr with ⟨n, hn, -⟩ | ⟨h₁, h₂, h₃, -⟩ | ⟨-, ⟨hd, x, alt, fail, hc⟩, -⟩
+    rcases request_position hr with ⟨n, hn, -⟩ | ⟨h₁, h₂, h₃, -⟩ | ⟨-, hc, -⟩
     · rw [hn] at hu; exact hu.elim
     · exact ⟨h₁, h₂, h₃⟩
-    · obtain ⟨r', hr', hl⟩ := hform _ _ _ _ hc
+    · obtain ⟨hd, x, alt, fail, hc⟩ := good_head hg hu hr hc
+      obtain ⟨r', hr', hl⟩ := hform _ _ _ _ hc
       rw [hr] at hr'; cases hr'; exact absurd hl hrej
   · obtain ⟨ph, env, pay, cur, k⟩ := q
-    have ht : tauCur env pay cur k = none := by
-      have hu' : ph.User := hu
-      simpa [tauStep, hu'] using ht
+    have ht : tauCur env pay cur k = none := tauCur_none hu ht
     cases cur with
+    | opening | close => exact hg.elim
     | leave ℓ =>
       cases k with
       | nil => exact .inr (.inr ⟨rfl, .inr ⟨ℓ, rfl⟩⟩)
@@ -752,15 +825,27 @@ theorem good_secured {P : Program Θ X} {Out : Exits D} {σ : Config (Ctl Θ X)}
         | seq q => cases ht
         | loop p => cases ht
         | block ℓ' x =>
-          by_cases hℓ : ℓ = ℓ' <;> simp [tauCur, hℓ] at ht
+          by_cases hℓ : ℓ.target = ℓ' <;> simp [tauCur, hℓ] at ht
+        | scope | closing =>
+          obtain ⟨_, _, _, _, _, _, _, hk⟩ := hg
+          exact hk.elim
     | run p =>
       cases p with
       | op h x alt fail => exact .inl ⟨h, x, alt, fail, rfl⟩
       | trap => exact .inr (.inl rfl)
+      | scope | intro | register =>
+        obtain ⟨_, _, _, hj, -⟩ := hg
+        obtain ⟨_, _, _, -, -, -, -, -, hst⟩ := hj.inv
+        exact hst.elim
       | skip =>
         cases k with
         | nil => exact .inr (.inr ⟨rfl, .inl rfl⟩)
-        | cons f k => cases f <;> cases ht
+        | cons f k =>
+          cases f with
+          | scope | closing =>
+            obtain ⟨_, _, _, _, _, _, hk⟩ := hg
+            exact hk.elim
+          | _ => cases ht
       | seq p q => cases ht
       | loop p => cases ht
       | block ℓ x p => cases ht
@@ -772,7 +857,7 @@ theorem good_secured {P : Program Θ X} {Out : Exits D} {σ : Config (Ctl Θ X)}
         simp [tauCur, hb] at ht
       | exit ℓ eo =>
         obtain ⟨A₀, O₀, o₀, hj, hd, hp, -⟩ := hg
-        obtain ⟨A, O₁, o, e, -, -, -, -, B, -, -, h₁⟩ := hj.inv
+        obtain ⟨A, O₁, o, e, -, -, -, -, -, B, -, -, h₁⟩ := hj.inv
         obtain ⟨v, hv, -⟩ := h₁ _ (e _ hp)
         cases eo with
         | none => cases ht
@@ -793,7 +878,7 @@ theorem good_secured {P : Program Θ X} {Out : Exits D} {σ : Config (Ctl Θ X)}
   · obtain ⟨ph, env, pay, cur, k⟩ := q
     simp only at hc hk; subst hc; subst hk
     obtain ⟨O₁, A, B, -, hp, e, hB, hk⟩ := hg
-    obtain ⟨B', hB', e'⟩ := hk (.transfer ℓ) B hB
+    obtain ⟨B', hB', e'⟩ := hk (.transfer ℓ.target) B hB
     exact ⟨B', hB', e' _ (e _ hp)⟩
 
 /-- B1.7: from a derivation whose obligations are discharged, on every prefix of context `c`, the
@@ -838,12 +923,13 @@ theorem judge_duty {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan �
     (hreq : request P q = some (.ext y vs)) {o : Obs} {out : ControlFlow.Out Θ X}
     (ho : E.Adm m c y vs σ.st o) (hs : E.Succ c y vs σ.st o out) : D.Duty c y vs σ.st out := by
   rcases request_position hreq with ⟨n, -, ⟨-, _, _, _, h⟩ | ⟨-, h⟩⟩ | ⟨-, -, -, h⟩ |
-    ⟨hu, ⟨hd, x, alt, fail, hc⟩, -⟩
+    ⟨hu, hc, -⟩
   · cases h
   · cases h
   · cases h
   · rcases (localRun_good hE h₀ hr).2 q hq with ⟨-, hg⟩ | h | h
-    · have hr' : hd.request q.env = some (.ext y vs) := by
+    · obtain ⟨hd, x, alt, fail, hc⟩ := good_head hg hu hreq hc
+      have hr' : hd.request q.env = some (.ext y vs) := by
         obtain ⟨ph, env, pay, cur, k⟩ := q
         simp only at hc; subst hc
         cases ph <;> first | exact hu.elim | exact hreq
@@ -868,21 +954,6 @@ theorem judge_wait {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan �
   rintro rfl; exact hk hleg
 
 /-! ## Local correctness on the executions of a program -/
-
-/-- A transition of another context keeps the control of a registered context `c` (B1.1.3). -/
-theorem step_keeps {P : Program Θ X} (hE : E.Lawful m) {σ σ' : Config (Ctl Θ X)} {a : Act Θ X}
-    (h : Step P E m σ a (.running σ')) (hc : a.ctx ≠ c) (hreg : lifeOf σ.st.S c ≠ none) :
-    σ'.Q c = σ.Q c := by
-  cases h with
-  | tau => exact next_other (Ne.symm hc) (by simp)
-  | complete => exact next_other (Ne.symm hc) (by simp)
-  | failed => exact next_other (Ne.symm hc) (by simp)
-  | @op d q r o out _ _ _ hout =>
-    refine next_other (Ne.symm hc) fun e q' hf he => ?_
-    subst he
-    cases r with
-    | core _ => obtain ⟨-, -, -, -, hn, -⟩ := hout; rw [hn] at hf; cases hf
-    | ext x args => exact hreg (hE.fresh _ _ _ _ _ _ _ _ hout hf)
 
 variable (D c) in
 /-- The other contexts respect the rely of `c` along a history that ends in `s` (B1.7; `B1-R06`). It is a premise on
