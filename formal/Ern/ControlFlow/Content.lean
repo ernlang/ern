@@ -876,6 +876,198 @@ theorem endV_contents {c p : Nat} {st st' : Shared} {o : Obs} {w : Edge × Optio
     rw [hS']; show (if l ∈ footprint st.S.P p then InitSt.uninit else _) = _
     simp only [show l ∈ footprint st.S.P p from hl, ite_true]
 
+/-! ## The effects of the authority operations (B3.9.1) -/
+
+/-- The actual effects of an O4 (S1 §63; B3.9.1). Contents: each corresponding leaf of the destination receives
+the entry of its source leaf, the source leaves lose theirs, the others keep it. Holders: an authority stored
+in a part of the source is stored in the corresponding part. Owners: the storage owned by a part of the
+source is owned by the corresponding part. Dependencies: the anchors of a part of the source are added to those
+of the corresponding part, and the source keeps none. -/
+theorem succ_transfer {c a src a' dst : Nat} {st st' : Shared} {o : Obs} {w : Edge × Option LVal}
+    (hk : KInvCA st.S) (h : Succ c (.transfer a src a' dst : Demand Θ) st o w st') :
+    ((∀ l₀ ∈ region st.S src, ∀ l, corr st.S.P src dst l₀ = some l → st'.V l = st.V l₀) ∧
+      (∀ l ∈ region st.S src, st'.V l = none) ∧
+      ∀ l, l ∉ region st.S src → l ∉ region st.S dst → st'.V l = st.V l) ∧
+    (∀ b q, HeldBy st'.S b q ↔ (HeldBy st.S b q ∧ ¬ partOf st.S.P q src) ∨
+      ∃ r, HeldBy st.S b r ∧ partOf st.S.P r src ∧ corr st.S.P src dst r = some q) ∧
+    (∀ q : Nat, st'.S.P[q]? = (st.S.P[q]?).map fun pl : Place =>
+      if heldIn st.S.P src pl.owner then { pl with owner := mvTo st.S.P src dst pl.owner } else pl) ∧
+    ∀ q x, x ∈ st'.S.D q ↔ ¬ partOf st.S.P q src ∧ (x ∈ st.S.D q ∨
+      ∃ r, partOf st.S.P r src ∧ corr st.S.P src dst r = some q ∧ x ∈ st.S.D r) := by
+  obtain ⟨hsh, -, hout, hV, -, -⟩ := h
+  obtain ⟨hpre, -, -, hS⟩ := kout_ok hsh hout
+  have hw : WF3 st.S.flat := hk.1.1.2
+  have hd : dst < st.S.P.length := hpre.dstUsable.lt
+  have hS' : st'.S = st.S.set (transferEff (st.S.view c) src dst) := hS
+  have hV' : st'.V = moveContents st.S src dst st.V := hV
+  have dstOf : ∀ {l l₀}, sourceOf st.S src dst l = some l₀ → partOf st.S.P l dst := fun h =>
+    corr_partOf (s := st.S.flat) hw hd _ _ _ (Nat.lt_succ_self _) (sourceOf_some h).2
+  refine ⟨⟨fun l₀ hl₀ l hc => ?_, fun l hl => ?_, fun l h₁ h₂ => ?_⟩, fun b q => ?_, fun q => ?_, fun q x => ?_⟩
+  · rw [hV']; unfold moveContents; rw [sourceOf_corr hw hd hl₀ hc]
+  · rw [hV']; unfold moveContents
+    cases e : sourceOf st.S src dst l with
+    | none => simp [hl]
+    | some l₀ =>
+      obtain ⟨h₁, h₂, -⟩ := mem_footprint.1 hl
+      exact absurd (hpre.srcInit l hl) (hpre.dstNotInit l (mem_footprint.2 ⟨h₁, h₂, dstOf e⟩))
+  · rw [hV']; unfold moveContents
+    cases e : sourceOf st.S src dst l with
+    | none => simp [h₁]
+    | some l₀ =>
+      obtain ⟨h₃, h₄⟩ := sourceOf_some e
+      have hkids : (kids st.S.P l).length = (kids st.S.P l₀).length := by
+        have : OptP (corr st.S.P src dst l₀) (fun r' => (kids st.S.P r').length = (kids st.S.P l₀).length)
+          False := hpre.sameShape.1 l₀ (List.mem_range.2 (mem_footprint.1 h₃).1) (mem_footprint.1 h₃).2.2
+        rw [h₄] at this; exact this
+      rw [show (kids st.S.P l₀) = [] from kids_nil_iff.2 (mem_footprint.1 h₃).2.1] at hkids
+      exact absurd (mem_footprint.2 ⟨(dstOf e).1, kids_nil_iff.1 (List.eq_nil_of_length_eq_zero hkids),
+        dstOf e⟩) h₂
+  · rw [hS]; exact (transfer_facts hk hpre).2.2.2.2.2 b q
+  · rw [hS']; exact transfer_P_get (st.S.view c) src dst q
+  · rw [hS']
+    show (x ∈ if partOf st.S.P q src then [] else st.S.D q ++ movedTo (st.S.view c) src dst q) ↔ _
+    by_cases hq : partOf st.S.P q src
+    · simp [hq]
+    · simp only [hq, ite_false, List.mem_append, not_false_eq_true, true_and]
+      refine or_congr Iff.rfl ?_
+      unfold movedTo
+      simp only [List.mem_flatMap, List.mem_filter, List.mem_range, decide_eq_true_iff]
+      exact ⟨fun ⟨r, ⟨_, h₁, h₂⟩, h₃⟩ => ⟨r, h₁, h₂, h₃⟩, fun ⟨r, h₁, h₂, h₃⟩ => ⟨r, ⟨h₁.1, h₁, h₂⟩, h₃⟩⟩
+
+/-- The actual effect of an O8 (S1 §65; B3.9.1): the authority is stored in the target; the target alone receives
+its passive representation, if it is ordinary. An observed target has no entry in `V`, before or after. -/
+theorem succ_install {c x a p : Nat} {st st' : Shared} {o : Obs} {w : Edge × Option LVal}
+    (hs : StoredInv Θ st) (h : Succ c (.install x a p : Demand Θ) st o w st') :
+    HeldBy st'.S x p ∧ (Ordinary Θ p → st'.V p = some (Θ.repr x)) ∧
+      (¬ Ordinary Θ p → st.V p = none ∧ st'.V p = none) ∧ ∀ l, l ≠ p → st'.V l = st.V l := by
+  obtain ⟨hsh, -, hout, hV, -, -⟩ := h
+  obtain ⟨hpre, -, -, hS⟩ := kout_ok hsh hout
+  have hV' : ∀ l, st'.V l = setContents Θ st.V [p] [Θ.repr x] l := fun l => congrFun hV l
+  refine ⟨?_, fun ho => ?_, fun ho => ?_, fun l hl => ?_⟩
+  · have hdh := hpre.derivedHeld
+    cases e : (st.S.view c).A[x]? with
+    | none => rw [e] at hdh; exact hdh.elim
+    | some y =>
+      rw [e] at hdh
+      refine ⟨{ y with holder := .place p }, ?_, hdh.1, hdh.2.1, rfl⟩
+      rw [show st'.S = st.S.set (storeEff (st.S.view c) x p) from hS]
+      unfold storeEff; rw [e]
+      show ((st.S.view c).A.set x { y with holder := .place p })[x]? = _
+      rw [List.getElem?_set]; simp [lt_of_getElem? e]
+  · rw [hV']; simp [setContents, assoc, ho]
+  · have : st.V p = none := Decidable.not_not.1 fun hn => ho ((hs.vInvO p).1 hn).2.2.2
+    exact ⟨this, by rw [hV']; simp [setContents, ho, this]⟩
+  · rw [hV']; simp [setContents, assoc, hl]
+
+/-- The actual effect of an O3 (S1 §62; B1.1.5; B3.9.1): the contents, the initialization and the eligible leaves
+are unchanged, the holder of a stored authority included. The authority is no longer active, so no later
+exercise of it is legal whatever the content that remains. -/
+theorem succ_release {c a : Nat} {st st' : Shared} {o : Obs} {w : Edge × Option LVal}
+    (h : Succ c (.release a : Demand Θ) st o w st') :
+    st'.V = st.V ∧ st'.S.I = st.S.I ∧ (∀ l, ContentLeaf Θ st'.S l ↔ ContentLeaf Θ st.S l) ∧
+      (∀ q, ¬ HeldBy st'.S a q) ∧ ∀ d, ¬ (st'.S.view d).Active a := by
+  obtain ⟨hsh, -, hout, hV, -, -⟩ := h
+  obtain ⟨hpre, -, -, hS⟩ := kout_ok hsh hout
+  obtain ⟨x, hx, -⟩ := hpre.active
+  have hS' : st'.S = st.S.set (releaseEff (st.S.view c) a) := hS
+  rw [releaseEff_eq hx] at hS'
+  have hA : st'.S.A[a]? = some { x with active := false } := by
+    rw [hS']; show ((st.S.view c).A.set a _)[a]? = _
+    rw [List.getElem?_set]; simp [lt_of_getElem? hx]
+  refine ⟨hV, by rw [hS']; rfl, fun l => ?_, ?_, ?_⟩
+  · have : st'.S.flat.Usable l ↔ st.S.flat.Usable l := by
+      rw [hS']; exact PreservationAux.set_usable_iff rfl rfl
+    unfold ContentLeaf; rw [this, hS']; exact Iff.rfl
+  · rintro q ⟨y, hy, ya, -⟩; rw [hA] at hy; cases hy; cases ya
+  · rintro d ⟨y, hy, ya⟩
+    have hy : st'.S.A[a]? = some y := hy
+    rw [hA] at hy; cases hy; cases ya
+
+/-- O2, O5, O15 and O16 change no content (S1 §61, §64, §74, §75; B3.9.1). -/
+theorem succ_quiet {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal}
+    (h : Succ c r st o w st') (hr : match r with
+      | .split _ _ _ | .depend _ _ _ | .pin _ _ | .unpin _ _ _ => True
+      | _ => False) : st'.V = st.V := by
+  have hV := h.2.2.2.1
+  cases r <;> first | exact hr.elim | exact hV
+
+/-! ## Coverage of the observed contents (B3.9.1) -/
+
+variable (Θ) in
+/-- The check of the coverage of a request (B3.9.1; B1 E37): the target of an O8 and every leaf of the source and
+of the destination of an O4 are ordinary. An O4 or an O8 on an observed leaf would give it a content without
+an actual write observation, which `V` does not represent. The other represented operations need no check:
+`covered_effect` shows that they give no content to an observed leaf, except by an actual write. The
+creation phases and C5 are outside the represented operations (`Obligations`). -/
+def Covered (S : SC) : Demand Θ → Prop
+  | .install _ _ p => Ordinary Θ p
+  | .transfer _ src _ dst => ∀ l ∈ region S src ++ region S dst, Ordinary Θ l
+  | _ => True
+
+instance (S : SC) (r : Demand Θ) : Decidable (Covered Θ S r) := by
+  cases r <;> unfold Covered <;> infer_instance
+
+/-- `NoUncoveredAt` (B3.9.1; `B1-R02`): at a demand point whose represented environments and states are `A`, every
+actual transition of the request that `h` forms there passes the coverage check. It is an obligation of the
+judgment on its facts: it is neither a condition of `Legal` nor a filter of transitions. -/
+def NoUncoveredAt {X : Type} (m : Mach) (c : Nat) (A : Env → Shared → Prop) (h : Head Θ X) : Prop :=
+  ∀ env st, A env st → ∀ r, h.request env = some (.core r) → ∀ o w st', Adm m r st o →
+    Succ c r st o w st' → Covered Θ st.S r
+
+/-- A covered step gives a content to an observed leaf, or moves one away, only by an actual write observation
+on it (B3.9.1): O10, O11 or a successful comparison. An O3, an O9, an O12, an O13 and an O7 establish none. -/
+theorem covered_effect {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal}
+    (h : Succ c r st o w st') (hc : Covered Θ st.S r) {l : Nat} (hl : ¬ Ordinary Θ l) :
+    (st'.S.I l = .moved → st.S.I l = .moved) ∧
+    (st'.S.I l = .init → st.S.I l = .init ∨ match r, o with
+      | .write _ p _, _ | .store _ p _ _, _ | .rmw _ p _ _ _, _ | .cas _ p _ _ _ _ _, .cas _ true =>
+          l ∈ region st.S p
+      | _, _ => False) := by
+  obtain ⟨hsh, -, hout, -, -, -⟩ := h
+  obtain ⟨hpre, -, -, hS⟩ := kout_ok hsh hout
+  have wr : ∀ {ls : List Nat}, st'.S = st.S.set (write3Eff (st.S.view c) ls) →
+      (st'.S.I l = .moved → st.S.I l = .moved) ∧ (st'.S.I l = .init → st.S.I l = .init ∨ l ∈ ls) := fun {ls} e => by
+    have : st'.S.I l = if l ∈ ls then .init else st.S.I l := by rw [e]; rfl
+    rw [this]; by_cases h : l ∈ ls <;> simp [h]
+  have same : st'.S.I l = st.S.I l → ∀ {p : Prop},
+      (st'.S.I l = .moved → st.S.I l = .moved) ∧ (st'.S.I l = .init → st.S.I l = .init ∨ p) := fun e _ => by
+    rw [e]; exact ⟨id, .inl⟩
+  have lost : ∀ {q : Prop} [Decidable q], st'.S.I l = (if q then .uninit else st.S.I l) → ∀ {p : Prop},
+      (st'.S.I l = .moved → st.S.I l = .moved) ∧ (st'.S.I l = .init → st.S.I l = .init ∨ p) := fun e _ => by
+    rw [e]; split <;> simp_all
+  cases r with
+  | write | store | rmw => exact wr hS
+  | cas a p sc fl q e n =>
+    cases o with
+    | cas v b => cases b with
+      | false => exact same (by rw [hS]; rfl)
+      | true => exact wr hS
+    | _ => exact hsh.elim
+  | release a =>
+    refine same ?_
+    rw [show st'.S = st.S.set (releaseEff (st.S.view c) a) from hS]
+    show (releaseEff (st.S.view c) a).I l = _
+    unfold releaseEff; split <;> rfl
+  | install x a p =>
+    refine same ?_
+    rw [show st'.S = st.S.set (storeEff (st.S.view c) x p) from hS]
+    show (storeEff (st.S.view c) x p).I l = _
+    unfold storeEff; split
+    · show (if l = p then InitSt.init else st.S.I l) = _
+      rw [ite_eq_right (fun e : l = p => hl (by rw [e]; exact hc))]
+    · rfl
+  | transfer a src a' dst =>
+    refine same ?_
+    rw [show st'.S = st.S.set (transferEff (st.S.view c) src dst) from hS]
+    show (if l ∈ region st.S dst then InitSt.init else if l ∈ region st.S src then .moved else st.S.I l) = _
+    have h₁ : l ∉ region st.S dst := fun h => hl (hc l (List.mem_append_right _ h))
+    have h₂ : l ∉ region st.S src := fun h => hl (hc l (List.mem_append_left _ h))
+    simp [h₁, h₂]
+  | endV p => exact lost (q := l ∈ footprint st.S.P p) (by rw [hS]; rfl)
+  | alloc pr ow s => exact lost (q := st.S.P.length ≤ l) (by rw [hS]; rfl)
+  | bootEnter ps ls => exact lost (q := st.S.P.length ≤ l) (by rw [hS]; rfl)
+  | _ => exact same (by rw [hS]; rfl)
+
 /-! ## Along an execution -/
 
 variable (Θ) in
