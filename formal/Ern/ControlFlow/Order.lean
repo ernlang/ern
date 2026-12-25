@@ -1020,6 +1020,14 @@ theorem run_order {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
   ⟨by simpa using run_allowed hE hr hσ hq (Allows.empty P c s),
     run_allowed hE hr hσ hq (Allows.pending P c s)⟩
 
+/-- `run_order` for the operation heads alone (B1.5): those that a context issues are, on every prefix, the
+heads of a sequence allowed by its control. -/
+theorem run_order_heads {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {c : Nat}
+    {h : List (Config (Ctl Θ X) × Act Θ X)} {σ : Config (Ctl Θ X)} {s : RunState (Ctl Θ X)}
+    {q : Ctl Θ X} (hr : Run (Step P E m) (.running σ) h s) (hσ : ControlLive σ)
+    (hq : σ.Q c = some q) : ∃ is, CtlPath P q is ∧ issued c h = is.filterMap Item.head? :=
+  ⟨_, (run_order hE hr hσ hq).1, issued_eq c h⟩
+
 /-! ## The order fixed by elaboration -/
 
 /-- An elaborated operand (B1.4.2–5, B1.5): the slot it is associated with, its subevaluation and the
@@ -1723,5 +1731,16 @@ theorem skipped_silent {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawf
     have := run_order hE hr hσ' (c := c) (q := q₁) (by simp [Config.next, CtlChange.apply])
     rw [he] at this
     exact (CtlPath.user (by exact hu)).1 this.2
+
+/-- `skipped_silent` for the operation heads alone (B1.4.6–8, B1.5). -/
+theorem skipped_silent_heads {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {c : Nat}
+    {σ σ' : Config (Ctl Θ X)} {q : Ctl Θ X} {t : Opd} {a b : Plan Θ X} {d : Bool}
+    (hσ : ControlLive σ) (hq : σ.Q c = some q) (hcur : q.cur = .run (.cond t a b))
+    (ht : testOf q.env t = some d) (hs : Step P E m σ (.tau c) (.running σ'))
+    {h : List (Config (Ctl Θ X) × Act Θ X)} {s : RunState (Ctl Θ X)}
+    (hr : Run (Step P E m) (.running σ') h s) :
+    ∃ is, CurPath (.run (if d then a else b)) q.kont is ∧
+      issued c h ++ (pendingItem c s).filterMap Item.head? = is.filterMap Item.head? :=
+  ⟨_, skipped_silent hE hσ hq hcur ht hs hr, by rw [List.filterMap_append, issued_eq]⟩
 
 end Ern.ControlFlow
