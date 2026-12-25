@@ -92,6 +92,7 @@ import Ern.ControlFlow.Facts
 import Ern.ControlFlow.Finite
 import Ern.ControlFlow.Flow
 import Ern.ControlFlow.Graph
+import Ern.ControlFlow.Hygiene
 import Ern.ControlFlow.Identity
 import Ern.ControlFlow.Interface
 import Ern.ControlFlow.Judgment
@@ -132,6 +133,9 @@ import Ern.Corpus.ControlFlowDesignate
 import Ern.Corpus.ControlFlowDomains
 import Ern.Corpus.ControlFlowElsewhere
 import Ern.Corpus.ControlFlowEnds
+import Ern.Corpus.ControlFlowEntire
+import Ern.Corpus.ControlFlowEntireDuty
+import Ern.Corpus.ControlFlowEntirePlan
 import Ern.Corpus.ControlFlowExit
 import Ern.Corpus.ControlFlowExits
 import Ern.Corpus.ControlFlowForms

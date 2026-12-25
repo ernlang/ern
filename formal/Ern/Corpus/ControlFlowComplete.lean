@@ -19,19 +19,22 @@ namespace Ern.Corpus.ControlFlow
 
 open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Tag
 
+section
+variable {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Boundary → Prop} {X : Type}
+
 /-- `o` is the only observation that both machines admit for `r`: it has none, or it reads one ordinary leaf. -/
-def Sole (r : Demand Θ₂) (st : Shared) (o : Obs) : Prop :=
+def Sole (r : Demand (capΘ at4 sat ends)) (st : Shared) (o : Obs) : Prop :=
   match r, o with
-  | .readV _ p, .content [v] => ∃ l ∈ region st.S p, region st.S p = [l] ∧ Ordinary Θ₂ l ∧ st.V l = some v
+  | .readV _ p, .content [v] => ∃ l ∈ region st.S p, region st.S p = [l] ∧ Ordinary (capΘ at4 sat ends) l ∧ st.V l = some v
   | .readV _ _, _ | .observe _ _ _, _ | .rmw _ _ _ _ _, _ | .cas _ _ _ _ _ _ _, _ => False
   | _, o => o = .none
 
-instance (l : Nat) : Decidable (Ordinary Θ₂ l) := by unfold Ordinary; infer_instance
+instance (l : Nat) : Decidable (Ordinary (capΘ at4 sat ends) l) := by unfold Ordinary; infer_instance
 
-instance (r : Demand Θ₂) (st : Shared) (o : Obs) : Decidable (Sole r st o) := by
+instance (r : Demand (capΘ at4 sat ends)) (st : Shared) (o : Obs) : Decidable (Sole r st o) := by
   unfold Sole; split <;> infer_instance
 
-theorem Sole.eq {r : Demand Θ₂} {st : Shared} {o o' : Obs} {m : Mach} (h : Sole r st o) (ha : Adm m r st o') :
+theorem Sole.eq {r : Demand (capΘ at4 sat ends)} {st : Shared} {o o' : Obs} {m : Mach} (h : Sole r st o) (ha : Adm m r st o') :
     o' = o := by
   obtain ⟨hs, hv⟩ := ha
   cases r with
@@ -55,11 +58,11 @@ theorem Sole.eq {r : Demand Θ₂} {st : Shared} {o o' : Obs} {m : Mach} (h : So
   | _ => exact (show o' = .none from hs).trans (show o = .none from h).symm
 
 /-- `Ctl.Done`, decided. -/
-def isDone (q : Ctl Θ₂ WX) : Bool := match q.cur, q.kont with
+def isDone (q : Ctl (capΘ at4 sat ends) X) : Bool := match q.cur, q.kont with
   | .run .skip, [] => true
   | _, _ => false
 
-theorem isDone_iff {q : Ctl Θ₂ WX} : isDone q = true ↔ q.Done := by
+theorem isDone_iff {q : Ctl (capΘ at4 sat ends) X} : isDone q = true ↔ q.Done := by
   obtain ⟨ph, env, pay, cur, k, nx⟩ := q
   unfold isDone Ctl.Done
   constructor
@@ -70,54 +73,56 @@ theorem isDone_iff {q : Ctl Θ₂ WX} : isDone q = true ↔ q.Done := by
 
 /-- The control of context 0 is in user code, its plan is not completed, and its head, if it is a request, is covered
 and has the only observation `o`. -/
-def Fixed (P : Program Θ₂ WX) (σ : Config (Ctl Θ₂ WX)) (o : Obs) : Prop :=
+def Fixed (P : Program (capΘ at4 sat ends) X) (σ : Config (Ctl (capΘ at4 sat ends) X)) (o : Obs) : Prop :=
   match σ.Q 0 with
   | none => False
   | some q => q.phase.User ∧ isDone q = false ∧ match tauStep q, request P q with
     | some _, _ => True
-    | none, some (.core d) => Sole d σ.st o ∧ Covered Θ₂ σ.st.S d
+    | none, some (.core d) => Sole d σ.st o ∧ Covered (capΘ at4 sat ends) σ.st.S d
     | none, _ => False
 
-instance (P : Program Θ₂ WX) (σ : Config (Ctl Θ₂ WX)) (o : Obs) : Decidable (Fixed P σ o) := by
+instance (P : Program (capΘ at4 sat ends) X) (σ : Config (Ctl (capΘ at4 sat ends) X)) (o : Obs) : Decidable (Fixed P σ o) := by
   unfold Fixed; split
   · infer_instance
   · refine @instDecidableAnd _ _ _ (@instDecidableAnd _ _ _ ?_)
     split <;> infer_instance
 
 /-- The control of context 0 has completed its plan. -/
-def Finished (σ : Config (Ctl Θ₂ WX)) : Prop :=
+def Finished (σ : Config (Ctl (capΘ at4 sat ends) X)) : Prop :=
   match σ.Q 0 with
   | none => False
   | some q => q.phase.User ∧ isDone q = true
 
-instance (σ : Config (Ctl Θ₂ WX)) : Decidable (Finished σ) := by unfold Finished; split <;> infer_instance
+instance (σ : Config (Ctl (capΘ at4 sat ends) X)) : Decidable (Finished σ) := by unfold Finished; split <;> infer_instance
+
+variable [A : Adapter at4 X sat ends]
 
 /-- Along the schedule, each transition is that of context 0, is ready, and has the only observation of its head, which
 is covered; at its end the plan is completed. -/
-def Firm (P : Program Θ₂ WX) (σ : Config (Ctl Θ₂ WX)) : List (Nat × Obs) → Prop
+def Firm (P : Program (capΘ at4 sat ends) X) (σ : Config (Ctl (capΘ at4 sat ends) X)) : List (Nat × Obs) → Prop
   | [] => Finished σ
   | t :: ts => t.1 = 0 ∧ Ready P .typed 0 t.2 σ ∧ Fixed P σ t.2 ∧ Firm P (advance P 0 t.2 σ).2 ts
 
-instance decFirm (P : Program Θ₂ WX) : ∀ (σ : Config (Ctl Θ₂ WX)) (ts : List (Nat × Obs)), Decidable (Firm P σ ts)
+instance decFirm [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)] (P : Program (capΘ at4 sat ends) X) : ∀ (σ : Config (Ctl (capΘ at4 sat ends) X)) (ts : List (Nat × Obs)), Decidable (Firm P σ ts)
   | σ, [] => inferInstanceAs (Decidable (Finished σ))
   | σ, t :: ts =>
     haveI := decFirm P (advance P 0 t.2 σ).2 ts
     inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _))
 
 /-- The configurations of a schedule. -/
-def along (P : Program Θ₂ WX) (σ : Config (Ctl Θ₂ WX)) : List (Nat × Obs) → List (Config (Ctl Θ₂ WX))
+def along (P : Program (capΘ at4 sat ends) X) (σ : Config (Ctl (capΘ at4 sat ends) X)) : List (Nat × Obs) → List (Config (Ctl (capΘ at4 sat ends) X))
   | [] => [σ]
   | t :: ts => σ :: along P (advance P 0 t.2 σ).2 ts
 
 /-- The controls and the states of the configurations of a schedule. -/
-def OnPath (P : Program Θ₂ WX) (σ : Config (Ctl Θ₂ WX)) (ts : List (Nat × Obs)) (q : Ctl Θ₂ WX) (st : Shared) : Prop :=
+def OnPath (P : Program (capΘ at4 sat ends) X) (σ : Config (Ctl (capΘ at4 sat ends) X)) (ts : List (Nat × Obs)) (q : Ctl (capΘ at4 sat ends) X) (st : Shared) : Prop :=
   ∃ σ' ∈ along P σ ts, σ'.Q 0 = some q ∧ σ'.st = st
 
-theorem along_head (P : Program Θ₂ WX) (σ : Config (Ctl Θ₂ WX)) (ts : List (Nat × Obs)) : σ ∈ along P σ ts := by
+theorem along_head (P : Program (capΘ at4 sat ends) X) (σ : Config (Ctl (capΘ at4 sat ends) X)) (ts : List (Nat × Obs)) : σ ∈ along P σ ts := by
   cases ts <;> simp [along]
 
 /-- Each configuration of a firm schedule is its last one, or its step is the only one of context 0. -/
-theorem firm_at {P : Program Θ₂ WX} : ∀ {ts : List (Nat × Obs)} {σ σ' : Config (Ctl Θ₂ WX)}, Firm P σ ts →
+theorem firm_at {P : Program (capΘ at4 sat ends) X} : ∀ {ts : List (Nat × Obs)} {σ σ' : Config (Ctl (capΘ at4 sat ends) X)}, Firm P σ ts →
     σ' ∈ along P σ ts → Finished σ' ∨
       ∃ o, Ready P .typed 0 o σ' ∧ Fixed P σ' o ∧ (advance P 0 o σ').2 ∈ along P σ ts
   | [], σ, σ', h, hm => by
@@ -132,7 +137,7 @@ theorem firm_at {P : Program Θ₂ WX} : ∀ {ts : List (Nat × Obs)} {σ σ' : 
 
 /-- The configurations of a complete path whose observations are the only admissible ones form a relation of
 `derive_complete`, with no interference. The path is an execution: no bound is involved. -/
-theorem rel_of_path {P : Program Θ₂ WX} {σ : Config (Ctl Θ₂ WX)} {ts : List (Nat × Obs)} (h : Firm P σ ts) :
+theorem rel_of_path {P : Program (capΘ at4 sat ends) X} {σ : Config (Ctl (capΘ at4 sat ends) X)} {ts : List (Nat × Obs)} (h : Firm P σ ts) :
     SafeRel P .typed 0 (fun _ s s' => s' = s) (OnPath P σ ts) := by
   have user : ∀ {q st}, OnPath P σ ts q st → q.phase.User := by
     rintro q st ⟨σ', hm, hq, -⟩
@@ -146,7 +151,7 @@ theorem rel_of_path {P : Program Θ₂ WX} {σ : Config (Ctl Θ₂ WX)} {ts : Li
     · simp only [Finished, hq] at h; exact absurd (isDone_iff.1 h.2) hd
     · exact ⟨σ', o, hq, hst, h₁, h₂, h₃⟩
   have core : ∀ {q st r}, OnPath P σ ts q st → ¬ q.Done → request P q = some (.core r) → ∃ o,
-      Sole r st o ∧ Covered Θ₂ st.S r ∧ Legal 0 r st ∧ ¬ Fails 0 r st ∧
+      Sole r st o ∧ Covered (capΘ at4 sat ends) st.S r ∧ Legal 0 r st ∧ ¬ Fails 0 r st ∧
         OnPath P σ ts (resumeDone P q (result st.S r o).1 (result st.S r o).2) (effect 0 r o st) := by
     intro q st r hq hd hr
     have hu := user hq
@@ -206,6 +211,81 @@ theorem rel_of_path {P : Program Θ₂ WX} {σ : Config (Ctl Θ₂ WX)} {ts : Li
       cases ph <;> first | exact hu.elim | rfl
     obtain ⟨-, -, h, -⟩ := core hq hd hr'
     exact h
+
+/-- The configuration of a firm schedule where the plan is completed is the last one. -/
+theorem firm_done {P : Program (capΘ at4 sat ends) X} : ∀ {ts : List (Nat × Obs)} {σ σ' : Config (Ctl (capΘ at4 sat ends) X)},
+    Firm P σ ts → σ' ∈ along P σ ts → Finished σ' → σ' = after P σ ts
+  | [], σ, σ', _, hm, _ => by simpa [along, after] using hm
+  | t :: ts, σ, σ', ⟨h₀, _, hf, h⟩, hm, hd => by
+    simp only [along, List.mem_cons] at hm
+    rcases hm with rfl | hm
+    · unfold Finished at hd
+      unfold Fixed at hf
+      split at hd
+      · exact hd.elim
+      · rename_i q hq
+        rw [hq] at hf
+        exact absurd hd.2 (by simp [hf.2.1])
+    · have := firm_done h hm hd
+      rw [this]; simp only [after, h₀]
+
+/-- A program without preparation is accepted (B1.7) when the only path of its user code is complete, from its O6 to its
+O7. This acceptance comes from an execution of the program. It is not a result of the static judgment. -/
+theorem accepted_of_path {P : Program (capΘ at4 sat ends) X} {ts : List (Nat × Obs)} (hP : InitContract P) (hp : P.prep = [])
+    (h₁ : Ready P .typed 0 .none P.init) (h : Firm P (advance P 0 .none P.init).2 ts)
+    (h₂ : Ready P .typed 0 .none (after P (advance P 0 .none P.init).2 ts)) :
+    SafeAccepted (Dom.all (fun _ s s' => s' = s) fun _ _ _ _ _ => True) A.ext .typed P := by
+  have hQ : P.init.Q 0 = some bootCtl := rfl
+  have ht : tauStep (bootCtl : Ctl (capΘ at4 sat ends) X) = none := rfl
+  have hr : request P (bootCtl : Ctl (capΘ at4 sat ends) X) = some (.core (.bootEnter P.params P.locals)) := by
+    simp [request, bootCtl, hp]
+  have hg : resumeDone P (bootCtl : Ctl (capΘ at4 sat ends) X) = fun _ _ => ⟨.entry, P.entryEnv, none, .run P.entry, [], 0⟩ := by
+    funext e r; simp [resumeDone, bootCtl, hp]
+  have he : (advance P 0 .none P.init).2.Q 0 = some ⟨.entry, P.entryEnv, none, .run P.entry, [], 0⟩ ∧
+      (advance P 0 .none P.init).2.st = effect 0 (.bootEnter P.params P.locals : Demand (capΘ at4 sat ends)) .none P.init.st := by
+    simp only [advance, hQ, ht, hr, hg]; exact ⟨rfl, rfl⟩
+  have legal : ∀ {σ : Config (Ctl (capΘ at4 sat ends) X)} {q r}, Ready P .typed 0 .none σ → σ.Q 0 = some q → tauStep q = none →
+      request P q = some (.core r) → Legal 0 r σ.st := by
+    intro σ q r h hq ht hr
+    simp only [Ready, hq, ht, hr] at h
+    obtain ⟨e₁, e₂, hc, -⟩ := h
+    exact legal_of_checks (by
+      rw [show σ.st.L = ⟨σ.st.L.reg, σ.st.L.ar⟩ from rfl, List.isEmpty_iff.1 e₁, List.isEmpty_iff.1 e₂]) hc.1 hc.2
+  refine SafeAccepted.of_rel (rel_of_path h) _ _ hP ⟨_, _, ⟨_, along_head _ _ _, he.1, rfl⟩, rfl, rfl⟩
+    (B := fun _ _ pt => pt = ⟨fun _ => none, none, P.initShared⟩) ⟨rfl, ?_, ?_, ?_, ?_⟩
+  · rintro n pt st' rfl rfl; rfl
+  · intro n src rg md h; simp [hp] at h
+  · rintro pt rfl
+    refine ⟨legal h₁ hQ ht hr, fun o w st' hs => ?_⟩
+    obtain ⟨h₂, -, h₃, h₄, h₅, rfl⟩ := hs
+    have : st' = effect 0 (.bootEnter P.params P.locals : Demand (capΘ at4 sat ends)) .none P.initShared := by
+      obtain ⟨S, V, L⟩ := st'
+      simp only at h₃ h₄ h₅
+      obtain ⟨-, -, -, h₃⟩ := kout_ok h₂ h₃
+      rw [h₃, h₄, h₅]; rfl
+    exact ⟨_, ⟨_, along_head _ _ _, he.1, he.2.trans this.symm⟩, rfl, rfl, rfl, trivial, rfl⟩
+  · rintro pt ⟨q, ⟨σ', hm, hq, hst⟩, hc, -, -, hk₀, -⟩
+    have hk : q.kont = [] := by
+      cases hq' : q.kont with
+      | nil => rfl
+      | cons => rw [hq'] at hk₀; exact hk₀.elim
+    clear hk₀
+    have hu : q.phase.User := (rel_of_path h).user ⟨σ', hm, hq, rfl⟩
+    have hd : σ' = after P (advance P 0 .none P.init).2 ts := firm_done h hm (by
+      simp only [Finished, hq]; exact ⟨hu, isDone_iff.2 ⟨hc, hk⟩⟩)
+    subst hd; rw [← hst]
+    obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+    simp only at hc hk; subst hc; subst hk
+    have ht : tauStep (⟨ph, env, pay, .run .skip, [], nx⟩ : Ctl (capΘ at4 sat ends) X) = none := by
+      cases ph <;> first | exact hu.elim | rfl
+    cases ph with
+    | entry => exact legal h₂ hq ht rfl
+    | body =>
+      simp only [Ready, hq, ht, request] at h₂
+      exact absurd h₂.2 (by simp)
+    | _ => exact hu.elim
+
+end
 
 /-! ## Loop, unit, `defer`, `errdefer` and O4 -/
 
