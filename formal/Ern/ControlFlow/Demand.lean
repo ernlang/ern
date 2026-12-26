@@ -201,13 +201,32 @@ def Role.endBy : Role → Opd → EndOp
 def EndOp.opd : EndOp → Opd
   | .release o | .endV o => o
 
+/-- The order of the names (B3.5.2): that of the list `N`, then, apart from this list, that of their numbers. -/
+def nameLt (N : List Nat) (x y : Nat) : Bool :=
+  decide (N.idxOf x < N.idxOf y) || (decide (N.idxOf x = N.idxOf y) && decide (x < y))
+
 /-- The order of the operands: that of the names, then that of the positions. It chooses between the names of one role. -/
-def Opd.lt : Opd → Opd → Bool
-  | .var x, .var y => x < y
-  | .var x, .nth y _ => x ≤ y
-  | .nth x _, .var y => x < y
-  | .nth x i, .nth y j => x < y || (x == y && i < j)
+def Opd.lt (N : List Nat) : Opd → Opd → Bool
+  | .var x, .var y => nameLt N x y
+  | .var x, .nth y _ => decide (x = y) || nameLt N x y
+  | .nth x _, .var y => nameLt N x y
+  | .nth x i, .nth y j => nameLt N x y || (decide (x = y) && decide (i < j))
   | .lit _, _ | _, .lit _ => false
+
+/-- The names that a plan binds, in its order (B1.2, B2.2.1, B2.7.1). -/
+def Skel.binders : Skel → List Nat
+  | .op _ x p q => x.toList ++ (p.binders ++ q.binders)
+  | .seq p q | .cond p q | .edge _ p q => p.binders ++ q.binders
+  | .loop p => p.binders
+  | .block _ x p => x.toList ++ p.binders
+  | .scope d p => d.unit.elim [] (·.parts.map (·.1)) ++ p.binders
+  | .intro x _ => [x]
+  | .register a p => a.prep.map (·.1) ++ (a.region.unit.elim [] (·.parts.map (·.1)) ++ p.binders)
+  | .skip | .exit _ _ | .trap => []
+
+/-- The names of the entry in their declared order, then those of the plan: an order that a renaming keeps (B3.2.1; P26). -/
+def Decls.mentions (Γ : Decls) (P : Skel) : List Nat :=
+  (Γ.entry.names.filterMap fun p => if p.1.1 = 0 then some p.1.2.1 else none) ++ P.binders
 
 /-- `es` are the ends of the roles `q`, in their order, in the state `s`. -/
 inductive Sym.Names (s : Sym) : List EndOp → List Role → Prop where

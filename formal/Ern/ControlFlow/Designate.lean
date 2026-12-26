@@ -200,7 +200,7 @@ operands that serve all of them, and nothing elsewhere. -/
 structure Places (ins : Slot → List EndOp) : Prop where
   edge : ∀ p, Γ.Serves P p (ins p)
   first : ∀ p es, (∃ e, Γ.Edge P e ∧ Decls.boundary P e = some p) → Γ.Serves P p es →
-    ∀ t ∈ (ins p).zip es, t.2.opd.lt t.1.opd = false
+    ∀ t ∈ (ins p).zip es, t.2.opd.lt (Γ.mentions P) t.1.opd = false
   only : ∀ p, ins p ≠ [] → ∃ e, Γ.Edge P e ∧ Decls.boundary P e = some p
 
 end Decls
@@ -433,26 +433,26 @@ def orders (n : Nat) : List Arc → Option (List (Arc × Option (List Role)))
   | [] => some []
   | e :: l => (e.queue Γ P n).bind fun q => (orders n l).map ((e, q) :: ·)
 
-/-- The first of the operands `os` that satisfies `q`. -/
-def firstOpd (q : Opd → Bool) (os : List Opd) : Option Opd :=
+/-- The first of the operands `os` that satisfies `q`, in the order of the names `N`. -/
+def firstOpd (N : List Nat) (q : Opd → Bool) (os : List Opd) : Option Opd :=
   let l := os.filter q
-  l.find? fun o => l.all fun o' => !o'.lt o
+  l.find? fun o => l.all fun o' => !o'.lt N o
 
 /-- The first ends that serve the requests `q` in the state `s` and the other lists of requests, each with the state of its
 edge (B3.5.2). -/
-def serveFrom (s : Sym) : List Role → List (Sym × List Role) → Option (List EndOp)
+def serveFrom (N : List Nat) (s : Sym) : List Role → List (Sym × List Role) → Option (List EndOp)
   | [], ts => if ts.all (·.2.isEmpty) then some [] else none
   | r :: q, ts =>
-      (firstOpd (fun o => ts.all fun t => t.2.head?.any fun r' => decide (r'.endBy o = r.endBy o ∧ o ∈ t.1.operands r'))
-        (s.operands r)).bind fun o => (serveFrom s q (ts.map fun t => (t.1, t.2.tail))).map (r.endBy o :: ·)
+      (firstOpd N (fun o => ts.all fun t => t.2.head?.any fun r' => decide (r'.endBy o = r.endBy o ∧ o ∈ t.1.operands r'))
+        (s.operands r)).bind fun o => (serveFrom N s q (ts.map fun t => (t.1, t.2.tail))).map (r.endBy o :: ·)
 
-def serve : List (Sym × List Role) → Option (List EndOp)
+def serve (N : List Nat) : List (Sym × List Role) → Option (List EndOp)
   | [] => some []
-  | (s, q) :: ts => serveFrom s q ts
+  | (s, q) :: ts => serveFrom N s q ts
 
 /-- The ends at a boundary, from the ordered edges. -/
 def placed (l : List (Arc × Option (List Role))) (p : Slot) : Option (List EndOp) :=
-  serve ((l.filter fun t => decide (Decls.boundary P t.1.from? = some p)).map fun t =>
+  serve (Γ.mentions P) ((l.filter fun t => decide (Decls.boundary P t.1.from? = some p)).map fun t =>
     ((Γ.linkOf P t.1.from?).dst.2, t.2.getD []))
 
 /-- The boundaries of the explored edges, each once. -/

@@ -457,25 +457,25 @@ theorem Decls.Orders.unique {e : Option (Spot × (Issue × Node))} {q q' : List 
 
 /-! ## The operands of the ends (B3.5.2) -/
 
-theorem Opd.lt_irrefl (o : Opd) : o.lt o = false := by cases o <;> simp [Opd.lt]
+theorem Opd.lt_irrefl {N : List Nat} (o : Opd) : o.lt N o = false := by cases o <;> simp [Opd.lt, nameLt]
 
-theorem Opd.lt_trans {a b c : Opd} (h₁ : a.lt b = true) (h₂ : b.lt c = true) : a.lt c = true := by
+theorem Opd.lt_trans {N : List Nat} {a b c : Opd} (h₁ : a.lt N b = true) (h₂ : b.lt N c = true) : a.lt N c = true := by
   cases a <;> cases b <;> cases c <;>
-    simp only [Opd.lt, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, Bool.false_eq_true] at * <;> omega
+    simp only [Opd.lt, nameLt, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, Bool.false_eq_true] at * <;> grind
 
-theorem firstOpd_some {q : Opd → Bool} {os : List Opd} {o : Opd} (h : firstOpd q os = some o) :
-    o ∈ os ∧ q o = true ∧ ∀ o' ∈ os, q o' = true → o'.lt o = false := by
+theorem firstOpd_some {N : List Nat} {q : Opd → Bool} {os : List Opd} {o : Opd} (h : firstOpd N q os = some o) :
+    o ∈ os ∧ q o = true ∧ ∀ o' ∈ os, q o' = true → o'.lt N o = false := by
   obtain ⟨h₁, h₂⟩ := List.mem_filter.1 (List.mem_of_find?_eq_some h)
   have h₃ := List.find?_some h
   simp only [List.all_eq_true, Bool.not_eq_true'] at h₃
   exact ⟨h₁, h₂, fun o' ho hq => h₃ o' (List.mem_filter.2 ⟨ho, hq⟩)⟩
 
-theorem firstOpd_none {q : Opd → Bool} {os : List Opd} (h : firstOpd q os = none) : ∀ o ∈ os, q o = false := by
+theorem firstOpd_none {N : List Nat} {q : Opd → Bool} {os : List Opd} (h : firstOpd N q os = none) : ∀ o ∈ os, q o = false := by
   intro o ho
   cases hq : q o with
   | false => rfl
   | true =>
-    obtain ⟨m, hm, hl⟩ := exists_first Opd.lt_irrefl Opd.lt_trans
+    obtain ⟨m, hm, hl⟩ := exists_first (lt := Opd.lt N) Opd.lt_irrefl Opd.lt_trans
       (List.ne_nil_of_mem (List.mem_filter.2 ⟨ho, hq⟩))
     have := List.find?_eq_none.1 h m hm
     exact absurd (List.all_eq_true.2 fun a ha => by simp [hl a ha]) this
@@ -506,9 +506,9 @@ theorem Sym.Names.cons_opd {s : Sym} {es : List EndOp} {o : Opd} {r : Role} {q :
     subst e' e₂
     exact ⟨r', q', rfl, e.symm, ho₂, hn'⟩
 
-theorem serveFrom_some {s : Sym} {q : List Role} : ∀ {ts : List (Sym × List Role)} {es : List EndOp},
-    serveFrom s q ts = some es → s.Names es q ∧ (∀ t ∈ ts, t.1.Names es t.2) ∧
-      ∀ es', s.Names es' q → (∀ t ∈ ts, t.1.Names es' t.2) → ∀ x ∈ es.zip es', x.2.opd.lt x.1.opd = false := by
+theorem serveFrom_some {N : List Nat} {s : Sym} {q : List Role} : ∀ {ts : List (Sym × List Role)} {es : List EndOp},
+    serveFrom N s q ts = some es → s.Names es q ∧ (∀ t ∈ ts, t.1.Names es t.2) ∧
+      ∀ es', s.Names es' q → (∀ t ∈ ts, t.1.Names es' t.2) → ∀ x ∈ es.zip es', x.2.opd.lt N x.1.opd = false := by
   induction q with
   | nil =>
     intro ts es h
@@ -548,8 +548,8 @@ theorem serveFrom_some {s : Sym} {q : List Role} : ∀ {ts : List (Sym × List R
         obtain ⟨r', q', hq, -, -, h⟩ := hc t' ht'
         simpa [hq] using h
 
-theorem serveFrom_none {s : Sym} {q : List Role} : ∀ {ts : List (Sym × List Role)},
-    serveFrom s q ts = none → ¬ ∃ es, s.Names es q ∧ ∀ t ∈ ts, t.1.Names es t.2 := by
+theorem serveFrom_none {N : List Nat} {s : Sym} {q : List Role} : ∀ {ts : List (Sym × List Role)},
+    serveFrom N s q ts = none → ¬ ∃ es, s.Names es q ∧ ∀ t ∈ ts, t.1.Names es t.2 := by
   induction q with
   | nil =>
     rintro ts h ⟨es, he, ht⟩
@@ -564,7 +564,7 @@ theorem serveFrom_none {s : Sym} {q : List Role} : ∀ {ts : List (Sym × List R
     obtain ⟨o, ho, es, rfl, hn⟩ := Sym.names_cons.1 he
     have hc := fun t h => (ht t h).cons_opd
     simp only [serveFrom, Option.bind_eq_none_iff, Option.map_eq_none_iff] at h
-    cases hf : firstOpd (fun o => ts.all fun t => t.2.head?.any fun r' =>
+    cases hf : firstOpd N (fun o => ts.all fun t => t.2.head?.any fun r' =>
         decide (r'.endBy o = r.endBy o ∧ o ∈ t.1.operands r')) (s.operands r) with
     | none =>
       have := firstOpd_none hf o ho
@@ -579,16 +579,16 @@ theorem serveFrom_none {s : Sym} {q : List Role} : ∀ {ts : List (Sym × List R
       simpa [hq] using hn'
 
 /-- The computed ends serve all the lists of requests, with the first operands. -/
-theorem serve_some {L : List (Sym × List Role)} {es : List EndOp} (h : serve L = some es) :
+theorem serve_some {N : List Nat} {L : List (Sym × List Role)} {es : List EndOp} (h : serve N L = some es) :
     (∀ t ∈ L, t.1.Names es t.2) ∧ (L ≠ [] → ∀ es', (∀ t ∈ L, t.1.Names es' t.2) →
-      ∀ x ∈ es.zip es', x.2.opd.lt x.1.opd = false) := by
+      ∀ x ∈ es.zip es', x.2.opd.lt N x.1.opd = false) := by
   rcases L with _ | ⟨⟨s, q⟩, ts⟩
   · exact ⟨fun _ h => (List.not_mem_nil h).elim, fun h => absurd rfl h⟩
   · obtain ⟨h₁, h₂, h₃⟩ := serveFrom_some h
     exact ⟨List.forall_mem_cons.2 ⟨h₁, h₂⟩, fun _ es' he => h₃ es' (List.forall_mem_cons.1 he).1 (List.forall_mem_cons.1 he).2⟩
 
 /-- Without a computed list, no list of ends serves the lists of requests. -/
-theorem serve_none {L : List (Sym × List Role)} (h : serve L = none) :
+theorem serve_none {N : List Nat} {L : List (Sym × List Role)} (h : serve N L = none) :
     L ≠ [] ∧ ¬ ∃ es, ∀ t ∈ L, t.1.Names es t.2 := by
   rcases L with _ | ⟨⟨s, q⟩, ts⟩
   · cases h
@@ -739,7 +739,7 @@ theorem mem_slots {l : List (Arc × Option (List Role))} {p : Slot} :
 theorem placed_spec {l : List (Arc × Option (List Role))} (hl : Ordered Γ P l) {p : Slot}
     (ho : ∀ t ∈ l, Decls.boundary P t.1.from? = some p → t.2 ≠ none) :
     (∀ es, placed Γ P l p = some es → Γ.Serves P p es ∧ ((∃ e, Γ.Edge P e ∧ Decls.boundary P e = some p) →
-      ∀ es', Γ.Serves P p es' → ∀ x ∈ es.zip es', x.2.opd.lt x.1.opd = false)) ∧
+      ∀ es', Γ.Serves P p es' → ∀ x ∈ es.zip es', x.2.opd.lt (Γ.mentions P) x.1.opd = false)) ∧
     (placed Γ P l p = none → ¬ ∃ es, Γ.Serves P p es) := by
   have hm : ∀ {t}, t ∈ l → Decls.boundary P t.1.from? = some p → ((Γ.linkOf P t.1.from?).dst.2, t.2.getD []) ∈
       ((l.filter fun t => decide (Decls.boundary P t.1.from? = some p)).map fun t =>
@@ -972,15 +972,13 @@ theorem placement_ok {n : Nat} {t : List (Slot × List EndOp)} (h : placement Γ
 
 /-! ## One result (B3.1.1) -/
 
-theorem Opd.lt_total {o o' : Opd} (h : o.lt o' = false) (h' : o'.lt o = false) (hl : ∀ v, o ≠ .lit v) (hl' : ∀ v, o' ≠ .lit v) :
-    o = o' := by
+theorem Opd.lt_total {N : List Nat} {o o' : Opd} (h : o.lt N o' = false) (h' : o'.lt N o = false) (hl : ∀ v, o ≠ .lit v)
+    (hl' : ∀ v, o' ≠ .lit v) : o = o' := by
   cases o <;> cases o' <;> first
     | exact absurd rfl (hl _)
     | exact absurd rfl (hl' _)
-    | (simp only [Opd.lt, decide_eq_false_iff_not, Bool.or_eq_false_iff, Bool.and_eq_false_imp, beq_iff_eq] at h h'
-       first
-       | (congr 1 <;> omega)
-       | omega)
+    | (simp only [Opd.lt, nameLt, decide_eq_false_iff_not, Bool.or_eq_false_iff, Bool.and_eq_false_imp, decide_eq_true_eq] at h h'
+       grind)
 
 theorem Sym.operands_ne_lit {s : Sym} {r : Role} {o : Opd} (h : o ∈ s.operands r) (v : LVal) : o ≠ .lit v := by
   rintro rfl
@@ -993,8 +991,8 @@ theorem Sym.operands_ne_lit {s : Sym} {r : Role} {o : Opd} (h : o ∈ s.operands
   · cases h
 
 /-- Two lists of ends of the same requests, each the first one, are equal. -/
-theorem Sym.Names.eq_of_first {s : Sym} {q : List Role} : ∀ {es es' : List EndOp}, s.Names es q → s.Names es' q →
-    (∀ x ∈ es.zip es', x.2.opd.lt x.1.opd = false) → (∀ x ∈ es'.zip es, x.2.opd.lt x.1.opd = false) → es = es' := by
+theorem Sym.Names.eq_of_first {N : List Nat} {s : Sym} {q : List Role} : ∀ {es es' : List EndOp}, s.Names es q → s.Names es' q →
+    (∀ x ∈ es.zip es', x.2.opd.lt N x.1.opd = false) → (∀ x ∈ es'.zip es, x.2.opd.lt N x.1.opd = false) → es = es' := by
   induction q with
   | nil => intro es es' h h' _ _; rw [Sym.names_nil.1 h, Sym.names_nil.1 h']
   | cons r q ih =>
