@@ -48,6 +48,33 @@ def rules : Rules where
     (List.range 6).flatMap fun x => [.live (root x), .foot (root x) (root x),
       .ini (root x) (if x = 0 then .init else .uninit), .act (root x), .excl (root x), .framed (root x)]
 
+/-- What the judgment reads in `rules` is guaranteed by the contracts of `Θd` (B1.1.6, B3.6.1). The plan has no local operation, no
+RMW and no CAS. -/
+theorem entire_declares : (rules.on (decls entire) designated).Declares Θd designated := by
+  have none_local : ∀ i h, designated.headAt i = some h → (match h with
+      | .value _ _ | .pure _ _ | .rmw _ _ _ _ | .cas _ _ _ _ _ _ => false | _ => true) = true := by
+    intro i h hi
+    have hlt : i < designated.skel.size := by
+      unfold Plan.headAt at hi
+      split at hi
+      · rename_i e; have := Plan.sub_size e; simp only [Plan.skel, Skel.size] at this; omega
+      · cases hi
+    have key : ∀ i < designated.skel.size, ((designated.headAt i).elim true fun h => match h with
+        | .value _ _ | .pure _ _ | .rmw _ _ _ _ | .cas _ _ _ _ _ _ => false | _ => true) = true := by decide +kernel
+    simpa [hi] using key i hlt
+  exact {
+    valid := fun _ _ h => of_decide_eq_true h
+    ends := fun _ _ _ _ h l hl e => Bool.noConfusion (show true = false from h l hl 40 e)
+    releases := fun _ _ _ => trivial
+    mayOwe := fun _ _ _ => rfl
+    stores := fun _ a _ => show 50 + a % 50 < 100 by omega
+    quiet := fun _ a _ => decide_eq_false (show ¬ 50 + a % 50 = 40 by omega)
+    freeable := fun _ _ _ => ⟨trivial, trivial⟩
+    value := fun _ _ _ h => nomatch none_local _ _ h
+    pure := fun _ _ _ _ h => nomatch none_local _ _ h
+    rmw := fun _ _ _ _ _ _ h => nomatch none_local _ _ h
+    cas := fun _ _ _ _ _ _ _ _ h => nomatch none_local _ _ h }
+
 set_option maxRecDepth 50000 in
 /-- The frontiers of the source (B3.5.5). -/
 theorem frontiers : placement (decls entire) entire.skel 3000 = some (.ok inserted) := by decide +kernel

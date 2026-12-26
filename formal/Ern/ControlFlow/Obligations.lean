@@ -611,7 +611,10 @@ A parameter is a hypothesis on a contract. It exempts no use from its required c
   and the declared orders (B3.1.1, B3.2). A datum without a legality. Its elaboration from a source is owed by
   Specification 4 and by B4 for the interfaces.
 * `Rules`: what the static judgment reads of the contracts (B3.6.1), and the facts of the entry. A datum: that it
-  agrees with `Contracts` and with the entry is a premise of any use on executions.
+  agrees with `Contracts` and with the entry is a premise of any use on executions. **Stated** for the types, the
+  duties, the provider and the local operations: `Rules.Declares`, inhabited for the plan `entire` of the test
+  modules. The class and the pinning of the leaf that a role designates, the real dependencies, the ended pinning
+  obligations and the facts of the entry await the identities of an execution (line L5).
 * `UnitDecl.prov`, `UnitDecl.owner`: the provider and the owner place of a unit. Data of the plan. Their
   installation at the entry of a body is owed by B4.
 * `Way.reason`: the reason of a transfer. A datum of the plan. Its classification is owed by B5.

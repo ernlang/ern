@@ -92,8 +92,8 @@ def wPureFn : WOp → List LVal → LVal
 `ends`, which admits every end unless a witness declares one (B2.3.2). The valid values of a leaf are the numbers below 100, its raw
 decoding admits every number (B1.4.6–8: the two are kept apart); a modification adds its operand
 modulo 100; the comparison is equality, strong or weak; no protocol of a Synchronized leaf is
-named; the passive representation of the authority `a` is `a + 50`; the leaves have one type (B3.9.1); a
-declared dependency is taken as real (S1 §64.2). -/
+named; the passive representation of the authority `a` is `50 + a % 50`, a valid value for every `a`; the leaves
+have one type (B3.9.1); a declared dependency is taken as real (S1 §64.2). -/
 abbrev capΘ (at4 : List Nat) (sat : Sat)
     (ends : EndPoint → EndPart → Boundary → Prop := endByPlace fun _ => True) : Contracts where
   ks := capK at4 sat
@@ -122,7 +122,7 @@ abbrev capΘ (at4 : List Nat) (sat : Sat)
   Strong q := q = true
   Protocol _ _ _ _ := False
   EndAdmissible := ends
-  repr a := a + 50
+  repr a := 50 + a % 50
   ty _ := 0
   ty_law _ _ _ _ := ⟨Iff.rfl, Iff.rfl⟩
   Depends _ _ _ _ := True
@@ -319,7 +319,7 @@ def Check (c : Nat) (r : Demand (capΘ at4 sat ends)) (S : SC) (V : Content) : P
   | .transfer _ src _ dst => TransferPreC (capΘ at4 sat ends).ks.toK S c src dst ∧
       HXfer (capΘ at4 sat ends) S.P src dst
   | .depend _ q x => DependPreC S c q x
-  | .install x _ p => StorePreC S c x p ∧ (Ordinary (capΘ at4 sat ends) p → x + 50 < 100)
+  | .install x _ p => StorePreC S c x p ∧ (Ordinary (capΘ at4 sat ends) p → 50 + x % 50 < 100)
   | .pin _ p => PinPre (S.view c) p
   | .unpin _ p o => UnpinPre (capΘ at4 sat ends).ks.toK (S.view c) o ∧
       OptP (S.pins[o]?) (fun ob => ob.place = p) False

@@ -7,6 +7,7 @@ import Ern.ControlFlow.Total
 
 * `Rules.on`: the contracts name the positions of the base plan (B3.1.1); the judgment reads them at the positions of the
   designated plan;
+* `Rules.Declares`: the data that the judgment reads are guaranteed by the contracts;
 * `Judged`: the static judgment of a source is that of its designated plan. No other plan is considered (B3.1.1, B3.7.1);
 * `judge`: the verdict, which is computed, with the unmet obligations or the formation error.
 -/
@@ -36,6 +37,39 @@ theorem Rules.on_kept {Γ : Decls} {G : Rules} {b d : Plan Θ X} (h : Designated
   rw [erase_designated h] at hk
   exact ⟨by simpa using hk, by simp [Rules.on, ht], by simp [Rules.on, ht], by simp [Rules.on, ht],
     by simp [Rules.on, ht], by simp [Rules.on, ht], by simp [Rules.on, ht]⟩
+
+/-- What the judgment reads of the contracts for the plan `d` is what the contracts `Θ` guarantee (B1.1.6, B3.6.1): independent
+guarantees of type, of termination and of the provider, to establish for each `G`. The scalars `vs` are the operands in the
+order of the request. The class and the pinning of a leaf (`atomic`, `fixed`), a real dependency (`real`), an ended pinning
+obligation (`ended`) and the facts `entry` are not in it: they need the identities of an execution. -/
+structure Rules.Declares (Θ : Contracts) (G : Rules) (d : Plan Θ X) : Prop where
+  /-- A value of a type is valid on each leaf of this type (B1.4.6–8; S1 §66.3). -/
+  valid : ∀ l v, G.valid (Θ.ty l) v = true → Θ.Valid l v
+  /-- A place whose contents owe nothing may end at every boundary (B2.3.2, B3.7.3). -/
+  ends : ∀ pt q ls k, (∀ x ∈ ls, ∀ v, x.2 = some v → G.owes (Θ.ty x.1) v = false) → Θ.EndAdmissible pt (.place q ls) k
+  /-- An authority held by a frame has no duty of its own (B3.7.3). -/
+  releases : ∀ pt a k, Θ.EndAdmissible pt (.authority a) k
+  /-- A type with a content that owes is declared so (B3.6.1). -/
+  mayOwe : ∀ t v, G.owes t v = true → G.mayOwe t = true
+  /-- The passive representation of an authority is valid on the leaves declared to store one (B1.1.5; S1 §65). -/
+  stores : ∀ l a, G.stores (Θ.ty l) = true → Θ.Valid l (Θ.repr a)
+  /-- This representation owes nothing on the leaves declared so (B3.7.3). -/
+  quiet : ∀ l a, G.quiet (Θ.ty l) = true → G.owes (Θ.ty l) (Θ.repr a) = false
+  /-- The units of the provider can be released by their roots (S1 §70.2). -/
+  freeable : G.freeable = true → ∀ p a, Θ.ks.toK.Deallocable p ∧ Θ.ks.toK.FreeCompat p a
+  /-- The local operations are in their contract, with results of the declared types (B1.4.1). -/
+  value : ∀ i τ v, d.headAt i = some (.value τ v) → G.domain i = true → Θ.LocalOK τ v
+  pure : ∀ i f args vs, d.headAt i = some (.pure f args) → G.domain i = true → validAll G (G.args i) vs = true →
+    let as := vs.map fun v => LVal.data [v]
+    Θ.pureDom f as ∧ Θ.LocalOK (Θ.pureTy f) (Θ.pureFn f as) ∧
+      ∃ rs, Θ.pureFn f as = .data rs ∧ validAll G (G.out i) rs = true
+  /-- An RMW and a CAS are in their contract, and an RMW keeps the validity of the content (B1.4.6–8). -/
+  rmw : ∀ i a o f args vs, d.headAt i = some (.rmw a o f args) → G.domain i = true → validAll G (G.args i) vs = true →
+    let as := vs.map fun v => LVal.data [v]
+    Θ.modDom f as ∧ ∀ l v, Θ.Valid l v → Θ.Valid l (Θ.modFn f as v) ∧
+      ∃ rs, Θ.modRes f as v (Θ.modFn f as v) = .data rs ∧ validAll G (G.out i) rs = true
+  cas : ∀ i a s f c e n v, d.headAt i = some (.cas a s f c e n) → G.domain i = true → validAll G (G.args i) [v] = true →
+    Θ.cmpDom c v
 
 /-- The static judgment of a source (B3.6, B3.7): it holds of the designated plan of its base plan. -/
 def Judged (Γ : Decls) (G : Rules) (b : Plan Θ X) : Prop := ∃ d, Designated Γ b d ∧ Static Γ (G.on Γ d) d
