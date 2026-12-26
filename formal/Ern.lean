@@ -116,6 +116,7 @@ import Ern.ControlFlow.Request
 import Ern.ControlFlow.Reuse
 import Ern.ControlFlow.Scope
 import Ern.ControlFlow.Solve
+import Ern.ControlFlow.Sound
 import Ern.ControlFlow.State
 import Ern.ControlFlow.Static
 import Ern.ControlFlow.Structured
