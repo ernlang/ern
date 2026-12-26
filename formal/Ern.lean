@@ -94,6 +94,7 @@ import Ern.ControlFlow.Finite
 import Ern.ControlFlow.Flow
 import Ern.ControlFlow.Follow
 import Ern.ControlFlow.Graph
+import Ern.ControlFlow.Heads
 import Ern.ControlFlow.Hygiene
 import Ern.ControlFlow.Identity
 import Ern.ControlFlow.Interface
