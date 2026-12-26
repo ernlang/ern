@@ -30,7 +30,16 @@ def entryDecl (places : UnitShape) (valued residual : List Nat := []) (route : L
 /-- The contracts of `Θ₂` read by the judgment, with the facts of this entry: the root authorities are held by the frame, the
 leaves of `init` are initialized, and the frame has a caller. -/
 def entryRules (places : UnitShape) (init : List Nat := [0]) : Rules where
+  atomic _ := false
+  fixed _ := false
   valid _ v := decide (v < 100)
+  owes _ _ := false
+  mayOwe _ := false
+  stores _ := true
+  outer _ := false
+  freeable := true
+  domain _ := true
+  real _ := true
   rights := (Decls.rootsOf places).length
   entry := .caller ::
     ((List.range places.length).flatMap fun x =>

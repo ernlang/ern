@@ -125,6 +125,7 @@ import Ern.Corpus.ControlFlowBoot
 import Ern.Corpus.ControlFlowCapacity
 import Ern.Corpus.ControlFlowCases
 import Ern.Corpus.ControlFlowClosed
+import Ern.Corpus.ControlFlowCommon
 import Ern.Corpus.ControlFlowComplete
 import Ern.Corpus.ControlFlowConservative
 import Ern.Corpus.ControlFlowContent
@@ -147,6 +148,7 @@ import Ern.Corpus.ControlFlowKernel
 import Ern.Corpus.ControlFlowLoops
 import Ern.Corpus.ControlFlowOccurrences
 import Ern.Corpus.ControlFlowPlaced
+import Ern.Corpus.ControlFlowRegimes
 import Ern.Corpus.ControlFlowResumed
 import Ern.Corpus.ControlFlowReuse
 import Ern.Corpus.ControlFlowRoutes

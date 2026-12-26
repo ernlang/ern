@@ -12,30 +12,30 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
 
 /-! ## Joins (B3.2.1, B3.5.6) -/
 
-/-- Two paths create a role `z` on the place 1, a role `x` from it and a role `y` on the place 2, in two orders, and a join
-receives them under the names 20 for `x`, 21 for `y` and 22 for `z`. -/
+/-- Two paths, chosen by a scalar read at the provider, create a role `z` on the place 1, a role `x` from it and a role `y` on
+the place 2, in two orders, and a join receives them under the names 20 for `x`, 21 for `y` and 22 for `z`. -/
 def merged : Plan Θ₂ WX :=
-  .block 5 none (.cond (.var 0)
+  .seq (look 0 (some 50)) <| .block 5 none (.cond (.var 50)
     (line [obs 1 32, obs 32 30 .observe, obs 2 31, .intro 20 (.var 30), .intro 21 (.var 31), .intro 22 (.var 32),
       .exit ⟨5, .ordinary, 0⟩ none])
     (line [obs 2 41, obs 1 42, obs 42 40 .observe, .intro 20 (.var 40), .intro 21 (.var 41), .intro 22 (.var 42),
       .exit ⟨5, .ordinary, 1⟩ none]))
 
-abbrev useAll : Plan Θ₂ WX := when' (line [look 20, look 21, look 22])
+abbrev useAll : Plan Θ₂ WX := .cond (.var 50) (line [look 20, look 21, look 22]) .skip
 
 /-- **B-09**. With the common positions 20, 21, 22 at the join, one order for both paths: `y`, whose position is the
 greatest among the requests without predecessor, then `x`, then `z`, from which `x` derives. -/
 theorem common_positions :
-    Frontiers (flat 4 [] [] [] [(2, [20, 21, 22])]) (local' [merged, useAll])
-      [(aft 51, [o3 22]), (aft 48, [o3 21]), (aft 44, [o3 20]),
-        (.branch 42 false none, [o3 21, o3 20, o3 22])] := by decide +kernel
+    Frontiers (flat 4 [] [] [] [(6, [20, 21, 22])]) (local' [merged, useAll])
+      [(aft 55, [o3 22]), (aft 52, [o3 21]), (aft 48, [o3 20]),
+        (.branch 46 false none, [o3 21, o3 20, o3 22])] := by decide +kernel
 
 /-- **B-09**. A declared order against the derivation gives opposite precedences; without a common position the names
 designate two roles. Both are formation errors. -/
 theorem no_common_order :
-    Misformed { flat 4 [] [] [] [(2, [20, 21, 22])] with before := [((3, 2), (3, 0))] } (local' [merged, useAll])
+    Misformed { flat 4 [] [] [] [(6, [20, 21, 22])] with before := [((7, 2), (7, 0))] } (local' [merged, useAll])
       (.cyclic ⟨.done, [.scope ⟨0, [], [20, 21, 22], false⟩]⟩) ∧
-    Misformed (flat 4) (local' [merged, useAll]) (.ambiguous 51) := by decide +kernel
+    Misformed (flat 4) (local' [merged, useAll]) (.ambiguous 55) := by decide +kernel
 
 /-! ## Deferred actions (B5.6.1–2) -/
 

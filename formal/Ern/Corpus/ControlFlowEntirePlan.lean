@@ -35,13 +35,19 @@ def decls (b : Body) : Decls where
     | _ => []
 
 /-- The contracts of `Θd`, and the facts of the entry of the plan: the frame holds the root of each place, and the provider only
-is initialized. -/
+is initialized. The write of 0 in the place 3, at the position 48, discharges the duty of the content that it overwrites. -/
 def rules : Rules where
   ty _ := 0
+  atomic _ := false
+  fixed _ := false
   valid _ v := decide (v < 100)
   owes _ v := decide (v = 40)
   mayOwe _ := true
+  stores _ := true
   quiet _ := true
+  outer _ := false
+  freeable := true
+  settles i := if i = 48 then some true else none
   rights := 6
   cap := 1
   entry := .caller :: names.flatMap (fun p => [.bound p.1, .right p.1 0 (root p.2), .place p.1 0 (root p.2)]) ++

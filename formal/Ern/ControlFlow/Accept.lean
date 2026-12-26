@@ -23,8 +23,8 @@ has none. -/
 def Rules.on (Γ : Decls) (G : Rules) (d : Plan Θ X) : Rules :=
   let at_ := fun {α : Type} (f : Nat → α) (z : α) (i : Nat) => (((d.trace 0)[i]?).join).elim z f
   { G with
-    route := at_ Γ.route [], domain := at_ G.domain true, out := at_ G.out [], args := at_ G.args [],
-    truth := at_ G.truth 0, real := at_ G.real true, ended := at_ G.ended false }
+    route := at_ Γ.route [], domain := at_ G.domain false, out := at_ G.out [], args := at_ G.args [],
+    truth := at_ G.truth 0, real := at_ G.real false, ended := at_ G.ended false, settles := at_ G.settles none }
 
 /-- An operation of the designated plan that keeps a position is that of the base plan at this position, and the judgment reads
 for it the data of this position (B3.1.1, B3.2.2). -/
@@ -32,16 +32,25 @@ theorem Rules.on_kept {Γ : Decls} {G : Rules} {b d : Plan Θ X} (h : Designated
     (ht : (d.trace 0)[i]? = some (some j)) (ho : d.heads[i]? = some (some o)) :
     b.heads[j]? = some (some o) ∧ (G.on Γ d).route i = Γ.route j ∧ (G.on Γ d).domain i = G.domain j ∧
       (G.on Γ d).out i = G.out j ∧ (G.on Γ d).args i = G.args j ∧ (G.on Γ d).real i = G.real j ∧
-      (G.on Γ d).ended i = G.ended j := by
+      (G.on Γ d).ended i = G.ended j ∧ (G.on Γ d).settles i = G.settles j := by
   have hk := (d.trace_heads 0 (shared_designated h)) i j o ht ho
   rw [erase_designated h] at hk
   exact ⟨by simpa using hk, by simp [Rules.on, ht], by simp [Rules.on, ht], by simp [Rules.on, ht],
-    by simp [Rules.on, ht], by simp [Rules.on, ht], by simp [Rules.on, ht]⟩
+    by simp [Rules.on, ht], by simp [Rules.on, ht], by simp [Rules.on, ht], by simp [Rules.on, ht]⟩
+
+/-- The value `v` belongs to the type `t` (B1.4.6–8; S1 §66.3): the declaration says so, or it is valid on a leaf of this type. -/
+def Rules.Belongs (Θ : Contracts) (G : Rules) (t v : Nat) : Prop := G.valid t v = true ∨ ∃ l, Θ.ty l = t ∧ Θ.Valid l v
+
+/-- The values `vs` belong to the types `ts`, in this order. -/
+def Rules.AllOf (Θ : Contracts) (G : Rules) : List Nat → List Nat → Prop
+  | [], [] => True
+  | t :: ts, v :: vs => G.Belongs Θ t v ∧ G.AllOf Θ ts vs
+  | _, _ => False
 
 /-- What the judgment reads of the contracts for the plan `d` is what the contracts `Θ` guarantee (B1.1.6, B3.6.1): independent
 guarantees of type, of termination and of the provider, to establish for each `G`. The scalars `vs` are the operands in the
-order of the request. The class and the pinning of a leaf (`atomic`, `fixed`), a real dependency (`real`), an ended pinning
-obligation (`ended`) and the facts `entry` are not in it: they need the identities of an execution. -/
+order of the request. The class and the pinning of a leaf (`atomic`, `shared`, `sized`, `fixed`), a real dependency (`real`), an
+ended pinning obligation (`ended`) and the facts `entry` are not in it: they need the identities of an execution. -/
 structure Rules.Declares (Θ : Contracts) (G : Rules) (d : Plan Θ X) : Prop where
   /-- A value of a type is valid on each leaf of this type (B1.4.6–8; S1 §66.3). -/
   valid : ∀ l v, G.valid (Θ.ty l) v = true → Θ.Valid l v
@@ -59,16 +68,16 @@ structure Rules.Declares (Θ : Contracts) (G : Rules) (d : Plan Θ X) : Prop whe
   freeable : G.freeable = true → ∀ p a, Θ.ks.toK.Deallocable p ∧ Θ.ks.toK.FreeCompat p a
   /-- The local operations are in their contract, with results of the declared types (B1.4.1). -/
   value : ∀ i τ v, d.headAt i = some (.value τ v) → G.domain i = true → Θ.LocalOK τ v
-  pure : ∀ i f args vs, d.headAt i = some (.pure f args) → G.domain i = true → validAll G (G.args i) vs = true →
+  pure : ∀ i f args vs, d.headAt i = some (.pure f args) → G.domain i = true → G.AllOf Θ (G.args i) vs →
     let as := vs.map fun v => LVal.data [v]
     Θ.pureDom f as ∧ Θ.LocalOK (Θ.pureTy f) (Θ.pureFn f as) ∧
-      ∃ rs, Θ.pureFn f as = .data rs ∧ validAll G (G.out i) rs = true
+      ∃ rs, Θ.pureFn f as = .data rs ∧ G.AllOf Θ (G.out i) rs
   /-- An RMW and a CAS are in their contract, and an RMW keeps the validity of the content (B1.4.6–8). -/
-  rmw : ∀ i a o f args vs, d.headAt i = some (.rmw a o f args) → G.domain i = true → validAll G (G.args i) vs = true →
+  rmw : ∀ i a o f args vs, d.headAt i = some (.rmw a o f args) → G.domain i = true → G.AllOf Θ (G.args i) vs →
     let as := vs.map fun v => LVal.data [v]
     Θ.modDom f as ∧ ∀ l v, Θ.Valid l v → Θ.Valid l (Θ.modFn f as v) ∧
-      ∃ rs, Θ.modRes f as v (Θ.modFn f as v) = .data rs ∧ validAll G (G.out i) rs = true
-  cas : ∀ i a s f c e n v, d.headAt i = some (.cas a s f c e n) → G.domain i = true → validAll G (G.args i) [v] = true →
+      ∃ rs, Θ.modRes f as v (Θ.modFn f as v) = .data rs ∧ G.AllOf Θ (G.out i) rs
+  cas : ∀ i a s f c e n v, d.headAt i = some (.cas a s f c e n) → G.domain i = true → G.AllOf Θ (G.args i) [v] →
     Θ.cmpDom c v
 
 /-- The static judgment of a source (B3.6, B3.7): it holds of the designated plan of its base plan. -/

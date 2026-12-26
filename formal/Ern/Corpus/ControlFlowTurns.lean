@@ -36,10 +36,13 @@ theorem skipped_action :
   decide +kernel
 
 /-- **B-08**, with a unit that survives the turn: its occurrence stays open, each dependency is a demand of it, and the
-anchor of the last turn is a second instance of one role. -/
+anchor of the last turn is a second instance of one role. An explicit O12 at the end of the turn closes the occurrence. -/
 theorem unit_across_turns :
     Misformed (turnDecl 0 [2]) (line [put 1 1, .loop (line [obs 1 20, dep 2 20, put 2 7, look 2])])
-      (.multiple (.aut ⟨7, 0, true⟩)) := by decide +kernel
+      (.multiple (.aut ⟨7, 0, true⟩)) ∧
+    -- an explicit end of the unit in each turn closes its occurrence
+    Frontiers (turnDecl 0 [2]) (line [put 1 1, .loop (line [obs 1 20, dep 2 20, put 2 7, look 2, endAt 2])])
+      [(aft 21, [o3 20])] := by decide +kernel
 
 /-- The suspension by the derivative of one turn ends with it: the next turn creates another one, and the stored role is
 required across the turns. -/

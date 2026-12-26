@@ -56,6 +56,17 @@ inductive Atom where
   | caller
 deriving DecidableEq, Repr
 
+/-- The authorities that an atom names. -/
+def Atom.auts : Atom → List Ref
+  | .right _ _ a | .act a | .excl a | .framed a | .held a _ | .foot a _ | .dep _ a => [a]
+  | .via a b | .org a b => [a, b]
+  | _ => []
+
+/-- The key of a fact on a name. -/
+def Atom.key : Atom → Option NKey
+  | .bound k | .right k _ _ | .place k _ _ | .fits k _ | .owing k _ | .oblig k _ => some k
+  | _ => none
+
 /-! ## Queries -/
 
 /-- The queries (B3.6.2): formulas on the atoms. `any` is an unknown truth. The second part of a connective is delayed: it is
@@ -118,9 +129,10 @@ def Query.subst (σ : Atom → Query) : Query → Query
 /-! ## The contracts read by the judgment -/
 
 /-- What the judgment reads of the contracts (B3.6.1): the data by kind of leaf, and by position of the plan. It is not read
-by the designation (B3.1.1).
+by the designation (B3.1.1). A datum that is not declared refuses: an unknown proof is a refusal (B3.6.3).
 
 * `ty`, `atomic`, `fixed`: the declared type of a kind of leaf, its class, and its static pinning;
+* `shared`, `sized`: a leaf of the kind is `SharedMutable`, and its atomic unit has a physical size (S1 §68.1; S2 C37.3, C38);
 * `valid`, `owes`, `mayOwe`, `stores`, `quiet`: a value belongs to a type; its content has a termination duty; some content of
   the type may have one; the type admits the passive representation of an authority, which has no duty;
 * `outer`: a place of the entry that belongs to a frame below that of the entry;
@@ -131,50 +143,56 @@ by the designation (B3.1.1).
 * `domain`: the contract of a local or Atomic operation of this position is established for scalar arguments of the types `args` (B1.4.6);
   `out`: the types of its result; `truth`: the type of the scalar that a condition tests;
 * `real`: the O5 of this position is a real dependency (S1 §64.2); `ended`: the obligation of this pinning site is ended
-  (S1 §75). -/
+  (S1 §75);
+* `settles`: what the operation of this position does, on its normal issue, of the termination duty of a content that it
+  overwrites: it discharges it, or it keeps it due (B3.7.3). -/
 structure Rules where
   ty : Nat → Nat := id
-  atomic : Nat → Bool := fun _ => false
-  fixed : Nat → Bool := fun _ => false
-  valid : Nat → Nat → Bool := fun _ _ => true
-  owes : Nat → Nat → Bool := fun _ _ => false
-  mayOwe : Nat → Bool := fun _ => false
-  stores : Nat → Bool := fun _ => true
+  atomic : Nat → Bool
+  fixed : Nat → Bool := fun _ => true
+  shared : Nat → Bool := fun _ => false
+  sized : Nat → Bool := fun _ => false
+  valid : Nat → Nat → Bool := fun _ _ => false
+  owes : Nat → Nat → Bool := fun _ _ => true
+  mayOwe : Nat → Bool := fun _ => true
+  stores : Nat → Bool := fun _ => false
   quiet : Nat → Bool := fun _ => false
-  outer : Ref → Bool := fun _ => false
+  outer : Ref → Bool := fun _ => true
   rights : Nat := 0
   entry : List Atom := []
   cap : Nat := 0
-  freeable : Bool := true
+  freeable : Bool := false
   route : Nat → List Opd := fun _ => []
-  domain : Nat → Bool := fun _ => true
+  domain : Nat → Bool := fun _ => false
   out : Nat → List Nat := fun _ => []
   args : Nat → List Nat := fun _ => []
   truth : Nat → Nat := fun _ => 0
-  real : Nat → Bool := fun _ => true
+  real : Nat → Bool := fun _ => false
   ended : Nat → Bool := fun _ => false
+  settles : Nat → Option Bool := fun _ => none
 
 /-! ## Roles -/
 
 section
 variable (Γ : Decls) (P : Skel) (G : Rules)
 
-/-- The number of authorities that the position `i` creates (B3.2.1). -/
+/-- The number of authorities that the position `i` creates, or names as the common positions of its join (B3.2.1). -/
 def madeAt (i : Nat) : Nat := match P.sub i with
   | some (.op (.derive _) _ _ _) => 1
   | some (.op (.split _ rs) _ _ _) => rs.length
+  | some (.block _ _ _) | some (.loop _) => (Γ.common i).length
   | _ => ((P.declAt i).bind (·.unit)).elim 0 fun u => (Decls.rootsOf u.shape).length
 
 /-- The authorities of the site `s`. -/
 def rightsOf (s : Nat) : List Ref := match s with
   | 0 => (List.range G.rights).map (⟨0, ·, false⟩)
-  | i + 1 => (List.range (madeAt P i)).map (⟨i + 1, ·, false⟩)
+  | i + 1 => (List.range (madeAt Γ P i)).map (⟨i + 1, ·, false⟩)
 
 /-- The places of the site `s`. -/
 def spotsOf (s : Nat) : List Ref := (List.range (Γ.shape P s).length).map (⟨s, ·, false⟩)
 
 def sites : List Nat := List.range (P.size + 1)
-def auths : List Ref := (sites P).flatMap (rightsOf P G)
+def auths : List Ref := (sites P).flatMap (rightsOf Γ P G)
 def store : List Ref := (sites P).flatMap (spotsOf Γ P)
 
 /-- The positions that create a unit, and those that pin. -/
@@ -189,13 +207,17 @@ def kindOf (p : Ref) : Nat := (((Γ.shape P p.site)[p.ix]?).map (·.2)).getD 0
 /-- The types of the leaves of a place. -/
 def typesOf (p : Ref) : List Nat := (Γ.leaves P p).map fun l => G.ty (kindOf Γ P l)
 
-/-- The lists of types that the queries name. -/
+/-- The lists of types that the queries name: those of the places and of their leaves, of the results, the arguments and the
+tests. -/
 def shapes : List (List Nat) :=
-  ((store Γ P).map (typesOf Γ P G) ++ (store Γ P).map (fun l => [G.ty (kindOf Γ P l)])).foldl
-    (fun l t => if t ∈ l then l else l ++ [t]) []
+  ((store Γ P).map (typesOf Γ P G) ++ (store Γ P).map (fun l => [G.ty (kindOf Γ P l)]) ++
+    (List.range P.size).flatMap fun i => match P.sub i with
+      | some (.op _ _ _ _) => (if G.out i = [] then [] else [G.out i]) ++ (G.args i).map ([·])
+      | some (.cond _ _) => [[G.truth i]]
+      | _ => []).foldl (fun l t => if t ∈ l then l else l ++ [t]) []
 
 /-- The number of components of a name. -/
-def width : Nat := (List.range P.size).foldl (fun n i => max n (madeAt P i)) 0 + 1
+def width : Nat := (List.range P.size).foldl (fun n i => max n (madeAt Γ P i)) 0 + 1
 
 end
 
@@ -209,24 +231,24 @@ open Query
 /-- `p` is in the origin chain of `c` (S1 §43): a path of the relation of origin. -/
 def anc : Nat → Ref → Ref → Query
   | 0, _, _ => .ff
-  | n + 1, c, p => ex (auths P G) fun o => .and (.fact (.org c o)) (if o = p then .tt else anc n o p)
+  | n + 1, c, p => ex (auths Γ P G) fun o => .and (.fact (.org c o)) (if o = p then .tt else anc n o p)
 
 /-- `p` is in the origin chain of `c`. -/
-def desc (c p : Ref) : Query := anc P G (auths P G).length c p
+def desc (c p : Ref) : Query := anc Γ P G (auths Γ P G).length c p
 
 /-- `j` is `a` or an origin of it (S1 §63.4). -/
-def chain (a j : Ref) : Query := if j = a then .tt else desc P G a j
+def chain (a j : Ref) : Query := if j = a then .tt else desc Γ P G a j
 
 /-- An authority that has an origin. -/
-def derived (a : Ref) : Query := ex (auths P G) fun o => .fact (.org a o)
+def derived (a : Ref) : Query := ex (auths Γ P G) fun o => .fact (.org a o)
 
 /-- The effective right of `a` on the leaf `l` permits the mode `m` (S1 §43): `Modify` without an active descendant that covers
 the leaf, `Observe` without one in `Modify`. -/
 def allows (m : Mode) (a l : Ref) : Query :=
   .and (.and (.fact (.act a)) (.fact (.foot a l))) <| .and (match m with | .modify => .fact (.excl a) | .observe => .tt) <|
-    all (auths P G) fun c => .not (.and (.fact (.foot c l)) (.and (match m with
+    all (auths Γ P G) fun c => .not (.and (.fact (.foot c l)) (.and (match m with
       | .modify => .tt
-      | .observe => .fact (.excl c)) (desc P G c a)))
+      | .observe => .fact (.excl c)) (desc Γ P G c a)))
 
 /-- `ExercisableAt` by the designated route (B3.2.2, B3.6.2; S1 §43): `R a b` tells that `b` is the designated provider of the
 holder of `a`. No other provider is searched. -/
@@ -234,24 +256,31 @@ def exer (R : Ref → Ref → Query) (m : Mode) : Nat → Ref → Query
   | 0, _ => .ff
   | n + 1, a => .and (.and (.fact (.act a)) (match m with | .modify => .fact (.excl a) | .observe => .tt)) <|
       .or (.fact (.framed a)) <| ex (store Γ P) fun h => .and (.fact (.held a h)) <|
-        ex (auths P G) fun b => .and (R a b) <| .and (exer R m n b) <|
-          all (Γ.leaves P h) fun l => allows P G m b l
+        ex (auths Γ P G) fun b => .and (R a b) <| .and (exer R m n b) <|
+          all (Γ.leaves P h) fun l => allows Γ P G m b l
 
 /-- The authority `a` is exercisable in the mode `m`. -/
-def exercise (R : Ref → Ref → Query) (m : Mode) (a : Ref) : Query := exer Γ P G R m ((auths P G).length + 1) a
+def exercise (R : Ref → Ref → Query) (m : Mode) (a : Ref) : Query := exer Γ P G R m ((auths Γ P G).length + 1) a
 
 /-- The authority `a` grounds the right `m` on the place `p` (S1 §43). -/
 def grounds (R : Ref → Ref → Query) (m : Mode) (a p : Ref) : Query :=
-  .and (exercise Γ P G R m a) (all (Γ.leaves P p) fun l => allows P G m a l)
+  .and (exercise Γ P G R m a) (all (Γ.leaves P p) fun l => allows Γ P G m a l)
+
+/-- The unit of the position `i` is owned, transitively, by a place that `sel` selects: a path of the relation of ownership
+(S1 §40). -/
+def dies (sel : Ref → Bool) : Nat → Nat → Query
+  | 0, _ => .ff
+  | n + 1, i => ex (store Γ P) fun h => .and (.fact (.own i h)) (if sel h then .tt else match h.site with
+      | 0 => .ff
+      | j + 1 => dies sel n j)
+
+/-- The place `h` is selected, or belongs to a unit that a selected place owns. -/
+def gone (sel : Ref → Bool) (h : Ref) : Query := if sel h then .tt else match h.site with
+  | 0 => .ff
+  | i + 1 => dies Γ P sel (P.size + 1) i
 
 /-- The place `p` belongs to the current frame (S1 §44): declared for a place of the entry, that of its owner for a unit. -/
-def inner : Nat → Ref → Query
-  | 0, _ => .ff
-  | n + 1, p => match p.site with
-    | 0 => Query.when (G.outer p = false)
-    | i + 1 => ex (store Γ P) fun h => .and (.fact (.own i h)) (inner n h)
-
-def home (p : Ref) : Query := inner Γ P G ((unitSites P).length + 2) p
+def home (p : Ref) : Query := gone Γ P (fun h => decide (h.site = 0) && !G.outer h) p
 
 /-- The holder of an authority belongs to the current frame. -/
 def homeR (a : Ref) : Query :=
@@ -260,26 +289,14 @@ def homeR (a : Ref) : Query :=
 /-- The frame of the effective anchor of `x` is that of the place `q` or an ancestor (S1 §44): with two frames, a root held by
 the current one anchors only its own places. -/
 def anchorOK (x q : Ref) : Query :=
-  .and (.fact (.act x)) <| all (auths P G) fun r => .imp (.and (chain P G x r) (.and (.not (derived P G r)) (homeR Γ P G r)))
+  .and (.fact (.act x)) <| all (auths Γ P G) fun r => .imp (.and (chain Γ P G x r) (.and (.not (derived Γ P G r)) (homeR Γ P G r)))
     (home Γ P G q)
 
 /-- The anchors of the places that contain the leaf `l` are active (S1 §44). -/
 def valids (l : Ref) : Query :=
-  all (Γ.above P l) fun q => all (auths P G) fun x => .imp (.fact (.dep q x)) (.fact (.act x))
+  all (Γ.above P l) fun q => all (auths Γ P G) fun x => .imp (.fact (.dep q x)) (.fact (.act x))
 
 /-! ## Ended roles (B3.6.3; S1 §69, §70) -/
-
-/-- The unit of the position `i` is owned, transitively, by a place that `sel` selects: a path of the relation of ownership. -/
-def dies (sel : Ref → Bool) : Nat → Nat → Query
-  | 0, _ => .ff
-  | n + 1, i => ex (store Γ P) fun h => .and (.fact (.own i h)) (if sel h then .tt else match h.site with
-      | 0 => .ff
-      | j + 1 => dies sel n j)
-
-/-- The place `h` is selected, or belongs to a unit that dies with the selected places. -/
-def gone (sel : Ref → Bool) (h : Ref) : Query := if sel h then .tt else match h.site with
-  | 0 => .ff
-  | i + 1 => dies Γ P sel ((unitSites P).length + 1) i
 
 /-- What an O12 on `p` selects: its parts. What the O13 of the position `i` selects: its unit. -/
 def partsOf (p q : Ref) : Bool := decide (Γ.Part P q p)
@@ -321,6 +338,11 @@ def Eff.post (E : Eff) (f : Atom) : Query :=
 /-- Two effects at once, on distinct facts. -/
 def Eff.also (E E' : Eff) : Eff := ⟨fun f => .and (E.keep f) (E'.keep f), E.gain ++ E'.gain⟩
 
+/-- An effect, then another one: the conditions of the second are read after the first. -/
+def Eff.next (E E' : Eff) : Eff where
+  keep f := .and (E.keep f) ((E'.keep f).subst E.post)
+  gain := E'.gain.map (fun g => (g.1, g.2.subst E.post)) ++ E.gain.map fun g => (g.1, .and g.2 ((E'.keep g.1).subst E.post))
+
 section
 variable {Θ : Contracts} {X : Type} (Γ : Decls) (P : Skel) (G : Rules)
 
@@ -353,15 +375,10 @@ def fitsAt (o : Opd) (ts : List Nat) : Query := match o with
 def boundAt : Opd → Query
   | .lit _ => .tt
   | .var x => .fact (.bound (nVar x))
-  | .nth x i => ex (auths P G) fun a => .fact (.right (nVar x) (i + 1) a)
+  | .nth x i => ex (auths Γ P G) fun a => .fact (.right (nVar x) (i + 1) a)
 
 /-- The leaves of the place that the operand designates contain `l`. -/
 def covers (o : Opd) (l : Ref) : Query := ex (Γ.above P l) fun p => onPlace o p
-
-/-- The key of a fact on a name. -/
-def Atom.key : Atom → Option NKey
-  | .bound k | .right k _ _ | .place k _ _ | .fits k _ | .owing k _ | .oblig k _ => some k
-  | _ => none
 
 /-- The names of the keys that `sel` selects lose their value. -/
 def forget (sel : NKey → Bool) : Eff := ⟨fun f => Query.when ((f.key.any sel) = false), []⟩
@@ -380,11 +397,11 @@ def owingAt (o : Opd) (t : Nat) : Query := match o with
 
 /-- The facts that a name takes from the operand `o`. -/
 def fromOpd (k : NKey) (o : Opd) : List (Atom × Query) :=
-  (.bound k, boundAt P G o) ::
-  (auths P G).map (fun a => (.right k 0 a, onRight o a)) ++ (store Γ P).map (fun p => (.place k 0 p, onPlace o p)) ++
+  (.bound k, boundAt Γ P G o) ::
+  (auths Γ P G).map (fun a => (.right k 0 a, onRight o a)) ++ (store Γ P).map (fun p => (.place k 0 p, onPlace o p)) ++
   (match o with
-    | .var x => (List.range (width P)).flatMap fun j =>
-        (auths P G).map (fun a => (.right k (j + 1) a, .fact (.right (nVar x) (j + 1) a))) ++
+    | .var x => (List.range (width Γ P)).flatMap fun j =>
+        (auths Γ P G).map (fun a => (.right k (j + 1) a, .fact (.right (nVar x) (j + 1) a))) ++
         (store Γ P).map (fun p => (.place k (j + 1) p, .fact (.place (nVar x) (j + 1) p)))
     | _ => []) ++
   (shapes Γ P G).map (fun ts => (.fits k ts, fitsAt G o ts)) ++
@@ -396,8 +413,8 @@ def fromOpd (k : NKey) (o : Opd) : List (Atom × Query) :=
 /-- The facts that a name takes from the name `k'`. -/
 def fromKey (k k' : NKey) : List (Atom × Query) :=
   (.bound k, .fact (.bound k')) ::
-  ((List.range (width P + 1)).flatMap fun j =>
-    (auths P G).map (fun a => (.right k j a, .fact (.right k' j a))) ++
+  ((List.range (width Γ P + 1)).flatMap fun j =>
+    (auths Γ P G).map (fun a => (.right k j a, .fact (.right k' j a))) ++
     (store Γ P).map (fun p => (.place k j p, .fact (.place k' j p)))) ++
   (shapes Γ P G).map (fun ts => (.fits k ts, .fact (.fits k' ts))) ++
   (singles Γ P G).map (fun t => (.owing k t, .fact (.owing k' t))) ++
@@ -409,13 +426,18 @@ inductive Origin where
   | opd (o : Opd)
   | key (k : NKey)
 
+/-- The bindings of a list that hold after all of them: for a key given twice, the last one. -/
+def lasts {K A : Type} [DecidableEq K] : List (K × A) → List (K × A)
+  | [] => []
+  | p :: l => if l.any fun q => decide (q.1 = p.1) then lasts l else p :: lasts l
+
 /-- Bindings done at once; for a key given twice, the last one holds. -/
 def rebinds (l : List (NKey × Origin)) : Eff where
   keep := fun f => Query.when ((f.key.any fun k => decide (k ∈ l.map (·.1))) = false)
-  gain := (l.zipIdx.filter fun p => (l.drop (p.2 + 1)).all fun q => decide (q.1 ≠ p.1.1)).flatMap fun p => match p.1.2 with
+  gain := (lasts l).flatMap fun p => match p.2 with
     | .none => []
-    | .opd o => fromOpd Γ P G p.1.1 o
-    | .key k => fromKey Γ P G p.1.1 k
+    | .opd o => fromOpd Γ P G p.1 o
+    | .key k => fromKey Γ P G p.1 k
 
 /-- The result of an operation goes to its name: the facts `g` for the key of the name, which loses its old value. -/
 def giving (x : Option Nat) (g : NKey → List (Atom × Query)) (E : Eff) : Eff := match x with
@@ -431,13 +453,15 @@ def ofLit (v : LVal) (k : NKey) : List (Atom × Query) :=
   (.bound k, .tt) :: (shapes Γ P G).map (fun ts => (.fits k ts, fitsAt G (.lit v) ts)) ++
     (singles Γ P G).map fun t => (.owing k t, owingAt G (.lit v) t)
 
-/-- The contents of the place of `d`, with their types and the duty of a single one. -/
+/-- The contents of the place of `d`, with their types and the duty of a single one. That of an ordinary leaf is known by its
+content (B1.4.6). An observation of an Atomic leaf may give every value of its type (B1.4.6–8, B1.8): its duty is unknown. -/
 def ofPlace (d : Opd) (k : NKey) : List (Atom × Query) :=
   (.bound k, .tt) :: (shapes Γ P G).map (fun ts =>
       (.fits k ts, ex (store Γ P) fun p => .and (onPlace d p) (Query.when (typesOf Γ P G p = ts)))) ++
     (singles Γ P G).map fun t => (.owing k t, ex (store Γ P) fun p => .and (onPlace d p)
-      (if typesOf Γ P G p = [t] then ex (Γ.leaves P p) fun l => .fact (.due l)
-        else if (typesOf Γ P G p).length = 1 then unsure G t else .ff))
+      (match Γ.leaves P p with
+        | [l] => if G.ty (kindOf Γ P l) = t ∧ G.atomic (kindOf Γ P l) = false then .fact (.due l) else unsure G t
+        | _ => .ff))
 
 /-- The content of the leaf `l` has a duty after a write of the operand `e` (B3.7.3): that of the operand if it holds one
 content, possible for another value of a type that may have one. -/
@@ -448,11 +472,12 @@ def dueOf (e : Option Opd) (l : Ref) : Query :=
   | some (.var x) => .or (.fact (.owing (nVar x) t)) (.and (.not (.fact (.fits (nVar x) [t]))) (unsure G t))
   | _ => unsure G t
 
-/-- The leaves of the place of `o` are established (O10, O11). -/
-def written (o : Opd) (e : Option Opd) : Eff where
+/-- The leaves of the place of `o` are established (O10, O11). The duty of a content that is overwritten stays due if `m` says
+that the operation keeps it (B3.7.3). -/
+def written (o : Opd) (e : Option Opd) (m : Option Bool) : Eff where
   keep := fun f => match f with
     | .ini l s => if s = .init then .tt else .not (covers Γ P o l)
-    | .due l => .not (covers Γ P o l)
+    | .due l => if m = some false then .tt else .not (covers Γ P o l)
     | _ => .tt
   gain := ((store Γ P).filter fun l => (Γ.kids P l).isEmpty).flatMap fun l =>
     [(.ini l .init, .and (.fact (.live l)) (covers Γ P o l)), (.due l, .and (covers Γ P o l) (dueOf Γ P G e l))]
@@ -466,7 +491,7 @@ def ending {α : Type} (l : List α) (c : α → Query) (cover : Bool) (sel : α
 /-- The new authority `n` (O1, O2): active, held by the current frame, with the origin and the leaves given. -/
 def newRight (n : Ref) (m : Mode) (org : Ref → Query) (foot : Ref → Query) : List (Atom × Query) :=
   [(.act n, .tt), (.framed n, .tt)] ++ (if m = .modify then [(.excl n, .tt)] else []) ++
-    (auths P G).map (fun o => (.org n o, org o)) ++
+    (auths Γ P G).map (fun o => (.org n o, org o)) ++
     ((store Γ P).filter fun l => (Γ.kids P l).isEmpty).map fun l => (.foot n l, foot l)
 
 /-- The facts on the earlier roles of the site `s` do not hold for its new roles (B3.2.1). -/
@@ -500,9 +525,9 @@ def transferring (o d : Opd) : Eff :=
       | .via a _ => .not (ex (store Γ P) fun h => .and (.fact (.held a h)) (out h))
       | .ini l s => if s = .init then .not (out l) else .not (.or (out l) (covers Γ P d l))
       | _ => .tt
-    gain := (auths P G).flatMap (fun a =>
+    gain := (auths Γ P G).flatMap (fun a =>
         (store Γ P).map (fun h' => (.held a h', ex (store Γ P) fun h => .and (.fact (.held a h)) (to h h'))) ++
-        (auths P G).map (fun b => (.via a b, .and (onRight d b) (ex (store Γ P) fun h => .and (.fact (.held a h)) (out h)))) ++
+        (auths Γ P G).map (fun b => (.via a b, .and (onRight d b) (ex (store Γ P) fun h => .and (.fact (.held a h)) (out h)))) ++
         (store Γ P).map fun q' => (.dep q' a, ex (store Γ P) fun q => .and (.fact (.dep q a)) (to q q'))) ++
       (unitSites P).flatMap (fun i => (store Γ P).map fun h' =>
         (.own i h', ex (store Γ P) fun h => .and (.fact (.own i h)) (to h h'))) ++
@@ -518,10 +543,10 @@ def headEff (i : Nat) (h : Head Θ X) (x : Option Nat) : Eff :=
   | .pure _ _ => giving x (ofTypes Γ P G (G.out i)) {}
   | .readV d => giving x (ofPlace Γ P G d) {}
   | .observe d _ => giving x (ofPlace Γ P G d) {}
-  | .write d e => written Γ P G d (some e)
-  | .store d _ e => written Γ P G d (some e)
-  | .rmw d _ _ _ => giving x (ofTypes Γ P G (G.out i)) (written Γ P G d none)
-  | .cas d _ _ _ _ n => giving x (ofPlace Γ P G d) (written Γ P G d (some n))
+  | .write d e => written Γ P G d (some e) (G.settles i)
+  | .store d _ e => written Γ P G d (some e) (G.settles i)
+  | .rmw d _ _ _ => giving x (ofTypes Γ P G (G.out i)) (written Γ P G d none (G.settles i))
+  | .cas d _ _ _ _ n => giving x (ofPlace Γ P G d) (written Γ P G d (some n) (G.settles i))
   | .endV d | .fin (.endV d) => ending Γ P (store Γ P) (onPlace d) false (partsOf Γ P)
   | .release d | .fin (.release d) =>
       { keep := fun f => match f with
@@ -540,20 +565,20 @@ def headEff (i : Nat) (h : Head Θ X) (x : Option Nat) : Eff :=
             (store Γ P).map fun p => (.place k (r.2 + 1) p, match r.1 with | [o] => onPlace o p | _ => onPlace d p))
           { gain := rs.zipIdx.flatMap fun r => newRight Γ P G (n r.2) .modify (onRight d) fun l => ex r.1 fun o => covers Γ P o l }
   | .transfer o d => transferring Γ P G o d
-  | .depend d y => { gain := (store Γ P).flatMap fun q => (auths P G).map fun a => (.dep q a, .and (onPlace d q) (onRight y a)) }
+  | .depend d y => { gain := (store Γ P).flatMap fun q => (auths Γ P G).map fun a => (.dep q a, .and (onPlace d q) (onRight y a)) }
   | .install y d =>
       { keep := fun f => match f with
           | .framed a | .held a _ | .via a _ => .not (onRight y a)
           | .ini l s => if s = .init then .tt else .not (onPlace d l)
-          | .due l => .not (onPlace d l)
+          | .due l => if G.settles i = some false then .tt else .not (onPlace d l)
           | _ => .tt
-        gain := (auths P G).flatMap (fun a =>
+        gain := (auths Γ P G).flatMap (fun a =>
             (store Γ P).flatMap (fun p => [(.held a p, .and (onRight y a) (onPlace d p)), (.dep p a, .and (onRight y a) (onPlace d p))]) ++
-            (auths P G).map fun b => (.via a b, .and (onRight y a) (onRight d b))) ++
+            (auths Γ P G).map fun b => (.via a b, .and (onRight y a) (onRight d b))) ++
           (store Γ P).flatMap fun p => [(.ini p .init, .and (.fact (.live p)) (onPlace d p)),
             (.due p, if G.quiet (G.ty (kindOf Γ P p)) then .ff else .and (onPlace d p) (dueOf Γ P G none p))] }
   | .pin d => (Eff.mk (fun f => Query.when ((match f with | .pinned j _ | .oblig _ j => decide (j = i) | _ => false) = false)) []).also <|
-      giving x (fun k => [(.bound k, .tt), (.oblig k i, .tt)]) { gain := (store Γ P).map fun p => (.pinned i p, onPlace d p) }
+      giving x (fun k => [(.bound k, .tt), (.oblig k i, .tt)] ++ (singles Γ P G).map fun t => (.owing k t, unsure G t)) { gain := (store Γ P).map fun p => (.pinned i p, onPlace d p) }
   | .unpin _ t => { keep := fun f => match f with
       | .pinned j _ => .not ((compOf t).elim .ff fun c => .fact (.oblig c.1 j))
       | _ => .tt }
@@ -568,9 +593,9 @@ def creating (i : Nat) (u : UnitDecl) : Eff :=
         (store Γ P).map (fun h => (.own i h, onPlace u.owner h)) ++
         ((Decls.rootsOf u.shape).zipIdx.flatMap fun r => let n : Ref := ⟨s, r.2, false⟩
           [(.act n, .tt), (.excl n, .tt)] ++ (store Γ P).map (fun h => (.held n h, onPlace u.owner h)) ++
-            (auths P G).map (fun b => (.via n b, onRight u.owner b)) ++
+            (auths Γ P G).map (fun b => (.via n b, onRight u.owner b)) ++
             (Γ.leaves P ⟨s, r.1, false⟩).map fun l => (.foot n l, .tt)) ++
-        u.parts.flatMap fun p => [(.bound (nVar p.1), .tt), (.right (nVar p.1) 0 ⟨s, 0, false⟩, .tt),
+        (lasts u.parts).flatMap fun p => [(.bound (nVar p.1), .tt), (.right (nVar p.1) 0 ⟨s, 0, false⟩, .tt),
           (.place (nVar p.1) 0 ⟨s, p.2, false⟩, .tt)] }
 
 /-- The bindings of an edge without request (B1.2, B2.2.1, B2.7.1, B2.8.1), as `Decls.rebind`. -/
@@ -596,6 +621,49 @@ def binding (n : Node) : Eff :=
         (k.1 = 1 ∧ A.pos ≤ k.2.1 ∧ k.2.1 < A.pos + ((P.sub A.pos).elim 0 Skel.size)))
   | _, _ => {}
 
+/-- The names that an edge of the plan or the entry may bind. -/
+def bindable : List NKey :=
+  G.entry.filterMap Atom.key ++ (List.range P.size).flatMap fun i => nKept i :: match P.sub i with
+    | some (.op _ (some x) _ _) | some (.block _ (some x) _) | some (.intro x _) => [nVar x]
+    | some (.register a _) => a.prep.flatMap fun p => [nVar p.1, nCap i p.1]
+    | some (.scope d _) => d.unit.elim [] fun u => u.parts.map (nVar ·.1)
+    | _ => []
+
+/-- One of the names `xs` designates the authority `r`. -/
+def named (xs : List Nat) (r : Ref) : Query := ex xs fun x => .fact (.right (nVar x) 0 r)
+
+/-- At the arrival at the join of the position `j`, whose common positions have the names `xs`, the authority `r` takes the name
+`c` (B3.2.1, B3.5.6), as `Decls.gather`: that of the first position whose name designates it, or its own, which a common
+position does not keep otherwise. -/
+def becomes (j : Nat) (xs : List Nat) (r c : Ref) : Query :=
+  if c.site = j + 1 then
+    match xs[c.ix]? with
+    | some x => .and (.fact (.right (nVar x) 0 r)) (.not (named (xs.take c.ix) r))
+    | none => .ff
+  else if c = r then .not (named xs r) else .ff
+
+/-- The announced effect of the arrival at the join of the position `j` (B3.2.1, B3.5.6): each fact on an authority goes to the
+name that this authority takes. No authority is created. The facts that name no common position keep their names. -/
+def merging (j : Nat) (xs : List Nat) : Eff where
+  keep := fun f => all f.auts fun a => if a.site = j + 1 then .ff else .not (named xs a)
+  gain :=
+    let A := auths Γ P G
+    let to := becomes j xs
+    let one := fun (c : Ref) (f : Ref → Atom) => (f c, ex A fun r => .and (to r c) (.fact (f r)))
+    let two := fun (c c' : Ref) (f : Ref → Ref → Atom) =>
+      (f c c', ex A fun r => .and (to r c) (ex A fun r' => .and (to r' c') (.fact (f r r'))))
+    (rightsOf Γ P G (j + 1)).flatMap (fun c =>
+      one c .act :: one c .excl :: one c .framed ::
+        (nPay :: bindable P G).flatMap (fun k => (List.range (width Γ P + 1)).map fun i => one c (.right k i ·)) ++
+        (store Γ P).flatMap fun h => [one c (.held · h), one c (.foot · h), one c (.dep h ·)]) ++
+      A.flatMap fun c => A.flatMap fun c' =>
+        if c.site = j + 1 ∨ c'.site = j + 1 then [two c c' .via, two c c' .org] else []
+
+/-- The announced effect of an edge without request: its bindings, then the arrival at a join with common positions. -/
+def arriving (n : Node) : Eff := match Decls.join P n with
+  | some j => if Γ.common j = [] then binding Γ P G n else (binding Γ P G n).next (merging Γ P G j (Γ.common j))
+  | none => binding Γ P G n
+
 /-- The announced effect of the edge out of the node `n` by the issue `e` (B3.6.3, B3.6.4). `hd` gives the operations of the
 plan. No edge is removed because of an obligation. -/
 def edgeEff (hd : Nat → Option (Head Θ X)) (n : Node) (e : Issue) : Eff :=
@@ -604,13 +672,13 @@ def edgeEff (hd : Nat → Option (Head Θ X)) (n : Node) (e : Issue) : Eff :=
     | some (.op _ x _ _), some h => if e = .alt then (match h with
         | .cas d _ _ _ _ _ => giving x (ofPlace Γ P G d) {}
         | _ => {}) else headEff Γ P G i h x
-    | _, _ => binding Γ P G n
+    | _, _ => arriving Γ P G n
   | .opening i => match (P.declAt i).bind (·.unit) with
     | some u => creating Γ P G i u
     | none => {}
   | .close _ _ (.fin x :: _) => headEff (Θ := Θ) (X := X) Γ P G 0 (.fin x) none
   | .close _ A [] => if A.made then ending Γ P [()] (fun _ => .tt) true (fun _ => ofUnit A.pos) else binding Γ P G n
-  | _ => binding Γ P G n
+  | _ => arriving Γ P G n
 
 end
 
@@ -639,51 +707,61 @@ def routed (i : Nat) (_ b : Ref) : Query :=
 def recorded (a b : Ref) : Query := .fact (.via a b)
 
 /-- For every role that the operand may designate. -/
-def forRight (o : Opd) (φ : Ref → Query) : Query := all (auths P G) fun a => .imp (onRight o a) (φ a)
+def forRight (o : Opd) (φ : Ref → Query) : Query := all (auths Γ P G) fun a => .imp (onRight o a) (φ a)
 def forPlace (o : Opd) (φ : Ref → Query) : Query := all (store Γ P) fun p => .imp (onPlace o p) (φ p)
 
 /-- The operand designates one authority and one place. -/
 def resolved (o : Opd) : List Obl :=
-  [(.operand, ex (auths P G) (onRight o)), (.operand, ex (store Γ P) (onPlace o))]
+  [(.operand, ex (auths Γ P G) (onRight o)), (.operand, ex (store Γ P) (onPlace o))]
 
 /-- A leaf of an operand is in this state. -/
 def leafAll (o : Opd) (φ : Ref → Query) : Query := forPlace Γ P o fun p => all (Γ.leaves P p) φ
 
-/-- The conditions of O9 on the place of `o` (S1 §66), with the type of its contents (B1.4.6). -/
-def reading (R : Ref → Ref → Query) (o : Opd) : List Obl :=
+/-- The access in `Observe` to the place of `o`, through its designated authority (B3.2.2; S1 §43, §44): the conditions common to
+O9 and O11 (S1 §66, §68). -/
+def reaching (R : Ref → Ref → Query) (o : Opd) : List Obl :=
   resolved Γ P G o ++
   [(.usable, forPlace Γ P o fun p => .fact (.live p)),
-   (.content, leafAll Γ P o fun l => .fact (.ini l .init)),
-   (.right, forRight P G o fun a => exercise Γ P G R .observe a),
-   (.right, forRight P G o fun a => leafAll Γ P o fun l => allows P G .observe a l),
+   (.right, forRight Γ P G o fun a => exercise Γ P G R .observe a),
+   (.right, forRight Γ P G o fun a => leafAll Γ P o fun l => allows Γ P G .observe a l),
    (.anchor, leafAll Γ P o fun l => valids Γ P G l)]
+
+/-- The leaves of the place of `o` are initialized (S1 §66.1). -/
+def filled (o : Opd) : Obl := (.content, leafAll Γ P o fun l => .fact (.ini l .init))
 
 /-- The exercisable `Modify` over the place of `o`, through its designated authority (B3.2.2; S1 §43). -/
 def modifying (R : Ref → Ref → Query) (o : Opd) : List Obl :=
   resolved Γ P G o ++
   [(.usable, forPlace Γ P o fun p => .fact (.live p)),
-   (.right, forRight P G o fun a => exercise Γ P G R .modify a),
-   (.right, forRight P G o fun a => leafAll Γ P o fun l => allows P G .modify a l)]
+   (.right, forRight Γ P G o fun a => exercise Γ P G R .modify a),
+   (.right, forRight Γ P G o fun a => leafAll Γ P o fun l => allows Γ P G .modify a l)]
 
-/-- The access is ordinary on the leaves of `o` (B1.4.6; S2 C42): on an Atomic leaf, in effective `Modify`. -/
-def ordinary (o : Opd) : Obl := (.regime, forPlace Γ P o fun p =>
+/-- The access is ordinary on the leaves of `o` (B1.4.6; S2 C42): on an Atomic leaf, in `Modify`, effective and exercisable by the
+designated route. -/
+def ordinary (R : Ref → Ref → Query) (o : Opd) : Obl := (.regime, forPlace Γ P o fun p =>
   .imp (.when ((Γ.leaves P p).any (fun l => G.atomic (kindOf Γ P l)) = true))
-    (forRight P G o fun a => .and (.fact (.excl a)) (leafAll Γ P o fun l => allows P G .modify a l)))
+    (forRight Γ P G o fun a => .and (exercise Γ P G R .modify a) (leafAll Γ P o fun l => allows Γ P G .modify a l)))
 
-/-- The place of `o` is one leaf of the class Atomic (S2 C37, C38). -/
-def atomicLeaf (o : Opd) : Obl := (.regime, forPlace Γ P o fun p =>
-  .when ((Γ.leaves P p).length = 1 ∧ (Γ.leaves P p).all (fun l => G.atomic (kindOf Γ P l)) = true))
+/-- The place of `o` is one leaf of the class Atomic, `SharedMutable`, whose unit has a physical size (S1 §68.1; S2 C37, C38). -/
+def atomicLeaf (o : Opd) : Obl := (.regime, forPlace Γ P o fun p => match Γ.leaves P p with
+  | [l] => .when (G.atomic (kindOf Γ P l) = true ∧ G.shared (kindOf Γ P l) = true ∧ G.sized (kindOf Γ P l) = true)
+  | _ => .ff)
+
+/-- The operation of the position `i` overwrites no content with an outstanding duty, unless the plan declares what becomes of
+this duty (B3.3.2, B3.7.3). -/
+def overwriting (i : Nat) (o : Opd) : Obl :=
+  (.duty, if G.settles i = none then leafAll Γ P o fun l => .not (.fact (.due l)) else .tt)
 
 /-- No leaf of the place of `o` holds an authority (B1.4.2–5, the condition on the contents of a holder). -/
-def unheld (o : Opd) : Obl := (.stored, leafAll Γ P o fun l => all (auths P G) fun a =>
-  .not (.and (.fact (.held a l)) (derived P G a)))
+def unheld (o : Opd) : Obl := (.stored, leafAll Γ P o fun l => all (auths Γ P G) fun a =>
+  .not (.and (.fact (.held a l)) (derived Γ P G a)))
 
 /-- The operand `e` gives contents valid for the leaves of the place of `o` (B1.4.2–5). -/
 def typed (o e : Opd) : Obl := (.type, forPlace Γ P o fun p => fitsAt G e (typesOf Γ P G p))
 
 /-- No other authority has an effective right on the leaves of `o` (S1 §67.2). -/
-def alone (o : Opd) : Obl := (.exclusive, forRight P G o fun a => leafAll Γ P o fun l =>
-  all ((auths P G).filter fun b => decide (b ≠ a)) fun b => .not (allows P G .observe b l))
+def alone (o : Opd) : Obl := (.exclusive, forRight Γ P G o fun a => leafAll Γ P o fun l =>
+  all ((auths Γ P G).filter fun b => decide (b ≠ a)) fun b => .not (allows Γ P G .observe b l))
 
 /-- The operands `os` give scalars of the types `ts` (B1.4.6). -/
 def scalars (os : List Opd) (ts : List Nat) : Obl :=
@@ -698,13 +776,13 @@ def scalars (os : List Opd) (ts : List Nat) : Obl :=
 def endable (cover : Bool) (sel : Ref → Bool) (g : Ref) : List Obl :=
   let over := fun j => ex ((store Γ P).filter fun l => (Γ.kids P l).isEmpty) fun l => .and (.fact (.foot j l)) (gone Γ P sel l)
   let top := fun x => ex ((store Γ P).filter fun l => sel l && (Γ.kids P l).isEmpty) fun l => .fact (.foot x l)
-  [(.descendant, all (auths P G) fun j =>
-      .imp (.and (.fact (.act j)) (.and (derived P G j) (over j))) (.or (chain P G g j) (lost Γ P false sel j))),
-   (.descendant, all (auths P G) fun j => .imp (.and (.fact (.act j)) (.not (lost Γ P cover sel j)))
-      (all (auths P G) fun a => .not (.and (lost Γ P cover sel a) (desc P G j a)))),
+  [(.descendant, all (auths Γ P G) fun j =>
+      .imp (.and (.fact (.act j)) (.and (derived Γ P G j) (over j))) (.or (chain Γ P G g j) (lost Γ P false sel j))),
+   (.descendant, all (auths Γ P G) fun j => .imp (.and (.fact (.act j)) (.not (lost Γ P cover sel j)))
+      (all (auths Γ P G) fun a => .not (.and (lost Γ P cover sel a) (desc Γ P G j a)))),
    (.anchor, all (store Γ P) fun q => .imp (.and (.fact (.live q)) (.not (if cover then gone Γ P sel q else dead Γ P false sel q)))
-      (all (auths P G) fun x => .imp (.and (.fact (.dep q x)) (.not (if cover then .ff else gone Γ P sel q)))
-        (.not (.or (lost Γ P cover sel x) (if cover then .ff else .and (.not (derived P G x)) (top x)))))),
+      (all (auths Γ P G) fun x => .imp (.and (.fact (.dep q x)) (.not (if cover then .ff else gone Γ P sel q)))
+        (.not (.or (lost Γ P cover sel x) (if cover then .ff else .and (.not (derived Γ P G x)) (top x)))))),
    (.pin, all ((store Γ P).filter fun l => (Γ.kids P l).isEmpty) fun l => .imp (gone Γ P sel l)
       (.and (.when (G.fixed (kindOf Γ P l) = false))
         (all (pinners P) fun i => all (Γ.above P l) fun p => .not (.fact (.pinned i p)))))]
@@ -718,26 +796,27 @@ def endObls (R : Ref → Ref → Query) (own : Bool) : EndOp → List Obl
   | .endV o => modifying Γ P G R o ++
       ((store Γ P).flatMap fun p => (endable Γ P G false (partsOf Γ P p)
         ⟨0, 0, false⟩).map fun c => (c.1, .imp (onPlace o p) c.2)).filter (fun c => decide (c.1 ≠ .descendant)) ++
-      (store Γ P).flatMap (fun p => (auths P G).flatMap fun g => ((endable Γ P G false (partsOf Γ P p) g).filter
+      (store Γ P).flatMap (fun p => (auths Γ P G).flatMap fun g => ((endable Γ P G false (partsOf Γ P p) g).filter
         fun c => decide (c.1 = .descendant)).map fun c => (c.1, .imp (.and (onPlace o p) (onRight o g)) c.2)) ++
       [(.duty, forPlace Γ P o fun p => (discharged Γ P (partsOf Γ P p)).2)] ++
       if own then [(.storage, forPlace Γ P o fun p => all (unitSites P) fun i => all (store Γ P) fun h =>
         .not (.and (.fact (.own i h)) (.when (partsOf Γ P p h = true))))] else []
   | .release o =>
-      [(.operand, ex (auths P G) (onRight o)),
-       (.origin, forRight P G o fun a => .and (.fact (.act a)) (derived P G a)),
-       (.right, forRight P G o fun a => .or (.fact (.framed a)) (ex (store Γ P) fun h => .and (.fact (.held a h))
-          (ex (auths P G) fun b => .and (R a b) (grounds Γ P G R .modify b h)))),
-       (.descendant, forRight P G o fun a => all (auths P G) fun j => .not (.and (.fact (.act j)) (desc P G j a))),
-       (.anchor, forRight P G o fun a => all (store Γ P) fun q => .imp (.fact (.dep q a)) (.fact (.held a q))),
-       (.duty, forRight P G o fun a => all (store Γ P) fun h => .not (.and (.fact (.held a h)) (.fact (.due h))))]
+      [(.operand, ex (auths Γ P G) (onRight o)),
+       (.origin, forRight Γ P G o fun a => .and (.fact (.act a)) (derived Γ P G a)),
+       (.right, forRight Γ P G o fun a => .or (.fact (.framed a)) (ex (store Γ P) fun h => .and (.fact (.held a h))
+          (ex (auths Γ P G) fun b => .and (R a b) (grounds Γ P G R .modify b h)))),
+       (.descendant, forRight Γ P G o fun a => all (auths Γ P G) fun j => .not (.and (.fact (.act j)) (desc Γ P G j a))),
+       (.anchor, forRight Γ P G o fun a => all (store Γ P) fun q => .imp (.fact (.dep q a)) (.fact (.held a q))),
+       (.duty, forRight Γ P G o fun a => all (store Γ P) fun h => .imp (.fact (.held a h))
+          (all (Γ.leaves P h) fun l => .not (.fact (.due l))))]
 
 /-- A query on the state after the announced effect `E` (B3.6.3, O4 and O8). -/
 def after (E : Eff) (φ : Query) : Query := φ.subst E.post
 
 /-- Nothing of an earlier execution of the site `s` stays (B3.2.1): neither an active authority, nor a usable place, nor an
 active obligation. A new instance has then the only role of its name. -/
-def vacant (s : Nat) : Obl := (.fresh, .and (all (rightsOf P G s) fun a => .not (.fact (.act a))) <|
+def vacant (s : Nat) : Obl := (.fresh, .and (all (rightsOf Γ P G s) fun a => .not (.fact (.act a))) <|
   .and (all (spotsOf Γ P s) fun p => .not (.fact (.live p))) <|
   all (store Γ P) fun p => .not (.fact (.pinned (s - 1) p)))
 
@@ -748,77 +827,83 @@ def demands (i : Nat) (h : Head Θ X) : List Obl :=
   match h with
   | .value _ _ => [(.contract, .when (G.domain i = true))]
   | .pure _ args => [(.contract, .when (G.domain i = true)), scalars G args (G.args i)]
-  | .readV d => reading Γ P G R d ++ [ordinary Γ P G d]
+  | .readV d => reaching Γ P G R d ++ [filled Γ P d, ordinary Γ P G R d]
   | .write d e => modifying Γ P G R d ++ [alone Γ P G d, (.anchor, leafAll Γ P d fun l => valids Γ P G l), typed Γ P G d e,
-      unheld Γ P G d]
+      unheld Γ P G d, overwriting Γ P G i d]
   | .endV d => endObls Γ P G R false (.endV d)
   | .release d => endObls Γ P G R true (.release d)
   | .fin e => endObls Γ P G (recorded) true e
-  | .observe d o => reading Γ P G R d ++ [atomicLeaf Γ P G d, (.contract, .when (LoadOrderOK o))]
-  | .store d o e => reading Γ P G R d ++ [atomicLeaf Γ P G d, typed Γ P G d e, (.contract, .when (AnnotatedOK .store o))]
-  | .rmw d o _ args => reading Γ P G R d ++ [atomicLeaf Γ P G d, scalars G args (G.args i),
-      (.contract, .when (G.domain i = true ∧ RMWOrderOK o))]
-  | .cas d s f _ e n => reading Γ P G R d ++ [atomicLeaf Γ P G d, typed Γ P G d n, scalars G [e] (G.args i),
-      (.contract, .when (G.domain i = true ∧ CasOrdersOK s f))]
+  | .observe d o => reaching Γ P G R d ++ [filled Γ P d, atomicLeaf Γ P G d, (.contract, .when (LoadOrderOK o))]
+  | .store d o e => reaching Γ P G R d ++ [atomicLeaf Γ P G d, typed Γ P G d e, (.contract, .when (AnnotatedOK .store o)),
+      overwriting Γ P G i d]
+  | .rmw d o _ args => reaching Γ P G R d ++ [filled Γ P d, atomicLeaf Γ P G d, scalars G args (G.args i),
+      (.contract, .when (G.domain i = true ∧ RMWOrderOK o)), overwriting Γ P G i d]
+  | .cas d s f _ e n => reaching Γ P G R d ++ [filled Γ P d, atomicLeaf Γ P G d, typed Γ P G d n, scalars G [e] (G.args i),
+      (.contract, .when (G.domain i = true ∧ CasOrdersOK s f)), overwriting Γ P G i d]
   | .derive d m => resolved Γ P G d ++
       [(.usable, forPlace Γ P d fun p => .fact (.live p)),
-       (.right, forRight P G d fun a => exercise Γ P G R m a),
-       (.right, forRight P G d fun a => leafAll Γ P d fun l => allows P G m a l),
-       (.origin, forRight P G d fun a => all (auths P G) fun x => .imp (desc P G a x) (.fact (.act x))),
-       (.exclusive, forRight P G d fun a => leafAll Γ P d fun l => all (auths P G) fun b =>
-         .imp (.and (.fact (.act b)) (.and (.fact (.foot b l)) (.not (chain P G a b))))
+       (.right, forRight Γ P G d fun a => exercise Γ P G R m a),
+       (.right, forRight Γ P G d fun a => leafAll Γ P d fun l => allows Γ P G m a l),
+       (.origin, forRight Γ P G d fun a => all (auths Γ P G) fun x => .imp (desc Γ P G a x) (.fact (.act x))),
+       (.exclusive, forRight Γ P G d fun a => leafAll Γ P d fun l => all (auths Γ P G) fun b =>
+         .imp (.and (.fact (.act b)) (.and (.fact (.foot b l)) (.not (chain Γ P G a b))))
            (if m = .observe then .not (.fact (.excl b)) else .ff)),
        vacant Γ P G (i + 1)]
   | .split d rs => resolved Γ P G d ++ (rs.flatten.flatMap fun o => [(.operand, ex (store Γ P) (onPlace o)),
         (.usable, forPlace Γ P o fun p => .fact (.live p)),
-        (.right, forRight P G d fun a => leafAll Γ P o fun l => allows P G .modify a l)]) ++
+        (.right, forRight Γ P G d fun a => leafAll Γ P o fun l => allows Γ P G .modify a l)]) ++
       [(.usable, forPlace Γ P d fun p => .fact (.live p)),
-       (.right, forRight P G d fun a => exercise Γ P G R .modify a),
+       (.right, forRight Γ P G d fun a => exercise Γ P G R .modify a),
        (.shape, all rs.zipIdx fun r => all (rs.zipIdx.filter fun r' => decide (r.2 < r'.2)) fun r' =>
          all r.1 fun o => all r'.1 fun o' => leafAll Γ P o fun l => .not (covers Γ P o' l)),
        vacant Γ P G (i + 1)]
   | .transfer o d =>
       let E := transferring Γ P G o d
       modifying Γ P G R o ++ modifying Γ P G R d ++
-      [(.shape, forPlace Γ P o fun p => forPlace Γ P d fun q => .when (typesOf Γ P G p = typesOf Γ P G q ∧
+      [(.shape, forPlace Γ P o fun p => forPlace Γ P d fun q => .when (
           (Γ.parts P p).all (fun r => ((Γ.corr P p q r).any fun r' =>
             decide ((Γ.kids P r').length = (Γ.kids P r).length))) = true ∧
-          (Γ.parts P q).length = (Γ.parts P p).length ∧ (Γ.parts P p).all (fun r => decide (r ∉ Γ.parts P q)) = true)),
+          (Γ.parts P q).all (fun z => (Γ.parts P p).any fun r => decide (Γ.corr P p q r = some z)) = true ∧
+          (Γ.parts P p).all (fun r => decide (r ∉ Γ.parts P q)) = true)),
+       (.type, forPlace Γ P o fun p => forPlace Γ P d fun q => .when ((Γ.leaves P p).all (fun l =>
+          (Γ.corr P p q l).all fun l' => decide (G.ty (kindOf Γ P l) = G.ty (kindOf Γ P l'))) = true)),
+       (.usable, forPlace Γ P o fun p => forPlace Γ P d fun q => .not (gone Γ P (partsOf Γ P p) q)),
        (.content, leafAll Γ P o fun l => .fact (.ini l .init)),
        (.content, leafAll Γ P d fun l => .not (.fact (.ini l .init))),
-       (.descendant, forPlace Γ P o fun p => forRight P G o fun g => all (auths P G) fun j =>
-         .imp (.and (.and (.fact (.act j)) (derived P G j)) (ex (Γ.leaves P p) fun l => .fact (.foot j l)))
-           (.or (chain P G g j) (ex (Γ.parts P p) fun h => .fact (.held j h)))),
+       (.descendant, forPlace Γ P o fun p => forRight Γ P G o fun g => all (auths Γ P G) fun j =>
+         .imp (.and (.and (.fact (.act j)) (derived Γ P G j)) (ex (Γ.leaves P p) fun l => .fact (.foot j l)))
+           (.or (chain Γ P G g j) (ex (Γ.parts P p) fun h => .fact (.held j h)))),
        (.pin, forPlace Γ P o fun p => all (Γ.leaves P p) fun l => .and (.when (G.fixed (kindOf Γ P l) = false))
          (all (pinners P) fun k => all (Γ.above P l) fun r => .not (.fact (.pinned k r)))),
-       (.anchor, forPlace Γ P o fun p => all (store Γ P) fun q => all (auths P G) fun x =>
+       (.anchor, forPlace Γ P o fun p => all (store Γ P) fun q => all (auths Γ P G) fun x =>
          .imp (.and (gone Γ P (partsOf Γ P p) q) (.fact (.dep q x))) (.fact (.act x))),
-       (.anchor, after E <| all (store Γ P) fun q => all (auths P G) fun x =>
+       (.anchor, after E <| all (store Γ P) fun q => all (auths Γ P G) fun x =>
          .imp (.and (.fact (.live q)) (.fact (.dep q x))) (anchorOK Γ P G x q)),
-       (.anchor, forPlace Γ P o fun p => all (auths P G) fun x => .imp (ex (store Γ P) fun h =>
+       (.anchor, forPlace Γ P o fun p => all (auths Γ P G) fun x => .imp (ex (store Γ P) fun h =>
            .and (.fact (.held x h)) (gone Γ P (partsOf Γ P p) h))
          (after E <| all (store Γ P) fun h => .imp (.fact (.held x h)) (anchorOK Γ P G x h))),
-       (.self, after E <| forPlace Γ P d fun q => all (Γ.parts P q) fun h => all (auths P G) fun a =>
+       (.self, after E <| forPlace Γ P d fun q => all (Γ.parts P q) fun h => all (auths Γ P G) fun a =>
          .imp (.fact (.held a h)) (all (Γ.leaves P h) fun l => .not (.fact (.foot a l)))),
        (.stored, .and (leafAll Γ P o fun l => .when (G.atomic (kindOf Γ P l) = false))
          (leafAll Γ P d fun l => .when (G.atomic (kindOf Γ P l) = false)))]
   | .depend d y => modifying Γ P G R d ++
-      [(.operand, ex (auths P G) (onRight y)),
-       (.anchor, forPlace Γ P d fun q => forRight P G y fun x => anchorOK Γ P G x q),
+      [(.operand, ex (auths Γ P G) (onRight y)),
+       (.anchor, forPlace Γ P d fun q => forRight Γ P G y fun x => anchorOK Γ P G x q),
        (.real, .when (G.real i = true))]
   | .install y d =>
       let E : Eff := headEff (Θ := Θ) (X := X) Γ P G i (.install y d) none
       modifying Γ P G R d ++
-      [(.operand, ex (auths P G) (onRight y)),
-       (.origin, forRight P G y fun a => .and (.fact (.framed a)) (derived P G a)),
+      [(.operand, ex (auths Γ P G) (onRight y)),
+       (.origin, forRight Γ P G y fun a => .and (.fact (.framed a)) (derived Γ P G a)),
        (.shape, forPlace Γ P d fun p => .when ((Γ.kids P p).isEmpty = true ∧ G.atomic (kindOf Γ P p) = false ∧
           G.stores (G.ty (kindOf Γ P p)) = true)),
-       (.stored, forPlace Γ P d fun p => all (auths P G) fun a => .not (.fact (.held a p))),
-       (.self, forRight P G y fun a => all (store Γ P) fun l => .imp (.fact (.foot a l))
+       (.stored, forPlace Γ P d fun p => all (auths Γ P G) fun a => .not (.fact (.held a p))),
+       (.self, forRight Γ P G y fun a => all (store Γ P) fun l => .imp (.fact (.foot a l))
           (forPlace Γ P d fun p => .not (gone Γ P (partsOf Γ P p) l))),
-       (.anchor, forRight P G y fun a => forPlace Γ P d fun p => anchorOK Γ P G a p),
-       (.right, after E <| forRight P G d fun b => forPlace Γ P d fun p => grounds Γ P G R .modify b p),
-       (.anchor, after E <| all (store Γ P) fun h => all (auths P G) fun x => .imp (.fact (.held x h)) (anchorOK Γ P G x h))]
+       (.anchor, forRight Γ P G y fun a => forPlace Γ P d fun p => anchorOK Γ P G a p),
+       (.right, after E <| forRight Γ P G d fun b => forPlace Γ P d fun p => grounds Γ P G R .modify b p),
+       (.anchor, after E <| all (store Γ P) fun h => all (auths Γ P G) fun x => .imp (.fact (.held x h)) (anchorOK Γ P G x h)),
+       overwriting Γ P G i d]
   | .pin d => modifying Γ P G R d ++ [vacant Γ P G (i + 1)]
   | .unpin d t => modifying Γ P G R d ++
       [(.pin, ex (pinners P) fun j => ((compOf t).elim .ff fun c => .fact (.oblig c.1 j))),
@@ -855,10 +940,10 @@ pinned; the anchors stay ordered; the duties are discharged (B3.7.3). A single o
 def exiting : List Obl :=
   let stays := fun a => .not (homeR Γ P G a)
   [(.frame, .fact .caller),
-   (.anchor, all (store Γ P) fun q => .imp (.and (.fact (.live q)) (.not (home Γ P G q))) (all (auths P G) fun x =>
-      .imp (.fact (.dep q x)) (ex (auths P G) fun y => .and (chain P G x y) (.and (.fact (.act y)) (stays y))))),
-   (.origin, all (auths P G) fun a => .imp (.and (.fact (.act a)) (.and (stays a) (derived P G a)))
-      (ex (auths P G) fun y => .and (desc P G a y) (.and (.fact (.act y)) (stays y)))),
+   (.anchor, all (store Γ P) fun q => .imp (.and (.fact (.live q)) (.not (home Γ P G q))) (all (auths Γ P G) fun x =>
+      .imp (.fact (.dep q x)) (ex (auths Γ P G) fun y => .and (chain Γ P G x y) (.and (.fact (.act y)) (stays y))))),
+   (.origin, all (auths Γ P G) fun a => .imp (.and (.fact (.act a)) (.and (stays a) (derived Γ P G a)))
+      (ex (auths Γ P G) fun y => .and (desc Γ P G a y) (.and (.fact (.act y)) (stays y)))),
    (.pin, all ((store Γ P).filter fun l => (Γ.kids P l).isEmpty) fun l => .imp (.and (.fact (.live l)) (home Γ P G l))
       (.and (.when (G.fixed (kindOf Γ P l) = false))
         (all (pinners P) fun i => all (Γ.above P l) fun p => .not (.fact (.pinned i p))))),
@@ -876,9 +961,9 @@ def shaped (tests : Nat → Option Opd) (n : Node) : List Obl :=
   | .leave _, [] | .leave _, .closing _ _ _ _ :: _ => sure .ff
   | .run i, k => match P.sub i with
     | some .trap => []
-    | some (.exit _ (some o)) => sure (boundAt P G o)
-    | some (.intro _ o) => sure (.and (boundAt P G o) (.when (P.succ n ≠ [])))
-    | some (.register a _) => sure (.and (all a.prep fun p => boundAt P G p.2) (.when (P.onLex (Skel.enlist i) k ≠ none)))
+    | some (.exit _ (some o)) => sure (boundAt Γ P G o)
+    | some (.intro _ o) => sure (.and (boundAt Γ P G o) (.when (P.succ n ≠ [])))
+    | some (.register a _) => sure (.and (all a.prep fun p => boundAt Γ P G p.2) (.when (P.onLex (Skel.enlist i) k ≠ none)))
     | some (.cond _ _) => sure ((tests i).elim .ff fun o => fitsAt G o [G.truth i])
     | _ => []
   | .close _ _ (.act r :: _), _ => match P.sub r with
@@ -886,9 +971,32 @@ def shaped (tests : Nat → Option Opd) (n : Node) : List Obl :=
     | _ => sure .ff
   | _, _ => []
 
+/-- The activations of a static control. -/
+def Node.frames (n : Node) : List Frm :=
+  (match n.cur with
+    | .opening i => [⟨i, [], [], false⟩]
+    | .close _ A _ => [A]
+    | _ => []) ++
+  n.kont.filterMap fun
+    | .scope A | .closing _ A _ _ => some A
+    | _ => none
+
+/-- One activation at most of each scope, and one registration at most of each site, are in the control: another one would be a
+second instance of its roles (B3.2.1). -/
+def Node.Single (n : Node) : Prop := (n.frames.map (·.pos)).Nodup ∧ (n.frames.flatMap (·.acts)).Nodup
+
+instance (n : Node) : Decidable n.Single := by unfold Node.Single; infer_instance
+
+/-- At the arrival at a join with common positions, each active authority of such a position takes one of them again: another
+one would be a second instance of its role (B3.2.1). -/
+def rejoined (n : Node) : List Obl := match Decls.join P n with
+  | some j => if Γ.common j = [] then [] else [(.fresh, after (binding Γ P G n) <| all (rightsOf Γ P G (j + 1)) fun c =>
+      .imp (.fact (.act c)) (named (Γ.common j) c))]
+  | none => []
+
 /-- The obligations of a node (B3.6.6). `hd` gives the operations of the plan and `tests` the operands of its conditions. -/
 def oblsAt (hd : Nat → Option (Head Θ X)) (tests : Nat → Option Opd) (n : Node) : List Obl :=
-  shaped P G tests n ++ match n.cur with
+  (.fresh, .when n.Single) :: shaped Γ P G tests n ++ rejoined Γ P G n ++ match n.cur with
   | .run i => (hd i).elim [] (demands Γ P G i)
   | .opening i => ((P.declAt i).bind (·.unit)).elim [] fun u => creation Γ P G i u n.kont
   | .close _ _ (.fin e :: _) => endObls Γ P G recorded true e
