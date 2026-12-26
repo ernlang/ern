@@ -77,6 +77,7 @@ import Ern.ControlFlow.Advance
 import Ern.ControlFlow.Alpha
 import Ern.ControlFlow.AlphaJudge
 import Ern.ControlFlow.AlphaPlan
+import Ern.ControlFlow.AlphaVerdict
 import Ern.ControlFlow.Assign
 import Ern.ControlFlow.Bindings
 import Ern.ControlFlow.Boot
