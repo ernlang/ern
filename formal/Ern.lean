@@ -73,6 +73,7 @@ import Ern.ConcurrencyModel.WitnessSafeCycle
 import Ern.ConcurrencyModel.WitnessSafeExec
 import Ern.ConcurrencyModel.WitnessSafeShared
 import Ern.ControlFlow.Accept
+import Ern.ControlFlow.Advance
 import Ern.ControlFlow.Assign
 import Ern.ControlFlow.Bindings
 import Ern.ControlFlow.Boot
