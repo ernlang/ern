@@ -19,7 +19,7 @@ deriving instance DecidableEq for Except
 abbrev root (x : Nat) : Ref := ⟨0, x, false⟩
 
 /-- The declarations of an entry with the places `places`: the units `valued` have an end of their own, and the places
-`residual` admit a passive residual (B3.5.1). -/
+`residual` allow a passive residual (B3.5.1). -/
 def decl (places : UnitShape) (valued residual : List Nat := []) (route : List (Nat × List Nat) := [])
     (common : List (Nat × List Nat) := []) : Decls where
   places := places

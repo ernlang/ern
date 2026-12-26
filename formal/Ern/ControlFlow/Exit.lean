@@ -28,11 +28,11 @@ variable {Θ : Contracts} {X : Type}
 /-! ## Formation of a plan -/
 
 /-- The registration sites that belong to the lexical activation in which a plan runs (B2.7.1): those of the
-nested lexical scopes and of the deferred bodies belong to other activations. -/
+nested lexical scopes and of the deferred bodies belong to other activations. The alternatives by closing edge have the
+same ones (`Plan.Formed`), and one of them runs. -/
 def Plan.sites : Plan Θ X → List Nat
   | .op _ _ p q | .seq p q | .cond _ p q => p.sites ++ q.sites
-  | .edge _ p q => p.sites ++ q.sites
-  | .loop p | .block _ _ p => p.sites
+  | .loop p | .block _ _ p | .edge _ p _ => p.sites
   | .scope d p => if d.region then p.sites else []
   | .register a _ => [a.site]
   | .skip | .exit _ _ | .trap | .intro _ _ => []
@@ -44,9 +44,11 @@ current turn if `l` (B2.2.1, B2.7.1–2):
 * an introduction or a registration has its own carrier; the body of a repetition has none at its start, so
   each turn that introduces or registers opens its own activation (B2-H13);
 * the registration sites of an activation are pairwise distinct (B2.7.1);
+* the alternatives by closing edge register at the same sites (B3.5.5: the registration is shared);
 * a deferred body has no target outside itself (B2.7.3, B5.6.3). -/
 def Plan.Formed : List Nat → Bool → Plan Θ X → Prop
-  | T, l, .op _ _ p q | T, l, .seq p q | T, l, .cond _ p q | T, l, .edge _ p q => p.Formed T l ∧ q.Formed T l
+  | T, l, .op _ _ p q | T, l, .seq p q | T, l, .cond _ p q => p.Formed T l ∧ q.Formed T l
+  | T, l, .edge _ p q => p.Formed T l ∧ q.Formed T l ∧ p.sites = q.sites
   | T, _, .loop p => p.Formed T false
   | T, l, .block ℓ _ p => p.Formed (ℓ :: T) l
   | T, _, .exit w _ => w.target ∈ T
@@ -57,10 +59,14 @@ def Plan.Formed : List Nat → Bool → Plan Θ X → Prop
   | _, _, .skip | _, _, .trap => True
 
 instance Plan.instDecidableFormed : (T : List Nat) → (l : Bool) → (p : Plan Θ X) → Decidable (p.Formed T l)
-  | T, l, .op _ _ p q | T, l, .seq p q | T, l, .cond _ p q | T, l, .edge _ p q =>
+  | T, l, .op _ _ p q | T, l, .seq p q | T, l, .cond _ p q =>
     haveI := Plan.instDecidableFormed T l p
     haveI := Plan.instDecidableFormed T l q
     inferInstanceAs (Decidable (p.Formed T l ∧ q.Formed T l))
+  | T, l, .edge _ p q =>
+    haveI := Plan.instDecidableFormed T l p
+    haveI := Plan.instDecidableFormed T l q
+    inferInstanceAs (Decidable (p.Formed T l ∧ q.Formed T l ∧ p.sites = q.sites))
   | T, _, .loop p => Plan.instDecidableFormed T false p
   | T, l, .block ℓ _ p => Plan.instDecidableFormed (ℓ :: T) l p
   | T, _, .exit w _ => inferInstanceAs (Decidable (w.target ∈ T))
@@ -73,21 +79,21 @@ instance Plan.instDecidableFormed : (T : List Nat) → (l : Bool) → (p : Plan 
     inferInstanceAs (Decidable (_ ∧ _ ∧ _))
   | _, _, .skip | _, _, .trap => isTrue trivial
 
-/-- The sites of a body placed on an edge are sites of the body (B2.7.1). -/
-theorem Plan.atEdge_sites (v : Option Way) : ∀ (p : Plan Θ X), (p.atEdge v).sites.Sublist p.sites
-  | .op _ _ p q | .seq p q | .cond _ p q => (atEdge_sites v p).append (atEdge_sites v q)
-  | .loop p | .block _ _ p => atEdge_sites v p
-  | .scope d p => by
-    unfold Plan.atEdge Plan.sites
-    split
-    · exact atEdge_sites v p
-    · exact .refl _
-  | .edge w p q => by
+/-- A formed body keeps its sites once placed on an edge (B2.7.1). -/
+theorem Plan.atEdge_sites (v : Option Way) : ∀ {p : Plan Θ X} {T : List Nat} {l : Bool}, p.Formed T l →
+    (p.atEdge v).sites = p.sites
+  | .op _ _ p q, _, _, h | .seq p q, _, _, h | .cond _ p q, _, _, h => by
+    simp only [Plan.atEdge, Plan.sites, atEdge_sites v h.1, atEdge_sites v h.2]
+  | .loop p, _, _, h => atEdge_sites (p := p) v h
+  | .block _ _ p, _, _, h => atEdge_sites (p := p) v h
+  | .scope d p, _, _, h => by
+    simp only [Plan.atEdge, Plan.sites, atEdge_sites v h.1]
+  | .edge w p q, _, _, h => by
     unfold Plan.atEdge
     split
-    · exact (atEdge_sites v p).trans (List.sublist_append_left _ _)
-    · exact (atEdge_sites v q).trans (List.sublist_append_right _ _)
-  | .register _ _ | .skip | .exit _ _ | .trap | .intro _ _ => .refl _
+    · exact atEdge_sites v h.1
+    · exact (atEdge_sites v h.2.1).trans h.2.2.symm
+  | .register _ _, _, _, _ | .skip, _, _, _ | .exit _ _, _, _, _ | .trap, _, _, _ | .intro _ _, _, _, _ => rfl
 
 /-- A formed body stays formed once placed on an edge (B2.6.1; B2.7.3). -/
 theorem Plan.Formed.atEdge (v : Option Way) : ∀ {p : Plan Θ X} {T : List Nat} {l : Bool},
@@ -95,12 +101,12 @@ theorem Plan.Formed.atEdge (v : Option Way) : ∀ {p : Plan Θ X} {T : List Nat}
   | .op _ _ _ _, _, _, h | .seq _ _, _, _, h | .cond _ _ _, _, _, h => ⟨atEdge v h.1, atEdge v h.2⟩
   | .loop p, _, _, h => atEdge (p := p) v h
   | .block _ _ p, _, _, h => atEdge (p := p) v h
-  | .scope _ p, _, _, h => ⟨atEdge (p := p) v h.1, fun hr => (h.2 hr).sublist (p.atEdge_sites v)⟩
+  | .scope _ p, _, _, h => ⟨atEdge (p := p) v h.1, fun hr => by rw [atEdge_sites v h.1]; exact h.2 hr⟩
   | .edge w _ _, _, _, h => by
     unfold Plan.atEdge
     split
     · exact atEdge v h.1
-    · exact atEdge v h.2
+    · exact atEdge v h.2.1
   | .register _ _, _, _, h | .skip, _, _, h | .exit _ _, _, _, h | .trap, _, _, h | .intro _ _, _, _, h => h
 
 /-- The body of an action, in its region, is formed without any outer target (B2.7.3). -/
@@ -201,7 +207,7 @@ theorem move_formed {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e 
   | blockEnd => exact ⟨trivial, hq.2⟩
   | seq => exact ⟨hq.1.1, hq.1.2, hq.2⟩
   | @cond _ _ _ _ _ _ _ _ b => cases b <;> first | exact ⟨hq.1.1, hq.2⟩ | exact ⟨hq.1.2, hq.2⟩
-  | edge => exact ⟨hq.1.2, hq.2⟩
+  | edge => exact ⟨hq.1.2.1, hq.2⟩
   | loop => exact ⟨hq.1, hq.1, hq.2⟩
   | block => exact ⟨hq.1, hq.2⟩
   | exit => exact ⟨hq.1, hq.2⟩

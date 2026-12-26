@@ -504,8 +504,9 @@ theorem SitesK.lexical : ∀ {k : List (Kont Θ X)} {S : List Nat} {A : Activati
 
 /-- A formed plan without carrier has no site of its own. -/
 theorem formed_sites : ∀ {p : Plan Θ X} {T : List Nat}, p.Formed T false → p.sites = []
-  | .op _ _ p q, T, h | .seq p q, T, h | .cond _ p q, T, h | .edge _ p q, T, h => by
+  | .op _ _ p q, T, h | .seq p q, T, h | .cond _ p q, T, h => by
     simp only [Plan.sites, formed_sites h.1, formed_sites h.2, List.append_nil]
+  | .edge _ p _, T, h => formed_sites (p := p) h.1
   | .loop p, T, h => formed_sites (p := p) h
   | .block _ _ p, T, h => formed_sites (p := p) h
   | .scope d p, T, h => by
@@ -529,7 +530,7 @@ theorem move_sites {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e q
     cases b
     · exact SitesK.mono hs (List.sublist_append_right _ _)
     · exact SitesK.mono hs (List.sublist_append_left _ _)
-  | edge => exact SitesK.mono hs (List.sublist_append_right _ _)
+  | edge => show SitesK _ _; rw [← hf.1.2.2]; exact hs
   | loop => exact hs
   | block => exact hs
   | exit => exact hs

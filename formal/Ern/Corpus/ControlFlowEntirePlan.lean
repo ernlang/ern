@@ -1,4 +1,4 @@
-import Ern.ControlFlow.Hygiene
+import Ern.ControlFlow.Located
 import Ern.Corpus.ControlFlowEntire
 import Ern.Corpus.ControlFlowStatic
 
@@ -70,6 +70,26 @@ theorem entire_judged : judge (decls entire) rules 3000 entire = some (.ok []) �
 theorem designated_fits : designated.Tidy inner ∧ designated.peak = 1 := by
   have h : Designated (decls entire) entire designated := ((designate_iff entire_designated).1 designated).1 rfl
   exact ⟨designated_tidy h entire_tidy.1, (designated_peak h).trans entire_tidy.2⟩
+
+/-- The configuration at the start of the designated plan, after the O6 and the prefix that initializes the provider. -/
+def begun : Config (Ctl Θd Empty) := after (prog designated) (prog designated).init (still 4)
+
+/-- The control is there at the start of the designated plan, without enclosing continuation. -/
+theorem begun_control : ∃ q, begun.Q 0 = some q ∧ q.phase = .entry ∧ q.cur = .run designated ∧ q.kont = [] :=
+  ⟨_, rfl, rfl, rfl, rfl⟩
+
+/-- Every execution from there stays on the graph of the designated plan (B3.5.2, B3.6.4). `entire_runs` gives such an execution
+up to the normal end. -/
+theorem entire_located {m : Mach} {h : List (Config (Ctl Θd Empty) × Act Θd Empty)} {σ : Config (Ctl Θd Empty)}
+    (hr : Run (Step (prog designated) (.empty Θd) m) (.running begun) h (.running σ)) :
+    ∃ q, σ.Q 0 = some q ∧
+      ((q.phase.User ∧ ∃ n, designated.Reaches n ∧ At designated n q) ∨ q.phase = .returned ∨ q.phase = .completed) := by
+  have hd : Designated (decls entire) entire designated := ((designate_iff entire_designated).1 designated).1 rfl
+  obtain ⟨q, hq, hp, hc, hk⟩ := begun_control
+  have h₁ : Runs (prog designated) .typed (prog designated).init (still 4) := by decide +kernel
+  exact designated_located hd (by decide +kernel) hr
+    (controlLive_run (Ext.empty_lawful _) (init_contentInv (entire_init designated)).2 (runs_run h₁)) hq
+    (by rw [hp]; trivial) hc hk
 
 end Entire
 

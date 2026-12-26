@@ -2503,9 +2503,9 @@ theorem loop_order {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m
 
 theorem Plan.Formed.mono : ∀ {p : Plan Θ X} {T T' : List Nat} {l l' : Bool}, p.Formed T l →
     (∀ t ∈ T, t ∈ T') → (l = true → l' = true) → p.Formed T' l'
-  | .op _ _ _ _, _, _, _, _, h, hT, hl | .seq _ _, _, _, _, _, h, hT, hl | .cond _ _ _, _, _, _, _, h, hT, hl
-  | .edge _ _ _, _, _, _, _, h, hT, hl =>
+  | .op _ _ _ _, _, _, _, _, h, hT, hl | .seq _ _, _, _, _, _, h, hT, hl | .cond _ _ _, _, _, _, _, h, hT, hl =>
     ⟨Plan.Formed.mono h.1 hT hl, Plan.Formed.mono h.2 hT hl⟩
+  | .edge _ _ _, _, _, _, _, h, hT, hl => ⟨Plan.Formed.mono h.1 hT hl, Plan.Formed.mono h.2.1 hT hl, h.2.2⟩
   | .loop p, _, _, _, _, h, hT, _ => Plan.Formed.mono (p := p) h hT id
   | .block ℓ x p, T, T', _, _, h, hT, hl => Plan.Formed.mono (p := p) h (fun t ht => by
       rcases List.mem_cons.1 ht with rfl | ht

@@ -1,4 +1,5 @@
 import Ern.ControlFlow.Defer
+import Ern.ControlFlow.Hygiene
 import Ern.ControlFlow.Static
 
 /-!
@@ -8,7 +9,8 @@ import Ern.ControlFlow.Static
 * `At.tau`, `At.done`: a local step and an operation follow an edge of the graph, that of the alternative tested or of the
   actual issue;
 * `located`: on every prefix, the control of the user code is at a reached node;
-* `located_flow`: it is at a vertex of the flow that the designation reads.
+* `located_flow`: it is at a vertex of the flow that the designation reads;
+* `designated_located`: a designated plan follows its graph as soon as its base plan is formed.
 
 The graph drops no successor of an execution. Nothing is said here of the facts of a node.
 -/
@@ -714,5 +716,15 @@ theorem located_flow {P : Program Θ Empty} {m : Mach} {c : Nat} {D : Plan Θ Em
     obtain ⟨s, hs⟩ := flow_covers.1 hn
     exact ⟨n, s, hs, hat⟩
   all_goals rw [hq'] at h₁; cases h₁; rw [h] at hu'; exact hu'.elim
+
+/-- The control of a designated plan stays on the graph of that plan (B3.1.1, B3.5.2, B3.6.4). The only formation asked is that of
+the base plan. -/
+theorem designated_located {P : Program Θ Empty} {m : Mach} {c : Nat} {Γ : Decls} {b D : Plan Θ Empty}
+    {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)} {q : Ctl Θ Empty}
+    (hd : Designated Γ b D) (hb : b.Formed [] false) (hr : Run (Step P (.empty Θ) m) (.running σ) h (.running σ'))
+    (hσ : ControlLive σ) (hq : σ.Q c = some q) (hu : q.phase.User) (hc : q.cur = .run D) (hk : q.kont = []) :
+    ∃ q', σ'.Q c = some q' ∧
+      ((q'.phase.User ∧ ∃ n, D.Reaches n ∧ At D n q') ∨ q'.phase = .returned ∨ q'.phase = .completed) :=
+  located hr hσ hq hu hc hk (designated_formed hd hb)
 
 end Ern.ControlFlow

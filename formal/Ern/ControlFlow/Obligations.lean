@@ -231,8 +231,8 @@ up in B4 to B6 and in B8.
 
 ## `B2-R02` (receivers B3, B4, B8 and the realization): provider and capacity
 
-* The bound and the hygiene of a plan with its inserted ends (B3.1.1). **Stated**: `Plan.peak`, `Plan.Tidy`, as
-  conclusions of `designated_peak` and `designated_tidy`. An inserted end names a role by a name of the source,
+* The formation, the bound and the hygiene of a plan with its inserted ends (B3.1.1). **Stated**: `Plan.Formed`,
+  `Plan.peak`, `Plan.Tidy`, as conclusions of `designated_formed`, `designated_peak` and `designated_tidy`. An inserted end names a role by a name of the source,
   never by an internal place.
 * The bound in places of a finite plan, and the absence of `fail`. **Stated**: `Capacity` and `FragmentEntry`,
   carried by `capacity_suffices` and `if02_on_fragment`.
@@ -392,8 +392,9 @@ of its symbolic state.
   Results: `Query.may_of` and `Query.must_holds`, for a valuation of the atoms; `Query.may_exact`, on a state
   that gives one truth to each atom, for a query without the unknown constant; `Query.may_mono` and `Query.must_anti`.
 * Paths of the actual graph, no edge being absent by default (B3.6.4). **Documented**: `Plan.flow`, on `Skel.succ`, whose
-  edges contain every declared issue whatever the obligations are. Results: `At.tau`, `At.done`, `located`, on every
-  prefix of a formed plan without extension, on both machines: each step of the control follows an edge, that of the actual
+  edges contain every declared issue whatever the obligations are. Results: `At.tau`, `At.done`, `located`,
+  `designated_located`, on every prefix of a formed plan without extension, or of the designated plan of a formed one, on both
+  machines: each step of the control follows an edge, that of the actual
   alternative and issue. `flow_covers` gives the same nodes to the flow of the designation.
 * Least solution, joins and loops (B3.6.5). **Stated**: `Flows`. Results: `flows_least`, `flows_closed`, `flows_iff`,
   `flows_total`, `Plan.check_iff`, `Plan.check_mono`, `Plan.check_total`.

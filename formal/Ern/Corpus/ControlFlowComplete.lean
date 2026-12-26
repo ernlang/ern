@@ -22,7 +22,7 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
 section
 variable {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Boundary → Prop} {X : Type}
 
-/-- `o` is the only observation that both machines admit for `r`: it has none, or it reads one ordinary leaf. -/
+/-- `o` is the only observation that both machines allow for `r`: it has none, or it reads one ordinary leaf. -/
 def Sole (r : Demand (capΘ at4 sat ends)) (st : Shared) (o : Obs) : Prop :=
   match r, o with
   | .readV _ p, .content [v] => ∃ l ∈ region st.S p, region st.S p = [l] ∧ Ordinary (capΘ at4 sat ends) l ∧ st.V l = some v
