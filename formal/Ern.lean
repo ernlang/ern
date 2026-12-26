@@ -172,6 +172,7 @@ import Ern.Corpus.ControlFlowOwners
 import Ern.Corpus.ControlFlowPlaced
 import Ern.Corpus.ControlFlowPrefixes
 import Ern.Corpus.ControlFlowRegimes
+import Ern.Corpus.ControlFlowRenaming
 import Ern.Corpus.ControlFlowResumed
 import Ern.Corpus.ControlFlowReuse
 import Ern.Corpus.ControlFlowRoutes
