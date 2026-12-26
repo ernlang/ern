@@ -849,4 +849,105 @@ theorem succ_trace {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
   | bootEnter ps ls => exact one _ rfl (.kernel hk)
   | bootExit => exact one _ rfl (.kernel hk)
 
+/-! ## Encapsulation without library entries (B1.1.6; S2 C22) -/
+
+/-- With empty registries, the requirements of S2 C22 on the represented operations follow from their kernel preconditions: no
+`guarded` authority nor controller exists. -/
+theorem encap_of_no_entry {Θ : Contracts} {c : Nat} {r : Demand Θ} {st : Shared} (hL : st.L = ⟨[], []⟩)
+    (hk : KPre c r st) : Encap c r st := by
+  obtain ⟨S, V, L⟩ := st
+  simp only at hL; subst hL
+  have hng : ∀ e ∈ ([] : SyncReg), ¬ e.Live S := by simp
+  have free : ∀ {a : Nat} {m : Mode}, (S.view c).ExercisableAt a m → ExerFree S [] c a m :=
+    fun h => exerFree_of_exercisable hng h
+  have right : ∀ {m : Mode} {q : Nat}, HasRight (S.view c) m q → HasRightFree (S, []) c m q :=
+    fun ⟨a, ha, hx, hall⟩ => ⟨a, ha, free hx, hall⟩
+  have ctl : ∀ lbl st', ControllerRestriction Θ.pm Θ.L (S, [], []) lbl st' :=
+    fun _ _ _ hi => by simp at hi
+  intro o _ lbl hl
+  refine ⟨?_, ctl _ _, ?_⟩
+  · cases r <;> cases o <;> simp only [labels, List.mem_singleton, List.not_mem_nil, List.mem_map] at hl
+    all_goals first
+      | exact hl.elim
+      | (subst hl; first | trivial | (intro e he; cases he))
+      | (obtain ⟨_, -, rfl⟩ := hl; trivial)
+  · cases r with
+    | value | pure => simp [labels] at hl
+    | readV a p => simp only [labels, List.mem_singleton] at hl; subst hl; exact free hk.exercisable
+    | write a p vs => simp only [labels, List.mem_singleton] at hl; subst hl; exact free hk.exercisable
+    | endV p =>
+      simp only [labels, List.mem_singleton] at hl; subst hl
+      obtain ⟨a, ha, hx, hall⟩ := hk.right
+      obtain ⟨g, hg, ⟨hg₁, hg₂, hg₃⟩, hall'⟩ := hk.access
+      exact ⟨⟨a, ha, free hx, hall⟩, g, hg, ⟨hg₁, free hg₂, hg₃⟩, hall'⟩
+    | observe a p ord =>
+      cases o with
+      | val v =>
+        simp only [labels, List.mem_map, mem_toList] at hl
+        obtain ⟨l, hu, rfl⟩ := hl
+        simp only [KPre, hu, OptP] at hk
+        exact free hk.read.exercisable
+      | _ => simp [labels] at hl
+    | store a p ord vs =>
+      simp only [labels, List.mem_singleton] at hl; subst hl; exact free hk.o11.exercisable
+    | rmw a p ord f args =>
+      cases o with
+      | val v =>
+        simp only [labels, List.mem_singleton] at hl; subst hl; exact free (hk v).o11.exercisable
+      | _ => simp [labels] at hl
+    | cas a p sc fl q e n =>
+      cases o with
+      | cas v b =>
+        simp only [labels, List.mem_map, mem_toList] at hl
+        obtain ⟨l, hu, rfl⟩ := hl
+        simp only [KPre, hu, OptP] at hk
+        exact free hk.2.read.exercisable
+      | _ => simp [labels] at hl
+    | join d => simp only [labels, List.mem_singleton] at hl; subst hl; trivial
+    | derive a p m => simp only [labels, List.mem_singleton] at hl; subst hl; exact free hk.exercisable
+    | release a =>
+      simp only [labels, List.mem_singleton] at hl; subst hl
+      have h : OptP (S.A[a]?) (fun y => HolderRight (S.view c) y.holder) False := hk.holderRight
+      show OptP (S.A[a]?) (fun y => HolderRightFree (S, []) c y.holder) False
+      cases hy : S.A[a]? with
+      | none => rw [hy] at h; exact h
+      | some y =>
+        rw [hy] at h
+        simp only [OptP] at h ⊢
+        cases hh : y.holder with
+        | frame f => rw [hh] at h; exact h
+        | place p => rw [hh] at h; exact right h
+    | alloc pr ow s =>
+      simp only [labels, List.mem_singleton] at hl; subst hl
+      exact ⟨hk.providerRight.imp right fun ⟨v, hv, hw⟩ => ⟨v, hv, hw, free hw.exercisable⟩,
+        right hk.ownerRight⟩
+    | free p a =>
+      simp only [labels, List.mem_singleton] at hl; subst hl
+      obtain ⟨g, hg, ⟨hg₁, hg₂, hg₃⟩, hall'⟩ := hk.access
+      exact ⟨right hk.right, g, hg, ⟨hg₁, free hg₂, hg₃⟩, hall'⟩
+    | split a p rs => simp only [labels, List.mem_singleton] at hl; subst hl; exact free hk.exercisable
+    | transfer a src a' dst =>
+      simp only [labels, List.mem_singleton] at hl; subst hl
+      obtain ⟨g, hg, ⟨hg₁, hg₂, hg₃⟩, hall⟩ := hk.noOutsideDerived
+      exact ⟨right hk.srcRight, right hk.dstRight, g, hg, ⟨hg₁, free hg₂, hg₃⟩, hall⟩
+    | depend a q x => simp only [labels, List.mem_singleton] at hl; subst hl; exact right hk.right
+    | install x a p =>
+      simp only [labels, List.mem_singleton] at hl; subst hl
+      have hk' := hk.keepsTarget
+      rw [← view_storeEffC x p (SC.live_of_hasRight hk.right)] at hk'
+      obtain ⟨b, hb, hx, hall⟩ := hk'
+      exact ⟨right hk.right, b, hb, exerFree_of_exercisable (fun _ he => by cases he) hx, hall⟩
+    | pin a p => simp only [labels, List.mem_singleton] at hl; subst hl; exact right hk.right
+    | unpin a p t =>
+      simp only [labels, List.mem_singleton] at hl; subst hl
+      have h : OptP (S.pins[t]?) (fun ob => HasRight (S.view c) .modify ob.place) False := hk.right
+      show OptP (S.pins[t]?) (fun ob => HasRightFree (S, []) c .modify ob.place) False
+      cases hy : S.pins[t]? with
+      | none => rw [hy] at h; exact h
+      | some ob => rw [hy] at h; exact right h
+    | bootDerive src rg m =>
+      simp only [labels, List.mem_singleton] at hl; subst hl; exact free hk.exercisable
+    | bootEnter ps ls => simp only [labels, List.mem_singleton] at hl; subst hl; trivial
+    | bootExit => simp only [labels, List.mem_singleton] at hl; subst hl; trivial
+
 end Ern.ControlFlow

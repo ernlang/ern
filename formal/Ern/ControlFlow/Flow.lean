@@ -515,8 +515,7 @@ def rebind (n : Node) (s : Sym) : Sym :=
   | .done, .closing _ A _ _ :: _ => (s.name nPay (pick s.names (nKept A.pos))).name (nKept A.pos) none
   | .close _ A [], _ => if A.made then s else
       { s with names := drop (fun k => decide ((k.1 = 0 ∧ (k.2.1 ∈ A.binds ∨
-        k.2.1 ∈ ((P.declAt A.pos).elim [] (·.names)))) ∨ (k.1 = 1 ∧ A.pos ≤ k.2.1 ∧
-          k.2.1 < A.pos + ((P.sub A.pos).elim 0 Skel.size)))) s.names }
+        k.2.1 ∈ ((P.declAt A.pos).elim [] (·.names)))) ∨ (k.1 = 1 ∧ k.2.1 ∈ A.acts))) s.names }
   | _, _ => s
 
 /-- The join that an edge enters, if any (B3.2.1): the target of the transfers of a block, or the head of a loop. -/

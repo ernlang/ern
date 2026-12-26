@@ -359,6 +359,11 @@ def compOf : Opd → Option (NKey × Nat)
 def onRight (o : Opd) (a : Ref) : Query := (compOf o).elim .ff fun c => .fact (.right c.1 c.2 a)
 def onPlace (o : Opd) (p : Ref) : Query := (compOf o).elim .ff fun c => .fact (.place c.1 c.2 p)
 
+/-- The operand holds the obligation of the pinning site `j`. A component of a value holds none: its evaluation is a designation. -/
+def onOblig (o : Opd) (j : Nat) : Query := match o with
+  | .var x => .fact (.oblig (nVar x) j)
+  | _ => .ff
+
 /-- The value belongs to these types. -/
 def validAll : List Nat → List Nat → Bool
   | [], [] => true
@@ -506,6 +511,11 @@ def renewed (s : Nat) : Atom → Bool
   | .oblig _ i => decide (i + 1 = s)
   | _ => false
 
+/-- The facts on the earlier obligation of the pinning site `i` do not hold for its new one (B3.2.1; S1 §74). -/
+def repinned (i : Nat) : Atom → Bool
+  | .pinned j _ | .oblig _ j => decide (j = i)
+  | _ => false
+
 /-- The place where an O4 from `p` to `q` puts what is in `h` (S1 §63.2). -/
 def goes (p q h h' : Ref) : Bool := decide (Γ.Part P h p) && decide (Γ.corr P p q h = some h')
 
@@ -577,10 +587,10 @@ def headEff (i : Nat) (h : Head Θ X) (x : Option Nat) : Eff :=
             (auths Γ P G).map fun b => (.via a b, .and (onRight y a) (onRight d b))) ++
           (store Γ P).flatMap fun p => [(.ini p .init, .and (.fact (.live p)) (onPlace d p)),
             (.due p, if G.quiet (G.ty (kindOf Γ P p)) then .ff else .and (onPlace d p) (dueOf Γ P G none p))] }
-  | .pin d => (Eff.mk (fun f => Query.when ((match f with | .pinned j _ | .oblig _ j => decide (j = i) | _ => false) = false)) []).also <|
+  | .pin d => (Eff.mk (fun f => Query.when (repinned i f = false)) []).also <|
       giving x (fun k => [(.bound k, .tt), (.oblig k i, .tt)] ++ (singles Γ P G).map fun t => (.owing k t, unsure G t)) { gain := (store Γ P).map fun p => (.pinned i p, onPlace d p) }
   | .unpin _ t => { keep := fun f => match f with
-      | .pinned j _ => .not ((compOf t).elim .ff fun c => .fact (.oblig c.1 j))
+      | .pinned j _ => .not (onOblig t j)
       | _ => .tt }
   | .join _ | .ext _ _ => {}
 
@@ -596,7 +606,7 @@ def creating (i : Nat) (u : UnitDecl) : Eff :=
             (auths Γ P G).map (fun b => (.via n b, onRight u.owner b)) ++
             (Γ.leaves P ⟨s, r.1, false⟩).map fun l => (.foot n l, .tt)) ++
         (lasts u.parts).flatMap fun p => [(.bound (nVar p.1), .tt), (.right (nVar p.1) 0 ⟨s, 0, false⟩, .tt),
-          (.place (nVar p.1) 0 ⟨s, p.2, false⟩, .tt)] }
+          (.place (nVar p.1) 0 ⟨s, p.2, false⟩, Query.when (p.2 < u.shape.length))] }
 
 /-- The bindings of an edge without request (B1.2, B2.2.1, B2.7.1, B2.8.1), as `Decls.rebind`. -/
 def binding (n : Node) : Eff :=
@@ -618,7 +628,7 @@ def binding (n : Node) : Eff :=
   | .done, .closing _ A _ _ :: _ => rebinds Γ P G [(nPay, .key (nKept A.pos)), (nKept A.pos, .none)]
   | .close _ A [], _ => if A.made then {} else
       forget fun k => decide ((k.1 = 0 ∧ (k.2.1 ∈ A.binds ∨ k.2.1 ∈ ((P.declAt A.pos).elim [] (·.names)))) ∨
-        (k.1 = 1 ∧ A.pos ≤ k.2.1 ∧ k.2.1 < A.pos + ((P.sub A.pos).elim 0 Skel.size)))
+        (k.1 = 1 ∧ k.2.1 ∈ A.acts))
   | _, _ => {}
 
 /-- The names that an edge of the plan or the entry may bind. -/
@@ -906,8 +916,8 @@ def demands (i : Nat) (h : Head Θ X) : List Obl :=
        overwriting Γ P G i d]
   | .pin d => modifying Γ P G R d ++ [vacant Γ P G (i + 1)]
   | .unpin d t => modifying Γ P G R d ++
-      [(.pin, ex (pinners P) fun j => ((compOf t).elim .ff fun c => .fact (.oblig c.1 j))),
-       (.pin, all (pinners P) fun j => .imp ((compOf t).elim .ff fun c => .fact (.oblig c.1 j))
+      [(.pin, ex (pinners P) (onOblig t)),
+       (.pin, all (pinners P) fun j => .imp (onOblig t j)
          (.and (.when (G.ended j = true)) (forPlace Γ P d fun p => .fact (.pinned j p))))]
   | .join _ | .ext _ _ => [(.unsupported, .ff)]
 
