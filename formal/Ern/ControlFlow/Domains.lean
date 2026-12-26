@@ -242,7 +242,7 @@ def Demand.Stored (st : Shared) : Demand Θ → Prop
   | .observe _ _ _ | .rmw _ _ _ _ _ | .cas _ _ _ _ _ _ _ => False
   | _ => True
 
-/-- On stored contents, the two machines admit the same observations (B1.8). -/
+/-- On stored contents, the two machines have the same admissible observations (B1.8). -/
 theorem Adm.stored {m m' : Mach} {d : Demand Θ} {st : Shared} {o : Obs} (hd : d.Stored st) (h : Adm m d st o) :
     Adm m' d st o := by
   cases d with
