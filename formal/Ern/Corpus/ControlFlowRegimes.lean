@@ -130,7 +130,7 @@ def shift₂ {Θ : Contracts} : Plan Θ Empty :=
   .seq (set₁ 4 50) (.seq (set₁ 5 1) (op₁ (.transfer (.var 1) (.var 6))))
 
 /-- Two shapes whose lists of types are the same and whose corresponding leaves have two types: the leaf 10 would receive 50,
-which its type does not admit, and `HXfer` is false (B3.9.1). -/
+which is not valid for its type, and `HXfer` is false (B3.9.1). -/
 theorem transfer_across_types :
     left₁ (entryDecl crossed₂) (rulesT crossed₂) (shift₂ (Θ := Θt crossed₂)) = some (.ok [(.run 8, .type)]) ∧
     corr (placesOf₂ crossed₂) 1 6 4 = some 10 ∧ (Θt crossed₂).Valid 4 50 ∧ ¬ (Θt crossed₂).Valid 10 50 ∧
