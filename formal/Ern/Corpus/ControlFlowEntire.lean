@@ -11,8 +11,7 @@ of the source designates (B2.1.4), and the places 2 to 5, designated by the name
 that is due (B3.7.3), and the provider has room for one place.
 
 * the designated plan, whose computation and verdict are in `Ern.Corpus.ControlFlowEntirePlan`, runs from `Program.init` to the end of the program, on both machines (`entire_runs`);
-* the program has a derivation, `SafeAccepted` (`entire_accepted`). This one comes from its only execution, not from the
-  verdict.
+* the program has a derivation, `SafeAccepted`, drawn from its verdict (`entire_accepted`, in `Ern.Corpus.ControlFlowVerdict`).
 
 This is a test module: no model module imports it.
 -/
@@ -132,12 +131,6 @@ theorem entire_init (p : Body) : InitContract (prog p) where
 theorem entire_typed {p : Body} {t : Trace Θd Empty} (ht : PreExec₀ (prog p) (.empty Θd) t) :
     TypedPre (prog p) (.empty Θd) t := ht.typed_of_ordinary (entire_init p) fun l => by
   constructor <;> simp [AtomicLeaf, testKS]
-
-/-- The program of the designated plan has a derivation with its boot, its normal exit fact and no unresolved transfer (B1.7).
-It is drawn from the only execution of the program (`accepted_of_path`), not from the verdict. -/
-theorem entire_accepted : SafeAccepted (Dom.all (fun _ s s' => s' = s) fun _ _ _ _ _ => True) (Ext.empty Θd) .typed
-    (prog designated) :=
-  accepted_of_path (ts := schedule) (entire_init _) rfl (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 end Entire
 

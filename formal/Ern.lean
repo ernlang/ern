@@ -135,6 +135,7 @@ import Ern.Corpus.ControlFlowAssign
 import Ern.Corpus.ControlFlowAuthority
 import Ern.Corpus.ControlFlowBase
 import Ern.Corpus.ControlFlowBoot
+import Ern.Corpus.ControlFlowBranching
 import Ern.Corpus.ControlFlowCapacity
 import Ern.Corpus.ControlFlowCases
 import Ern.Corpus.ControlFlowClosed
@@ -172,6 +173,7 @@ import Ern.Corpus.ControlFlowSource
 import Ern.Corpus.ControlFlowStatic
 import Ern.Corpus.ControlFlowStructured
 import Ern.Corpus.ControlFlowTurns
+import Ern.Corpus.ControlFlowVerdict
 import Ern.Corpus.DataStack
 import Ern.Corpus.Lib
 import Ern.Corpus.LibRunner
