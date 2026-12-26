@@ -4,8 +4,8 @@ import Ern.ControlFlow.Designate
 # The designation agrees with its rule (B3.1.1, B3.5.4–B3.5.7)
 
 * `exploreFlow_spec`: the explored flow is `Flow0`, and its table is the least solution of the demands;
-* `Queue.unique`, `lineup_iff`: a cohort has one order, and it has none exactly when its precedences have a cycle;
-* `designate_ok`, `designate_error`: the computation returns the plan of the relation `Designated`, or a cause that
+* `Queue.unique`, `Queue.exists_iff`: a cohort has one order, and it has none exactly when its precedences have a cycle;
+* `placement_ok`, `placement_error`: the computation returns the ends of the relation `Decls.Places`, or a cause that
   holds; `designate_iff` and `designated_unique`: one of the two holds, and never both;
 * `designated_skel`: the contracts of a plan have no part in it;
 * `erase_designated`: the designated plan without the inserted ends is the base plan.

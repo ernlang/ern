@@ -10,10 +10,10 @@ import Ern.ControlFlow.Scope
   deferred body. It is preserved by every step of a control (`move_formed`), so the target of a transfer
   is active when it departs (`departs`);
 * the exit path of a closing (`OnPath`; B2.8.1): the activations beyond the retained prefix, removed from the
-  innermost one, each once, then the landing (`Lands`), on every prefix (`exit_path`, `run_exit`);
+  innermost one, each once, then the landing (`Landed`), on every prefix (`exit_path`, `run_path`);
 * the payload: prepared at the departure, kept by the whole path, delivered at the landing (B2.6.2);
 * the units: each created one has exactly one O13 before its activation is removed, and an activation
-  without a created unit has none (`unit_closed`, `run_units`; B2.1.5, B2.8.1–2).
+  without a created unit has none (`run_units`; B2.1.5, B2.8.1–2).
 
 No step closes a scope at once: every statement holds on every prefix, whatever the interleaving. Nothing here
 assumes or concludes that an O13 is legal (B2.8.1, step 4; `Obligations`).

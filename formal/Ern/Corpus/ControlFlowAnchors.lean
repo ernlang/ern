@@ -7,12 +7,11 @@ Legality facts on requests that the machine reaches (`specs/ERN_Control_Flow_Spe
 B3.6.2; S1 §62, §63, §64, §70, §71). They say nothing of the designation of the ends.
 
 * `both_orders_accepted`, `anchor_is_held`: a dependency attached to a destination that is still `Uninit`, before or
-  after the O4 that initializes it;
+  after the O4 that initializes it, and an O3 of the right on which this place depends;
 * `empty_right_blocks_free`: an O13 with a right without storage derived from the unit and held outside;
 * `owner_moved`: an O4 of the owner of a unit, then the O12 of its new container;
 * `shapes_differ`: an O4 between two shapes of one size;
-* `owner_without_right`: an O14 whose owner has no exercisable `Modify`;
-* `dependent_blocks_release`: an O3 of a right on which a usable place depends.
+* `owner_without_right`: an O14 whose owner has no exercisable `Modify`.
 
 This is a test module: no model module imports it.
 -/

@@ -9,8 +9,8 @@ import Ern.ControlFlow.Structured
   designated before an evaluation is the one of the requests that come after it (B1.4.2–5);
 * a designation with its base, its indices, its projections and the controls that its contract places among
   them (`Desig`), an assignment and its protocol (`Assign`), as constructions of `Structured`. Their order is
-  stated by `Walk` and `Assigned`, which follow from the independent order `Does` and `Tests`;
-* the end of an old content under one protocol for every initialization state (`endV_uniform`).
+  stated by `Walk` and `Replaces`, which follow from the independent order `Does` and `Tests`;
+* the end of an old content under one protocol for every initialization state (`endUsePre_uniform`, `endV_empties`).
 -/
 
 namespace Ern.ControlFlow
