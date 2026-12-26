@@ -5,6 +5,7 @@ import Ern.ControlFlow.Designated
 
 * `Runs`: a path of the flow that follows a role by its correspondences;
 * `Decls.Ends.unused`: after its individual end, a role is no operand and no support of anything on any path;
+* `Decls.Ends.first`: the individual end is at the first frontier: the role is required at every earlier point;
 * `Decls.Ends.once`: on a path that keeps it, it has no second individual end;
 * `Decls.corr_inj`: the correspondence of an O4 is injective on the parts of its source;
 * `carry_injective`: two distinct roles keep distinct names along an edge, apart from the instances of one site and from
@@ -306,23 +307,30 @@ theorem carry_injective {v : Spot} {e : Issue × Node} {r r' x : Role} (h : (r, 
       · rename_i o y p q hs'; exact absurd hs' (hs o y p q)
       · exact hjoin hc hc'
 
+/-- **The first frontier** (B3.5.5, steps 1 and 2): where a role that an edge keeps has its individual end, it was
+required at every earlier point of its segment, in a plan without formation error. No earlier frontier was free. -/
+theorem Decls.Ends.first (hc : ∀ c, ¬ Γ.Faulty P c) {v₀ v : Spot} {r₀ r r' : Role} (hv₀ : Γ.Reached P v₀)
+    (hr : Runs Γ P v₀ r₀ v r) {x : Issue × Node} (hx : x ∈ P.succ v.1) (hm : (r, r') ∈ (Γ.link P v x).map)
+    (h : Γ.Ends P (some (v, x)) r') : Γ.Needed P v₀ r₀ := by
+  refine Classical.byContradiction fun hn => ?_
+  have hn := hr.not_needed hv₀ hn
+  have hv := hr.reached hv₀
+  have hE : Γ.Edge P (some (v, x)) := ⟨hv, hx⟩
+  rcases h.1.2.2.2 with hnew | ⟨⟨r₁, r₂⟩, hp, e, hb⟩
+  · have := (List.mem_filter.1 hnew).2
+    simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at this
+    exact this.2 (List.mem_map.2 ⟨_, hm, rfl⟩)
+  · obtain rfl : r₂ = r' := e
+    rcases carry_injective hp hm with e | ho | ⟨i, hi⟩
+    · exact hn (e ▸ hb)
+    · exact hc (.multiple r₂) ⟨_, hE, ho, h.1.1, .inr h⟩
+    · exact hc (.collision i) ⟨v, hv, hi⟩
+
 /-- **One individual end** (B3.5.5, step 3): after the individual end of a role, a path that keeps the role has no second
 one, in a plan without formation error. Only an operation that creates the role again opens a new segment. -/
 theorem Decls.Ends.once (hc : ∀ c, ¬ Γ.Faulty P c) {e : Option (Spot × (Issue × Node))} {r : Role} (h : Γ.Ends P e r)
     (he : Γ.Edge P e) {v : Spot} {r' : Role} (hr : Runs Γ P (Γ.linkOf P e).dst r v r') {x : Issue × Node}
-    (hx : x ∈ P.succ v.1) {r'' : Role} (hm : (r', r'') ∈ (Γ.link P v x).map) : ¬ Γ.Ends P (some (v, x)) r'' := by
-  intro h'
-  have hn := hr.not_needed he.dst h.1.2.2.1
-  have hv := hr.reached he.dst
-  have hE : Γ.Edge P (some (v, x)) := ⟨hv, hx⟩
-  rcases h'.1.2.2.2 with hnew | ⟨⟨r₁, r₂⟩, hp, e, hb⟩
-  · have := (List.mem_filter.1 hnew).2
-    simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at this
-    exact this.2 (List.mem_map.2 ⟨_, hm, rfl⟩)
-  · obtain rfl : r₂ = r'' := e
-    rcases carry_injective hp hm with e | ho | ⟨i, hi⟩
-    · exact hn (e ▸ hb)
-    · exact hc (.multiple r₂) ⟨_, hE, ho, h'.1.1, .inr h'⟩
-    · exact hc (.collision i) ⟨v, hv, hi⟩
+    (hx : x ∈ P.succ v.1) {r'' : Role} (hm : (r', r'') ∈ (Γ.link P v x).map) : ¬ Γ.Ends P (some (v, x)) r'' :=
+  fun h' => h.1.2.2.1 (h'.first hc he.dst hr hx hm)
 
 end Ern.ControlFlow

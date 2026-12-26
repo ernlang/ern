@@ -101,6 +101,11 @@ theorem labels_spare {S : SC} {c : Nat} {d : Demand Θ} {o : Obs} (hd : d.bounda
     | (subst hl; trivial)
     | (obtain ⟨_, -, rfl⟩ := hl; trivial)
 
+/-- Without O4 the owner has no part in it (S1 §§60–62, §§64–68, §71, §72). -/
+theorem labels_spare_plain {S : SC} {c : Nat} {d : Demand Θ} {o : Obs} (hd : d.boundary? = none)
+    (hn : ∀ a src a' dst, d ≠ .transfer a src a' dst) (q : Nat) : ∀ lbl ∈ labels S c d o, Spares S.P q lbl :=
+  labels_spare hd q fun _ _ _ _ e => absurd e (hn _ _ _ _)
+
 /-- A represented request ends the use of a place only at one of its boundaries (B2.3.2; S1 §69, §70, §73). For an
 O4, which moves the owned storage, this rests on its preconditions (S1 §63.9). -/
 theorem effS_usable {S : SC} {c : Nat} {d : Demand Θ} (o : Obs) (hd : d.boundary? = none) {q : Nat}
@@ -155,6 +160,12 @@ theorem effS_usable {S : SC} {c : Nat} {d : Demand Θ} (o : Obs) (hd : d.boundar
     exact .place (this.place.trans hpl) (this.dead.trans hdq) ho ih
 
 /-! ## The first landing (B2.6.1–2, B2.8.1, step 5) -/
+
+/-- Without O4 no precondition has a part in it (B2.3.2; S1 §69, §70, §73). -/
+theorem effS_usable_plain {S : SC} {c : Nat} {d : Demand Θ} (o : Obs) (hd : d.boundary? = none)
+    (hn : ∀ a src a' dst, d ≠ .transfer a src a' dst) {q : Nat} (hu : S.flat.Usable q) :
+    (effS S c d o).flat.Usable q :=
+  effS_usable o hd (fun _ _ _ _ e => absurd e (hn _ _ _ _)) hu
 
 /-- The closing by `w` that a control performs, with the activations `D` that it leaves, the innermost first,
 and the continuations `K` that it keeps (B2.8.1, `ExitPath`): a transfer, or the normal end of one
@@ -685,6 +696,12 @@ theorem obligations_checked {P : Program Θ X} {E : Ext Θ X} {m : Mach}
   | some k =>
     refine ⟨k, rfl, ?_⟩
     cases d <;> cases hd <;> exact hleg.2.2 q hlt he
+
+/-- For a history without O4 the invariant has no part in it (B2.3.2). -/
+theorem obligations_checked_plain {P : Program Θ X} {E : Ext Θ X} {m : Mach}
+    {h : List (Config (Ctl Θ X) × Act Θ X)} {s s' : RunState (Ctl Θ X)} (hr : Run (Step P E m) s h s')
+    (hn : ∀ σa c a src a' dst o ls n, (σa, .op c (.core (.transfer a src a' dst)) o ls n) ∉ h) : ObligationsChecked h :=
+  obligations_checked hr fun _ _ _ _ _ _ _ _ _ hm => absurd hm (hn _ _ _ _ _ _ _ _ _)
 
 /-- B2.8.3, B8.1: at the first landing of a closing, whatever the interleaving, the six components hold on the
 landing state. The premises are those of the entry: a well-formed start of the user code, the inherited invariant

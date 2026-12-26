@@ -268,8 +268,8 @@ realization.
 
 Target: every declaration, contract and base plan of the represented forms. No acyclicity and no local rule is
 supposed, and no other plan is searched after a refusal. Results: `designate_iff`, `designated_unique`,
-`designate_total`, `erase_designated`, `Decls.Ends.unused`, `Decls.Ends.once`, `judged_iff`, `judge_iff`,
-`judge_total`. The coverage of the demands is on the paths of the flow, not on executions. Taken up in B5 for the
+`designate_total`, `erase_designated`, `Decls.Ends.unused`, `Decls.Ends.first`, `Decls.Ends.once`, `judged_iff`,
+`judge_iff`, `judge_total`. The coverage of the demands is on the paths of the flow, not on executions. Taken up in B5 for the
 reasons, in B7 and in B8.
 
 ## `B2-R04` (receiver B4): invocation and result
@@ -378,8 +378,8 @@ of its symbolic state.
 * Occurrences of a content, transfer and reuse (B3.5.5, step 1). **Documented**: `Sym.opened`, `Decls.establish`,
   `Decls.moved`; the causes of a collision. On a history: `occAt`, `run_occurrences`. No theorem relates the
   occurrences of the flow to those of a history.
-* Unique ends on every path (B3.5.5). **Stated**: `Decls.Ends`, `Decls.Places`. Results: `Decls.Ends.once`,
-  `Decls.Places.unique`, `designated_unique`.
+* Unique ends on every path (B3.5.5). **Stated**: `Decls.Ends`, `Decls.Places`. Results: `Decls.Ends.first`,
+  `Decls.Ends.once`, `Decls.Places.unique`, `designated_unique`.
 * Rank and precedences (B3.5.6). **Stated**: `Queue`, `Cyclic`, `Decls.Precedes`. Results: `Queue.unique`,
   `Queue.exists_iff`.
 * The ends of the members of a joint end (S1 §69, §70). **Documented**: `Decls.raze` and `Decls.bury` on the flow,
