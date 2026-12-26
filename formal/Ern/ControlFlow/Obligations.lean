@@ -232,8 +232,8 @@ up in B4 to B6 and in B8.
 ## `B2-R02` (receivers B3, B4, B8 and the realization): provider and capacity
 
 * The formation, the bound and the hygiene of a plan with its inserted ends (B3.1.1). **Stated**: `Plan.Formed`,
-  `Plan.peak`, `Plan.Tidy`, as conclusions of `designated_formed`, `designated_peak` and `designated_tidy`. An inserted end names a role by a name of the source,
-  never by an internal place.
+  `Plan.peak`, `Plan.Tidy`, as conclusions of `designated_formed`, `designated_peak` and `designated_tidy`. An
+  inserted end names a role by a name of the source, never by an internal place.
 * The bound in places of a finite plan, and the absence of `fail`. **Stated**: `Capacity` and `FragmentEntry`,
   carried by `capacity_suffices` and `if02_on_fragment`.
 * Installation and initialization of the provider and of the owner places in the frame of a body. **Out of
@@ -574,7 +574,8 @@ of its symbolic state.
 * `Exec_val(P) ⊆ Exec_type(P)`, transport of `Exec_type(P)` to `D(P)` (P36, `H3-Cover`).
   **Documented**: the domains are represented, neither inclusion is stated as a contract.
   `Progress.typedObs` is the converse direction only: a typed execution makes typed observations.
-  Taken up in B8.
+  `PreExec₀.typed` takes a raw pre-execution to `D(P)` when it observes stored contents only: no Atomic observation, no
+  ordinary read of an Atomic leaf, no extension. The values that the actual sources justify are not covered. Taken up in B8.
 * Undefined behavior in its inherited domain (B1.2). **Out of scope**: the concrete execution is missing.
   `reject` is not undefined behavior.
 * An element of `Exec_val(P)` (B1.8). **Out of scope**: a justification of contents from actual sources is

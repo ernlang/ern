@@ -17,7 +17,8 @@ configuration of a program:
 * `b07_exec`: the same prefix, with its illegal request, in `Exec_0` and `Exec_type` for the inherited
   correspondence of fragment F and a graph with the lifecycle events of the child;
 * `peek_raw`: a prefix without graph extension, kept by `PreExec_0`, and an observation that the raw
-  machine admits and the typed one does not.
+  machine admits and the typed one does not;
+* `glance_raw`: the same with an ordinary read of the Atomic leaf.
 
 The verdict of acceptance on B-07 is not examined here. This is a test module: no model module imports
 it.
@@ -227,5 +228,37 @@ theorem peek_raw :
   refine ⟨preOf_progress (m := .raw) (by decide), nog 200 rfl, hnt, fun h => hnt h.2.typedObs,
     ⟨⟨full_init.disjoint, full_init.statics, full_init.sources, full_init.valid, full_init.holders⟩,
       preOf_progress (m := .typed) (by decide)⟩, nog 6 rfl⟩
+
+/-- An entry that reads the Atomic static leaf of `full` by an ordinary read. -/
+def glance : Program Θ₃ WX := { full with entry := op₀ (.readV (.var 1)) (some 4) }
+
+/-- The configuration after the boot, and the ordinary read. -/
+def glance₀ : Config (Ctl Θ₃ WX) := after glance glance.init (silent [0, 0, 0])
+abbrev glanced : Demand Θ₃ := .readV 3 1
+
+/-- The boot, then this read with the value `v`. -/
+def glanceAt (v : Nat) : Trace Θ₃ WX :=
+  .fin (trace glance glance.init (silent [0, 0, 0]) ++ [(glance₀, .op 0 (.core glanced) (.content [v])
+    (labels glance₀.st.S 0 glanced (.content [v])) none)]) (.running (advance glance 0 (.content [v]) glance₀).2)
+
+theorem glance_progress {m : Mach} {v : Nat} (hv : LeafDom Θ₃ m 1 v) : Progress glance wExt m glance.init (glanceAt v) := by
+  have h₁ : Runs glance m glance.init (silent [0, 0, 0]) := by cases m <;> decide
+  refine (runs_run h₁).append (.cons ?_ (.nil _))
+  exact step_core (d := glanced) (q := ⟨.entry, glance.entryEnv, none, .run glance.entry, [], 0⟩) rfl rfl
+    (legal_of_checks rfl (by decide) (by decide)) trivial id
+    ⟨(by decide : 1 = (region glance₀.st.S 1).length), fun l hl => by
+      obtain rfl : l = 1 := by revert l; decide
+      exact ⟨fun h => absurd h (by decide), fun _ w hw => by cases hw; exact hv⟩⟩
+
+/-- B1.4.6–8, B1.8: an ordinary read of an Atomic leaf is legal under an exclusive right (S2 C42), and its raw observation may be
+outside the type of the leaf. The raw prefix is then not in `D(P)`: a program without Atomic operation is not enough for
+`PreExec₀.typed`, which excludes this read. -/
+theorem glance_raw : PreExec₀ glance wExt (glanceAt 200) ∧ ¬ TypedPre glance wExt (glanceAt 200) ∧
+    TypedPre glance wExt (glanceAt 6) := by
+  refine ⟨glance_progress (m := .raw) trivial, fun h => ?_,
+    ⟨full_init.disjoint, full_init.statics, full_init.sources, full_init.valid, full_init.holders⟩,
+      glance_progress (m := .typed) (by decide : 6 < 100)⟩
+  exact absurd (((h.2.typedObs _ _ _ _ _ _ (List.mem_append_right _ (.head _))).2 1 (by decide)).2 (by decide) 200 rfl)
+    (by decide : ¬ 200 < 100)
 
 end Ern.Corpus.ControlFlow

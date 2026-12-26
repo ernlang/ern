@@ -128,6 +128,11 @@ theorem entire_init (p : Body) : InitContract (prog p) where
   valid l v h := by cases h
   holders a q h := absurd h (init_no_holder _ a q)
 
+/-- Every raw pre-execution of these programs is in `D(P)` (B1.8): their leaves are ordinary. -/
+theorem entire_typed {p : Body} {t : Trace Θd Empty} (ht : PreExec₀ (prog p) (.empty Θd) t) :
+    TypedPre (prog p) (.empty Θd) t := ht.typed_of_ordinary (entire_init p) fun l => by
+  constructor <;> simp [AtomicLeaf, testKS]
+
 /-- The program of the designated plan has a derivation with its boot, its normal exit fact and no unresolved transfer (B1.7).
 It is drawn from the only execution of the program (`accepted_of_path`), not from the verdict. -/
 theorem entire_accepted : SafeAccepted (Dom.all (fun _ s s' => s' = s) fun _ _ _ _ _ => True) (Ext.empty Θd) .typed

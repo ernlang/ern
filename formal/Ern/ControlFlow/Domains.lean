@@ -22,9 +22,12 @@ whatever their class (`TypedPre.demand`, `PreExec₀.demand`), without any condi
 generator mentions `VInv`, a future readiness, `ScopeClosed`, an absence of rejection, `VCoherent` or
 S2 C51.
 
+`PreExec₀.typed` takes a raw pre-execution to `D(P)` when all its observations are stored contents: neither an Atomic
+observation, nor an ordinary read of an Atomic leaf, whose raw value may be outside its type.
+
 Three facts are not consequences of these definitions and are not claimed: `ExecVal` inside
 `ExecType` (value coverage), the transport of `ExecType` to `TypedPre` (P36, `H3-Cover`), and any
-identification of the two machines.
+identification of the two machines beyond the stored contents.
 -/
 
 namespace Ern.ControlFlow
@@ -205,6 +208,89 @@ theorem no_graph {t : Trace Θ X}
     (hg : ∀ (Ev : Type) (G : Events.Graph Ev Nat C.U C.V C.S) (ρ : C.Data Ev),
       ¬ C.Corresponds t G ρ) (e : Exec C) (he : Exec₀ P E C e) : e.t ≠ t :=
   fun h => hg e.Ev e.G e.ρ (h ▸ he.corr)
+
+/-! ## From the raw machine to the typed one, on stored contents (B1.4.6–8, B1.8) -/
+
+/-- A transition is one of the other machine as soon as its observation is in the domain of that machine. -/
+theorem Step.of_adm {m m' : Mach} {σ : Config (Ctl Θ X)} {a : Act Θ X} {s : RunState (Ctl Θ X)} (h : Step P E m σ a s)
+    (ho : ∀ c r o lbls new, a = .op c r o lbls new → (reqIface E).Adm m' c r σ.st o) : Step P E m' σ a s := by
+  cases h with
+  | tau h₁ h₂ => exact .tau h₁ h₂
+  | op h₁ h₂ _ h₃ => exact .op h₁ h₂ (ho _ _ _ _ _ rfl) h₃
+  | failed h₁ h₂ h₃ => exact .failed h₁ h₂ h₃
+  | complete h₁ h₂ => exact .complete h₁ h₂
+  | trap h₁ h₂ h₃ => exact .trap h₁ h₂ h₃
+
+/-- A pre-execution of one machine whose transitions are all transitions of the other one. -/
+theorem Progress.of_step {m m' : Mach} {σ₀ : Config (Ctl Θ X)} {t : Trace Θ X} (ht : Progress P E m σ₀ t)
+    (h : ∀ σ a s, t.Has (σ, a) → Step P E m σ a s → Step P E m' σ a s) : Progress P E m' σ₀ t := by
+  cases t with
+  | fin l s =>
+    have key : ∀ {s₀ s l}, Run (Step P E m) s₀ l s → (∀ σ a s', (σ, a) ∈ l → Step P E m σ a s' → Step P E m' σ a s') →
+        Run (Step P E m') s₀ l s := by
+      intro s₀ s l hr
+      induction hr with
+      | nil => exact fun _ => .nil _
+      | cons hs _ ih => exact fun h => .cons (h _ _ _ (.head _) hs) (ih fun σ a s' hm => h σ a s' (.tail _ hm))
+    exact key ht h
+  | inf σ a => exact ⟨ht.1, fun n => h _ _ _ ⟨n, rfl⟩ (ht.2 n)⟩
+
+/-- The request observes stored contents only: it is not an Atomic observation, and it reads no leaf of another class
+(B1.4.6–8). An ordinary read of an Atomic leaf, alone or with ordinary ones, is excluded: its value is free. -/
+def Demand.Stored (st : Shared) : Demand Θ → Prop
+  | .readV _ p => ∀ l ∈ region st.S p, Ordinary Θ l
+  | .observe _ _ _ | .rmw _ _ _ _ _ | .cas _ _ _ _ _ _ _ => False
+  | _ => True
+
+/-- On stored contents, the two machines admit the same observations (B1.8). -/
+theorem Adm.stored {m m' : Mach} {d : Demand Θ} {st : Shared} {o : Obs} (hd : d.Stored st) (h : Adm m d st o) :
+    Adm m' d st o := by
+  cases d with
+  | readV a p =>
+    cases o with
+    | content vs => exact ⟨h.1, fun l hl => ⟨(h.2 l hl).1, fun hn => absurd (hd l hl) hn⟩⟩
+    | _ => exact ⟨h.1, trivial⟩
+  | observe | rmw | cas => exact hd.elim
+  | _ => exact ⟨h.1, trivial⟩
+
+/-- **From `PreExec_0(P)` to `D(P)`** (B1.8), for a program without extension whose observations are all stored contents.
+Prefixes, pending requests and infinite pre-executions are kept as they are: the pre-execution is the same. -/
+theorem PreExec₀.typed {t : Trace Θ Empty} {P : Program Θ Empty} (hP : InitContract P) (ht : PreExec₀ P (.empty Θ) t)
+    (hs : ∀ σ c d o lbls new, t.Has (σ, .op c (.core d) o lbls new) → d.Stored σ.st) : TypedPre P (.empty Θ) t :=
+  ⟨hP, ht.of_step fun σ a s hm h => h.of_adm fun c r o lbls new e => by
+    subst e
+    cases r with
+    | core d => cases h with | op _ _ ho _ => exact Adm.stored (hs _ _ _ _ _ _ hm) ho
+    | ext x => exact x.elim⟩
+
+/-- The same when every leaf is ordinary (B1.1.5): no Atomic observation is then legal (S2 C35, C37, C39). -/
+theorem PreExec₀.typed_of_ordinary {t : Trace Θ Empty} {P : Program Θ Empty} (hP : InitContract P) (ho : ∀ l, Ordinary Θ l)
+    (ht : PreExec₀ P (.empty Θ) t) : TypedPre P (.empty Θ) t := by
+  refine ht.typed hP fun σ c d o lbls new hm => ?_
+  obtain ⟨s, hs⟩ : ∃ s, Step P (.empty Θ) .raw σ (.op c (.core d) o lbls new) s := by
+    cases t with
+    | fin h s => exact Run.step_of ht hm
+    | inf τ a =>
+      obtain ⟨n, hn⟩ := hm
+      obtain ⟨rfl, h₂⟩ := Prod.mk.injEq .. ▸ hn
+      exact ⟨_, h₂ ▸ ht.2 n⟩
+  obtain ⟨hk⟩ : Nonempty (KPre c d σ.st) := by
+    cases hs with
+    | op _ _ _ h => obtain ⟨_, h, -⟩ := h; exact ⟨(kout_ok h.1 h.2.2.1).1⟩
+  have none_atomic : ∀ {l sz al}, Θ.ks.SharedDiscipline l ≠ some (.atomic sz al) := fun {l _ _} e =>
+    (ho l).1 (by simp [AtomicLeaf, e, Discipline.cls])
+  have unread : ∀ {a p : Nat} {ord : MemOrder}, OptP (unitOf (region σ.st.S p))
+      (fun l => ReadSharedPre Θ.ks σ.st.S c a l ord) False → False := by
+    intro a p ord h
+    cases hu : unitOf (region σ.st.S p) with
+    | none => rw [hu] at h; exact h
+    | some l => rw [hu] at h; obtain ⟨_, _, e⟩ := ReadSharedPre.atomic h; exact none_atomic e
+  cases d with
+  | readV a p => exact fun l _ => ho l
+  | observe => exact unread hk
+  | cas => exact unread hk.2
+  | rmw => obtain ⟨_, _, _, _, e, _⟩ := (hk 0).discipline; exact none_atomic e
+  | _ => trivial
 
 end
 
