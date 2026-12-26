@@ -101,6 +101,16 @@ theorem Contracted.backs (hc : Contracted Γ G d R s env a v nm cap) (hp : d.pea
     Backs Γ (G.on Γ d) d (framed s env a R.prov v d) R cap (framedStart s env a R.prov v d) :=
   ⟨hc.declares, hc.init.disjoint, hc.capacity, hp, hc.grants⟩
 
+/-- What an accepted verdict gives on the start of its designated plan (B3.6.5, B3.6.6): the static judgment, the contracts of its executions
+and the represented entry. -/
+theorem Contracted.premises (hv : judge Γ G n b = some (.ok [])) (hd : designate Γ n b = some (.ok d)) (hf : b.Formed [] false) (ht : b.Tidy R)
+    (hp : b.peak ≤ cap) (hc : Contracted Γ G d R s env a v nm cap) : Static Γ (G.on Γ d) d ∧
+      Backs Γ (G.on Γ d) d (framed s env a R.prov v d) R cap (framedStart s env a R.prov v d) ∧
+      Entered Γ (G.on Γ d) d R 1 (framedStart (Θ := Θ) s env a R.prov v d) ⟨.entry, env, none, .run d, [], 0⟩ := by
+  obtain ⟨d', hd', hds, hj⟩ := judge_static hv
+  rw [hd] at hd'; cases hd'
+  exact ⟨hj, hc.backs (by rw [designated_peak hds]; exact hp), hc.declared.entered hc.init (designated_formed hds hf) (designated_tidy hds ht)⟩
+
 /-- The program of a judged plan is accepted (B1.7). -/
 theorem static_accepted (hj : Static Γ (G.on Γ d) d) (hf : d.Formed [] false) (ht : d.Tidy R) (hp : d.peak ≤ cap)
     (hc : Contracted Γ G d R s env a v nm cap) (Duty : Nat → Empty → List LVal → Shared → Out Θ Empty → Prop) :
@@ -179,11 +189,8 @@ theorem verdict_run (hv : judge Γ G n b = some (.ok [])) (hd : designate Γ n b
     (hr : Run (Step (framed s env a R.prov v d) (.empty Θ) .typed) (.running (framed s env a R.prov v d).init) h (.running σ)) {c : Nat} :
     ¬ Pending (framed s env a R.prov v d) (.empty Θ) σ c .reject ∧
       ∀ q r, σ.Q c = some q → request (framed s env a R.prov v d) q = some (.core r) → Legal c r σ.st ∧ ¬ Fails c r σ.st := by
-  obtain ⟨d', hd', hds, hj⟩ := judge_static hv
-  rw [hd] at hd'; cases hd'
-  have hb := hc.backs (by rw [designated_peak hds]; exact hp)
+  obtain ⟨hj, hb, h₀⟩ := hc.premises hv hd hf ht hp
   have hD := hc.declared
-  have h₀ := hD.entered hc.init (designated_formed hds hf) (designated_tidy hds ht)
   have hi := hD.inv₁ hc.init
   let P := framed s env a R.prov v d
   let q₁ : Ctl Θ Empty := ⟨.entry, env, none, .run P.entry, [], 0⟩
