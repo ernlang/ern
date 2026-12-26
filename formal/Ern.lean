@@ -124,6 +124,7 @@ import Ern.ControlFlow.Structured
 import Ern.ControlFlow.Total
 import Ern.ControlFlow.Track
 import Ern.ControlFlow.Verdict
+import Ern.ControlFlow.Vocabulary
 import Ern.ControlFlow.Waiting
 import Ern.Corpus.ConcurrencyEncap
 import Ern.Corpus.ConcurrencyExec
