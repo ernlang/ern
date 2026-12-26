@@ -67,6 +67,7 @@ def ScopeDecl.ren (d : ScopeDecl) : ScopeDecl :=
 def ActDecl.ren (a : ActDecl) : ActDecl :=
   { a with site := f.site a.site, prep := a.prep.map fun p => (f.name p.1, p.2.ren f), region := a.region.ren f }
 
+/-- The renamed skeleton (P26): the labels of its blocks and the edges of its transfers are kept. -/
 def Skel.ren : Skel → Skel
   | .skip => .skip
   | .op h x p q => .op (h.ren f) (x.map f.name) p.ren q.ren
@@ -481,13 +482,16 @@ end
 section
 variable (f : Alpha)
 
+/-- The renamed key: that of a name of the plan, or of a captured value (P26). The other keys do not name the source. -/
 def NKey.ren (k : NKey) : NKey := if k.1 = 0 then (0, f.name k.2.1, k.2.2) else if k.1 = 1 then (1, k.2.1, f.name k.2.2) else k
 
 /-- The names of a state, renamed and sorted. -/
 def keysRen (l : List (NKey × SVal)) : List (NKey × SVal) := l.foldr (fun p l => upd NKey.lt (p.1.ren f) p.2 l) []
 
+/-- The renamed symbolic state (B3.2.1; P26): its roles are kept. -/
 def Sym.ren (s : Sym) : Sym := { s with names := keysRen f s.names }
 
+/-- The renamed declarations (B3.1.1; P26): the names of the entry, the declared providers and the names of the common positions. -/
 def Decls.ren (Γ : Decls) : Decls :=
   { Γ with entry := { Γ.entry with names := Γ.entry.names.map fun p => (p.1.ren f, p.2) }, route := fun i => (Γ.route i).map (·.ren f),
            common := fun i => (Γ.common i).map f.name }

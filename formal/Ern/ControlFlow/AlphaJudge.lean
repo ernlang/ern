@@ -19,6 +19,7 @@ variable (f : Alpha)
 
 /-! ## The renamed facts and queries -/
 
+/-- The renamed fact (B3.6.1; P26): its key, if it is on a name. -/
 def Atom.ren : Atom → Atom
   | .bound k => .bound (k.ren f)
   | .right k j a => .right (k.ren f) j a
@@ -28,9 +29,10 @@ def Atom.ren : Atom → Atom
   | .oblig k i => .oblig (k.ren f) i
   | a => a
 
+/-- The renamed query: the same formula on the renamed facts. -/
 def Query.ren (φ : Query) : Query := φ.subst fun a => .fact (a.ren f)
 
-/-- The renamed data of the judgment: those that name the source are its declared providers and its facts at the entry. -/
+/-- The renamed data of the judgment (B3.6.1; P26): those that name the source are its declared providers and its facts at the entry. -/
 def Rules.ren (G : Rules) : Rules := { G with route := fun i => (G.route i).map (·.ren f), entry := G.entry.map (·.ren f) }
 
 def Obl.ren (c : Obl) : Obl := (c.1, c.2.ren f)

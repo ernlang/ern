@@ -383,8 +383,8 @@ of its symbolic state.
   other provider.
 * Commutation with a renaming (P26). **Stated**: `Alpha`, an injective renaming of the names, the registration sites and the scopes, with
   its action on `Decls`, on `Rules` and on the plans. Results: `designated_ren_iff`, `Decls.faulty_ren` and `judged_ren` for the relations,
-  `designate_ren` and `judge_ren` for the computed results, errors and unmet obligations included. The labels of the blocks are kept. The
-  designation receives no identity of the kernel (`designated_skel`). The renaming of an execution is missing.
+  `designate_ren` and `judge_ren` for the computed results, errors and unmet obligations included. The
+  designation receives no identity of the kernel (`designated_skel`). A renaming of the labels of the blocks and that of an execution are missing.
 * Coherence of the frame of a control. **Stated**: `FrameCoherent`, for one invocation. The coherence with a caller is
   missing.
 * Checks that await: B4, B5 and B6 for the roles of their interfaces; B8 for the composition.
@@ -444,12 +444,16 @@ of its symbolic state.
 * Its preservation. Results: `Track.arrive` and `Track.tau` for the edges without demand, the joins included; `Track.request` for each edge with
   a demand, from the `advance_` results of each operation; `Declared.entered` at the start of the plan. `flows_tick` and `static_true` take them
   to the least solution.
-* The legality of each demand from the obligations of its node. Results: one `ready_` theorem for each operation, and for O13 and O7. `Backs.served`
-  gathers them, with the absence of `fail` for an O14.
+* The legality of each demand from the obligations of its node. Results: one `ready_` theorem for each operation on places and authorities, and for
+  O13 and O7. The contracts of `value` and `pure` are in `Rules.Declares`. The precondition and the absence of `fail` of an automatic O14 come from the
+  bound of the plan and the capacity of its provider (`Served.room`, `capacity_suffices`), not from its obligations (`creation`).
 * An accepted source is safe on its executions. **Stated**: `SafeAccepted`, and the conclusions on `TypedPre`. Results: `judged_run`,
   `static_accepted`, `verdict_accepted`, `verdict_run`, `verdict_typed`, and `verdict_raw` for a program without an Atomic leaf.
-* Target: every plan that the verdict accepts, on every prefix, cut and infinite element of the typed machine; one context and one invocation,
-  without extension head. No success of a demand and no progress is assumed.
+* Target: a plan that the verdict accepts and that satisfies the premises below, on every prefix, cut and infinite element of the typed machine; one
+  context and one invocation, without extension head. No success of a demand and no progress is assumed.
+* Accepted plans outside of this target. By the hygiene (`Plan.Tidy`), each unit has the reserved provider and a reserved owner slot, which no name of
+  the source designates (B2.1.4): a plan whose unit is owned by a place that the source names is judged, and no result is given on its executions. By
+  `Kinded` and `Declared`: no place of the frame nor of a unit is Synchronized, and no binding of the entry is a scalar.
 * Premises. Of the source: its formation, its hygiene and its bound. `Contracted`: the contracts of the start, the declared entry (`Declared`), what
   the contracts guarantee of the data of the judgment (`Rules.Declares`), the capacity of the provider, and the contracts of identity
   (`Grants`). For an entry with statics or parameters, `judged_run` takes the represented entry `Entered` as a premise: `Declared.entered`

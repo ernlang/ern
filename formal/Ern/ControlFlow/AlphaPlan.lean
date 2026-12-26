@@ -461,7 +461,7 @@ theorem repeats_ren {n : Node} : (P.ren f).Repeats (n.ren f) ↔ P.Repeats n := 
   · rintro ⟨a, p, h₁, h₂, h₃⟩
     exact ⟨a.ren f, p.ren f, cur_run.2 h₁, by rw [Skel.sub_ren, h₂]; rfl, (hl _).2 h₃⟩
 
-/-- A renamed formation error: its position, its role or its node. -/
+/-- A renamed formation error (B3.5.7; P26): its node is renamed; a position and a role name nothing of the source. -/
 def _root_.Ern.ControlFlow.Cause.ren (f : Alpha) : Cause → Cause
   | .cyclic n => .cyclic (n.ren f)
   | .nowhere n => .nowhere (n.ren f)
@@ -957,6 +957,7 @@ end Decls
 section
 variable {Θ : Contracts} {X : Type} (f : Alpha)
 
+/-- The renamed operation: its operands (P26). -/
 def Head.ren : Head Θ X → Head Θ X
   | .value τ v => .value τ v
   | .pure g os => .pure g (os.map (·.ren f))
@@ -979,7 +980,7 @@ def Head.ren : Head Θ X → Head Θ X
   | .fin e => .fin (e.ren f)
   | .ext x os => .ext x (os.map (·.ren f))
 
-/-- The renamed plan. -/
+/-- The renamed plan: its names, its registration sites and its scopes (P26). The labels of its blocks are kept. -/
 def Plan.ren : Plan Θ X → Plan Θ X
   | .skip => .skip
   | .op h x p q => .op (h.ren f) (x.map f.name) p.ren q.ren
