@@ -105,6 +105,7 @@ import Ern.ControlFlow.Located
 import Ern.ControlFlow.Machine
 import Ern.ControlFlow.Naming
 import Ern.ControlFlow.Obligations
+import Ern.ControlFlow.Operate
 import Ern.ControlFlow.Order
 import Ern.ControlFlow.Origin
 import Ern.ControlFlow.Outcome
