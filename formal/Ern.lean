@@ -166,6 +166,7 @@ import Ern.Corpus.ControlFlowOccurrences
 import Ern.Corpus.ControlFlowOperands
 import Ern.Corpus.ControlFlowOwners
 import Ern.Corpus.ControlFlowPlaced
+import Ern.Corpus.ControlFlowPrefixes
 import Ern.Corpus.ControlFlowRegimes
 import Ern.Corpus.ControlFlowResumed
 import Ern.Corpus.ControlFlowReuse

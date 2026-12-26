@@ -5,7 +5,7 @@ import Ern.Corpus.ControlFlowEntirePlan
 # Control flow corpus: an accepted program with several executions (test module)
 
 `source` has an automatic unit, a stored authority and a weak CAS whose two issues go to different branches: the failure reads the place 3
-through the stored authority, the success writes the unit. The designation ends this authority at a different point on each branch.
+through the stored authority, the success writes the unit and reads it. Each branch leaves the scope with this authority as its result.
 
 * `branching_accepted`: the program of the designated plan is accepted, from its verdict;
 * `both_issues`: each issue of the CAS has an execution of the program up to its normal end;
@@ -40,13 +40,14 @@ def all : List Body → Body
   | [a] => a
   | a :: l => .seq a (all l)
 
-/-- The plan. The weak CAS compares the Atomic leaf with 1. -/
+/-- The plan. The weak CAS compares the Atomic leaf with 1. Both branches leave the scope of the unit with the stored observation 20 as the
+result 40 of the block. -/
 def source : Body := all [set 2 1, set 3 5, one (.derive (.var 3) .observe) (some 20), one (.install (.var 20) (.var 4)),
-  .scope (unitIn 1 1 10 oneCell) (all [set 10 7,
-    .block 9 none (.seq (.op (.cas (.var 2) .relaxed .relaxed false (.lit (.data [1])) (.lit (.data [9]))) (some 30)
-      (all [get 20, .exit ⟨9, .ordinary, 0⟩ none]) .skip) (set 10 8)),
-    get 10]),
-  set 3 6]
+  .block 9 (some 40) (.scope (unitIn 1 1 10 oneCell) (all [set 10 7,
+    .op (.cas (.var 2) .relaxed .relaxed false (.lit (.data [1])) (.lit (.data [9]))) (some 30)
+      (all [get 20, .exit ⟨9, .ordinary, 0⟩ (some (.var 20))]) .skip,
+    set 10 8, get 10, .exit ⟨9, .ordinary, 1⟩ (some (.var 20))])),
+  get 40, set 3 6]
 
 /-! ## What the static judgment reads -/
 
@@ -61,7 +62,7 @@ def decls (b : Body) : Decls where
   residual := fun r => decide (r = root 4)
   route := fun i => match ((b.heads[i]?).bind id).map fun h => namesOf h.skel with
     | some [10] => [inner₀ 1]
-    | some [20] => [.var 4]
+    | some [20] | some [40] => [.var 4]
     | _ => []
 
 /-- The kind 1 is the Atomic one. No content has a duty. -/
@@ -88,9 +89,8 @@ def rules : Rules where
 
 /-! ## The designated plan and its verdict -/
 
-/-- The ends that the designation inserts (B3.5.5): the O3 of the stored observation, after its read on the failure branch and at the start
-of the success one. -/
-def ends : List (Slot × List EndOp) := [(.after 27 false none, [.release (.var 20)]), (.after 25 false none, [.release (.var 20)])]
+/-- The end that the designation inserts (B3.5.5): the O3 of the stored observation, after the read of the result. -/
+def ends : List (Slot × List EndOp) := [(.after 41 false none, [.release (.var 20)])]
 
 def designated : Body := source.insert (endsIn ends)
 
@@ -216,12 +216,12 @@ theorem branching_safe {t : Trace Θb Empty} (ht : TypedPre prog (.empty Θb) t)
 /-- The schedule of the program whose CAS has the observation `o`, followed by the observations `os`. -/
 def schedule (o : Obs) (os : List Obs) : List (Nat × Obs) :=
   solo prog 0 90 prog.init (List.replicate 8 .none ++ o :: os)
-abbrev succeeds : List (Nat × Obs) := schedule (.cas 1 true) [.none, .none, .content [8], .none, .none, .none, .none]
-abbrev fails : List (Nat × Obs) := schedule (.cas 1 false) [.content [5], .none, .content [7], .none, .none, .none, .none]
-abbrev differs : List (Nat × Obs) := schedule (.cas 3 false) [.content [5], .none, .content [7], .none, .none, .none, .none]
+abbrev succeeds : List (Nat × Obs) := schedule (.cas 1 true) [.none, .content [8], .none, .content [5], .none, .none, .none, .none]
+abbrev fails : List (Nat × Obs) := schedule (.cas 1 false) [.content [5], .none, .content [5], .none, .none, .none, .none]
+abbrev differs : List (Nat × Obs) := schedule (.cas 3 false) [.content [5], .none, .content [5], .none, .none, .none, .none]
 
 /-- **Each issue of the CAS has an execution up to the normal end of the program**: its success, its failure on the expected value, since it
-is weak (S2 C40), and its failure on another value. The unit is read with a different content on the two branches. -/
+is weak (S2 C40), and its failure on another value. The success alone writes the unit again and reads it; the failure alone reads the place 3 through 20. -/
 theorem both_issues : ∀ ts ∈ [succeeds, fails, differs], Runs prog .typed prog.init ts ∧
     ((after prog prog.init ts).Q 0).map (·.phase) = some .completed := by decide +kernel
 
