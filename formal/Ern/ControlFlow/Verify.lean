@@ -94,7 +94,7 @@ structure Implements (T : Table Θ X) (E : Ext Θ X) (m : Mach) (F : Func Θ X) 
 def Table.sigs (T : Table Θ X) (f : Nat) : Option Sig := (T.pacts f).map (·.sig)
 
 /-- **The function `F` is verified against the contract `K`** (B4.3, DS-B4-1): the public signature is that of the contract, the function is formed, the calls of its body come from
-formed sites for the signatures of the table, and it implements each use that the public condition of the O6 and the precondition admit, in every context and state of
+formed sites for the signatures of the table, and it implements each use that the public condition of the O6 and the precondition allow, in every context and state of
 the machine. The kernel invariant is that of every reached state. Nothing is supposed of the requests of the function, nor of its nested calls: their contracts are read in the
 table, and no safety of a nested execution is a premise. -/
 structure Verified (T : Table Θ X) (E : Ext Θ X) (m : Mach) (K : Pact Θ X) (F : Func Θ X) : Prop where

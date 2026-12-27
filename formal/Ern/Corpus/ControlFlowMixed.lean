@@ -6,7 +6,7 @@ import Ern.Corpus.ControlFlowBased
 * `gives`: a function without parameter whose result is 5;
 * `mixes`: a function with a parameter for each mode by value or by exclusive access: it stores the moved content in the place that it modifies, and delivers the copied one;
 * `fiving`, `mixing`: their public contracts. The second one has the received contents as logical parameters;
-* `mixed_accepted`: a program whose site for `mixes` moves a local, copies the result of a nested call of `gives`, and yields a `Modify` access to a global leaf, is accepted.
+The program that calls them from one site is in `ControlFlowTogether`.
 
 This is a test module: no model module imports it.
 -/
