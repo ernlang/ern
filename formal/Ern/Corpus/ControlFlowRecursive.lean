@@ -75,46 +75,60 @@ def table : Table Θa Empty where
 
 /-! ## Facts on a use of the contract -/
 
-/-- The domain of the facts on the bindings and the state, for one use `e` of a contract in the table: every point satisfies the relation of the contract on its history. -/
-def dom (e : Engaged Θa Empty) : Dom Θa Empty where
+/-- The domains of the facts on the bindings and the state, on the layers that satisfy `I`, with the relation on the prefixes `du`, the permitted stops `S` and the condition `G` on the
+requests. -/
+abbrev domOf (I : List (Layer Θa Empty) → Prop) (du : List (Layer Θa Empty) → Prop) (S : List (Layer Θa Empty) → Halt → Prop) (G : Ask Θa Empty → Routes → Nat → Point → Prop) :
+    Dom Θa Empty where
   Fact := Point → Prop
-  γ A _ L pt := (∃ h, L = [.entered h] ∧ e.During h) ∧ A pt
+  γ A _ L pt := I L ∧ A pt
   rely := table.rely
   Ob := Unit
   Holds _ := True
   Duty _ _ _ _ _ := True
   pacts := table.pacts
-  due L := ∀ h, .entered h ∈ L → e.During h
-  stops L i := ∀ h, .entered h ∈ L → e.Halts h i
-  guard k Rs c pt := ∀ d ∈ e.args.dest, Disciplined d.1 (pt.st.S.view c) pt.env k Rs
+  due := du
+  stops := S
+  guard := G
+
+/-- The domain for one use `e` of a contract in the table: every point satisfies the relation of the contract on its history. -/
+abbrev dom (e : Engaged Θa Empty) : Dom Θa Empty :=
+  domOf (fun L => ∃ h, L = [.entered h] ∧ e.During h) (fun L => ∀ h, .entered h ∈ L → e.During h) (fun L i => ∀ h, .entered h ∈ L → e.Halts h i)
+    fun k Rs c pt => ∀ d ∈ e.args.dest, Disciplined d.1 (pt.st.S.view c) pt.env k Rs
+
+section
+variable {I du : List (Layer Θa Empty) → Prop} {S : List (Layer Θa Empty) → Halt → Prop} {G : Ask Θa Empty → Routes → Nat → Point → Prop} {m : Mach} {c : Nat}
+  {A B C : Point → Prop} {p q : Plan Θa Empty}
 
 /-- The normal exit alone, with the fact `B`. -/
-def one {e : Engaged Θa Empty} (B : Point → Prop) : Outs (dom e)
+def one (B : Point → Prop) : Outs (domOf I du S G)
   | none => some B
   | some _ => none
 
-section
-variable {e : Engaged Θa Empty} {m : Mach} {c : Nat} {A B C : Point → Prop} {p q : Plan Θa Empty}
-
-theorem kept (A : Point → Prop) : Kept (dom e) c A := fun _ _ st' h hr => by
+theorem kept (A : Point → Prop) : Kept (domOf I du S G) c A := fun _ _ st' h hr => by
   have hr : st' = _ := hr
   subst hr; exact h
 
-theorem d_skip : Derives (dom e) (Ext.empty Θa) m c A (.run .skip) (one A) [] := .skip (kept A) rfl
+theorem d_skip : Derives (domOf I du S G) (Ext.empty Θa) m c A (.run .skip) (one A) [] := .skip (kept A) rfl
 
-theorem d_seq (h : Derives (dom e) (Ext.empty Θa) m c A (.run p) (one B) []) (h' : Derives (dom e) (Ext.empty Θa) m c B (.run q) (one C) []) :
-    Derives (dom e) (Ext.empty Θa) m c A (.run (.seq p q)) (one C) [] :=
+theorem d_seq (h : Derives (domOf I du S G) (Ext.empty Θa) m c A (.run p) (one B) []) (h' : Derives (domOf I du S G) (Ext.empty Θa) m c B (.run q) (one C) []) :
+    Derives (domOf I du S G) (Ext.empty Θa) m c A (.run (.seq p q)) (one C) [] :=
   .seq (o₁ := []) (o₂ := []) (kept A) h (fun B' hB => by cases hB; exact h') fun w B' hB => by cases hB
 
-theorem d_block {ℓ : Nat} (h : Derives (dom e) (Ext.empty Θa) m c A (.run p) (one B) []) : Derives (dom e) (Ext.empty Θa) m c A (.run (.block ℓ none p)) (one B) [] :=
+theorem d_block {ℓ : Nat} (h : Derives (domOf I du S G) (Ext.empty Θa) m c A (.run p) (one B) []) :
+    Derives (domOf I du S G) (Ext.empty Θa) m c A (.run (.block ℓ none p)) (one B) [] :=
   .block (kept A) h (fun B' hB => ⟨B, rfl, kept B, by cases hB; exact .refl _⟩) (fun w B' _ hB => by cases hB) fun w B' _ hB => by cases hB
 
 theorem d_cond {t : Opd} {A₁ A₂ : Point → Prop} (h : ∀ pt, A pt → ∃ b, testOf pt.env t = some b ∧ if b then A₁ pt else A₂ pt)
-    (h₁ : Derives (dom e) (Ext.empty Θa) m c A₁ (.run p) (one B) []) (h₂ : Derives (dom e) (Ext.empty Θa) m c A₂ (.run q) (one B) []) :
-    Derives (dom e) (Ext.empty Θa) m c A (.run (.cond t p q)) (one B) [] := by
+    (h₁ : Derives (domOf I du S G) (Ext.empty Θa) m c A₁ (.run p) (one B) []) (h₂ : Derives (domOf I du S G) (Ext.empty Θa) m c A₂ (.run q) (one B) []) :
+    Derives (domOf I du S G) (Ext.empty Θa) m c A (.run (.cond t p q)) (one B) [] := by
   refine .cond (O := []) (o₁ := []) (o₂ := []) (side := fun b => some (if b then A₁ else A₂)) (kept A) (fun _ L pt hp => ?_) (fun B' hB => by cases hB; exact h₁) fun B' hB => by cases hB; exact h₂
   obtain ⟨b, hb, hA⟩ := h pt hp.2
   exact ⟨b, _, hb, rfl, hp.1, by cases b <;> exact hA⟩
+
+end
+
+section
+variable {e : Engaged Θa Empty} {m : Mach} {c : Nat} {A B : Point → Prop}
 
 /-- The conditions on one operation of an activation: it is formed, legal and disciplined, it is confined, and it leads to the next fact. -/
 theorem d_op {h : Head Θa Empty} {x : Option Nat} {Rs : Routes} (hcov : ∀ d : Demand Θa, (∃ env, h.request env = some (.core d)) → ∀ S, Covered Θa S d)
