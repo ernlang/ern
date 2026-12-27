@@ -201,6 +201,7 @@ import Ern.Corpus.ControlFlowPlaced
 import Ern.Corpus.ControlFlowPrefixes
 import Ern.Corpus.ControlFlowProtected
 import Ern.Corpus.ControlFlowQuiet
+import Ern.Corpus.ControlFlowRecursive
 import Ern.Corpus.ControlFlowRegimes
 import Ern.Corpus.ControlFlowRenaming
 import Ern.Corpus.ControlFlowResumed

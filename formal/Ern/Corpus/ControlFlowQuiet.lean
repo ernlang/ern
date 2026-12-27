@@ -761,6 +761,115 @@ theorem disciplined_one {X : Type} {k : Ask Θ X} {env : Env} (hk : KInvCA S) (h
   · rw [List.mem_singleton.1 hu]
     intro hm'; exact hr (List.mem_singleton.1 hm').symm
 
+/-! ## The leaves of a frame -/
+
+theorem local_grip (h : Local S f a p) (hc : Cell S p) : Grip S f a .modify p := by
+  obtain ⟨y, hy, ya, -, ym, yh, yl⟩ := h.root
+  exact ⟨⟨y, hy, ya, ym, yh, (yl p).2 (hc.mem.2 rfl)⟩, fun j z hz _ ho => h.childless j z hz ho⟩
+
+/-- A root authority without derivative is alone on its leaf (S1 §50). -/
+theorem root_alone (hk : KInvCA S) (hl : Lodged S f a p) (h : Grip S f a .modify p) (hc : Cell S p) (j : Nat) (z : Authority) (hz : S.A[j]? = some z) (za : z.active = true)
+    (hj : ∃ l ∈ region S p, l ∈ z.footprint) : j = a := by
+  obtain ⟨l, hl', hzl⟩ := hj
+  rw [hc.mem.1 hl'] at hzl
+  obtain ⟨y, hy, ya, yo, ym, -⟩ := hl.root
+  obtain ⟨y', hy', -, -, -, yp⟩ := h.get
+  cases hy.symm.trans hy'
+  refine Decidable.byContradiction fun hne => ?_
+  have hna : j ∉ S.flat.ancs a := by
+    have : S.flat.ancs a = [] := chain_none (by simp [S3.org, show S.flat.A[a]? = some y from hy, yo])
+    rw [this]; exact nofun
+  have := (hk.1.2.1.1.1 j a z y p hne hz hy za ya hzl yp hna (h.clear hk (j + 1) j z (Nat.lt_succ_self _) hz za)).2
+  rw [ym] at this; cases this
+
+/-- Two leaves have one shape (S1 §63.2). -/
+theorem same_leaf {P : List Place} {src dst : Nat} (h₁ : isLeaf P src) (h₂ : isLeaf P dst) (hs : src < P.length) : SameShape P src dst := by
+  have k₁ := (kids_nil_iff ..).2 h₁
+  have k₂ := (kids_nil_iff ..).2 h₂
+  have hc : corr P src dst src = some dst := corr_src ..
+  refine ⟨fun r _ hr => ?_, fun z _ hz => ⟨src, List.mem_range.2 hs, ⟨hs, .inl rfl⟩, ?_⟩⟩
+  · rw [partOf_leaf h₁ hr, hc]; show (kids P dst).length = _; rw [k₁, k₂]
+  · rw [partOf_leaf h₂ hz]; exact hc
+
+theorem hxfer_leaf (hk : KInvCA S) {src dst : Nat} (h₁ : Cell S src) (h₂ : Cell S dst) (o₁ : Ordinary Θ src) (o₂ : Ordinary Θ dst) (ht : Θ.ty src = Θ.ty dst) : HXfer Θ S.P src dst := by
+  intro l hl
+  have hl : l ∈ region S src := hl
+  cases hcr : corr S.P src dst l with
+  | none => trivial
+  | some l' =>
+    have := corr_region hk h₂.lt (same_leaf h₁.leaf h₂.leaf h₁.lt) hl hcr
+    rw [h₁.mem.1 hl, h₂.mem.1 this]
+    exact ⟨⟨fun h => absurd o₁ h, fun h => absurd o₂ h⟩, ht⟩
+
+/-- A yielded authority goes to the new frame, and the roots of this frame derive from nothing (S1 §72). -/
+theorem grip_enter {ls : LocalShape} (hpre : EnterPreC st₀.S c ps ls) (hS : st.S = enterEffC st₀.S c ps ls) {g b : Nat} (h : Grip st₀.S g b m p) (hb : b ∈ ps) :
+    Grip st.S st₀.S.nF b m p := by
+  have he := enterEffC_effect hpre
+  rw [← hS] at he
+  obtain ⟨y, hy, ya, ym, -, yp⟩ := h.get
+  obtain ⟨y', hy', hy''⟩ := he.yielded b hb
+  cases hy.symm.trans hy'
+  refine ⟨⟨_, hy'', ya, ym, rfl, yp⟩, fun j z hz za ho => ?_⟩
+  rcases Nat.lt_or_ge j st₀.S.A.length with hj | hj
+  · by_cases hm : j ∈ ps
+    · obtain ⟨x, hx, hx'⟩ := he.yielded j hm
+      rw [hz] at hx'; cases hx'; exact h.idle j x hx za ho
+    · rw [he.others j hj hm] at hz; exact h.idle j z hz za ho
+  · rw [(he.roots j z hj hz).2.1] at ho; cases ho
+
+/-- The places of a frame of leaves are leaves (S1 §72). -/
+theorem cell_enter {ls : LocalShape} (hk : KInvCA st₀.S) (hls : ∀ e ∈ ls, e.1 = none) (hS : st.S = enterEffC st₀.S c ps ls) {i : Nat} (hi : i < ls.length) :
+    Cell st.S (st₀.S.P.length + i) := by
+  have hP : st.S.P = st₀.S.P ++ (List.range ls.toShape.length).map fun i =>
+      ⟨(ls.toShape[i]?).bind (·.1), shapeOwner ls.toShape (.frame st₀.S.nF) i, ((ls.toShape[i]?).map (·.2.2)).getD 0⟩ := by rw [hS]; rfl
+  have hlen : ls.toShape.length = ls.length := by simp [LocalShape.toShape]
+  refine cell_of_leaf (fun q _ hq => ?_) (by rw [hP]; simp [hlen]; exact hi)
+  unfold parentOf at hq
+  rw [hP] at hq
+  rcases Nat.lt_or_ge q st₀.S.P.length with hlt | hge
+  · rw [List.getElem?_append_left hlt] at hq
+    obtain ⟨pl, hpl, hpp⟩ := Option.bind_eq_some_iff.1 hq
+    obtain ⟨_, -, hr, -⟩ := hk.1.1.2.places q pl _ hpl hpp
+    omega
+  · rw [List.getElem?_append_right hge] at hq
+    obtain ⟨pl, hpl, hpp⟩ := Option.bind_eq_some_iff.1 hq
+    obtain ⟨j, -, rfl⟩ := List.mem_map.1 (List.mem_of_getElem? hpl)
+    replace hpp : (ls.toShape[j]?).bind (·.1) = _ := hpp
+    obtain ⟨t, ht, ht'⟩ := Option.bind_eq_some_iff.1 hpp
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 (List.mem_of_getElem? ht)
+    rw [show (_ : Option Nat) = u.1 from rfl, hls u hu] at ht'; cases ht'
+
+/-- **The public check of an O6** on a quiet state (S1 §72; B4.5.4): each yielded authority is active, derived and held by the current frame, and the direct origin of an exclusive one, which a
+frame holds, is not yielded with it. -/
+theorem enter_check (hs : Calm st) (hc : st.S.stk c ≠ []) (ht : (st.S.view c).top = f)
+    (h : ∀ a ∈ ps, ∃ y o, st.S.A[a]? = some y ∧ y.active = true ∧ y.holder = .frame f ∧ y.origin = some o ∧ (y.mode = .modify → o ∉ ps)) : EnterCheck st.S c ps := by
+  have hpar : ∀ a ∈ ps, OptP ((st.S.view c).A[a]?) (fun y => y.active = true ∧ y.holder = .frame (st.S.view c).top ∧ y.origin ≠ none) False := fun a ha => by
+    obtain ⟨y, o, hy, ya, yh, yo, -⟩ := h a ha
+    rw [show (st.S.view c).A[a]? = some y from hy]
+    exact ⟨ya, by rw [ht]; exact yh, by rw [yo]; nofun⟩
+  refine ⟨hc, hpar, (by intro i hi; cases hi), fun a ha => origin_hidden hs.kernel hc ha ?_ ?_, enter_anchored hs.kernel hc hpar⟩
+  · obtain ⟨y, o, hy, -, -, yo, hm⟩ := h a ha
+    unfold Shielded
+    rw [hy]
+    intro ym
+    rw [yo]
+    refine ⟨hm ym, ?_⟩
+    cases hz : st.S.A[o]? with
+    | none => trivial
+    | some z =>
+      obtain ⟨g, hg⟩ := hs.quiet.held o z hz
+      show match z.holder with | .frame _ => True | .place q => _
+      rw [hg]; trivial
+  · obtain ⟨y, o, hy, ya, -, yo, -⟩ := h a ha
+    rw [hy]; exact ⟨ya, by rw [yo]; nofun⟩
+
+/-- The record that a derivation adds (S1 §60). -/
+theorem record_derive {o : Obs} {w : Edge × Option LVal} {m' : Mode} (hs : Succ c (.derive a p m' : Demand Θ) st o w st') (hc : Cell st.S p) (hf : (st.S.view c).top = f) :
+    st'.S.A = st.S.A ++ [⟨m', some a, [p], .frame f, true⟩] := by
+  obtain ⟨-, -, -, rfl⟩ := succ_effect hs
+  show st.S.A ++ [_] = _
+  rw [show region st.S p = [p] from hc, hf]
+
 end
 
 end Ern.Corpus.ControlFlow.Quiet
