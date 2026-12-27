@@ -189,6 +189,7 @@ import Ern.Corpus.ControlFlowEntireDuty
 import Ern.Corpus.ControlFlowEntirePlan
 import Ern.Corpus.ControlFlowExit
 import Ern.Corpus.ControlFlowExits
+import Ern.Corpus.ControlFlowFacts
 import Ern.Corpus.ControlFlowForce
 import Ern.Corpus.ControlFlowForms
 import Ern.Corpus.ControlFlowInstalled

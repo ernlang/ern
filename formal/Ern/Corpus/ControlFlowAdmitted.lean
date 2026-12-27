@@ -16,7 +16,7 @@ This is a test module: no model module imports it.
 
 namespace Ern.Corpus.ControlFlow.Recursive
 
-open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Quiet
+open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Quiet Facts
 
 /-- The entry: 10 names the observed leaf through the authority that the boot has yielded, 11 the place of the result. -/
 def asked : Plan Θa Empty :=
@@ -88,7 +88,7 @@ structure Main (L : List Nat) (u : Option Nat) (st : Shared) : Prop where
 /-! ## The derivation of the entry -/
 
 /-- The domain of the entry: no invocation, and no permitted stop. -/
-abbrev top : Dom Θa Empty := domOf (· = []) (fun _ => True) (fun _ _ => False) fun _ _ _ _ => True
+abbrev top : Dom Θa Empty := domOf table.pacts (· = []) (fun _ => True) (fun _ _ => False) fun _ _ _ _ => True
 
 section
 variable {m : Mach} {st st' : Shared} {L : List Nat} {u : Option Nat} {d : Demand Θa} {o : Obs} {w : Edge × Option LVal}
