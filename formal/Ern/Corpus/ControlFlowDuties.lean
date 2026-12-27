@@ -1,10 +1,12 @@
 import Ern.Corpus.ControlFlowDestined
 import Ern.Corpus.ControlFlowAssign
+import Ern.ControlFlow.Bounds
 
 /-!
 # Control flow corpus: the duties and the types of a result (test module)
 
 * `duty_abandoned`, `duty_delivered`, `duty_remains` (B4-T11, B4-T21): a value whose duty is due, in a local of a callee and in its result, for a leaf with bytes and for one of a type without bytes;
+* `duty_transferred` (B4.7.2): the duty that a result carries is a dependence of its destination;
 * `types_differ` (B4-T18): the delivery of a pair to a pair whose second leaf has another declared type. The positive side is `delivered_pair`.
 
 This is a test module: no model module imports it.
@@ -66,6 +68,34 @@ theorem duty_abandoned : ∀ k ∈ [0, 1], ExitRefused k false false 13 2 .exit 
 theorem duty_delivered : ∀ k ∈ [0, 1], (∀ m ∈ [Mach.typed, .raw], Runs (takes k true true) m (takes k true true).init (List.replicate 22 (0, .none))) ∧
     ((taken k true true 18).Q 0).map (·.depth) = some 0 ∧ (taken k true true 18).st.V 0 = some 99 ∧ ((taken k true true 22).Q 0).map (·.phase) = some .completed := by
   decide +kernel
+
+theorem duty_of {st : Shared} (h₁ : 0 < st.S.P.length) (h₂ : st.S.flat.Usable 0) (h : partAt st 0 = .place 0 [(0, some 99)]) : Actual dueΘ st (.place 0) (.duty 0) :=
+  ⟨.inl ⟨h₁, .inl rfl⟩, h₂, 0, .exit, fun ho => by
+    replace ho : owed ⟨0, st⟩ (partAt st 0) .exit := ho
+    rw [h] at ho; exact ho.1 _ (.head _) rfl⟩
+
+theorem no_duty {st : Shared} (h : partAt st 0 = .place 0 [(0, none)])
+    (h' : ∀ r ∈ List.range st.S.P.length, OptP (st.S.P[r]?) (fun p => p.owner = .place 0) False → ¬ st.S.flat.Usable r) : ¬ Actual dueΘ st (.place 0) (.duty 0) := by
+  rintro ⟨-, -, c, b, hn⟩
+  refine hn ?_
+  show owed ⟨c, st⟩ (partAt st 0) b
+  rw [h]
+  cases b with
+  | release a => trivial
+  | _ => exact ⟨fun l hl => by rw [List.mem_singleton.1 hl]; nofun, h'⟩
+
+/-- B4.7.2, "duties": the due value is a dependence that the destination has after the call, and had not before (`Actual`, `.duty`): a bound that omits it does not cover this outcome. -/
+theorem duty_transferred : ∀ k ∈ [0, 1], Actual dueΘ (taken k true true 18).st (.place 0) (.duty 0) ∧ ¬ Actual dueΘ (taken k true true 1).st (.place 0) (.duty 0) ∧
+    ¬ Covers dueΘ (fun _ _ => False) (makes k true).sig ⟨[], [], some (1, 0)⟩ (taken k true true 1).st (taken k true true 18).st := by
+  have h : ∀ k ∈ [0, 1], (0 < (taken k true true 18).st.S.P.length ∧ (taken k true true 18).st.S.flat.Usable 0 ∧ partAt (taken k true true 18).st 0 = .place 0 [(0, some 99)]) ∧
+      partAt (taken k true true 1).st 0 = .place 0 [(0, none)] ∧ ∀ r ∈ List.range (taken k true true 1).st.S.P.length, OptP ((taken k true true 1).st.S.P[r]?) (fun p => p.owner = .place 0) False →
+        ¬ (taken k true true 1).st.S.flat.Usable r := by decide +kernel
+  intro k hk
+  obtain ⟨⟨h₁, h₂, h₃⟩, h₄, h₅⟩ := h k hk
+  generalize (taken k true true 18).st = st' at *
+  generalize (taken k true true 1).st = st at *
+  refine ⟨duty_of h₁ h₂ h₃, no_duty h₄ h₅, fun hc => ?_⟩
+  exact (hc (.place 0) ⟨⟨1, 0, .modify, some [(none, k)]⟩, .head _, rfl, rfl⟩ _ (duty_of h₁ h₂ h₃)).elim (no_duty h₄ h₅) id
 
 /-- The duty has not disappeared with the delivery: if the caller does not discharge it, its own exit is refused in the same way. -/
 theorem duty_remains : ∀ k ∈ [0, 1], ExitRefused k true false 19 0 .bootExit := by

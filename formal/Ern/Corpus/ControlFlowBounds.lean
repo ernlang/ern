@@ -7,7 +7,9 @@ import Ern.ControlFlow.Bounds
 
 * `attach`: a function that gives its receiver a dependency on its source, by an O5 without a store (B4.7.2). `attach_unverified`: it has no verification against a contract whose bound omits
   this dependency, since the caller could then end the source, which is illegal while the receiver keeps it;
-* `one_source`: with two declared sources, the execution has one O5, one anchor and no new authority;
+* `loose_verified`, `loose_accepted`: the function without the O5 is verified, and the same caller is accepted;
+* `either_loose`, `one_source`: a bound with two sources. A function that attaches nothing satisfies it; and the execution of `attach` has one O5, one anchor and no new authority, which this bound covers
+  and the empty one does not;
 * `spill_unverified`: a function that has an undeclared effect and never returns violates the relation on the prefixes, although no bound of a return is ever read.
 
 This is a test module: no model module imports it.
@@ -212,7 +214,7 @@ instance (P : Program Θc Empty) (a : Nat) (σ : Config (Ctl Θc Empty)) : Decid
 /-- **A dependency survives the call** (B4.7.2, "While the dependency remains, ending the source fails"; S1 §62, §64, §73): each request until there is legal, the O5 and the O7 included; after the return the
 receiver depends on the authority of the caller, on which the O7 has reanchored it; the O3 that the caller asks is then refused. The O5 acts on no leaf: no relation on the prefixes tells it. -/
 theorem attach_breaks (m : Mach) : ∃ h σ, Run (Step (tiedTo attach) (Ext.empty Θc) m) (.running (tiedTo attach).init) h (.running σ) ∧ Asks (tiedTo attach) 5 σ ∧
-    Actual σ.st.S (.place 2) (.anchor 5) ∧ ¬ ReleasePre (σ.st.S.view 0) 5 ∧ ∀ (S : SC) a q x l, ¬ ActsOn S (.depend a q x : Demand Θc) l := by
+    Actual Θc σ.st (.place 2) (.anchor 5) ∧ ¬ ReleasePre (σ.st.S.view 0) 5 ∧ ∀ (S : SC) a q x l, ¬ ActsOn S (.depend a q x : Demand Θc) l := by
   have key : (playing (tiedTo attach) m 0 39 (tiedTo attach).init).map (fun σ => decide (Asks (tiedTo attach) 5 σ ∧ (2 < σ.st.S.P.length ∧ 5 ∈ σ.st.S.D 2) ∧ ¬ ReleasePre (σ.st.S.view 0) 5)) = some true := by
     cases m <;> decide +kernel
   obtain ⟨σ, hσ, h⟩ := Option.map_eq_some_iff.1 key
@@ -240,27 +242,6 @@ theorem attach_unverified (m : Mach) : ¬ Verified ⟨pacts₄, fun _ s s' => s'
         subst hd
         exact hn ((accepted_run (tied_accepted rfl hV) hr).2 q _ hq hreq).1.1
 
-/-- The bound that declares two alternative sources for the receiver: the authority of the caller, and the one of the base. -/
-def either : Allowance := fun s x => s = .place 2 ∧ (x = .anchor 5 ∨ x = .anchor 1)
-
-/-- **Alternative sources create neither simultaneous authorities nor other O5** (B4.7.2): the bound declares two sources, and the execution has one dependency, on one of them; the places that hold an
-authority, and the active authorities, are those of before the call without the two yielded ones. -/
-theorem one_source (m : Mach) : ∃ h h' σ σ', Run (Step (tiedTo attach) (Ext.empty Θc) m) (.running (tiedTo attach).init) h (.running σ) ∧
-    Run (Step (tiedTo attach) (Ext.empty Θc) m) (.running σ) h' (.running σ') ∧ σ.st.S.stk 0 = [1, 0] ∧ σ'.st.S.stk 0 = [1, 0] ∧
-    σ.st.S.D 2 = [] ∧ σ'.st.S.D 2 = [5] ∧ either (.place 2) (.anchor 5) ∧ either (.place 2) (.anchor 1) ∧
-    (List.range σ'.st.S.A.length).filter (fun a => decide (σ'.st.S.flat.Active a)) =
-      ((List.range σ.st.S.A.length).filter fun a => decide (σ.st.S.flat.Active a)).filter (· ∉ [8, 7]) := by
-  have key : (playing (tiedTo attach) m 0 24 (tiedTo attach).init).map (fun σ => (playing (tiedTo attach) m 0 14 σ).map fun σ' => decide (σ.st.S.stk 0 = [1, 0] ∧ σ'.st.S.stk 0 = [1, 0] ∧ σ.st.S.D 2 = [] ∧
-      σ'.st.S.D 2 = [5] ∧ (List.range σ'.st.S.A.length).filter (fun a => decide (σ'.st.S.flat.Active a)) =
-        ((List.range σ.st.S.A.length).filter fun a => decide (σ.st.S.flat.Active a)).filter (· ∉ [8, 7]))) = some (some true) := by
-    cases m <;> decide +kernel
-  obtain ⟨σ, hσ, h⟩ := Option.map_eq_some_iff.1 key
-  obtain ⟨σ', hσ', h⟩ := Option.map_eq_some_iff.1 h
-  obtain ⟨h₁, hr₁⟩ := playing_run hσ
-  obtain ⟨h₂, hr₂⟩ := playing_run hσ'
-  obtain ⟨k₁, k₂, k₃, k₄, k₅⟩ := of_decide_eq_true h
-  exact ⟨h₁, h₂, σ, σ', hr₁, hr₂, k₁, k₂, k₃, k₄, ⟨rfl, .inl rfl⟩, ⟨rfl, .inr rfl⟩, k₅⟩
-
 /-! ## The function without the O5 -/
 
 /-- The same signature, without the O5. -/
@@ -268,7 +249,7 @@ def loose : Func Θc Empty := { attach with body := .skip }
 
 /-- A call with this public effect gives its caller no dependency (B4.7.2): the empty bound covers it. -/
 theorem covers_settled {B : Allowance} {g : Sig} {t : Entering} {st st' : Shared} {c : Nat} {ps : List Nat} {T : Nat → Prop} (h : Settled Θc st c ps T st')
-    (hl : ∀ d, st'.S.Live d → st.S.Live d) : Covers B g t st st' := by
+    (hl : ∀ d, st'.S.Live d → st.S.Live d) : Covers Θc B g t st st' := by
   have hq := h.calm.quiet
   have held : ∀ {a : Nat} {y : Authority} {r : Nat}, st'.S.A[a]? = some y → y.holder = .place r → False := fun ha hr => by obtain ⟨g, hg⟩ := hq.held _ _ ha; rw [hg] at hr; cases hr
   have owned : ∀ {q r : Nat}, OwnedIn st'.S.P q r → False := fun ho => by
@@ -286,7 +267,8 @@ theorem covers_settled {B : Allowance} {g : Sig} {t : Entering} {st st' : Shared
     | indirect l => obtain ⟨a, y, r, h₁, -, h₂, -⟩ := hx; exact held h₁ h₂
     | owns r => exact owned hx.1
     | anchor x => obtain ⟨r, -, hr⟩ := hx; rw [hq.deps r] at hr; cases hr
-    | duty o => obtain ⟨ob, ho, -⟩ := hx; rw [hq.pins] at ho; cases ho
+    | duty r => obtain ⟨-, -, c, k, hn⟩ := hx; exact hn (by cases k <;> trivial)
+    | pin o => obtain ⟨ob, ho, -⟩ := hx; rw [hq.pins] at ho; cases ho
     | parent f => exact hx
 
 abbrev use₄ (c a q b x : Nat) (st₀ : Shared) : Engaged Θc Empty := ⟨freeing, (), c, ⟨[(0, .desig a q), (1, .desig b x)], [], none⟩, st₀⟩
@@ -328,6 +310,102 @@ end
 
 /-- The same caller with this function is accepted: what `attach_unverified` refuses is the dependency that the bound omits, and nothing else. -/
 theorem loose_accepted (m : Mach) : SafeAccepted (tops pacts₄) (Ext.empty Θc) m (tiedTo loose) := tied_accepted rfl (loose_verified m)
+
+/-! ## Alternative sources (B4.7.2) -/
+
+/-- The bound that declares two alternative sources for the receiver `q`: the authority of the caller, and the one of the base. -/
+def either : Allowance := fun s x => s = .place 2 ∧ (x = .anchor 5 ∨ x = .anchor 1)
+
+/-- **A bound with alternatives asks for no dependency** (B4.7.2, "Alternative sources in a bound create neither simultaneous authorities nor fictitious O5 requests"): the function that attaches nothing is
+verified against the bound with two sources, by the derivation of the empty bound. -/
+theorem either_loose (m : Mach) : Verified ⟨pacts₄, fun _ s s' => s' = s⟩ (Ext.empty Θc) m (tying.bounded fun _ _ _ _ _ => either) loose :=
+  verified_larger (B := fun _ _ _ _ _ _ _ => False) (fun _ _ _ _ _ _ _ h => h.elim) (loose_verified m)
+
+/-- The transition is an O5. -/
+def isDepend : Act Θc Empty → Bool
+  | .op _ (.core (.depend _ _ _)) _ _ _ => true
+  | _ => false
+
+/-- What `Covers` reads for `either`, on two states without stored authority, owned storage nor pin, and with the same live contexts. -/
+def CoveredCheck (S S' : SC) : Prop := (∀ a ∈ List.range S'.A.length, OptP (S'.A[a]?) (fun y => ∃ f ∈ List.range S'.nF, y.holder = .frame f) True) ∧
+  (∀ q ∈ List.range S'.P.length, OptP (S'.P[q]?) (fun pl => ∃ f ∈ List.range S'.nF, pl.owner = .frame f) True) ∧ S'.pins = [] ∧ (∀ c ∈ List.range S'.C.length, S'.Live c → S.Live c) ∧
+  ∀ q ∈ List.range S'.P.length, partOf S'.P q 2 → S'.D q = [5]
+
+instance (S S' : SC) : Decidable (CoveredCheck S S') := by unfold CoveredCheck; infer_instance
+
+theorem covers_of_check {st st' : Shared} {b : Nat} (h : CoveredCheck st.S st'.S) : Covers Θc either tie ⟨[(0, .desig b 2), (1, .desig 7 1)], [], none⟩ st st' := by
+  obtain ⟨h₁, h₂, h₃, h₄, h₅⟩ := h
+  have held : ∀ {a : Nat} {y : Authority} {r : Nat}, st'.S.A[a]? = some y → y.holder = .place r → False := fun ha hr => by
+    have := h₁ _ (List.mem_range.2 (lt_of_getElem? ha)); rw [ha] at this
+    obtain ⟨f, -, hf⟩ := this; rw [hf] at hr; cases hr
+  have owned : ∀ {q r : Nat}, OwnedIn st'.S.P q r → False := fun ho => by
+    induction ho with
+    | _ =>
+      rename_i hpl hown _
+      first
+        | (have := h₂ _ (List.mem_range.2 (lt_of_getElem? hpl)); rw [hpl] at this
+           obtain ⟨f, -, hf⟩ := this; rw [hf] at hown; cases hown)
+        | assumption
+  intro s hs x hx
+  cases s with
+  | context d =>
+    refine absurd (h₄ d (List.mem_range.2 ?_) hs.1) hs.2
+    have := hs.1; unfold SC.Live at this
+    cases hc : st'.S.C[d]? with
+    | none => rw [hc] at this; exact this.elim
+    | some z => exact lt_of_getElem? hc
+  | place q =>
+    obtain ⟨k, hk, hm, rfl⟩ := hs
+    have hk : k ∈ [(⟨b, 2, .modify, some leaf1⟩ : ReborrowBinding), ⟨7, 1, .observe, some leaf1⟩] := hk
+    simp at hk
+    rcases hk with rfl | rfl
+    · cases x with
+      | holds a => obtain ⟨y, r, k₁, -, k₂, -⟩ := hx; exact (held k₁ k₂).elim
+      | origin x => obtain ⟨a, y, r, k₁, -, k₂, -⟩ := hx; exact (held k₁ k₂).elim
+      | direct l => obtain ⟨a, y, r, k₁, -, k₂, -⟩ := hx; exact (held k₁ k₂).elim
+      | indirect l => obtain ⟨a, y, r, k₁, -, k₂, -⟩ := hx; exact (held k₁ k₂).elim
+      | owns r => exact (owned hx.1).elim
+      | anchor x =>
+        obtain ⟨r, hb, hr⟩ := hx
+        rcases hb with hb | hb
+        · rw [h₅ r (List.mem_range.2 hb.1) hb] at hr
+          exact .inr ⟨rfl, .inl (congrArg _ (List.mem_singleton.1 hr))⟩
+        · exact (owned hb).elim
+      | duty r => obtain ⟨-, -, c, k, hn⟩ := hx; exact (hn (by cases k <;> trivial)).elim
+      | pin o => obtain ⟨ob, ho, -⟩ := hx; rw [h₃] at ho; cases ho
+      | parent f => exact hx.elim
+    · cases hm
+
+/-- **One actual dependence for two declared sources** (B4.7.2; B4-T15), on the execution of the call of `attach`, from the state before its O6 to the state after its O7: the execution issues one O5; the
+receiver depends on 5 and not on 1; the bound with two sources covers the actual dependences, and the empty one does not; the active authorities are those of before, without the two yielded ones. This is a
+fact on this execution: `attach` is not verified here against the bound. -/
+theorem one_source (m : Mach) : ∃ h h' σ σ', Run (Step (tiedTo attach) (Ext.empty Θc) m) (.running (tiedTo attach).init) h (.running σ) ∧
+    Run (Step (tiedTo attach) (Ext.empty Θc) m) (.running σ) h' (.running σ') ∧ (h'.map Prod.snd).countP isDepend = 1 ∧ σ.st.S.stk 0 = [1, 0] ∧ σ'.st.S.stk 0 = [1, 0] ∧
+    σ.st.S.D 2 = [] ∧ σ'.st.S.D 2 = [5] ∧ Covers Θc either tie ⟨[(0, .desig 8 2), (1, .desig 7 1)], [], none⟩ σ.st σ'.st ∧
+    ¬ Covers Θc (fun _ _ => False) tie ⟨[(0, .desig 8 2), (1, .desig 7 1)], [], none⟩ σ.st σ'.st ∧
+    (List.range σ'.st.S.A.length).filter (fun a => decide (σ'.st.S.flat.Active a)) =
+      ((List.range σ.st.S.A.length).filter fun a => decide (σ.st.S.flat.Active a)).filter (· ∉ [8, 7]) := by
+  have key : (playing (tiedTo attach) m 0 24 (tiedTo attach).init).map (fun σ => (playing (tiedTo attach) m 0 14 σ).map fun σ' => decide ((played (tiedTo attach) 0 14 σ).countP isDepend = 1 ∧
+      σ.st.S.stk 0 = [1, 0] ∧ σ'.st.S.stk 0 = [1, 0] ∧ (∀ q ∈ List.range σ.st.S.P.length, σ.st.S.D q = []) ∧ (2 < σ.st.S.P.length ∧ 2 < σ'.st.S.P.length) ∧
+      σ'.st.S.D 2 = [5] ∧ CoveredCheck σ.st.S σ'.st.S ∧
+      (List.range σ'.st.S.A.length).filter (fun a => decide (σ'.st.S.flat.Active a)) =
+        ((List.range σ.st.S.A.length).filter fun a => decide (σ.st.S.flat.Active a)).filter (· ∉ [8, 7]))) = some (some true) := by
+    cases m <;> decide +kernel
+  obtain ⟨σ, hσ, h⟩ := Option.map_eq_some_iff.1 key
+  obtain ⟨σ', hσ', h⟩ := Option.map_eq_some_iff.1 h
+  obtain ⟨h₁, hr₁⟩ := playing_run hσ
+  obtain ⟨h₂, hr₂, e₂⟩ := playing_acts hσ'
+  obtain ⟨k₀, k₁, k₂, k₃, ⟨k₄, k₄'⟩, k₅, k₆, k₈⟩ := of_decide_eq_true h
+  refine ⟨h₁, h₂, σ, σ', hr₁, hr₂, by rw [e₂]; exact k₀, k₁, k₂, k₃ 2 (List.mem_range.2 k₄), k₅, covers_of_check k₆, fun hc => ?_, k₈⟩
+  rcases hc (.place 2) ⟨⟨8, 2, .modify, some leaf1⟩, .head _, rfl, rfl⟩ (.anchor 5) ⟨2, .inl ⟨k₄', .inl rfl⟩, by rw [k₅]; exact .head _⟩ with ⟨r, hb, hr⟩ | h
+  · have hlt : r < σ.st.S.P.length := by
+      rcases hb with hb | hb
+      · exact hb.1
+      · cases hb with
+        | direct hpl _ _ => exact lt_of_getElem? hpl
+        | step hpl _ _ => exact lt_of_getElem? hpl
+    rw [k₃ r (List.mem_range.2 hlt)] at hr; cases hr
+  · exact h
 
 /-! ## An effect on a prefix, without return -/
 

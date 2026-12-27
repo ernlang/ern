@@ -60,4 +60,21 @@ theorem playing_seen {P : Program (wΘ at4) Empty} {m : Mach} {v : Nat} : ∀ {n
         exact ⟨k + 1, Nat.succ_lt_succ hk', by unfold playing; rw [ite_eq_left hr, Force.eq]; exact e⟩
     · cases h
 
+/-- The transitions of this execution. -/
+def played (P : Program (wΘ at4) Empty) (v : Nat) : Nat → Config (Ctl (wΘ at4) Empty) → List (Act (wΘ at4) Empty)
+  | 0, _ => []
+  | n + 1, σ => (advance P 0 (peeked P v σ) σ).1 :: force (advance P 0 (peeked P v σ) σ).2.st fun st => played P v n ⟨(advance P 0 (peeked P v σ) σ).2.Q, st⟩
+
+theorem playing_acts {P : Program (wΘ at4) Empty} {m : Mach} {v : Nat} : ∀ {n : Nat} {σ σ' : Config (Ctl (wΘ at4) Empty)}, playing P m v n σ = some σ' →
+    ∃ h, Run (Step P (Ext.empty (wΘ at4)) m) (.running σ) h (.running σ') ∧ h.map Prod.snd = played P v n σ
+  | 0, _, _, h => by cases h; exact ⟨[], .nil _, rfl⟩
+  | n + 1, σ, σ', h => by
+    unfold playing at h
+    split at h
+    · rename_i hr
+      rw [Force.eq] at h
+      obtain ⟨h', hr', e⟩ := playing_acts h
+      exact ⟨_ :: h', .cons (advance_step hr) hr', by unfold played; rw [Force.eq, List.map_cons, e]⟩
+    · cases h
+
 end Ern.Corpus.ControlFlow
