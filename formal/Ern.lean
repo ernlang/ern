@@ -157,6 +157,7 @@ import Ern.Corpus.ControlFlowBranching
 import Ern.Corpus.ControlFlowCalls
 import Ern.Corpus.ControlFlowCapacity
 import Ern.Corpus.ControlFlowCases
+import Ern.Corpus.ControlFlowClauses
 import Ern.Corpus.ControlFlowClosed
 import Ern.Corpus.ControlFlowCommon
 import Ern.Corpus.ControlFlowComplete
@@ -167,6 +168,7 @@ import Ern.Corpus.ControlFlowDefer
 import Ern.Corpus.ControlFlowDerive
 import Ern.Corpus.ControlFlowDesignate
 import Ern.Corpus.ControlFlowDomains
+import Ern.Corpus.ControlFlowDug
 import Ern.Corpus.ControlFlowElsewhere
 import Ern.Corpus.ControlFlowEnds
 import Ern.Corpus.ControlFlowEntire
@@ -176,6 +178,7 @@ import Ern.Corpus.ControlFlowExit
 import Ern.Corpus.ControlFlowExits
 import Ern.Corpus.ControlFlowForce
 import Ern.Corpus.ControlFlowForms
+import Ern.Corpus.ControlFlowInstalled
 import Ern.Corpus.ControlFlowJoins
 import Ern.Corpus.ControlFlowJudgment
 import Ern.Corpus.ControlFlowKernel

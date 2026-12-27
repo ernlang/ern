@@ -96,7 +96,7 @@ theorem reach_site (m : Mach) : Shown siteCall m 119 [.enter [] 5, .write 0 0 [3
 
 /-- The pure operations of the witnesses that forge no designation (B1.4.6): a projection of a designation gives another place, which its operand
 does not name. -/
-instance honest : ∀ h : Head Θc Empty, Decidable h.Honest
+instance honest {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Boundary → Prop} : ∀ h : Head (capΘ at4 sat ends) Empty, Decidable h.Honest
   | .pure .pair _ => isTrue fun R vs _ => by
       show (wPureFn .pair vs).Inside R; unfold wPureFn; split <;> first | trivial | contradiction
   | .pure .isZero _ => isTrue fun R vs _ => by

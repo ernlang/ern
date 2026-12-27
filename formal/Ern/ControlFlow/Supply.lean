@@ -896,6 +896,24 @@ deferred bodies and lists of ends; only the units of its scopes use them. -/
 def Func.Tidy (F : Func Θ Empty) : Prop :=
   F.body.Inside ⟨fun i => 1 + F.schema.slots ≤ i ∧ i < F.parts.length, fun j => 1 + F.schema.slots ≤ j ∧ j < F.frame.length⟩ ⟨[], fun _ => none, (·.Uses (F.reserve 0))⟩
 
+instance decDesigAt (o : Opd) (p : Nat) : Decidable (∃ a, o = .lit (.desig a p)) := match o with
+  | .lit (.desig a q) => if h : q = p then isTrue ⟨a, by rw [h]⟩ else isFalse fun ⟨_, e⟩ => h (by cases e; rfl)
+  | .lit (.data _) | .lit (.desigs _) | .var _ | .nth _ _ => isFalse fun ⟨_, e⟩ => (nomatch e)
+
+instance decDesigIn (o : Opd) (l : List Nat) : Decidable (∃ a p, p ∈ l ∧ o = .lit (.desig a p)) := match o with
+  | .lit (.desig a q) => if h : q ∈ l then isTrue ⟨a, q, h, rfl⟩ else isFalse fun ⟨_, _, h', e⟩ => h (by cases e; exact h')
+  | .lit (.data _) | .lit (.desigs _) | .var _ | .nth _ _ => isFalse fun ⟨_, _, _, e⟩ => (nomatch e)
+
+instance decUses (R : Reserve) (u : UnitDecl) : Decidable (u.Uses R) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
+
+instance Func.decTidy [∀ h : Head Θ Empty, Decidable h.Honest] (F : Func Θ Empty) : Decidable F.Tidy :=
+  haveI : DecidablePred (Own.mk [] (fun _ => none) (·.Uses (F.reserve 0))).unit := fun u => inferInstanceAs (Decidable (u.Uses (F.reserve 0)))
+  haveI : DecidablePred (IdSet.mk (fun i => 1 + F.schema.slots ≤ i ∧ i < F.parts.length) fun j => 1 + F.schema.slots ≤ j ∧ j < F.frame.length).auth := fun i =>
+    inferInstanceAs (Decidable (1 + F.schema.slots ≤ i ∧ i < F.parts.length))
+  haveI : DecidablePred (IdSet.mk (fun i => 1 + F.schema.slots ≤ i ∧ i < F.parts.length) fun j => 1 + F.schema.slots ≤ j ∧ j < F.frame.length).place := fun j =>
+    inferInstanceAs (Decidable (1 + F.schema.slots ≤ j ∧ j < F.frame.length))
+  inferInstanceAs (Decidable (Plan.Inside _ _ F.body))
+
 section
 variable {P : Program Θ Empty} {m : Mach} {c f : Nat} {σ : Config (Ctl Θ Empty)} {F : Func Θ Empty}
 
@@ -1074,6 +1092,8 @@ theorem site_supplies {g : Sig} {s : Site Θ Empty} {K : List (Kont Θ Empty)} {
         ∀ σ₁, s = .running σ₁ ∨ s = .stopped σ₁ → ∃ done l, PrologueInv c σ.st.S.nF (afterPrologue F σ.st.S.A.length σ.st.S.P.length I q.kont) σ'.st
           (F.env σ.st.S.A.length σ.st.S.P.length t) (F.lodging σ.st.S.A.length σ.st.S.P.length) done l σ₁) ∨
       ∃ h₁ h₂ σ₁, h₀ = h₁ ++ h₂ ∧ Run (Step P (Ext.empty Θ) m) (.running σ') h₁ (.running σ₁) ∧ Run (Step P (Ext.empty Θ) m) (.running σ₁) h₂ s ∧
+        (∀ x ∈ h₁, ∃ done l, PrologueInv c σ.st.S.nF (afterPrologue F σ.st.S.A.length σ.st.S.P.length I q.kont) σ'.st (F.env σ.st.S.A.length σ.st.S.P.length t)
+          (F.lodging σ.st.S.A.length σ.st.S.P.length) done l x.1) ∧
         Supplier (F.reserve σ.st.S.P.length) (fun x => σ.st.S.A.length + (x - σ.st.S.P.length)) F.body.peak c σ.st.S.nF (.frame I :: q.kont) σ₁ := by
   obtain ⟨I, hI, hpro⟩ := site_installs hdd hs hi hq hcur hent hsig hL h hac hop hrep
   refine ⟨I, hI, fun {s h₀} hr => ?_⟩
@@ -1125,7 +1145,7 @@ theorem site_supplies {g : Sig} {s : Site Θ Empty} {K : List (Kont Θ Empty)} {
   obtain ⟨ps, -, hS⟩ := hpre
   rcases prologue_run hP hdd hr rfl hpro with ⟨h₁, h₂⟩ | ⟨h₁, h₂, σ₁, rfl, hr₁, hr₂, h₃, h₄, q₁, hq₁, hu₁, hen, hc₁, hk₁⟩
   · exact .inl ⟨fun x hx => let ⟨_, _, _, h⟩ := h₁ x hx; ⟨_, _, h⟩, fun σ₁ h => let ⟨_, _, _, h⟩ := h₂ σ₁ h; ⟨_, _, h⟩⟩
-  · refine .inr ⟨h₁, h₂, σ₁, rfl, hr₁, hr₂, ?_⟩
+  · refine .inr ⟨h₁, h₂, σ₁, rfl, hr₁, hr₂, fun x hx => let ⟨_, _, _, h⟩ := h₃ x hx; ⟨_, _, h⟩, ?_⟩
     have hapr : UnitsApart σ₁ := by
       refine (hr₁.invariant (Inv := UnitsApart) (fun σ a σ' hσ h => ?_) (fun σ₁ h => by rcases h with h | h <;> cases h; exact hap')).2 σ₁ (.inl rfl)
       rcases h with h | h
@@ -1141,6 +1161,36 @@ theorem site_supplies {g : Sig} {s : Site Θ Empty} {K : List (Kont Θ Empty)} {
         omega
       · omega
     · rw [hS]; exact Func.grafted hF (parents_before hi.kernel.1.1.2) hs
+
+/-- **No automatic O14 of a callee fails** (B2.1.4, B4.5.3; B4-O08, B4-O09), on every execution that goes on from the O6 of an elaborated site, up to the end of its body: with the
+capacity contract of the provider of this activation, and the bound of the function within this capacity. The bound is that of the body: neither the depth of the
+calls, nor the units of the other activations, are in it. -/
+theorem site_never_fails {g : Sig} {s : Site Θ Empty} {K : List (Kont Θ Empty)} {B : List Nat} {N M : Nat} {au : List (Nat × Nat)} {v : Env}
+    {q : Ctl Θ Empty} {t : Entering} {a : Act Θ Empty} {σ' : Config (Ctl Θ Empty)} (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hs : s.Formed g)
+    (hi : SiteInv g s c K f B N M (s.stages g) [] au v σ) (hq : σ.Q c = some q) (hcur : q.cur = .run (.call (s.call g)))
+    (hent : P.entering q.env (s.call g) = some (F, t)) (hsig : F.sig = g) (hL : σ.st.L = ⟨[], []⟩) (h : Step P (Ext.empty Θ) m σ a (.running σ')) (hac : a.ctx = c)
+    (hop : OperandsReady Θ σ.st.S F.sig t) (hrep : Represented σ'.st σ.st.S.A.length σ.st.S.P.length F t) (ht : F.Tidy) (hap : UnitsApart σ)
+    {cap : Nat} (hcap : Capacity Θ.ks.toK (F.reserve σ.st.S.P.length) cap) (hbound : F.body.peak ≤ cap) {r : RunState (Ctl Θ Empty)}
+    {h₀ : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ') h₀ r) : ∃ h₁ h₂, h₀ = h₁ ++ h₂ ∧
+      (∀ x ∈ h₁, ∀ q₁ ow sh, x.1.Q c = some q₁ → request P q₁ = some (.core (.alloc σ.st.S.P.length ow sh)) → ¬ Fails c (.alloc σ.st.S.P.length ow sh : Demand Θ) x.1.st) ∧
+      (h₂ ≠ [] → ∃ σ₁ q₁, Run (Step P (Ext.empty Θ) m) (.running σ') h₁ (.running σ₁) ∧ σ₁.Q c = some q₁ ∧ q₁.cur = .run .skip ∧ q₁.kont.length = q.kont.length + 1) := by
+  obtain ⟨I, -, hall⟩ := site_supplies hP hdd hs hi hq hcur hent hsig hL h hac hop hrep ht hap
+  have pro : ∀ {done l σ₁}, PrologueInv c σ.st.S.nF (afterPrologue F σ.st.S.A.length σ.st.S.P.length I q.kont) σ'.st (F.env σ.st.S.A.length σ.st.S.P.length t)
+      (F.lodging σ.st.S.A.length σ.st.S.P.length) done l σ₁ → ∀ q₁ ow sh, σ₁.Q c = some q₁ → request P q₁ = some (.core (.alloc σ.st.S.P.length ow sh)) →
+      ¬ Fails c (.alloc σ.st.S.P.length ow sh : Demand Θ) σ₁.st := fun hi q₁ ow sh hq₁ hr₁ => by
+    obtain ⟨_, _, d, _, e, -, h⟩ := prologue_legal hi ⟨_, _, rfl⟩ hq₁ hr₁
+    cases e; exact h
+  rcases hall hr with ⟨h₁, -⟩ | ⟨h₁, h₂, σ₁, rfl, hr₁, hr₂, hbef, hsup⟩
+  · exact ⟨h₀, [], (List.append_nil _).symm, fun x hx => let ⟨_, _, h⟩ := h₁ x hx; pro h, fun h => absurd rfl h⟩
+  · have before : ∀ x ∈ h₁, ∀ q₁ ow sh, x.1.Q c = some q₁ → request P q₁ = some (.core (.alloc σ.st.S.P.length ow sh)) →
+        ¬ Fails c (.alloc σ.st.S.P.length ow sh : Demand Θ) x.1.st := fun x hx => let ⟨_, _, h⟩ := hbef x hx; pro h
+    have during : ∀ {σ₂}, Supplier (F.reserve σ.st.S.P.length) (fun x => σ.st.S.A.length + (x - σ.st.S.P.length)) F.body.peak c σ.st.S.nF (.frame I :: q.kont) σ₂ →
+        ∀ q₁ ow sh, σ₂.Q c = some q₁ → request P q₁ = some (.core (.alloc σ.st.S.P.length ow sh)) → ¬ Fails c (.alloc σ.st.S.P.length ow sh : Demand Θ) σ₂.st :=
+      fun hi q₁ ow sh hq₁ hr₁ => (supplier_alloc hi hcap hbound hq₁ hr₁).2.2.2
+    rcases supplier_run hP hdd (.inr ⟨I, _, rfl⟩) hr₂ rfl hsup with ⟨h₃, -⟩ | ⟨h₃, h₄, σ₂, rfl, hr₃, hr₄, h₅, -, q₂, hq₂, hk₂, hc₂⟩
+    · exact ⟨h₁ ++ h₂, [], (List.append_nil _).symm, fun x hx => (List.mem_append.1 hx).elim (before x) fun h => during (h₃ x h), fun h => absurd rfl h⟩
+    · exact ⟨h₁ ++ h₃, h₄, (List.append_assoc ..).symm, fun x hx => (List.mem_append.1 hx).elim (before x) fun h => during (h₅ x h),
+        fun _ => ⟨σ₂, q₂, hr₁.append hr₃, hq₂, hc₂, by rw [hk₂]; rfl⟩⟩
 
 end
 

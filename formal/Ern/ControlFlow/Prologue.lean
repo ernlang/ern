@@ -843,6 +843,60 @@ theorem prologue_enters {F : Func Θ Empty} (hF : F.Formed) {st st' : Shared} {c
 section
 variable {P : Program Θ Empty} {m : Mach} {c : Nat} {σ σ' : Config (Ctl Θ Empty)}
 
+/-- At its call, a site has done all its stages (B4.4.2). -/
+theorem site_at_call {g : Sig} {s : Site Θ Empty} {K : List (Kont Θ Empty)} {f : Nat} {B : List Nat} {N M : Nat} {done l : List (SiteStage Θ Empty)}
+    {au : List (Nat × Nat)} {v : Env} {q : Ctl Θ Empty} (hi : SiteInv g s c K f B N M done l au v σ) (hq : σ.Q c = some q)
+    (hcur : q.cur = .run (.call (s.call g))) (hk : q.kont.length = K.length) : done = s.stages g ∧ l = [] := by
+  obtain ⟨q₀, hq₀, -, -, hpos⟩ := hi.pos
+  cases Option.some.inj (hq.symm.trans hq₀)
+  have hl : l = [] := by
+    cases hpos with
+    | start h => cases l with
+      | nil => rfl
+      | cons t l => rw [hcur] at h; cases h
+    | inside h =>
+      obtain ⟨M', K', h₁, h₂, -⟩ := h
+      have := congrArg List.length h₂
+      rw [h₁, List.length_append] at hk
+      simp only [List.length_map, List.length_cons] at this; omega
+    | asking h => rw [hcur] at h; cases h
+    | passed h => rw [hcur] at h; cases h
+  exact ⟨by rw [hi.stages, hl, List.append_nil], hl⟩
+
+/-- The first configuration of a site at its call has the complete inventory (B4.4.1–2), from the start of the site on. -/
+theorem site_called (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Site Θ Empty} {K : List (Kont Θ Empty)} {f : Nat} {B : List Nat} {N M : Nat}
+    (hs : s.Formed g) (hn : s.Names (upTo N M)) {σ₀ : Config (Ctl Θ Empty)} {v₀ : Env} (hi : SiteInv g s c K f B N M [] (s.stages g) [] v₀ σ₀)
+    {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ))
+    (hbefore : ∀ x ∈ h, ∀ q, x.1.Q c = some q → q.cur ≠ .run (.call (s.call g)) ∧ ∀ w, q.cur ≠ .leave w) {q : Ctl Θ Empty} (hq : σ.Q c = some q)
+    (hcur : q.cur = .run (.call (s.call g))) (hk : q.kont.length = K.length) : ∃ au v, SiteInv g s c K f B N M (s.stages g) [] au v σ := by
+  rcases site_run hP hdd hs hn hr rfl hi with ⟨-, h⟩ | ⟨h₁, h₂, σ₁, he, -, hr₂, -, h⟩
+  · obtain ⟨done, l, au, v, h⟩ := h _ (.inl rfl)
+    obtain ⟨rfl, rfl⟩ := site_at_call h hq hcur hk
+    exact ⟨au, v, h⟩
+  · cases hr₂ with
+    | nil =>
+      rcases h with ⟨au, v, q', h, -⟩ | ⟨q', w, hq', hc', -⟩
+      · exact ⟨au, v, h⟩
+      · cases Option.some.inj (hq.symm.trans hq'); rw [hcur] at hc'; cases hc'
+    | cons hst hr₂ =>
+      have hb := hbefore _ (by rw [he]; exact List.mem_append_right _ (.head _))
+      rcases h with ⟨_, _, q', -, hq', hc', -⟩ | ⟨q', w, hq', hc', -⟩
+      · exact absurd hc' (hb q' hq').1
+      · exact absurd hc' ((hb q' hq').2 w)
+
+/-- The value of a leaf has the shape of a leaf, a part of a structure included (S1 §63.2). -/
+theorem shaped_leaf {P : List Place} {src : Nat} (hl : isLeaf P src) (hlt : src < P.length) : Shaped P src [(none, 0)] := by
+  intro P' b he hg
+  have h₁ : kids P' src = [] := by rw [he.kids hlt]; exact (kids_nil_iff ..).2 hl
+  have h₂ : kids P' b = [] := by have := hg.kids (j := 0) Nat.one_pos; rw [Nat.add_zero] at this; rw [this]; rfl
+  have hlt' : src < P'.length := Nat.lt_of_lt_of_le hlt he.len
+  have hb : b < P'.length := by have := hg.fits; simp only [List.length_singleton] at this; omega
+  have hc : corr P' src b src = some b := corr_src ..
+  have only : ∀ {x r}, kids P' x = [] → partOf P' r x → r = x := fun hx hr => partOf_leaf ((kids_nil_iff ..).1 hx) hr
+  refine ⟨fun r _ hr => ?_, fun z _ hz => ⟨src, List.mem_range.2 hlt', ⟨hlt', .inl rfl⟩, ?_⟩⟩
+  · rw [only h₁ hr, hc]; show (kids P' b).length = _; rw [h₁, h₂]
+  · rw [only h₂ hz]; exact hc
+
 /-- What follows the prologue of the activation that the call of `q` opens (B4.5.1): the body, in the block of its returns, then the end of the
 invocation and the caller. -/
 def afterPrologue (F : Func Θ Empty) (a p : Nat) (I : Invocation) (k : List (Kont Θ Empty)) : List (Kont Θ Empty) :=
@@ -948,6 +1002,22 @@ theorem prologue_run (hP : P.Local) (hdd : DDSound Θ.ks.toK) {f : Nat} {k : Lis
         · rw [he] at h₁ h₂; exact .inl ⟨List.forall_mem_cons.2 ⟨⟨_, _, rfl, hi⟩, h₁⟩, h₂⟩
         · rw [he] at h₃ h₄; exact .inr ⟨(σ₀, a) :: h₁, h₂, σ₂, rfl, .cons hst hr₁, hr₂, List.forall_mem_cons.2 ⟨⟨_, _, rfl, hi⟩, h₃⟩, h₄⟩
       · exact .inr ⟨[], _, σ₀, rfl, .nil _, .cons hst hr, nofun, by rw [List.append_nil]; exact hi, hend⟩
+
+/-- **Each installation is legal at its turn, on every execution** (B4.5.2; B4-O04): from a configuration of a prologue, each request that its context issues is
+legal and has no declared failure, up to the configuration where the operands are installed, if the execution reaches it. -/
+theorem prologue_requests (hP : P.Local) (hdd : DDSound Θ.ks.toK) {f : Nat} {C : Plan Θ Empty} {k : List (Kont Θ Empty)} {st₀ : Shared} {e : Env} {R : List (Nat × Nat)}
+    {l : List Inst} (hi : PrologueInv c f (.seq C :: k) st₀ e R [] l σ) {s : RunState (Ctl Θ Empty)} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)}
+    (hr : Run (Step P (Ext.empty Θ) m) (.running σ) h s) : ∃ h₁ h₂, h = h₁ ++ h₂ ∧
+      (∀ x ∈ h₁, ∀ q r, x.1.Q c = some q → request P q = some r → ∃ d, r = .core d ∧ Legal c d x.1.st ∧ ¬ Fails c d x.1.st) ∧
+      (h₂ ≠ [] → ∃ σ₁, Run (Step P (Ext.empty Θ) m) (.running σ) h₁ (.running σ₁) ∧ Run (Step P (Ext.empty Θ) m) (.running σ₁) h₂ s ∧
+        PrologueInv c f (.seq C :: k) st₀ e R l [] σ₁) := by
+  have legal : ∀ {done l' σ₁}, PrologueInv c f (.seq C :: k) st₀ e R done l' σ₁ → ∀ q r, σ₁.Q c = some q → request P q = some r →
+      ∃ d, r = .core d ∧ Legal c d σ₁.st ∧ ¬ Fails c d σ₁.st := fun hi q r hq hr =>
+    let ⟨_, _, d, _, h₁, h₂, h₃⟩ := prologue_legal hi ⟨_, _, rfl⟩ hq hr
+    ⟨d, h₁, h₂, h₃⟩
+  rcases prologue_run hP hdd hr rfl hi with ⟨h₁, -⟩ | ⟨h₁, h₂, σ₁, rfl, hr₁, hr₂, h₃, h₄, -⟩
+  · exact ⟨h, [], (List.append_nil _).symm, fun x hx => let ⟨_, _, _, h⟩ := h₁ x hx; legal h, fun h => absurd rfl h⟩
+  · exact ⟨h₁, h₂, rfl, fun x hx => let ⟨_, _, _, h⟩ := h₃ x hx; legal h, fun _ => ⟨σ₁, hr₁, hr₂, h₄⟩⟩
 
 end
 
