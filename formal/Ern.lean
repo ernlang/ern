@@ -200,6 +200,7 @@ import Ern.Corpus.ControlFlowJoins
 import Ern.Corpus.ControlFlowJudgment
 import Ern.Corpus.ControlFlowKernel
 import Ern.Corpus.ControlFlowLoops
+import Ern.Corpus.ControlFlowMixed
 import Ern.Corpus.ControlFlowOccurrences
 import Ern.Corpus.ControlFlowOperands
 import Ern.Corpus.ControlFlowOwners
