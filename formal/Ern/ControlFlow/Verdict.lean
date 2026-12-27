@@ -40,12 +40,17 @@ theorem SafeRel.before_tau (hR : SafeRel P .typed 0 (fun _ s s' => s' = s) R) {q
     rintro q st h x a f (h' | ⟨rfl, rfl⟩) hc
     · exact hR.covered h' hc
     · obtain ⟨-, ⟨_, _, h, -⟩ | ⟨_, _, _, _, h, -⟩⟩ := tauStep_iff.1 ht <;> rw [hc] at h <;> cases h
+  single := by
+    rintro q st (h | ⟨rfl, rfl⟩) cl hc
+    · exact hR.single h cl hc
+    · obtain ⟨-, ⟨_, _, h, -⟩ | ⟨_, _, _, _, h, -⟩⟩ := tauStep_iff.1 ht <;> rw [hc] at h <;> cases h
 
 /-- So can a control whose head demand is legal, covered and without failure, and whose successes are in the relation. -/
 theorem SafeRel.before_op (hR : SafeRel P .typed 0 (fun _ s s' => s' = s) R) {q₀ : Ctl Θ Empty} {st₀ : Shared} {r₀ : Demand Θ} (hu : q₀.phase.User)
     (hr₀ : request P q₀ = some (.core r₀)) (hl : Legal 0 r₀ st₀) (hf : ¬ Fails 0 r₀ st₀)
     (hs₀ : ∀ o w st', Succ 0 r₀ st₀ o w st' → R (resumeDone P q₀ w.1 w.2) st')
-    (hc₀ : ∀ {h x alt fail}, q₀.cur = .run (.op h x alt fail) → NoUncoveredAt .typed 0 (fun env s => env = q₀.env ∧ s = st₀) h) :
+    (hc₀ : ∀ {h x alt fail}, q₀.cur = .run (.op h x alt fail) → NoUncoveredAt .typed 0 (fun env s => env = q₀.env ∧ s = st₀) h)
+    (hcl : ∀ cl, q₀.cur ≠ .run (.call cl)) :
     SafeRel P .typed 0 (fun _ s s' => s' = s) fun q st => R q st ∨ q = q₀ ∧ st = st₀ where
   user := by
     rintro q st (h | ⟨rfl, rfl⟩)
@@ -68,6 +73,10 @@ theorem SafeRel.before_op (hR : SafeRel P .typed 0 (fun _ s s' => s' = s) R) {q�
     rintro q st h x a f (h' | ⟨rfl, rfl⟩) hc
     · exact hR.covered h' hc
     · exact hc₀ hc
+  single := by
+    rintro q st (h | ⟨rfl, rfl⟩)
+    · exact hR.single h
+    · exact hcl
 
 end
 
@@ -128,7 +137,7 @@ theorem static_accepted (hj : Static Γ (G.on Γ d) d) (hf : d.Formed [] false) 
       obtain ⟨-, -, rfl, rfl⟩ := succ_effect hs
       cases (show o = .none from hs.1)
       exact .inr ⟨rfl, rfl⟩) (fun h => by
-      cases h; exact Head.Basic.covered (h := .write (.lit (.desig a R.prov)) (.lit (.data [v]))) trivial _)
+      cases h; exact Head.Basic.covered (h := .write (.lit (.desig a R.prov)) (.lit (.data [v]))) trivial _) (fun _ => nofun)
   have h₄ := h₃.before_tau (q₀ := ⟨.entry, env, none, .run (framed s env a R.prov v d).entry, [], 0⟩) (st₀ := framed₁ Θ s) rfl (.inr ⟨rfl, rfl⟩)
   refine SafeAccepted.of_rel h₄ _ _ hc.init ⟨_, _, .inr ⟨rfl, rfl⟩, rfl, rfl⟩
     (B := fun _ _ pt => pt = ⟨fun _ => none, none, (framed s env a R.prov v d).initShared⟩) ⟨rfl, ?_, ?_, ?_, ?_⟩

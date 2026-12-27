@@ -423,7 +423,7 @@ theorem sub_le : ∀ {p q : Skel} {i : Nat}, p.sub i = some q → i + q.size ≤
     simp only [sub] at h
     simp only [size]
     have := sub_le h; omega
-  | .skip, _, i + 1, h | .exit _ _, _, i + 1, h | .trap, _, i + 1, h | .intro _ _, _, i + 1, h => by simp only [sub] at h; cases h
+  | .skip, _, i + 1, h | .exit _ _, _, i + 1, h | .trap, _, i + 1, h | .intro _ _, _, i + 1, h | .call, _, i + 1, h => by simp only [sub] at h; cases h
 
 theorem sub_lt {p q : Skel} {i : Nat} (h : p.sub i = some q) : i < p.size := by
   have := sub_le h; have := q.size_pos; omega
@@ -442,7 +442,7 @@ theorem hop_le (v : Option (Option Way)) : ∀ q : Skel, hop v q ≤ q.size
     cases v with
     | none => exact Nat.zero_le _
     | some v' => simp only [hop, size]; split <;> omega
-  | .skip | .op _ _ _ _ | .seq _ _ | .cond _ _ | .loop _ | .block _ _ _ | .exit _ _ | .trap | .scope _ _ | .intro _ _
+  | .skip | .op _ _ _ _ | .seq _ _ | .cond _ _ | .loop _ | .block _ _ _ | .exit _ _ | .trap | .scope _ _ | .intro _ _ | .call
   | .register _ _ => Nat.zero_le _
 
 /-- The sites, ways, names and requests that a plan mentions. -/
@@ -698,7 +698,7 @@ theorem succ_ok (hu : Uses P W B F) {n : Node} (h : P.NodeOK W B n) : ∀ e ∈ 
       have hg : P.NodeOK W B ⟨P.goto k (i + 1), k⟩ := goto_ok hi (by omega) h.2
       have hg' : P.NodeOK W B ⟨P.goto k (next i (some q)), k⟩ := goto_ok hn.2 (by omega) h.2
       cases q with
-      | skip | trap => cases he
+      | skip | trap | call => cases he
       | op o x p q =>
         dsimp only at he
         rcases List.mem_cons.1 he with rfl | he

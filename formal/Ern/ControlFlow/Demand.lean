@@ -222,7 +222,7 @@ def Skel.binders : Skel → List Nat
   | .scope d p => d.unit.elim [] (·.parts.map (·.1)) ++ p.binders
   | .intro x _ => [x]
   | .register a p => a.prep.map (·.1) ++ (a.region.unit.elim [] (·.parts.map (·.1)) ++ p.binders)
-  | .skip | .exit _ _ | .trap => []
+  | .skip | .exit _ _ | .trap | .call => []
 
 /-- The names of the entry in their declared order, then those of the plan: an order that a renaming keeps (B3.2.1; P26). -/
 def Decls.mentions (Γ : Decls) (P : Skel) : List Nat :=

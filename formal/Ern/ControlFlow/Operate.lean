@@ -355,7 +355,11 @@ theorem Track.still (hT : Track Γ G D ρ val n q st t) (ho : ∀ c ∈ D.obls �
     | skip =>
       cases K with
       | nil => exact .inl ⟨rfl, rfl⟩
-      | cons κ K => cases κ <;> cases hcur
+      | cons κ K => cases hk <;> cases hcur
+    | call cl =>
+      obtain ⟨i, p₀, rfl, hi, hi', hr, hp⟩ := hc.run nofun
+      cases Plan.placed_inv hr hp
+      exact absurd (hsh _ (by simp only [shaped, hi', Plan.skel]; exact List.mem_singleton_self _)) Query.true_ff
     | trap => exact .inr (.inl rfl)
     | op h x a f =>
       obtain ⟨i, p₀, rfl, hi, hi', hr, hp⟩ := hc.run nofun
@@ -432,6 +436,13 @@ theorem Track.still (hT : Track Γ G D ρ val n q st t) (ho : ∀ c ∈ D.obls �
       cases ha with
       | fin e => exact .inr (.inr (.inr (.inr (.inl ⟨w, F, A, e, _, _, rfl, rfl⟩))))
       | act hr => cases K <;> cases hcur
+
+/-- With its obligations guaranteed, a node is no call (B3.6.3). -/
+theorem obls_no_call (ho : ∀ c ∈ D.obls Γ G n, c.2.True t) :
+    ∀ i, n.cur = .run i → D.skel.sub i ≠ some .call := fun i hi hs => by
+  have : (Clause.form, Query.ff) ∈ shaped Γ D.skel G D.testAt n := by
+    unfold shaped; rw [hi]; simp only [hs]; exact List.mem_singleton_self _
+  exact absurd (ho _ (mem_shaped this)) Query.true_ff
 
 /-! ## The operations of a control (B1.2, B3.6.4) -/
 
@@ -613,11 +624,14 @@ theorem Track.request {P : Program Θ Empty} (hT : Track Γ G D ρ val n q st t)
           cases e <;>
             (simp only [Head.request, EndOp.request, Option.map_map, Option.map_eq_some_iff] at h₁; obtain ⟨_, -, h⟩ := h₁; cases h)
         | _ => simp [Head.request, Option.bind_eq_some_iff] at h₁
-      cases d <;> first | trivial | exact absurd rfl (hnj _) | exact absurd (head_not_boot h₁) (fun h => h trivial)
+      have hnb := head_not_boot h₁
+      have hnc := head_not_call h₁
+      cases d <;> first
+        | trivial | exact absurd rfl (hnj _) | exact absurd trivial hnb | exact absurd rfl (hnc.1 _ _) | exact absurd rfl hnc.2
     refine ⟨d, hreq, h₂, h₃, fun ob w st' had hs' => ?_⟩
     obtain ⟨ρ', h₅, h₆⟩ := h₄ ob w st' had hs'
     have hw := (succ_parts hs').2.2.1
-    rcases hT.at_.done (P := P) (S := st.S) (o := ob) hu hreq with ⟨-, -, hnn, -⟩ | ⟨e, he, hat, -, hiss⟩
+    rcases hT.at_.done (P := P) (S := st.S) (o := ob) (obls_no_call ho) hu hreq with ⟨-, -, hnn, -⟩ | ⟨e, he, hat, -, hiss⟩
     · rw [hnn] at hn; cases hn
     rw [← hw] at hat hiss
     refine ⟨e, he, ρ', bound val x w.2, ?_⟩
@@ -660,7 +674,7 @@ theorem Track.request {P : Program Θ Empty} (hT : Track Γ G D ρ val n q st t)
     obtain ⟨g₁, g₂⟩ := hS.room _ _ _ hreq
     refine ⟨_, hreq, ⟨g₁, encap_of_no_entry hT.rep.lib g₁, trivial⟩, g₂, fun ob w st' _ hs' => ?_⟩
     have hw : w = (.normal, some (.desig st.S.A.length st.S.P.length)) := (succ_parts hs').2.2.1
-    rcases hT.at_.done (P := P) (S := st.S) (o := ob) hu hreq with ⟨-, -, hnn, -⟩ | ⟨e, he, hat, -, -⟩
+    rcases hT.at_.done (P := P) (S := st.S) (o := ob) (obls_no_call ho) hu hreq with ⟨-, -, hnn, -⟩ | ⟨e, he, hat, -, -⟩
     · rw [hnn] at hn; cases hn
     rw [← (succ_parts hs').2.2.1] at hat
     obtain ⟨hv₁, hv₂, -⟩ := vacant_true h₆
@@ -718,7 +732,7 @@ theorem Track.request {P : Program Θ Empty} (hT : Track Γ G D ρ val n q st t)
       cases ph <;> first | exact hu.elim | (show (e.request env).map Req.core = _; rw [h₁]; rfl)
     refine ⟨d, hreq, h₂, h₃, fun ob w st' _ hs' => ?_⟩
     have hw : w = (.normal, none) := (succ_parts hs').2.2.1.trans (h₄ _ _)
-    rcases hT.at_.done (P := P) (S := st.S) (o := ob) hu hreq with ⟨-, -, hnn, -⟩ | ⟨e', he, hat, -, -⟩
+    rcases hT.at_.done (P := P) (S := st.S) (o := ob) (obls_no_call ho) hu hreq with ⟨-, -, hnn, -⟩ | ⟨e', he, hat, -, -⟩
     · rw [hnn] at hn; cases hn
     rw [← (succ_parts hs').2.2.1] at hat
     refine ⟨e', he, ρ, val, ?_⟩
@@ -746,7 +760,7 @@ theorem Track.request {P : Program Θ Empty} (hT : Track Γ G D ρ val n q st t)
       cases ph <;> first | exact hu.elim | (show A.unit.map _ = _; rw [hAu]; rfl)
     refine ⟨_, hreq, hl, id, fun ob w st' _ hs' => ?_⟩
     obtain ⟨h₁, h₂, h₃, -, -⟩ := succ_parts hs'
-    rcases hT.at_.done (P := P) (S := st.S) (o := ob) hu hreq with ⟨-, -, hnn, -⟩ | ⟨e, he, hat, -, -⟩
+    rcases hT.at_.done (P := P) (S := st.S) (o := ob) (obls_no_call ho) hu hreq with ⟨-, -, hnn, -⟩ | ⟨e, he, hat, -, -⟩
     · rw [hnn] at hn; cases hn
     rw [← h₃] at hat
     have h₁ : st'.S = st.S.set (freeEff (st.S.view 0) u.root) := h₁

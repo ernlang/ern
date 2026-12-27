@@ -340,9 +340,16 @@ def renamed (f : Alpha) : Except Cause (Plan Θ X) → Except Cause (Plan Θ X)
   | .error c => .error (c.ren f)
 
 theorem designate_error {n : Nat} {b : Plan Θ X} {c : Cause} : designate Γ n b = some (.error c) ↔
-    (¬ b.skel.Base ∧ c = .prepared) ∨ b.skel.Base ∧ ∃ F, exploreFlow Γ b.skel n = some F ∧ ∃ l, orders Γ b.skel n (F.steps Γ b.skel) = some l ∧
-      (causes Γ b.skel F l).head? = some c := by
+    (∃ i, b.skel.called = some i ∧ c = .calls i) ∨ b.skel.called = none ∧
+    ((¬ b.skel.Base ∧ c = .prepared) ∨ b.skel.Base ∧ ∃ F, exploreFlow Γ b.skel n = some F ∧ ∃ l, orders Γ b.skel n (F.steps Γ b.skel) = some l ∧
+      (causes Γ b.skel F l).head? = some c) := by
   unfold designate placement
+  cases hcl : b.skel.called with
+  | some i =>
+    simp only [Option.map_some, Option.some.injEq, exists_eq_left', reduceCtorEq, false_and, or_false]
+    exact ⟨fun h => by cases h; rfl, fun h => by rw [h]; rfl⟩
+  | none =>
+  simp only [reduceCtorEq, false_and, exists_false, false_or, true_and]
   by_cases hb : b.skel.Base
   · simp only [hb, ite_true, not_true, false_and, false_or, true_and, Option.map_eq_some_iff, Option.bind_eq_some_iff]
     constructor
@@ -369,7 +376,11 @@ theorem designate_ren {n m : Nat} {b : Plan Θ X} {r r' : Except Cause (Plan Θ 
   | ok d => exact ((designate_iff h').1 _).2 (designated_ren (((designate_iff h).1 d).1 rfl))
   | error c =>
     refine Option.some.inj (h'.symm.trans (designate_error.2 ?_))
-    rcases designate_error.1 h with ⟨hb, rfl⟩ | ⟨hb, F, hF, l, hl, hc⟩
+    have hcl : (b.ren f).skel.called = b.skel.called := by rw [Plan.skel_ren, Skel.called_ren]
+    rw [hcl]
+    rcases designate_error.1 h with ⟨i, hi, rfl⟩ | ⟨hn, ⟨hb, rfl⟩ | ⟨hb, F, hF, l, hl, hc⟩⟩
+    · exact .inl ⟨i, hi, rfl⟩
+    all_goals refine .inr ⟨hn, ?_⟩
     · exact .inl ⟨by rwa [Plan.skel_ren, Skel.base_ren], rfl⟩
     · have hs := (exploreFlow_spec hF).1
       refine .inr ⟨by rwa [Plan.skel_ren, Skel.base_ren], F.ren f, by rw [Plan.skel_ren, exploreFlow_ren, hF]; rfl, ordersRen f l, ?_, ?_⟩

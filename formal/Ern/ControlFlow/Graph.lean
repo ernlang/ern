@@ -53,6 +53,8 @@ inductive Skel where
   | intro (x : Nat) (o : Opd)
   | register (a : ActDecl) (p : Skel)
   | edge (w : Option Way) (p q : Skel)
+  /-- A call (B4.4.1). The graph does not go through it. -/
+  | call
 
 section
 variable {Θ : Contracts} {X : Type}
@@ -89,6 +91,7 @@ def Plan.skel : Plan Θ X → Skel
   | .intro x o => .intro x o
   | .register a p => .register a p.skel
   | .edge w p q => .edge w p.skel q.skel
+  | .call _ => .call
 
 end
 
@@ -98,7 +101,7 @@ end
 def Skel.size : Skel → Nat
   | .op _ _ p q | .seq p q | .cond p q | .edge _ p q => 1 + (p.size + q.size)
   | .loop p | .block _ _ p | .scope _ p | .register _ p => 1 + p.size
-  | .skip | .exit _ _ | .trap | .intro _ _ => 1
+  | .skip | .exit _ _ | .trap | .intro _ _ | .call => 1
 
 /-- The sub-plan at a position (B3.2.1). The position of an operation is the ordinal of its site in the elaboration
 (B3.5.6). -/
@@ -107,7 +110,70 @@ def Skel.sub : Skel → Nat → Option Skel
   | .op _ _ p q, i + 1 | .seq p q, i + 1 | .cond p q, i + 1 | .edge _ p q, i + 1 =>
       if i < p.size then p.sub i else q.sub (i - p.size)
   | .loop p, i + 1 | .block _ _ p, i + 1 | .scope _ p, i + 1 | .register _ p, i + 1 => p.sub i
-  | .skip, _ + 1 | .exit _ _, _ + 1 | .trap, _ + 1 | .intro _ _, _ + 1 => none
+  | .skip, _ + 1 | .exit _ _, _ + 1 | .trap, _ + 1 | .intro _ _, _ + 1 | .call, _ + 1 => none
+
+/-- The position of the first call of a plan, if any, wherever it is: in an alternative that the graph does not reach or in the
+body of an action too (B3.6.3). -/
+def Skel.called : Skel → Option Nat
+  | .call => some 0
+  | .op _ _ p q | .seq p q | .cond p q | .edge _ p q =>
+      (p.called.map (· + 1)).or (q.called.map (· + p.size + 1))
+  | .loop p | .block _ _ p | .scope _ p | .register _ p => p.called.map (· + 1)
+  | .skip | .exit _ _ | .trap | .intro _ _ => none
+
+/-- The position given by `Skel.called` is that of a call, and none is given exactly when no position is that of a call. -/
+theorem Skel.called_spec : ∀ P : Skel, (∀ i, P.called = some i → i < P.size ∧ P.sub i = some .call) ∧
+    (P.called = none → ∀ i, P.sub i ≠ some .call)
+  | .call => ⟨fun i h => by cases h; exact ⟨Nat.one_pos, rfl⟩, fun h => by cases h⟩
+  | .op _ _ p q | .seq p q | .cond p q | .edge _ p q => by
+    obtain ⟨p₁, p₂⟩ := called_spec p
+    obtain ⟨q₁, q₂⟩ := called_spec q
+    constructor
+    · intro i h
+      simp only [called] at h
+      cases hp : p.called with
+      | some j =>
+        rw [hp] at h; cases h
+        obtain ⟨hj, hs⟩ := p₁ j hp
+        refine ⟨by simp only [size]; omega, ?_⟩
+        simp only [Skel.sub, hj, ite_true]; exact hs
+      | none =>
+        rw [hp] at h
+        obtain ⟨j, hj, rfl⟩ := Option.map_eq_some_iff.1 h
+        obtain ⟨hj, hs⟩ := q₁ j hj
+        have : ¬ j + p.size < p.size := by omega
+        refine ⟨by simp only [size]; omega, ?_⟩
+        simp only [Skel.sub, this, ite_false, Nat.add_sub_cancel]; exact hs
+    · intro h i
+      simp only [called, Option.or_eq_none_iff, Option.map_eq_none_iff] at h
+      cases i with
+      | zero => simp [Skel.sub]
+      | succ i =>
+        simp only [Skel.sub]
+        split
+        · exact p₂ h.1 i
+        · exact q₂ h.2 _
+  | .loop p | .block _ _ p | .scope _ p | .register _ p => by
+    obtain ⟨p₁, p₂⟩ := called_spec p
+    constructor
+    · intro i h
+      obtain ⟨j, hj, rfl⟩ := Option.map_eq_some_iff.1 h
+      obtain ⟨hj, hs⟩ := p₁ j hj
+      exact ⟨by simp only [size]; omega, hs⟩
+    · intro h i
+      cases i with
+      | zero => simp [Skel.sub]
+      | succ i => exact p₂ (Option.map_eq_none_iff.1 h) i
+  | .skip | .exit _ _ | .trap | .intro _ _ => ⟨fun i h => (by cases h), fun _ i => by cases i <;> simp [Skel.sub]⟩
+
+theorem Plan.callFree_iff {Θ : Contracts} {X : Type} : ∀ {p : Plan Θ X}, p.CallFree ↔ p.skel.called = none
+  | .op _ _ p q | .seq p q | .cond _ p q | .edge _ p q => by
+    simp only [Plan.CallFree, Plan.skel, Skel.called, Option.or_eq_none_iff, Option.map_eq_none_iff, callFree_iff (p := p),
+      callFree_iff (p := q)]
+  | .loop p | .block _ _ p | .scope _ p | .register _ p => by
+    simp only [Plan.CallFree, Plan.skel, Skel.called, Option.map_eq_none_iff, callFree_iff (p := p)]
+  | .call _ => ⟨fun h => h.elim, fun h => by cases h⟩
+  | .skip | .exit _ _ | .trap | .intro _ _ => ⟨fun _ => rfl, fun _ => trivial⟩
 
 /-- The position of the second part of a plan with two parts, from that of the plan. -/
 def Skel.next (i : Nat) : Option Skel → Nat
@@ -231,7 +297,8 @@ def closed : Option Way → SCur
   | some w => .leave w
 
 /-- The edges out of a node, one for each declared issue of its action (B3.5.2, B3.5.4): no edge is dropped because
-an operation could be illegal, and none leads to a default node. -/
+an operation could be illegal, and none leads to a default node. A call has none: the computation reports it
+(`Skel.called`). -/
 def succ (n : Node) : List (Issue × Node) :=
   match n.cur, n.kont with
   | .done, .seq i :: k => [(.tau, ⟨P.goto k (next i (P.sub i)), k⟩)]
@@ -258,7 +325,7 @@ def succ (n : Node) : List (Issue × Node) :=
     | some (.register _ _) => match P.onLex (enlist i) k with
       | some k' => [(.tau, ⟨.done, k'⟩)]
       | none => []
-    | some .trap | some .skip | none => []
+    | some .trap | some .skip | some .call | none => []
   | .leave w, .seq _ :: k | .leave w, .loop _ :: k => [(.tau, ⟨.leave w, k⟩)]
   | .leave w, .block i :: k => match P.sub i with
     | some (.block ℓ _ _) => [(.tau, ⟨if w.target = ℓ then .done else .leave w, k⟩)]

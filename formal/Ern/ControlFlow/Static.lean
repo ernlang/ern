@@ -1121,7 +1121,7 @@ def Plan.sub : Plan Θ X → Nat → Option (Plan Θ X)
   | .op _ _ p q, i + 1 | .seq p q, i + 1 | .cond _ p q, i + 1 | .edge _ p q, i + 1 =>
       if i < p.skel.size then p.sub i else q.sub (i - p.skel.size)
   | .loop p, i + 1 | .block _ _ p, i + 1 | .scope _ p, i + 1 | .register _ p, i + 1 => p.sub i
-  | .skip, _ + 1 | .exit _ _, _ + 1 | .trap, _ + 1 | .intro _ _, _ + 1 => none
+  | .skip, _ + 1 | .exit _ _, _ + 1 | .trap, _ + 1 | .intro _ _, _ + 1 | .call _, _ + 1 => none
 
 /-- The operation of a position, and the operand that a condition tests. -/
 def Plan.headAt (p : Plan Θ X) (i : Nat) : Option (Head Θ X) := match p.sub i with

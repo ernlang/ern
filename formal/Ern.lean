@@ -105,6 +105,7 @@ import Ern.ControlFlow.Heads
 import Ern.ControlFlow.Hygiene
 import Ern.ControlFlow.Identity
 import Ern.ControlFlow.Interface
+import Ern.ControlFlow.Invocations
 import Ern.ControlFlow.Judgment
 import Ern.ControlFlow.Known
 import Ern.ControlFlow.Located
@@ -142,6 +143,7 @@ import Ern.Corpus.ControlFlowAuthority
 import Ern.Corpus.ControlFlowBase
 import Ern.Corpus.ControlFlowBoot
 import Ern.Corpus.ControlFlowBranching
+import Ern.Corpus.ControlFlowCalls
 import Ern.Corpus.ControlFlowCapacity
 import Ern.Corpus.ControlFlowCases
 import Ern.Corpus.ControlFlowClosed
@@ -161,6 +163,7 @@ import Ern.Corpus.ControlFlowEntireDuty
 import Ern.Corpus.ControlFlowEntirePlan
 import Ern.Corpus.ControlFlowExit
 import Ern.Corpus.ControlFlowExits
+import Ern.Corpus.ControlFlowForce
 import Ern.Corpus.ControlFlowForms
 import Ern.Corpus.ControlFlowJoins
 import Ern.Corpus.ControlFlowJudgment

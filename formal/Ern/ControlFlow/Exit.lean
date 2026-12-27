@@ -5,7 +5,7 @@ import Ern.ControlFlow.Scope
 
 `specs/ERN_Control_Flow_Specification_v0.md`:
 
-* the static formation of a plan (`Plan.Formed`; B2.6.1, B2.7.1, B2.7.3): resolved targets, carriers of the
+* the static formation of a plan (`Request.Plan.Formed`; B2.6.1, B2.7.1, B2.7.3): resolved targets, carriers of the
   registrations and of the bindings, one carrier for each turn of a repetition, no transfer out of a
   deferred body. It is preserved by every step of a control (`move_formed`), so the target of a transfer
   is active when it departs (`departs`);
@@ -27,58 +27,6 @@ variable {Θ : Contracts} {X : Type}
 
 /-! ## Formation of a plan -/
 
-/-- The registration sites that belong to the lexical activation in which a plan runs (B2.7.1): those of the
-nested lexical scopes and of the deferred bodies belong to other activations. The alternatives by closing edge have the
-same ones (`Plan.Formed`), and one of them runs. -/
-def Plan.sites : Plan Θ X → List Nat
-  | .op _ _ p q | .seq p q | .cond _ p q => p.sites ++ q.sites
-  | .loop p | .block _ _ p | .edge _ p _ => p.sites
-  | .scope d p => if d.region then p.sites else []
-  | .register a _ => [a.site]
-  | .skip | .exit _ _ | .trap | .intro _ _ => []
-
-/-- The formation of a plan under the active targets `T` (B2.6.1), with an enclosing lexical activation of the
-current turn if `l` (B2.2.1, B2.7.1–2):
-
-* a transfer has an active target of the same invocation (B2.6.1);
-* an introduction or a registration has its own carrier; the body of a repetition has none at its start, so
-  each turn that introduces or registers opens its own activation (B2-H13);
-* the registration sites of an activation are pairwise distinct (B2.7.1);
-* the alternatives by closing edge register at the same sites (B3.5.5: the registration is shared);
-* a deferred body has no target outside itself (B2.7.3, B5.6.3). -/
-def Plan.Formed : List Nat → Bool → Plan Θ X → Prop
-  | T, l, .op _ _ p q | T, l, .seq p q | T, l, .cond _ p q => p.Formed T l ∧ q.Formed T l
-  | T, l, .edge _ p q => p.Formed T l ∧ q.Formed T l ∧ p.sites = q.sites
-  | T, _, .loop p => p.Formed T false
-  | T, l, .block ℓ _ p => p.Formed (ℓ :: T) l
-  | T, _, .exit w _ => w.target ∈ T
-  | T, l, .scope d p => p.Formed T (l || !d.region) ∧ (d.region = false → p.sites.Nodup)
-  | _, l, .intro _ _ => l = true
-  | _, l, .register a p => l = true ∧ p.Formed [] (!a.region.region) ∧
-      (a.region.region = false → p.sites.Nodup)
-  | _, _, .skip | _, _, .trap => True
-
-instance Plan.instDecidableFormed : (T : List Nat) → (l : Bool) → (p : Plan Θ X) → Decidable (p.Formed T l)
-  | T, l, .op _ _ p q | T, l, .seq p q | T, l, .cond _ p q =>
-    haveI := Plan.instDecidableFormed T l p
-    haveI := Plan.instDecidableFormed T l q
-    inferInstanceAs (Decidable (p.Formed T l ∧ q.Formed T l))
-  | T, l, .edge _ p q =>
-    haveI := Plan.instDecidableFormed T l p
-    haveI := Plan.instDecidableFormed T l q
-    inferInstanceAs (Decidable (p.Formed T l ∧ q.Formed T l ∧ p.sites = q.sites))
-  | T, _, .loop p => Plan.instDecidableFormed T false p
-  | T, l, .block ℓ _ p => Plan.instDecidableFormed (ℓ :: T) l p
-  | T, _, .exit w _ => inferInstanceAs (Decidable (w.target ∈ T))
-  | T, l, .scope d p =>
-    haveI := Plan.instDecidableFormed T (l || !d.region) p
-    inferInstanceAs (Decidable (_ ∧ _))
-  | _, l, .intro _ _ => inferInstanceAs (Decidable (l = true))
-  | _, _, .register a p =>
-    haveI := Plan.instDecidableFormed [] (!a.region.region) p
-    inferInstanceAs (Decidable (_ ∧ _ ∧ _))
-  | _, _, .skip | _, _, .trap => isTrue trivial
-
 /-- A formed body keeps its sites once placed on an edge (B2.7.1). -/
 theorem Plan.atEdge_sites (v : Option Way) : ∀ {p : Plan Θ X} {T : List Nat} {l : Bool}, p.Formed T l →
     (p.atEdge v).sites = p.sites
@@ -93,7 +41,7 @@ theorem Plan.atEdge_sites (v : Option Way) : ∀ {p : Plan Θ X} {T : List Nat} 
     split
     · exact atEdge_sites v h.1
     · exact (atEdge_sites v h.2.1).trans h.2.2.symm
-  | .register _ _, _, _, _ | .skip, _, _, _ | .exit _ _, _, _, _ | .trap, _, _, _ | .intro _ _, _, _, _ => rfl
+  | .register _ _, _, _, _ | .skip, _, _, _ | .exit _ _, _, _, _ | .trap, _, _, _ | .intro _ _, _, _, _ | .call _, _, _, _ => rfl
 
 /-- A formed body stays formed once placed on an edge (B2.6.1; B2.7.3). -/
 theorem Plan.Formed.atEdge (v : Option Way) : ∀ {p : Plan Θ X} {T : List Nat} {l : Bool},
@@ -107,22 +55,56 @@ theorem Plan.Formed.atEdge (v : Option Way) : ∀ {p : Plan Θ X} {T : List Nat}
     split
     · exact atEdge v h.1
     · exact atEdge v h.2.1
-  | .register _ _, _, _, h | .skip, _, _, h | .exit _ _, _, _, h | .trap, _, _, h | .intro _ _, _, _, h => h
+  | .register _ _, _, _, h | .skip, _, _, h | .exit _ _, _, _, h | .trap, _, _, h | .intro _ _, _, _, h | .call _, _, _, h => h
+
+/-- The registration sites of a body do not depend on the frame where it runs (B4.5.1). -/
+theorem Plan.rebase_sites (a b : Nat) : ∀ p : Plan Θ X, (p.rebase a b).sites = p.sites
+  | .op _ _ p q | .seq p q | .cond _ p q => by
+    simp only [Plan.rebase, Plan.sites, rebase_sites a b p, rebase_sites a b q]
+  | .loop p => rebase_sites a b p
+  | .block _ _ p => rebase_sites a b p
+  | .edge _ p _ => rebase_sites a b p
+  | .scope d p => by simp only [Plan.rebase, Plan.sites, ScopeDecl.rebase, rebase_sites a b p]
+  | .register _ _ | .skip | .exit _ _ | .trap | .intro _ _ | .call _ => rfl
+
+/-- The formation of a body does not depend on the frame where it runs (B2.6.1, B4.5.1). -/
+theorem Plan.Formed.rebase (a b : Nat) : ∀ {p : Plan Θ X} {T : List Nat} {l : Bool},
+    p.Formed T l → (p.rebase a b).Formed T l
+  | .op _ _ _ _, _, _, h | .seq _ _, _, _, h | .cond _ _ _, _, _, h => ⟨rebase a b h.1, rebase a b h.2⟩
+  | .loop p, _, _, h => rebase (p := p) a b h
+  | .block _ _ p, _, _, h => rebase (p := p) a b h
+  | .scope _ p, _, _, h => ⟨rebase (p := p) a b h.1, fun hr => by rw [Plan.rebase_sites]; exact h.2 hr⟩
+  | .edge _ p q, _, _, h => ⟨rebase a b h.1, rebase a b h.2.1, by rw [Plan.rebase_sites, Plan.rebase_sites]; exact h.2.2⟩
+  | .register _ p, _, _, h => ⟨h.1, rebase (p := p) a b h.2.1, fun hr => by rw [Plan.rebase_sites]; exact h.2.2 hr⟩
+  | .skip, _, _, h | .exit _ _, _, _, h | .trap, _, _, h | .intro _ _, _, _, h | .call _, _, _, h => h
+
+/-- What an activation evaluates is formed without any outer target (B2.6.1, B4.5.1): the generated prologue has no transfer,
+and the returns of the body end its own block. -/
+theorem Func.code_formed {g : Func Θ X} (h : g.Formed) (a p : Nat) (t : Entering) : (g.code a p t).Formed [] false := by
+  refine ⟨⟨⟨trivial, trivial⟩, ?_⟩, h.2.2.2.2.rebase a p⟩
+  generalize t.args = l
+  induction l with
+  | nil => trivial
+  | cons v l ih =>
+    refine ⟨?_, ih⟩
+    unfold Func.installs
+    split <;> first | trivial | exact ⟨trivial, trivial⟩
 
 /-- The body of an action, in its region, is formed without any outer target (B2.7.3). -/
 def Action.Formed (a : Action Θ X) : Prop := (Plan.scope a.decl.region a.body).Formed [] false
 
-/-- The active targets of the continuations (B2.6.1), up to the start of a deferred body (B2.7.3). -/
+/-- The active targets of the continuations (B2.6.1), up to the start of a deferred body (B2.7.3) or of the invocation: the
+targets of a caller are not those of its callee (B4.6.1). -/
 def targets : List (Kont Θ X) → List Nat
   | .block ℓ _ :: k => ℓ :: targets k
   | .seq _ :: k | .loop _ :: k | .scope _ :: k => targets k
-  | .closing _ _ _ _ _ :: _ | [] => []
+  | .closing _ _ _ _ _ :: _ | .frame _ :: _ | [] => []
 
 /-- An enclosing lexical activation of the current turn exists (B2.7.1–2). -/
 def carried : List (Kont Θ X) → Bool
   | .scope A :: k => !A.decl.region || carried k
   | .seq _ :: k | .block _ _ :: k => carried k
-  | .loop _ :: _ | .closing _ _ _ _ _ :: _ | [] => false
+  | .loop _ :: _ | .closing _ _ _ _ _ :: _ | .frame _ :: _ | [] => false
 
 /-- The target of the way of a closing is active; the normal end has none (B2.6.1). -/
 def WayOK (w : Option Way) (k : List (Kont Θ X)) : Prop := ∀ w', w = some w' → w'.target ∈ targets k
@@ -137,7 +119,7 @@ def Activation.Formed (A : Activation Θ X) : Prop := ∀ a ∈ A.acts, a.Formed
 def KFormed : List (Kont Θ X) → Prop
   | .seq q :: k => q.Formed (targets k) (carried k) ∧ KFormed k
   | .loop p :: k => p.Formed (targets k) false ∧ KFormed k
-  | .block _ _ :: k => KFormed k
+  | .block _ _ :: k | .frame _ :: k => KFormed k
   | .scope A :: k => A.Formed ∧ KFormed k
   | .closing w _ A a t :: k => WayOK w k ∧ A.Formed ∧ a.Formed ∧ TodoOK t ∧ KFormed k
   | [] => True
@@ -180,6 +162,7 @@ theorem onLexical_formed {f : Activation Θ X → Activation Θ X} (hd : ∀ A, 
     obtain ⟨h₁, h₂, h₃⟩ := onLexical_formed hd hf h'
     exact ⟨by simp only [targets, h₁], h₂, h₃⟩
   | .closing _ _ _ _ _ :: _, _, h => by cases h
+  | .frame _ :: _, _, h => by cases h
   | [], _, h => by cases h
 
 /-- The agenda of a closing contains registered actions only (B5.6.1). -/
@@ -245,6 +228,9 @@ theorem move_formed {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e 
     · exact hq.1.1
     · exact hq.1.2
     · exact hq.1
+  | call _ hg => exact ⟨Func.code_formed hg _ _ _, hq.2⟩
+  | deliver => exact ⟨trivial, hq.2⟩
+  | back => exact ⟨trivial, hq.2⟩
   | epilogue => exact hq
   | complete => exact hq
 
@@ -260,10 +246,10 @@ theorem moves_formed {q q' : Ctl Θ X} {es : List (Ev Θ X)} (h : Moves Θ X q e
 def ids (k : List (Kont Θ X)) : List Nat := (liveK k).map (·.1.id)
 
 /-- A continuation that a transfer by `w` crosses: it is neither its target nor the start of a deferred body
-(B2.6.1, B2.7.3). -/
+or of the invocation (B2.6.1, B2.7.3). -/
 def Kont.Passed (w : Way) : Kont Θ X → Prop
   | .block ℓ _ => w.target ≠ ℓ
-  | .closing _ _ _ _ _ => False
+  | .closing _ _ _ _ _ | .frame _ => False
   | _ => True
 
 /-- The active suffix `J` beyond the retained prefix `K` (B2.8.1, `ExitPath`): that of a transfer goes up to
@@ -288,7 +274,7 @@ theorem suffix_of_target {w : Way} {k : List (Kont Θ X)} (h : w.target ∈ targ
       by_cases he : w.target = ℓ
       · subst he; exact ⟨[], .block w.target x :: k, rfl, by simp, x, k, rfl⟩
       · exact pass he ((List.mem_cons.1 h).resolve_left he)
-    | closing => cases h
+    | closing | frame => cases h
     | _ => exact pass trivial h
 
 /-- B2.6.1, B2.8.1: at the departure of a transfer of a formed control, its target is active in the same
@@ -341,61 +327,72 @@ def removals (es : List (Ev Θ X)) : List Nat := es.filterMap Ev.retired?
 theorem removals_append (es es' : List (Ev Θ X)) : removals (es ++ es') = removals es ++ removals es' :=
   List.filterMap_append
 
-/-- An update of the enclosing lexical activation stays above a suspended closing (B2.7.1). -/
-theorem onLexical_frame {f : Activation Θ X → Activation Θ X} {w v A a t} {Z : List (Kont Θ X)} :
-    ∀ {N k' : List (Kont Θ X)}, onLexical f (N ++ .closing w v A a t :: Z) = some k' →
-      lexical (N ++ .closing w v A a t :: Z) = lexical N ∧
-        ∃ N', onLexical f N = some N' ∧ k' = N' ++ .closing w v A a t :: Z
-  | [], k', h => by cases h
+/-- The continuations that delimit an evaluation apart (B2.7.3, B4.6.1): the closing that a deferred action suspends, and the
+invocation that a callee serves. -/
+def Kont.Apart : Kont Θ X → Prop
+  | .closing _ _ _ _ _ | .frame _ => True
+  | _ => False
+
+/-- An update of the enclosing lexical activation stays above a delimiter (B2.7.1, B4.6.1). -/
+theorem onLexical_above {f : Activation Θ X → Activation Θ X} {κ : Kont Θ X} (hκ : κ.Apart) {Z : List (Kont Θ X)} :
+    ∀ {N k' : List (Kont Θ X)}, onLexical f (N ++ κ :: Z) = some k' →
+      lexical (N ++ κ :: Z) = lexical N ∧ ∃ N', onLexical f N = some N' ∧ k' = N' ++ κ :: Z
+  | [], k', h => by cases κ <;> first | cases h | exact hκ.elim
   | .scope B :: N, k', h => by
     simp only [List.cons_append, onLexical, lexical] at h ⊢
     split at h
     · rename_i hB
       obtain ⟨k₁, h', rfl⟩ := Option.map_eq_some_iff.1 h
-      obtain ⟨h₁, N', h₂, rfl⟩ := onLexical_frame h'
+      obtain ⟨h₁, N', h₂, rfl⟩ := onLexical_above hκ h'
       simp [hB, h₁, h₂]
     · rename_i hB
       cases h; simp [hB]
   | .seq q :: N, k', h | .loop q :: N, k', h => by
     obtain ⟨k₁, h', rfl⟩ := Option.map_eq_some_iff.1 h
-    obtain ⟨h₁, N', h₂, rfl⟩ := onLexical_frame h'
+    obtain ⟨h₁, N', h₂, rfl⟩ := onLexical_above hκ h'
     exact ⟨h₁, _, by simp only [onLexical, h₂, Option.map_some]; rfl, rfl⟩
   | .block ℓ x :: N, k', h => by
     obtain ⟨k₁, h', rfl⟩ := Option.map_eq_some_iff.1 h
-    obtain ⟨h₁, N', h₂, rfl⟩ := onLexical_frame h'
+    obtain ⟨h₁, N', h₂, rfl⟩ := onLexical_above hκ h'
     exact ⟨h₁, _, by simp only [onLexical, h₂, Option.map_some]; rfl, rfl⟩
   | .closing _ _ _ _ _ :: _, _, h => by cases h
+  | .frame _ :: _, _, h => by cases h
 
-/-- While an action runs, a step of its context is a step of the control of this action alone, or its
-completion, which resumes the suspended closing with its payload (B2.7.3, B5.6.2). -/
-theorem move_frame {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e q') {w v A a t}
-    {Z : List (Kont Θ X)} {N : List (Kont Θ X)} (hk : q.kont = N ++ .closing w v A a t :: Z) :
-    (N = [] ∧ q.cur = .run .skip ∧ e = some (.finish A.id a) ∧
-      q' = ⟨q.phase, q.env, v, .close w A t, Z, q.next⟩) ∨
-    ∃ N', q'.kont = N' ++ .closing w v A a t :: Z ∧
-      Move Θ X { q with kont := N } e { q' with kont := N' } := by
+/-- An update of the enclosing lexical activation stays above a suspended closing (B2.7.1). -/
+theorem onLexical_frame {f : Activation Θ X → Activation Θ X} {w v A a t} {Z : List (Kont Θ X)}
+    {N k' : List (Kont Θ X)} (h : onLexical f (N ++ .closing w v A a t :: Z) = some k') :
+      lexical (N ++ .closing w v A a t :: Z) = lexical N ∧
+        ∃ N', onLexical f N = some N' ∧ k' = N' ++ .closing w v A a t :: Z :=
+  onLexical_above (κ := .closing w v A a t) trivial h
+
+/-- A step of a control above a delimiter is a step of the evaluation above it alone, unless this evaluation has completed
+(B2.7.3, B4.6.1). -/
+theorem move_above {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e q') {κ : Kont Θ X} (hκ : κ.Apart)
+    {Z : List (Kont Θ X)} {N : List (Kont Θ X)} (hk : q.kont = N ++ κ :: Z) :
+    (N = [] ∧ q.cur = .run .skip) ∨
+    ∃ N', q'.kont = N' ++ κ :: Z ∧ Move Θ X { q with kont := N } e { q' with kont := N' } := by
   cases h with
   | finish hu =>
     cases N with
-    | nil => cases hk; exact .inl ⟨rfl, rfl, rfl, rfl⟩
+    | nil => exact .inl ⟨rfl, rfl⟩
     | cons κ N => cases hk; exact .inr ⟨N, rfl, .finish hu⟩
-  | next hu => cases N <;> cases hk; exact .inr ⟨_, rfl, .next hu⟩
-  | again hu => cases N <;> cases hk; exact .inr ⟨_ :: _, rfl, .again hu⟩
-  | blockEnd hu => cases N <;> cases hk; exact .inr ⟨_, rfl, .blockEnd hu⟩
-  | passSeq hu => cases N <;> cases hk; exact .inr ⟨_, rfl, .passSeq hu⟩
-  | passLoop hu => cases N <;> cases hk; exact .inr ⟨_, rfl, .passLoop hu⟩
-  | passBlock hu hn => cases N <;> cases hk; exact .inr ⟨_, rfl, .passBlock hu hn⟩
-  | land hu hn => cases N <;> cases hk; exact .inr ⟨_, rfl, .land hu hn⟩
-  | bodyEnd hu => cases N <;> cases hk; exact .inr ⟨_, rfl, .bodyEnd hu⟩
-  | bodyLeft hu => cases N <;> cases hk; exact .inr ⟨_, rfl, .bodyLeft hu⟩
+  | next hu => cases N <;> cases hk <;> first | exact .inr ⟨_, rfl, .next hu⟩ | exact hκ.elim
+  | again hu => cases N <;> cases hk <;> first | exact .inr ⟨_ :: _, rfl, .again hu⟩ | exact hκ.elim
+  | blockEnd hu => cases N <;> cases hk <;> first | exact .inr ⟨_, rfl, .blockEnd hu⟩ | exact hκ.elim
+  | passSeq hu => cases N <;> cases hk <;> first | exact .inr ⟨_, rfl, .passSeq hu⟩ | exact hκ.elim
+  | passLoop hu => cases N <;> cases hk <;> first | exact .inr ⟨_, rfl, .passLoop hu⟩ | exact hκ.elim
+  | passBlock hu hn => cases N <;> cases hk <;> first | exact .inr ⟨_, rfl, .passBlock hu hn⟩ | exact hκ.elim
+  | land hu hn => cases N <;> cases hk <;> first | exact .inr ⟨_, rfl, .land hu hn⟩ | exact hκ.elim
+  | bodyEnd hu => cases N <;> cases hk <;> first | exact .inr ⟨_, rfl, .bodyEnd hu⟩ | exact hκ.elim
+  | bodyLeft hu => cases N <;> cases hk <;> first | exact .inr ⟨_, rfl, .bodyLeft hu⟩ | exact hκ.elim
   | epilogue => cases N <;> cases hk
   | intro hu ho hl =>
     cases hk
-    obtain ⟨-, N', h₁, rfl⟩ := onLexical_frame hl
+    obtain ⟨-, N', h₁, rfl⟩ := onLexical_above hκ hl
     exact .inr ⟨N', rfl, .intro hu ho h₁⟩
   | register hu hv ha hl =>
     cases hk
-    obtain ⟨h₀, N', h₁, rfl⟩ := onLexical_frame hl
+    obtain ⟨h₀, N', h₁, rfl⟩ := onLexical_above hκ hl
     exact .inr ⟨N', rfl, .register hu hv (h₀ ▸ ha) h₁⟩
   | seq hu => cases hk; exact .inr ⟨_ :: N, rfl, .seq hu⟩
   | cond hu ht => cases hk; exact .inr ⟨N, rfl, .cond hu ht⟩
@@ -411,7 +408,50 @@ theorem move_frame {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e q
   | free hu hn => cases hk; exact .inr ⟨N, rfl, .free hu hn⟩
   | retire hu hn => cases hk; exact .inr ⟨N, rfl, .retire hu hn⟩
   | op hu h₁ h₂ => cases hk; exact .inr ⟨N, rfl, .op hu h₁ h₂⟩
+  | call hu h₁ h₂ h₃ => cases hk; exact .inr ⟨_ :: N, rfl, .call hu h₁ h₂ h₃⟩
+  | deliver hu h₁ h₂ =>
+    cases N with
+    | nil => exact .inl ⟨rfl, rfl⟩
+    | cons => cases hk; exact .inr ⟨_ :: _, rfl, .deliver hu h₁ h₂⟩
+  | back hu h₁ =>
+    cases N with
+    | nil => exact .inl ⟨rfl, rfl⟩
+    | cons => cases hk; exact .inr ⟨_, rfl, .back hu h₁⟩
   | complete => cases hk; exact .inr ⟨N, rfl, .complete⟩
+
+/-- While an action runs, a step of its context is a step of the control of this action alone, or its
+completion, which resumes the suspended closing with its payload (B2.7.3, B5.6.2). -/
+theorem move_frame {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e q') {w v A a t}
+    {Z : List (Kont Θ X)} {N : List (Kont Θ X)} (hk : q.kont = N ++ .closing w v A a t :: Z) :
+    (N = [] ∧ q.cur = .run .skip ∧ e = some (.finish A.id a) ∧
+      q' = ⟨q.phase, q.env, v, .close w A t, Z, q.next⟩) ∨
+    ∃ N', q'.kont = N' ++ .closing w v A a t :: Z ∧
+      Move Θ X { q with kont := N } e { q' with kont := N' } := by
+  rcases move_above h (κ := .closing w v A a t) trivial hk with ⟨rfl, hc⟩ | h
+  · obtain ⟨ph, env, pay, cur, k, n⟩ := q
+    simp only at hc hk; subst hc; subst hk
+    cases h with
+    | finish => exact .inl ⟨rfl, rfl, rfl, rfl⟩
+    | complete => exact .inr ⟨[], rfl, .complete⟩
+  · exact .inr h
+
+/-- B4.6.1: while an invocation is open, a step of its context is a step of the control of its callee alone; or, once the code
+of the callee has completed, its delivery if it is due, which leaves only the O7, or its O7, after which the caller resumes
+with its bindings, its payload and its continuations, as they were at the call. -/
+theorem move_invocation {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e q') {I : Invocation}
+    {Z : List (Kont Θ X)} {N : List (Kont Θ X)} (hk : q.kont = N ++ .frame I :: Z) :
+    (N = [] ∧ q.cur = .run .skip ∧ e = none ∧
+      (I.due.isSome ∧ I.sent = false ∧ q' = { q with kont := .frame { I with sent := true } :: Z } ∨
+        (I.due = none ∨ I.sent = true) ∧ q' = { q with env := I.env, pay := I.pay, kont := Z })) ∨
+    ∃ N', q'.kont = N' ++ .frame I :: Z ∧ Move Θ X { q with kont := N } e { q' with kont := N' } := by
+  rcases move_above h (κ := .frame I) trivial hk with ⟨rfl, hc⟩ | h
+  · obtain ⟨ph, env, pay, cur, k, n⟩ := q
+    simp only at hc hk; subst hc; subst hk
+    cases h with
+    | deliver _ h₁ h₂ => exact .inl ⟨rfl, rfl, rfl, .inl ⟨h₁, h₂, rfl⟩⟩
+    | back _ h₁ => exact .inl ⟨rfl, rfl, rfl, .inr ⟨h₁, rfl⟩⟩
+    | complete => exact .inr ⟨[], rfl, .complete⟩
+  · exact .inr h
 
 /-- The activations entered from the identity `n₀` on are the only ones concerned by the steps of a control
 that holds no other. -/
@@ -523,7 +563,7 @@ theorem step_control {P : Program Θ X} {E : Ext Θ X} {m : Mach}
     cases r with
     | ext y args =>
       rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, -, -, h⟩ | ⟨_, _, _, _, -, -, -, h⟩ |
-        ⟨_, _, _, _, _, -, -, h⟩ | ⟨_, _, _, -, -, h⟩
+        ⟨_, _, _, _, _, -, -, h⟩ | ⟨_, _, _, -, -, h⟩ | ⟨_, _, -, -, h⟩ | ⟨_, _, -, -, h⟩
       · exact absurd h (hc _ _ _ _)
       all_goals cases h
     | core d' =>
@@ -1017,7 +1057,7 @@ theorem epilogue_units {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawf
   have hlive : q'.live = [] := by
     by_cases hu : q'.phase.User
     · rcases request_user hu ho with ⟨hd, _, _, _, -, h⟩ | ⟨-, h₁, h₂, -⟩ | ⟨A, _, u, d, -, -, h, hd⟩ |
-        ⟨_, _, e, _, d, -, h, hd⟩ | ⟨_, _, _, -, -, h⟩
+        ⟨_, _, e, _, d, -, h, hd⟩ | ⟨_, _, _, -, -, h⟩ | ⟨_, _, -, -, h⟩ | ⟨I, k, -, -, h⟩
       · cases hd <;> simp [Head.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h
         rename_i e
         cases e <;> simp [EndOp.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h
@@ -1027,6 +1067,8 @@ theorem epilogue_units {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawf
       · cases hd
         cases e <;> simp [EndOp.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h
       · cases h
+      · cases h
+      · rcases back_cases (Θ := Θ) q' I k with ⟨t, -, -, he, -⟩ | ⟨-, he, -⟩ <;> rw [he] at h <;> cases h
     · obtain ⟨ph, env, pay, cur, k, n⟩ := q'
       cases ph with
       | prep n => exact absurd rfl (hb n)

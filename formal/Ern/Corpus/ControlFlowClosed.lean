@@ -202,7 +202,7 @@ theorem unit_kept (m : Mach) :
     tags (hist 4 (partly false) (partlyTo 16)) = [.alloc 4, .alloc 5, .free 5, .alloc 6, .free 6] ∧
     σ.st.S.flat.Usable 4 ∧ σ.st.S.flat.Usable 1 ∧
     ∃ q', σ.Q 0 = some q' ∧ q'.live.map (fun p => (p.1.id, p.1.unit.map (·.root))) = [(0, some 4)] ∧
-      FrameCoherent 0 0 (start 4 (partly false)).st.S (hist 4 (partly false) (partlyTo 16)) σ q' := by
+      FrameCoherent 0 0 ((start 4 (partly false)).st.S.stk 0) (hist 4 (partly false) (partlyTo 16)) σ q' := by
   intro σ
   obtain ⟨hl, hk⟩ := start_inv 4 (by decide) (partly false) m
   have hs₀ : Runs (frame 4 (partly false)) m (start 4 (partly false)) (partlyTo 2) := by cases m <;> decide
@@ -213,10 +213,10 @@ theorem unit_kept (m : Mach) :
   have h := unit_stable (f := 1) (u := ⟨4, 4, 1⟩) (i := 0) (pl := ⟨none, .frame 1, 0⟩) (wExt_lawful m) (wΘ_dd _)
     wExt_keepsFrames hstep hr (controlLive_run (wExt_lawful m) hl (runs_run hs₀))
     (run_kInvCA (wExt_lawful m) (wΘ_dd _) (runs_run hs₀) hk) rfl (fun n h => by cases h) rfl rfl rfl
-    (by decide) (isolated_of (by decide)) (isolated_of (by decide)) rfl trivial
+    (base := [1, 0]) (by decide) (.inl (by decide)) (isolated_of (by decide)) (isolated_of (by decide)) rfl trivial
   exact ⟨by decide, h.2.2.2 4 ⟨by decide, .inl rfl⟩, h.2.2.1, _, rfl, rfl,
     frame_coherent (wExt_lawful m) (wΘ_dd _) wExt_keepsFrames (runs_run hs') hl hk
-      (frame_start (partly false) m 4 (by decide)).2 (starts trivial rfl rfl (by decide)) rfl⟩
+      (frame_start (partly false) m 4 (by decide)).2 (starts trivial rfl rfl (by decide)) rfl rfl⟩
 
 /-- The contrast (`owner_end_blocks_free`): after the O12 on the place that owns the unit, the control is as
 coherent as before, and still holds the due unit; the storage of the unit is dead. The reference of the control
@@ -225,13 +225,13 @@ does not spare it, although it spares the owner itself (S1 §69). -/
 theorem owner_ended (m : Mach) :
     let σ := stuck 2 (ownerEnd true) 2
     (∃ q', σ.Q 0 = some q' ∧ q'.live.map (fun p => (p.1.id, p.1.unit.map (·.root))) = [(0, some 2)] ∧
-      FrameCoherent 0 0 (start 2 (ownerEnd true)).st.S (hist 2 (ownerEnd true) (whole 2 (ownerEnd true) 2)) σ q') ∧
+      FrameCoherent 0 0 ((start 2 (ownerEnd true)).st.S.stk 0) (hist 2 (ownerEnd true) (whole 2 (ownerEnd true) 2)) σ q') ∧
     σ.st.S.dead 2 = true ∧ ¬ σ.st.S.flat.Usable 2 ∧ σ.st.S.flat.Usable 1 ∧
     ¬ Spares σ.st.S.P 2 (.kernel 0 (.endUse 1)) ∧ Spares σ.st.S.P 1 (.kernel 0 (.endUse 1)) := by
   obtain ⟨hl, hk⟩ := start_inv 2 (by decide) (ownerEnd true) m
   refine ⟨⟨_, rfl, rfl, frame_coherent (wExt_lawful m) (wΘ_dd _) wExt_keepsFrames
     (runs_run (owner_end_blocks_free.1 m)) hl hk (frame_start (ownerEnd true) m 2 (by decide)).2
-    (starts trivial rfl rfl (by decide)) rfl⟩, by decide, by decide, by decide, ?_, ?_⟩
+    (starts trivial rfl rfl (by decide)) rfl rfl⟩, by decide, by decide, by decide, ?_, ?_⟩
   · unfold Spares; decide
   · unfold Spares; decide
 

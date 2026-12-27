@@ -71,14 +71,19 @@ theorem isDone_iff {q : Ctl (capΘ at4 sat ends) X} : isDone q = true ↔ q.Done
     · cases h
   · rintro ⟨h₁, h₂⟩; simp only at h₁ h₂; subst h₁; subst h₂; rfl
 
-/-- The control of context 0 is in user code, its plan is not completed, and its head, if it is a request, is covered
+/-- The control evaluates a call, decided. -/
+def isCall (q : Ctl (capΘ at4 sat ends) X) : Bool := match q.cur with
+  | .run (.call _) => true
+  | _ => false
+
+/-- The control of context 0 is in user code, its plan is not completed, and its head, if it is a request, is no call, is covered
 and has the only observation `o`. -/
 def Fixed (P : Program (capΘ at4 sat ends) X) (σ : Config (Ctl (capΘ at4 sat ends) X)) (o : Obs) : Prop :=
   match σ.Q 0 with
   | none => False
   | some q => q.phase.User ∧ isDone q = false ∧ match tauStep q, request P q with
     | some _, _ => True
-    | none, some (.core d) => Sole d σ.st o ∧ Covered (capΘ at4 sat ends) σ.st.S d
+    | none, some (.core d) => Sole d σ.st o ∧ Covered (capΘ at4 sat ends) σ.st.S d ∧ isCall q = false
     | none, _ => False
 
 instance (P : Program (capΘ at4 sat ends) X) (σ : Config (Ctl (capΘ at4 sat ends) X)) (o : Obs) : Decidable (Fixed P σ o) := by
@@ -165,9 +170,9 @@ theorem rel_of_path {P : Program (capΘ at4 sat ends) X} {σ : Config (Ctl (cap�
     obtain ⟨e₁, e₂, hc, he, ho, hp⟩ := h₁
     have hL : σ'.st.L = ⟨[], []⟩ := by
       rw [show σ'.st.L = ⟨σ'.st.L.reg, σ'.st.L.ar⟩ from rfl, List.isEmpty_iff.1 e₁, List.isEmpty_iff.1 e₂]
-    refine ⟨o, h₂.2.2.1, h₂.2.2.2, legal_of_checks hL hc.1 hc.2, hp.not_fails, _, h₃, ?_, ?_⟩ <;>
+    refine ⟨o, h₂.2.2.1, h₂.2.2.2.1, legal_of_checks hL hc.1 hc.2, hp.not_fails, _, h₃, ?_, ?_⟩ <;>
     · simp only [advance, hq', ht, hr]; rfl
-  refine ⟨user, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨user, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rintro q st st' h rfl; exact h
   · intro q q' st hq ht
     have hd : ¬ q.Done := by
@@ -211,6 +216,19 @@ theorem rel_of_path {P : Program (capΘ at4 sat ends) X} {σ : Config (Ctl (cap�
       cases ph <;> first | exact hu.elim | rfl
     obtain ⟨-, -, h, -⟩ := core hq hd hr'
     exact h
+  · intro q st hq cl hc
+    have hd : ¬ q.Done := fun hd => by rw [hd.1] at hc; cases hc
+    obtain ⟨σ', o, hq', -, -, h₂, -⟩ := head hq hd
+    have ht : tauStep q = none := by
+      cases ht : tauStep q with
+      | none => rfl
+      | some q' => obtain ⟨-, ⟨_, _, h, -⟩ | ⟨_, _, _, _, h, -⟩⟩ := tauStep_iff.1 ht <;> rw [hc] at h <;> cases h
+    simp only [Fixed, hq', ht] at h₂
+    have h₃ := h₂.2.2
+    split at h₃
+    · contradiction
+    · simp [isCall, hc] at h₃
+    · exact h₃.elim
 
 /-- The configuration of a firm schedule where the plan is completed is the last one. -/
 theorem firm_done {P : Program (capΘ at4 sat ends) X} : ∀ {ts : List (Nat × Obs)} {σ σ' : Config (Ctl (capΘ at4 sat ends) X)},

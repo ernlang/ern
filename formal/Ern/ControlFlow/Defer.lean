@@ -403,12 +403,13 @@ theorem start_uniform {q q' : Ctl Θ X} {w : Option Way} {A : Activation Θ X} {
 abbrev sitesOf (as : List (Action Θ X)) : List Nat := as.map (·.decl.site)
 
 /-- The sites `S` that the evaluation above can still reach, those of the continuations of the same
-activation, and those already reached in it are pairwise distinct, for each enclosing activation. -/
+activation, and those already reached in it are pairwise distinct, for each enclosing activation. An open invocation
+reaches none of the sites of its caller (B2.7.1, B4.6.1). -/
 def SitesK : List Nat → List (Kont Θ X) → Prop
   | S, .seq q :: k => SitesK (S ++ q.sites) k
   | S, .loop _ :: k | S, .block _ _ :: k => SitesK S k
   | S, .scope A :: k => if A.decl.region then SitesK S k else (S ++ sitesOf A.acts).Nodup ∧ SitesK [] k
-  | _, .closing _ _ _ _ _ :: k => SitesK [] k
+  | _, .closing _ _ _ _ _ :: k | _, .frame _ :: k => SitesK [] k
   | _, [] => True
 
 def SitesC (k : List (Kont Θ X)) : Cur Θ X → Prop
@@ -435,7 +436,7 @@ theorem SitesK.mono : ∀ {k : List (Kont Θ X)} {S S' : List Nat}, SitesK S k �
     | false =>
       rw [sitesK_scope hA] at h ⊢
       exact ⟨h.1.sublist (hs.append (List.Sublist.refl _)), h.2⟩
-  | .closing _ _ _ _ _ :: _, _, _, h, _ => h
+  | .closing _ _ _ _ _ :: _, _, _, h, _ | .frame _ :: _, _, _, h, _ => h
 
 theorem onLexical_scope {f : Activation Θ X → Activation Θ X} {A : Activation Θ X}
     {k k' : List (Kont Θ X)} (h : onLexical f (.scope A :: k) = some k') :
@@ -464,7 +465,7 @@ theorem SitesK.introduce {x : Nat} : ∀ {k k' : List (Kont Θ X)} {S : List Nat
   | .block ℓ y :: k, k', S, h, hk => by
     obtain ⟨k₁, h', rfl⟩ := Option.map_eq_some_iff.1 hk
     exact SitesK.introduce (k := k) (k' := k₁) (S := S) h h'
-  | .closing _ _ _ _ _ :: _, _, _, _, hk => by cases hk
+  | .closing _ _ _ _ _ :: _, _, _, _, hk | .frame _ :: _, _, _, _, hk => by cases hk
   | [], _, _, _, hk => by cases hk
 
 /-- A registration moves its site from those that can be reached to those that have been. -/
@@ -484,7 +485,7 @@ theorem SitesK.enroll {a : Action Θ X} : ∀ {k k' : List (Kont Θ X)} {S : Lis
   | .block ℓ y :: k, k', S, h, hk => by
     obtain ⟨k₁, h', rfl⟩ := Option.map_eq_some_iff.1 hk
     exact SitesK.enroll (k := k) (k' := k₁) (S := S) h h'
-  | .closing _ _ _ _ _ :: _, _, _, _, hk => by cases hk
+  | .closing _ _ _ _ _ :: _, _, _, _, hk | .frame _ :: _, _, _, _, hk => by cases hk
   | [], _, _, _, hk => by cases hk
 
 /-- The sites of the enclosing activation, and those that can still be reached, are distinct. -/
@@ -499,7 +500,7 @@ theorem SitesK.lexical : ∀ {k : List (Kont Θ X)} {S : List Nat} {A : Activati
     (SitesK.lexical (k := k) h hA).sublist
       ((List.sublist_append_left S q.sites).append (List.Sublist.refl _))
   | .loop _ :: k, _, _, h, hA | .block _ _ :: k, _, _, h, hA => SitesK.lexical (k := k) h hA
-  | .closing _ _ _ _ _ :: _, _, _, _, hA => by cases hA
+  | .closing _ _ _ _ _ :: _, _, _, _, hA | .frame _ :: _, _, _, _, hA => by cases hA
   | [], _, _, _, hA => by cases hA
 
 /-- A formed plan without carrier has no site of its own. -/
@@ -515,7 +516,7 @@ theorem formed_sites : ∀ {p : Plan Θ X} {T : List Nat}, p.Formed T false → 
     · rename_i hr; exact formed_sites (T := T) (by simpa [hr] using h.1)
     · rfl
   | .register _ _, _, h => by cases h.1
-  | .skip, _, _ | .exit _ _, _, _ | .trap, _, _ | .intro _ _, _, _ => rfl
+  | .skip, _, _ | .exit _ _, _, _ | .trap, _, _ | .intro _ _, _, _ | .call _, _, _ => rfl
 
 /-- Every step of a formed control keeps the sites distinct (B2-H13). -/
 theorem move_sites {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e q') (hf : q.Formed)
@@ -564,6 +565,9 @@ theorem move_sites {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e q
     · exact SitesK.mono hs (List.sublist_append_left _ _)
     · exact SitesK.mono hs (List.sublist_append_right _ _)
     · exact hs
+  | call _ hg => show SitesK _ _; rw [formed_sites (Func.code_formed hg _ _ _)]; exact hs
+  | deliver => exact hs
+  | back => exact hs
   | epilogue => exact hs
   | complete => exact hs
 

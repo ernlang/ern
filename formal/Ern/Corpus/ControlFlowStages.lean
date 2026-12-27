@@ -105,7 +105,7 @@ def orderOf (R : List Node) : List Nat :=
   (dfs ((p.flow Γ G).edges R) (R.length + 1) ([], []) (R.idxOf (p.flow Γ G).first)).2
 
 /-- The table and the worklist at the start. -/
-def startOf (R : List Node) : Tab × List Nat := ((p.flow Γ G).start R, [R.idxOf (p.flow Γ G).first])
+def openingOf (R : List Node) : Tab × List Nat := ((p.flow Γ G).start R, [R.idxOf (p.flow Γ G).first])
 
 /-- `n` turns of the worklist of a plan. -/
 abbrev stage (R : List Node) (o : List Nat) (n : Nat) (s : Tab × List Nat) : Tab × List Nat :=
@@ -117,7 +117,7 @@ variable {p Γ G}
 theorem check_stages {n m : Nat} {o : List Nat} {s : Tab × List Nat} {l : List (Node × Clause)}
     (hR : (explore (fun v => (((p.flow Γ G).succ v).map (·.2))) (n + m) [] [(p.flow Γ G).first]).isSome = true)
     (ho : orderOf p Γ G (nodesOf p Γ G (n + m)) = o)
-    (hs : stage p Γ G (nodesOf p Γ G (n + m)) o n (startOf p Γ G (nodesOf p Γ G (n + m))) = s)
+    (hs : stage p Γ G (nodesOf p Γ G (n + m)) o n (openingOf p Γ G (nodesOf p Γ G (n + m))) = s)
     (hl : (run ((p.flow Γ G).edges (nodesOf p Γ G (n + m))) (fun v => o.idxOf v) m s.1 s.2).map
       (fun T => p.unmet Γ G (nodesOf p Γ G (n + m), T)) = some l) : p.check Γ G (n + m) = some l := by
   subst ho; subst hs
@@ -125,7 +125,7 @@ theorem check_stages {n m : Nat} {o : List Nat} {s : Tab × List Nat} {l : List 
   have e : nodesOf p Γ G (n + m) = R := by unfold nodesOf; rw [hR]; rfl
   rw [e] at hl
   have hw : run ((p.flow Γ G).edges R) (fun v => (orderOf p Γ G R).idxOf v) (n + m) ((p.flow Γ G).start R)
-      [R.idxOf (p.flow Γ G).first] = _ := run_walk (s := startOf p Γ G R)
+      [R.idxOf (p.flow Γ G).first] = _ := run_walk (s := openingOf p Γ G R)
   unfold Plan.check FSys.solve
   rw [hR, Option.bind_some]
   show Option.map _ (Option.map _ (run ((p.flow Γ G).edges R) (fun v => (orderOf p Γ G R).idxOf v) (n + m) _ _)) = _
@@ -134,14 +134,15 @@ theorem check_stages {n m : Nat} {o : List Nat} {s : Tab × List Nat} {l : List 
 
 end
 
-/-- The placement of the ends from the stages of the computation: the explored flow, its ordered edges, the absence of a cause
+/-- The placement of the ends from the stages of the computation: the absence of a call, the explored flow, its ordered edges, the absence of a cause
 at its vertices, at its edges and at its boundaries, and the table. -/
 theorem placement_stages {Γ : Decls} {P : Skel} {n : Nat} {F : Explored} {l : List (Arc × Option (List Role))}
-    {t : List (Slot × List EndOp)} (hb : P.Base) (hF : exploreFlow Γ P n = some F) (hl : orders Γ P n (F.steps Γ P) = some l)
+    {t : List (Slot × List EndOp)} (hn : P.called = none) (hb : P.Base) (hF : exploreFlow Γ P n = some F) (hl : orders Γ P n (F.steps Γ P) = some l)
     (h₁ : F.faults Γ P = []) (h₂ : l.flatMap (fun t => t.1.faults Γ P t.2) = []) (h₃ : F.forks = [])
     (h₄ : (slots P l).filterMap (fun p => if placed Γ P l p = none then some (Cause.conditional p) else none) = [])
     (ht : table Γ P l = t) : placement Γ P n = some (.ok t) := by
   unfold placement
+  simp only [hn]
   rw [ite_eq_left hb, hF, Option.bind_some, hl, Option.map_some]
   have hc : causes Γ P F l = [] := by unfold causes; rw [h₁, h₂, h₃, h₄]; rfl
   rw [hc, ht]

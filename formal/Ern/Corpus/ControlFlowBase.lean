@@ -233,7 +233,8 @@ def Check (c : Nat) (r : Demand (capΘ at4 sat ends)) (S : SC) (V : Content) : P
   | .free p a => FreePre (capΘ at4 sat ends).ks.toK (S.view c) p a
   | .bootDerive src rg m => DerivePre (S.view c) src rg m
   | .bootEnter ps ls => EnterPreC S c ps ls
-  | .bootExit => ExitPreC (capΘ at4 sat ends).ks.toK S c
+  | .bootExit | .exit => ExitPreC (capΘ at4 sat ends).ks.toK S c
+  | .enter ps s => EnterPreC S c ps (s.at S.P.length)
 
 instance (args : List LVal) :
     Decidable (match args with | [.data [_]] => True | _ => False) := by split <;> infer_instance
@@ -338,7 +339,7 @@ def EndsMet (c : Nat) (r : Demand (capΘ at4 sat ends)) (st : Shared) : Prop :=
   match r with
   | .endV p => ∀ q ∈ List.range st.S.P.length, ends ⟨c, st⟩ (partAt st q) (.endV p) ∨ ¬ Ended st.S c r q
   | .free p _ => ∀ q ∈ List.range st.S.P.length, ends ⟨c, st⟩ (partAt st q) (.free p) ∨ ¬ Ended st.S c r q
-  | .bootExit => ∀ q ∈ List.range st.S.P.length, ends ⟨c, st⟩ (partAt st q) .exit ∨ ¬ Ended st.S c r q
+  | .bootExit | .exit => ∀ q ∈ List.range st.S.P.length, ends ⟨c, st⟩ (partAt st q) .exit ∨ ¬ Ended st.S c r q
   | .release a => ends ⟨c, st⟩ (carrier st a) (.release a)
   | _ => True
 
@@ -408,15 +409,15 @@ theorem legal_of_checks {c : Nat} {r : Demand (capΘ at4 sat ends)} {st : Shared
   | alloc pr ow s => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
   | free p a => exact mk h fun hk => ⟨encap_empty hL hk, fun q hq he => (hd q hq).resolve_right (· he)⟩
   | bootDerive src rg m => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
-  | bootEnter ps ls => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
-  | bootExit => exact mk h fun hk => ⟨encap_empty hL hk, fun q hq he => (hd q hq).resolve_right (· he)⟩
+  | bootEnter ps ls | enter ps s => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
+  | bootExit | exit => exact mk h fun hk => ⟨encap_empty hL hk, fun q hq he => (hd q hq).resolve_right (· he)⟩
 
 /-- `Check` alone, under the contract that admits every end. -/
 theorem legal_of_check {c : Nat} {r : Demand (capΘ at4 sat)} {st : Shared} (hL : st.L = ⟨[], []⟩)
     (h : Check c r st.S st.V) : Legal c r st := by
   refine legal_of_checks hL h ?_
   cases r with
-  | endV | free | bootExit => exact fun _ _ => .inl trivial
+  | endV | free | bootExit | exit => exact fun _ _ => .inl trivial
   | release a => simp only [EndsMet, endByPlace]
   | _ => trivial
 

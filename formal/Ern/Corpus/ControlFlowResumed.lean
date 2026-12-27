@@ -143,7 +143,7 @@ theorem rel_of_wait {σ₀ σ₁ : Config (Ctl Θ₂ WX)} {n : Nat} {ts : List (
       have hs := advance_tau (P := P) (o := .none) h₁ h₄
       refine ⟨h₂, fun hd' => ?_, .inl ⟨b, h₄, _, h₅, hs⟩⟩
       rw [isDone_iff.2 hd'] at h₃; cases h₃
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rintro q st (h | h)
     · exact (at_ h).1
     · exact hR.user h
@@ -185,6 +185,15 @@ theorem rel_of_wait {σ₀ σ₁ : Config (Ctl Θ₂ WX)} {n : Nat} {ts : List (
         · simp [tauCur] at h
       · cases hr'.symm.trans h₁; exact absurd (succ_enabled hs) h₂
     · exact hR.covered hq' hc
+  · rintro q st (h | h) cl hc
+    · obtain ⟨hu, -, ⟨q'', h₁, -⟩ | ⟨-, d, h₁, -, h₂, -⟩⟩ := at_ h
+      · obtain ⟨-, ⟨_, _, h, -⟩ | ⟨_, _, _, _, h, -⟩⟩ := tauStep_iff.1 h₁ <;> rw [hc] at h <;> cases h
+      · rcases request_user hu h₁ with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ |
+          ⟨_, _, -, -, h⟩ | ⟨_, _, h, -⟩
+        iterate 5 rw [hc] at h; cases h
+        · cases h; exact h₂ trivial
+        · rw [hc] at h; cases h
+    · exact hR.single h cl hc
 
 end
 

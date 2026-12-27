@@ -404,7 +404,7 @@ theorem _root_.Ern.ControlFlow.Skel.base_ren : ∀ {P : Skel}, (P.ren f).Base �
     simp only [Skel.ren, Skel.Base, Skel.base_ren (P := p), ScopeDecl.ren, List.map_eq_nil_iff]
   | .register a p => by
     simp only [Skel.ren, Skel.Base, Skel.base_ren (P := p), ActDecl.ren, ScopeDecl.ren, List.map_eq_nil_iff]
-  | .skip | .exit _ _ | .trap | .intro _ _ => Iff.rfl
+  | .skip | .exit _ _ | .trap | .intro _ _ | .call => Iff.rfl
 
 theorem asks_ren {n : Node} : (Γ.ren f).asks (P.ren f) (n.ren f) = (Γ.asks P n).map fun t => (t.1, t.2.map (·.ren f)) := by
   have ho : ∀ h : SHead, (h.ren f).operands = h.operands.map (·.ren f) := fun h => by
@@ -519,6 +519,15 @@ theorem faulty_ren {c' : Cause} : (Γ.ren f).Faulty (P.ren f) c' ↔ ∃ c, Γ.F
     · rintro ⟨n, ⟨e, he, rfl, ht⟩, rfl⟩
       exact ⟨f.edge e, edge_ren.2 ⟨e, he, rfl⟩, nodeOf_ren, (h e he).2 ht⟩
   cases c' with
+  | calls i =>
+    refine same rfl ?_ (by rintro ⟨⟩ h <;> cases h <;> rfl)
+    show (P.ren f).sub i = _ ↔ P.sub i = _
+    rw [Skel.sub_ren]
+    constructor
+    · intro h
+      obtain ⟨s, hs, e⟩ := Option.map_eq_some_iff.1 h
+      cases s <;> first | exact hs | cases e
+    · intro h; rw [h]; rfl
   | prepared => exact same rfl (not_congr Skel.base_ren) (by rintro ⟨⟩ h <;> cases h <;> rfl)
   | unsupported i =>
     refine same rfl (re fun v _ => and_congr cur_run ?_) (by rintro ⟨⟩ h <;> cases h <;> rfl)
@@ -619,7 +628,7 @@ theorem _root_.Ern.ControlFlow.Skel.binders_ren : ∀ {P : Skel}, (P.ren f).bind
   | .register a p => by
     obtain ⟨_, _, _, ⟨_, _, u, _, _⟩⟩ := a
     cases u <;> simp [Skel.ren, Skel.binders, Skel.binders_ren (P := p), ActDecl.ren, ScopeDecl.ren, UnitDecl.ren, Function.comp_def]
-  | .skip | .exit _ _ | .trap => rfl
+  | .skip | .exit _ _ | .trap | .call => rfl
 
 theorem mentions_ren : (Γ.ren f).mentions (P.ren f) = (Γ.mentions P).map f.name := by
   unfold mentions
@@ -980,6 +989,11 @@ def Head.ren : Head Θ X → Head Θ X
   | .fin e => .fin (e.ren f)
   | .ext x os => .ext x (os.map (·.ren f))
 
+/-- A renamed call: its operands and its destination. The function, its parameters and its site are names of the interface, which
+the renaming of a caller keeps. -/
+def Call.ren (c : Call) : Call :=
+  { c with args := c.args.map fun e => (e.1, e.2.ren f), implicit := c.implicit.map (·.ren f), dest := c.dest.map (·.ren f) }
+
 /-- The renamed plan: its names, its registration sites and its scopes (P26). The labels of its blocks are kept. -/
 def Plan.ren : Plan Θ X → Plan Θ X
   | .skip => .skip
@@ -994,6 +1008,7 @@ def Plan.ren : Plan Θ X → Plan Θ X
   | .intro x o => .intro (f.name x) (o.ren f)
   | .register a p => .register (a.ren f) p.ren
   | .edge w p q => .edge w p.ren q.ren
+  | .call c => .call (c.ren f)
 
 variable {f}
 
@@ -1003,7 +1018,7 @@ theorem Plan.skel_ren : ∀ {p : Plan Θ X}, (p.ren f).skel = p.skel.ren f
   | .op h x p q => by simp only [ren, skel, Skel.ren, Head.skel_ren, skel_ren (p := p), skel_ren (p := q)]
   | .seq p q | .cond _ p q | .edge _ p q => by simp only [ren, skel, Skel.ren, skel_ren (p := p), skel_ren (p := q)]
   | .loop p | .block _ _ p | .scope _ p | .register _ p => by simp only [ren, skel, Skel.ren, skel_ren (p := p)]
-  | .skip | .exit _ _ | .trap | .intro _ _ => rfl
+  | .skip | .exit _ _ | .trap | .intro _ _ | .call _ => rfl
 
 theorem finsOf_ren : ∀ {es : List EndOp}, (finsOf (es.map (·.ren f)) : Plan Θ X) = (finsOf es).ren f
   | [] => rfl
@@ -1021,18 +1036,18 @@ theorem Skel.points_ren {ws : List (Option Way)} {v : Option (Option Way)} : ∀
   | .op _ _ p q, i | .seq p q, i | .edge _ p q, i | .cond p q, i => by
     simp only [Skel.ren, Skel.points, Skel.size_ren, Skel.points_ren (P := p), Skel.points_ren (P := q)]
   | .loop p, i | .block _ _ p, i | .scope _ p, i => by simp only [Skel.ren, Skel.points, Skel.points_ren (P := p)]
-  | .register _ _, _ | .skip, _ | .exit _ _, _ | .trap, _ | .intro _ _, _ => rfl
+  | .register _ _, _ | .skip, _ | .exit _ _, _ | .trap, _ | .intro _ _, _ | .call, _ => rfl
 
 theorem Skel.ways_ren : ∀ {P : Skel}, (P.ren f).ways = P.ways
   | .op _ _ p q | .seq p q | .cond p q | .edge _ p q => by simp only [Skel.ren, Skel.ways, Skel.ways_ren (P := p), Skel.ways_ren (P := q)]
   | .loop p | .scope _ p | .register _ p | .block _ _ p => Skel.ways_ren (P := p)
-  | .exit _ _ | .skip | .trap | .intro _ _ => rfl
+  | .exit _ _ | .skip | .trap | .intro _ _ | .call => rfl
 
 theorem Skel.fresh_ren : ∀ {P : Skel}, (P.ren f).fresh = P.fresh
   | .op _ _ p q | .seq p q | .cond p q | .edge _ p q => by simp only [Skel.ren, Skel.fresh, Skel.fresh_ren (P := p), Skel.fresh_ren (P := q)]
   | .loop p | .scope _ p | .register _ p => Skel.fresh_ren (P := p)
   | .block _ _ p => by simp only [Skel.ren, Skel.fresh, Skel.fresh_ren (P := p)]
-  | .exit _ _ | .skip | .trap | .intro _ _ => rfl
+  | .exit _ _ | .skip | .trap | .intro _ _ | .call => rfl
 
 theorem choose_ren {g g' : Option Way → Plan Θ X} {p : Plan Θ X} (hg : ∀ w, g' w = (g w).ren f) : ∀ {ws : List (Option Way)},
     choose g' (p.ren f) ws = (choose g p ws).ren f

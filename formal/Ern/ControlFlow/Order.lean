@@ -1,4 +1,4 @@
-import Ern.ControlFlow.Machine
+import Ern.ControlFlow.Boot
 
 /-!
 # Local evaluation order (B1.5, P23; B2.7, B2.8.1)
@@ -49,13 +49,15 @@ def leaveOf : Option Way → Leave
 
 variable (Θ X) in
 /-- A request as an occurrence in its plan: an operation head with the innermost scope or region that
-contains it, the creation of a unit (B2.1.4), an end of rights of a closing, or the O13 of a unit
-(B2.8.1). -/
+contains it, the creation of a unit (B2.1.4), an end of rights of a closing, the O13 of a unit
+(B2.8.1), or a call (B4.4.2). A call is one occurrence of its plan, at its O6: the requests of the callee, its delivery and
+its O7 are those of another activation. -/
 inductive Item where
   | head (s : Option Nat) (h : Head Θ X)
   | create (d : Nat)
   | fin (d : Nat) (e : EndOp)
   | free (d : Nat)
+  | call (s : Option Nat) (c : Call)
 
 /-- The operation head of an occurrence, if it is one. -/
 def Item.head? : Item Θ X → Option (Head Θ X)
@@ -124,6 +126,8 @@ inductive Path : Option Nat → Plan Θ X → List (Item Θ X) → List (Action 
   | intro {s : Option Nat} {x : Nat} {o : Opd} : Path s (.intro x o) [] [] .normal
   | register {s : Option Nat} {a : ActDecl} {p : Plan Θ X} {vs : List (Nat × LVal)} :
       Path s (.register a p) [] [⟨a, vs, p⟩] .normal
+  /-- What follows a call comes after it (B4.6.1, step 5). -/
+  | call {s : Option Nat} {c : Call} : Path s (.call c) [.call s c] [] .normal
   | scopeCut {s : Option Nat} {d : ScopeDecl} {p : Plan Θ X} {is : List (Item Θ X)}
       {R : List (Action Θ X)} : Path (some d.id) p is R .cut →
       Path s (.scope d p) (d.creates ++ is) (d.passed R) .cut
@@ -151,14 +155,16 @@ inductive Closes : Nat → Option Way → List (Todo Θ X) → Bool → List (It
 
 end
 
-/-- The scope or region that contains what runs before the continuations `k`: the innermost activation. -/
+/-- The scope or region that contains what runs before the continuations `k`: the innermost activation of the current
+invocation. -/
 def siteOf : List (Kont Θ X) → Option Nat
   | .scope A :: _ | .closing _ _ A _ _ :: _ => some A.decl.id
+  | .frame _ :: _ => none
   | _ :: k => siteOf k
   | [] => none
 
 /-- The requests allowed by the continuations `k` after a plan left by `e`, with the actions `R` that it
-registered (B1.2, B1.5; B2.8.1). -/
+registered (B1.2, B1.5; B2.8.1). They are those of one activation: none beyond the end of an invocation (`CtlPath`). -/
 def KPath : List (Kont Θ X) → List (Action Θ X) → Leave → List (Item Θ X) → Prop
   | _, _, .cut, is => is = []
   | [], _, _, is => is = []
@@ -181,6 +187,7 @@ def KPath : List (Kont Θ X) → List (Action Θ X) → Leave → List (Item Θ 
       Closes A.decl.id w t A.unit.isSome i₁ b ∧ is = i₁ ++ i₂ ∧
         if b then KPath k [] (leaveOf w) i₂ else i₂ = []
   | .closing _ _ _ _ _ :: _, _, .transfer _, is => is = []
+  | .frame _ :: _, _, _, is => is = []
 
 /-- The activation `A` once its unit, if any, is created, as far as its closing depends on it. -/
 def Activation.opened (A : Activation Θ X) : Activation Θ X :=
@@ -215,6 +222,7 @@ theorem KPath.empty : ∀ (k : List (Kont Θ X)) (R : List (Action Θ X)) (e : L
   | .scope _ :: _, _, .transfer _ => ⟨[], [], false, .cut _ _ _ _, rfl, rfl⟩
   | .closing _ _ _ _ _ :: _, _, .transfer _ => rfl
   | .closing _ _ _ _ _ :: _, _, .normal => .inl rfl
+  | .frame _ :: _, _, .normal | .frame _ :: _, _, .transfer _ => rfl
 
 theorem CurPath.empty (cur : Cur Θ X) (k : List (Kont Θ X)) : CurPath cur k [] := by
   cases cur with
@@ -253,7 +261,7 @@ theorem siteOf_onLexical {f : Activation Θ X → Activation Θ X} (hf : ∀ A, 
   | .block ℓ x :: k, k', h => by
     obtain ⟨k₁, h', rfl⟩ := Option.map_eq_some_iff.1 h
     exact (siteOf_onLexical hf h' : siteOf k₁ = siteOf k)
-  | .closing _ _ _ _ _ :: _, _, h => by cases h
+  | .closing _ _ _ _ _ :: _, _, h | .frame _ :: _, _, h => by cases h
   | [], _, h => by cases h
 
 /-- The update of the enclosing lexical activation by the actions `S` (B2.7.1): the continuations allow
@@ -268,7 +276,7 @@ theorem onLexical_path {f : Activation Θ X → Activation Θ X} {S : List (Acti
   | cons g k ih =>
     intro k' h R e is hp
     cases g with
-    | closing w v A a t => cases h
+    | closing w v A a t | frame I => cases h
     | seq q =>
       obtain ⟨k₁, h', rfl⟩ := Option.map_eq_some_iff.1 h
       cases e with
@@ -393,7 +401,7 @@ theorem tauCur_path {env env' : Env} {pay pay' : Option LVal} {cur cur' : Cur Θ
         cases h
         show KPath (.scope A :: _) [] (.transfer w) is
         unfold KPath; rw [A.decl.owned_nil, A.decl.passed_nil]; exact hp
-      | closing => cases h
+      | closing | frame => cases h
       | block ℓ x =>
         simp only [tauCur] at h
         show KPath (.block ℓ x :: k) [] (.transfer w) is
@@ -435,6 +443,8 @@ theorem tauCur_path {env env' : Env} {pay pay' : Option LVal} {cur cur' : Cur Θ
           refine ⟨[], is, [], .normal, .skip, rfl, ?_⟩
           unfold KPath; rw [A.decl.owned_nil, A.decl.passed_nil]; exact hp
         | closing w v A a t => cases h; exact ⟨[], is, [], .normal, .skip, rfl, .inr ⟨rfl, hp⟩⟩
+        | frame I => cases h
+    | call c => simp [tauCur] at h
     | op h' x a f => simp [tauCur] at h
     | seq p q =>
       cases h
@@ -530,51 +540,70 @@ theorem open_path {d : ScopeDecl} {p : Plan Θ X} {n : Nat} {k : List (Kont Θ X
 
 /-! ## The heads issued along an execution -/
 
-/-- The operation head of a control in user code (B1.1.7). -/
-def headOf (q : Ctl Θ X) : Option (Head Θ X) :=
-  if q.phase.User then match q.cur with
+/-- The operation head of a control in user code (B1.1.7), if its depth is `n`: that of the activation of this depth, none
+during a call that it has opened. -/
+def headIn (n : Nat) (q : Ctl Θ X) : Option (Head Θ X) :=
+  if q.phase.User ∧ q.depth = n then match q.cur with
     | .run (.op h _ _ _) => some h
     | _ => none
   else none
 
-/-- The head issued by context `c` in one element of the history, with the configuration before it: the
-head whose request the element performs or declares failed. -/
-def issuedAt (c : Nat) (p : Config (Ctl Θ X) × Act Θ X) : List (Head Θ X) :=
+/-- The operation head of a control in user code (B1.1.7), in the plan where it has started. -/
+abbrev headOf (q : Ctl Θ X) : Option (Head Θ X) := headIn 0 q
+
+/-- The head issued by the activation of depth `n` of context `c` in one element of the history, with the configuration before
+it: the head whose request the element performs or declares failed. -/
+def headAt (n c : Nat) (p : Config (Ctl Θ X) × Act Θ X) : List (Head Θ X) :=
   match p.2 with
-  | .op d _ _ _ _ | .failed d _ _ => if d = c then ((p.1.Q c).bind headOf).toList else []
+  | .op d _ _ _ _ | .failed d _ _ => if d = c then ((p.1.Q c).bind (headIn n)).toList else []
   | _ => []
+
+/-- The head issued by context `c` in one element of the history, with the configuration before it, in the plan where it has
+started. -/
+abbrev issuedAt (c : Nat) (p : Config (Ctl Θ X) × Act Θ X) : List (Head Θ X) := headAt 0 c p
 
 /-- The heads issued by context `c` along a history (B1.5). -/
 def issued (c : Nat) (h : List (Config (Ctl Θ X) × Act Θ X)) : List (Head Θ X) :=
   h.flatMap (issuedAt c)
 
-/-- The request at the head of a control in user code, as an occurrence of its plan (B1.1.7; B2.8.1): an
-operation head, the O14 of an entered activation, an end of rights of a closing, or the O13 of a
-created unit. -/
-def itemOf (q : Ctl Θ X) : Option (Item Θ X) :=
-  if q.phase.User then match q.cur with
+/-- The request at the head of a control in user code of depth `n`, as an occurrence of the plan of this activation (B1.1.7;
+B2.8.1; B4.4.2): an operation head, the O14 of an entered activation, an end of rights of a closing, the O13 of a created
+unit, or a call. During a call, and at the end of an invocation, the plan issues no occurrence. -/
+def itemIn (n : Nat) (q : Ctl Θ X) : Option (Item Θ X) :=
+  if q.phase.User ∧ q.depth = n then match q.cur with
     | .run (.op h _ _ _) => some (.head (siteOf q.kont) h)
+    | .run (.call c) => some (.call (siteOf q.kont) c)
     | .opening A _ => if A.decl.unit.isSome then some (.create A.decl.id) else none
     | .close _ A (.fin e :: _) => some (.fin A.decl.id e)
     | .close _ A [] => if A.unit.isSome then some (.free A.decl.id) else none
     | _ => none
   else none
 
-/-- The request that context `c` performs or declares failed in one element of the history, as an
+/-- The request at the head of a control in user code, as an occurrence of the plan where it has started. -/
+abbrev itemOf (q : Ctl Θ X) : Option (Item Θ X) := itemIn 0 q
+
+/-- The request that the activation of depth `n` of context `c` performs or declares failed in one element of the history, as an
 occurrence of its plan. -/
-def emittedAt (c : Nat) (p : Config (Ctl Θ X) × Act Θ X) : List (Item Θ X) :=
+def itemAt (n c : Nat) (p : Config (Ctl Θ X) × Act Θ X) : List (Item Θ X) :=
   match p.2 with
-  | .op d _ _ _ _ | .failed d _ _ => if d = c then ((p.1.Q c).bind itemOf).toList else []
+  | .op d _ _ _ _ | .failed d _ _ => if d = c then ((p.1.Q c).bind (itemIn n)).toList else []
   | _ => []
 
-/-- The requests that context `c` performs along a history, as occurrences of its plan (B1.5, B2.8.1). -/
-def emitted (c : Nat) (h : List (Config (Ctl Θ X) × Act Θ X)) : List (Item Θ X) :=
-  h.flatMap (emittedAt c)
+/-- The requests that the activation of depth `n` of context `c` performs along a history, as occurrences of its plan (B1.5,
+B2.8.1, B4.6.1), as long as it is not left. -/
+def itemsAt (n c : Nat) (h : List (Config (Ctl Θ X) × Act Θ X)) : List (Item Θ X) := h.flatMap (itemAt n c)
 
-theorem itemOf_head (q : Ctl Θ X) : (itemOf q).bind Item.head? = headOf q := by
-  unfold itemOf headOf
-  by_cases hu : q.phase.User
-  · simp only [hu, ite_true]
+/-- The request that context `c` performs or declares failed in one element of the history, as an
+occurrence of the plan where it has started. -/
+abbrev emittedAt (c : Nat) (p : Config (Ctl Θ X) × Act Θ X) : List (Item Θ X) := itemAt 0 c p
+
+/-- The requests that context `c` performs along a history, as occurrences of the plan where it has started (B1.5, B2.8.1). -/
+abbrev emitted (c : Nat) (h : List (Config (Ctl Θ X) × Act Θ X)) : List (Item Θ X) := itemsAt 0 c h
+
+theorem itemIn_head (n : Nat) (q : Ctl Θ X) : (itemIn n q).bind Item.head? = headIn n q := by
+  unfold itemIn headIn
+  by_cases hu : q.phase.User ∧ q.depth = n
+  · simp only [hu, and_self, ite_true]
     cases q.cur with
     | run p => cases p <;> rfl
     | leave w => rfl
@@ -584,6 +613,8 @@ theorem itemOf_head (q : Ctl Θ X) : (itemOf q).bind Item.head? = headOf q := by
       | cons x t => cases x <;> rfl
   · simp only [hu, ite_false]; rfl
 
+theorem itemOf_head (q : Ctl Θ X) : (itemOf q).bind Item.head? = headOf q := itemIn_head 0 q
+
 /-- The operation heads issued are those of the requests performed. -/
 theorem issued_eq (c : Nat) (h : List (Config (Ctl Θ X) × Act Θ X)) :
     issued c h = (emitted c h).filterMap Item.head? := by
@@ -592,41 +623,77 @@ theorem issued_eq (c : Nat) (h : List (Config (Ctl Θ X) × Act Θ X)) :
   | cons p h ih =>
     have : issuedAt c p = (emittedAt c p).filterMap Item.head? := by
       obtain ⟨σ, a⟩ := p
-      cases a <;> simp only [issuedAt, emittedAt, List.filterMap_nil]
+      cases a <;> simp only [issuedAt, headAt, emittedAt, itemAt, List.filterMap_nil]
       all_goals split
       all_goals first
         | rfl
         | (cases hq : σ.Q c with
            | none => rfl
            | some q =>
-             simp only [Option.bind_some, ← itemOf_head]
-             cases itemOf q with
+             simp only [Option.bind_some, ← itemIn_head]
+             cases itemIn 0 q with
              | none => rfl
              | some i => cases i <;> rfl)
     show issuedAt c p ++ issued c h = _
     rw [this, ih]; exact List.filterMap_append.symm
 
-/-- The requests allowed from a control (B1.5, B1.6): those of its active evaluation and continuations in
-user code, those of the declared user code before the entry, none after its epilogue. -/
-def CtlPath (P : Program Θ X) (q : Ctl Θ X) (is : List (Item Θ X)) : Prop :=
+/-- The requests allowed from a control to its activation of depth `n` (B1.5, B1.6): those of its active evaluation and
+continuations in user code, those of the declared user code before the entry, none after its epilogue. During a call that it
+has opened, those that follow the call in its plan (B4.6.1, step 5); once it is left, none. -/
+def PathIn (n : Nat) (P : Program Θ X) (q : Ctl Θ X) (is : List (Item Θ X)) : Prop :=
   match q.phase with
-  | .entry | .body => CurPath q.cur q.kont is
-  | .prep _ => ∃ R e, Path none P.entry is R e
+  | .entry | .body => match below n q.kont with
+    | none => if q.depth = n then CurPath q.cur q.kont is else is = []
+    | some k => KPath k [] .normal is
+  | .prep _ => n = 0 ∧ ∃ R e, Path none P.entry is R e
   | .returned | .completed => is = []
 
-theorem CtlPath.user {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) {is : List (Item Θ X)} :
-    CtlPath P q is ↔ CurPath q.cur q.kont is := by
-  obtain ⟨ph, env, pay, cur, k⟩ := q
-  cases ph <;> first | exact Iff.rfl | exact False.elim hu
+/-- The requests allowed from a control (B1.5, B1.6) to the plan where it has started. -/
+abbrev CtlPath (P : Program Θ X) (q : Ctl Θ X) (is : List (Item Θ X)) : Prop := PathIn 0 P q is
 
-theorem CtlPath.empty (P : Program Θ X) (q : Ctl Θ X) : CtlPath P q [] := by
-  unfold CtlPath
+theorem PathIn.user {n : Nat} {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) (hf : q.depth = n)
+    {is : List (Item Θ X)} : PathIn n P q is ↔ CurPath q.cur q.kont is := by
+  obtain ⟨ph, env, pay, cur, k⟩ := q
+  have hb : below n k = none := below_none.2 (Nat.le_of_eq hf)
+  unfold PathIn
+  cases ph <;> first | exact False.elim hu | (simp only [hb]; rw [ite_eq_left hf])
+
+theorem CtlPath.user {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) (hf : framesOf q.kont = [])
+    {is : List (Item Θ X)} : CtlPath P q is ↔ CurPath q.cur q.kont is := PathIn.user hu (by rw [Ctl.depth, hf]; rfl)
+
+/-- During a call, the activation that has opened it allows what follows the call (B4.6.1, step 5). -/
+theorem PathIn.suspended {n : Nat} {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) {k : List (Kont Θ X)}
+    (hf : below n q.kont = some k) {is : List (Item Θ X)} : PathIn n P q is ↔ KPath k [] .normal is := by
+  obtain ⟨ph, env, pay, cur, k'⟩ := q
+  unfold PathIn
+  simp only at hf
+  cases ph <;> first | exact False.elim hu | (simp only [hf])
+
+theorem PathIn.left {n : Nat} {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) (hf : q.depth < n)
+    {is : List (Item Θ X)} : PathIn n P q is ↔ is = [] := by
+  obtain ⟨ph, env, pay, cur, k⟩ := q
+  have hb : below n k = none := below_none.2 (Nat.le_of_lt hf)
+  unfold PathIn
+  cases ph <;> first | exact False.elim hu | (simp only [hb]; rw [ite_eq_right (Nat.ne_of_lt hf)])
+
+theorem PathIn.empty (n : Nat) (P : Program Θ X) (q : Ctl Θ X) (h : ∀ m, q.phase = .prep m → n = 0) : PathIn n P q [] := by
+  unfold PathIn
   split
-  · exact CurPath.empty _ _
-  · exact CurPath.empty _ _
-  · exact ⟨[], .cut, .cut _ _⟩
+  · split
+    · split
+      · exact CurPath.empty _ _
+      · rfl
+    · exact KPath.empty _ _ _
+  · split
+    · split
+      · exact CurPath.empty _ _
+      · rfl
+    · exact KPath.empty _ _ _
+  · rename_i m hp; exact ⟨h m hp, [], .cut, .cut _ _⟩
   · rfl
   · rfl
+
+theorem CtlPath.empty (P : Program Θ X) (q : Ctl Θ X) : CtlPath P q [] := PathIn.empty 0 P q fun _ _ => rfl
 
 theorem curPath_nil_kont {p : Plan Θ X} {is : List (Item Θ X)} (h : CurPath (.run p) [] is) :
     ∃ R e, Path none p is R e := by
@@ -634,28 +701,75 @@ theorem curPath_nil_kont {p : Plan Θ X} {is : List (Item Θ X)} (h : CurPath (.
   have : i₂ = [] := by cases e <;> exact hk
   subst this; exact ⟨R, e, by rw [List.append_nil]; exact hp⟩
 
-/-- After an operation, the allowed sequences are those that follow its request (B1.2, B1.5; B2.8.1). -/
-theorem resume_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {q : Ctl Θ X}
+/-- What precedes the end of an invocation belongs to its own code (B4.6.1): no continuation of the caller is reached. -/
+theorem curPath_frame {p : Plan Θ X} {I : Invocation} {k : List (Kont Θ X)} {is : List (Item Θ X)}
+    (h : CurPath (.run p) (.frame I :: k) is) : ∃ R e, Path none p is R e := by
+  obtain ⟨i₁, i₂, R, e, hp, rfl, hk⟩ := h
+  have : i₂ = [] := by cases e <;> exact hk
+  subst this; exact ⟨R, e, by rw [List.append_nil]; exact hp⟩
+
+/-- After an operation, the allowed sequences of an activation that is not left are those that follow its request (B1.2, B1.5;
+B2.8.1; B4.6.1). -/
+theorem resume_in {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {q : Ctl Θ X}
     {c : Nat} {r : Req Θ X} {st : Shared} {o : Obs} {out : Out Θ X} {is : List (Item Θ X)}
-    (hr : request P q = some r) (hout : OutRel E c r st o out) (hp : CtlPath P (resume P q out.w) is) :
-    CtlPath P q ((itemOf q).toList ++ is) := by
+    {n : Nat} (hn : n ≤ q.depth) (hb : q.phase.User ∨ n = 0)
+    (hr : request P q = some r) (hout : OutRel E c r st o out) (hp : PathIn n P (resume P q out.w) is) :
+    PathIn n P q ((itemIn n q).toList ++ is) := by
+  have hemp : ∀ m, q.phase = .prep m → n = 0 := fun m h => hb.resolve_left (by rw [h]; exact id)
   by_cases hu : q.phase.User
-  · rcases request_user hu hr with ⟨hd, x, alt, fail, hcur, hreq⟩ | ⟨h1, h2, h3, rfl⟩ |
-      ⟨A, p, u, d, hcur, hau, hreq, rfl⟩ | ⟨w, A, e, t, d, hcur, hreq, rfl⟩ | ⟨w, A, u, hcur, hau, rfl⟩
-    · have hh : itemOf q = some (.head (siteOf q.kont) hd) := by simp [itemOf, hu, hcur]
-      have hph : (resume P q out.w).phase = q.phase := by
-        cases hw : out.w with
-        | done e res =>
-          show (resumeDone P q e res).phase = _
-          unfold resumeDone; rw [hcur]
+  · by_cases hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
+    · obtain ⟨h1, h2, h3⟩ := hx
+      have hh : itemIn n q = none := by simp [itemIn, h2]
+      have hd : ∃ e res, out.w = .done e res := by
+        cases r with
+        | core d => exact ⟨_, _, outRel_core hout⟩
+        | ext x args =>
           obtain ⟨ph, env, pay, cur, k⟩ := q
-          cases ph <;> first | rfl | exact False.elim hu
-        | more r' =>
-          show (resumeMore q r').phase = _
-          unfold resumeMore; rw [hcur]; cases r' <;> rfl
+          simp only at h1 h2 h3; subst h1; subst h2; subst h3; cases hr
+      obtain ⟨e, res, hw⟩ := hd
+      rw [hw] at hp
+      have : is = [] := by
+        obtain ⟨ph, env, pay, cur, k⟩ := q
+        simp only at h1 h2 h3; subst h1; subst h2; subst h3
+        exact hp
+      rw [hh, this]; exact PathIn.empty n P q hemp
+    have hx' : q.cur = .run .skip → q.Ending := (request_position hr).elim (fun ⟨n, h, _⟩ => by rw [h] at hu; exact hu.elim)
+      fun h => h.elim (fun h => absurd ⟨h.1, h.2.1, h.2.2.1⟩ hx) fun h => h.2.1
+    have hph : (resume P q out.w).phase = q.phase := (resume_phase hu hx' out.w).1
+    have hu' : (resume P q out.w).phase.User := hph ▸ hu
+    cases hf₀ : below n q.kont with
+    | some k =>
+      -- the activation has an open call: its plan is suspended
+      have hf : q.depth ≠ n := fun h => by rw [below_none.2 (Nat.le_of_eq h)] at hf₀; cases hf₀
+      have hh : itemIn n q = none := by simp [itemIn, hf]
       rw [hh]
-      rw [CtlPath.user (hph ▸ hu)] at hp
-      refine (CtlPath.user hu).2 ?_
+      refine (PathIn.suspended hu hf₀).2 ?_
+      obtain ⟨h₁, h₂⟩ := resume_below hu hr hf₀ st.S o
+      rcases h₂ with h₂ | ⟨d, rfl⟩
+      · exact (PathIn.suspended hu' (h₂ out.w)).1 hp
+      · rw [outRel_core hout] at hp hu'
+        rcases h₁ d rfl with h | ⟨hk, hc, h⟩
+        · exact (PathIn.suspended hu' h).1 hp
+        · have := (PathIn.user hu' (by
+            show (framesOf (resumeDone P q _ _).kont).length = n; rw [h]; exact hk)).1 hp
+          rw [show (resume P q (.done _ _)).cur = _ from hc, show (resume P q (.done _ _)).kont = _ from h] at this
+          exact afterClose_path (w := none) this
+    | none =>
+    have hf : q.depth = n := Nat.le_antisymm (below_none.1 hf₀) hn
+    have hfr := resume_frames hu hr hx
+    rcases request_user hu hr with ⟨hd, x, alt, fail, hcur, hreq⟩ | ⟨h1, h2, h3, rfl⟩ |
+      ⟨A, p, u, d, hcur, hau, hreq, rfl⟩ | ⟨w, A, e, t, d, hcur, hreq, rfl⟩ | ⟨w, A, u, hcur, hau, rfl⟩ |
+      ⟨c', t, hcur, ht, rfl⟩ | ⟨I, k, hcur, hk, rfl⟩
+    · have hh : itemIn n q = some (.head (siteOf q.kont) hd) := by simp [itemIn, hu, hf, hcur]
+      have hkt : (resume P q out.w).kont = q.kont := by
+        obtain ⟨ph, env, pay, cur, k⟩ := q
+        simp only at hcur; subst hcur
+        cases out.w with
+        | done e res => cases ph <;> first | exact hu.elim | rfl
+        | more r => cases r <;> rfl
+      rw [hh]
+      rw [PathIn.user hu' (by unfold Ctl.depth; rw [hkt]; exact hf)] at hp
+      refine (PathIn.user hu hf).2 ?_
       revert hp
       show _ → CurPath q.cur q.kont (.head (siteOf q.kont) hd :: is)
       cases hw : out.w with
@@ -690,14 +804,8 @@ theorem resume_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
         unfold resumeMore; rw [hcur]
         rintro ⟨i₁, i₂, R, e', hp', rfl, hk⟩
         exact ⟨_ :: i₁, i₂, R, e', .opMore hp', rfl, hk⟩
-    · have hh : itemOf q = none := by simp [itemOf, h2]
-      rw [outRel_core hout] at hp
-      have : is = [] := by
-        obtain ⟨ph, env, pay, cur, k⟩ := q
-        simp only at h1 h2 h3; subst h1; subst h2
-        exact hp
-      rw [hh, this]; exact CtlPath.empty P q
-    · have hh : itemOf q = some (.create A.decl.id) := by simp [itemOf, hu, hcur, hau]
+    · exact absurd ⟨h1, h2, h3⟩ hx
+    · have hh : itemIn n q = some (.create A.decl.id) := by simp [itemIn, hu, hf, hcur, hau]
       obtain ⟨pr, ow, -, hc⟩ := A.created_eq (S := st.S) (o := o) hau hreq
       have hq : resume P q out.w = { q with
           env := u.designate q.env st.S.A.length st.S.P.length, cur := .run p,
@@ -707,28 +815,28 @@ theorem resume_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
         unfold resumeDone; rw [hcur]
         obtain ⟨ph, env, pay, cur, k⟩ := q
         cases ph <;> first | (simp only at hc ⊢; rw [hc]) | exact False.elim hu
-      rw [hq, CtlPath.user (by exact hu)] at hp
+      rw [hq, PathIn.user (by exact hu) (by exact hf)] at hp
       rw [hh]
-      refine (CtlPath.user hu).2 ?_
+      refine (PathIn.user hu hf).2 ?_
       rw [hcur]
       obtain ⟨i₁, i₂, R, e, hp, rfl, hk⟩ := hp
       refine .inr ⟨i₁, i₂, R, e, hp, by simp [ScopeDecl.creates, hau], ?_⟩
       simp only [Activation.opened, hau, Option.isSome_some, ite_true]
       cases e <;> exact hk
-    · have hh : itemOf q = some (.fin A.decl.id e) := by simp [itemOf, hu, hcur]
+    · have hh : itemIn n q = some (.fin A.decl.id e) := by simp [itemIn, hu, hf, hcur]
       have hq : resume P q out.w = { q with cur := .close w A t } := by
         rw [outRel_core hout]
         show resumeDone P q _ _ = _
         unfold resumeDone; rw [hcur]
         obtain ⟨ph, env, pay, cur, k⟩ := q
         cases ph <;> first | rfl | exact False.elim hu
-      rw [hq, CtlPath.user (by exact hu)] at hp
+      rw [hq, PathIn.user (by exact hu) (by exact hf)] at hp
       rw [hh]
-      refine (CtlPath.user hu).2 ?_
+      refine (PathIn.user hu hf).2 ?_
       rw [hcur]
       obtain ⟨i₁, i₂, b, hc, rfl, hk⟩ := hp
       exact ⟨_ :: i₁, i₂, b, .fin hc, rfl, hk⟩
-    · have hh : itemOf q = some (.free A.decl.id) := by simp [itemOf, hu, hcur, hau]
+    · have hh : itemIn n q = some (.free A.decl.id) := by simp [itemIn, hu, hf, hcur, hau]
       have hq : resume P q out.w = { q with cur := .close w { A with unit := none } [] } := by
         rw [outRel_core hout]
         show resumeDone P q (result st.S (.free u.root u.auth : Demand Θ) o).1
@@ -736,9 +844,9 @@ theorem resume_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
         unfold resumeDone; rw [hcur]
         obtain ⟨ph, env, pay, cur, k⟩ := q
         cases ph <;> first | rfl | exact False.elim hu
-      rw [hq, CtlPath.user (by exact hu)] at hp
+      rw [hq, PathIn.user (by exact hu) (by exact hf)] at hp
       rw [hh]
-      refine (CtlPath.user hu).2 ?_
+      refine (PathIn.user hu hf).2 ?_
       rw [hcur]
       obtain ⟨i₁, i₂, b, hc, rfl, hk⟩ := hp
       have hf : Closes A.decl.id w ([] : List (Todo Θ X)) A.unit.isSome [.free A.decl.id] true := by
@@ -746,9 +854,44 @@ theorem resume_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
       cases hc with
       | cut => exact ⟨[_], [], true, hf, by rw [show i₂ = [] from hk]; rfl, KPath.empty _ _ _⟩
       | done => exact ⟨[_], i₂, true, hf, rfl, hk⟩
-  · have hh : itemOf q = none := by simp [itemOf, hu]
+    · have hh : itemIn n q = some (.call (siteOf q.kont) c') := by simp [itemIn, hu, hf, hcur]
+      rw [hh]
+      refine (PathIn.user hu hf).2 ?_
+      rw [outRel_core hout] at hp hu'
+      have hq := ctl_call (S := st.S) (ps := t.2.ceded t.1.sig) (s := t.1.frame) (o := o) hu hcur ht
+      change PathIn n P (resumeDone P q _ _) is at hp
+      change (resumeDone P q _ _).phase.User at hu'
+      rw [hq] at hp hu'
+      have hk := (PathIn.suspended hu' (k := q.kont) (by
+        show (if (framesOf q.kont).length = n then some q.kont else below n q.kont) = _
+        exact ite_eq_left hf)).1 hp
+      rw [hcur]
+      exact ⟨[_], is, [], .normal, .call, rfl, hk⟩
+    · have hh : itemIn n q = none := by simp [itemIn, hcur]
+      rw [hh]
+      refine (PathIn.user hu hf).2 ?_
+      rw [outRel_core hout] at hp hu'
+      have hq := ctl_back (P := P) (e := (result st.S (I.request : Demand Θ) o).1)
+        (res := (result st.S (I.request : Demand Θ) o).2) hu hcur hk
+      change PathIn n P (resumeDone P q _ _) is at hp
+      change (resumeDone P q _ _).phase.User at hu'
+      rw [hq] at hp hu'
+      have hf' : (framesOf (.frame I :: k)).length = n := by rw [← hk]; exact hf
+      have : is = [] := by
+        rcases back_cases (Θ := Θ) q I k with ⟨t, -, -, -, h⟩ | ⟨-, -, h⟩ <;> rw [h] at hp
+        · have hp := (PathIn.user (by exact hu) (by exact hf')).1 hp
+          change CurPath q.cur _ is at hp
+          rw [hcur] at hp
+          obtain ⟨i₁, i₂, R, e, h₁, rfl, h₂⟩ := hp
+          rw [show i₂ = [] by cases e <;> exact h₂]
+          cases h₁ <;> rfl
+        · exact (PathIn.left (by exact hu) (by
+            show (framesOf k).length < n
+            rw [← hf']; exact Nat.lt_succ_self _)).1 hp
+      rw [this]; exact CurPath.empty _ _
+  · have hh : itemIn n q = none := by simp [itemIn, hu]
     rw [hh]
-    show CtlPath P q is
+    show PathIn n P q is
     obtain ⟨ph, env, pay, cur, k⟩ := q
     cases ph with
     | prep n =>
@@ -762,21 +905,33 @@ theorem resume_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
       simp only [resume, resumeDone] at hp
       split at hp
       · exact hp
-      · exact curPath_nil_kont hp
+      · have h0 := hb.resolve_left id
+        subst h0
+        exact ⟨rfl, curPath_nil_kont ((PathIn.user (n := 0)
+          (q := { phase := .entry, env := P.entryEnv, cur := .run P.entry }) trivial rfl).1 hp)⟩
     | returned => simp [request] at hr
     | completed => simp [request] at hr
     | entry => exact absurd trivial hu
     | body => exact absurd trivial hu
 
-/-- The request at the head of a control is allowed by it (B1.5). -/
-theorem pending_path (P : Program Θ X) (q : Ctl Θ X) : CtlPath P q (itemOf q).toList := by
-  by_cases hu : q.phase.User
-  · refine (CtlPath.user hu).2 ?_
-    unfold itemOf
-    simp only [hu, ite_true]
+/-- `resume_in` for the plan where the control has started. -/
+theorem resume_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {q : Ctl Θ X}
+    {c : Nat} {r : Req Θ X} {st : Shared} {o : Obs} {out : Out Θ X} {is : List (Item Θ X)}
+    (hr : request P q = some r) (hout : OutRel E c r st o out) (hp : CtlPath P (resume P q out.w) is) :
+    CtlPath P q ((itemOf q).toList ++ is) := resume_in hE (Nat.zero_le _) (.inr rfl) hr hout hp
+
+/-- The request at the head of a control is allowed by its activation of depth `n` (B1.5). -/
+theorem pending_in {n : Nat} (P : Program Θ X) (q : Ctl Θ X) (hb : q.phase.User ∨ n = 0) :
+    PathIn n P q (itemIn n q).toList := by
+  by_cases hu : q.phase.User ∧ q.depth = n
+  · refine (PathIn.user hu.1 hu.2).2 ?_
+    unfold itemIn
+    simp only [hu, and_self, ite_true]
     split
     · rename_i h x alt fail hc
       rw [hc]; exact ⟨[_], [], [], .normal, .op, rfl, KPath.empty _ _ _⟩
+    · rename_i c hc
+      rw [hc]; exact ⟨[_], [], [], .normal, .call, rfl, KPath.empty _ _ _⟩
     · rename_i A p hc
       rw [hc]
       split
@@ -792,18 +947,76 @@ theorem pending_path (P : Program Θ X) (q : Ctl Θ X) : CtlPath P q (itemOf q).
         exact ⟨[_], [], true, by rw [ha]; exact .free, rfl, KPath.empty _ _ _⟩
       · exact CurPath.empty _ _
     · exact CurPath.empty _ _
-  · simp only [itemOf, hu, ite_false]; exact CtlPath.empty P q
+  · simp only [itemIn, hu, ite_false]
+    exact PathIn.empty n P q fun m h => hb.resolve_left (by rw [h]; exact id)
 
-/-- One element of the history of an execution (B1.5): the allowed sequences of the next control of `c`
-follow the request that `c` performs in it, if any. -/
-theorem step_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
+theorem pending_path (P : Program Θ X) (q : Ctl Θ X) : CtlPath P q (itemOf q).toList := pending_in P q (.inr rfl)
+
+/-- A context whose user code runs with an open call runs user code after its next transition (B4.6.1): the epilogue of the
+entry comes when no invocation is open. -/
+theorem step_user {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
+    {σ σ' : Config (Ctl Θ X)} {a : Act Θ X} {c : Nat} {q q' : Ctl Θ X} (hσ : ControlLive σ)
+    (h : Step P E m σ a (.running σ')) (hq : σ.Q c = some q) (hu : q.phase.User) (hd : q.kont ≠ [])
+    (hq' : σ'.Q c = some q') : q'.phase.User := by
+  by_cases hc : a.ctx = c
+  · have hend : ∀ {r}, request P q = some r → q.cur = .run .skip → q.Ending := fun hr =>
+      (request_position hr).elim (fun ⟨n, h, _⟩ => by rw [h] at hu; exact hu.elim)
+        fun h => h.elim (fun h => absurd h.2.2.1 hd) fun h => h.2.1
+    cases h with
+    | tau hq₀ ht =>
+      cases hc
+      simp only [Act.ctx] at hq hq'
+      rw [hq] at hq₀; cases hq₀
+      simp only [Config.next, CtlChange.apply, setAt_same, Option.some.injEq] at hq'
+      rw [← hq', tauStep_phase ht]; exact hu
+    | complete hq₀ hp =>
+      cases hc
+      simp only [Act.ctx] at hq
+      rw [hq] at hq₀; cases hq₀
+      rw [hp] at hu; exact hu.elim
+    | failed hq₀ hr =>
+      cases hc
+      simp only [Act.ctx] at hq hq'
+      rw [hq] at hq₀; cases hq₀
+      simp only [Config.next, CtlChange.apply, setAt_same, Option.some.injEq] at hq'
+      rw [← hq', (resume_phase (P := P) hu (hend hr) (.done .normal none)).2]; exact hu
+    | @op d q₀ r o out hq₀ hr _ hout =>
+      cases hc
+      simp only [Act.ctx] at hq hq'
+      rw [hq] at hq₀; cases hq₀
+      have hne : ∀ e q₂, out.fresh = some (e, q₂) → e ≠ d := by
+        rintro e q₂ hf rfl
+        cases r with
+        | core _ => obtain ⟨-, -, -, -, hn, -⟩ := hout; rw [hn] at hf; cases hf
+        | ext x args =>
+          exact lifeOf_ne_none.2 (Nat.lt_of_not_le fun hge => not_live_of_ge hge
+            ((hσ e).1 (by rw [hq]; simp))) (hE.fresh _ _ _ _ _ _ _ _ hout hf)
+      have h' : setAt σ.Q d (if out.retire then none else some (resume P q out.w)) d = some q' := by
+        rw [← hq']
+        unfold Config.next CtlChange.apply
+        cases hf : out.fresh with
+        | none => rfl
+        | some eq => exact (setAt_ne _ _ (Ne.symm (hne eq.1 eq.2 hf))).symm
+      cases hrt : out.retire with
+      | true => rw [hrt] at h'; simp [setAt] at h'
+      | false =>
+        rw [hrt] at h'; simp [setAt] at h'
+        rw [← h', (resume_phase hu (hend hr) out.w).1]; exact hu
+  · rw [step_keeps hE h hc (by rw [live_iff_life.1 ((hσ c).1 (by simp [hq]))]; simp), hq] at hq'
+    cases hq'; exact hu
+
+/-- One element of the history of an execution (B1.5): the allowed sequences of the next control of `c`, for its activation of
+depth `n`, follow the request that this activation performs in it, if any. -/
+theorem step_in {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
     {σ σ' : Config (Ctl Θ X)} {a : Act Θ X} {c : Nat} {q : Ctl Θ X} (hσ : ControlLive σ)
-    (h : Step P E m σ a (.running σ')) (hq : σ.Q c = some q) :
-    (∀ q', σ'.Q c = some q' → ∀ hs, CtlPath P q' hs → CtlPath P q (emittedAt c (σ, a) ++ hs)) ∧
-      (σ'.Q c = none → CtlPath P q (emittedAt c (σ, a))) := by
-  have other : ∀ {d : Nat}, emittedAt c (σ, a) = [] → σ'.Q c = σ.Q c → d ≠ c →
-      (∀ q', σ'.Q c = some q' → ∀ hs, CtlPath P q' hs → CtlPath P q (emittedAt c (σ, a) ++ hs)) ∧
-        (σ'.Q c = none → CtlPath P q (emittedAt c (σ, a))) := by
+    {n : Nat} (h : Step P E m σ a (.running σ')) (hq : σ.Q c = some q) (hn : n ≤ q.depth)
+    (hb : q.phase.User ∨ n = 0) :
+    (∀ q', σ'.Q c = some q' → ∀ hs, PathIn n P q' hs → PathIn n P q (itemAt n c (σ, a) ++ hs)) ∧
+      (σ'.Q c = none → PathIn n P q (itemAt n c (σ, a))) := by
+  have hemp : ∀ m, q.phase = .prep m → n = 0 := fun m h => hb.resolve_left (by rw [h]; exact id)
+  have other : ∀ {d : Nat}, itemAt n c (σ, a) = [] → σ'.Q c = σ.Q c → d ≠ c →
+      (∀ q', σ'.Q c = some q' → ∀ hs, PathIn n P q' hs → PathIn n P q (itemAt n c (σ, a) ++ hs)) ∧
+        (σ'.Q c = none → PathIn n P q (itemAt n c (σ, a))) := by
     intro d hi he _
     rw [hi, he, hq]
     exact ⟨fun q' hq' hs hp => by cases hq'; exact hp, fun h => by cases h⟩
@@ -815,11 +1028,21 @@ theorem step_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
       refine ⟨fun q' hq' hs hp => ?_, fun hn => by simp [Config.next, CtlChange.apply] at hn⟩
       have : q' = q₁ := by simpa [Config.next, CtlChange.apply] using hq'.symm
       subst this
-      show CtlPath P q hs
-      obtain ⟨hu, ⟨e, p, hc, rfl⟩ | ⟨env', pay', cur', k', ht', rfl⟩⟩ := tauStep_iff.1 ht
-      · refine (CtlPath.user hu).2 ?_
-        rw [hc]; exact open_path ((CtlPath.user (by exact hu)).1 hp)
-      · exact (CtlPath.user hu).2 (tauCur_path ht' ((CtlPath.user (by exact hu)).1 hp))
+      show PathIn n P q hs
+      have hkeep := tauStep_frames ht
+      have hu' := tauStep_phase ht
+      obtain ⟨hu, hcase⟩ := tauStep_iff.1 ht
+      cases hf₀ : below n q.kont with
+      | some k =>
+        exact (PathIn.suspended hu hf₀).2 ((PathIn.suspended (hu' ▸ hu)
+          ((hkeep.2 n (by rw [hf₀]; simp)).trans hf₀)).1 hp)
+      | none =>
+        have hf : q.depth = n := Nat.le_antisymm (below_none.1 hf₀) hn
+        have hp := (PathIn.user (hu' ▸ hu) (by unfold Ctl.depth; rw [hkeep.1]; exact hf)).1 hp
+        rcases hcase with ⟨e, p, hc, rfl⟩ | ⟨env', pay', cur', k', ht', rfl⟩
+        · refine (PathIn.user hu hf).2 ?_
+          rw [hc]; exact open_path hp
+        · exact (PathIn.user hu hf).2 (tauCur_path ht' hp)
     · exact other (d := d) rfl (next_other (Ne.symm hdc) (by simp)) hdc
   | @complete q₀ hd hph =>
     by_cases hdc : (0 : Nat) = c
@@ -830,7 +1053,7 @@ theorem step_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
         simpa [Config.next, CtlChange.apply] using hq'.symm
       subst this
       have : hs = [] := hp
-      subst this; exact CtlPath.empty P q
+      subst this; exact PathIn.empty n P q hemp
     · exact other (d := 0) rfl (next_other (Ne.symm hdc) (by simp)) hdc
   | @failed d q₀ x args lbls st' hd hr hf =>
     by_cases hdc : d = c
@@ -848,23 +1071,32 @@ theorem step_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
         | entry => trivial
         | body => trivial
       rcases request_user hu hr with ⟨hd, y, alt, fail, hcur, -⟩ | ⟨-, -, -, h⟩ |
-        ⟨_, _, _, _, -, -, -, h⟩ | ⟨_, _, _, _, _, -, -, h⟩ | ⟨_, _, _, -, -, h⟩
-      · have hi : emittedAt d (σ, Act.failed d (.ext x args) lbls) = [.head (siteOf q.kont) hd] := by
-          simp [emittedAt, hq, itemOf, hu, hcur]
-        rw [hi]
-        have hq' : resumeFail q = { q with cur := .run fail } := by unfold resumeFail; rw [hcur]
+        ⟨_, _, _, _, -, -, -, h⟩ | ⟨_, _, _, _, _, -, -, h⟩ | ⟨_, _, _, -, -, h⟩ | ⟨_, _, -, -, h⟩ | ⟨_, _, -, -, h⟩
+      · have hq' : resumeFail q = { q with cur := .run fail } := by unfold resumeFail; rw [hcur]
         rw [hq'] at hp
-        refine (CtlPath.user hu).2 ?_
-        obtain ⟨i₁, i₂, R, e', hp', rfl, hk⟩ := (CtlPath.user (by exact hu)).1 hp
+        cases hf₀ : below n q.kont with
+        | some k =>
+          have hf : q.depth ≠ n := fun h => by rw [below_none.2 (Nat.le_of_eq h)] at hf₀; cases hf₀
+          have hi : itemAt n d (σ, Act.failed d (.ext x args) lbls) = [] := by
+            simp [itemAt, hq, itemIn, hf]
+          rw [hi]
+          exact (PathIn.suspended hu hf₀).2 ((PathIn.suspended (by exact hu) (by exact hf₀)).1 hp)
+        | none =>
+        have hf : q.depth = n := Nat.le_antisymm (below_none.1 hf₀) hn
+        have hi : itemAt n d (σ, Act.failed d (.ext x args) lbls) = [.head (siteOf q.kont) hd] := by
+          simp [itemAt, hq, itemIn, hu, hf, hcur]
+        rw [hi]
+        refine (PathIn.user hu hf).2 ?_
+        obtain ⟨i₁, i₂, R, e', hp', rfl, hk⟩ := (PathIn.user (by exact hu) (by exact hf)).1 hp
         rw [hcur]; exact ⟨_ :: i₁, i₂, R, e', .opFail hp', rfl, hk⟩
       all_goals cases h
-    · refine other (d := d) (by simp [emittedAt, hdc]) (next_other (Ne.symm hdc) (by simp)) hdc
+    · refine other (d := d) (by simp [itemAt, hdc]) (next_other (Ne.symm hdc) (by simp)) hdc
   | @op d q₀ r o out hd hr ho hout =>
     by_cases hdc : d = c
     · subst hdc
       rw [hq] at hd; cases hd
-      have hi : emittedAt d (σ, Act.op d r o out.lbls (out.fresh.map Prod.fst)) =
-          (itemOf q).toList := by simp [emittedAt, hq]
+      have hi : itemAt n d (σ, Act.op d r o out.lbls (out.fresh.map Prod.fst)) =
+          (itemIn n q).toList := by simp [itemAt, hq]
       rw [hi]
       have hnew : ∀ e q', out.fresh = some (e, q') → e ≠ d := by
         intro e q' hf he
@@ -886,12 +1118,22 @@ theorem step_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
       | false =>
         refine ⟨fun q' hq' hs hp => ?_, fun hn => by simp at hn⟩
         have : q' = resume P q out.w := by simpa using hq'.symm
-        subst this; exact resume_path hE hr hout hp
+        subst this; exact resume_in hE hn hb hr hout hp
       | true =>
         refine ⟨fun q' hq' => by simp at hq', fun _ => ?_⟩
-        have := resume_path hE hr hout (CtlPath.empty P (resume P q out.w))
+        have := resume_in hE hn hb hr hout (PathIn.empty n P (resume P q out.w) fun m hm =>
+          hb.resolve_left fun hu => by
+            by_cases hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
+            · obtain ⟨ph, env, pay, cur, k⟩ := q
+              obtain ⟨h₁, h₂, h₃⟩ := hx
+              simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
+              cases hr; rw [outRel_core hout] at hm; cases hm
+            · have hx' : q.cur = .run .skip → q.Ending :=
+                (request_position hr).elim (fun ⟨n, h, _⟩ => by rw [h] at hu; exact hu.elim)
+                  fun h => h.elim (fun h => absurd ⟨h.1, h.2.1, h.2.2.1⟩ hx) fun h => h.2.1
+              rw [(resume_phase hu hx' out.w).1] at hm; rw [hm] at hu; exact hu)
         simpa using this
-    · refine other (d := d) (by simp [emittedAt, hdc]) (next_other (Ne.symm hdc) fun e q' hf he => ?_) hdc
+    · refine other (d := d) (by simp [itemAt, hdc]) (next_other (Ne.symm hdc) fun e q' hf he => ?_) hdc
       subst he
       cases r with
       | core d' => obtain ⟨-, -, -, -, hn, -⟩ := hout; simp [hn] at hf
@@ -899,6 +1141,13 @@ theorem step_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
         have := hE.fresh d x args σ.st o out e q' hout hf
         exact not_live_of_ge (Decidable.byContradiction fun hlt =>
           lifeOf_ne_none.2 (Nat.lt_of_not_le hlt) this) ((hσ e).1 (by simp [hq]))
+
+/-- `step_in` for the plan where the control has started. -/
+theorem step_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
+    {σ σ' : Config (Ctl Θ X)} {a : Act Θ X} {c : Nat} {q : Ctl Θ X} (hσ : ControlLive σ)
+    (h : Step P E m σ a (.running σ')) (hq : σ.Q c = some q) :
+    (∀ q', σ'.Q c = some q' → ∀ hs, CtlPath P q' hs → CtlPath P q (emittedAt c (σ, a) ++ hs)) ∧
+      (σ'.Q c = none → CtlPath P q (emittedAt c (σ, a))) := step_in hE hσ h hq (Nat.zero_le _) (.inr rfl)
 
 /-- A registered context without a live record is never live again (S2 C1, C4, C5, C7). -/
 theorem step_dead {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
@@ -917,47 +1166,67 @@ theorem step_dead {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
       · exact h'
   exact key (step_trace hE h).restricted.run hd
 
-/-- The request at the head of context `c` at the end of a prefix, as an occurrence of its plan: pending,
-waiting, rejected or failed (B1.2). There is none after a stop. -/
-def pendingItem (c : Nat) : RunState (Ctl Θ X) → List (Item Θ X)
-  | .running σ => ((σ.Q c).bind itemOf).toList
+/-- The request at the head of the activation of depth `n` of context `c` at the end of a prefix, as an occurrence of its plan:
+pending, waiting, rejected or failed (B1.2). There is none after a stop. -/
+def pendingAt (n c : Nat) : RunState (Ctl Θ X) → List (Item Θ X)
+  | .running σ => ((σ.Q c).bind (itemIn n)).toList
   | .stopped _ => []
 
-/-- The requests that context `c` can still perform from the end of a prefix (B1.5): those that its control
-allows, none if it has no control or after a stop. -/
-def Allows (P : Program Θ X) (c : Nat) : RunState (Ctl Θ X) → List (Item Θ X) → Prop
+/-- The request at the head of context `c` at the end of a prefix, as an occurrence of its plan: pending,
+waiting, rejected or failed (B1.2). There is none after a stop. -/
+abbrev pendingItem (c : Nat) (s : RunState (Ctl Θ X)) : List (Item Θ X) := pendingAt 0 c s
+
+/-- The requests that the activation of depth `n` of context `c` can still perform from the end of a prefix (B1.5): those that
+its control allows, none if it has no control or after a stop. -/
+def AllowsAt (n : Nat) (P : Program Θ X) (c : Nat) : RunState (Ctl Θ X) → List (Item Θ X) → Prop
   | .running σ, is => match σ.Q c with
-    | some q => CtlPath P q is
+    | some q => PathIn n P q is
     | none => is = []
   | .stopped _, is => is = []
 
-/-- B1.5, B2.8.1, on every prefix of every execution: the requests that a context performs, followed by
-any sequence that its last control allows, form a sequence allowed by its control at the start of the
-prefix. -/
-theorem run_allowed {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {c : Nat} :
+/-- The requests that context `c` can still perform from the end of a prefix (B1.5): those that its control
+allows, none if it has no control or after a stop. -/
+abbrev Allows (P : Program Θ X) (c : Nat) (s : RunState (Ctl Θ X)) (is : List (Item Θ X)) : Prop := AllowsAt 0 P c s is
+
+/-- The activation of depth `n` of context `c` is not left in the history `h` (B4.6.1): each transition finds it open. -/
+def StaysIn (n c : Nat) (h : List (Config (Ctl Θ X) × Act Θ X)) : Prop :=
+  ∀ p ∈ h, ∀ q, p.1.Q c = some q → n ≤ q.depth
+
+/-- B1.5, B2.8.1, B4.6.1, on every prefix of every execution that does not leave the activation of depth `n` of a context: the
+requests that this activation performs, followed by any sequence that its last control allows, form a sequence allowed by its
+control at the start of the prefix. The requests of its calls are not among them: each callee has its own sequence. -/
+theorem run_in {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {n c : Nat} :
     ∀ {h : List (Config (Ctl Θ X) × Act Θ X)} {σ : Config (Ctl Θ X)} {s : RunState (Ctl Θ X)}
       {q : Ctl Θ X}, Run (Step P E m) (.running σ) h s → ControlLive σ → σ.Q c = some q →
-      ∀ {is : List (Item Θ X)}, Allows P c s is → CtlPath P q (emitted c h ++ is)
-  | [], σ, s, q, hr, _, hq, is, ha => by
+      (q.phase.User ∨ n = 0) → StaysIn n c h →
+      ∀ {is : List (Item Θ X)}, AllowsAt n P c s is → PathIn n P q (itemsAt n c h ++ is)
+  | [], σ, s, q, hr, _, hq, _, _, is, ha => by
     cases hr with
-    | nil => simp only [Allows, hq] at ha; exact ha
-  | (σ₀, a) :: h, σ, s, q, hr, hσ, hq, is, ha => by
+    | nil => simp only [AllowsAt, hq] at ha; exact ha
+  | (σ₀, a) :: h, σ, s, q, hr, hσ, hq, hb, hw, is, ha => by
+    have hemp : ∀ m, q.phase = .prep m → n = 0 := fun m h => hb.resolve_left (by rw [h]; exact id)
     cases hr with
     | @cons _ _ s₁ _ _ hs hr =>
-      show CtlPath P q (emittedAt c (σ₀, a) ++ emitted c h ++ is)
+      show PathIn n P q (itemAt n c (σ₀, a) ++ itemsAt n c h ++ is)
       rw [List.append_assoc]
       cases s₁ with
       | stopped σ₁ =>
         obtain ⟨rfl, rfl⟩ := hr.stopped
         cases hs with
-        | trap => rw [show is = [] from ha]; exact CtlPath.empty P q
+        | trap => rw [show is = [] from ha]; exact PathIn.empty n P q hemp
       | running σ₁ =>
         have hσ₁ := controlLive_step hE hσ hs
-        obtain ⟨h₁, h₂⟩ := step_path hE hσ hs hq
+        have hn : n ≤ q.depth := hw _ (.head _) q hq
+        obtain ⟨h₁, h₂⟩ := step_in hE hσ hs hq hn hb
         cases hq₁ : σ₁.Q c with
-        | some q₁ => exact h₁ q₁ hq₁ _ (run_allowed hE hr hσ₁ hq₁ ha)
+        | some q₁ => 
+          refine h₁ q₁ hq₁ _ (run_in hE hr hσ₁ hq₁ ?_ (fun p hp => hw p (.tail _ hp)) ha)
+          rcases Nat.eq_zero_or_pos n with h0 | h0
+          · exact .inr h0
+          · refine .inl (step_user hE hσ hs hq (hb.resolve_right (Nat.ne_of_gt h0)) (fun hk => ?_) hq₁)
+            rw [Ctl.depth, hk] at hn; exact absurd h0 (Nat.not_lt.2 hn)
         | none =>
-          have hnil : emitted c h ++ is = [] := by
+          have hnil : itemsAt n c h ++ is = [] := by
             have hdone : lifeOf σ₁.st.S c = some .done := by
               have hreg := step_registered hE hs (d := c)
                 (by rw [live_iff_life.1 ((hσ c).1 (by simp [hq]))]; simp)
@@ -966,7 +1235,7 @@ theorem run_allowed {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
               | some x => cases x with
                 | done => rfl
                 | live => exact absurd hq₁ ((hσ₁ c).2 (live_iff_life.2 hl))
-            clear h₁ h₂ hs hq₁
+            clear h₁ h₂ hs hq₁ hw
             induction h generalizing σ₁ with
             | nil =>
               cases hr with
@@ -977,7 +1246,7 @@ theorem run_allowed {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
                   | some q' =>
                     have := live_iff_life.1 ((hσ₁ c).1 (by simp [hc]))
                     rw [hdone] at this; cases this
-                simp only [Allows, hn] at ha; exact ha
+                simp only [AllowsAt, hn] at ha; exact ha
             | cons x h ih =>
               cases hr with
               | @cons _ b s₂ _ _ hs' hr' =>
@@ -987,11 +1256,11 @@ theorem run_allowed {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
                   | some q' =>
                     have := live_iff_life.1 ((hσ₁ c).1 (by simp [hc]))
                     rw [hdone] at this; cases this
-                have h0 : emittedAt c (σ₁, b) = [] := by
-                  cases b <;> simp only [emittedAt] <;> try rfl
+                have h0 : itemAt n c (σ₁, b) = [] := by
+                  cases b <;> simp only [itemAt] <;> try rfl
                   all_goals split
                   all_goals first | rfl | (rename_i he; subst he; simp [hn])
-                show emittedAt c (σ₁, b) ++ emitted c h ++ is = []
+                show itemAt n c (σ₁, b) ++ itemsAt n c h ++ is = []
                 rw [h0]
                 cases s₂ with
                 | stopped σ₂ => obtain ⟨rfl, rfl⟩ := hr'.stopped; exact ha
@@ -999,20 +1268,107 @@ theorem run_allowed {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
                   exact ih σ₂ hr' (controlLive_step hE hσ₁ hs') (step_dead hE hs' hdone)
           rw [hnil, List.append_nil]; exact h₂ hq₁
 
-theorem Allows.empty (P : Program Θ X) (c : Nat) (s : RunState (Ctl Θ X)) : Allows P c s [] := by
+/-- B1.5, B2.8.1, on every prefix of every execution: the requests that a context performs, followed by
+any sequence that its last control allows, form a sequence allowed by its control at the start of the
+prefix. -/
+theorem run_allowed {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {c : Nat} :
+    ∀ {h : List (Config (Ctl Θ X) × Act Θ X)} {σ : Config (Ctl Θ X)} {s : RunState (Ctl Θ X)}
+      {q : Ctl Θ X}, Run (Step P E m) (.running σ) h s → ControlLive σ → σ.Q c = some q →
+      ∀ {is : List (Item Θ X)}, Allows P c s is → CtlPath P q (emitted c h ++ is) :=
+  fun hr hσ hq _ ha => run_in hE hr hσ hq (.inr rfl) (fun _ _ _ _ => Nat.zero_le _) ha
+
+/-- The user code of a context stays in user code as long as its activation of depth `n > 0` is not left (B4.6.1). -/
+theorem run_user {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {n c : Nat} (hn : n ≠ 0) :
+    ∀ {h : List (Config (Ctl Θ X) × Act Θ X)} {σ : Config (Ctl Θ X)} {s : RunState (Ctl Θ X)}
+      {q : Ctl Θ X}, Run (Step P E m) (.running σ) h s → ControlLive σ → σ.Q c = some q → q.phase.User →
+      StaysIn n c h → ∀ σ' q', s = .running σ' → σ'.Q c = some q' → q'.phase.User
+  | [], σ, s, q, hr, _, hq, hu, _ => by
+    cases hr
+    intro σ' q' h hq'; cases h
+    rw [hq] at hq'; cases hq'; exact hu
+  | (σ₀, a) :: h, σ, s, q, hr, hσ, hq, hu, hw => by
+    intro σ' q' he hq'
+    cases hr with
+    | @cons _ _ s₁ _ _ hs hr =>
+      cases s₁ with
+      | stopped σ₁ => obtain ⟨-, rfl⟩ := hr.stopped; cases he
+      | running σ₁ =>
+        have hσ₁ := controlLive_step hE hσ hs
+        have hd : q.kont ≠ [] := fun hk => by
+          have := hw _ (.head _) q hq
+          rw [Ctl.depth, hk] at this
+          exact hn (Nat.le_zero.1 this)
+        cases hq₁ : σ₁.Q c with
+        | some q₁ =>
+          exact run_user hE hn hr hσ₁ hq₁ (step_user hE hσ hs hq hu hd hq₁) (fun p hp => hw p (.tail _ hp)) σ' q' he hq'
+        | none =>
+          exfalso
+          have hdone : lifeOf σ₁.st.S c = some .done := by
+            have hreg := step_registered hE hs (d := c)
+              (by rw [live_iff_life.1 ((hσ c).1 (by simp [hq]))]; simp)
+            cases hl : lifeOf σ₁.st.S c with
+            | none => exact absurd hl hreg
+            | some x => cases x with
+              | done => rfl
+              | live => exact absurd hq₁ ((hσ₁ c).2 (live_iff_life.2 hl))
+          have key : ∀ {h : List (Config (Ctl Θ X) × Act Θ X)} {σ₁ : Config (Ctl Θ X)}, Run (Step P E m) (.running σ₁) h s →
+              ControlLive σ₁ → lifeOf σ₁.st.S c = some .done → False := by
+            intro h
+            induction h with
+            | nil =>
+              intro σ₁ hr hl hd
+              cases hr; cases he
+              have := live_iff_life.1 ((hl c).1 (by simp [hq']))
+              rw [hd] at this; cases this
+            | cons x h ih =>
+              intro σ₁ hr hl hd
+              cases hr with
+              | @cons _ b s₂ _ _ hs' hr' =>
+                cases s₂ with
+                | stopped σ₂ => obtain ⟨-, rfl⟩ := hr'.stopped; cases he
+                | running σ₂ => exact ih hr' (controlLive_step hE hl hs') (step_dead hE hs' hd)
+          exact key hr hσ₁ hdone
+
+/-- What the last control allows (B1.5): nothing more, or the request at its head. -/
+theorem AllowsAt.pending {n : Nat} (P : Program Θ X) (c : Nat) (s : RunState (Ctl Θ X))
+    (hp : n ≠ 0 → ∀ σ q, s = .running σ → σ.Q c = some q → q.phase.User) :
+    AllowsAt n P c s [] ∧ AllowsAt n P c s (pendingAt n c s) := by
   cases s with
-  | stopped => rfl
-  | running σ => cases h : σ.Q c with
-    | none => simp only [Allows, h]
-    | some q => simp only [Allows, h]; exact CtlPath.empty P q
+  | stopped => exact ⟨rfl, rfl⟩
+  | running σ =>
+    unfold AllowsAt pendingAt
+    simp only
+    cases h : σ.Q c with
+    | none => exact ⟨trivial, rfl⟩
+    | some q =>
+      have hb : q.phase.User ∨ n = 0 := by
+        rcases Nat.eq_zero_or_pos n with h0 | h0
+        · exact .inr h0
+        · exact .inl (hp (Nat.ne_of_gt h0) σ q rfl h)
+      exact ⟨PathIn.empty n P q fun m hm => hb.resolve_left (by rw [hm]; exact id), pending_in P q hb⟩
+
+theorem Allows.empty (P : Program Θ X) (c : Nat) (s : RunState (Ctl Θ X)) : Allows P c s [] :=
+  (AllowsAt.pending P c s fun h => absurd rfl h).1
 
 theorem Allows.pending (P : Program Θ X) (c : Nat) (s : RunState (Ctl Θ X)) :
-    Allows P c s (pendingItem c s) := by
-  cases s with
-  | stopped => rfl
-  | running σ => cases h : σ.Q c with
-    | none => simp [Allows, pendingItem, h]
-    | some q => simp only [Allows, pendingItem, h]; exact pending_path P q
+    Allows P c s (pendingItem c s) := (AllowsAt.pending P c s fun h => absurd rfl h).2
+
+/-- B1.5, B2.8.1, B4.6.1, on every prefix of every execution that does not leave an invocation: when the control of a context is
+at the start of the code `p` of this invocation, whose depth is `n`, the requests that it performs form an allowed sequence
+of `p`, and so do these requests followed by the one at its head. This is `run_order` for each activation, at every depth of
+the recursion. -/
+theorem run_order_in {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {c n : Nat} {p : Plan Θ X}
+    {I : Invocation} {k : List (Kont Θ X)}
+    {h : List (Config (Ctl Θ X) × Act Θ X)} {σ : Config (Ctl Θ X)} {s : RunState (Ctl Θ X)}
+    {q : Ctl Θ X} (hr : Run (Step P E m) (.running σ) h s) (hσ : ControlLive σ) (hq : σ.Q c = some q)
+    (hu : q.phase.User) (hc : q.cur = .run p) (hk : q.kont = .frame I :: k) (hn : q.depth = n) (hw : StaysIn n c h) :
+    (∃ R e, Path none p (itemsAt n c h) R e) ∧ ∃ R e, Path none p (itemsAt n c h ++ pendingAt n c s) R e := by
+  have h0 : n ≠ 0 := by rw [← hn, Ctl.depth, hk]; exact Nat.succ_ne_zero _
+  have ha := AllowsAt.pending (n := n) P c s fun _ σ' q' he hq' => run_user hE h0 hr hσ hq hu hw σ' q' he hq'
+  have key : ∀ {is}, PathIn n P q is → ∃ R e, Path none p is R e := fun h => by
+    have h := (PathIn.user hu hn).1 h
+    rw [hc, hk] at h; exact curPath_frame h
+  exact ⟨key (by simpa using run_in hE hr hσ hq (.inl hu) hw ha.1), key (run_in hE hr hσ hq (.inl hu) hw ha.2)⟩
 
 /-- B1.5, B2.8.1, on every prefix of every execution: the requests that a context performs form a sequence
 allowed by its control at the start of the prefix, and so do these requests followed by the one at its
@@ -1735,7 +2091,7 @@ theorem elab_run_order {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawf
   have key : ∀ {is : List (Item Θ X)}, CtlPath P q is →
       ∃ os d, Evals src os d ∧ Emits none (src.occ n) is os := by
     intro is hp
-    have hp := (CtlPath.user hu).1 hp
+    have hp := (CtlPath.user hu (by rw [hk]; rfl)).1 hp
     rw [hcur, hk] at hp
     obtain ⟨R, e, hp⟩ := curPath_nil_kont hp
     obtain ⟨os, h₁, h₂, -⟩ := src.elab_order n ht _ _ _ _ hp
@@ -1768,15 +2124,16 @@ theorem layout_irrelevant {f : Θ.PureOp} {slots slots' : List Nat} {args : Args
   rw [hu] at hu'; cases hu'
   exact ⟨_, os, os', _, rfl, rfl⟩
 
-/-- B1.4.6–8, B1.5: once the test is decided, the control retains the selected alternative and its
-continuations only: a skipped alternative issues no request on any later prefix. -/
-theorem skipped_silent {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {c : Nat}
+/-- B1.4.6–8, B1.5: once the test is decided, the activation that decides it, of depth `q.depth`, retains the selected
+alternative and its continuations only: a skipped alternative issues no request on any later prefix that does not leave this
+activation (B4.6.1). -/
+theorem skipped_silent_in {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {c : Nat}
     {σ σ' : Config (Ctl Θ X)} {q : Ctl Θ X} {t : Opd} {a b : Plan Θ X} {d : Bool}
     (hσ : ControlLive σ) (hq : σ.Q c = some q) (hcur : q.cur = .run (.cond t a b))
     (ht : testOf q.env t = some d) (hs : Step P E m σ (.tau c) (.running σ'))
     {h : List (Config (Ctl Θ X) × Act Θ X)} {s : RunState (Ctl Θ X)}
-    (hr : Run (Step P E m) (.running σ') h s) :
-    CurPath (.run (if d then a else b)) q.kont (emitted c h ++ pendingItem c s) := by
+    (hr : Run (Step P E m) (.running σ') h s) (hw : StaysIn q.depth c h) :
+    CurPath (.run (if d then a else b)) q.kont (itemsAt q.depth c h ++ pendingAt q.depth c s) := by
   have hσ' := controlLive_step hE hσ hs
   cases hs with
   | @tau _ q₀ q₁ hq₀ hq₁ =>
@@ -1787,19 +2144,35 @@ theorem skipped_silent {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawf
     · rw [hcur] at hc; cases hc
     simp only [hcur, tauCur, ht, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hc
     obtain ⟨rfl, rfl, rfl, rfl⟩ := hc
-    have := run_order hE hr hσ' (c := c) (q := q₁) (by simp [Config.next, CtlChange.apply])
+    have hq' : (σ.next c ⟨some q₁, none⟩ σ.st).Q c = some q₁ := by simp [Config.next, CtlChange.apply]
+    have hu' : q₁.phase.User := by rw [he]; exact hu
+    have ha := AllowsAt.pending (n := q.depth) P c s fun h0 σ' q' h hq => run_user hE h0 hr hσ' hq' hu' hw σ' q' h hq
+    have := run_in hE hr hσ' hq' (.inl hu') hw ha.2
     rw [he] at this
-    exact (CtlPath.user (by exact hu)).1 this.2
+    exact (PathIn.user (by exact hu) rfl).1 this
+
+/-- B1.4.6–8, B1.5: `skipped_silent_in` for a test of the plan where the control has started: a skipped alternative issues no
+request on any later prefix. -/
+theorem skipped_silent {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {c : Nat}
+    {σ σ' : Config (Ctl Θ X)} {q : Ctl Θ X} {t : Opd} {a b : Plan Θ X} {d : Bool}
+    (hσ : ControlLive σ) (hq : σ.Q c = some q) (hf : framesOf q.kont = []) (hcur : q.cur = .run (.cond t a b))
+    (ht : testOf q.env t = some d) (hs : Step P E m σ (.tau c) (.running σ'))
+    {h : List (Config (Ctl Θ X) × Act Θ X)} {s : RunState (Ctl Θ X)}
+    (hr : Run (Step P E m) (.running σ') h s) :
+    CurPath (.run (if d then a else b)) q.kont (emitted c h ++ pendingItem c s) := by
+  have h0 : q.depth = 0 := by rw [Ctl.depth, hf]; rfl
+  have := skipped_silent_in hE hσ hq hcur ht hs hr fun _ _ _ _ => by rw [h0]; exact Nat.zero_le _
+  rwa [h0] at this
 
 /-- `skipped_silent` for the operation heads alone (B1.4.6–8, B1.5). -/
 theorem skipped_silent_heads {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {c : Nat}
     {σ σ' : Config (Ctl Θ X)} {q : Ctl Θ X} {t : Opd} {a b : Plan Θ X} {d : Bool}
-    (hσ : ControlLive σ) (hq : σ.Q c = some q) (hcur : q.cur = .run (.cond t a b))
+    (hσ : ControlLive σ) (hq : σ.Q c = some q) (hf : framesOf q.kont = []) (hcur : q.cur = .run (.cond t a b))
     (ht : testOf q.env t = some d) (hs : Step P E m σ (.tau c) (.running σ'))
     {h : List (Config (Ctl Θ X) × Act Θ X)} {s : RunState (Ctl Θ X)}
     (hr : Run (Step P E m) (.running σ') h s) :
     ∃ is, CurPath (.run (if d then a else b)) q.kont is ∧
       issued c h ++ (pendingItem c s).filterMap Item.head? = is.filterMap Item.head? :=
-  ⟨_, skipped_silent hE hσ hq hcur ht hs hr, by rw [List.filterMap_append, issued_eq]⟩
+  ⟨_, skipped_silent hE hσ hq hf hcur ht hs hr, by rw [List.filterMap_append, issued_eq]⟩
 
 end Ern.ControlFlow

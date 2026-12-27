@@ -32,21 +32,21 @@ def Plan.trace : Nat → Plan Θ X → List (Option Nat)
   | b, .scope d p => if d.ends = [] then some b :: p.trace (b + 1) else none :: p.trace b
   | b, .register _ p => some b :: p.trace (b + 1)
   | b, .edge _ p q => none :: (p.trace b ++ q.trace b)
-  | b, .skip | b, .exit _ _ | b, .trap | b, .intro _ _ => [some b]
+  | b, .skip | b, .exit _ _ | b, .trap | b, .intro _ _ | b, .call _ => [some b]
 
 /-- The operations of a plan at its positions, in preorder. -/
 def Plan.heads : Plan Θ X → List (Option (Head Θ X))
   | .op h _ p q => some h :: (p.heads ++ q.heads)
   | .seq p q | .cond _ p q | .edge _ p q => none :: (p.heads ++ q.heads)
   | .loop p | .block _ _ p | .scope _ p | .register _ p => none :: p.heads
-  | .skip | .exit _ _ | .trap | .intro _ _ => [none]
+  | .skip | .exit _ _ | .trap | .intro _ _ | .call _ => [none]
 
 theorem Plan.length_heads : ∀ p : Plan Θ X, p.heads.length = p.skel.size
   | .op _ _ p q | .seq p q | .cond _ p q | .edge _ p q => by
     simp only [heads, skel, Skel.size, List.length_cons, List.length_append, length_heads p, length_heads q]; omega
   | .loop p | .block _ _ p | .scope _ p | .register _ p => by
     simp only [heads, skel, Skel.size, List.length_cons, length_heads p]; omega
-  | .skip | .exit _ _ | .trap | .intro _ _ => rfl
+  | .skip | .exit _ _ | .trap | .intro _ _ | .call _ => rfl
 
 theorem Plan.length_trace (b : Nat) (p : Plan Θ X) : (p.trace b).length = p.skel.size := by
   induction b, p using Plan.trace.induct with
@@ -111,7 +111,7 @@ def Plan.Shared : Plan Θ X → Prop
   | .op _ _ p q | .seq p q | .cond _ p q => p.Shared ∧ q.Shared
   | .loop p | .block _ _ p | .scope _ p | .register _ p => p.Shared
   | .edge _ p q => p.erase = q.erase ∧ p.Shared ∧ q.Shared
-  | .skip | .exit _ _ | .trap | .intro _ _ => True
+  | .skip | .exit _ _ | .trap | .intro _ _ | .call _ => True
 
 /-- An operation that has a position in the base plan is the operation of the base plan at this position (B3.1.1). -/
 theorem Plan.trace_heads (b : Nat) (p : Plan Θ X) (hs : p.Shared) : KeepsHeads b (p.trace b) p.heads p.erase.heads := by
@@ -168,7 +168,7 @@ theorem shared_base : ∀ {p : Plan Θ X}, p.skel.Base → p.Shared
   | .loop p, h | .block _ _ p, h => shared_base (p := p) h
   | .scope _ p, h | .register _ p, h => shared_base (p := p) h.2
   | .edge _ _ _, h => h.elim
-  | .skip, _ | .exit _ _, _ | .trap, _ | .intro _ _, _ => trivial
+  | .skip, _ | .exit _ _, _ | .trap, _ | .intro _ _, _ | .call _, _ => trivial
 
 theorem shared_choose {f : Option Way → Plan Θ X} {p : Plan Θ X} (hp : p.Shared)
     (hf : ∀ w, (f w).Shared ∧ (f w).erase = p.erase) : ∀ {ws : List (Option Way)}, (choose f p ws).Shared
@@ -195,7 +195,7 @@ theorem shared_weave {ins : Slot → List EndOp} {ws : List (Option Way)} {ℓ :
   | .register a p, h, v, i => shared_choose (p := p) (shared_base h.2) fun w =>
       ⟨shared_before (shared_weave h.2 ..), by rw [erase_before, erase_weave h.2, erase_base h.2]⟩
   | .edge _ _ _, h, _, _ => h.elim
-  | .skip, _, _, _ | .exit _ _, _, _, _ | .trap, _, _, _ | .intro _ _, _, _, _ => trivial
+  | .skip, _, _, _ | .exit _ _, _, _, _ | .trap, _, _, _ | .intro _ _, _, _, _ | .call _, _, _, _ => trivial
 
 theorem shared_designated {Γ : Decls} {b d : Plan Θ X} (h : Designated Γ b d) : d.Shared := by
   obtain ⟨hc, ins, -, rfl⟩ := h

@@ -1034,6 +1034,10 @@ theorem exploreFlow_mono {n m : Nat} (hm : n ≤ m) {F : Explored} (h : exploreF
 theorem placement_mono {n m : Nat} (hm : n ≤ m) {r : Except Cause (List (Slot × List EndOp))} (h : placement Γ P n = some r) :
     placement Γ P m = some r := by
   unfold placement at h ⊢
+  cases hc : P.called with
+  | some i => rw [hc] at h; exact h
+  | none =>
+  simp only [hc] at h ⊢
   split at h
   · rename_i hb
     rw [ite_eq_left hb]
@@ -1046,14 +1050,18 @@ theorem placement_mono {n m : Nat} (hm : n ≤ m) {r : Except Cause (List (Slot 
     exact h
 
 theorem placement_total (Γ : Decls) (P : Skel) : ∃ n r, placement Γ P n = some r := by
+  cases hc : P.called with
+  | some i => exact ⟨0, _, placement_call hc 0⟩
+  | none =>
   by_cases hb : P.Base
   · obtain ⟨n, F, hF⟩ := exploreFlow_total Γ P
     obtain ⟨m, l, hl⟩ := orders_total (Γ := Γ) (P := P) (F.steps Γ P)
     refine ⟨n + m, ?_⟩
     unfold placement
+    simp only [hc]
     rw [ite_eq_left hb, exploreFlow_mono (Nat.le_add_right n m) hF, Option.bind_some, orders_mono (Nat.le_add_left m n) hl]
     exact ⟨_, rfl⟩
-  · exact ⟨0, .error .prepared, by unfold placement; rw [ite_eq_right hb]⟩
+  · exact ⟨0, .error .prepared, by unfold placement; simp only [hc]; rw [ite_eq_right hb]⟩
 
 variable {Θ : Contracts} {X : Type}
 

@@ -158,7 +158,8 @@ def trail (c : Nat) (h : List (Config (Ctl Θ X) × Act Θ X)) : List (Ev Θ X) 
 
 variable (Θ X) in
 /-- The steps of a control once its user code has begun, with their event, abstracted from the shared
-components (B1.2, B1.6, B2.2–B2.8). The last two are the epilogue of the entry and the record of
+components (B1.2, B1.6, B2.2–B2.8, B4.4.2, B4.6.1). `call`, `deliver` and `back` are the O6 of a call, the O4 of its
+delivery and the O7 of its invocation; they concern no activation. The last two are the epilogue of the entry and the record of
 completion. A step of an operation head may be a success, one phase of a compound form, or a declared
 failure. -/
 inductive Move : Ctl Θ X → Option (Ev Θ X) → Ctl Θ X → Prop where
@@ -228,6 +229,13 @@ inductive Move : Ctl Θ X → Option (Ev Θ X) → Ctl Θ X → Prop where
   | op {ph env env' pay h x alt fail p k n} : Phase.User ph → (∀ y, some y ≠ x → env' y = env y) →
       (p = .skip ∨ p = alt ∨ p = fail ∨ ∃ z y a b, h = .ext z b ∧ p = .op (.ext y a) x alt fail) →
       Move ⟨ph, env, pay, .run (.op h x alt fail), k, n⟩ none ⟨ph, env', pay, .run p, k, n⟩
+  | call {ph env pay c k n} {t : Func Θ X × Entering} {f a p : Nat} : Phase.User ph → t.1.Formed → c.bound env = some t.2 →
+      t.2.Fits t.1.sig → Move ⟨ph, env, pay, .run (.call c), k, n⟩ none
+        ((⟨ph, env, pay, .run (.call c), k, n⟩ : Ctl Θ X).call c t f a p)
+  | deliver {ph env pay I k n} : Phase.User ph → I.due.isSome → I.sent = false →
+      Move ⟨ph, env, pay, .run .skip, .frame I :: k, n⟩ none ⟨ph, env, pay, .run .skip, .frame { I with sent := true } :: k, n⟩
+  | back {ph env pay I k n} : Phase.User ph → (I.due = none ∨ I.sent = true) →
+      Move ⟨ph, env, pay, .run .skip, .frame I :: k, n⟩ none ⟨ph, I.env, I.pay, .run .skip, k, n⟩
   | epilogue {env pay n} :
       Move ⟨.entry, env, pay, .run .skip, [], n⟩ none ⟨.returned, env, pay, .run .skip, [], n⟩
   | complete {env pay cur k n} :
@@ -309,7 +317,8 @@ theorem op_move {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {
     Move Θ X q (opEvent q st.S o r) (resume P q out.w) := by
   by_cases hu : q.phase.User
   · rcases request_user hu hr with ⟨hd, x, alt, fail, hcur, hreq⟩ | ⟨h1, h2, h3, rfl⟩ |
-      ⟨A, p, u, d, hcur, hau, hreq, rfl⟩ | ⟨w, A, e, t, d, hcur, hreq, rfl⟩ | ⟨w, A, u, hcur, hau, rfl⟩
+      ⟨A, p, u, d, hcur, hau, hreq, rfl⟩ | ⟨w, A, e, t, d, hcur, hreq, rfl⟩ | ⟨w, A, u, hcur, hau, rfl⟩ |
+      ⟨c, t, hcur, ht, rfl⟩ | ⟨I, k, hcur, hk, rfl⟩
     · have he : opEvent q st.S o r = none := by cases r <;> simp [opEvent, hcur]
       rw [he]
       obtain ⟨ph, env, pay, cur, k, n⟩ := q
@@ -365,6 +374,19 @@ theorem op_move {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {
       simp only at hcur hu; subst hcur
       simp only [opEvent, hau, Option.map_some]
       cases ph <;> first | exact hu.elim | exact .free hu hau
+    · rw [outRel_core hout, show opEvent q st.S o _ = none by simp [opEvent, hcur]]
+      refine Eq.subst (motive := fun x => Move Θ X q none x) (ctl_call hu hcur ht).symm ?_
+      obtain ⟨hg, hbd, hft⟩ := entering_some.1 ht
+      obtain ⟨ph, env, pay, cur, k, n⟩ := q
+      simp only at hcur; subst hcur
+      exact .call hu (resolve_some hg).2.2.1 hbd hft
+    · rw [outRel_core hout, show opEvent q st.S o _ = none by simp [opEvent, hcur]]
+      refine Eq.subst (motive := fun x => Move Θ X q none x) (ctl_back hu hcur hk).symm ?_
+      obtain ⟨ph, env, pay, cur, k', n⟩ := q
+      simp only at hcur hk; subst hcur; subst hk
+      rcases back_cases (Θ := Θ) (⟨ph, env, pay, .run .skip, .frame I :: k, n⟩ : Ctl Θ X) I k with ⟨t, h₁, h₂, -, h⟩ | ⟨h₁, -, h⟩ <;> rw [h]
+      · exact .deliver hu (by rw [h₁]; rfl) h₂
+      · exact .back hu h₁
   · obtain ⟨ph, env, pay, cur, k, n⟩ := q
     cases ph with
     | prep n => exact absurd rfl (hb n)
@@ -378,7 +400,7 @@ theorem fail_move {P : Program Θ X} {q : Ctl Θ X} {x : X} {args : List LVal} (
     (hr : request P q = some (.ext x args)) : Move Θ X q none (resumeFail q) := by
   by_cases hu : q.phase.User
   · rcases request_user hu hr with ⟨hd, y, alt, fail, hcur, -⟩ | ⟨-, -, -, h⟩ |
-      ⟨_, _, _, _, -, -, -, h⟩ | ⟨_, _, _, _, _, -, -, h⟩ | ⟨_, _, _, -, -, h⟩
+      ⟨_, _, _, _, -, -, -, h⟩ | ⟨_, _, _, _, _, -, -, h⟩ | ⟨_, _, _, -, -, h⟩ | ⟨_, _, -, -, h⟩ | ⟨_, _, -, -, h⟩
     · obtain ⟨ph, env, pay, cur, k, n⟩ := q
       simp only at hcur hu; subst hcur
       exact .op hu (fun _ _ => rfl) (.inr (.inr (.inl rfl)))
@@ -871,7 +893,8 @@ theorem unit_event {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} {S : SC} {o 
       simp [EndOp.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h'
   by_cases hu : q.phase.User
   · rcases request_user hu hr with ⟨hd, x, alt, fail, hcur, hreq⟩ | ⟨h1, h2, h3, rfl⟩ |
-      ⟨A, p, d, d', hcur, hau, hreq, rfl⟩ | ⟨w, A, e, t, d, hcur, hreq, rfl⟩ | ⟨w, A, u, hcur, hau, rfl⟩
+      ⟨A, p, d, d', hcur, hau, hreq, rfl⟩ | ⟨w, A, e, t, d, hcur, hreq, rfl⟩ | ⟨w, A, u, hcur, hau, rfl⟩ |
+      ⟨c, t, hcur, -, rfl⟩ | ⟨I, k, hcur, -, rfl⟩
     · obtain ⟨h₁, h₂⟩ := hhead hreq
       have he : opEvent q S o r = none := by cases r <;> simp [opEvent, hcur]
       rw [he, hcur]
@@ -900,6 +923,8 @@ theorem unit_event {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} {S : SC} {o 
       · cases h; exact ⟨w, A, rfl, rfl, hau, rfl⟩
       · rintro ⟨w', A', h, rfl, h', -⟩
         cases h; rw [hau] at h'; cases h'; rfl
+    · simp [opEvent, hcur]
+    · rcases back_cases (Θ := Θ) q I k with ⟨t, -, -, h, -⟩ | ⟨-, h, -⟩ <;> rw [h] <;> simp [opEvent, hcur]
   · obtain ⟨ph, env, pay, cur, k, n⟩ := q
     cases ph with
     | prep n => exact absurd rfl (hb n)

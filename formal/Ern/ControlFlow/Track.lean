@@ -455,7 +455,7 @@ theorem Track.tau (hT : Track Γ G D ρ val n q st t) (ho : ∀ c ∈ D.obls Γ 
   simp only at hc hk
   generalize tauEvent q = ev at hm
   cases hm with
-  | op | created | fin | epilogue | complete | free =>
+  | op | created | fin | epilogue | complete | free | call | deliver | back =>
     obtain ⟨hu, ⟨d, p, hc, -⟩ | ⟨_, _, _, _, h', -⟩⟩ := tauStep_iff.1 ht
     · first | (cases hc; done) | exact hu.elim
     · first | (cases h'; done) | exact hu.elim | simp [tauCur, *] at h'

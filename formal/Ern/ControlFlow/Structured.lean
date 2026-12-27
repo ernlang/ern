@@ -2056,7 +2056,7 @@ theorem loop_path {s : Option Nat} {p : Plan Θ X}
     (next : ∀ {is R is' R' e}, Path s p is R .normal → M is' R' e → M (is ++ is') (R' ++ R) e)
     {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave} (h : Path s (.loop p) is R e) : M is R e := by
   refine Path.rec (motive_1 := fun s' q is R e _ => s' = s → q = .loop p → M is R e)
-    (motive_2 := fun _ _ _ _ _ _ _ => True) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+    (motive_2 := fun _ _ _ _ _ _ _ => True) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
     h rfl rfl
   case refine_1 => intros; exact cut
   all_goals intros
@@ -2458,7 +2458,7 @@ theorem structured_order {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.La
       ∃ ds A o, Does Γ src ds A o ∧ Reads (emitted c h ++ pendingItem c s) ds := by
   have key : ∀ {is : List (Item Θ X)}, CtlPath P q is → ∃ ds A o, Does Γ src ds A o ∧ Reads is ds := by
     intro is hp
-    have hp := (CtlPath.user hu).1 hp
+    have hp := (CtlPath.user hu (by rw [hk]; rfl)).1 hp
     rw [hcur, hk] at hp
     obtain ⟨R, e, hp⟩ := curPath_nil_kont hp
     obtain ⟨ds, A, o, h₁, h₂, -⟩ := (src.elab_agrees ht).2 hp
@@ -2515,7 +2515,7 @@ theorem Plan.Formed.mono : ∀ {p : Plan Θ X} {T T' : List Nat} {l l' : Bool}, 
   | .scope d _, _, _, l, l', h, hT, hl => ⟨Plan.Formed.mono h.1 hT (by cases l <;> cases l' <;> simp_all), h.2⟩
   | .intro _ _, _, _, _, _, h, _, hl => hl h
   | .register _ _, _, _, _, _, h, _, hl => ⟨hl h.1, h.2⟩
-  | .skip, _, _, _, _, _, _, _ | .trap, _, _, _, _, _, _, _ => trivial
+  | .skip, _, _, _, _, _, _, _ | .trap, _, _, _, _, _, _, _ | .call _, _, _, _, _, _, _, _ => trivial
 
 /-- A plan that registers nothing and is formed wherever the targets `T` are active. -/
 def Plan.Plain (T : List Nat) (p : Plan Θ X) : Prop := p.Formed T false ∧ p.sites = []

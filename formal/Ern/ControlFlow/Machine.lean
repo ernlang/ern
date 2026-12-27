@@ -28,26 +28,10 @@ variable {Θ : Contracts} {X : Type}
 
 /-! ## Local control -/
 
-/-- The binding of a result (B1.1.4, B1.2): a completion without a value creates none. -/
-def bind (env : Env) (x : Option Nat) (res : Option LVal) : Env :=
-  match x, res with
-  | some n, some v => fun m => if m = n then some v else env m
-  | _, _ => env
-
 /-- The decision of a test (B1.7, row Conditional): the actual test is the scalar held by its operand,
 zero for the second alternative. It is absent when the operand holds no scalar. -/
 def testOf (env : Env) (t : Opd) : Option Bool :=
   ((t.eval env).bind LVal.one?).map fun n => decide (n ≠ 0)
-
-/-- The values that the immediate preparation of an action captures (B2.7.1), if all its operands are
-bound. -/
-def capture (env : Env) : List (Nat × Opd) → Option (List (Nat × LVal))
-  | [] => some []
-  | (x, o) :: l => (o.eval env).bind fun v => (capture env l).map ((x, v) :: ·)
-
-/-- The bindings of prepared values (B2.7.1). -/
-def install (env : Env) (vs : List (Nat × LVal)) : Env :=
-  vs.foldl (fun e p => bind e (some p.1) (some p.2)) env
 
 /-- The bindings after the removal of the names `xs` (B2.8.1, step 5). -/
 def unbind (env : Env) (xs : List Nat) : Env := fun n => if n ∈ xs then none else env n
@@ -195,15 +179,37 @@ theorem Activation.created_eq {A : Activation Θ X} {u : UnitDecl} {env : Env} {
   cases v <;> cases how
   simp [Activation.created, hu, hv, result, LVal.desig?]
 
+/-- The control of the callee `t` once the O6 of the call `c` has created its frame (B4.4.2, B4.5.1): `f` is the frame, `a` its
+first root authority and `p` its first place. The caller is suspended with its bindings, its payload and its
+continuations; the activations keep the counter of the context, so those of the callee are new. -/
+def Ctl.call (q : Ctl Θ X) (c : Call) (t : Func Θ X × Entering) (f a p : Nat) : Ctl Θ X :=
+  { q with env := t.1.env a p t.2, pay := none, cur := .run (t.1.code a p t.2),
+           kont := .frame ⟨f, c.site, c.fn, t.2.ceded t.1.sig, q.env, q.pay, t.1.delivery a p t.2, false⟩ :: q.kont }
+
+/-- The control after a request of a completed invocation (B4.6.1, steps 3 to 5): the delivery is done, and the O7 is the next
+step; or the frame is left, and the caller resumes where it was suspended. -/
+def Ctl.back (q : Ctl Θ X) (I : Invocation) (k : List (Kont Θ X)) : Ctl Θ X :=
+  if I.due.isSome ∧ I.sent = false then { q with kont := .frame { I with sent := true } :: k }
+  else { q with env := I.env, pay := I.pay, kont := k }
+
 /-- The control after the `done` transition of its request (B1.2, table; B1.6): the result is bound and
 the designated edge is followed. In the boot control, a preparation leads to the next one, O6 to the
 declared user code, and O7 to the resumption of the base. After the O14 of its unit an activation runs its
-body; an end of rights leaves the rest of the closing; after O13 the unit is no longer due (B2.8.1). -/
+body; an end of rights leaves the rest of the closing; after O13 the unit is no longer due (B2.8.1). After the O6 of a
+call the callee starts, and after its O7 the caller resumes (B4.6.1). -/
 def resumeDone (P : Program Θ X) (q : Ctl Θ X) (e : Edge) (res : Option LVal) : Ctl Θ X :=
   match q.phase, q.cur with
   | .prep n, _ => if n < P.prep.length then { q with phase := .prep (n + 1) }
       else { phase := .entry, env := P.entryEnv, cur := .run P.entry }
-  | .entry, .run .skip => { q with phase := .returned }
+  | .entry, .run .skip => match q.kont with
+      | .frame I :: k => q.back I k
+      | _ => { q with phase := .returned }
+  | _, .run .skip => match q.kont with
+      | .frame I :: k => q.back I k
+      | _ => q
+  | _, .run (.call c) => match P.entering q.env c, res with
+      | some t, some (.data [f, a, p]) => q.call c t f a p
+      | _, _ => q
   | _, .run (.op _ x alt _) =>
       { q with env := bind q.env x res, cur := .run (match e with
         | .normal => .skip
@@ -478,10 +484,12 @@ theorem request_head {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (h : reque
         | act a => cases h
     | run p =>
       cases p with
-      | op => exact ⟨rfl, by simp, by simp⟩
+      | op | call => exact ⟨rfl, by simp, by simp⟩
       | skip => cases k with
         | nil => first | (cases h; done) | exact ⟨rfl, by simp, by simp⟩
-        | cons => cases h
+        | cons κ k => cases κ with
+          | frame I => exact ⟨rfl, by simp, by simp⟩
+          | _ => cases h
       | _ => cases h
 
 /-- Every transition of a context with a pending request performs or declares failed this request (B1.2). -/
@@ -553,7 +561,7 @@ theorem head_not_fails {env : Env} {h : Head Θ X} {d : Demand Θ} (hr : h.reque
 
 /-- The request of a user control (B1.1.7): that of its head; the O7 of the entry epilogue (B1.6); the O14
 of an entered activation (B2.1.4); an end of rights of a closing, or the O13 of a created unit
-(B2.8.1). -/
+(B2.8.1); the O6 of a call (B4.4.2), or a request of a completed invocation (B4.6.1). -/
 theorem request_user {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.phase.User)
     (h : request P q = some r) :
     (∃ hd x alt fail, q.cur = .run (.op hd x alt fail) ∧ hd.request q.env = some r) ∨
@@ -561,7 +569,10 @@ theorem request_user {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.ph
       (∃ A p u d, q.cur = .opening A p ∧ A.decl.unit = some u ∧ u.request q.env = some d ∧
         r = .core d) ∨
       (∃ w A e t d, q.cur = .close w A (.fin e :: t) ∧ e.request q.env = some d ∧ r = .core d) ∨
-      ∃ w A u, q.cur = .close w A [] ∧ A.unit = some u ∧ r = .core (.free u.root u.auth) := by
+      (∃ w A u, q.cur = .close w A [] ∧ A.unit = some u ∧ r = .core (.free u.root u.auth)) ∨
+      (∃ c t, q.cur = .run (.call c) ∧ P.entering q.env c = some t ∧
+        r = .core (.enter (t.2.ceded t.1.sig) t.1.frame)) ∨
+      ∃ I k, q.cur = .run .skip ∧ q.kont = .frame I :: k ∧ r = .core I.request := by
   obtain ⟨ph, env, pay, cur, k⟩ := q
   have user : ∀ {hd : Option (Req Θ X)}, hd = some r → (∀ p, cur ≠ .run p) →
       (hd = match cur with
@@ -571,7 +582,10 @@ theorem request_user {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.ph
         | _ => none) →
       (∃ A p u d, cur = .opening A p ∧ A.decl.unit = some u ∧ u.request env = some d ∧ r = .core d) ∨
       (∃ w A e t d, cur = .close w A (.fin e :: t) ∧ e.request env = some d ∧ r = .core d) ∨
-      ∃ w A u, cur = .close w A [] ∧ A.unit = some u ∧ r = .core (.free u.root u.auth) := by
+      (∃ w A u, cur = .close w A [] ∧ A.unit = some u ∧ r = .core (.free u.root u.auth)) ∨
+      (∃ c t, cur = .run (.call c) ∧ P.entering env c = some t ∧
+        r = .core (.enter (t.2.ceded t.1.sig) t.1.frame)) ∨
+      ∃ I k', cur = .run .skip ∧ k = .frame I :: k' ∧ r = .core I.request := by
     intro hd hr hn he
     subst hr
     cases cur with
@@ -585,12 +599,17 @@ theorem request_user {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.ph
       cases t with
       | nil =>
         obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.1 he.symm
-        exact .inr (.inr ⟨w, A, u, rfl, hu, rfl⟩)
+        exact .inr (.inr (.inl ⟨w, A, u, rfl, hu, rfl⟩))
       | cons x t => cases x with
         | act a => cases he
         | fin e =>
           obtain ⟨d, hd, rfl⟩ := Option.map_eq_some_iff.1 he.symm
           exact .inr (.inl ⟨w, A, e, t, d, rfl, hd, rfl⟩)
+  have call : ∀ {c}, cur = .run (.call c) → (P.entering env c).map (fun t => Req.core (.enter (t.2.ceded t.1.sig) t.1.frame)) =
+      some r → ∃ c t, cur = .run (.call c) ∧ P.entering env c = some t ∧
+        r = .core (.enter (t.2.ceded t.1.sig) t.1.frame) := fun hc h => by
+    obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.1 h
+    exact ⟨_, t, hc, ht, rfl⟩
   cases ph
   case entry =>
     cases cur with
@@ -604,8 +623,11 @@ theorem request_user {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.ph
     | run p => cases p with
       | skip => cases k with
         | nil => cases h; exact .inr (.inl ⟨rfl, rfl, rfl, rfl⟩)
-        | cons => cases h
+        | cons κ k => cases κ with
+          | frame I => cases h; exact .inr (.inr (.inr (.inr (.inr (.inr ⟨I, k, rfl, rfl, rfl⟩)))))
+          | _ => cases h
       | op hd x alt fail => exact .inl ⟨hd, x, alt, fail, rfl, h⟩
+      | call c => exact .inr (.inr (.inr (.inr (.inr (.inl (call rfl h))))))
       | _ => cases h
   case body =>
     cases cur with
@@ -617,22 +639,32 @@ theorem request_user {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.ph
       | nil => rfl
       | cons x t => cases x <;> rfl
     | run p => cases p with
+      | skip => cases k with
+        | nil => cases h
+        | cons κ k => cases κ with
+          | frame I => cases h; exact .inr (.inr (.inr (.inr (.inr (.inr ⟨I, k, rfl, rfl, rfl⟩)))))
+          | _ => cases h
       | op hd x alt fail => exact .inl ⟨hd, x, alt, fail, rfl, h⟩
+      | call c => exact .inr (.inr (.inr (.inr (.inr (.inl (call rfl h))))))
       | _ => cases h
   all_goals exact False.elim hu
 
-/-- `request_user` for a control that neither enters nor closes a scope: an operation head, or the O7 of the entry
-(B1.2, B1.6). -/
+/-- `request_user` for a control that neither enters nor closes a scope: an operation head, the O7 of the entry
+(B1.2, B1.6), the O6 of a call or a request of a completed invocation (B4.4.2, B4.6.1). -/
 theorem request_plain {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.phase.User)
     (ho : ∀ A p, q.cur ≠ .opening A p) (hc : ∀ w A t, q.cur ≠ .close w A t) (h : request P q = some r) :
     (∃ hd x alt fail, q.cur = .run (.op hd x alt fail) ∧ hd.request q.env = some r) ∨
-      (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .bootExit) := by
-  rcases request_user hu h with h | h | ⟨A, p, _, _, h, -⟩ | ⟨w, A, _, _, _, h, -⟩ | ⟨w, A, _, h, -⟩
+      (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .bootExit) ∨
+      (∃ c t, q.cur = .run (.call c) ∧ P.entering q.env c = some t ∧
+        r = .core (.enter (t.2.ceded t.1.sig) t.1.frame)) ∨
+      ∃ I k, q.cur = .run .skip ∧ q.kont = .frame I :: k ∧ r = .core I.request := by
+  rcases request_user hu h with h | h | ⟨A, p, _, _, h, -⟩ | ⟨w, A, _, _, _, h, -⟩ | ⟨w, A, _, h, -⟩ | h
   · exact .inl h
-  · exact .inr h
+  · exact .inr (.inl h)
   · exact absurd h (ho _ _)
   · exact absurd h (hc _ _ _)
   · exact absurd h (hc _ _ _)
+  · exact .inr (.inr h)
 
 /-- The result of a represented request (B1.2). -/
 theorem outRel_core {E : Ext Θ X} {c : Nat} {d : Demand Θ} {st : Shared} {o : Obs} {out : Out Θ X}
@@ -655,6 +687,252 @@ theorem fail_no_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ : Config (
       obtain ⟨res, h, -⟩ := hout
       exact (kout_ok h.1 h.2.2.1).2.2.1 hf
   · cases hs
+
+/-! ## The open invocations of a control (B2.9.1, B4.6.1) -/
+
+/-- The open invocations of the continuations `k`, the most recent first (B2.9.1). -/
+def framesOf : List (Kont Θ X) → List Invocation
+  | [] => []
+  | .frame I :: k => I :: framesOf k
+  | _ :: k => framesOf k
+
+/-- The frames of the open invocations of a control, the current one first (B2.9.1): that of the entry, or of the start of
+its context, is below them. -/
+def Ctl.calls (q : Ctl Θ X) : List Nat := (framesOf q.kont).map (·.frame)
+
+/-- The depth of a control (B2.9.1): the number of its open invocations. -/
+def Ctl.depth (q : Ctl Θ X) : Nat := (framesOf q.kont).length
+
+/-- The suspended continuations of the activation of depth `n`, below the invocation that it has opened (B4.6.1); none if it
+has no open call. The activation of depth 0 is that where the control has started. -/
+def below (n : Nat) : List (Kont Θ X) → Option (List (Kont Θ X))
+  | [] => none
+  | .frame _ :: k => if (framesOf k).length = n then some k else below n k
+  | _ :: k => below n k
+
+theorem below_none {n : Nat} {k : List (Kont Θ X)} : below n k = none ↔ (framesOf k).length ≤ n := by
+  induction k with
+  | nil => simp [below, framesOf]
+  | cons κ k ih =>
+    cases κ with
+    | frame I =>
+      simp only [below, framesOf, List.length_cons]
+      split
+      · rename_i h; simp; omega
+      · rename_i h; rw [ih]; omega
+    | _ => simpa only [below, framesOf] using ih
+
+theorem below_depth {n : Nat} {k k' : List (Kont Θ X)} (h : below n k = some k') : (framesOf k').length = n := by
+  induction k with
+  | nil => cases h
+  | cons κ k ih =>
+    cases κ with
+    | frame I =>
+      simp only [below] at h
+      split at h
+      · cases h; assumption
+      · exact ih h
+    | _ => exact ih h
+
+/-- An update of the enclosing lexical activation keeps the open invocations: the search stops at the delimiter of the
+current one (B2.6.1, B4.6.1). -/
+theorem onLexical_frames {f : Activation Θ X → Activation Θ X} : ∀ {k k' : List (Kont Θ X)}, onLexical f k = some k' →
+    framesOf k' = framesOf k ∧ ∀ n, below n k ≠ none → below n k' = below n k
+  | .scope A :: k, k', h => by
+    unfold onLexical at h
+    split at h
+    · obtain ⟨k₁, h', rfl⟩ := Option.map_eq_some_iff.1 h; have := onLexical_frames h'; exact this
+    · cases h; exact ⟨rfl, fun _ _ => rfl⟩
+  | .seq _ :: k, k', h | .loop _ :: k, k', h | .block _ _ :: k, k', h => by
+    obtain ⟨k₁, h', rfl⟩ := Option.map_eq_some_iff.1 h; have := onLexical_frames h'; exact this
+  | .closing _ _ _ _ _ :: _, _, h | .frame _ :: _, _, h | [], _, h => by cases h
+
+/-- A local step opens and closes no invocation (B2.6.1, B4.6.1): no transfer crosses a delimiter. -/
+theorem tauStep_frames {q q' : Ctl Θ X} (h : tauStep q = some q') : framesOf q'.kont = framesOf q.kont ∧
+    ∀ n, below n q.kont ≠ none → below n q'.kont = below n q.kont := by
+  obtain ⟨-, ⟨d, p, -, rfl⟩ | ⟨env', pay', cur', k', ht, rfl⟩⟩ := tauStep_iff.1 h
+  · exact ⟨rfl, fun _ _ => rfl⟩
+  · obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+    show framesOf k' = framesOf k ∧ ∀ n, below n k ≠ none → below n k' = below n k
+    replace ht : tauCur env pay cur k = some (env', pay', cur', k') := ht
+    unfold tauCur at ht
+    split at ht
+    all_goals first
+      | (cases ht; done)
+      | (cases ht; exact ⟨rfl, fun _ _ => rfl⟩)
+      | (obtain ⟨_, -, ht⟩ := Option.map_eq_some_iff.1 ht; cases ht; exact ⟨rfl, fun _ _ => rfl⟩)
+      | (split at ht <;> cases ht <;> exact ⟨rfl, fun _ _ => rfl⟩)
+      | (obtain ⟨_, -, ht⟩ := Option.bind_eq_some_iff.1 ht
+         obtain ⟨k₁, hk, ht⟩ := Option.map_eq_some_iff.1 ht
+         cases ht; exact onLexical_frames hk)
+
+/-- The control is at the end of the code of an open invocation, whose delivery or O7 is the next request (B4.6.1). -/
+def Ctl.Ending (q : Ctl Θ X) : Prop := ∃ I k, q.kont = .frame I :: k
+
+theorem ctl_call {P : Program Θ X} {q : Ctl Θ X} {c : Call} {t : Func Θ X × Entering} {S : SC} {ps : List Nat}
+    {s : UnitShape} {o : Obs} (hu : q.phase.User) (hc : q.cur = .run (.call c)) (ht : P.entering q.env c = some t) :
+    resumeDone P q (result S (.enter ps s : Demand Θ) o).1 (result S (.enter ps s : Demand Θ) o).2 =
+      q.call c t S.nF S.A.length S.P.length := by
+  obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+  simp only at hc ht; subst hc
+  cases ph <;> first | exact hu.elim | simp [resumeDone, result, ht]
+
+theorem ctl_back {P : Program Θ X} {q : Ctl Θ X} {I : Invocation} {k : List (Kont Θ X)} {e : Edge} {res : Option LVal}
+    (hu : q.phase.User) (hc : q.cur = .run .skip) (hk : q.kont = .frame I :: k) : resumeDone P q e res = q.back I k := by
+  obtain ⟨ph, env, pay, cur, k', nx⟩ := q
+  simp only at hc hk; subst hc; subst hk
+  cases ph <;> first | exact hu.elim | rfl
+
+/-- The two steps of the end of an invocation (B4.6.1, steps 3 and 4): its request is the O4 of the delivery, after which only
+the O7 remains; or it is the O7, after which the caller resumes. -/
+theorem back_cases (q : Ctl Θ X) (I : Invocation) (k : List (Kont Θ X)) :
+    (∃ t, I.due = some t ∧ I.sent = false ∧ I.request = (.transfer t.a t.p t.r t.d : Demand Θ) ∧
+      q.back I k = { q with kont := .frame { I with sent := true } :: k }) ∨
+    ((I.due = none ∨ I.sent = true) ∧ I.request = (.exit : Demand Θ) ∧
+      q.back I k = { q with env := I.env, pay := I.pay, kont := k }) := by
+  obtain ⟨f, s, g, cd, env, pay, due, sent⟩ := I
+  cases due with
+  | none => exact .inr ⟨.inl rfl, rfl, rfl⟩
+  | some t => cases sent with
+    | false => exact .inl ⟨t, rfl, rfl, rfl, rfl⟩
+    | true => exact .inr ⟨.inr rfl, rfl, rfl⟩
+
+/-- No operation head requests the O6 or the O7 of a call (B4.4.2, B4.6.1). -/
+theorem head_not_call {hd : Head Θ X} {env : Env} {d : Demand Θ} (hreq : hd.request env = some (.core d)) :
+    (∀ ps s, d ≠ .enter ps s) ∧ d ≠ .exit := by
+  cases hd with
+  | fin e => obtain ⟨d', hd, hr⟩ := Option.map_eq_some_iff.1 hreq
+             cases hr; cases e <;> obtain ⟨t, -, hd⟩ := Option.map_eq_some_iff.1 hd <;> cases hd <;> simp
+  | _ =>
+    simp only [Head.request, Option.map_eq_some_iff, Option.bind_eq_some_iff, Option.some.injEq] at hreq
+    first
+      | (cases hreq; simp; done)
+      | (obtain ⟨_, _, hreq⟩ := hreq; first
+          | (cases hreq; done)
+          | (cases hreq; simp; done)
+          | (obtain ⟨_, _, hreq⟩ := hreq; first
+              | (cases hreq; simp; done)
+              | (obtain ⟨_, _, hreq⟩ := hreq; cases hreq; simp; done)))
+
+/-- After an operation of a user control, other than the epilogue of the entry, the open invocations change exactly at the O6
+of a call, which opens the invocation of the new frame, and at an O7, which closes the current one (B2.9.1, B4.6.1). -/
+theorem resume_frames {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) {r : Req Θ X} (hr : request P q = some r)
+    (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) :
+    (∀ d, r = .core d → ∀ S o, match d with
+      | .enter ps _ => ∃ c t, q.cur = .run (.call c) ∧ P.entering q.env c = some t ∧ ps = t.2.ceded t.1.sig ∧
+          resumeDone P q (result S d o).1 (result S d o).2 = q.call c t S.nF S.A.length S.P.length
+      | .exit => ∃ I k, q.cur = .run .skip ∧ q.kont = .frame I :: k ∧ (I.due = none ∨ I.sent = true) ∧
+          resumeDone P q (result S d o).1 (result S d o).2 = { q with env := I.env, pay := I.pay, kont := k }
+      | _ => (resumeDone P q (result S d o).1 (result S d o).2).calls = q.calls) ∧
+    (∀ x args, r = .ext x args → (∀ w, (resume P q w).calls = q.calls) ∧ (resumeFail q).calls = q.calls) := by
+  have op : ∀ {hd x alt fail}, q.cur = .run (.op hd x alt fail) → (∀ e res, (resumeDone P q e res).calls = q.calls) ∧
+      (∀ w, (resume P q w).calls = q.calls) ∧ (resumeFail q).calls = q.calls := by
+    intro hd x alt fail hc
+    have h₁ : ∀ e res, (resumeDone P q e res).calls = q.calls := fun e res => by
+      obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+      simp only at hc; subst hc
+      cases ph <;> first | exact hu.elim | rfl
+    refine ⟨h₁, fun w => ?_, by unfold resumeFail; rw [hc]; rfl⟩
+    cases w with
+    | done e res => exact h₁ e res
+    | more r => show (resumeMore q r).calls = _; unfold resumeMore; rw [hc]; cases r <;> rfl
+  rcases request_user hu hr with ⟨hd, x, alt, fail, hc, hreq⟩ | ⟨h₁, h₂, h₃, -⟩ | ⟨A, p, u, d, hc, hau, hreq, rfl⟩ |
+    ⟨w, A, e, t, d, hc, hreq, rfl⟩ | ⟨w, A, u, hc, hau, rfl⟩ | ⟨c, t, hc, ht, rfl⟩ | ⟨I, k, hc, hk, rfl⟩
+  · refine ⟨fun d hd' S o => ?_, fun _ _ _ => (op hc).2⟩
+    subst hd'
+    have hn := head_not_call hreq
+    cases d with
+    | enter ps s => exact absurd rfl (hn.1 ps s)
+    | exit => exact absurd rfl hn.2
+    | _ => exact (op hc).1 _ _
+  · exact absurd ⟨h₁, h₂, h₃⟩ hx
+  · refine ⟨fun d' hd' S o => ?_, fun _ _ h => by cases h⟩
+    cases hd'
+    obtain ⟨pr, ow, rfl, hcr⟩ := A.created_eq (S := S) (o := o) hau hreq
+    obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+    simp only at hc hcr; subst hc
+    show Ctl.calls (resumeDone P _ _ _) = _
+    cases ph <;> first | exact hu.elim | (simp only [resumeDone, hcr]; rfl)
+  · refine ⟨fun d' hd' S o => ?_, fun _ _ h => by cases h⟩
+    cases hd'
+    have : ∀ e res, (resumeDone P q e res).calls = q.calls := fun e' res => by
+      obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+      simp only at hc; subst hc
+      cases ph <;> first | exact hu.elim | rfl
+    cases e <;> obtain ⟨t, -, rfl⟩ := Option.map_eq_some_iff.1 hreq <;> exact this _ _
+  · refine ⟨fun d' hd' S o => ?_, fun _ _ h => by cases h⟩
+    cases hd'
+    obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+    simp only at hc; subst hc
+    show Ctl.calls (resumeDone P _ _ _) = _
+    cases ph <;> first | exact hu.elim | rfl
+  · refine ⟨fun d' hd' S o => ?_, fun _ _ h => by cases h⟩
+    cases hd'
+    exact ⟨c, t, hc, ht, rfl, ctl_call hu hc ht⟩
+  · refine ⟨fun d' hd' S o => ?_, fun _ _ h => by cases h⟩
+    have hd' : I.request = d' := by injection hd'
+    rcases back_cases q I k with ⟨t, h₁, h₂, h₃, h₄⟩ | ⟨h₁, h₂, h₃⟩
+    · rw [h₃] at hd'; subst hd'
+      show Ctl.calls (resumeDone P q _ _) = _
+      rw [ctl_back hu hc hk, h₄]
+      show (framesOf (.frame { I with sent := true } :: k)).map (·.frame) = (framesOf q.kont).map (·.frame)
+      rw [hk]; rfl
+    · rw [h₂] at hd'; subst hd'
+      exact ⟨I, k, hc, hk, h₁, by rw [ctl_back hu hc hk, h₃]⟩
+
+/-- An operation keeps the suspended continuations of each activation that has an open call, until the O7 of this call, which
+resumes them (B4.6.1, step 5). -/
+theorem resume_below {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) {r : Req Θ X} (hr : request P q = some r)
+    {n : Nat} {k : List (Kont Θ X)} (hk : below n q.kont = some k) (S : SC) (o : Obs) :
+    (∀ d, r = .core d → let q' := resumeDone P q (result S d o).1 (result S d o).2
+      below n q'.kont = some k ∨ ((framesOf k).length = n ∧ q'.cur = .run .skip ∧ q'.kont = k)) ∧
+    ((∀ w, below n (resume P q w).kont = some k) ∨ ∃ d, r = .core d) := by
+  have op : ∀ {hd x alt fail}, q.cur = .run (.op hd x alt fail) → ∀ w, (resume P q w).kont = q.kont := by
+    intro hd x alt fail hc w
+    obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+    simp only at hc; subst hc
+    cases w with
+    | done e res => cases ph <;> first | exact hu.elim | rfl
+    | more r => cases r <;> rfl
+  rcases request_user hu hr with ⟨hd, x, alt, fail, hc, hreq⟩ | ⟨-, -, h₃, -⟩ | ⟨A, p, u, d, hc, hau, hreq, rfl⟩ |
+    ⟨w, A, e, t, d, hc, hreq, rfl⟩ | ⟨w, A, u, hc, hau, rfl⟩ | ⟨c, t, hc, ht, rfl⟩ | ⟨I, k', hc, hk', rfl⟩
+  · refine ⟨fun d _ => .inl ?_, .inl fun w => by rw [op hc w]; exact hk⟩
+    show below n (resume P q (.done _ _)).kont = _
+    rw [op hc]; exact hk
+  · rw [h₃] at hk; cases hk
+  · refine ⟨fun d' hd' => .inl ?_, .inr ⟨_, rfl⟩⟩
+    cases hd'
+    obtain ⟨pr, ow, rfl, hcr⟩ := A.created_eq (S := S) (o := o) hau hreq
+    obtain ⟨ph, env, pay, cur, k', nx⟩ := q
+    simp only at hc hcr; subst hc
+    show below n (resumeDone P _ _ _).kont = _
+    cases ph <;> first | exact hu.elim | (simp only [resumeDone, hcr]; exact hk)
+  · refine ⟨fun d' _ => .inl ?_, .inr ⟨_, rfl⟩⟩
+    obtain ⟨ph, env, pay, cur, k', nx⟩ := q
+    simp only at hc; subst hc
+    cases ph <;> first | exact hu.elim | exact hk
+  · refine ⟨fun d' _ => .inl ?_, .inr ⟨_, rfl⟩⟩
+    obtain ⟨ph, env, pay, cur, k', nx⟩ := q
+    simp only at hc; subst hc
+    cases ph <;> first | exact hu.elim | exact hk
+  · refine ⟨fun d' hd' => .inl ?_, .inr ⟨_, rfl⟩⟩
+    cases hd'
+    show below n (resumeDone P q _ _).kont = _
+    rw [ctl_call hu hc ht]
+    show (if (framesOf q.kont).length = n then some q.kont else below n q.kont) = _
+    split
+    · rename_i h; rw [below_none.2 (Nat.le_of_eq h)] at hk; cases hk
+    · exact hk
+  · refine ⟨fun d' _ => ?_, .inr ⟨_, rfl⟩⟩
+    show below n (resumeDone P q _ _).kont = _ ∨ (_ ∧ (resumeDone P q _ _).cur = _ ∧ (resumeDone P q _ _).kont = _)
+    rw [ctl_back hu hc hk']
+    rw [hk'] at hk
+    rcases back_cases q I k' with ⟨t, -, -, -, h⟩ | ⟨-, -, h⟩ <;> rw [h]
+    · exact .inl hk
+    · have hk : (if (framesOf k').length = n then some k' else below n k') = some k := hk
+      split at hk
+      · cases hk; exact .inr ⟨by assumption, hc, rfl⟩
+      · exact .inl hk
 
 /-! ## Determination (B1.1.7) -/
 
@@ -850,7 +1128,8 @@ theorem succ_live {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Edg
     rw [live_iff_life, live_iff_life, (opStepC_life h).2 d]
   cases r with
   | bootEnter ps ls => exact viaOp (op := .enter ps ls) hk
-  | bootExit => exact viaOp (op := .exit) hk
+  | enter ps s => exact viaOp (op := .enter ps (s.at st.S.P.length)) hk
+  | bootExit | exit => exact viaOp (op := .exit) hk
   | cas a p sc fl q e n =>
     cases o with
     | cas v b => cases b <;> exact same (by rw [hS]; rfl)

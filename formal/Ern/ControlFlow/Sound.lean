@@ -28,7 +28,8 @@ theorem request_of_tau {X : Type} {P : Program Θ X} {q q' : Ctl Θ X} (ht : tau
   cases hr : request P q with
   | none => rfl
   | some r =>
-    rcases request_user hu hr with ⟨_, _, _, _, hc, -⟩ | ⟨-, hc, hk, -⟩ | ⟨_, _, _, _, hc, hau, -⟩ | ⟨_, _, _, _, _, hc, -⟩ | ⟨_, _, _, hc, hau, -⟩
+    rcases request_user hu hr with ⟨_, _, _, _, hc, -⟩ | ⟨-, hc, hk, -⟩ | ⟨_, _, _, _, hc, hau, -⟩ | ⟨_, _, _, _, _, hc, -⟩ | ⟨_, _, _, hc, hau, -⟩ |
+      ⟨_, _, hc, -⟩ | ⟨_, _, hc, hk, -⟩
     all_goals rcases ht with ⟨_, _, h, -⟩ | ⟨_, _, _, _, h, -⟩
     all_goals rw [hc] at h
     all_goals first | cases h | skip
@@ -110,8 +111,8 @@ theorem Carried.op {q : Ctl Θ Empty} {st st' : Shared} (h : Carried Γ G D q st
       | none => rfl
       | some q' => rw [request_of_tau ht] at hr; cases hr
     · intro e
-      rcases request_user hu hr with ⟨_, _, _, _, hc, -⟩ | ⟨-, hc, -⟩ | ⟨_, _, _, _, hc, -⟩ | ⟨_, _, _, _, _, hc, -⟩ | ⟨_, _, _, hc, -⟩ <;>
-        rw [e] at hc <;> cases hc
+      rcases request_user hu hr with ⟨_, _, _, _, hc, -⟩ | ⟨-, hc, -⟩ | ⟨_, _, _, _, hc, -⟩ | ⟨_, _, _, _, _, hc, -⟩ | ⟨_, _, _, hc, -⟩ |
+          ⟨_, _, hc, -⟩ | ⟨_, _, hc, -⟩ <;> rw [e] at hc <;> cases hc
   obtain ⟨d', hd', -, -, hall⟩ := hT.request (P := P) hG (hS n hT.at_ hn) (static_true hj hn hf) h.user hns.1 hns.2 hnd
   rw [hr] at hd'; cases hd'
   obtain ⟨e, he, ρ', val', hT'⟩ := hall o w st' ho hs
@@ -121,9 +122,10 @@ theorem Carried.op {q : Ctl Θ Empty} {st st' : Shared} (h : Carried Γ G D q st
       (out := ⟨.done w.1 w.2, labels st.S 0 d o, none, false, st'⟩) ⟨w, hs, rfl, rfl, rfl, rfl⟩
   refine ⟨?_, move_formed hmv h.formed, move_sites hmv h.formed h.sites, e.2, ρ', val', _, hn.step (List.mem_map.2 ⟨e, he, rfl⟩),
     flows_tick hn hf he, hT'⟩
-  rcases hT.at_.done (P := P) (S := st.S) (o := o) h.user hr with ⟨h₁, h₂, -⟩ | ⟨_, _, _, hph, -⟩
+  rcases hT.at_.done (P := P) (S := st.S) (o := o) (obls_no_call (static_true hj hn hf)) h.user hr with ⟨h₁, h₂, -⟩ | ⟨_, _, _, hph, -⟩
   · subst h₂
-    rcases request_user h.user hr with ⟨hd, _, _, _, -, h⟩ | ⟨-, hc, hk, -⟩ | ⟨_, _, u, _, -, -, h, e⟩ | ⟨_, _, e', _, _, -, h, e⟩ | ⟨_, _, _, -, -, e⟩
+    rcases request_user h.user hr with ⟨hd, _, _, _, -, h⟩ | ⟨-, hc, hk, -⟩ | ⟨_, _, u, _, -, -, h, e⟩ | ⟨_, _, e', _, _, -, h, e⟩ | ⟨_, _, _, -, -, e⟩ |
+      ⟨_, _, -, -, e⟩ | ⟨I, k, -, -, e⟩
     · cases hd with
       | fin e => cases e <;> (simp only [Head.request, EndOp.request, Option.map_map, Option.map_eq_some_iff] at h; obtain ⟨_, -, h⟩ := h; cases h)
       | _ => simp [Head.request, Option.bind_eq_some_iff] at h
@@ -131,6 +133,8 @@ theorem Carried.op {q : Ctl Θ Empty} {st st' : Shared} (h : Carried Γ G D q st
     · cases e; simp [UnitDecl.request, Option.bind_eq_some_iff] at h
     · cases e; cases e' <;> (simp only [EndOp.request, Option.map_eq_some_iff] at h; obtain ⟨_, -, h⟩ := h; cases h)
     · cases e
+    · cases e
+    · rcases back_cases (Θ := Θ) q I k with ⟨_, -, -, he, -⟩ | ⟨-, he, -⟩ <;> rw [he] at e <;> cases e
   · rw [hw, hph]; exact h.user
 
 end
@@ -210,11 +214,13 @@ theorem carried_run (hj : Static Γ G D) (hb : Backs Γ G D P R cap σ₀) (h₀
           rcases hi with hi | h | h
           · by_cases hd : q.Done
             · refine .inr (.inl ?_)
-              rcases request_user hi.user hreq with ⟨_, _, _, _, h, -⟩ | ⟨h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩
+              rcases request_user hi.user hreq with ⟨_, _, _, _, h, -⟩ | ⟨h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ |
+                ⟨_, _, h, -⟩ | ⟨_, _, -, h, -⟩
               · rw [hd.1] at h; cases h
               · obtain ⟨ph, env, pay, cur, k, nx⟩ := q
                 cases h; cases hd.1; cases hd.2; rfl
-              all_goals rw [hd.1] at h; cases h
+              iterate 4 rw [hd.1] at h; cases h
+              · rw [hd.2] at h; cases h
             · exact .inl (hi.op hj (hb.declares.sound hb.disjoint) hd (fun n hn _ => hb.served h₀.opens hr hq hi.user hn) hreq ho hs')
           all_goals
             obtain ⟨ph, env, pay, cur, K, nx⟩ := q
@@ -267,7 +273,8 @@ theorem attains_exit (hj : Static Γ G D) (hb : Backs Γ G D P R cap σ₀) (h�
   have hn₀ : n = ⟨.done, []⟩ := by
     obtain ⟨ph, env, pay, cur, k, nx⟩ := q
     cases hd.1; cases hd.2
-    rcases At.done (P := P) (q := ⟨.entry, env, pay, .run .skip, [], nx⟩) (S := σ.st.S) (o := .none) ⟨hT.at_.1, hT.at_.2⟩ trivial (d := .bootExit) rfl with
+    rcases At.done (P := P) (q := ⟨.entry, env, pay, .run .skip, [], nx⟩) (S := σ.st.S) (o := .none) ⟨hT.at_.1, hT.at_.2⟩
+      (obls_no_call (static_true hj hn hf)) trivial (d := .bootExit) rfl with
       ⟨-, -, h, -⟩ | ⟨_, _, _, h, -⟩
     · exact h
     · cases h
@@ -321,6 +328,10 @@ theorem safeRel_of_static (hj : Static Γ G D) (hb : Backs Γ G D P R cap σ₀)
       (hc.op hj (hb.declares.sound hb.disjoint) hd (fun n hn _ => hb.served h₀.opens hr hq hu hn) hreq ho hs).user⟩
   moves h hd := (attains_moves hj hb h₀ h).resolve_left hd
   covered h hc := attains_covered hj hb h₀ h hc
+  single := by
+    rintro q st ⟨l, σ, hr, hq, rfl, hu⟩ cl hc
+    have := (fragment_held (Ext.empty_lawful _) hb.disjoint h₀.opens hr hq hu).tidy.cur
+    rw [hc] at this; exact this
 
 /-- **No rejected demand, no failed O14** (B1.2, B2.1.4, B3.6.6), on every prefix of the typed machine from a represented entry: a judged
 plan has no illegal head demand, its exit included, and none of its O14 is refused by the provider. The boundary clause of a demand is
@@ -337,12 +348,14 @@ theorem judged_run (hj : Static Γ G D) (hb : Backs Γ G D P R cap σ₀) (h₀ 
     · have hat : Attains P σ₀ q σ.st := ⟨h, σ, hr, hq, rfl, hc.user⟩
       rcases attains_moves hj hb h₀ hat with hd | ht | ⟨q', ht⟩ | ⟨r, h₁, h₂, h₃⟩
       · have hl := attains_exit hj hb h₀ hat hd
-        rcases request_user hc.user hreq with ⟨_, _, _, _, h, -⟩ | ⟨-, -, -, h⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩
+        rcases request_user hc.user hreq with ⟨_, _, _, _, h, -⟩ | ⟨-, -, -, h⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ |
+          ⟨_, _, h, -⟩ | ⟨_, _, -, h, -⟩
         · rw [hd.1] at h; cases h
         · cases h; exact ⟨hl, id⟩
-        all_goals rw [hd.1] at h; cases h
-      · rcases request_user hc.user hreq with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ <;>
-          rw [ht] at h <;> cases h
+        iterate 4 rw [hd.1] at h; cases h
+        · rw [hd.2] at h; cases h
+      · rcases request_user hc.user hreq with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ |
+          ⟨_, _, h, -⟩ | ⟨_, _, h, -⟩ <;> rw [ht] at h <;> cases h
       · exact absurd hreq (by rw [request_of_tau ht]; nofun)
       · rw [hreq] at h₁; cases h₁; exact ⟨h₂, h₃⟩
     all_goals

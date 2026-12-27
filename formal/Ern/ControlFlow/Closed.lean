@@ -85,7 +85,7 @@ def EndedBy (S : SC) (c r a : Nat) : Prop :=
 def Demand.boundary? : Demand Θ → Option Boundary
   | .endV p => some (.endV p)
   | .free p _ => some (.free p)
-  | .bootExit => some .exit
+  | .bootExit | .exit => some .exit
   | _ => none
 
 /-- A represented request without boundary spares every place (S1 §§60–68, §71, §72), an O4 those whose owner is
@@ -118,8 +118,8 @@ theorem effS_usable {S : SC} {c : Nat} {d : Demand Θ} (o : Obs) (hd : d.boundar
   have hstay : ∀ q < S.P.length, Stays S (effS S c d o) q := by
     intro q hq
     cases d with
-    | endV | free | bootExit => cases hd
-    | alloc | bootEnter =>
+    | endV | free | bootExit | exit => cases hd
+    | alloc | bootEnter | enter =>
       exact ⟨(stays_shape (s := S.view c) hq).1, (stays_shape (s := S.view c) (h := .frame 0) (ls := []) hq).2⟩
     | release a => unfold effS releaseEff; dsimp only; split <;> exact ⟨rfl, rfl⟩
     | transfer a src a' dst => exact absurd ⟨_, _, _, _, rfl⟩ hx
@@ -131,11 +131,11 @@ theorem effS_usable {S : SC} {c : Nat} {d : Demand Θ} (o : Obs) (hd : d.boundar
   have hfr : ∀ f, f ∈ S.frames → f ∈ (effS S c d o).frames := by
     intro f hf
     cases d with
-    | endV | free | bootExit => cases hd
-    | bootEnter ps ls =>
+    | endV | free | bootExit | exit => cases hd
+    | bootEnter ps ls | enter ps ls =>
       obtain ⟨e, he⟩ := SC.mem_frames.1 hf
       refine SC.mem_frames.2 ⟨e, ?_⟩
-      show f ∈ (enterEffC S c ps ls).stk e
+      show f ∈ (enterEffC S c ps _).stk e
       unfold SC.stk at he ⊢
       simp only [enterEffC, List.getElem?_modify]
       cases hx : S.C[e]? with
@@ -801,12 +801,11 @@ theorem closed_at_landing {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.L
       intro x' n' u hK hx hu
       cases hK; subst hx; simp only [hu, bind, ite_true]
 
-/-! ## The frame of an invocation and its control (B2.9.1, `ControlFrameCoherence`) -/
+/-! ## The frames of the invocations and their control (B2.9.1, `ControlFrameCoherence`) -/
 
 /-- The obligation of the provider of an extension on the activation stacks (B2.9.1): no form changes the
-stack of a registered context, except that of the acting context when its control ends. Every extension
-without call satisfies it; the suspended callers and the frame of a callee belong to the calls (B4), whose
-correspondence replaces it (`Obligations`). -/
+stack of a registered context, except that of the acting context when its control ends. Every extension satisfies it that
+is not a call: a call is no form of an extension, but the O6 and the O7 of the machine (`run_stack`). -/
 structure Ext.KeepsFrames (E : Ext Θ X) : Prop where
   stack : ∀ c x args st o out, E.Succ c x args st o out → ∀ d, lifeOf st.S d ≠ none →
     (d = c → out.retire = false) → out.st.S.stk d = st.S.stk d
@@ -817,25 +816,129 @@ structure Ext.KeepsFrames (E : Ext Θ X) : Prop where
 theorem Ext.empty_keepsFrames : (Ext.empty Θ).KeepsFrames :=
   ⟨fun _ x => x.elim, fun _ x => x.elim⟩
 
-/-- On every prefix, the activation stack of a context stays that of the start of its user code as long as
-this user code runs: every local step, operation, wait and resumption of its control is in the invocation of
-the frame that is its current one (B2.9.1; S2 C2, C6). -/
-theorem run_frame {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) (hdd : DDSound Θ.ks.toK)
+/-- The activation stack and the open invocations of the user code of a context after one step, its own or that of another
+context (B2.9.1; S2 C2, C6; S1 §72, §73): the O6 of a call pushes the new frame and opens its invocation, the O7 of this
+invocation pops its frame and closes it, and no other step changes either. -/
+theorem step_stack {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) (hF : E.KeepsFrames) {c : Nat}
+    {σ σ' : Config (Ctl Θ X)} {a : Act Θ X} {q q' : Ctl Θ X} (hσ : ControlLive σ) (hk : KInvCA σ.st.S)
+    (hs : Step P E m σ a (.running σ')) (hq : σ.Q c = some q) (hu : q.phase.User) (hq' : σ'.Q c = some q')
+    (hu' : q'.phase.User) :
+    (σ'.st.S.stk c = σ.st.S.stk c ∧ q'.calls = q.calls) ∨
+      (σ'.st.S.stk c = σ.st.S.nF :: σ.st.S.stk c ∧ q'.calls = σ.st.S.nF :: q.calls) ∨
+      ∃ f, q.calls = f :: q'.calls ∧ σ'.st.S.stk c = (σ.st.S.stk c).tail := by
+  have hreg : lifeOf σ.st.S c ≠ none := by rw [live_iff_life.1 ((hσ c).1 (by simp [hq]))]; simp
+  have hs' := hs
+  by_cases hc : a.ctx = c
+  · subst hc
+    cases hs with
+    | tau hq₀ ht =>
+      simp only [Act.ctx] at hq hq'
+      rw [hq] at hq₀; cases hq₀
+      simp only [Config.next, CtlChange.apply, setAt_same, Option.some.injEq] at hq'
+      rw [← hq']
+      exact .inl ⟨rfl, congrArg (List.map _) (tauStep_frames ht).1⟩
+    | complete hq₀ hp =>
+      simp only [Act.ctx] at hq
+      rw [hq] at hq₀; cases hq₀; rw [hp] at hu; exact hu.elim
+    | @failed c q₀ x args lbls st' hq₀ hr hf =>
+      simp only [Act.ctx] at hq hq' hreg
+      rw [hq] at hq₀; cases hq₀
+      simp only [Config.next, CtlChange.apply, setAt_same, Option.some.injEq] at hq'
+      have hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []) := fun ⟨h₁, h₂, h₃⟩ => by
+        obtain ⟨ph, env, pay, cur, k, n⟩ := q
+        simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃; cases hr
+      rw [← hq']
+      exact .inl ⟨hF.failStack _ _ _ _ _ _ hf _ hreg, ((resume_frames hu hr hx).2 _ _ rfl).2⟩
+    | @op d q₀ r o out hq₀ hr ho hout =>
+      simp only [Act.ctx] at hq hq' hreg ⊢
+      rw [hq] at hq₀; cases hq₀
+      have hne : ∀ e q₂, out.fresh = some (e, q₂) → e ≠ d := by
+        rintro e q₂ hf rfl
+        cases r with
+        | core _ => obtain ⟨-, -, -, -, hn, -⟩ := hout; rw [hn] at hf; cases hf
+        | ext x args => exact hreg (hE.fresh _ _ _ _ _ _ _ _ hout hf)
+      have h' : setAt σ.Q d (if out.retire then none else some (resume P q out.w)) d = some q' := by
+        rw [← hq']
+        unfold Config.next CtlChange.apply
+        cases hf : out.fresh with
+        | none => rfl
+        | some eq => exact (setAt_ne _ _ (Ne.symm (hne eq.1 eq.2 hf))).symm
+      have hret : out.retire = false ∧ q' = resume P q out.w := by
+        cases hrt : out.retire with
+        | false => rw [hrt] at h'; simp [setAt] at h'; exact ⟨rfl, h'.symm⟩
+        | true => rw [hrt] at h'; simp [setAt] at h'
+      obtain ⟨hret, rfl⟩ := hret
+      by_cases hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
+      · exfalso
+        obtain ⟨ph, env, pay, cur, k, n⟩ := q
+        obtain ⟨h₁, h₂, h₃⟩ := hx
+        simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
+        cases hr
+        rw [outRel_core hout] at hu'; exact hu'.elim
+      · have hfr := resume_frames hu hr hx
+        cases r with
+        | ext x args => exact .inl ⟨hF.stack _ _ _ _ _ _ hout d hreg fun _ => hret, (hfr.2 _ _ rfl).1 _⟩
+        | core d' =>
+          have hw := outRel_core hout
+          obtain ⟨res, hsucc, -⟩ := hout
+          have hst := succ_stk hk hsucc
+          have hfr := hfr.1 d' rfl σ.st.S o
+          show (out.st.S.stk d = _ ∧ _) ∨ (out.st.S.stk d = _ ∧ _) ∨ ∃ f, _ ∧ out.st.S.stk d = _
+          rw [show resume P q out.w = resumeDone P q (result σ.st.S d' o).1 (result σ.st.S d' o).2 by rw [hw]; rfl]
+          have hnb : ¬ (Req.core d' : Req Θ X).IsBoot := (request_position hr).elim
+            (fun ⟨n, h, _⟩ => by rw [h] at hu; exact hu.elim) fun h => h.elim (fun h => absurd ⟨h.1, h.2.1, h.2.2.1⟩ hx)
+              fun h => h.2.2
+          cases d' with
+          | bootDerive | bootEnter | bootExit => exact absurd trivial hnb
+          | enter ps s =>
+            obtain ⟨c, t, -, -, -, he⟩ := hfr
+            rw [he]
+            exact .inr (.inl ⟨by simpa using hst.2 d, rfl⟩)
+          | exit =>
+            obtain ⟨I, k, -, hk', -, he⟩ := hfr
+            rw [he]
+            refine .inr (.inr ⟨I.frame, ?_, by simpa using hst.2 d⟩)
+            show (framesOf q.kont).map (·.frame) = _
+            rw [hk']; rfl
+          | _ => exact .inl ⟨hst d, hfr⟩
+  · rw [step_keeps hE hs hc hreg, hq] at hq'; cases hq'
+    refine .inl ⟨?_, rfl⟩
+    cases hs with
+    | tau => rfl
+    | complete => rfl
+    | failed _ _ hf => exact hF.failStack _ _ _ _ _ _ hf c hreg
+    | @op d q₀ r o out hd hr ho hout =>
+      have hcd : c ≠ d := fun h => hc h.symm
+      cases r with
+      | ext x args => exact hF.stack _ _ _ _ _ _ hout c hreg fun h => absurd h hcd
+      | core d' =>
+        obtain ⟨res, hsucc, -⟩ := hout
+        have hst := succ_stk hk hsucc
+        show out.st.S.stk c = _
+        cases d' <;> first | exact hst c | exact (hst.2 c).trans (ite_eq_right hcd)
+
+/-- **The stack of a context and its open invocations** (B2.9.1, B4.6.1; S2 C2, C6), on every prefix of every execution, from
+any point of the user code of the context, inside a call or not: the activation stack is made of the frames of the open
+invocations of its control, the current one first, above the frames `base` that were there below them. So a delimiter
+suspends the frame that comes next, that of its caller; the caller resumes when it is the current one again; and as long as
+the user code runs no frame of `base` is left. -/
+theorem run_stack {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) (hdd : DDSound Θ.ks.toK)
     (hF : E.KeepsFrames) {c : Nat} {h : List (Config (Ctl Θ X) × Act Θ X)} {σ : Config (Ctl Θ X)}
-    {s : RunState (Ctl Θ X)} {q : Ctl Θ X} (hr : Run (Step P E m) (.running σ) h s) (hσ : ControlLive σ)
-    (hk : KInvCA σ.st.S) (hq : σ.Q c = some q) (hb : q.phase.Begun) :
-    ∀ q', ctlAt c s = some q' → q'.phase.User → q.phase.User ∧ (stateAt s).stk c = σ.st.S.stk c := by
+    {s : RunState (Ctl Θ X)} {q : Ctl Θ X} {base : List Nat} (hr : Run (Step P E m) (.running σ) h s)
+    (hσ : ControlLive σ) (hk : KInvCA σ.st.S) (hq : σ.Q c = some q) (hb : q.phase.Begun)
+    (h0 : σ.st.S.stk c = q.calls ++ base) :
+    ∀ q', ctlAt c s = some q' → q'.phase.User → q.phase.User ∧ (stateAt s).stk c = q'.calls ++ base := by
   suffices ∀ {s s' : RunState (Ctl Θ X)} {h : List (Config (Ctl Θ X) × Act Θ X)}, Run (Step P E m) s h s' →
-      ∀ st₀ : List Nat, ∀ U : Prop,
+      ∀ U : Prop,
       (∀ σ, s = .running σ → ControlLive σ ∧ KInvCA σ.st.S ∧ lifeOf σ.st.S c ≠ none) →
-      (∀ q, ctlAt c s = some q → q.phase.Begun ∧ (q.phase.User → U ∧ (stateAt s).stk c = st₀)) →
-      ∀ q', ctlAt c s' = some q' → q'.phase.User → U ∧ (stateAt s').stk c = st₀ by
-    refine this hr _ _ (fun σ' hs => ?_) (fun q' h' => ?_)
+      (∀ q, ctlAt c s = some q → q.phase.Begun ∧ (q.phase.User → U ∧ (stateAt s).stk c = q.calls ++ base)) →
+      ∀ q', ctlAt c s' = some q' → q'.phase.User → U ∧ (stateAt s').stk c = q'.calls ++ base by
+    refine this hr _ (fun σ' hs => ?_) (fun q' h' => ?_)
     · cases hs
       exact ⟨hσ, hk, by rw [live_iff_life.1 ((hσ c).1 (by simp [hq]))]; simp⟩
     · rw [show ctlAt c (.running σ) = some q from hq] at h'; cases h'
-      exact ⟨hb, fun hu => ⟨hu, rfl⟩⟩
-  intro s s' h hr st₀ U
+      exact ⟨hb, fun hu => ⟨hu, h0⟩⟩
+  intro s s' h hr U
   induction hr with
   | nil => intro _ hc q' hq' hu; exact (hc q' hq').2 hu
   | @cons σ a s₁ s₂ h hs hr' ih =>
@@ -872,60 +975,49 @@ theorem run_frame {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
           · rw [hk q' hq']; intro hu
             generalize eventOf q σ.st.S a = e at hmv
             cases hmv <;> first | assumption | exact hu.elim
-        refine ⟨hbeg, fun hu' => ⟨(hu (huser hu')).1, Eq.trans ?_ (hu (huser hu')).2⟩⟩
-        show σ₁.st.S.stk c = σ.st.S.stk c
-        have hs' := hs
-        cases hs with
-        | tau => rfl
-        | complete => rfl
-        | failed _ _ hf => exact hF.failStack _ _ _ _ _ _ hf c hreg
-        | @op d q₀ r o out hd hr ho hout =>
-          cases r with
-          | ext x args =>
-            refine hF.stack _ _ _ _ _ _ hout c hreg fun hcd => ?_
-            subst hcd
-            cases hret : out.retire with
-            | false => rfl
-            | true =>
-              exfalso
-              have hnew : ∀ e q₁, out.fresh = some (e, q₁) → e ≠ c := fun e q₁ hf he =>
-                hreg (he ▸ hE.fresh _ x args σ.st o out e q₁ hout hf)
-              have : ctlAt c (.running (σ.next c ⟨if out.retire then none else some (resume P q₀ out.w),
-                  out.fresh⟩ out.st)) = none := by
-                show (σ.next c _ _).Q c = none
-                unfold Config.next CtlChange.apply
-                cases hf : out.fresh with
-                | none => simp [hret]
-                | some eq => obtain ⟨e, q₁⟩ := eq; simp [hret, Ne.symm (hnew e q₁ hf)]
-              rw [hq'] at this; cases this
-          | core d' =>
-            obtain ⟨res, hsucc, -⟩ := hout
-            have hst := succ_stk hk hsucc
-            by_cases hcd : c = d
-            · subst hcd
-              rw [hq₀] at hd; cases hd
-              rcases request_position hr with ⟨n, hph, -⟩ | ⟨-, hcur, hkont, -⟩ | ⟨-, -, hnb⟩
-              · exact absurd hph (hb n)
-              · exfalso
-                rcases step_move hE hσ hs' hq₀ hb with ⟨h', -⟩ | ⟨-, q₂, hmv, hk'⟩
-                · exact h' rfl
-                · rw [hk' q' hq'] at hu'
-                  generalize eventOf q σ.st.S _ = e at hmv
-                  obtain ⟨ph, env, pay, cur, k, n⟩ := q
-                  simp only at hcur hkont; subst hcur; subst hkont
-                  cases hmv <;> exact hu'.elim
-              · cases d' <;> first | exact hst c | exact absurd trivial hnb
-            · cases d' <;> first | exact hst c | exact (hst.2 c).trans (ite_eq_right hcd)
+        refine ⟨hbeg, fun hu' => ?_⟩
+        obtain ⟨hU, hst⟩ := hu (huser hu')
+        refine ⟨hU, ?_⟩
+        show σ₁.st.S.stk c = _
+        replace hst : σ.st.S.stk c = q.calls ++ base := hst
+        rcases step_stack hE hF hσ hk hs hq₀ (huser hu') hq' hu' with ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩ | ⟨f, h₁, h₂⟩
+        · rw [h₁, h₂, hst]
+        · rw [h₁, h₂, hst]; rfl
+        · rw [h₂, hst, h₁]; rfl
 
-/-- The part of `ControlFrameCoherence` owed by the scopes (B2.9.1), for the control `q` of context `c` in
-`σ`, whose user code started in the state `S₀` with the next identity `n₀`; `h` is the history since. It
+/-- On every prefix, the activation stack of a context stays that of the start of its user code as long as
+this user code runs and has no open call: every local step, operation, wait and resumption of its control is then in the
+invocation of the frame that is its current one (B2.9.1; S2 C2, C6). It is `run_stack` where no call is open. -/
+theorem run_frame {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) (hdd : DDSound Θ.ks.toK)
+    (hF : E.KeepsFrames) {c : Nat} {h : List (Config (Ctl Θ X) × Act Θ X)} {σ : Config (Ctl Θ X)}
+    {s : RunState (Ctl Θ X)} {q : Ctl Θ X} (hr : Run (Step P E m) (.running σ) h s) (hσ : ControlLive σ)
+    (hk : KInvCA σ.st.S) (hq : σ.Q c = some q) (hb : q.phase.Begun) (h0 : q.calls = []) :
+    ∀ q', ctlAt c s = some q' → q'.phase.User → q'.calls = [] →
+      q.phase.User ∧ (stateAt s).stk c = σ.st.S.stk c := fun q' hq' hu h => by
+  have := run_stack hE hdd hF hr hσ hk hq hb (base := σ.st.S.stk c) (by rw [h0]; rfl) q' hq' hu
+  rwa [h] at this
+
+/-- The frame that a delimiter suspends (B2.9.1, B4.6.1): when a control holds the continuations `N` above the invocation `I`
+and `k` below it, the stack is that of the calls opened by its callee, then its own frame, then the stack of its caller. -/
+theorem frame_suspended {N k : List (Kont Θ X)} {I : Invocation} {q : Ctl Θ X} {base stk : List Nat}
+    (hk : q.kont = N ++ .frame I :: k) (h : stk = q.calls ++ base) :
+    stk = (framesOf N).map (·.frame) ++ I.frame :: ((framesOf k).map (·.frame) ++ base) := by
+  have happ : ∀ N : List (Kont Θ X), framesOf (N ++ .frame I :: k) = framesOf N ++ I :: framesOf k := fun N => by
+    induction N with
+    | nil => rfl
+    | cons κ N ih => cases κ <;> simp only [List.cons_append, framesOf, ih]
+  rw [h, Ctl.calls, hk, happ]; simp
+
+/-- The part of `ControlFrameCoherence` owed by the scopes and by the calls (B2.9.1), for the control `q` of context `c` in
+`σ`, whose user code started with the next identity `n₀`, above the frames `base`; `h` is the history since. It
 relates references of the control: it does not say that the storage of a unit whose O13 is due is alive
 (`unit_stable`, and the contrast of the O12 on the owner). -/
-structure FrameCoherent (c n₀ : Nat) (S₀ : SC) (h : List (Config (Ctl Θ X) × Act Θ X)) (σ : Config (Ctl Θ X))
+structure FrameCoherent (c n₀ : Nat) (base : List Nat) (h : List (Config (Ctl Θ X) × Act Θ X)) (σ : Config (Ctl Θ X))
     (q : Ctl Θ X) : Prop where
-  /-- The invocation of the control is that of the current frame of its context. -/
-  frame : q.phase.User → σ.st.S.stk c = S₀.stk c
-  /-- The live activations are nested in the order of their entries, all in this invocation. -/
+  /-- The invocation of the control is that of the current frame of its context, and each open call has its own frame, above
+  that of its caller. -/
+  frame : q.phase.User → σ.st.S.stk c = q.calls ++ base
+  /-- The live activations are nested in the order of their entries, those of a callee inside those of its caller. -/
   nested : (q.live.map (·.1.id)).Pairwise (· > ·)
   entered : ∀ p ∈ q.live, Ev.enter p.1.id p.1.decl ∈ trail c h
   /-- No retired activation is live again. -/
@@ -954,7 +1046,8 @@ theorem frame_coherent {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawf
     (hdd : DDSound Θ.ks.toK) (hF : E.KeepsFrames) {c : Nat} {h : List (Config (Ctl Θ X) × Act Θ X)}
     {σ σ' : Config (Ctl Θ X)} {q q' : Ctl Θ X} (hr : Run (Step P E m) (.running σ) h (.running σ'))
     (hσ : ControlLive σ) (hk : KInvCA σ.st.S) (hq : σ.Q c = some q) (h0 : q.Starts)
-    (hq' : σ'.Q c = some q') : FrameCoherent c q.next σ.st.S h σ' q' := by
+    {base : List Nat} (hbase : σ.st.S.stk c = q.calls ++ base) (hq' : σ'.Q c = some q') :
+    FrameCoherent c q.next base h σ' q' := by
   obtain ⟨-, -, hL⟩ := reached hE hr hσ hq h0 (show ctlAt c (.running σ') = some q' from hq')
   have due : ∀ p ∈ q'.live, ∀ u, p.1.unit = some u → .create p.1.id u ∈ trail c h ∧
       .free p.1.id u ∉ trail c h := by
@@ -976,7 +1069,7 @@ theorem frame_coherent {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawf
     obtain ⟨s₁, h₁, hs, h₂⟩ := hr.at
     obtain ⟨-, hbeg, -⟩ := reached hE h₁ hσ hq h0 (show ctlAt c (.running σa) = some qa from hqa)
     exact ⟨ha, σa, a, hb, qa, s₁, rfl, hc, hqa, hbeg, hev, hs, h₂⟩
-  refine ⟨fun hu => (run_frame hE hdd hF hr hσ hk hq h0.user.begun q' hq' hu).2, hL.sorted, fun p hp => ?_,
+  refine ⟨fun hu => (run_stack hE hdd hF hr hσ hk hq h0.user.begun hbase q' hq' hu).2, hL.sorted, fun p hp => ?_,
     fun i hi p hp => ((activations_fresh hE (h₂ := []) (s := .running σ') (by simpa using hr) hσ hq
       h0.user.begun h0.live).2.2 i hi).2 q' hq' p hp, fun p hp u hu => ⟨(due p hp u hu).1, (due p hp u hu).2, ?_⟩,
     fun p hp p' hp' u u' hu hu' he => ?_⟩
@@ -1070,16 +1163,17 @@ theorem run_stays {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
     | stopped σ₁ => cases hs; exact .refl _ _
 
 /-- B2.1.3, B2.3.1, B2.9.1: stability of an internal unit. After its O14, whose owner is a place directly owned
-by the current frame, on every prefix whose transitions spare its root and this owner, and as long as the user
-code of the context runs, the root and its owner stay usable, with the same owners, and so does every place
+by a frame, on every prefix whose transitions spare its root and this owner, and as long as the user
+code of the context runs and has not left this frame, the root and its owner stay usable, with the same owners, and so does every place
 of the unit. The life of the owner is established from the preconditions of the O14, not assumed. -/
 theorem unit_stable {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) (hdd : DDSound Θ.ks.toK)
     (hF : E.KeepsFrames) {σa σ' : Config (Ctl Θ X)} {a : Act Θ X} {s₁ : RunState (Ctl Θ X)}
-    {h : List (Config (Ctl Θ X) × Act Θ X)} {q q' : Ctl Θ X} {i f : Nat} {u : UnitRef} {pl : Place}
+    {h : List (Config (Ctl Θ X) × Act Θ X)} {q q' : Ctl Θ X} {i f : Nat} {u : UnitRef} {pl : Place} {base : List Nat}
     (hs : Step P E m σa a s₁) (hr : Run (Step P E m) s₁ h (.running σ')) (hσ : ControlLive σa)
     (hk : KInvCA σa.st.S) (hq : σa.Q a.ctx = some q) (hb : q.phase.Begun)
     (he : eventOf q σa.st.S a = some (.create i u)) (ho : σa.st.S.P[u.owner]? = some pl)
-    (hof : pl.owner = .frame f) (hf : f ∈ σa.st.S.stk a.ctx) (hroot : Isolated Θ u.root h)
+    (hof : pl.owner = .frame f) (hbase : σa.st.S.stk a.ctx = q.calls ++ base)
+    (hf : f ∈ base ∨ f ∈ q'.calls) (hroot : Isolated Θ u.root h)
     (hown : Isolated Θ u.owner h) (hq' : σ'.Q a.ctx = some q') (hu' : q'.phase.User) :
     (∃ pr, σ'.st.S.P[u.root]? = some pr ∧ pr.owner = .place u.owner) ∧ σ'.st.S.P[u.owner]? = some pl ∧
       σ'.st.S.flat.Usable u.owner ∧ ∀ l, partOf σ'.st.S.P l u.root → σ'.st.S.flat.Usable l := by
@@ -1105,10 +1199,11 @@ theorem unit_stable {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
   -- the spared places
   have so := run_stays hE hdd hr hk₁ (Nat.lt_of_lt_of_le hlt g₁.len) hown
   have sr := run_stays hE hdd hr hk₁ hrp.1 hroot
-  have hframe := (run_frame hE hdd hF (hr₁.append hr) hσ hk hq hb q' hq' hu').2
+  have hframe := (run_stack hE hdd hF (hr₁.append hr) hσ hk hq hb hbase q' hq' hu').2
   have huo : σ'.st.S.flat.Usable u.owner :=
     .frame (so.place.trans ho₁.1) (so.dead.trans ho₁.2) hof
-      (SC.mem_frames.2 ⟨a.ctx, by rw [show σ'.st.S.stk a.ctx = _ from hframe]; exact hf⟩)
+      (SC.mem_frames.2 ⟨a.ctx, by
+        rw [show σ'.st.S.stk a.ctx = _ from hframe]; exact List.mem_append.2 hf.symm⟩)
   have hur : σ'.st.S.flat.Usable u.root := .place (sr.place.trans hpr) (sr.dead.trans hdr) hpo huo
   refine ⟨⟨pr', sr.place.trans hpr, hpo⟩, so.place.trans ho₁.1, huo, fun l hl => ?_⟩
   have hw := (run_kInvCA hE hdd hr hk₁).1.1.2

@@ -24,7 +24,7 @@ def Plan.size : Plan Θ X → Nat
   | .op _ _ p q | .seq p q | .cond _ p q | .edge _ p q => p.size + q.size + 1
   | .loop p | .block _ _ p | .register _ p => p.size + 1
   | .scope _ p => p.size + 2
-  | .skip | .exit _ _ | .trap | .intro _ _ => 0
+  | .skip | .exit _ _ | .trap | .intro _ _ | .call _ => 0
 
 theorem Plan.size_atEdge (w : Option Way) : ∀ p : Plan Θ X, (p.atEdge w).size ≤ p.size
   | .op _ _ p q | .seq p q | .cond _ p q => by
@@ -36,7 +36,7 @@ theorem Plan.size_atEdge (w : Option Way) : ∀ p : Plan Θ X, (p.atEdge w).size
   | .loop p | .block _ _ p | .scope _ p => by
     have := size_atEdge w p
     simp only [Plan.atEdge, Plan.size]; omega
-  | .register _ _ | .skip | .exit _ _ | .trap | .intro _ _ => Nat.le_refl _
+  | .register _ _ | .skip | .exit _ _ | .trap | .intro _ _ | .call _ => Nat.le_refl _
 
 /-! ## The domain of the predicates -/
 
@@ -51,7 +51,7 @@ def Ctl.Done (q : Ctl Θ X) : Prop := q.cur = .run .skip ∧ q.kont = []
 /-- A relation on the controls of the context `c` and the states, kept by the permitted interference and by each step
 of the control, at whose points the plan is completed, stops by `trap`, has a local step, or has a head demand
 that is formed, legal and without the failure of an O14 (B1.7, B2.1.4). Each head demand is covered (B3.9.1). It has
-no extension head. -/
+no extension head, and no call: the relation is on one invocation (B4.3). -/
 structure SafeRel (P : Program Θ X) (m : Mach) (c : Nat) (rely : Nat → Shared → Shared → Prop)
     (R : Ctl Θ X → Shared → Prop) : Prop where
   user : ∀ {q st}, R q st → q.phase.User
@@ -63,6 +63,7 @@ structure SafeRel (P : Program Θ X) (m : Mach) (c : Nat) (rely : Nat → Shared
     ∃ r, request P q = some (.core r) ∧ Legal c r st ∧ ¬ Fails c r st
   covered : ∀ {q st h x alt fail}, R q st → q.cur = .run (.op h x alt fail) →
     NoUncoveredAt m c (fun env s => env = q.env ∧ s = st) h
+  single : ∀ {q st}, R q st → ∀ cl, q.cur ≠ .run (.call cl)
 
 /-! ## Positions -/
 
@@ -78,6 +79,7 @@ def Kont.static : Kont Θ X → Kont Θ X
   | .seq q => .seq q
   | .loop p => .loop p
   | .block ℓ x => .block ℓ x
+  | .frame I => .frame I
 
 /-- The continuations `k` are at the static position `K`, and the bodies registered in each open scope have a size
 smaller than the bound that `K` gives it. -/
@@ -90,7 +92,7 @@ def Situated : List (Kont Θ X × Nat) → List (Kont Θ X) → Prop
 def lexBound : List (Kont Θ X × Nat) → Option Nat
   | [] => none
   | (.scope A, n) :: K => if A.decl.region then lexBound K else some n
-  | (.closing _ _ _ _ _, _) :: _ => none
+  | (.closing _ _ _ _ _, _) :: _ | (.frame _, _) :: _ => none
   | (.seq _, _) :: K | (.loop _, _) :: K | (.block _ _, _) :: K => lexBound K
 
 /-- The points of `R` where the active evaluation is `cur`, at the position `K`. -/
@@ -501,7 +503,7 @@ theorem situated_onLexical {f : Activation Θ X → Activation Θ X} (hd : ∀ A
           refine ⟨by simp only [Kont.static, hd], fun A' h => ?_, hk⟩
           cases h
           exact hb n (by simp [lexBound, hr]) A (ha A rfl)
-      | closing => simp [onLexical] at h
+      | closing | frame => simp [onLexical] at h
       | seq | loop | block =>
         simp only [Kont.static] at hs; subst hs
         simp only [onLexical] at h
@@ -517,10 +519,12 @@ theorem run_tau (hR : SafeRel P m c rely R) {q : Ctl Θ X} {st : Shared} (hq : R
   · rw [hc] at h; exact absurd (by simpa using h) h₂
   · exact h
   · rcases request_user hu h with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ |
-      ⟨_, _, _, h, -⟩ <;> rw [hc] at h
-    · exact absurd (by simpa using h) (h₃ _ _ _ _)
-    · exact absurd (by simpa using h) h₁
-    all_goals cases h
+      ⟨_, _, _, h, -⟩ | ⟨_, _, h, -⟩ | ⟨_, _, h, -⟩
+    · rw [hc] at h; exact absurd (by simpa using h) (h₃ _ _ _ _)
+    · rw [hc] at h; exact absurd (by simpa using h) h₁
+    iterate 3 rw [hc] at h; cases h
+    · exact absurd h (hR.single hq _)
+    · rw [hc] at h; exact absurd (by simpa using h) h₁
 
 /-- `derive_complete` on every plan, by induction on its size. -/
 theorem derived_all (hR : SafeRel P m c rely R) : ∀ (n : Nat) (p : Plan Θ X), p.size < n →
@@ -536,6 +540,7 @@ theorem derived_all (hR : SafeRel P m c rely R) : ∀ (n : Nat) (p : Plan Θ X),
     | op h x a f => exact derived_core hR (sz a (by simp only [Plan.size]; omega)) K Out hO hb hne
     | skip => exact .skip (kept _) ((hO none _).2 ⟨rfl, hne⟩)
     | trap => exact .trap (kept _)
+    | call cl => obtain ⟨q, hq, hc, -⟩ := hp₀; exact absurd hc (hR.single hq _)
     | seq p q =>
       simp only [Plan.size] at hb sz
       obtain ⟨O₁, hO₁⟩ := exact_exists R ((.seq q, 0) :: K)

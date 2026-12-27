@@ -29,7 +29,7 @@ def Skel.Base : Skel → Prop
   | .scope d p => d.ends = [] ∧ p.Base
   | .register a p => a.region.ends = [] ∧ p.Base
   | .edge _ _ _ => False
-  | .skip | .exit _ _ | .trap | .intro _ _ => True
+  | .skip | .exit _ _ | .trap | .intro _ _ | .call => True
 
 instance : (p : Skel) → Decidable p.Base
   | .op h _ p q =>
@@ -44,13 +44,14 @@ instance : (p : Skel) → Decidable p.Base
     have := instDecidableBase p
     inferInstanceAs (Decidable (_ ∧ _))
   | .edge _ _ _ => .isFalse id
-  | .skip | .exit _ _ | .trap | .intro _ _ => .isTrue trivial
+  | .skip | .exit _ _ | .trap | .intro _ _ | .call => .isTrue trivial
 
 /-! ## Formation errors -/
 
 /-- The causes of a formation error (B3.5.7).
 
-* outside the represented plans: `prepared`, ends already inserted; `unsupported`, an operation of an extension;
+* outside the represented plans: `calls`, a call, which is outside the fragment of this computation and says nothing on a
+  modular derivation; `prepared`, ends already inserted; `unsupported`, an operation of an extension;
 * ambiguous designation: `unresolved` and `ambiguous`, an operand without a role, or with two at a join (B3.2.1);
   `role`, a required authority with two origins, holders or routes at a join (B3.2.1, B3.2.3); `collision`, an O4 onto a unit with an open
   occurrence (B3.5.5, step 1); `conditional`, two lists of ends at one boundary (B3.5.2);
@@ -60,6 +61,7 @@ instance : (p : Skel) → Decidable p.Base
 * individual ends that cannot be scheduled: `cyclic` (B3.5.6); `unnamed`, no operand designates the role; `nowhere`, the
   plan has no boundary at the frontier (B3.5.5, step 5). -/
 inductive Cause where
+  | calls (i : Nat)
   | prepared
   | unsupported (i : Nat)
   | unresolved (i : Nat)
@@ -179,6 +181,7 @@ def Doubled (e : Option (Spot × (Issue × Node))) (r : Role) : Prop :=
 
 /-- The formation errors of a plan (B3.5.2, B3.5.5, B3.5.6, B3.5.7). -/
 def Faulty : Cause → Prop
+  | .calls i => P.sub i = some .call
   | .prepared => ¬ P.Base
   | .unsupported i => ∃ v, Γ.Reached P v ∧ v.1.cur = .run i ∧ ∃ x p q, P.sub i = some (.op .other x p q)
   | .unresolved i => ∃ v, Γ.Reached P v ∧ ∃ os, Γ.asks P v.1 = some (i, os) ∧ ∃ o ∈ os, v.2.desig o = none
@@ -225,14 +228,14 @@ def Skel.fresh : Skel → Nat
   | .loop p | .scope _ p | .register _ p => p.fresh
   | .block ℓ _ p => max (ℓ + 1) p.fresh
   | .exit w _ => w.target + 1
-  | .skip | .trap | .intro _ _ => 0
+  | .skip | .trap | .intro _ _ | .call => 0
 
 /-- The edges that can close an activation of a plan: the normal end, and the transfers. -/
 def Skel.ways : Skel → List (Option Way)
   | .op _ _ p q | .seq p q | .cond p q | .edge _ p q => p.ways ++ q.ways
   | .loop p | .scope _ p | .register _ p | .block _ _ p => p.ways
   | .exit w _ => [some w]
-  | .skip | .trap | .intro _ _ => []
+  | .skip | .trap | .intro _ _ | .call => []
 
 /-- The boundaries of the body of an action at the position `i`, for the closing edge `v`: those of the bodies registered
 inside belong to other closings. -/
@@ -242,7 +245,7 @@ def Skel.points (ws : List (Option Way)) (v : Option (Option Way)) : Nat → Ske
   | i, .cond p q => .branch i true v :: .branch i false v :: (points ws v (i + 1) p ++ points ws v (i + 1 + p.size) q)
   | i, .loop p | i, .block _ _ p => points ws v (i + 1) p
   | i, .scope _ p => .body i v :: (ws.map fun w => .freed i w v) ++ points ws v (i + 1) p
-  | _, .register _ _ | _, .skip | _, .exit _ _ | _, .trap | _, .intro _ _ => []
+  | _, .register _ _ | _, .skip | _, .exit _ _ | _, .trap | _, .intro _ _ | _, .call => []
 
 /-- The body of an action with the ends of each closing edge (B3.5.5, B5.6.2): one alternative for each edge of `ws`. -/
 def choose (f : Option Way → Plan Θ X) (p : Plan Θ X) : List (Option Way) → Plan Θ X
@@ -472,13 +475,16 @@ def table (l : List (Arc × Option (List Role))) : List (Slot × List EndOp) :=
     | _ => none
 
 /-- The placement of the individual ends in a skeleton: the boundaries with their ends, or a formation error; no result when
-the fuel runs out. It reads no contract (B3.1.1). -/
+the fuel runs out. It reads no contract (B3.1.1). A call is reported before anything else, wherever it is in the plan (B3.6.3). -/
 def placement (n : Nat) : Option (Except Cause (List (Slot × List EndOp))) :=
-  if P.Base then
-    (exploreFlow Γ P n).bind fun F => (orders Γ P n (F.steps Γ P)).map fun l => match causes Γ P F l with
-      | c :: _ => .error c
-      | [] => .ok (table Γ P l)
-  else some (.error .prepared)
+  match P.called with
+  | some i => some (.error (.calls i))
+  | none =>
+    if P.Base then
+      (exploreFlow Γ P n).bind fun F => (orders Γ P n (F.steps Γ P)).map fun l => match causes Γ P F l with
+        | c :: _ => .error c
+        | [] => .ok (table Γ P l)
+    else some (.error .prepared)
 
 /-- The ends of a table at a boundary. -/
 def endsIn (t : List (Slot × List EndOp)) (p : Slot) : List EndOp := (pick t p).getD []

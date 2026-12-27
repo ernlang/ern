@@ -37,9 +37,9 @@ section
 variable {Γ : Decls} {K : Skel} {Θ : Contracts} {G : Rules} {N : NKey → Prop} {ρ : Naming} {val : NKey → Option LVal}
   {st st' : Shared} {t : Atom → Bool} (hG : G.Sound Θ) (hp : Rep Γ K Θ G N ρ val st t) {env : Env} (he : Gives env val)
 
-/-- A demand of the user code: its context keeps its frames (B1.6). -/
+/-- A demand of the user code inside one invocation: its context keeps its frames (B1.6, B4.6.1). -/
 def Demand.Inner : Demand Θ → Prop
-  | .bootDerive _ _ _ | .bootEnter _ _ | .bootExit | .join _ => False
+  | .bootDerive _ _ _ | .bootEnter _ _ | .bootExit | .enter _ _ | .exit | .join _ => False
   | _ => True
 
 include hG hp in

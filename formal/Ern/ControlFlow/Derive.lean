@@ -33,12 +33,14 @@ inductive Layer (Θ : Contracts) (X : Type) where
   | opened (A : Activation Θ X)
   | shut (v : Option LVal) (A : Activation Θ X) (t : List (Todo Θ X))
 
-/-- The layers of the continuations of a control, the innermost first (B2.2.2). -/
+/-- The layers of the continuations of a control, the innermost first (B2.2.2), in its current invocation: those of a caller
+are set aside with it (B4.6.1). -/
 def layersOf : List (Kont Θ X) → List (Layer Θ X)
   | [] => []
   | .scope A :: k => .opened A :: layersOf k
   | .closing _ v A _ t :: k => .shut v A t :: layersOf k
   | .seq _ :: k | .loop _ :: k | .block _ _ :: k => layersOf k
+  | .frame _ :: _ => []
 
 /-- The update of the enclosing lexical activation (B2.2.2, B2.7.1), read on the layers. -/
 def onLayers (f : Activation Θ X → Activation Θ X) : List (Layer Θ X) → Option (List (Layer Θ X))
@@ -55,7 +57,7 @@ theorem layersOf_onLexical (f : Activation Θ X → Activation Θ X) (k : List (
       by_cases h : A.decl.region
       · simp only [onLexical, layersOf, onLayers, h, ite_true, ← ih, Option.map_map]; rfl
       · simp [onLexical, layersOf, onLayers, h]
-    | closing => rfl
+    | closing | frame => rfl
     | seq | loop | block =>
       simp only [onLexical, layersOf, ← ih, Option.map_map]; rfl
 
@@ -355,6 +357,7 @@ def Last (A : D.Fact) (Out : Outs D) (O : List D.Ob) : Code Θ X → Prop
       ∀ L pt, D.γ A c L pt → ∃ v, (∀ o, e = some o → o.eval pt.env = v ∧ v ≠ none) ∧
         (e = none → v = none) ∧ D.γ B c L ⟨pt.env, v, pt.st⟩
   | .run .trap => True
+  | .run (.call _) => False
   | .run (.edge _ _ q) => Derives D E m c A (.run q) Out O
   | .run (.intro x e) => ∃ B, Kept D c B ∧ Out none = some B ∧
       (Settled D O → ∀ L pt, D.γ A c L pt → ∃ v L', e.eval pt.env = some v ∧
@@ -435,6 +438,7 @@ def Accepts (Out : Outs D) : Outs D → List (Kont Θ X) → Prop
       Settled D o ∧ (∀ w F, O₁ w = some F → Shutting D c A.decl w F (G w)) ∧
       (∀ w F T, O₁ w = some F → Remains D c A.decl w F T → Derives D E m c (G w T) (.close w A.decl T) O₂ o) ∧
       Accepts Out O₂ k
+  | _, .frame _ :: _ => False
   | O₁, .closing w _ A _ t :: k => ∃ (O₂ : Outs D) (G : D.Fact) (o : List D.Ob), Settled D o ∧
       (∀ w', O₁ (some w') = none) ∧ (∀ F, O₁ none = some F → Resumes D c A.decl (t.map .static) F G) ∧
       (∀ F, O₁ none = some F → Derives D E m c G (.close w A.decl (t.map .static)) O₂ o) ∧ Accepts Out O₂ k
@@ -479,6 +483,7 @@ theorem Accepts.mono {Out O₁ O₂ : Outs D} {k : List (Kont Θ X)} (hle : Outs
         exact hr F' hF' L A' v t pt hA ht (e _ _ hp)
       · obtain ⟨F', hF', -⟩ := hle _ F hF
         exact hn F' hF'
+    | frame => exact h.elim
 
 variable (D E m c) in
 /-- A fact of the current code holds for the control `q` in the shared state `st`, and the rest of its evaluation is
@@ -530,7 +535,7 @@ theorem onLexical_accepts {Out : Outs D} {f : Activation Θ X → Activation Θ 
   | cons a k ih =>
     intro k' O₁ h hk
     cases a with
-    | closing => cases h
+    | closing | frame => cases h
     | scope A =>
       by_cases hr : A.decl.region
       · simp only [onLexical, hr, ite_true] at h
@@ -652,7 +657,7 @@ theorem holds_tau {Out : Outs D} {q q' : Ctl Θ X} {st : Shared} (h : Holds D E 
         cases ht
         obtain ⟨O₂, G, o, hd, hc, hn, hk⟩ := hk
         exact ⟨O₂, hk, .inl ⟨_, o, hn _ B _ hB ⟨_, A', _, rfl, e _ _ hp, rfl⟩, hd, hc _ B hB _ _ _ rfl (e _ _ hp)⟩⟩
-      | closing => cases ht
+      | closing | frame => cases ht
   | run p =>
     obtain ⟨A₀, O₀, o₀, hj, hd, hp, hk⟩ := h
     obtain ⟨A, O₁, o, e, hs, hle, hd', hj', hl⟩ := hj.inv
@@ -660,7 +665,7 @@ theorem holds_tau {Out : Outs D} {q q' : Ctl Θ X} {st : Shared} (h : Holds D E 
     have hk := hk.mono hle
     have hd := hd' hd
     cases p with
-    | op | trap | scope => cases ht
+    | op | trap | scope | call => cases ht
     | skip =>
       cases k with
       | nil => cases ht
@@ -689,6 +694,7 @@ theorem holds_tau {Out : Outs D} {q q' : Ctl Θ X} {st : Shared} (h : Holds D E 
           cases ht
           obtain ⟨O₂, G, o, hd, -, hr, hn, hk⟩ := hk
           exact ⟨O₂, hk, .inl ⟨G, o, hn A hl, hd, hr A hl _ _ _ _ _ rfl rfl hp⟩⟩
+        | frame => exact hk.elim
     | seq p q =>
       cases ht
       obtain ⟨O₂, o₁, o₂, h₁, h₂, h₃, hdd⟩ := hl
@@ -752,6 +758,20 @@ theorem holds_tau {Out : Outs D} {q q' : Ctl Θ X} {st : Shared} (h : Holds D E 
       cases hL
       exact done hB hsB hpB (onLexical_accepts (f := (·.enroll ⟨a, vs, p⟩)) (fun _ => rfl) hk₁ hk)
 
+theorem holds_call {Out : Outs D} {q : Ctl Θ X} {st : Shared} {cl : Call} (h : Holds D E m c Out q st)
+    (hc : q.cur = .run (.call cl)) : False := by
+  unfold Holds at h; rw [hc] at h
+  obtain ⟨_, _, _, hj, -⟩ := h
+  obtain ⟨_, _, _, -, -, -, -, -, hl⟩ := hj.inv
+  exact hl
+
+theorem holds_ending {Out : Outs D} {q : Ctl Θ X} {st : Shared} (h : Holds D E m c Out q st)
+    (hc : q.cur = .run .skip) (he : q.Ending) : False := by
+  obtain ⟨I, k, hk⟩ := he
+  unfold Holds at h; rw [hc] at h
+  obtain ⟨_, _, _, -, -, -, h⟩ := h
+  rw [hk] at h; exact h
+
 /-- What the invariant gives where a control issues a request (B1.7): the request is formed and legal in the current
 state, before any observation. That of an O14 does not fail (B2.1.4). The O7 of the epilogue is the boot
 control's: the plan says nothing of it. -/
@@ -761,7 +781,7 @@ theorem holds_request {P : Program Θ X} {Out : Outs D} {q : Ctl Θ X} {st : Sha
     (reqIface E).Legal c r st ∧ ∀ d, r = .core d → ¬ Fails c d st := by
   obtain ⟨ph, env, pay, cur, k, nx⟩ := q
   rcases request_user hu hr with ⟨hd, x, a, f, h', hreq⟩ | ⟨h₁, h₂, h₃, -⟩ | ⟨A, p, u, dm, h', hun, hreq, rfl⟩ |
-    ⟨w, A, e, t, dm, h', hreq, rfl⟩ | ⟨w, A, u, h', hun, rfl⟩
+    ⟨w, A, e, t, dm, h', hreq, rfl⟩ | ⟨w, A, u, h', hun, rfl⟩ | ⟨cl, t, h', -, rfl⟩ | ⟨I, k', h', hk', rfl⟩
   · simp only at h' hreq; subst h'
     obtain ⟨A₀, O₀, o₀, hj, hdis, hp, -⟩ := h
     obtain ⟨A, O₁, o, e, -, -, hd', -, hl⟩ := hj.inv
@@ -803,6 +823,8 @@ theorem holds_request {P : Program Θ X} {Out : Outs D} {q : Ctl Θ X} {st : Sha
     · obtain ⟨F', O₂, o', e', -, -, hd', -, M, B, -, -, -, h₁, -⟩ := hj.inv
       exact (h₁ (hd' hdis) _ _ _ _ rfl hun (e' _ _ hp)).1
     · rw [hun] at hn; cases hn
+  · simp only at h'; subst h'; exact (holds_call h rfl).elim
+  · exact (holds_ending h h' ⟨I, k', hk'⟩).elim
 
 /-- A successful transition of the acting context keeps the invariant and satisfies the duty of its position, for
 every admissible observation, and so does a declared failure of an extension (B1.7; B2.1.4, B2.8.1). -/
@@ -826,7 +848,7 @@ theorem holds_op {P : Program Θ X} {Out : Outs D} {q : Ctl Θ X} {st : Shared}
     obtain ⟨res, hs, hw, -⟩ := hout
     rw [hw]; exact h o res out.st ho hs
   rcases request_user hu hr with ⟨hd, x, alt, fail, h', hreq⟩ | ⟨h₁, h₂, h₃, -⟩ | ⟨A, p, u, dm, h', hun, hreq, rfl⟩ |
-    ⟨w, A, e, t, dm, h', hreq, rfl⟩ | ⟨w, A, u, h', hun, rfl⟩
+    ⟨w, A, e, t, dm, h', hreq, rfl⟩ | ⟨w, A, u, h', hun, rfl⟩ | ⟨cl, t, h', -, rfl⟩ | ⟨I, k', h', hk', rfl⟩
   · simp only at h' hreq; subst h'
     obtain ⟨A₀, O₀, o₀, hj, hdis, hp, hk⟩ := h
     obtain ⟨A, O₁, o, e, -, hle, hd', -, hst⟩ := hj.inv
@@ -936,6 +958,8 @@ theorem holds_op {P : Program Θ X} {Out : Outs D} {q : Ctl Θ X} {st : Shared}
       exact ⟨O₂, hk.mono hle, .inr ⟨rfl, rfl, M, B, hM, hB, hO, h₂,
         (h₁ (hd' hdis) _ _ _ _ rfl hun (e' _ _ hp)).2 ob res st' hs⟩⟩
     · rw [hun] at hn; cases hn
+  · simp only at h'; subst h'; exact (holds_call h rfl).elim
+  · exact (holds_ending h h' ⟨I, k', hk'⟩).elim
 
 /-! ## Local correctness -/
 
@@ -947,19 +971,13 @@ structure Starts (A : D.Fact) (p : Plan Θ X) (Out : Outs D) (σ₀ : Config (Ct
   control : ∃ q₀, σ₀.Q c = some q₀ ∧ q₀.phase.User ∧ q₀.cur = .run p ∧ q₀.kont = [] ∧
     D.γ A c [] ⟨q₀.env, q₀.pay, σ₀.st⟩
 
-/-- A completed plan issues no request but the O7 of the epilogue (B1.6). -/
+/-- A completed plan issues no request but the O7 of the epilogue (B1.6), and those of the end of its invocation
+(B4.6.1). -/
 theorem request_skip {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hr : request P q = some r)
     (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) (hu : q.phase.User := by assumption) :
-    q.cur ≠ .run .skip := by
-  obtain ⟨ph, env, pay, cur, k, nx⟩ := q
-  rintro h
-  simp only at h; subst h
-  cases ph with
-  | entry => cases k with
-    | nil => exact hx ⟨rfl, rfl, rfl⟩
-    | cons => cases hr
-  | body => cases hr
-  | _ => exact hu.elim
+    q.cur = .run .skip → q.Ending :=
+  (request_position hr).elim (fun ⟨n, h, _⟩ => by rw [h] at hu; exact hu.elim)
+    fun h => h.elim (fun h => absurd ⟨h.1, h.2.1, h.2.2.1⟩ hx) fun h => h.2.1
 
 /-- The invariant of `derive_sound` along the prefixes of context `c`. After the epilogue of the entry the control is
 the boot control again, of which the plan says nothing. -/
@@ -1044,7 +1062,7 @@ theorem localRun_holds {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Pl
             simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃; cases hr; rfl
           subst this
           obtain ⟨res, -, hw, -⟩ := hout
-          exact .inr (.inl (by rw [hw]; simp [resume, resumeDone, h₁, h₂]))
+          exact .inr (.inl (by rw [hw]; simp [resume, resumeDone, h₁, h₂, h₃]))
         · exact .inl ⟨by rw [(resume_phase hu (request_skip hr hx) out.w).1]; exact hu,
             ((holds_op hg hu hr hx).1 o out ho hout).2 hnr⟩
       · simp [request, h] at hr
@@ -1147,6 +1165,7 @@ theorem holds_assured {P : Program Θ X} {Out : Outs D} {σ : Config (Ctl Θ X)}
         | closing =>
           obtain ⟨O₁, A, B, -, -, -, hB, _, _, _, -, hx, -⟩ := hg
           rw [hx w] at hB; cases hB
+        | frame => obtain ⟨_, _, _, -, -, -, -, hk⟩ := hg; exact hk.elim
     | run p =>
       obtain ⟨A₀, O₀, o₀, hj, hd, hp, hk⟩ := hg
       obtain ⟨A, O₁, o, e, -, -, hd', -, hl⟩ := hj.inv
@@ -1165,8 +1184,12 @@ theorem holds_assured {P : Program Θ X} {Out : Outs D} {σ : Config (Ctl Θ X)}
       | skip =>
         cases k with
         | nil => exact .inr (.inr ⟨rfl, .inl rfl⟩)
-        | cons f k => cases f <;> cases ht
+        | cons f k => cases f with
+          | frame =>
+            cases k <;> exact hk.elim
+          | _ => cases ht
       | seq | loop | block | edge => cases ht
+      | call => exact hl.elim
       | scope d p =>
         have := (tauStep_iff.2 ⟨hu, .inl ⟨d, p, rfl, rfl⟩⟩).symm.trans ht₀
         cases this

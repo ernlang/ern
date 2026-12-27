@@ -77,6 +77,7 @@ def Skel.ren : Skel → Skel
   | .block ℓ x p => .block ℓ (x.map f.name) p.ren
   | .exit w o => .exit w (o.map (·.ren f))
   | .trap => .trap
+  | .call => .call
   | .scope d p => .scope (d.ren f) p.ren
   | .intro x o => .intro (f.name x) (o.ren f)
   | .register a p => .register (a.ren f) p.ren
@@ -175,14 +176,20 @@ namespace Skel
 @[simp] theorem size_ren : ∀ {P : Skel}, (P.ren f).size = P.size
   | .op _ _ p q | .seq p q | .cond p q | .edge _ p q => by simp only [ren, size, size_ren (P := p), size_ren (P := q)]
   | .loop p | .block _ _ p | .scope _ p | .register _ p => by simp only [ren, size, size_ren (P := p)]
-  | .skip | .exit _ _ | .trap | .intro _ _ => rfl
+  | .skip | .exit _ _ | .trap | .intro _ _ | .call => rfl
 
 theorem sub_ren : ∀ {P : Skel} {i : Nat}, (P.ren f).sub i = (P.sub i).map (·.ren f)
   | P, 0 => by cases P <;> rfl
   | .op _ _ p q, i + 1 | .seq p q, i + 1 | .cond p q, i + 1 | .edge _ p q, i + 1 => by
     simp only [ren, sub, size_ren]; split <;> exact sub_ren
   | .loop p, i + 1 | .block _ _ p, i + 1 | .scope _ p, i + 1 | .register _ p, i + 1 => sub_ren (P := p)
-  | .skip, _ + 1 | .exit _ _, _ + 1 | .trap, _ + 1 | .intro _ _, _ + 1 => rfl
+  | .skip, _ + 1 | .exit _ _, _ + 1 | .trap, _ + 1 | .intro _ _, _ + 1 | .call, _ + 1 => rfl
+
+@[simp] theorem called_ren : ∀ {P : Skel}, (P.ren f).called = P.called
+  | .op _ _ p q | .seq p q | .cond p q | .edge _ p q => by
+    simp only [ren, called, size_ren, called_ren (P := p), called_ren (P := q)]
+  | .loop p | .block _ _ p | .scope _ p | .register _ p => by simp only [ren, called, called_ren (P := p)]
+  | .skip | .exit _ _ | .trap | .intro _ _ | .call => rfl
 
 @[simp] theorem next_ren {i : Nat} {o : Option Skel} : next i (o.map (·.ren f)) = next i o := by
   cases o with
@@ -191,7 +198,7 @@ theorem sub_ren : ∀ {P : Skel} {i : Nat}, (P.ren f).sub i = (P.sub i).map (·.
 
 @[simp] theorem hop_ren {v : Option (Option Way)} : ∀ {P : Skel}, (P.ren f).hop v = P.hop v
   | .edge w p q => by simp only [ren, hop, size_ren, hop_ren (P := p), hop_ren (P := q)]
-  | .op _ _ _ _ | .seq _ _ | .cond _ _ | .loop _ | .block _ _ _ | .scope _ _ | .register _ _ | .skip | .exit _ _ | .trap | .intro _ _ => rfl
+  | .op _ _ _ _ | .seq _ _ | .cond _ _ | .loop _ | .block _ _ _ | .scope _ _ | .register _ _ | .skip | .exit _ _ | .trap | .intro _ _ | .call => rfl
 
 theorem declAt_ren {P : Skel} {i : Nat} : (P.ren f).declAt i = (P.declAt i).map (·.ren f) := by
   unfold declAt; rw [sub_ren]

@@ -135,8 +135,8 @@ of B1.7:
 * `trap`: a stop has no exit;
 * `conseq`: the weakening of facts.
 
-The scopes, the deferred actions, the closings and the ends with a reason have no rule: they wait for
-B3.6 and B5.6 (`Obligations`), and a plan with such a form is not derivable (`Judge.ruled`).
+The scopes, the deferred actions, the closings, the ends with a reason and the calls have no rule here: they wait for
+B3.6, B4.3 and B5.6 (`Obligations`), and a plan with such a form is not derivable (`Judge.ruled`).
 
 The semantic premises of an operation or of a refinement may use the obligations it leaves outstanding.
 Every fact at which a control can be interrupted is stable. -/
@@ -258,7 +258,7 @@ def Struct (D : FactDom Θ X) (E : Ext Θ X) (m : Mach) (c : Nat) (A : D.Fact) (
       ∀ pt, D.γ A c pt → ∃ v, (∀ o, e = some o → o.eval pt.env = v ∧ v ≠ none) ∧
         (e = none → v = none) ∧ D.γ B c ⟨pt.env, v, pt.st⟩
   | .trap => True
-  | .edge _ _ _ | .scope _ _ | .intro _ _ | .register _ _ => False
+  | .edge _ _ _ | .scope _ _ | .intro _ _ | .register _ _ | .call _ => False
 
 /-- Inversion of the second judgment: up to the consequence rule, a derivation ends with the rule of the
 construct, at a stable fact. No other rule can be the last one. -/
@@ -294,11 +294,11 @@ theorem Judge.inv {A : D.Fact} {p : Plan Θ X} {Out : Exits D} {O : List D.Ob}
 def Plan.Ruled : Plan Θ X → Prop
   | .op h _ _ _ => h.Basic
   | .exit w _ => w = (w.target : Way)
-  | .edge _ _ _ | .scope _ _ | .intro _ _ | .register _ _ => False
+  | .edge _ _ _ | .scope _ _ | .intro _ _ | .register _ _ | .call _ => False
   | _ => True
 
 /-- A construct without a rule has no derivation, whatever the facts and the obligations (B1.7): a scope, an
-introduction, the registration of an action, O1, O3, and a transfer with a reason or an edge of its own. -/
+introduction, the registration of an action, a call, O1, O3, and a transfer with a reason or an edge of its own. -/
 theorem Judge.ruled {A : D.Fact} {p : Plan Θ X} {Out : Exits D} {O : List D.Ob}
     (h : Judge D E m c A p Out O) : p.Ruled := by
   obtain ⟨_, _, _, -, -, -, -, -, hst⟩ := h.inv
@@ -308,7 +308,7 @@ theorem Judge.ruled {A : D.Fact} {p : Plan Θ X} {Out : Exits D} {O : List D.Ob}
     · exact hb
     · trivial
   | exit => exact hst.1
-  | edge | scope | intro | register => exact hst.elim
+  | edge | scope | intro | register | call => exact hst.elim
   | _ => trivial
 
 /-- The restriction of the rule `core` removes no derivation of the forms of B1.2 and B1.7: on a plan made of
@@ -346,7 +346,7 @@ def KontOK (Out : Exits D) : Exits D → List (Kont Θ X) → Prop
         ∀ pt, D.γ B c pt → D.γ B' c ⟨bind pt.env x pt.pay, none, pt.st⟩) ∧
       (∀ ℓ' B, ℓ' ≠ ℓ → O₁ (.transfer ℓ') = some B →
         ∃ B', O₂ (.transfer ℓ') = some B' ∧ Entails D c B B') ∧ KontOK Out O₂ k
-  | _, .scope _ :: _ | _, .closing _ _ _ _ _ :: _ => False
+  | _, .scope _ :: _ | _, .closing _ _ _ _ _ :: _ | _, .frame _ :: _ => False
 
 theorem KontOK.mono {Out O₁ O₂ : Exits D} {k : List (Kont Θ X)} (hle : ExitsLe D c O₁ O₂)
     (h : KontOK D E m c Out O₂ k) : KontOK D E m c Out O₁ k := by
@@ -376,7 +376,7 @@ theorem KontOK.mono {Out O₁ O₂ : Exits D} {k : List (Kont Θ X)} (hle : Exit
       · obtain ⟨B', hB', e⟩ := hle _ B hB
         obtain ⟨B'', h₁, h₂⟩ := ho ℓ' B' hℓ hB'
         exact ⟨B'', h₁, fun pt hp => h₂ pt (e pt hp)⟩
-    | scope | closing => exact h.elim
+    | scope | closing | frame => exact h.elim
 
 variable (D E m c) in
 /-- The facts of the current point hold for the control `q` in the shared state `st`, and the rest of its
@@ -448,7 +448,7 @@ theorem good_tau {Out : Exits D} {q q' : Ctl Θ X} {st : Shared} (h : Good D E m
           obtain ⟨rfl, rfl, rfl, rfl⟩ := ht
           obtain ⟨B', hB', e'⟩ := ho w.target B hℓ hB
           exact ⟨O₂, A, B', hs, hp, fun pt h => e' pt (e pt h), hB', hk⟩
-      | scope | closing => exact hk.elim
+      | scope | closing | frame => exact hk.elim
   | run p =>
     obtain ⟨A₀, O₀, o₀, hj, hd, hp, hk⟩ := h
     obtain ⟨A, O₁, o, e, hs, hle, hd', hj', hst⟩ := hj.inv
@@ -458,7 +458,7 @@ theorem good_tau {Out : Exits D} {q q' : Ctl Θ X} {st : Shared} (h : Good D E m
     cases p with
     | op => cases ht
     | trap => cases ht
-    | edge | scope | intro | register => exact hst.elim
+    | edge | scope | intro | register | call => exact hst.elim
     | skip =>
       cases k with
       | nil => cases ht
@@ -479,7 +479,7 @@ theorem good_tau {Out : Exits D} {q q' : Ctl Θ X} {st : Shared} (h : Good D E m
           obtain ⟨O₂, hn, -, -, hk⟩ := hk
           obtain ⟨B', hB', hs', e'⟩ := hn A hst
           exact ⟨B', O₂, [], .skip hs' hB', (fun _ h => by cases h), e' _ hp, hk⟩
-        | scope | closing => exact hk.elim
+        | scope | closing | frame => exact hk.elim
     | seq p q =>
       cases ht
       obtain ⟨O₂, o₁, o₂, h₁, h₂, h₃, hdd⟩ := hst
@@ -528,10 +528,24 @@ theorem good_head {P : Program Θ X} {Out : Exits D} {q : Ctl Θ X} {st : Shared
     (hc : q.cur ≠ .run .skip) : ∃ hd x a f, q.cur = .run (.op hd x a f) := by
   unfold Good at h
   rcases request_user hu hr with ⟨hd, x, a, f, h', -⟩ | ⟨-, h', -⟩ | ⟨_, _, _, _, h', -⟩ |
-    ⟨_, _, _, _, _, h', -⟩ | ⟨_, _, _, h', -⟩
+    ⟨_, _, _, _, _, h', -⟩ | ⟨_, _, _, h', -⟩ | ⟨_, _, h', -⟩ | ⟨_, _, h', -⟩
   · exact ⟨hd, x, a, f, h'⟩
   · exact absurd h' hc
-  all_goals rw [h'] at h; exact h.elim
+  iterate 3 rw [h'] at h; exact h.elim
+  · rw [h'] at h
+    obtain ⟨_, _, _, hj, -⟩ := h
+    obtain ⟨_, _, _, -, -, -, -, -, hst⟩ := hj.inv
+    exact hst.elim
+  · exact absurd h' hc
+
+/-- A derived plan has no open invocation, since a call has no rule here: its control is at the end of none (B4.6.1). -/
+theorem good_running {Out : Exits D} {q : Ctl Θ X} {st : Shared} (h : Good D E m c Out q st)
+    (hc : q.cur = .run .skip → q.Ending) : q.cur ≠ .run .skip := by
+  intro h'
+  obtain ⟨I, k, hk⟩ := hc h'
+  unfold Good at h; rw [h'] at h
+  obtain ⟨_, _, _, -, -, -, h⟩ := h
+  rw [hk] at h; exact h.elim
 
 /-- What the invariant gives at an operation head (B1.7): its request is formed and legal in the current
 state, before any observation. -/
@@ -728,7 +742,7 @@ theorem localRun_good {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Pla
       · rcases request_position hr with ⟨n, hn, -⟩ | ⟨-, -, -, h⟩ | ⟨-, hc, -⟩
         · rw [hn] at hu; exact hu.elim
         · cases h
-        · obtain ⟨hd, x', alt, fail, hc⟩ := good_head hg hu hr hc
+        · obtain ⟨hd, x', alt, fail, hc⟩ := good_head hg hu hr (good_running hg hc)
           have hr' : hd.request q.env = some (.ext x args) := by
             obtain ⟨ph, env, pay, cur, k⟩ := q
             simp only at hc; subst hc
@@ -758,12 +772,12 @@ theorem localRun_good {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Pla
         | true => rw [hrt] at h'; simp [setAt] at h'
       obtain ⟨hnr, rfl⟩ := hself
       rcases ih q hq with ⟨hu, hg⟩ | h | h
-      · rcases request_position hr with ⟨n, hn, -⟩ | ⟨hpe, hc, -, rfl⟩ |
+      · rcases request_position hr with ⟨n, hn, -⟩ | ⟨hpe, hc, hk, rfl⟩ |
           ⟨-, hc, -⟩
         · rw [hn] at hu; exact hu.elim
         · obtain ⟨res, -, hw, -⟩ := hout
-          exact .inr (.inl (by rw [hw]; simp [resume, resumeDone, hpe, hc]))
-        · obtain ⟨hd, x', alt, fail, hc⟩ := good_head hg hu hr hc
+          exact .inr (.inl (by rw [hw]; simp [resume, resumeDone, hpe, hc, hk]))
+        · obtain ⟨hd, x', alt, fail, hc⟩ := good_head hg hu hr (good_running hg hc)
           have hr' : hd.request q.env = some r := by
             obtain ⟨ph, env, pay, cur, k⟩ := q
             simp only at hc; subst hc
@@ -811,7 +825,7 @@ theorem good_secured {P : Program Θ X} {Out : Exits D} {σ : Config (Ctl Θ X)}
     rcases request_position hr with ⟨n, hn, -⟩ | ⟨h₁, h₂, h₃, -⟩ | ⟨-, hc, -⟩
     · rw [hn] at hu; exact hu.elim
     · exact ⟨h₁, h₂, h₃⟩
-    · obtain ⟨hd, x, alt, fail, hc⟩ := good_head hg hu hr hc
+    · obtain ⟨hd, x, alt, fail, hc⟩ := good_head hg hu hr (good_running hg hc)
       obtain ⟨r', hr', hl⟩ := hform _ _ _ _ hc
       rw [hr] at hr'; cases hr'; exact absurd hl hrej
   · obtain ⟨ph, env, pay, cur, k⟩ := q
@@ -827,14 +841,14 @@ theorem good_secured {P : Program Θ X} {Out : Exits D} {σ : Config (Ctl Θ X)}
         | loop p => cases ht
         | block ℓ' x =>
           by_cases hℓ : ℓ.target = ℓ' <;> simp [tauCur, hℓ] at ht
-        | scope | closing =>
+        | scope | closing | frame =>
           obtain ⟨_, _, _, _, _, _, _, hk⟩ := hg
           exact hk.elim
     | run p =>
       cases p with
       | op h x alt fail => exact .inl ⟨h, x, alt, fail, rfl⟩
       | trap => exact .inr (.inl rfl)
-      | edge | scope | intro | register =>
+      | edge | scope | intro | register | call =>
         obtain ⟨_, _, _, hj, -⟩ := hg
         obtain ⟨_, _, _, -, -, -, -, -, hst⟩ := hj.inv
         exact hst.elim
@@ -843,7 +857,7 @@ theorem good_secured {P : Program Θ X} {Out : Exits D} {σ : Config (Ctl Θ X)}
         | nil => exact .inr (.inr ⟨rfl, .inl rfl⟩)
         | cons f k =>
           cases f with
-          | scope | closing =>
+          | scope | closing | frame =>
             obtain ⟨_, _, _, _, _, _, hk⟩ := hg
             exact hk.elim
           | _ => cases ht
@@ -929,7 +943,7 @@ theorem judge_duty {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan �
   · cases h
   · cases h
   · rcases (localRun_good hE h₀ hr).2 q hq with ⟨-, hg⟩ | h | h
-    · obtain ⟨hd, x, alt, fail, hc⟩ := good_head hg hu hreq hc
+    · obtain ⟨hd, x, alt, fail, hc⟩ := good_head hg hu hreq (good_running hg hc)
       have hr' : hd.request q.env = some (.ext y vs) := by
         obtain ⟨ph, env, pay, cur, k⟩ := q
         simp only at hc; subst hc

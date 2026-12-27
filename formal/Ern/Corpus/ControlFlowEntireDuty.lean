@@ -58,7 +58,7 @@ private theorem undue_boundaries : ((slots (source false).skel undueEdges).filte
 
 set_option maxRecDepth 50000 in
 private theorem undue_ends : placement (decls (source false)) (source false).skel 3000 = some (.ok undueEnds) :=
-  placement_stages (by decide +kernel) undue_flow undue_orders undue_vertices undue_edges undue_joins undue_boundaries
+  placement_stages (by decide +kernel) (by decide +kernel) undue_flow undue_orders undue_vertices undue_edges undue_joins undue_boundaries
     (by decide +kernel)
 
 private def undueOrder : List Nat := value% orderOf undue (decls (source false)) undueRules undueNodes
@@ -67,7 +67,7 @@ private def undueOrder : List Nat := value% orderOf undue (decls (source false))
 private abbrev undueStage (n : Nat) (s : Tab × List Nat) : Tab × List Nat :=
   stage undue (decls (source false)) undueRules undueNodes undueOrder n s
 
-private abbrev undue₀ : Tab × List Nat := startOf undue (decls (source false)) undueRules undueNodes
+private abbrev undue₀ : Tab × List Nat := openingOf undue (decls (source false)) undueRules undueNodes
 private def undue₁ : Tab × List Nat := value% undueStage 40 undue₀
 private def undue₂ : Tab × List Nat := value% undueStage 40 undue₁
 private def undue₃ : Tab × List Nat := value% undueStage 35 undue₂

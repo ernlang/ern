@@ -295,11 +295,13 @@ theorem landing_user (hj : Static Γ G D) (hb : Backs Γ G D P R cap σ₀) (h�
           subst h
           rcases hi with hi | h | h
           · by_cases hd : q₂.Done
-            · rcases request_user hi.user hreq with ⟨_, _, _, _, h, -⟩ | ⟨h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩
+            · rcases request_user hi.user hreq with ⟨_, _, _, _, h, -⟩ | ⟨h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ |
+                ⟨_, _, h, -⟩ | ⟨_, _, -, h, -⟩
               · rw [hd.1] at h; cases h
               · obtain ⟨ph, env, pay, cur, k, nx⟩ := q₂
                 cases h; cases hd.1; cases hd.2; exact .inr ⟨rfl, rfl⟩
-              all_goals rw [hd.1] at h; cases h
+              iterate 4 rw [hd.1] at h; cases h
+              · rw [hd.2] at h; cases h
             · exact .inl (hi.op hj (hb.declares.sound hb.disjoint) hd (fun n hn _ => hb.served h₀.opens (hr.append hr₂) hq₂ hi.user hn) hreq ho hs').user
           all_goals
             obtain ⟨ph, env, pay, cur, K, nx⟩ := q₂

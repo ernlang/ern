@@ -32,7 +32,7 @@ theorem Plan.sub_skel : ∀ (p : Plan Θ X) (i : Nat), p.skel.sub i = (p.sub i).
     · exact q.sub_skel _
   | .loop p, i + 1 | .block _ _ p, i + 1 | .scope _ p, i + 1 | .register _ p, i + 1 => by
     simp only [Plan.skel, Skel.sub, Plan.sub]; exact p.sub_skel i
-  | .skip, _ + 1 | .exit _ _, _ + 1 | .trap, _ + 1 | .intro _ _, _ + 1 => rfl
+  | .skip, _ + 1 | .exit _ _, _ + 1 | .trap, _ + 1 | .intro _ _, _ + 1 | .call _, _ + 1 => rfl
 
 theorem Plan.sub_zero (p : Plan Θ X) : p.sub 0 = some p := by cases p <;> rfl
 
@@ -54,7 +54,7 @@ theorem Plan.sub_add : ∀ {D p : Plan Θ X} {i j : Nat}, D.sub i = some p → j
   | .register _ a, p, i + 1, j, h, hj => by
     rw [show i + 1 + j = i + j + 1 by omega]
     simp only [Plan.sub] at h ⊢; exact sub_add h hj
-  | .skip, _, _ + 1, _, h, _ | .exit _ _, _, _ + 1, _, h, _ | .trap, _, _ + 1, _, h, _ | .intro _ _, _, _ + 1, _, h, _ => by
+  | .skip, _, _ + 1, _, h, _ | .exit _ _, _, _ + 1, _, h, _ | .trap, _, _ + 1, _, h, _ | .intro _ _, _, _ + 1, _, h, _ | .call _, _, _ + 1, _, h, _ => by
     cases h
 
 /-- The part of a plan that the closing edge `v` keeps, `v` being none outside the body of an action (`Plan.atEdge`). -/
@@ -90,7 +90,7 @@ theorem Plan.hop_sub (D : Plan Θ X) (v : Option (Option Way)) : ∀ {p : Plan �
           exact h₁
         · rw [← h₃]; simp only [placed, atEdge, hw, ite_false]
   | .skip, i, h | .op _ _ _ _, i, h | .seq _ _, i, h | .cond _ _ _, i, h | .loop _, i, h | .block _ _ _, i, h
-  | .exit _ _, i, h | .trap, i, h | .scope _ _, i, h | .intro _ _, i, h | .register _ _, i, h =>
+  | .exit _ _, i, h | .trap, i, h | .scope _ _, i, h | .intro _ _, i, h | .register _ _, i, h | .call _, i, h =>
     ⟨_, h, fun _ _ _ _ => nofun, rfl⟩
 
 section
@@ -301,6 +301,7 @@ theorem Plan.placed_inv {v : Option (Option Way)} {p₀ p : Plan Θ X} (hr : p�
     | .trap => p₀ = .trap
     | .intro x o => p₀ = .intro x o
     | .register a b => p₀ = .register a b
+    | .call c => p₀ = .call c
     | .edge w a b => v = none ∧ p₀ = .edge w a b := by
   cases v with
   | none => simp only [placed] at h; subst h; cases p <;> simp [placed]
@@ -336,7 +337,7 @@ theorem sitesK_lexical {i : Nat} : ∀ {K : List (Kont Θ X)} {A : Activation Θ
       exact (List.nodup_cons.1 hs.1).1
   | .seq q :: K, A, hs, hA => sitesK_lexical (K := K) (SitesK.mono (k := K) hs (List.sublist_append_left _ _)) hA
   | .loop _ :: K, A, hs, hA | .block _ _ :: K, A, hs, hA => sitesK_lexical (K := K) hs hA
-  | .closing _ _ _ _ _ :: _, _, _, hA | [], _, _, hA => by cases hA
+  | .closing _ _ _ _ _ :: _, _, _, hA | .frame _ :: _, _, _, hA | [], _, _, hA => by cases hA
 
 /-- **A local step follows an edge** of the graph (B3.5.2, B3.6.4), that of the alternative tested for a condition. The
 premise on the sites is that of a formed plan (`move_sites`). -/
@@ -349,7 +350,7 @@ theorem At.tau {n : Node} {q q' : Ctl Θ X} (h : At D n q) (ht : tauStep q = som
   simp only at hc hk
   generalize tauEvent q = ev at hm
   cases hm with
-  | op | created | fin | epilogue | complete | free =>
+  | op | created | fin | epilogue | complete | free | call | deliver | back =>
     obtain ⟨hu, ⟨d, p, hc, -⟩ | ⟨_, _, _, _, h', -⟩⟩ := tauStep_iff.1 ht
     · first | (cases hc; done) | exact hu.elim
     · first | (cases h'; done) | exact hu.elim | simp [tauCur, *] at h'
@@ -503,9 +504,10 @@ theorem At.tau {n : Node} {q q' : Ctl Θ X} (h : At D n q) (ht : tauStep q = som
     | some w => exact .leave w
 
 /-- **An operation follows an edge** of the graph (B3.5.2, B3.6.4): that of its actual issue, the failure of a CAS having its
-own. The epilogue of the entry is the only request at the end of the plan (B1.6). -/
+own. The epilogue of the entry is the only request at the end of the plan (B1.6). The node is no call: the graph does not
+go through one. -/
 theorem At.done {P : Program Θ X} {n : Node} {q : Ctl Θ X} {d : Demand Θ} {S : SC} {o : Obs} (h : At D n q)
-    (hu : q.phase.User) (hr : request P q = some (.core d)) :
+    (hf : ∀ i, n.cur = .run i → D.skel.sub i ≠ some .call) (hu : q.phase.User) (hr : request P q = some (.core d)) :
     (q.phase = .entry ∧ d = .bootExit ∧ n = ⟨.done, []⟩ ∧
       (resumeDone P q (result S d o).1 (result S d o).2).phase = .returned) ∨
     ∃ e ∈ D.skel.succ n, At D e.2 (resumeDone P q (result S d o).1 (result S d o).2) ∧
@@ -514,7 +516,7 @@ theorem At.done {P : Program Θ X} {n : Node} {q : Ctl Θ X} {d : Demand Θ} {S 
   obtain ⟨s, ks⟩ := n
   obtain ⟨hc, hk⟩ := h
   obtain ⟨ph, env, pay, cur, K, nx⟩ := q
-  simp only at hc hk hu
+  simp only at hc hk hu hf
   cases hc with
   | leave => cases ph <;> first | exact hu.elim | cases hr
   | launch => cases ph <;> first | exact hu.elim | cases hr
@@ -525,7 +527,7 @@ theorem At.done {P : Program Θ X} {n : Node} {q : Ctl Θ X} {d : Demand Θ} {S 
       | entry => cases hk with
         | nil => cases hr; exact .inl ⟨rfl, rfl, rfl, rfl⟩
         | _ => cases hr
-      | body => cases hr
+      | body => cases hk <;> cases hr
       | _ => exact hu.elim
     | op g x alt fail =>
       obtain ⟨i, p₀, rfl, hi, hi', hres, hp⟩ := hc.run nofun
@@ -560,6 +562,10 @@ theorem At.done {P : Program Θ X} {n : Node} {q : Ctl Θ X} {d : Demand Θ} {S 
         all_goals cases ph with
           | entry | body => first | exact goto_at (Plan.sub_one hi).1 _ | exact hk | rfl
           | _ => exact hu.elim
+    | call c =>
+      obtain ⟨i, p₀, rfl, hi, hi', hres, hp⟩ := hc.run nofun
+      cases Plan.placed_inv hres hp
+      exact absurd hi' (hf i rfl)
     | _ => cases ph <;> first | exact hu.elim | cases hr
   | @opening i A p hF hi =>
     have hreq : (A.decl.unit.bind (·.request env)) = some d := by
@@ -612,14 +618,15 @@ theorem At.done {P : Program Θ X} {n : Node} {q : Ctl Θ X} {d : Demand Θ} {S 
 def Plan.Reaches (D : Plan Θ X) (n : Node) : Prop := Reach (fun v => (D.skel.succ v).map (·.2)) D.skel.first n
 
 /-- **The control of an execution stays on the graph of its plan** (B3.5.2, B3.6.4): on every prefix of a formed plan, on both
-machines and whatever the interleaving, the control of the user code is at a reached node, or the entry has returned.
+machines and whatever the interleaving, the control of the user code is at a reached node, or the entry has returned. The plan
+has no call: the control of a callee is not on this graph.
 No successor of an execution is thus missing in the graph. The plan starts anywhere in the user code, without enclosing
 continuation. -/
 theorem located {P : Program Θ Empty} {m : Mach} {c : Nat} {D : Plan Θ Empty}
     {h : List (Config (Ctl Θ Empty) × Act Θ Empty)}
     {σ σ' : Config (Ctl Θ Empty)} {q : Ctl Θ Empty} (hr : Run (Step P (.empty Θ) m) (.running σ) h (.running σ'))
     (hσ : ControlLive σ) (hq : σ.Q c = some q) (hu : q.phase.User) (hc : q.cur = .run D) (hk : q.kont = [])
-    (hf : D.Formed [] false) :
+    (hf : D.Formed [] false) (hfree : D.CallFree) :
     ∃ q', σ'.Q c = some q' ∧
       ((q'.phase.User ∧ ∃ n, D.Reaches n ∧ At D n q') ∨ q'.phase = .returned ∨ q'.phase = .completed) := by
   let Inv : Config (Ctl Θ Empty) → Prop := fun σ => ControlLive σ ∧ ∃ q, σ.Q c = some q ∧
@@ -662,7 +669,8 @@ theorem located {P : Program Θ Empty} {m : Mach} {c : Nat} {D : Plan Θ Empty}
             cases hq' _ hσ'
             refine ⟨_, hσ', ?_⟩
             rcases hi with ⟨hu, hform, hsit, n, hn, hat⟩ | h | h
-            · rcases hat.done (P := P) (S := σ.st.S) (o := o) hu hreq with ⟨-, -, -, h⟩ | ⟨e, he, hat', hph, -⟩
+            · rcases hat.done (P := P) (S := σ.st.S) (o := o)
+                (fun i _ => D.skel.called_spec.2 (Plan.callFree_iff.1 hfree) i) hu hreq with ⟨-, -, -, h⟩ | ⟨e, he, hat', hph, -⟩
               · rw [hres]; exact .inr (.inl h)
               · rw [← hres] at hat' hph
                 exact .inl ⟨by rw [hph]; exact hu, move_formed hmv hform, move_sites hmv hform hsit, _,
@@ -709,9 +717,9 @@ theorem flow_covers {Γ : Decls} {n : Node} : D.Reaches n ↔ ∃ s, Γ.Reached 
 theorem located_flow {P : Program Θ Empty} {m : Mach} {c : Nat} {D : Plan Θ Empty}
     {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)} {q q' : Ctl Θ Empty}
     (hr : Run (Step P (.empty Θ) m) (.running σ) h (.running σ')) (hσ : ControlLive σ) (hq : σ.Q c = some q)
-    (hu : q.phase.User) (hc : q.cur = .run D) (hk : q.kont = []) (hf : D.Formed [] false) (Γ : Decls)
+    (hu : q.phase.User) (hc : q.cur = .run D) (hk : q.kont = []) (hf : D.Formed [] false) (hfree : D.CallFree) (Γ : Decls)
     (hq' : σ'.Q c = some q') (hu' : q'.phase.User) : ∃ n s, Γ.Reached D.skel (n, s) ∧ At D n q' := by
-  obtain ⟨q₁, h₁, ⟨-, n, hn, hat⟩ | h | h⟩ := located hr hσ hq hu hc hk hf
+  obtain ⟨q₁, h₁, ⟨-, n, hn, hat⟩ | h | h⟩ := located hr hσ hq hu hc hk hf hfree
   · rw [hq'] at h₁; cases h₁
     obtain ⟨s, hs⟩ := flow_covers.1 hn
     exact ⟨n, s, hs, hat⟩
@@ -725,6 +733,6 @@ theorem designated_located {P : Program Θ Empty} {m : Mach} {c : Nat} {Γ : Dec
     (hσ : ControlLive σ) (hq : σ.Q c = some q) (hu : q.phase.User) (hc : q.cur = .run D) (hk : q.kont = []) :
     ∃ q', σ'.Q c = some q' ∧
       ((q'.phase.User ∧ ∃ n, D.Reaches n ∧ At D n q') ∨ q'.phase = .returned ∨ q'.phase = .completed) :=
-  located hr hσ hq hu hc hk (designated_formed hd hb)
+  located hr hσ hq hu hc hk (designated_formed hd hb) (designated_callFree hd).2
 
 end Ern.ControlFlow

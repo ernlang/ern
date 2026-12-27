@@ -111,7 +111,7 @@ private theorem entire_boundaries : ((slots entire.skel entireEdges).filterMap f
 set_option maxRecDepth 50000 in
 /-- The frontiers of the source (B3.5.5). -/
 theorem frontiers : placement (decls entire) entire.skel 3000 = some (.ok inserted) :=
-  placement_stages (by decide +kernel) entire_flow entire_orders entire_vertices entire_edges entire_joins entire_boundaries
+  placement_stages (by decide +kernel) (by decide +kernel) entire_flow entire_orders entire_vertices entire_edges entire_joins entire_boundaries
     (by decide +kernel)
 
 /-- The computation of the designated plan (B3.1.1). -/

@@ -960,7 +960,8 @@ def exiting : List Obl :=
    (.duty, all (store Γ P) fun l => .not (.and (.fact (.due l)) (home Γ P G l)))]
 
 /-- The formation obligations of a node (B1.2, B2.2.1, B2.7): the control has an edge for each issue, a registration does not repeat its
-site, and a value that moves without request is bound. A stop has no obligation (B1-D01). -/
+site, and a value that moves without request is bound. A stop has no obligation (B1-D01). A call is refused: this calculus does not
+judge it (B3.6.3). -/
 def shaped (tests : Nat → Option Opd) (n : Node) : List Obl :=
   let sure := fun (φ : Query) => [((Clause.form, φ) : Obl)]
   match n.cur, n.kont with
@@ -971,6 +972,7 @@ def shaped (tests : Nat → Option Opd) (n : Node) : List Obl :=
   | .leave _, [] | .leave _, .closing _ _ _ _ :: _ => sure .ff
   | .run i, k => match P.sub i with
     | some .trap => []
+    | some .call => sure .ff
     | some (.exit _ (some o)) => sure (boundAt Γ P G o)
     | some (.intro _ o) => sure (.and (boundAt Γ P G o) (.when (P.succ n ≠ [])))
     | some (.register a _) => sure (.and (all a.prep fun p => boundAt Γ P G p.2) (.when (P.onLex (Skel.enlist i) k ≠ none)))

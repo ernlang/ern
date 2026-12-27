@@ -30,11 +30,11 @@ variable {Θ : Contracts} {X : Type}
 /-- The storage identities that a successful step ends, read on its operands and on the state before it
 (B3.9.2): the storage owned, directly or transitively, by the value of an O12 (S1 §69); the freed root, its
 parts and the storage that they own transitively for an O13 (S1 §70); the places of the popped frame, owned
-storage included, for the exit (S1 §73). No other represented operation ends one. -/
+storage included, for the exit of the entry or of a call (S1 §73). No other represented operation ends one. -/
 def Dies (S : SC) (c : Nat) : Demand Θ → Nat → Prop
   | .endV p, q => OwnedIn S.P p q
   | .free p _, q => FreedPlace S.P p q
-  | .bootExit, q => FrameOf S.flat q ((S.stk c).headD 0)
+  | .bootExit, q | .exit, q => FrameOf S.flat q ((S.stk c).headD 0)
   | _, _ => False
 
 private theorem usable_frames {s : S3} {F' : Frames} {q f : Nat} (h : s.Usable q) (hf : FrameOf s q f)
@@ -64,6 +64,21 @@ theorem succ_usable {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : E
     rw [e]; exact PreservationAux.set_usable_iff hP hd
   have view : ∀ {q}, st.S.Live c → ((st.S.view c).Usable q ↔ st.S.flat.Usable q) := fun hl =>
     usable_mem_congr (t := st.S.flat) (F' := (st.S.view c).F) fun _ => SC.mem_view_F hl
+  have entered : ∀ {ps : List Nat} {ls : LocalShape}, EnterPreC st.S c ps ls → st'.S = enterEffC st.S c ps ls →
+      (st'.S.flat.Usable q ↔ st.S.flat.Usable q) := by
+    intro ps ls hpre hS
+    have hl : st.S.Live c := SC.live_of_stk hpre.callerLive
+    have hwv : WF3 (st.S.view c) := (PreservationAux.view_facts hk hl).1
+    have hpush := PreservationAux.enter_push (ps := ps) (ls := ls) hk.1.1.1 hpre.callerLive
+    have : st'.S.flat.Usable q ↔ (enterEff (st.S.view c) ps ls).Usable q := by
+      rw [hS]
+      refine usable_mem_congr (t := enterEff (st.S.view c) ps ls)
+        (F' := (enterEffC st.S c ps ls).frames) fun f => ?_
+      rw [hpush.mem f]
+      show _ ↔ f ∈ st.S.nF :: (st.S.view c).F
+      rw [List.mem_cons, SC.mem_view_F hl]
+    rw [this, ← view hl]
+    exact ⟨fun h => enter_usable_back hwv h hq, enter_usable_old⟩
   cases r with
   | value | pure | readV | observe | join => exact none (by rw [hS]; exact Iff.rfl) id
   | write | store | rmw | bootDerive | derive | split | depend | pin | unpin =>
@@ -89,20 +104,8 @@ theorem succ_usable {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : E
     rw [hS', PreservationAux.set_usable (t := allocEff (st.S.view c) ow (s.at st.S.P.length))
       fun f => SC.mem_view_F hl, ← view hl]
     exact ⟨fun h => Alloc.usable_back hwv h hq, Alloc.usable_old⟩
-  | bootEnter ps ls =>
-    have hl : st.S.Live c := SC.live_of_stk hpre.callerLive
-    have hwv : WF3 (st.S.view c) := (PreservationAux.view_facts hk hl).1
-    have hpush := PreservationAux.enter_push (ps := ps) (ls := ls) hk.1.1.1 hpre.callerLive
-    refine none ?_ id
-    have : st'.S.flat.Usable q ↔ (enterEff (st.S.view c) ps ls).Usable q := by
-      rw [hS]
-      refine usable_mem_congr (t := enterEff (st.S.view c) ps ls)
-        (F' := (enterEffC st.S c ps ls).frames) fun f => ?_
-      rw [hpush.mem f]
-      show _ ↔ f ∈ st.S.nF :: (st.S.view c).F
-      rw [List.mem_cons, SC.mem_view_F hl]
-    rw [this, ← view hl]
-    exact ⟨fun h => enter_usable_back hwv h hq, enter_usable_old⟩
+  | bootEnter ps ls => exact none (entered hpre hS) id
+  | enter ps s => exact none (entered hpre hS) id
   | endV p =>
     have hl : st.S.Live c := SC.live_of_hasRight hpre.right
     have hS' : st'.S = st.S.set (endUseEff (st.S.view c) p) := hS
@@ -116,7 +119,7 @@ theorem succ_usable {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : E
     have hl : st.S.Live c := SC.live_of_hasRight hpre.right
     have hS' : st'.S = st.S.set (freeEff (st.S.view c) p) := hS
     rw [hS', free_usable hl, view hl]; exact Iff.rfl
-  | bootExit =>
+  | bootExit | exit =>
     have hS' : st'.S = exitEffC st.S c := hS
     have hnd := hk.1.1.1.nodup
     have hp := exitEffC_pop hnd hpre.hasCaller
@@ -204,6 +207,16 @@ theorem succ_idsBound (hdd : DDSound Θ.ks.toK) {c : Nat} {r : Demand Θ} {st st
   have quiet : ∀ {t : S3}, st'.S = st.S.set t → st.S.A.length ≤ t.A.length → t.D = st.S.D →
       ∀ q, ∀ x ∈ st'.S.D q, x < st'.S.A.length := fun e hl hd =>
     keep (by rw [e]; exact hl) fun q x hx => .inl ⟨q, by rw [e] at hx; rw [← hd]; exact hx⟩
+  have entered : ∀ {ps : List Nat} {ls : LocalShape}, st'.S = enterEffC st.S c ps ls →
+      ∀ q, ∀ x ∈ st'.S.D q, x < st'.S.A.length := by
+    intro ps ls hS
+    have hS' : st'.S = enterEffC st.S c ps ls := hS
+    refine keep (by rw [hS']; simp [enterEffC, SC.set, SC.view, SC.flat, enterEff, length_mapI]) fun q x hx => .inl ⟨q, ?_⟩
+    rw [hS'] at hx
+    replace hx : x ∈ if st.S.P.length ≤ q then [] else st.S.D q := hx
+    split at hx
+    · cases hx
+    · exact hx
   cases r with
   | value | pure | readV | observe | join => rw [hS]; exact hb.deps
   | write | store | rmw | pin | unpin => exact quiet hS (Nat.le_refl _) rfl
@@ -270,14 +283,8 @@ theorem succ_idsBound (hdd : DDSound Θ.ks.toK) {c : Nat} {r : Demand Θ} {st st
     split at hx
     · cases hx
     · exact hx
-  | bootEnter ps ls =>
-    have hS' : st'.S = enterEffC st.S c ps ls := hS
-    refine keep (by rw [hS']; simp [enterEffC, SC.set, SC.view, SC.flat, enterEff, length_mapI]) fun q x hx => .inl ⟨q, ?_⟩
-    rw [hS'] at hx
-    replace hx : x ∈ if st.S.P.length ≤ q then [] else st.S.D q := hx
-    split at hx
-    · cases hx
-    · exact hx
+  | bootEnter ps ls => exact entered hS
+  | enter ps s => exact entered hS
   | endV p =>
     have hS' : st'.S = st.S.set (endUseEff (st.S.view c) p) := hS
     refine keep (by rw [hS']; simp [SC.set, SC.view, SC.flat, endUseEff, endUseS, cleanup])
@@ -289,7 +296,7 @@ theorem succ_idsBound (hdd : DDSound Θ.ks.toK) {c : Nat} {r : Demand Θ} {st st
     · exact hx
   | free p a =>
     exact quiet (t := freeEff (st.S.view c) p) hS (by simp [SC.view, SC.flat, freeEff, freeS, cleanup]) rfl
-  | bootExit =>
+  | bootExit | exit =>
     have hS' : st'.S = exitEffC st.S c := hS
     refine keep (by rw [hS']; simp [exitEffC, SC.set, SC.view, SC.flat, exitEff, length_mapI]) fun q x hx => ?_
     rw [hS'] at hx
@@ -367,7 +374,7 @@ theorem succ_content {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : 
     | none => rw [e] at hne; dsimp only at hne ⊢; split at hne <;> simp_all
   | endV p => exact drop hne
   | free p a => exact drop hne
-  | bootExit => exact drop hne
+  | bootExit | exit => exact drop hne
   | _ => rfl
 
 /-- The eligible leaves after a step (B3.9.2): a leaf enters the content domain only by a content that the step
@@ -428,6 +435,7 @@ theorem succ_loses {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
   | endV p => exact dying _
   | free p a => rw [show Empties st.S (.free p a : Demand Θ) l = (l ∈ ([] : List Nat)) by simp [Empties]]; exact dying _
   | bootExit => rw [show Empties st.S (.bootExit : Demand Θ) l = (l ∈ ([] : List Nat)) by simp [Empties]]; exact dying _
+  | exit => rw [show Empties st.S (.exit : Demand Θ) l = (l ∈ ([] : List Nat)) by simp [Empties]]; exact dying _
   | _ => exact kept hv
 
 /-! ## Records of a history (B3.9.2) -/

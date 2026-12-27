@@ -50,7 +50,7 @@ theorem bounds_weave : ∀ {p : Plan Θ X} {v : Option (Option Way)} {i : Nat}, 
   | .register a p, v, i => by
     simp only [Plan.weave, Plan.bounds]
     rw [bounds_choose fun w => by rw [bounds_before, bounds_weave (p := p)]]
-  | .edge _ _ _, _, _ | .skip, _, _ | .exit _ _, _, _ | .trap, _, _ | .intro _ _, _, _ => rfl
+  | .edge _ _ _, _, _ | .skip, _, _ | .exit _ _, _, _ | .trap, _, _ | .intro _ _, _, _ | .call _, _, _ => rfl
 
 variable {R : Reserve}
 
@@ -93,7 +93,7 @@ theorem tidy_weave (hi : ∀ s, ∀ e ∈ ins s, e.Tidy R) : ∀ {p : Plan Θ X}
       obtain ⟨e', he', rfl⟩ := List.mem_map.1 he
       exact hi _ e' he'
   | .register a p, v, i, h => ⟨h.1, h.2.1, tidy_choose (fun w => tidy_before (hi _) (tidy_weave hi h.2.2)) h.2.2⟩
-  | .edge _ _ _, _, _, h | .skip, _, _, h | .exit _ _, _, _, h | .trap, _, _, h | .intro _ _, _, _, h => h
+  | .edge _ _ _, _, _, h | .skip, _, _, h | .exit _ _, _, _, h | .trap, _, _, h | .intro _ _, _, _, h | .call _, _, _, h => h
 
 /-! ## Formation (B2.6.1, B2.7.1–3) -/
 
@@ -125,7 +125,7 @@ theorem sites_weave : ∀ {p : Plan Θ X} {v : Option (Option Way)} {i : Nat}, (
   | .scope d p, v, i => by
     simp only [Plan.weave]
     split <;> simp only [Plan.sites, sites_before, sites_weave (p := p), ite_true]
-  | .register _ _, _, _ | .edge _ _ _, _, _ | .skip, _, _ | .exit _ _, _, _ | .trap, _, _ | .intro _ _, _, _ => rfl
+  | .register _ _, _, _ | .edge _ _ _, _, _ | .skip, _, _ | .exit _ _, _, _ | .trap, _, _ | .intro _ _, _, _ | .call _, _, _ => rfl
 
 theorem formed_finsOf {T : List Nat} {l : Bool} : ∀ {es : List EndOp}, (finsOf es : Plan Θ X).Formed T l
   | [] => trivial
@@ -174,10 +174,55 @@ theorem formed_weave : ∀ {p : Plan Θ X} {v : Option (Option Way)} {i : Nat} {
     exact ⟨h.1, formed_choose h.2.1 fun w => ⟨formed_before (formed_weave h.2.1), hs w⟩, fun hr => by
       rw [sites_choose hs]; exact h.2.2 hr⟩
   | .edge _ _ _, _, _, _, _, h | .skip, _, _, _, _, h | .exit _ _, _, _, _, _, h | .trap, _, _, _, _, h
-  | .intro _ _, _, _, _, _, h => h
+  | .intro _ _, _, _, _, _, h | .call _, _, _, _, _, h => h
+
+/-! ## Calls (B3.6.3, B4.6.1) -/
+
+theorem callFree_finsOf : ∀ {es : List EndOp}, (finsOf es : Plan Θ X).CallFree
+  | [] => trivial
+  | [_] => ⟨trivial, trivial⟩
+  | _ :: e :: es => ⟨⟨trivial, trivial⟩, callFree_finsOf (es := e :: es)⟩
+
+theorem callFree_before {es : List EndOp} {p : Plan Θ X} (h : p.CallFree) : (before es p).CallFree := by
+  unfold before; split
+  · exact h
+  · exact ⟨callFree_finsOf, h⟩
+
+theorem callFree_choose {f : Option Way → Plan Θ X} {p : Plan Θ X} (h : ∀ w, (f w).CallFree) (hp : p.CallFree) :
+    ∀ {ws : List (Option Way)}, (choose f p ws).CallFree
+  | [] => hp
+  | _ :: _ => ⟨h _, callFree_choose h hp⟩
+
+theorem callFree_weave : ∀ {p : Plan Θ X} {v : Option (Option Way)} {i : Nat}, p.CallFree → (p.weave ins ws ℓ v i).CallFree
+  | .op o x p q, v, i, h => by
+    have hp : (before (ins (.after i true v)) (p.weave ins ws ℓ v (i + 1))).CallFree := callFree_before (callFree_weave h.1)
+    have hq : (q.weave ins ws ℓ v (i + 1 + p.skel.size)).CallFree := callFree_weave h.2
+    simp only [Plan.weave]
+    split
+    · exact ⟨hp, hq⟩
+    · split
+      · exact ⟨⟨⟨hp, trivial⟩, hq⟩, callFree_finsOf⟩
+      · exact ⟨⟨hp, hq⟩, callFree_finsOf⟩
+  | .seq p q, v, i, h => ⟨callFree_weave h.1, callFree_weave h.2⟩
+  | .cond t p q, v, i, h => ⟨callFree_before (callFree_weave h.1), callFree_before (callFree_weave h.2)⟩
+  | .loop p, v, i, h | .block _ _ p, v, i, h => callFree_weave (p := p) h
+  | .scope d p, v, i, h => by
+    simp only [Plan.weave]
+    split <;> exact callFree_before (callFree_weave (p := p) h)
+  | .register a p, v, i, h => by
+    simp only [Plan.weave]
+    exact callFree_choose (p := p) (fun w => callFree_before (callFree_weave (p := p) h)) h
+  | .edge _ _ _, _, _, h | .skip, _, _, h | .exit _ _, _, _, h | .trap, _, _, h | .intro _ _, _, _, h | .call _, _, _, h => h
 
 section
 variable {Γ : Decls} {b d : Plan Θ X}
+
+/-- **A designated plan has no call** (B3.6.3): the computation reports each one (`placement_call`), and inserts none. -/
+theorem designated_callFree (h : Designated Γ b d) : b.CallFree ∧ d.CallFree := by
+  have hb : b.CallFree := Plan.callFree_iff.2 (Option.eq_none_iff_forall_ne_some.2 fun i hi =>
+    h.1 (.calls i) (b.skel.called_spec.1 i hi).2)
+  obtain ⟨-, ins, -, rfl⟩ := h
+  exact ⟨hb, callFree_before (callFree_weave hb)⟩
 
 /-- **A designated plan keeps the formation of its base plan** (B2.6.1, B2.7.1–3, B3.1.1): the results on the executions of a
 formed plan apply to it. -/

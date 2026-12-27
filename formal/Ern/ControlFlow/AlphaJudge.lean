@@ -981,7 +981,7 @@ theorem Plan.sub_ren : ∀ {p : Plan Θ X} {i : Nat}, (p.ren f).sub i = (p.sub i
     · exact Plan.sub_ren
     · exact Plan.sub_ren
   | .loop p, i + 1 | .block _ _ p, i + 1 | .scope _ p, i + 1 | .register _ p, i + 1 => Plan.sub_ren (p := p)
-  | .skip, _ + 1 | .exit _ _, _ + 1 | .trap, _ + 1 | .intro _ _, _ + 1 => rfl
+  | .skip, _ + 1 | .exit _ _, _ + 1 | .trap, _ + 1 | .intro _ _, _ + 1 | .call _, _ + 1 => rfl
 
 theorem Plan.headAt_ren {p : Plan Θ X} (i : Nat) : (p.ren f).headAt i = (p.headAt i).map (·.ren f) := by
   unfold Plan.headAt; rw [Plan.sub_ren]
@@ -1006,7 +1006,7 @@ theorem Plan.isFin_ren {p : Plan Θ X} : (p.ren f).isFin = p.isFin := by
 theorem Plan.isFins_ren : ∀ {p : Plan Θ X}, (p.ren f).isFins = p.isFins
   | .seq p q => by simp only [Plan.ren, Plan.isFins, Plan.isFin_ren, Plan.isFins_ren (p := q)]
   | .op h x p q => Plan.isFin_ren (p := .op h x p q)
-  | .skip | .cond _ _ _ | .loop _ | .block _ _ _ | .exit _ _ | .trap | .scope _ _ | .intro _ _ | .register _ _ | .edge _ _ _ => rfl
+  | .skip | .cond _ _ _ | .loop _ | .block _ _ _ | .exit _ _ | .trap | .scope _ _ | .intro _ _ | .register _ _ | .edge _ _ _ | .call _ => rfl
 
 /-- The form of the ends after a CAS is kept by the inverse renaming. -/
 theorem Plan.form_ren {p : Plan Θ X} (hp : ∀ h y p₁ e q r, p = .seq (.op h y (.seq p₁ e) q) r → False) :

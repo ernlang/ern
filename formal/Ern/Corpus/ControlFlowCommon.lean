@@ -39,7 +39,7 @@ private def crossedOrder : List Nat :=
 
 private def crossedHalf : Tab × List Nat :=
   value% stage crossed (meeting 14 [20, 21, 22]) crossedRules (nodesOf crossed (meeting 14 [20, 21, 22]) crossedRules 3000)
-    crossedOrder 50 (startOf crossed (meeting 14 [20, 21, 22]) crossedRules
+    crossedOrder 50 (openingOf crossed (meeting 14 [20, 21, 22]) crossedRules
       (nodesOf crossed (meeting 14 [20, 21, 22]) crossedRules 3000))
 
 private theorem crossed_checked : crossed.check (meeting 14 [20, 21, 22]) crossedRules 3000 = some [] :=

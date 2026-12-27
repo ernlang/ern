@@ -1383,6 +1383,7 @@ theorem shaped_within {n : Node} : Inside V (shaped Γ D.skel G D.testAt n) := b
   · rename_i i _
     split
     · exact .nil
+    · exact one trivial
     · rename_i w o e
       rw [D.sub_skel] at e
       cases hs : D.sub i with

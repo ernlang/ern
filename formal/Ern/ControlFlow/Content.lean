@@ -603,6 +603,62 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
     · rw [hS'] at hl ⊢
       exact ⟨by rw [← e₁]; exact hl, by show _ → t.I l = _; rw [e₃]; exact id⟩
     · have := hL a q ((hH a q).1 ha); rw [hS']; show isLeaf t.P q; rw [e₁]; exact this
+  have entered : ∀ {ps : List Nat} {ls : LocalShape}, EnterPreC st.S c ps ls → st'.S = enterEffC st.S c ps ls → st'.V = st.V →
+      StoredInv Θ st' ∧ HeldAtLeaf st'.S := by
+    intro ps ls hpre hS hV
+    have hS' : st'.S = enterEffC st.S c ps ls := hS
+    have hlive : st.S.Live c := SC.live_of_stk hpre.callerLive
+    have hwv : WF3 (st.S.view c) := (PreservationAux.view_facts hk hlive).1
+    have hpush := PreservationAux.enter_push (ps := ps) (ls := ls) hfr hpre.callerLive
+    have hlen : st.S.P.length = (st.S.view c).P.length := rfl
+    have hU : ∀ q, st'.S.flat.Usable q ↔ (enterEff (st.S.view c) ps ls).Usable q := by
+      intro q; rw [hS']
+      refine usable_mem_congr (t := enterEff (st.S.view c) ps ls)
+        (F' := (enterEffC st.S c ps ls).frames) fun f => ?_
+      rw [hpush.mem f]
+      show _ ↔ f ∈ st.S.nF :: (st.S.view c).F
+      rw [List.mem_cons, SC.mem_view_F hlive]
+    have hP : st'.S.P = enterP (st.S.view c) ls := by rw [hS']; rfl
+    have hI : ∀ l, st'.S.I l = if st.S.P.length ≤ l then .uninit else st.S.I l := by
+      intro l; rw [hS']; rfl
+    have hH : ∀ a q, HeldBy st'.S a q → HeldBy st.S a q := by
+      rintro a q ⟨y, hy, ya, ho, hh⟩
+      rw [hS'] at hy
+      rcases enter_get (s := st.S.view c) (ps := ps) (ls := ls) hy with
+        ⟨-, y₀, hy₀, rfl⟩ | ⟨-, i, -, rfl⟩
+      · split at hh
+        · cases hh
+        · rename_i hn; simp only [hn, ite_false] at ya ho; exact ⟨y₀, hy₀, ya, ho, hh⟩
+      · cases hh
+    have hold : ∀ a q, HeldBy st.S a q → q < st.S.P.length := by
+      rintro a q ⟨y, hy, ya, -, hh⟩
+      have := hw.holders a y hy ya
+      rw [hh] at this; exact this.lt
+    refine ⟨storedInv_same hV (fun l => ?_) hH (fun a q ha l hl => ?_) hs, fun a q ha => ?_⟩
+    · unfold ContentLeaf
+      rw [hP, hU l, hI l]
+      by_cases hl : st.S.P.length ≤ l
+      · simp only [hl, ite_true]
+        refine ⟨fun h => by simp at h, fun h => ?_⟩
+        have := h.2.1.lt
+        exact absurd this (Nat.not_lt.2 hl)
+      · have hl' : l < (st.S.view c).P.length := Nat.lt_of_not_le hl
+        simp only [hl, ite_false]
+        rw [enter_isLeaf_old hpre.localsOK hl']
+        have : (enterEff (st.S.view c) ps ls).Usable l ↔ st.S.flat.Usable l :=
+          ⟨fun h => PreservationAux.view_usable_flat hlive (enter_usable_back hwv h hl'),
+            fun h => enter_usable_old ((usable_mem_congr (t := st.S.flat) (F' := (st.S.view c).F)
+              fun _ => SC.mem_view_F hlive).2 h)⟩
+        rw [this]; exact Iff.rfl
+    · rw [hP] at hl
+      have hl₀ := (enter_footprint_old (s := st.S.view c) hpre.localsOK (hold a q ha) l).1 hl
+      refine ⟨hl₀, fun hi => ?_⟩
+      have := (mem_footprint.1 hl₀).1
+      have hn : ¬ st.S.P.length ≤ l := Nat.not_le.2 this
+      rw [hI l]; simp only [hn, ite_false]; exact hi
+    · have ha₀ := hH a q ha
+      rw [hP]; exact (enter_isLeaf_old (s := st.S.view c) hpre.localsOK (hold a q ha₀)).2
+        (hL a q ha₀)
   cases r with
   | value τ v => exact unchanged hS hV
   | pure f args => exact unchanged hS hV
@@ -746,61 +802,9 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
     · rw [hS'] at hq
       exact PreservationAux.view_usable_flat hlive ((free_usable hlive).1 hq).1
     · have := hL b q (hH b q hb); rw [hS']; exact this
-  | bootEnter ps ls =>
-    have hS' : st'.S = enterEffC st.S c ps ls := hS
-    have hlive : st.S.Live c := SC.live_of_stk hpre.callerLive
-    have hwv : WF3 (st.S.view c) := (PreservationAux.view_facts hk hlive).1
-    have hpush := PreservationAux.enter_push (ps := ps) (ls := ls) hfr hpre.callerLive
-    have hlen : st.S.P.length = (st.S.view c).P.length := rfl
-    have hU : ∀ q, st'.S.flat.Usable q ↔ (enterEff (st.S.view c) ps ls).Usable q := by
-      intro q; rw [hS']
-      refine usable_mem_congr (t := enterEff (st.S.view c) ps ls)
-        (F' := (enterEffC st.S c ps ls).frames) fun f => ?_
-      rw [hpush.mem f]
-      show _ ↔ f ∈ st.S.nF :: (st.S.view c).F
-      rw [List.mem_cons, SC.mem_view_F hlive]
-    have hP : st'.S.P = enterP (st.S.view c) ls := by rw [hS']; rfl
-    have hI : ∀ l, st'.S.I l = if st.S.P.length ≤ l then .uninit else st.S.I l := by
-      intro l; rw [hS']; rfl
-    have hH : ∀ a q, HeldBy st'.S a q → HeldBy st.S a q := by
-      rintro a q ⟨y, hy, ya, ho, hh⟩
-      rw [hS'] at hy
-      rcases enter_get (s := st.S.view c) (ps := ps) (ls := ls) hy with
-        ⟨-, y₀, hy₀, rfl⟩ | ⟨-, i, -, rfl⟩
-      · split at hh
-        · cases hh
-        · rename_i hn; simp only [hn, ite_false] at ya ho; exact ⟨y₀, hy₀, ya, ho, hh⟩
-      · cases hh
-    have hold : ∀ a q, HeldBy st.S a q → q < st.S.P.length := by
-      rintro a q ⟨y, hy, ya, -, hh⟩
-      have := hw.holders a y hy ya
-      rw [hh] at this; exact this.lt
-    refine ⟨storedInv_same hV (fun l => ?_) hH (fun a q ha l hl => ?_) hs, fun a q ha => ?_⟩
-    · unfold ContentLeaf
-      rw [hP, hU l, hI l]
-      by_cases hl : st.S.P.length ≤ l
-      · simp only [hl, ite_true]
-        refine ⟨fun h => by simp at h, fun h => ?_⟩
-        have := h.2.1.lt
-        exact absurd this (Nat.not_lt.2 hl)
-      · have hl' : l < (st.S.view c).P.length := Nat.lt_of_not_le hl
-        simp only [hl, ite_false]
-        rw [enter_isLeaf_old hpre.localsOK hl']
-        have : (enterEff (st.S.view c) ps ls).Usable l ↔ st.S.flat.Usable l :=
-          ⟨fun h => PreservationAux.view_usable_flat hlive (enter_usable_back hwv h hl'),
-            fun h => enter_usable_old ((usable_mem_congr (t := st.S.flat) (F' := (st.S.view c).F)
-              fun _ => SC.mem_view_F hlive).2 h)⟩
-        rw [this]; exact Iff.rfl
-    · rw [hP] at hl
-      have hl₀ := (enter_footprint_old (s := st.S.view c) hpre.localsOK (hold a q ha) l).1 hl
-      refine ⟨hl₀, fun hi => ?_⟩
-      have := (mem_footprint.1 hl₀).1
-      have hn : ¬ st.S.P.length ≤ l := Nat.not_le.2 this
-      rw [hI l]; simp only [hn, ite_false]; exact hi
-    · have ha₀ := hH a q ha
-      rw [hP]; exact (enter_isLeaf_old (s := st.S.view c) hpre.localsOK (hold a q ha₀)).2
-        (hL a q ha₀)
-  | bootExit =>
+  | bootEnter ps ls => exact entered hpre hS hV
+  | enter ps s => exact entered hpre hS hV
+  | bootExit | exit =>
     have hS' : st'.S = exitEffC st.S c := hS
     have hH : ∀ a q, HeldBy st'.S a q → HeldBy st.S a q := by
       rintro a q ⟨y, hy, ya, ho, hh⟩
@@ -1065,7 +1069,7 @@ theorem covered_effect {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w 
     simp [h₁, h₂]
   | endV p => exact lost (q := l ∈ footprint st.S.P p) (by rw [hS]; rfl)
   | alloc pr ow s => exact lost (q := st.S.P.length ≤ l) (by rw [hS]; rfl)
-  | bootEnter ps ls => exact lost (q := st.S.P.length ≤ l) (by rw [hS]; rfl)
+  | bootEnter ps ls | enter ps s => exact lost (q := st.S.P.length ≤ l) (by rw [hS]; rfl)
   | _ => exact same (by rw [hS]; rfl)
 
 /-! ## Along an execution -/

@@ -806,11 +806,15 @@ theorem endsIn_filterMap {l : List (Arc × Option (List Role))} {p : Slot} : ∀
 theorem endsIn_table (l : List (Arc × Option (List Role))) (p : Slot) :
     endsIn (table Γ P l) p = if p ∈ slots P l then (placed Γ P l p).getD [] else [] := endsIn_filterMap
 
-/-- The result of a completed computation: the first of the causes, or the table. -/
+/-- The result of a completed computation: a call, or the first of the causes, or the table. -/
 theorem placement_form {n : Nat} {r : Except Cause (List (Slot × List EndOp))} (h : placement Γ P n = some r) :
-    (¬ P.Base ∧ r = .error .prepared) ∨ P.Base ∧ ∃ F l, exploreFlow Γ P n = some F ∧ Ordered Γ P l ∧
-      ((∃ c cs, causes Γ P F l = c :: cs ∧ r = .error c) ∨ (causes Γ P F l = [] ∧ r = .ok (table Γ P l))) := by
+    (∃ i, P.called = some i ∧ r = .error (.calls i)) ∨ P.called = none ∧ ((¬ P.Base ∧ r = .error .prepared) ∨ P.Base ∧ ∃ F l, exploreFlow Γ P n = some F ∧ Ordered Γ P l ∧
+      ((∃ c cs, causes Γ P F l = c :: cs ∧ r = .error c) ∨ (causes Γ P F l = [] ∧ r = .ok (table Γ P l)))) := by
   unfold placement at h
+  split at h
+  · rename_i i hc; cases h; exact .inl ⟨i, hc, rfl⟩
+  rename_i hcall
+  refine .inr ⟨hcall, ?_⟩
   split at h
   · rename_i hb
     simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
@@ -820,6 +824,19 @@ theorem placement_form {n : Nat} {r : Except Cause (List (Slot × List EndOp))} 
     · rename_i c cs hc; exact .inl ⟨c, cs, hc, h.symm⟩
     · rename_i hc; exact .inr ⟨hc, h.symm⟩
   · rename_i hb; cases h; exact .inl ⟨hb, rfl⟩
+
+/-- **A call is reported** (B3.6.3), by its own cause, whatever the fuel, the declarations and the rest of the plan, and wherever
+it is: in an alternative that the flow does not reach, in the body of an action, in a plan with another formation error. It is
+neither an exhausted computation nor a verdict on the call. -/
+theorem placement_call {i : Nat} (h : P.called = some i) (n : Nat) : placement Γ P n = some (.error (.calls i)) := by
+  unfold placement; rw [h]
+
+/-- A call at any position is reported. -/
+theorem placement_calls {i : Nat} (h : P.sub i = some .call) (n : Nat) :
+    ∃ j, P.sub j = some .call ∧ placement Γ P n = some (.error (.calls j)) := by
+  cases hc : P.called with
+  | none => exact absurd h (P.called_spec.2 hc i)
+  | some j => exact ⟨j, (P.called_spec.1 j hc).2, placement_call hc n⟩
 
 /-- Without an error at the edges, each has an order and operands for its requests. -/
 theorem edges_clean {l : List (Arc × Option (List Role))} (h : l.flatMap (fun t => t.1.faults Γ P t.2) = []) :
@@ -833,7 +850,8 @@ theorem edges_clean {l : List (Arc × Option (List Role))} (h : l.flatMap (fun t
 
 /-- A computed cause holds. -/
 theorem placement_error {n : Nat} {c : Cause} (h : placement Γ P n = some (.error c)) : Γ.Faulty P c := by
-  rcases placement_form h with ⟨hb, e⟩ | ⟨-, F, l, hF, hO, ⟨c', cs, hc, e⟩ | ⟨-, e⟩⟩
+  rcases placement_form h with ⟨i, hi, e⟩ | ⟨-, ⟨hb, e⟩ | ⟨-, F, l, hF, hO, ⟨c', cs, hc, e⟩ | ⟨-, e⟩⟩⟩
+  · cases e; exact (P.called_spec.1 i hi).2
   · cases e; exact hb
   · cases e
     have hm : c ∈ causes Γ P F l := by rw [hc]; exact List.mem_cons_self ..
@@ -876,7 +894,8 @@ theorem placement_error {n : Nat} {c : Cause} (h : placement Γ P n = some (.err
 /-- A computed table gives the ends of each boundary, and no formation error holds. -/
 theorem placement_ok {n : Nat} {t : List (Slot × List EndOp)} (h : placement Γ P n = some (.ok t)) :
     (∀ c, ¬ Γ.Faulty P c) ∧ Γ.Places P (endsIn t) := by
-  rcases placement_form h with ⟨-, e⟩ | ⟨hb, F, l, hF, hO, ⟨c', cs, -, e⟩ | ⟨hc, e⟩⟩
+  rcases placement_form h with ⟨_, -, e⟩ | ⟨hcall, ⟨-, e⟩ | ⟨hb, F, l, hF, hO, ⟨c', cs, -, e⟩ | ⟨hc, e⟩⟩⟩
+  · cases e
   · cases e
   · cases e
   cases e
@@ -906,6 +925,7 @@ theorem placement_ok {n : Nat} {t : List (Slot × List EndOp)} (h : placement Γ
   constructor
   · intro c hf
     cases c with
+    | calls i => exact P.called_spec.2 hcall i hf
     | prepared => exact hf hb
     | unsupported i =>
       obtain ⟨v, hv, hi, h⟩ := hf

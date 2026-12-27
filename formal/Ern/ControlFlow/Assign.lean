@@ -93,9 +93,10 @@ theorem run_segment {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
 /-! ## The passage from an evaluation to what depends on it (B1.5, B2.4.2) -/
 
 /-- A continuation without what its activations have introduced and registered, which the evaluation inside them
-extends (B2.2.1, B2.7.1). -/
+extends (B2.2.1, B2.7.1), and without the progress of the delivery of its invocation (B4.6.1). -/
 def Kont.bare : Kont Θ X → Kont Θ X
   | .scope A => .scope { A with binds := [], acts := [] }
+  | .frame I => .frame { I with sent := false }
   | κ => κ
 
 theorem onLexical_bare {f : Activation Θ X → Activation Θ X}
@@ -114,7 +115,7 @@ theorem onLexical_bare {f : Activation Θ X → Activation Θ X}
   | .block ℓ x :: k, _, h => by
     obtain ⟨k₁, h', rfl⟩ := Option.map_eq_some_iff.1 h
     simp [onLexical_bare hf h']
-  | .closing _ _ _ _ _ :: _, _, h => by cases h
+  | .closing _ _ _ _ _ :: _, _, h | .frame _ :: _, _, h => by cases h
 
 /-- The control evaluates something before `r`, which comes next with the continuations `K` (B1.5). -/
 def Before (r : Plan Θ X) (K : List (Kont Θ X)) (q : Ctl Θ X) : Prop :=
@@ -148,11 +149,11 @@ theorem before_step {r : Plan Θ X} {K : List (Kont Θ X)} {q q' : Ctl Θ X} {e 
       exact .inl ⟨hp ▸ hu, N, by rw [hk']; exact hN.2⟩
   cases h with
   | next => exact pop rfl rfl rfl fun p h => by cases h; exact .inl rfl
-  | blockEnd | bodyEnd | finish => exact pop rfl rfl rfl fun p h => by cases h
+  | blockEnd | bodyEnd | finish | back => exact pop rfl rfl rfl fun p h => by cases h
   | passSeq => exact pop rfl rfl rfl fun p h => .inr ⟨_, rfl⟩
   | passLoop | passBlock | land | bodyLeft => exact pop rfl rfl rfl fun p h => by cases h
-  | seq | loop | block | opened | created | start => exact .inl (push _ rfl rfl)
-  | again | cond | edge | exit | enter | fin | free | retire | op => exact .inl (same rfl rfl)
+  | seq | loop | block | opened | created | start | call => exact .inl (push _ rfl rfl)
+  | again | cond | edge | exit | enter | fin | free | retire | op | deliver => exact .inl (same rfl rfl)
   | intro _ _ hl => exact .inl (same (onLexical_bare (f := (·.introduce _)) (fun _ => rfl) hl) rfl)
   | register _ _ _ hl => exact .inl (same (onLexical_bare (f := (·.enroll _)) (fun _ => rfl) hl) rfl)
   | epilogue => cases N <;> cases hN
@@ -260,9 +261,10 @@ def ActDecl.Spares (y : Nat) (a : ActDecl) : Prop := y ∉ a.prep.map (·.1) ∧
 
 instance (y : Nat) (a : ActDecl) : Decidable (a.Spares y) := by unfold ActDecl.Spares; infer_instance
 
-/-- No step of the plan binds or withdraws the name `y`, its closings and registered actions included. -/
+/-- No step of the plan binds or withdraws the name `y`, its closings and registered actions included. A call neither: the
+callee has its own names, and the caller finds its own again (B4.6.1). -/
 def Plan.Spares (y : Nat) : Plan Θ X → Prop
-  | .skip | .exit _ _ | .trap => True
+  | .skip | .exit _ _ | .trap | .call _ => True
   | .op _ x p q => x ≠ some y ∧ p.Spares y ∧ q.Spares y
   | .seq p q | .cond _ p q | .edge _ p q => p.Spares y ∧ q.Spares y
   | .loop p => p.Spares y
@@ -272,7 +274,7 @@ def Plan.Spares (y : Nat) : Plan Θ X → Prop
   | .register a p => a.Spares y ∧ p.Spares y
 
 instance Plan.decSpares (y : Nat) : (p : Plan Θ X) → Decidable (p.Spares y)
-  | .skip | .exit _ _ | .trap => isTrue trivial
+  | .skip | .exit _ _ | .trap | .call _ => isTrue trivial
   | .op _ _ p q => haveI := Plan.decSpares y p; haveI := Plan.decSpares y q; inferInstanceAs (Decidable (_ ∧ _ ∧ _))
   | .seq p q | .cond _ p q | .edge _ p q =>
     haveI := Plan.decSpares y p; haveI := Plan.decSpares y q; inferInstanceAs (Decidable (_ ∧ _))
@@ -282,7 +284,7 @@ instance Plan.decSpares (y : Nat) : (p : Plan Θ X) → Decidable (p.Spares y)
   | .intro x _ => inferInstanceAs (Decidable (x ≠ y))
 
 theorem Plan.Spares.atEdge {y : Nat} (w : Option Way) : ∀ {p : Plan Θ X}, p.Spares y → (p.atEdge w).Spares y
-  | .skip, _ | .exit _ _, _ | .trap, _ | .intro _ _, _ | .register _ _, _ => by assumption
+  | .skip, _ | .exit _ _, _ | .trap, _ | .intro _ _, _ | .register _ _, _ | .call _, _ => by assumption
   | .op _ _ p q, h => ⟨h.1, h.2.1.atEdge w, h.2.2.atEdge w⟩
   | .seq p q, h | .cond _ p q, h => ⟨h.1.atEdge w, h.2.atEdge w⟩
   | .loop p, h => Plan.Spares.atEdge w (p := p) h
@@ -306,6 +308,7 @@ def Kont.Spares (y : Nat) : Kont Θ X → Prop
   | .block _ x => x ≠ some y
   | .scope A => A.Spares y
   | .closing _ _ A a t => A.Spares y ∧ a.Spares y ∧ ∀ d ∈ t, d.Spares y
+  | .frame _ => False
 
 def Cur.Spares (y : Nat) : Cur Θ X → Prop
   | .run p => p.Spares y
@@ -313,10 +316,13 @@ def Cur.Spares (y : Nat) : Cur Θ X → Prop
   | .opening A p => A.Spares y ∧ p.Spares y
   | .close _ A t => A.Spares y ∧ ∀ d ∈ t, d.Spares y
 
-/-- The control is inside a part that spares `y`, started above the continuations `K`, and `y` has the value `v`. -/
+/-- The control is inside a part that spares `y`, started above the continuations `K`, and `y` has the value `v`: in the current
+bindings, or, while the part has an open call, in those that this call sets aside (B4.6.1). -/
 def Within (y : Nat) (v : LVal) (K : List (Kont Θ X)) (q : Ctl Θ X) : Prop :=
-  q.phase.Begun ∧ q.env y = some v ∧ q.cur.Spares y ∧
-    ∃ N K', q.kont = N ++ K' ∧ (∀ κ ∈ N, κ.Spares y) ∧ K'.map Kont.bare = K.map Kont.bare
+  q.phase.Begun ∧ ((q.env y = some v ∧ q.cur.Spares y ∧
+      ∃ N K', q.kont = N ++ K' ∧ (∀ κ ∈ N, κ.Spares y) ∧ K'.map Kont.bare = K.map Kont.bare) ∨
+    ∃ M I N K', q.kont = M ++ .frame I :: (N ++ K') ∧ I.env y = some v ∧ (∀ κ ∈ N, κ.Spares y) ∧
+      K'.map Kont.bare = K.map Kont.bare)
 
 /-- The control has left this part, whose continuations it no longer has all. -/
 def Beyond (K : List (Kont Θ X)) (q : Ctl Θ X) : Prop :=
@@ -354,7 +360,7 @@ theorem opening_env {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : Confi
       ∃ d, r = .core d := by
     intro r hr
     rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, d, -, -, -, h⟩ |
-      ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩
+      ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨_, _, h, -⟩ | ⟨_, _, h, -⟩
     any_goals cases h
     exact ⟨d, rfl⟩
   cases h with
@@ -417,19 +423,26 @@ theorem onLexical_spares {y : Nat} {f : Activation Θ X → Activation Θ X}
     obtain ⟨k₁, h', rfl⟩ := Option.map_eq_some_iff.1 h
     obtain ⟨N', K', rfl, h₁, h₂⟩ := onLexical_spares hb hf h' (List.forall_mem_cons.1 hN).2
     exact ⟨_ :: N', K', rfl, List.forall_mem_cons.2 ⟨(List.forall_mem_cons.1 hN).1, h₁⟩, h₂⟩
-  | .closing _ _ _ _ _ :: _, _, _, h, _ => by cases h
+  | .closing _ _ _ _ _ :: _, _, _, h, _ | .frame _ :: _, _, _, h, _ => by cases h
 
 /-- One step inside the part keeps the value of `y`, or leaves the part. -/
 theorem within_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {y : Nat} {v : LVal}
     {K : List (Kont Θ X)} {σ σ' : Config (Ctl Θ X)} {a : Act Θ X} {q q' : Ctl Θ X} (hσ : ControlLive σ)
     (h : Step P E m σ a (.running σ')) (hq : σ.Q a.ctx = some q) (hi : Within y v K q)
     (hq' : σ'.Q a.ctx = some q') : Within y v K q' ∨ Beyond K q' := by
-  obtain ⟨hu, hv, hc, N, K', hk, hN, hK⟩ := hi
+  obtain ⟨hu, hi⟩ := hi
   have hopen := fun A p hu hc hy => opening_env (A := A) (p := p) (y := y) h hq hu hc hy hq'
   rcases step_move hE hσ h hq hu with ⟨hn, -⟩ | ⟨-, q₁, hm, h₁⟩
   · exact absurd rfl hn
   obtain rfl := h₁ _ hq'
   clear h₁ h hq hq'
+  rcases hi with ⟨hv, hc, N, K', hk, hN, hK⟩ | ⟨M, I, N, K', hk, hv, hN, hK⟩
+  rotate_left
+  · -- the part has an open call
+    rcases move_invocation hm hk with ⟨rfl, hc, -, ⟨-, -, rfl⟩ | ⟨-, rfl⟩⟩ | ⟨M', hk', -⟩
+    · exact .inl ⟨hu, .inr ⟨[], _, N, K', rfl, hv, hN, hK⟩⟩
+    · exact .inl ⟨hu, .inl ⟨hv, by rw [hc]; trivial, N, K', rfl, hN, hK⟩⟩
+    · exact .inl ⟨hm.begun, .inr ⟨M', I, N, K', hk', hv, hN, hK⟩⟩
   obtain ⟨ph, env, pay, cur, k, n⟩ := q
   simp only at hu hv hc hk; subst hk
   -- a step that pops the first continuation
@@ -444,12 +457,12 @@ theorem within_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
       simp only [List.cons_append, List.cons.injEq] at hk
       obtain ⟨rfl, rfl⟩ := hk
       obtain ⟨h₁, h₂⟩ := hs (hN _ (.head _))
-      exact .inl ⟨hp ▸ hu, h₁, h₂, N, K', hk', fun κ h => hN κ (.tail _ h), hK⟩
+      exact .inl ⟨hp ▸ hu, .inl ⟨h₁, h₂, N, K', hk', fun κ h => hN κ (.tail _ h), hK⟩⟩
   have stay : q'.phase = ph → q'.kont = N ++ K' → q'.env y = some v → q'.cur.Spares y → Within y v K q' :=
-    fun hp hk h₁ h₂ => ⟨hp ▸ hu, h₁, h₂, N, K', hk, hN, hK⟩
+    fun hp hk h₁ h₂ => ⟨hp ▸ hu, .inl ⟨h₁, h₂, N, K', hk, hN, hK⟩⟩
   have push : ∀ (κ : Kont Θ X), q'.phase = ph → q'.kont = κ :: (N ++ K') → κ.Spares y → q'.env y = some v →
       q'.cur.Spares y → Within y v K q' := fun κ hp hk h₀ h₁ h₂ =>
-    ⟨hp ▸ hu, h₁, h₂, κ :: N, K', by rw [hk]; rfl, List.forall_mem_cons.2 ⟨h₀, hN⟩, hK⟩
+    ⟨hp ▸ hu, .inl ⟨h₁, h₂, κ :: N, K', by rw [hk]; rfl, List.forall_mem_cons.2 ⟨h₀, hN⟩, hK⟩⟩
   generalize eventOf _ _ _ = ev at hm
   generalize hkk : N ++ K' = kk at hm
   cases hm with
@@ -476,14 +489,14 @@ theorem within_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
     subst hkk
     obtain ⟨N', K'', h₁, h₂, h₃⟩ := onLexical_spares (f := (·.introduce _)) (fun _ => rfl)
       (fun A hA => ⟨hA.1, by simpa [Activation.introduce] using ⟨fun h => hc h.symm, hA.2.1⟩, hA.2.2⟩) hl hN
-    refine .inl ⟨hu, ?_, trivial, N', K'', h₁, h₂, h₃.trans hK⟩
+    refine .inl ⟨hu, .inl ⟨?_, trivial, N', K'', h₁, h₂, h₃.trans hK⟩⟩
     exact (bind_other (res := some w) fun h => hc (Option.some.inj h)).trans hv
   | register _ hcap _ hl =>
     subst hkk
     obtain ⟨N', K'', h₁, h₂, h₃⟩ := onLexical_spares (f := (·.enroll _)) (fun _ => rfl)
       (fun A hA => ⟨hA.1, hA.2.1, List.forall_mem_cons.2 ⟨⟨hc.1.2, by
         rw [capture_names hcap]; exact hc.1.1, hc.2⟩, hA.2.2⟩⟩) hl hN
-    exact .inl ⟨hu, hv, trivial, N', K'', h₁, h₂, h₃.trans hK⟩
+    exact .inl ⟨hu, .inl ⟨hv, trivial, N', K'', h₁, h₂, h₃.trans hK⟩⟩
   | enter => exact .inl (stay rfl hkk.symm hv ⟨⟨hc.1, by simp, by simp⟩, hc.2⟩)
   | opened => exact .inl (push (.scope _) rfl (congrArg (_ :: ·) hkk.symm) hc.1 hv hc.2)
   | created => exact .inl (push (.scope _) rfl (congrArg (_ :: ·) hkk.symm) hc.1 ((hopen _ _ ‹_› rfl hc.1.1).trans hv) hc.2)
@@ -510,11 +523,22 @@ theorem within_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
     · exact hc.2.1
     · exact hc.2.2
     · exact hc
-  | epilogue => exact .inl ⟨fun _ h => (by cases h), hv, trivial, N, K', hkk.symm, hN, hK⟩
-  | complete => exact .inl ⟨fun _ h => (by cases h), hv, hc, N, K', hkk.symm, hN, hK⟩
+  | call => exact .inl ⟨hu, .inr ⟨[], _, N, K', congrArg (_ :: ·) hkk.symm, hv, hN, hK⟩⟩
+  | @deliver _ _ _ I k =>
+    cases N with
+    | nil =>
+      simp only [List.nil_append] at hkk; subst hkk
+      exact .inl ⟨hu, .inl ⟨hv, trivial, [], .frame { I with sent := true } :: k, rfl, by simp, by rw [← hK]; rfl⟩⟩
+    | cons κ N =>
+      simp only [List.cons_append, List.cons.injEq] at hkk
+      obtain ⟨rfl, -⟩ := hkk
+      exact (hN _ (.head _)).elim
+  | back => exact pop hkk rfl rfl fun hs => hs.elim
+  | epilogue => exact .inl ⟨fun _ h => (by cases h), .inl ⟨hv, trivial, N, K', hkk.symm, hN, hK⟩⟩
+  | complete => exact .inl ⟨fun _ h => (by cases h), .inl ⟨hv, hc, N, K', hkk.symm, hN, hK⟩⟩
 
 /-- B1.4.2–5, B3.3.2, step 3: a designation bound to `y` before a part of a plan that spares `y` is the value of
-`y` in every configuration of this part, on every prefix: the requests that name it there form their demand on
+`y` in every configuration of this part, on every prefix, its calls included: the requests that name it there form their demand on
 the target designated first. Their legality is evaluated in the state of their own step. -/
 theorem kept {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {c y : Nat} {v : LVal}
     {p : Plan Θ X} {σ : Config (Ctl Θ X)} {q : Ctl Θ X} {s : RunState (Ctl Θ X)}
@@ -528,7 +552,7 @@ theorem kept {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {c y
         ∀ x ∈ h₁, ∀ q', x.1.Q c = some q' → Within y v q.kont q' := by
   refine run_segment hE (I := Within y v q.kont) (O := Beyond q.kont) (fun q h => h.1)
     (fun hσ hs hd hq hi hq' => ?_) hr σ q rfl hσ hq
-    ⟨hu.begun, hv, by rw [hc]; exact hp, [], q.kont, rfl, by simp, rfl⟩
+    ⟨hu.begun, .inl ⟨hv, by rw [hc]; exact hp, [], q.kont, rfl, by simp, rfl⟩⟩
   subst hd
   exact within_step hE hσ hs hq hi hq'
 

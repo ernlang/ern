@@ -114,6 +114,8 @@ def labels (S : SC) (c : Nat) : Demand Θ → Obs → List Label
   | .bootDerive src rg m, _ => [.kernel c (.derive src rg m)]
   | .bootEnter ps ls, _ => [.kernel c (.enter ps ls)]
   | .bootExit, _ => [.kernel c .exit]
+  | .enter ps s, _ => [.kernel c (.enter ps (s.at S.P.length))]
+  | .exit, _ => [.kernel c .exit]
   | _, _ => []
 
 /-- The effect of a successful request on the authority state (B1.4.2–8, B2.1.4–5; the effects of S1 §60–§65,
@@ -136,13 +138,15 @@ def effS (S : SC) (c : Nat) : Demand Θ → Obs → SC
   | .bootDerive src rg m, _ => S.set (deriveEff (S.view c) src rg m)
   | .bootEnter ps ls, _ => enterEffC S c ps ls
   | .bootExit, _ => exitEffC S c
+  | .enter ps s, _ => enterEffC S c ps (s.at S.P.length)
+  | .exit, _ => exitEffC S c
   | _, _ => S
 
 /-- The effect of a successful request on the contents (B1.4.2–5, B1.4.5): the written leaves receive
 the established contents; `endV` removes the leaves it ends and those that die with it; O13 and the frame
-exit remove the leaves that die. O4 moves the entries with the value, and O8 establishes the passive
+exit, of the entry or of a call, remove the leaves that die. O4 moves the entries with the value, and O8 establishes the passive
 representation of the authority on its target, if that is an ordinary leaf (B3.9.1). O3 keeps the passive
-content (B1.1.5), and the leaves of a new unit have none (S1 §71); O2, O5, O15 and O16 change no content.
+content (B1.1.5), and the leaves of a new unit or of a new frame have none (S1 §71, §72); O2, O5, O15 and O16 change no content.
 A single RMW or CAS writes one Atomic unit, outside `V`. -/
 def effV (S : SC) (c : Nat) (V : Content) : Demand Θ → Obs → Content
   | .write _ p vs, _ | .store _ p _ vs, _ => setContents Θ V (region S p) vs
@@ -151,13 +155,15 @@ def effV (S : SC) (c : Nat) (V : Content) : Demand Θ → Obs → Content
   | .install x _ p, _ => setContents Θ V [p] [Θ.repr x]
   | .free p a, o => dropContents S (effS S c (.free p a : Demand Θ) o) [] V
   | .bootExit, o => dropContents S (effS S c (.bootExit : Demand Θ) o) [] V
+  | .exit, o => dropContents S (effS S c (.exit : Demand Θ) o) [] V
   | _, _ => V
 
 /-- The result edge and the result of a successful request in the state `S`, from the actual observation of
 the transition (B1.2, B1.4.1, B1.4.6–8). O1 returns the designation of its region through the new
 authority, O2 one for each region, and O14 that of the new root through its root authority (S1 §60, §61, §71;
-B2.1.4). O15 returns the identity of its obligation (S1 §74). The operations
-without a value complete without a result. -/
+B2.1.4). O15 returns the identity of its obligation (S1 §74). The O6 of a call returns the identities of the new frame,
+of its first root authority and of its first place (S1 §72): the control installs them in the callee, and no name of
+the source receives them. The operations without a value complete without a result. -/
 def result (S : SC) : Demand Θ → Obs → Edge × Option LVal
   | .value _ v, _ => (.normal, some v)
   | .pure f args, _ => (.normal, some (Θ.pureFn f args))
@@ -169,6 +175,7 @@ def result (S : SC) : Demand Θ → Obs → Edge × Option LVal
   | .split _ p rs, _ => (.normal, some (.desigs (splitDesigs S.A.length p rs)))
   | .pin _ _, _ => (.normal, some (.data [S.pins.length]))
   | .alloc _ _ _, _ => (.normal, some (.desig S.A.length S.P.length))
+  | .enter _ _, _ => (.normal, some (.data [S.nF, S.A.length, S.P.length]))
   | _, _ => (.normal, none)
 
 /-! ## Observations (B1.4.6–8, B1.8) -/
@@ -238,7 +245,8 @@ def KPre (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   | .free p a => FreePre Θ.ks.toK (st.S.view c) p a
   | .bootDerive src rg m => DerivePre (st.S.view c) src rg m
   | .bootEnter ps ls => EnterPreC st.S c ps ls
-  | .bootExit => ExitPreC Θ.ks.toK st.S c
+  | .bootExit | .exit => ExitPreC Θ.ks.toK st.S c
+  | .enter ps s => EnterPreC st.S c ps (s.at st.S.P.length)
 
 /-- S2 C22 for a request (B1.1.6): every inherited transition it may project to, whatever its
 observation, is a step of the safe abstraction. -/
@@ -311,7 +319,7 @@ def Contract (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
       WriteOK (Θ := Θ) st.S (region st.S p) vs
   | .endV p => EndsOK c r st (.endV p)
   | .free p _ => EndsOK c r st (.free p)
-  | .bootExit => EndsOK c r st .exit
+  | .bootExit | .exit => EndsOK c r st .exit
   | .derive _ p _ => st.S.flat.Usable p
   | .observe _ p _ => st.S.flat.Usable p
   | .store a p _ vs => st.S.flat.Usable p ∧ ProtocolOK (Θ := Θ) st c a (region st.S p) ∧
@@ -326,7 +334,7 @@ def Contract (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   | .depend _ q x => Θ.Depends c st q x
   | .install x a p => ProtocolOK (Θ := Θ) st c a (region st.S p) ∧ (Ordinary Θ p → Θ.Valid p (Θ.repr x))
   | .unpin _ p o => OptP (st.S.pins[o]?) (fun ob => ob.place = p) False
-  | .pin _ _ | .join _ | .alloc _ _ _ | .bootDerive _ _ _ | .bootEnter _ _ => True
+  | .pin _ _ | .join _ | .alloc _ _ _ | .bootDerive _ _ _ | .bootEnter _ _ | .enter _ _ => True
 
 /-- The independent legality of a request (B1.1.6, B1.2). -/
 def Legal (c : Nat) (r : Demand Θ) (st : Shared) : Prop := KPre c r st ∧ Contract c r st
@@ -345,10 +353,10 @@ def Fails (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   | _ => False
 
 /-- The demands of the forms of B1.4 and of the boot control (B1.6): all but the authority operations O1–O5, O8,
-O15 and O16 in user code and the O14 and O13 of the automatic units. -/
+O15 and O16 in user code, the O14 and O13 of the automatic units, and the O6 and O7 of the calls. -/
 def Demand.Basic : Demand Θ → Prop
   | .derive _ _ _ | .release _ | .alloc _ _ _ | .free _ _ | .split _ _ _ | .transfer _ _ _ _
-  | .depend _ _ _ | .install _ _ _ | .pin _ _ | .unpin _ _ _ => False
+  | .depend _ _ _ | .install _ _ _ | .pin _ _ | .unpin _ _ _ | .enter _ _ | .exit => False
   | _ => True
 
 /-- No demand but O14 has a declared failure (B1.3). -/
@@ -392,7 +400,8 @@ def KOut (c : Nat) (r : Demand Θ) (S : SC) (o : Obs) : Outcome3 SC → Prop :=
   | .free p a, _ => opStepC Θ.ks.toK (.free p a) c S
   | .bootDerive src rg m, _ => opStepC Θ.ks.toK (.derive src rg m) c S
   | .bootEnter ps ls, _ => opStepC Θ.ks.toK (.enter ps ls) c S
-  | .bootExit, _ => opStepC Θ.ks.toK .exit c S
+  | .bootExit, _ | .exit, _ => opStepC Θ.ks.toK .exit c S
+  | .enter ps s, _ => opStepC Θ.ks.toK (.enter ps (s.at S.P.length)) c S
   | _, _ => fun _ => False
 
 /-- The declared success relation of the represented operations (B1.1.6, B1.4): the requirements of the
@@ -562,8 +571,8 @@ theorem kout_agrees {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} (ho : Shap
       · exact .deadRequester hd
       · exact .unknown hd
   | bootDerive src rg m => exact guarded_agrees (viewStep_guarded fun _ => Iff.rfl)
-  | bootEnter ps ls => exact guarded_agrees fun _ => Iff.rfl
-  | bootExit => exact guarded_agrees fun _ => Iff.rfl
+  | bootEnter ps ls | enter ps s => exact guarded_agrees fun _ => Iff.rfl
+  | bootExit | exit => exact guarded_agrees fun _ => Iff.rfl
 
 /-- `kout_agrees` for the demands of B1.4 and of the boot control: `ok` or `reject` (B1.2, B1.3). -/
 theorem kout_agrees_basic {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} (hb : r.Basic)
@@ -704,7 +713,7 @@ theorem coreIface_laws (m : Mach) :
         | value | pure => cases hk
         | readV | write | endV | derive | release | free | bootDerive | split | pin | unpin =>
           obtain ⟨o, hg, ho⟩ := hk; cases hg <;> cases ho
-        | store | transfer | depend | install | bootEnter | bootExit => cases hk
+        | store | transfer | depend | install | bootEnter | bootExit | enter | exit => cases hk
         | observe a p ord =>
           simp only [KOut] at hk
           cases hu : unitOf (region st.S p) with
@@ -846,8 +855,8 @@ theorem succ_trace {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
   | alloc pr ow s => exact one _ rfl (.kernel hk)
   | free p a => exact one _ rfl (.kernel hk)
   | bootDerive src rg m => exact one _ rfl (.kernel hk)
-  | bootEnter ps ls => exact one _ rfl (.kernel hk)
-  | bootExit => exact one _ rfl (.kernel hk)
+  | bootEnter ps ls | enter ps s => exact one _ rfl (.kernel hk)
+  | bootExit | exit => exact one _ rfl (.kernel hk)
 
 /-! ## Encapsulation without library entries (B1.1.6; S2 C22) -/
 
@@ -947,7 +956,7 @@ theorem encap_of_no_entry {Θ : Contracts} {c : Nat} {r : Demand Θ} {st : Share
       | some ob => rw [hy] at h; exact right h
     | bootDerive src rg m =>
       simp only [labels, List.mem_singleton] at hl; subst hl; exact free hk.exercisable
-    | bootEnter ps ls => simp only [labels, List.mem_singleton] at hl; subst hl; trivial
-    | bootExit => simp only [labels, List.mem_singleton] at hl; subst hl; trivial
+    | bootEnter ps ls | enter ps s => simp only [labels, List.mem_singleton] at hl; subst hl; trivial
+    | bootExit | exit => simp only [labels, List.mem_singleton] at hl; subst hl; trivial
 
 end Ern.ControlFlow
