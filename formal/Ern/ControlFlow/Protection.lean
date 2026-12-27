@@ -437,7 +437,7 @@ theorem site_enters (hs : s.Formed g) (hi : SiteInv g s c K f B N M (s.stages g)
     (hcur : q.cur = .run (.call (s.call g))) (ht : (s.call g).bound q.env = some t) (hf : t.Fits g) (hF : F.Formed)
     (hap : HoldersApart σ.st.S c (t.ceded g)) :
     KPre c (.enter (t.ceded g) F.frame : Demand Θ) σ.st ∧ (σ.st.L = ⟨[], []⟩ → Legal c (.enter (t.ceded g) F.frame : Demand Θ) σ.st) := by
-  obtain ⟨h₁, h₂, h₃, -, h₅⟩ := site_given hs hi hq hcur ht hf
+  obtain ⟨h₁, h₂, h₃, -, h₅, -⟩ := site_given hs hi hq hcur ht hf
   have hgiven := ceded_given h₁ h₂ h₃ hf
   obtain ⟨q₀, hq₀, -, hstk, hpos⟩ := hi.pos
   cases Option.some.inj (hq.symm.trans hq₀)

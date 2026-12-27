@@ -472,6 +472,106 @@ theorem Func.grafted {F : Func Θ X} (hF : F.Formed) {S : SC} (hd : ∀ q r, par
       rw [hk] at hk'; cases hk'
       constructor <;> omega
 
+private theorem joined_roots : ∀ (l : List UnitShape) (m : Nat), (∀ s ∈ l, s.OneRoot) →
+    ((List.range (Func.joined m l).length).filter fun i => (((Func.joined m l)[i]?).bind (·.1)).isNone) =
+      (List.range l.length).map fun k => ((l.take k).map List.length).sum
+  | [], _, _ => rfl
+  | s :: l, m, h => by
+    have ih := joined_roots l (m + s.length) fun s hs => h s (.tail _ hs)
+    have hs := h s (.head _)
+    have hpos : 0 < s.length := List.length_pos_iff.2 hs.1
+    have hlen : (Func.joined m (s :: l)).length = s.length + (Func.joined (m + s.length) l).length := by simp [Func.joined]
+    rw [hlen, List.range_add, List.filter_append, List.filter_map]
+    have h₁ : (List.range s.length).filter (fun i => (((Func.joined m (s :: l))[i]?).bind (·.1)).isNone) = [0] := by
+      have : (List.range s.length).filter (fun i => (((Func.joined m (s :: l))[i]?).bind (·.1)).isNone) = (List.range s.length).filter fun i => decide (i = 0) :=
+        List.filter_congr fun i hi => by
+          have hi := List.mem_range.1 hi
+          unfold Func.joined
+          rw [List.getElem?_append_left (by simpa using hi), List.getElem?_map]
+          have := hs.2 i (List.mem_range.2 hi)
+          cases he : s[i]? with
+          | none => rw [List.getElem?_eq_getElem hi] at he; cases he
+          | some e =>
+            rw [he] at this
+            cases h' : e.1 with
+            | none => have : i = 0 := by simpa [OptP, h'] using this
+                      simp [h', this]
+            | some r => have : r < i := by simpa [OptP, h'] using this
+                        have : i ≠ 0 := by omega
+                        simp [h', this]
+      rw [this]
+      obtain ⟨d, hd⟩ : ∃ d, s.length = d + 1 := ⟨s.length - 1, by omega⟩
+      rw [hd, List.range_succ_eq_map]
+      simp [List.filter_map, Function.comp_def]
+    have h₂ : (List.range (Func.joined (m + s.length) l).length).filter ((fun i => (((Func.joined m (s :: l))[i]?).bind (·.1)).isNone) ∘ (s.length + ·)) =
+        (List.range (Func.joined (m + s.length) l).length).filter fun i => (((Func.joined (m + s.length) l)[i]?).bind (·.1)).isNone :=
+      List.filter_congr fun i _ => by
+        have e : Func.joined m (s :: l) = s.map (fun e => (e.1.map (m + ·), e.2)) ++ Func.joined (m + s.length) l := rfl
+        simp only [Function.comp_apply]
+        rw [e, List.getElem?_append_right (by simp), List.length_map, Nat.add_sub_cancel_left]
+    rw [h₁, h₂, ih, List.length_cons, List.range_succ_eq_map]
+    simp [Function.comp_def]
+
+/-- **The frame of an activation** (B4.5.1): the `k`-th place of the schema is a root place of the new frame, with the `k`-th new root authority on all of
+its leaves, which are `Uninit`; it is a plain place, and no authority derives from its root authority. -/
+theorem frame_placed {F : Func Θ X} (hF : F.Formed) {S : SC} (hk : KInvCA S) {c : Nat} {ps : List Nat} (h : EnterPreC S c ps (F.frame.at S.P.length))
+    {k : Nat} (hkl : k < F.parts.length) :
+    Local (enterEffC S c ps (F.frame.at S.P.length)) S.nF (S.A.length + k) (S.P.length + F.place k) ∧
+      ∀ l ∈ region (enterEffC S c ps (F.frame.at S.P.length)) (S.P.length + F.place k), S.P.length ≤ l ∧
+        (enterEffC S c ps (F.frame.at S.P.length)).I l = .uninit := by
+  obtain ⟨s, hs⟩ : ∃ s, F.parts[k]? = some s := ⟨_, List.getElem?_eq_getElem hkl⟩
+  have hso := hF.2.2.2.1 s (List.mem_of_getElem? hs)
+  have hpos : 0 < s.length := List.length_pos_iff.2 hso.1
+  have hg := Func.grafted (c := c) (ps := ps) hF (parents_before hk.1.1.2) hs
+  have hw' : WF3 (enterEffC S c ps (F.frame.at S.P.length)).flat := by
+    have := opStepC_preservesC (k := ⟨fun _ _ => False, fun _ => False, fun _ => False, fun _ => False, fun _ => False, fun _ _ => False, fun _ _ _ => False⟩)
+      (fun _ _ h => h.elim) hk (op := .enter ps (F.frame.at S.P.length)) (c := c) nofun (.ok h)
+    exact this.1.1.2
+  have hlen : (F.frame.at S.P.length).length = F.frame.length := by simp [UnitShape.at]
+  have hroots : (rootIdx (F.frame.at S.P.length).toShape)[k]? = some (F.place k) := by
+    have e : rootIdx (F.frame.at S.P.length).toShape = (List.range F.parts.length).map F.place := by
+      unfold Func.place
+      rw [← joined_roots F.parts 0 hF.2.2.2.1]
+      unfold rootIdx
+      rw [show (F.frame.at S.P.length).toShape.length = (Func.joined 0 F.parts).length by simp [LocalShape.toShape, UnitShape.at, Func.frame]]
+      refine List.filter_congr fun i _ => ?_
+      simp only [UnitShape.at, LocalShape.toShape, List.getElem?_map, Func.frame]
+      cases (Func.joined 0 F.parts)[i]? <;> simp
+    rw [e, List.getElem?_map, List.getElem?_range hkl]; rfl
+  have hA : (enterEffC S c ps (F.frame.at S.P.length)).A[S.A.length + k]? =
+      some ⟨.modify, none, footprint (enterP (S.view c) (F.frame.at S.P.length)) (S.P.length + F.place k), .frame S.nF, true⟩ := by
+    have hlt : S.A.length + k < (enterEffC S c ps (F.frame.at S.P.length)).A.length := by
+      have := (enterEffC_effect h).auths
+      rw [this, Func.roots hF]; omega
+    obtain ⟨z, hz⟩ : ∃ z, (enterEffC S c ps (F.frame.at S.P.length)).A[S.A.length + k]? = some z := ⟨_, List.getElem?_eq_getElem hlt⟩
+    rcases enter_get (s := S.view c) hz with ⟨hlt, -⟩ | ⟨-, i, hi, rfl⟩
+    · exact absurd hlt (Nat.not_lt.2 (Nat.le_add_right ..))
+    · have hi : (rootIdx (F.frame.at S.P.length).toShape)[k]? = some i := by
+        have : S.A.length + k - (S.view c).A.length = k := Nat.add_sub_cancel_left ..
+        rwa [this] at hi
+      rw [hroots] at hi; cases hi; exact hz
+  have hpl : ∃ pl, (enterEffC S c ps (F.frame.at S.P.length)).P[S.P.length + F.place k]? = some pl ∧ pl.owner = .frame S.nF := by
+    have hlt : F.place k < (F.frame.at S.P.length).length := by rw [hlen]; exact Func.place_lt hF hkl
+    exact ⟨_, enterP_new (s := S.view c) hlt, rfl⟩
+  obtain ⟨pl, hpl, hpo⟩ := hpl
+  have hparent : parentOf (enterEffC S c ps (F.frame.at S.P.length)).P (S.P.length + F.place k) = none := by
+    have := hg.parent 0 hpos
+    rw [Nat.add_zero] at this; rw [this]
+    cases h0 : s.up 0 with
+    | none => rfl
+    | some j => exact absurd (hso.up_lt hpos h0) (Nat.not_lt_zero _)
+  refine ⟨⟨⟨pl, hpl, ?_, hpo⟩, ?_, ⟨_, hA, rfl, rfl, rfl, rfl, fun _ => Iff.rfl⟩, fun j z hz ho => ?_⟩, fun l hl => ?_⟩
+  · unfold parentOf at hparent; rw [hpl] at hparent; exact hparent
+  · exact ite_eq_left (Nat.le_add_right ..)
+  · have h₁ := hw'.origins j z _ hz ho
+    rcases enter_get (s := S.view c) hz with ⟨hj, -⟩ | ⟨-, i, -, rfl⟩
+    · have hj : j < S.A.length := hj
+      omega
+    · cases ho
+  · have := ((hg.part hso).1 (mem_footprint.1 hl).2.2).1
+    have hge : S.P.length ≤ l := by omega
+    exact ⟨hge, ite_eq_left hge⟩
+
 end
 
 end Ern.ControlFlow

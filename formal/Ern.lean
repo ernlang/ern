@@ -122,6 +122,7 @@ import Ern.ControlFlow.Origin
 import Ern.ControlFlow.Outcome
 import Ern.ControlFlow.Places
 import Ern.ControlFlow.Prefixes
+import Ern.ControlFlow.Prologue
 import Ern.ControlFlow.Protection
 import Ern.ControlFlow.Protocol
 import Ern.ControlFlow.Ready

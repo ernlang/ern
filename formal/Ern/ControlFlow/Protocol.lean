@@ -957,7 +957,7 @@ theorem site_given {g : Sig} {s : Site Θ Empty} {c : Nat} {K : List (Kont Θ Em
     (hcur : q.cur = .run (.call (s.call g))) {t : Entering} (ht : (s.call g).bound q.env = some t) (hf : t.Fits g) :
     (∀ v ∈ t.args, ∀ p₀, g.params[v.1]? = some p₀ → ∀ md, p₀.mode.yields = some md → ∃ a p, v.2 = .desig a p ∧ Given σ.st.S f N md a p) ∧
       (∀ i ∈ t.implicit.zip g.implicit, Given σ.st.S f N i.2 i.1.1 i.1.2) ∧ (∀ d ∈ t.dest, Given σ.st.S f N .modify d.1 d.2) ∧
-      (t.ceded g).Nodup ∧ ∀ a ∈ t.ceded g, ∀ b, a ∉ σ.st.S.flat.ancs b := by
+      (t.ceded g).Nodup ∧ (∀ a ∈ t.ceded g, ∀ b, a ∉ σ.st.S.flat.ancs b) ∧ ∀ a ∈ t.ceded g, a ∈ au.map (·.2) := by
   obtain ⟨q₀, hq₀, -, -, hpos⟩ := hi.pos
   obtain rfl := Option.some.inj (hq.symm.trans hq₀)
   have henv : ∀ x ∈ s.internal, q.env x = v x := by
@@ -1072,7 +1072,8 @@ theorem site_given {g : Sig} {s : Site Θ Empty} {c : Nat} {K : List (Kont Θ Em
   -- the set in one request
   have hset : ∀ (ds : List (Nat × Nat)) (names : List Nat), ds.map (·.1) = names.map (authOf q.env) → names = s.dest.toList.map (·.name) →
       (vs.filterMap g.yields ++ is.map (·.1) ++ ds.map (·.1)).Nodup ∧
-        ∀ a ∈ vs.filterMap g.yields ++ is.map (·.1) ++ ds.map (·.1), ∀ b, a ∉ σ.st.S.flat.ancs b := by
+        (∀ a ∈ vs.filterMap g.yields ++ is.map (·.1) ++ ds.map (·.1), ∀ b, a ∉ σ.st.S.flat.ancs b) ∧
+          ∀ a ∈ vs.filterMap g.yields ++ is.map (·.1) ++ ds.map (·.1), a ∈ au.map (·.2) := by
     intro ds names hds hnm
     have hgm : ∀ w ∈ s.args, ∀ x, Site.given g w = some x → ∃ m md, Site.modeOf g w = some m ∧ m.yields = some md := fun w _ x hx => by
       unfold Site.given at hx
@@ -1108,7 +1109,7 @@ theorem site_given {g : Sig} {s : Site Θ Empty} {c : Nat} {K : List (Kont Θ Em
       obtain ⟨g₁, g₂⟩ := given_nodup (g := g) hin₁
       rw [List.append_assoc]
       exact List.nodup_append.2 ⟨g₁, hin₂, fun a ha b hb => hin₃ a (g₂ a ha) b hb⟩
-    constructor
+    refine ⟨?_, ?_, ?_⟩
     · generalize s.args.filterMap (Site.given g) ++ s.implicit.map (·.name) ++ s.dest.toList.map (·.name) = l at hall hnames
       induction l with
       | nil => exact .nil
@@ -1121,6 +1122,9 @@ theorem site_given {g : Sig} {s : Site Θ Empty} {c : Nat} {K : List (Kont Θ Em
     · intro a ha b
       obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ha
       exact (hi.taken _ (hall x hx)).2.2.1.not_anc _ b (Nat.lt_succ_self b)
+    · intro a ha
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ha
+      exact List.mem_map.2 ⟨_, hall x hx, rfl⟩
   split at ht
   · rename_i hd
     cases ht
