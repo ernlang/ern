@@ -607,7 +607,7 @@ prefix, depth and interleaving. The followed context is judged; what the other c
 
 * **Stated**: `EnterCheck`. Results: `site_enters`, `origin_hidden`, `enter_anchored` and `entry_hides` for O6.3 and G4 on the complete yielded set; `enter_checks` and `enters_alike` for the equality of the
   verdicts under two private frames; `enter_projects` and `installs_alike` for the entry and the installation, up to the renaming of the private locals.
-* Premise: `HoldersApart`, for an origin that a place holds. It is read on the candidate state of the complete set, and the site alone does not decide it (CF-T47).
+* Premise: `HoldersApart`, for an origin that a place holds. It is read on the candidate state of the complete set, and the site alone does not decide it (CF-T47; `holders_apart` in the test modules).
 * Rest: the computation of this verdict. Owed by the computation of the calls.
 
 ### `B4-O04` (B4, B1, Specification 4; O4.1–9, `B2-R04`, L5): successive transfers
@@ -634,12 +634,13 @@ prefix, depth and interleaving. The followed context is judged; what the other c
 ### `B4-O07` (B4; §§43–45, `B2-H17`, A150, A160): leaf protection and chains
 
 * Results: `suppresses`, `release_modes`, `release_restores` for the effective modes after an O3; `exit_reanchors` for the chain after an O7. In the test modules: `early_return`,
-  `anchor_kept`, `lent_blocks`, `lineage_exits`, `nested_blocks`.
+  `early_abandons`, `anchor_kept`, `lent_blocks`, `lineage_exits`, `nested_blocks`.
 * Rest: a general statement on the later use of a chain that has survived several exits; the concurrent part, for an O5 of another context. Owed by B7 for the latter.
 
 ### `B4-O08` (B4, B8, realization; `B2-R02`, H14, A165, A180): provider and capacity
 
 * **Stated**: `Supplier`, `Func.Tidy`, `Capacity`. Results: `supplier_start`, `site_supplies`, `supplier_alloc`, `site_never_fails`.
+* In the test modules, `store_accepted` and `store_short`: a function with an automatic unit, in a program that is accepted with a capacity of one place, and with none in no domain.
 * Rest: the physical capacity, the metadata, the deallocation. A bound counts places. Owed by B8 and the realization.
 
 ### `B4-O09` (B4; `B2-R02`, H19, L8): the provider through nested invocations
@@ -666,7 +667,8 @@ prefix, depth and interleaving. The followed context is judged; what the other c
 ### `B4-O12` (B4; §64, `B2-H16`, A152, T21): bounds of an outcome
 
 * **Stated**: `Dependence`, `Survivor`, `Actual`, `Allowance`, `Covers`, `Pact.bounded`. Results: `modular_covered` (at every resumption of a verified call, the bound covers the actual dependences),
-  `verified_larger` (a larger bound asks for nothing more). In the test modules: `attach_unverified`, `one_source`, `loose_accepted`, `low_anchor`, `five_eight`.
+  `verified_larger` (a larger bound asks for nothing more). A due duty is a dependence (`Dependence.duty`). In the test modules: `attach_unverified`, `loose_accepted`, `either_loose`, `one_source`,
+  `duty_transferred`, `low_anchor`, `five_eight`. No function that leaves an anchor is verified there against a bound that declares it: `one_source` is a fact on one execution.
 * Rest: the inference of a bound, its notation, and its composition through several calls. Owed by B4 and Specifications 4 to 6.
 
 ### `B4-O13` (B4, B6, Specification 4; OB-C07, `B2-R06`): recursion, eligibility and global requirements
@@ -706,7 +708,9 @@ prefix, depth and interleaving. The followed context is judged; what the other c
 ### `B4-O19` (B4, B8; L9, P31, P35 to P37, F1 to F5): modular correction
 
 * **Stated**: `Verified`, `SafeAccepted`, `Modular`. Results, for one followed context: `modular_run`, `modular_safe`, `modular_stop`, `modular_resumes`, `modular_diverges`; for a program and the only
-  context: `accepted_run`, `accepted_stop`, `accepted_typed`. No progress is concluded, and no filter is put on the executions.
+  context: `accepted_run`, `accepted_stop`, `accepted_typed`. No progress is concluded, and no filter is put on the executions. In the test modules, `quit_stops` has a stop
+  inside a call, which its contract permits, and `quit_refused` the same function against a contract that permits none.
+* A program with contracts and a nonempty `Ext`: **no result**. The results on a table without contract keep any `Ext`.
 * **The complete frame property stays open**: the discipline and `foreign_spares` bear on the destination of a result, and the contracts of the test modules state their own frames. So does the
   composition of several contexts. Owed by B8.
 
