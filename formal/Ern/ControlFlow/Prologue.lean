@@ -11,7 +11,9 @@ of each direct move and the O10 of each copy (`Func.insts`).
   interface, from the representation facts that `Ready` states apart;
 * `ready_step`, `done_step`: a step of any other frame, and the installation of another operand, keep both;
 * `prologue_step`: from the state of the entry, each request of the prologue is legal at its turn, and the end of the prologue is reached with
-  every operand installed.
+  every operand installed;
+* `enters_alike`, `installs_alike`: two functions of one signature have the same verdict at the entry, and the same operands installed, up to the
+  renaming of their private locals.
 -/
 
 namespace Ern.ControlFlow
@@ -1018,6 +1020,58 @@ theorem prologue_requests (hP : P.Local) (hdd : DDSound Θ.ks.toK) {f : Nat} {C 
   rcases prologue_run hP hdd hr rfl hi with ⟨h₁, -⟩ | ⟨h₁, h₂, σ₁, rfl, hr₁, hr₂, h₃, h₄, -⟩
   · exact ⟨h, [], (List.append_nil _).symm, fun x hx => let ⟨_, _, _, h⟩ := h₁ x hx; legal h, fun h => absurd rfl h⟩
   · exact ⟨h₁, h₂, rfl, fun x hx => let ⟨_, _, _, h⟩ := h₃ x hx; legal h, fun _ => ⟨σ₁, hr₁, hr₂, h₄⟩⟩
+
+/-! ## Two implementations of one signature (B4.3; B4-O03) -/
+
+/-- The value of the element `n` of a region without repetition. -/
+theorem assoc_at : ∀ {ls vs : List Nat} {n l : Nat}, ls.Nodup → ls[n]? = some l → assoc ls vs l = vs[n]?
+  | [], _, _, _, _, h => by simp at h
+  | _ :: _, [], _, _, _, _ => rfl
+  | x :: ls, v :: vs, 0, l, _, h => by cases h; simp [assoc]
+  | x :: ls, v :: vs, n + 1, l, hn, h => by
+    have hl : l ∈ ls := List.mem_of_getElem? (by simpa using h)
+    have hx : l ≠ x := fun e => (List.nodup_cons.1 hn).1 (e ▸ hl)
+    simp only [assoc, hx, ite_false, List.getElem?_cons_succ]
+    exact assoc_at (List.nodup_cons.1 hn).2 (by simpa using h)
+
+/-- **The verdict of the entry is the same for two implementations** (B4.3; B4-O03): from one state and with one yielded set, the kernel accepts the O6 with the private frame of `F` exactly when it accepts
+the O6 with that of `F'`. -/
+theorem enters_alike {F F' : Func Θ Empty} (hF : F.Formed) (hF' : F'.Formed) {st : Shared} {c : Nat} {ps : List Nat} (hk : KInvCA st.S) :
+    KPre c (.enter ps F.frame : Demand Θ) st ↔ KPre c (.enter ps F'.frame : Demand Θ) st :=
+  (enter_checks hk (hF.frame_shape _)).trans (enter_checks hk (hF'.frame_shape _)).symm
+
+/-- **The installation is the same for two implementations** (B4.3; B4.5.2; B4-O03): after two complete prologues of functions of one signature, for the same operands and from entries with the same contents,
+each operand passed by value is in a local of each frame, with its root authority; the two locals are `Init`, and their ordinary leaves have the same contents, position by position. The renaming takes the
+local of the one, `p + F.place (F.home i)`, to that of the other: neither the private slots, nor the other locals, nor their number appear. An operand passed by access is the yielded authority itself, which
+has no private name (`enter_projects`). The hypotheses are those that `prologue_run` concludes for each function. -/
+theorem installs_alike {F F' : Func Θ Empty} {f a p : Nat} {k k' : List (Kont Θ Empty)} {st₀ st₀' : Shared} {e e' : Env} {R R' : List (Nat × Nat)} {t : Entering} {σ' : Config (Ctl Θ Empty)}
+    (hsig : F.sig = F'.sig) (hV : st₀.V = st₀'.V) (h : PrologueInv c f k st₀ e R (F.steps a p t) [] σ) (h' : PrologueInv c f k' st₀' e' R' (F'.steps a p t) [] σ')
+    {v : Nat × LVal} (hv : v ∈ t.args) {q : Param} (hq : F.sig.params[v.1]? = some q) :
+    let x := p + F.place (F.home v.1); let x' := p + F'.place (F'.home v.1)
+    let both := (Local σ.st.S f (a + F.home v.1) x ∧ Local σ'.st.S f (a + F'.home v.1) x') ∧ (∀ l ∈ region σ.st.S x, σ.st.S.I l = .init) ∧ ∀ l ∈ region σ'.st.S x', σ'.st.S.I l = .init
+    (∀ b src, q.mode = .move → v.2 = .desig b src → both ∧ ∀ l₀ ∈ region σ.st.S src, l₀ ∈ region σ'.st.S src → ∀ l l', corr σ.st.S.P src x l₀ = some l →
+        corr σ'.st.S.P src x' l₀ = some l' → Ordinary Θ l → Ordinary Θ l' → σ.st.V l = σ'.st.V l') ∧
+      ∀ vs, q.mode = .copy → v.2 = .data vs → both ∧ ∀ (n l l' : Nat), (region σ.st.S x)[n]? = some l → (region σ'.st.S x')[n]? = some l' → Ordinary Θ l → Ordinary Θ l' →
+        σ.st.V l = σ'.st.V l' := by
+  have g := h.done (F.inst a p v) (.tail _ (List.mem_map_of_mem hv))
+  have g' := h'.done (F'.inst a p v) (.tail _ (List.mem_map_of_mem hv))
+  have hq' : F'.sig.params[v.1]? = some q := hsig ▸ hq
+  unfold Func.inst at g g'
+  rw [hq] at g; rw [hq'] at g'
+  obtain ⟨i, w⟩ := v
+  refine ⟨fun b src hm hw => ?_, fun vs hm hw => ?_⟩
+  · simp only at hw; subst hw
+    simp only [Option.map_some, hm] at g g'
+    obtain ⟨-, g₁, -, g₂, g₃⟩ := g
+    obtain ⟨-, g₁', -, g₂', g₃'⟩ := g'
+    exact ⟨⟨⟨g₁, g₁'⟩, g₂, g₂'⟩, fun l₀ hl hl' l l' hc hc' ho ho' => (g₃ l₀ hl l hc ho).trans (by rw [hV]; exact (g₃' l₀ hl' l' hc' ho').symm)⟩
+  · simp only at hw; subst hw
+    simp only [Option.map_some, hm] at g g'
+    obtain ⟨g₁, -, g₂, g₃⟩ := g
+    obtain ⟨g₁', -, g₂', g₃'⟩ := g'
+    refine ⟨⟨⟨g₁, g₁'⟩, g₂, g₂'⟩, fun n l l' hn hn' ho ho' => ?_⟩
+    have nd : ∀ (S : SC) (x : Nat), (region S x).Nodup := fun S x => List.Pairwise.filter _ List.nodup_range
+    rw [g₃ l (List.mem_of_getElem? hn) ho, g₃' l' (List.mem_of_getElem? hn') ho', assoc_at (nd _ _) hn, assoc_at (nd _ _) hn']
 
 end
 

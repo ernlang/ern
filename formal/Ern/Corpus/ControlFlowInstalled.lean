@@ -11,11 +11,10 @@ The witnesses of B4.5.2 and B4.5.3 on the machine. Each refusal names the first 
 * `pinned_refused`, `pinned_storage` (CF-T14, CF-T13): a leaf pinned where it is does not move, and an owner whose storage is pinned does;
 * `bare_refused` (B4-T09), `host_supplies` (B4-T19): an O14 without `Init` provider is refused; the provider of an activation serves before and after a
   nested call;
-* `joint_refused`, `single_moves` (B4.5.2, B4-T01): at the kernel, a `Modify` yielded with an `Observe` derived from it enters and does not install;
+* `two_frames` (B4-O03): one operand, installed by two functions of one signature and different frames;
+* `joint_refused`, `single_moves` (B4.5.2): at the kernel, a `Modify` yielded with an `Observe` derived from it enters and does not install;
 * `siteCall_installs`: the premises of the installation theorem hold together at a reached O6, for the site with the four modes, so each request of its
-  prologue is legal on every execution that goes on from there;
-* `every_provider`, `dig_fits`, `dig_short`: one capacity contract for all the activations; two nested activations have a unit each, with a capacity of one
-  place for each provider; with none, the first O14 has the class `fail`.
+  prologue is legal on every execution that goes on from there.
 
 This is a test module: no model module imports it.
 -/
@@ -151,6 +150,19 @@ theorem single_moves (m : Mach) : Shown alone_ m 15
     [.enter [] 1, .write 0 0 [3], .derive 0 0 .modify, .enter [1] 2, .write 2 1 [0], .move 1 0 3 2]
     fun σ => σ.st.S.I 2 = .init ∧ σ.st.V 2 = some 3 ∧ σ.st.S.I 0 = .moved := by
   cases m <;> exact shown (by decide +kernel)
+
+/-- `eat1` with another private frame: two owner slots and one more local. -/
+def eatWide : FuncC := { eat1 with schema := { slots := 2, params := [10], locals := [(40, leaf1)] } }
+def aloneWith (F : FuncC) : Program Θc Empty := calling 1 [F] <| seqs [op1 (.write (.var 0) (num 3)), op1 (.derive (.var 0) .modify) (some 20), .call { fn := 20, args := [(0, .var 20)] }]
+
+/-- B4-O03 (B4.3): one signature, one yielded set, and two private frames. Both entries are legal; after each prologue the operand is in the local of the function, the place 2 for the one and 4 for the other,
+with the same content (`enters_alike`, `installs_alike`). -/
+theorem two_frames (m : Mach) : (eat1.sig = eatWide.sig ∧ eat1.frame ≠ eatWide.frame) ∧
+    Shown (aloneWith eat1) m 15 [.enter [] 1, .write 0 0 [3], .derive 0 0 .modify, .enter [1] 2, .write 2 1 [0], .move 1 0 3 2]
+      (fun σ => σ.st.S.I 2 = .init ∧ σ.st.V 2 = some 3 ∧ seen σ 10 = some (.desig 3 2)) ∧
+    Shown (aloneWith eatWide) m 15 [.enter [] 1, .write 0 0 [3], .derive 0 0 .modify, .enter [1] 5, .write 2 1 [0], .move 1 0 5 4]
+      fun σ => σ.st.S.I 4 = .init ∧ σ.st.V 4 = some 3 ∧ seen σ 10 = some (.desig 5 4) := by
+  refine ⟨by decide, ?_, ?_⟩ <;> cases m <;> exact shown (by decide +kernel)
 
 /-! ## The provider (B4.5.3) -/
 
