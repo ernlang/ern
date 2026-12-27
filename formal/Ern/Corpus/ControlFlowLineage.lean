@@ -10,7 +10,8 @@ The cases of B4.5 and B4.7.2 on the authorities that a call yields, on both mach
 * `lineage_exits` (CF-T09, CF-T57): the origin of a stored authority at each of two exits, up to a first surviving origin that a place holds;
 * `identity_ends`, `reborrow_lasts` (CF-T10, B4-T10, CF-T55): an identity that is yielded directly, and a fresh derivative of it;
 * `passed_on`, `passed_fresh` (CF-T56): an authority received by a frame and yielded again, and the ordinary site;
-* `couple_refused`, `derived_alone` (B4-T01): an authority yielded with its `Modify` derivative, and the derivative alone.
+* `couple_refused`, `derived_alone` (B4-T01): an authority yielded with its `Modify` derivative, and the derivative alone;
+* `middle_refused`, `middle_twin`: an O5 between two calling frames.
 
 This is a test module: no model module imports it.
 -/
@@ -201,6 +202,33 @@ theorem couple_refused (m : Mach) : Stuck (coupled { fn := 37, args := [(0, .var
 /-- B4-T01, the twin: the derivative alone enters, and the callee writes through it. -/
 theorem derived_alone (m : Mach) : Shown (coupled { fn := 35, args := [(0, .var 21)] }) m 24 [.enter [] 1, .write 0 0 [3], .derive 0 0 .modify, .derive 1 0 .modify, .enter [2] 1,
       .write 3 1 [0], .write 2 0 [5], .exit, .exit] fun σ => place0 σ = some (.completed, [0], 0) := by
+  cases m <;> exact shown (by decide +kernel)
+
+/-! ## Three frames (S1 §64.3) -/
+
+/-- It has a local, and passes to `tieTo` its parameter and this local: the first one is modified, unless `swap`. -/
+def between (swap : Bool) : FuncC where
+  name := 38
+  sig := { params := [⟨.modify, leaf1⟩] }
+  schema := { params := [10], locals := [(12, leaf1)] }
+  body := .seq (op1 (.write (.var 12) (num 4))) (({ fn := 31, args := [{ param := 0, opd := .var (if swap then 12 else 10), held := 50, taken := 51 },
+    { param := 1, opd := .var (if swap then 10 else 12), held := 52, taken := 53 }] } : SiteC).plan tieTo.sig)
+
+def middle (swap : Bool) : Program Θc Empty := calling 1 [between swap, tieTo] <| seqs [op1 (.write (.var 0) (num 3)),
+  ({ fn := 38, args := [{ param := 0, opd := .var 0, held := 60, taken := 61 }] } : SiteC).plan (between swap).sig]
+
+/-- S1 §64.3 with three frames: the frame 3 has the modification of the place 0, of the frame 1, and observes the local 2 of the frame 2. An O5 of the place 0 on this local is refused: its root
+authority is in an intermediate frame, younger than that of the place, although older than the current one. It is the only condition that fails. -/
+theorem middle_refused (m : Mach) : Shown (middle false) m 58 [.enter [] 1, .write 0 0 [3], .derive 0 0 .observe, .release 1, .derive 0 0 .modify, .enter [2] 2, .write 3 1 [0],
+      .write 4 2 [4], .derive 2 0 .observe, .derive 4 2 .observe, .release 5, .derive 2 0 .modify, .enter [7, 6] 1, .write 8 3 [0]]
+    fun σ => place0 σ = some (.entry, [3, 2, 1, 0], 2) ∧ Refuses (middle false) .other (64, 3, 1) σ ∧ (σ.st.S.P[0]?).map (·.owner) = some (.frame 1) ∧
+      (σ.st.S.P[2]?).map (·.owner) = some (.frame 2) := by
+  cases m <;> exact shown (by decide +kernel)
+
+/-- The twin: the place of the intermediate frame depends on a resource of the oldest one. The three O7 are legal. -/
+theorem middle_twin (m : Mach) : Shown (middle true) m 65 [.enter [] 1, .write 0 0 [3], .derive 0 0 .observe, .release 1, .derive 0 0 .modify, .enter [2] 2, .write 3 1 [0],
+      .write 4 2 [4], .derive 4 2 .observe, .derive 2 0 .observe, .release 5, .derive 4 2 .modify, .enter [7, 6] 1, .write 8 3 [0], .other, .exit, .exit, .exit]
+    fun σ => place0 σ = some (.completed, [0], 0) := by
   cases m <;> exact shown (by decide +kernel)
 
 end Ern.Corpus.ControlFlow.Calls
