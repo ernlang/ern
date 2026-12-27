@@ -179,6 +179,7 @@ import Ern.Corpus.ControlFlowRoutes
 import Ern.Corpus.ControlFlowScope
 import Ern.Corpus.ControlFlowSelected
 import Ern.Corpus.ControlFlowSource
+import Ern.Corpus.ControlFlowStages
 import Ern.Corpus.ControlFlowStatic
 import Ern.Corpus.ControlFlowStructured
 import Ern.Corpus.ControlFlowTurns

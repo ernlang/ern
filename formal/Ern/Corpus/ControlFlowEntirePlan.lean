@@ -1,5 +1,6 @@
 import Ern.ControlFlow.Located
 import Ern.Corpus.ControlFlowEntire
+import Ern.Corpus.ControlFlowStages
 import Ern.Corpus.ControlFlowStatic
 
 /-!
@@ -81,9 +82,37 @@ theorem entire_declares : (rules.on (decls entire) designated).Declares Θd desi
     rmw := fun _ _ _ _ _ _ h => nomatch none_local _ _ h
     cas := fun _ _ _ _ _ _ _ _ h => nomatch none_local _ _ h }
 
+private def entireFlow : Explored := value% (exploreFlow (decls entire) entire.skel 3000).getD ⟨[], []⟩
+
+private def entireEdges : List (Arc × Option (List Role)) :=
+  value% (orders (decls entire) entire.skel 3000 (entireFlow.steps (decls entire) entire.skel)).getD []
+
+set_option maxRecDepth 50000 in
+private theorem entire_flow : exploreFlow (decls entire) entire.skel 3000 = some entireFlow := by decide +kernel
+
+set_option maxRecDepth 50000 in
+private theorem entire_orders :
+    orders (decls entire) entire.skel 3000 (entireFlow.steps (decls entire) entire.skel) = some entireEdges := by decide +kernel
+
+set_option maxRecDepth 50000 in
+private theorem entire_vertices : entireFlow.faults (decls entire) entire.skel = [] := by decide +kernel
+
+set_option maxRecDepth 50000 in
+private theorem entire_edges :
+    entireEdges.flatMap (fun t => t.1.faults (decls entire) entire.skel t.2) = [] := by decide +kernel
+
+set_option maxRecDepth 50000 in
+private theorem entire_joins : entireFlow.forks = [] := by decide +kernel
+
+set_option maxRecDepth 50000 in
+private theorem entire_boundaries : ((slots entire.skel entireEdges).filterMap fun p =>
+    if placed (decls entire) entire.skel entireEdges p = none then some (Cause.conditional p) else none) = [] := by decide +kernel
+
 set_option maxRecDepth 50000 in
 /-- The frontiers of the source (B3.5.5). -/
-theorem frontiers : placement (decls entire) entire.skel 3000 = some (.ok inserted) := by decide +kernel
+theorem frontiers : placement (decls entire) entire.skel 3000 = some (.ok inserted) :=
+  placement_stages (by decide +kernel) entire_flow entire_orders entire_vertices entire_edges entire_joins entire_boundaries
+    (by decide +kernel)
 
 /-- The computation of the designated plan (B3.1.1). -/
 theorem entire_designated : designate (decls entire) 3000 entire = some (.ok designated) :=

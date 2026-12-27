@@ -16,6 +16,15 @@ abbrev AdmitsTurn (i : Nat) (b : Plan Θ₂ WX) : Prop :=
 
 abbrev opened' : List (Plan Θ₂ WX) := [obs 1 20, dep 30 20, put 30 7]
 
+private theorem ordinary_turn :
+    AdmitsTurn 5 (line [put 1 1, .loop (turnUnit (opened' ++ [later 0 (look 30)]))]) := by decide +kernel
+
+private theorem error_turn : AdmitsTurn 6 (line [put 1 1, .block 5 none (.loop (turnUnit (opened' ++ [look 30,
+    later 0 (look 30) true, ask 31, on 31 (.exit ⟨5, .error, 0⟩ none)])))]) := by decide +kernel
+
+private theorem continued_turn : AdmitsTurn 7 (line [put 1 1, .block 9 none (.loop (.block 8 none (turnUnit (opened' ++ [look 30,
+    later 0 (look 30) true, ask 31, on 31 next]))))]) := by decide +kernel
+
 /-- **B-08**. In each turn a unit whose occurrence a dependency opens, with a deferred read that uses it last; with an action
 selected on an error only, on both reasons, and with `continue`. -/
 theorem units_of_turns :
@@ -23,6 +32,6 @@ theorem units_of_turns :
     AdmitsTurn 6 (line [put 1 1, .block 5 none (.loop (turnUnit (opened' ++ [look 30, later 0 (look 30) true, ask 31,
       on 31 (.exit ⟨5, .error, 0⟩ none)])))]) ∧
     AdmitsTurn 7 (line [put 1 1, .block 9 none (.loop (.block 8 none (turnUnit (opened' ++ [look 30, later 0 (look 30) true,
-      ask 31, on 31 next]))))]) := by decide +kernel
+      ask 31, on 31 next]))))]) := ⟨ordinary_turn, error_turn, continued_turn⟩
 
 end Ern.Corpus.ControlFlow

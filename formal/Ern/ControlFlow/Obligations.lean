@@ -341,6 +341,8 @@ Target: none. Results: none for this duty. Taken up in B7.
   test modules inhabit it with a duty that O4 moves, that an operation discharges, and that no end abandons.
 * What the static judgment reads of this contract. **Stated** as a premise: `Rules.Declares.ends` and `Rules.Declares.releases`, for the
   contents without a duty (`Rules.owes`). The result of an observation of an Atomic leaf has an unknown duty.
+  `Rules.Declares.releases` requires the end of every authority taken as its own carrier to be admissible: a contract where an authority that a
+  frame holds carries a duty of its own satisfies no such premise, so the results of an accepted verdict say nothing under it (line L5).
 * Contracts of pattern binding, copy and move; recycling of containers. **Out of scope**: patterns are given as
   resolved tests and binding declarations (`Test`, `Arms`).
 
@@ -429,8 +431,8 @@ of its symbolic state.
   correspondence of the designation, and creates no authority. Result: `follows_merging`.
 * No undocumented exclusion. The queries have two frames, that of the entry and that of its caller; O7 is judged at
   the end of the entry only. **With three frames, `anchorOK` does not compare the calling frames with each other**: an O5 from a place of the
-  oldest frame to a root authority of an intermediate frame would pass the judgment, and S1 §64.3 refuses it. The calls of B4 owe this rank to
-  the facts. No plan of the represented forms has three frames.
+  oldest frame to a root authority of an intermediate frame would pass the judgment, and S1 §64.3 refuses it. This comparison remains owed by a
+  computation of the calls. The derivations check the order of the anchors on the actual state, whatever the number of frames.
 * Independent outcomes and refinements. **Documented**: the issues of a CAS are two edges. No fact of a test is kept:
   two tests of one value are not correlated.
 * Checks that await: B4 for the frames of a call; B7 for the classes Atomic and Synchronized under interference.
@@ -453,7 +455,8 @@ of its symbolic state.
   context and one invocation, without extension head. No success of a demand and no progress is assumed.
 * Accepted plans outside of this target. By the hygiene (`Plan.Tidy`), each unit has the reserved provider and a reserved owner slot, which no name of
   the source designates (B2.1.4): a plan whose unit is owned by a place that the source names is judged, and no result is given on its executions. By
-  `Kinded` and `Declared`: no place of the frame nor of a unit is Synchronized, and no binding of the entry is a scalar.
+  `Kinded` and `Declared`: no place of the frame nor of a unit is Synchronized, and no binding of the entry is a scalar. By
+  `Rules.Declares.releases`: no authority that a frame holds carries a duty of its own (`EndPart.authority`; B3.7.3).
 * Premises. Of the source: its formation, its hygiene and its bound. `Contracted`: the contracts of the start, the declared entry (`Declared`), what
   the contracts guarantee of the data of the judgment (`Rules.Declares`), the capacity of the provider, and the contracts of identity
   (`Grants`). For an entry with statics or parameters, `judged_run` takes the represented entry `Entered` as a premise: `Declared.entered`
