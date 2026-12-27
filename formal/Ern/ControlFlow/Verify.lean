@@ -1,0 +1,142 @@
+import Ern.ControlFlow.Derive
+import Ern.ControlFlow.Site
+
+/-!
+# The verification of a function and the acceptance of a program (B1.7, B4.3)
+
+* `Engaged`: one use of a contract: its logical parameters, the context, the operands, and the state before the O6;
+* `Implements`: the obligations of a function for one use of its contract, in a fact domain of its choice: the derivation of its prologue and of its body from each state
+  that its O6 can give, the relation on every prefix, the permitted stops, the discipline of its result authority, and the legality of its delivery and of its O7 with the
+  relation of the outcome;
+* `Verified`: these obligations for every use that the contract admits, the calls of the body being judged against the table only;
+* `SafeAccepted`: the third judgment: the formation, the sites, the verification of each function against the table on which its clients rely, and the derivation of the
+  entry between the requests of the boot control.
+
+None of them mentions an execution of the machine, and none supposes that a request succeeds, nor the safety of a nested execution.
+-/
+
+namespace Ern.ControlFlow
+
+open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel
+
+variable {Θ : Contracts} {X : Type}
+
+/-! ## The use of a contract -/
+
+variable (Θ X) in
+/-- One use of a contract (B4.3): the logical parameters that the site has chosen, the context, the operands and the state before the O6. They are fixed for the
+invocation. -/
+structure Engaged where
+  pact : Pact Θ X
+  lam : pact.Param
+  ctx : Nat
+  args : Entering
+  st : Shared
+
+namespace Engaged
+variable (e : Engaged Θ X)
+
+def During (h : Past Θ X) : Prop := e.pact.during e.lam e.ctx e.args e.st h
+
+def Halts (h : Past Θ X) (i : Halt) : Prop := e.pact.halts e.lam e.ctx e.args e.st h i
+
+def Post (i : Reply) (h : Past Θ X) (st' : Shared) : Prop := e.pact.post e.lam e.ctx e.args e.st i h st'
+
+/-- The O6 of the function `F` for this use (B4.4.2, phase 6). -/
+def enter (F : Func Θ X) : Demand Θ := .enter (e.args.ceded F.sig) F.frame
+
+/-- The frame, the first root authority and the first place that its O6 creates (S1 §72; B4.5.1): they are fresh in the state before it. -/
+def frame : Nat := e.st.S.nF
+def auth : Nat := e.st.S.A.length
+def place : Nat := e.st.S.P.length
+
+/-- The O7 after the history `h` is legal, and gives the relation of the outcome (B4.6.1, steps 4 and 5). -/
+def Leaves (h : Past Θ X) (st : Shared) : Prop := Legal e.ctx (.exit : Demand Θ) st ∧
+  ∀ o w st', Succ e.ctx (.exit : Demand Θ) st o w st' → e.Post .returned (h ++ [Rec.of e.ctx .exit o st st']) st'
+
+end Engaged
+
+/-- The O4 that delivers a result (B4.6.1, step 3). -/
+def Delivery.demand (v : Delivery) : Demand Θ := .transfer v.a v.p v.r v.d
+
+/-! ## The obligations of a function -/
+
+/-- **The function `F` implements the use `e` of its contract, in the fact domain `D`** (B4.3; B4.6.1–2). The domain is private to the function: its facts can name the frame.
+
+* `pacts`, `rely`: the nested calls are judged against the table of the program, and the facts are stable under the interference that it allows;
+* `derived`, `settled`, `closed`: the prologue and the body have a derivation, all their alternatives included (B4.5.1–3); no transfer leaves the body but its returns;
+* `arrives`: it starts from every state that the O6 can give, under the bindings of the callee and with a history that is this O6;
+* `owes`, `during`: each represented point satisfies the relation on the prefixes, on the history of the operations, those of the nested calls included;
+* `halts`: a permitted stop is one of the contract;
+* `guard`: each request that the plan asks is disciplined for the result authority, with the declared routes (B4.6.2), the prologue and the deferred actions included;
+* `ends`: at the normal exit, the delivery of the prepared result is legal, once, and gives a stable fact, from which the O7 is legal and gives the relation of the
+  outcome. Without a result there is the O7 only (B4.6.1). -/
+structure Implements (T : Table Θ X) (E : Ext Θ X) (m : Mach) (F : Func Θ X) (e : Engaged Θ X) (D : Dom Θ X) (A : D.Fact) (Out : Outs D) (O : List D.Ob) : Prop where
+  pacts : D.pacts = T.pacts
+  rely : ∀ s s', T.rely e.ctx s s' → D.rely e.ctx s s'
+  derived : Derives D E m e.ctx A (.run (F.code e.auth e.place e.args)) Out O
+  settled : Settled D O
+  closed : ∀ w, Out (some w) = none
+  arrives : ∀ o w st, Adm m (e.enter F) e.st o → Succ e.ctx (e.enter F) e.st o w st →
+    D.γ A e.ctx [.entered [Rec.of e.ctx (e.enter F) o e.st st]] ⟨F.env e.auth e.place e.args, none, st⟩
+  owes : ∀ B L pt, D.γ B e.ctx L pt → D.due L
+  during : ∀ L h, .entered h ∈ L → D.due L → e.During h
+  halts : ∀ L h i, .entered h ∈ L → D.stops L i → e.Halts h i
+  guard : ∀ d ∈ e.args.dest, ∀ k Rs pt, D.guard k Rs e.ctx pt → Disciplined d.1 (pt.st.S.view e.ctx) pt.env k Rs
+  ends : ∀ B, Out none = some B → ∀ h pt, D.γ B e.ctx [.entered h] pt → match F.delivery e.auth e.place e.args with
+    | none => e.Leaves h pt.st
+    | some v => Legal e.ctx (v.demand : Demand Θ) pt.st ∧ ∃ M, Kept D e.ctx M ∧
+        (∀ o w st', Adm m (v.demand : Demand Θ) pt.st o → Succ e.ctx (v.demand : Demand Θ) pt.st o w st' →
+          D.γ M e.ctx [.entered (h ++ [Rec.of e.ctx v.demand o pt.st st'])] ⟨pt.env, pt.pay, st'⟩) ∧
+        ∀ h' pt', D.γ M e.ctx [.entered h'] pt' → e.Leaves h' pt'.st
+
+/-- The public signatures of a table (B4.3). -/
+def Table.sigs (T : Table Θ X) (f : Nat) : Option Sig := (T.pacts f).map (·.sig)
+
+/-- **The function `F` is verified against the contract `K`** (B4.3, DS-B4-1): the public signature is that of the contract, the function is formed, the calls of its body come from
+formed sites for the signatures of the table, and it implements each use that the public condition of the O6 and the precondition admit, in every context and state of
+the machine. The kernel invariant is that of every reached state. Nothing is supposed of the requests of the function, nor of its nested calls: their contracts are read in the
+table, and no safety of a nested execution is a premise. -/
+structure Verified (T : Table Θ X) (E : Ext Θ X) (m : Mach) (K : Pact Θ X) (F : Func Θ X) : Prop where
+  sig : F.sig = K.sig
+  formed : F.Formed
+  sited : Sited T.sigs F.body
+  implements : ∀ c lam t st, Admits (Θ := Θ) K.sig c t st → K.pre lam c t st → KInvCA st.S →
+    ∃ D A Out O, Implements T E m F ⟨K, lam, c, t, st⟩ D A Out O
+
+/-! ## The third judgment -/
+
+/-- The table on which the entry of a program relies: that of its domain. -/
+def Dom.table (D : Dom Θ X) : Table Θ X := ⟨D.pacts, D.rely⟩
+
+/-- `Γ ⊢ program : SafeAccepted` (B1.7, B4.3): the formation of the program, a derivation of its entry between the
+requests of the boot control, no transfer without a target, and the discharge of every obligation
+left outstanding. Every call comes from a formed site (B4.4.1–2), and each contract of the table is that of a function of the program,
+verified against this same table: the verification of each implementation against the interface on which its clients rely.
+It mentions no execution, schedule, resource supply nor event
+graph. It is a definition: no theorem of this module concludes from it. -/
+structure SafeAccepted (D : Dom Θ X) (E : Ext Θ X) (m : Mach) (P : Program Θ X) : Prop where
+  formed : InitContract P
+  sited : P.Sited
+  verified : ∀ f K, D.pacts f = some K → ∃ F, P.resolve f = some F ∧ Verified D.table E m K F
+  checked : ∃ B A C Out O, BootOK (D.at []) P B A C ∧ Derives D E m 0 A (.run P.entry) Out O ∧
+    (∀ C', Out none = some C' → C' = C) ∧ (∀ w, Out (some w) = none) ∧ Settled D O
+
+/-- Without function nor call, and with an empty table, the acceptance is the formation and the derivation of the entry (B1.7). -/
+theorem safeAccepted_iff {D : Dom Θ X} {E : Ext Θ X} {m : Mach} {P : Program Θ X} (hN : ∀ f, D.pacts f = none) (hf : P.funs = []) (hc : P.entry.CallFree) :
+    SafeAccepted D E m P ↔ InitContract P ∧ ∃ B A C Out O, BootOK (D.at []) P B A C ∧ Derives D E m 0 A (.run P.entry) Out O ∧
+      (∀ C', Out none = some C' → C' = C) ∧ (∀ w, Out (some w) = none) ∧ Settled D O :=
+  ⟨fun h => ⟨h.formed, h.checked⟩, fun h => ⟨h.1, ⟨hc.sited, by rw [hf]; exact nofun⟩, fun f K h => (by rw [hN] at h; cases h), h.2⟩⟩
+
+/-- A program without function and without call has no site to relate. -/
+theorem Program.sited_alone {P : Program Θ X} (hf : P.funs = []) (hc : P.entry.CallFree) : P.Sited := ⟨hc.sited, by rw [hf]; exact nofun⟩
+
+/-- For an entry without scope, action nor authority operation, `Judge` gives the same acceptance (B1.7). -/
+theorem SafeAccepted.of_judge {D : FactDom Θ X} {E : Ext Θ X} {m : Mach} {P : Program Θ X} (hP : InitContract P) (hs : P.Sited)
+    (h : ∃ B A C Out O, BootOK D P B A C ∧ Judge D E m 0 A P.entry Out O ∧
+      (∀ C', Out .normal = some C' → C' = C) ∧ (∀ ℓ, Out (.transfer ℓ) = none) ∧ Discharged D O) :
+    SafeAccepted D.lift E m P :=
+  let ⟨B, A, C, Out, O, h₁, h₂, h₃, h₄, h₅⟩ := h
+  ⟨hP, hs, nofun, B, A, C, Out.outs, O, h₁, h₂.derives, h₃, fun w => h₄ w.target, h₅⟩
+
+end Ern.ControlFlow

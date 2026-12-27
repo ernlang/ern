@@ -1,4 +1,4 @@
-import Ern.ControlFlow.Derive
+import Ern.ControlFlow.Verify
 
 /-!
 # A derivation from an invariant of the control (B1.7, B3.6)
@@ -43,7 +43,10 @@ theorem Plan.size_atEdge (w : Option Way) : ∀ p : Plan Θ X, (p.atEdge w).size
 /-- The fact domain whose facts are the predicates on the layers and the points. An obligation is a proposition. -/
 abbrev Dom.all (rely : Nat → Shared → Shared → Prop) (Duty : Nat → X → List LVal → Shared → Out Θ X → Prop) :
     Dom Θ X :=
-  ⟨List (Layer Θ X) → Point → Prop, fun A _ L pt => A L pt, rely, Prop, id, Duty⟩
+  { Fact := List (Layer Θ X) → Point → Prop, γ := fun A _ L pt => A L pt, rely := rely, Ob := Prop, Holds := id, Duty := Duty }
+
+theorem Dom.all_plain (rely : Nat → Shared → Shared → Prop) (Duty : Nat → X → List LVal → Shared → Out Θ X → Prop) :
+    (Dom.all (Θ := Θ) rely Duty).Plain := ⟨fun _ => rfl, fun _ _ => trivial, fun _ _ _ _ => trivial⟩
 
 /-- The control `q` has completed its plan. -/
 def Ctl.Done (q : Ctl Θ X) : Prop := q.cur = .run .skip ∧ q.kont = []
@@ -71,6 +74,7 @@ structure SafeRel (P : Program Θ X) (m : Mach) (c : Nat) (rely : Nat → Shared
 def Layer.anon : Layer Θ X → Layer Θ X
   | .opened A => .opened { A with id := 0 }
   | .shut v A t => .shut v { A with id := 0 } t
+  | .entered h => .entered h
 
 /-- A continuation without what depends on the execution. -/
 def Kont.static : Kont Θ X → Kont Θ X
@@ -106,6 +110,27 @@ def AtClose (R : Ctl Θ X → Shared → Prop) (K : List (Kont Θ X × Nat)) (w 
     (T : List (Todo Θ X)) (L : List (Layer Θ X)) (pt : Point) : Prop :=
   ∃ q A t, R q pt.st ∧ q.cur = .close w A t ∧ q.env = pt.env ∧ q.pay = pt.pay ∧ A.decl = d ∧ t.map .static = T ∧
     Situated K q.kont ∧ L.map Layer.anon = (.shut none A t :: layersOf q.kont).map Layer.anon
+
+/-- The layers of a control that serves no invocation have no history. -/
+theorem extend_anon {k : List (Kont Θ X)} (h : Past Θ X) : ∀ {L : List (Layer Θ X)}, L.map Layer.anon = (layersOf k).map Layer.anon →
+    extend h L = L := by
+  induction k with
+  | nil =>
+    intro L hL
+    rw [List.map_eq_nil_iff.1 hL]; rfl
+  | cons a k ih =>
+    intro L hL
+    cases a with
+    | seq | loop | block => exact ih hL
+    | frame => rw [List.map_eq_nil_iff.1 hL]; rfl
+    | scope | closing =>
+      cases L with
+      | nil => cases hL
+      | cons l L =>
+        simp only [layersOf, layersAt, List.map_cons, List.cons.injEq] at hL
+        cases l with
+        | entered => cases hL.1
+        | opened | shut => exact congrArg _ (ih hL.2)
 
 /-- `Out` gives a fact to the exits that have a point, and this fact is the set of these points. -/
 def Exact (R : Ctl Θ X → Shared → Prop) (K : List (Kont Θ X × Nat))
@@ -210,12 +235,13 @@ theorem derived_core (hR : SafeRel P m c rely R) {h : Head Θ X} {x : Option Nat
       | normal =>
         have hp' : AtPos R K (.run .skip) L ⟨bind pt.env x v, pt.pay, st'⟩ :=
           ⟨_, hn, rfl, by rw [he], hp, hk, hL⟩
-        exact ⟨_, (hO none _).2 ⟨rfl, _, _, hp'⟩, hp'⟩
+        exact ⟨_, (hO none _).2 ⟨rfl, _, _, hp'⟩, by rw [extend_anon _ hL]; exact hp'⟩
       | casFailure =>
         have hp' : AtPos R K (.run alt) L ⟨bind pt.env x v, pt.pay, st'⟩ :=
           ⟨_, hn, rfl, by rw [he], hp, hk, hL⟩
-        exact ⟨_, ite_eq_left ⟨_, _, hp'⟩, hp'⟩
-  · rintro env st ⟨L, pay, q, hq, hc, he, -⟩ r hr o w st' ha hs
+        exact ⟨_, ite_eq_left ⟨_, _, hp'⟩, by rw [extend_anon _ hL]; exact hp'⟩
+  · refine ⟨?_, [], fun _ _ _ => trivial⟩
+    rintro env st ⟨L, pay, q, hq, hc, he, -⟩ r hr o w st' ha hs
     exact hR.covered hq hc env st ⟨he.symm, rfl⟩ r hr o w st' ha hs
   · intro B hB
     exact ⟨((hO _ _).1 hB).1 ▸ AtPos.kept hR _ _, hB⟩
@@ -284,6 +310,7 @@ theorem derived_close (hR : SafeRel P m c rely R) {K : List (Kont Θ X × Nat)}
         q.kont, by rw [hc]; simp [tauCur, ← h₂, hu], rfl⟩⟩)
       exact ⟨_, this, rfl, by rw [he, h₃, hd'], hp, hk, hL.2⟩
     have frees : Frees (Dom.all (Θ := Θ) rely Duty) c d (AtClose R K w d []) (AtClose R K w d []) := by
+      refine ⟨⟨[], fun _ _ _ _ _ _ _ => trivial⟩, ?_⟩
       rintro L A' pt u hd hu ⟨q, A, t, hq, hc, he, hp, hd', ht, hk, hL⟩
       obtain rfl := List.map_eq_nil_iff.1 ht
       simp only [List.map_cons, List.cons.injEq] at hL
@@ -307,6 +334,7 @@ theorem derived_close (hR : SafeRel P m c rely R) {K : List (Kont Θ X × Nat)}
         simp only at hc; subst hc
         cases ph <;> first | exact hus.elim | rfl
       rw [hres] at hn
+      rw [extend_anon _ hL.2]
       exact ⟨_, { A with unit := none }, [], hn, rfl, he, hp, hd', rfl, hk, by
         simp only [List.map_cons, hL.2, Layer.anon, h₁, h₃, h₄]⟩
     have ne : ∃ L pt, AtPos R K (afterClose w) L pt := by
@@ -322,13 +350,14 @@ theorem derived_close (hR : SafeRel P m c rely R) {K : List (Kont Θ X × Nat)}
         cases hu : A.unit with
         | none => exact ⟨_, _, pops L₀ A pt₀ hd' hu hp₁⟩
         | some u =>
-          obtain ⟨hl, hs⟩ := frees L₀ A pt₀ u hd' hu hp₁
+          obtain ⟨hl, hs⟩ := frees.2 L₀ A pt₀ u hd' hu hp₁
           obtain ⟨w', st', -, h⟩ := free_success (m := m) hl
-          exact ⟨_, _, pops L₀ { A with unit := none } _ hd' rfl (hs _ _ _ h)⟩
+          exact ⟨_, _, pops _ { A with unit := none } _ hd' rfl (hs _ _ _ h)⟩
     exact .done (AtClose.kept hR _ _ _ _) (AtClose.kept hR _ _ _ _) (AtPos.kept hR _ _) ((hO _ _).2 ⟨rfl, ne⟩)
       (fun _ => frees) pops pops
   | .fin e :: T, hT, ⟨L₀, pt₀, hp₀⟩ => by
     have key : EndsWith (Dom.all (Θ := Θ) rely Duty) m c d e T (AtClose R K w d (.fin e :: T)) (AtClose R K w d T) := by
+      refine ⟨⟨[], fun _ _ _ => trivial⟩, ?_⟩
       rintro L A' t' pt hd ht' ⟨q, A, t, hq, hc, he, hp, hd', ht, hk, hL⟩
       simp only [List.map_cons, List.cons.injEq] at hL
       obtain ⟨h₁, h₂, h₃, h₄, rfl⟩ := anon_shut hL.1
@@ -347,6 +376,7 @@ theorem derived_close (hR : SafeRel P m c rely R) {K : List (Kont Θ X × Nat)}
         simp only at hc; subst hc
         cases ph <;> first | exact hus.elim | rfl
       rw [hres] at hn
+      rw [extend_anon _ hL.2]
       exact ⟨_, A, t', hn, rfl, he, hp, hd', ht', hk, by
         simp only [List.map_cons, hL.2, Layer.anon, h₁, h₂, h₃, h₄]⟩
     have ne : ∃ L pt, AtClose R K w d T L pt := by
@@ -361,7 +391,7 @@ theorem derived_close (hR : SafeRel P m c rely R) {K : List (Kont Θ X × Nat)}
         | nil => cases hL
         | cons l L₀ =>
           simp only [List.map_cons, List.cons.injEq] at hL
-          obtain ⟨r, hr, hl, hs⟩ := key L₀ A t pt₀ hd' ht.2 ⟨q, A, _, hq, hc, he, hp, hd', by simp [ht.2, Todo.static],
+          obtain ⟨r, hr, hl, hs⟩ := key.2 L₀ A t pt₀ hd' ht.2 ⟨q, A, _, hq, hc, he, hp, hd', by simp [ht.2, Todo.static],
             hk, by simp only [List.map_cons, hL.2]⟩
           obtain ⟨w', st', ha, h⟩ := end_success (m := m) hr hl
           exact ⟨_, _, hs _ _ _ ha h⟩
@@ -379,7 +409,7 @@ theorem derived_close (hR : SafeRel P m c rely R) {K : List (Kont Θ X × Nat)}
       refine ⟨_, this, ?_, by rw [he], rfl, ⟨?_, (fun _ h => by cases h), hk⟩, ?_⟩
       · rw [← ha]; rfl
       · simp only [Kont.static, hd', ha, ht']
-      · simp only [List.map_cons, layersOf, hL.2, Layer.anon, h₁, h₂, h₃, h₄, hp]
+      · simp only [List.map_cons, layersOf, layersAt, hL.2, Layer.anon, h₁, h₂, h₃, h₄, hp]
     have ne : ∃ L pt, AtPos R ((.closing w none ⟨0, d, none, [], []⟩ a T, 0) :: K)
         (.run (.scope a.decl.region (a.body.atEdge w))) L pt := by
       obtain ⟨q, A, t, hq, hc, he, hp, hd', ht, hk, hL⟩ := id hp₀
@@ -468,7 +498,7 @@ theorem derived_close (hR : SafeRel P m c rely R) {K : List (Kont Θ X × Nat)}
 theorem onLayers_anon {f : Activation Θ X → Activation Θ X}
     (hf : ∀ A, { f A with id := 0 } = f { A with id := 0 }) : ∀ L : List (Layer Θ X),
     (onLayers f L).map (·.map Layer.anon) = onLayers f (L.map Layer.anon)
-  | [] | .shut _ _ _ :: _ => rfl
+  | [] | .shut _ _ _ :: _ | .entered _ :: _ => rfl
   | .opened A :: L => by
     simp only [onLayers, List.map_cons, Layer.anon]
     split
@@ -539,7 +569,7 @@ theorem derived_all (hR : SafeRel P m c rely R) : ∀ (n : Nat) (p : Plan Θ X),
     cases p with
     | op h x a f => exact derived_core hR (sz a (by simp only [Plan.size]; omega)) K Out hO hb hne
     | skip => exact .skip (kept _) ((hO none _).2 ⟨rfl, hne⟩)
-    | trap => exact .trap (kept _)
+    | trap => exact .trap (kept _) fun _ _ _ => trivial
     | call cl => obtain ⟨q, hq, hc, -⟩ := hp₀; exact absurd hc (hR.single hq _)
     | seq p q =>
       simp only [Plan.size] at hb sz
@@ -718,6 +748,7 @@ theorem derived_all (hR : SafeRel P m c rely R) : ∀ (n : Nat) (p : Plan Θ X),
       obtain ⟨O₁, hO₁⟩ := exact_exists R ((.scope ⟨0, d, none, [], []⟩, p.size) :: K)
       have enter : Enters (Dom.all (Θ := Θ) rely Duty) m c d (AtPos R K (.run (.scope d p)))
           (AtPos R ((.scope ⟨0, d, none, [], []⟩, p.size) :: K) (.run p)) := by
+        refine ⟨fun _ _ => ⟨[], fun _ _ _ => trivial⟩, ?_⟩
         rintro L pt ⟨z, hz, hc, he, hp, hk, hL⟩
         have hu := hR.user hz
         have hz₁ := hR.tau hz (tauStep_iff.2 ⟨hu, .inl ⟨d, p, hc, rfl⟩⟩)
@@ -727,7 +758,7 @@ theorem derived_all (hR : SafeRel P m c rely R) : ∀ (n : Nat) (p : Plan Θ X),
           have hz₂ := hR.tau hz₁ (tauStep_iff.2 ⟨hu, .inr ⟨_, _, _, _, by simp only [tauCur, hd]; rfl, rfl⟩⟩)
           refine ⟨_, hz₂, rfl, he, hp, ⟨rfl, fun A h a ha => ?_, hk⟩, ?_⟩
           · cases h; cases ha
-          · simp only [List.map_cons, layersOf, Layer.anon, hL]
+          · simp only [List.map_cons, layersOf, layersAt, Layer.anon, hL]
         | some u =>
           have hr : ∃ r, u.request z.env = some r ∧ Legal c r pt.st ∧ ¬ Fails c r pt.st ∧
               request P { z with cur := .opening ⟨z.next, d, none, [], []⟩ p, next := z.next + 1 } =
@@ -757,11 +788,12 @@ theorem derived_all (hR : SafeRel P m c rely R) : ∀ (n : Nat) (p : Plan Θ X),
               | exact hu.elim
               | (simp only [resumeDone]; simp only at hcr'; rw [hcr'])
           rw [hres] at hz₂
+          rw [extend_anon _ hL]
           refine ⟨_, hz₂, rfl, rfl, hp, ⟨rfl, fun A h a ha => ?_, hk⟩, ?_⟩
           · cases h; cases ha
-          · simp only [List.map_cons, layersOf, Layer.anon, hL]
+          · simp only [List.map_cons, layersOf, layersAt, Layer.anon, hL]
       have ne : ∃ L pt, AtPos R ((.scope ⟨0, d, none, [], []⟩, p.size) :: K) (.run p) L pt := by
-        have := enter _ _ hp₀
+        have := enter.2 _ _ hp₀
         cases hd : d.unit with
         | none => rw [hd] at this; exact ⟨_, _, this 0⟩
         | some u =>
@@ -784,7 +816,7 @@ theorem derived_all (hR : SafeRel P m c rely R) : ∀ (n : Nat) (p : Plan Θ X),
           obtain ⟨hf, -, hk⟩ := hk
           cases f with
           | scope A₀ =>
-            simp only [layersOf, List.map_cons, List.cons.injEq] at hL
+            simp only [layersOf, layersAt, List.map_cons, List.cons.injEq] at hL
             obtain ⟨h₁, h₂, h₃, h₄⟩ := anon_opened hL.1
             have hag : A.agenda w = A₀.agenda w := by simp only [Activation.agenda, h₁, h₂, h₄]
             have := hR.tau hz (tauStep_iff.2 ⟨hR.user hz, .inr ⟨env, pay, .close w A₀ (A₀.agenda w), k, by
@@ -805,7 +837,7 @@ theorem derived_all (hR : SafeRel P m c rely R) : ∀ (n : Nat) (p : Plan Θ X),
           obtain ⟨hf, ha, -⟩ := hk
           cases f with
           | scope A₀ =>
-            simp only [layersOf, List.map_cons, List.cons.injEq] at hL
+            simp only [layersOf, layersAt, List.map_cons, List.cons.injEq] at hL
             obtain ⟨-, -, -, h₄⟩ := anon_opened hL.1
             intro a hm
             obtain ⟨t, hm, ht⟩ := List.mem_map.1 hm
@@ -872,14 +904,14 @@ theorem derive_complete (hR : SafeRel P m c rely R) (E : Ext Θ X)
 
 /-- The acceptance of a program from such a relation (B1.7), with the contract of its declarations and the facts of
 its boot. -/
-theorem SafeAccepted.of_rel {P : Program Θ X} (hR : SafeRel P m 0 rely R) (E : Ext Θ X)
+theorem SafeAccepted.of_rel {P : Program Θ X} (hs : P.Sited) (hR : SafeRel P m 0 rely R) (E : Ext Θ X)
     (Duty : Nat → X → List LVal → Shared → Out Θ X → Prop) (hP : InitContract P)
     (h₀ : ∃ q st, R q st ∧ q.cur = .run P.entry ∧ q.kont = [])
     {B : Nat → List (Layer Θ X) → Point → Prop}
     (hB : BootOK ((Dom.all (Θ := Θ) rely Duty).at []) P B (AtPos R [] (.run P.entry)) (AtPos R [] (.run .skip))) :
     SafeAccepted (Dom.all rely Duty) E m P := by
   obtain ⟨Out, h₁, h₂, h₃⟩ := derive_complete hR E Duty P.entry h₀
-  exact ⟨hP, B, _, _, Out, [], hB, h₁, h₃, h₂, settled_nil _⟩
+  exact ⟨hP, hs, nofun, B, _, _, Out, [], hB, h₁, h₃, h₂, settled_nil _⟩
 
 end
 

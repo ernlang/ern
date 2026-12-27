@@ -1,4 +1,4 @@
-import Ern.ControlFlow.Derive
+import Ern.ControlFlow.Verify
 import Ern.ControlFlow.Order
 import Ern.Corpus.ControlFlowBoot
 
@@ -794,7 +794,7 @@ theorem full_accepted : SafeAccepted (wD [1]).lift wExt m full := by
   let i₂ : Shared := effect 0 (.bootDerive 1 [1] .modify : Demand Θ₃) .none i₁
   let B : Nat → WFact := fun n => match n with
     | 0 => { sts := [i₀] } | 1 => { sts := [i₁] } | _ => { sts := [i₂] }
-  refine .of_judge full_init ⟨B, A₀, A₁₆, only A₁₆, [], ⟨?_, fun n => ?_, ?_, ?_, ?_⟩, full_derived, ?_,
+  refine .of_judge full_init (Program.sited_alone rfl (by decide)) ⟨B, A₀, A₁₆, only A₁₆, [], ⟨?_, fun n => ?_, ?_, ?_, ?_⟩, full_derived, ?_,
     fun _ => rfl, fun _ h => by cases h⟩
   · exact ⟨.head _, (fun _ h => by cases h), (fun _ h => by cases h), rfl⟩
   · match n with

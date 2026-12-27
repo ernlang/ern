@@ -121,7 +121,7 @@ theorem Contracted.premises (hv : judge Γ G n b = some (.ok [])) (hd : designat
   exact ⟨hj, hc.backs (by rw [designated_peak hds]; exact hp), hc.declared.entered hc.init (designated_formed hds hf) (designated_tidy hds ht)⟩
 
 /-- The program of a judged plan is accepted (B1.7). -/
-theorem static_accepted (hj : Static Γ (G.on Γ d) d) (hf : d.Formed [] false) (ht : d.Tidy R) (hp : d.peak ≤ cap)
+theorem static_accepted (hj : Static Γ (G.on Γ d) d) (hcf : d.CallFree) (hf : d.Formed [] false) (ht : d.Tidy R) (hp : d.peak ≤ cap)
     (hc : Contracted Γ G d R s env a v nm cap) (Duty : Nat → Empty → List LVal → Shared → Out Θ Empty → Prop) :
     SafeAccepted (Dom.all (fun _ s s' => s' = s) Duty) (.empty Θ) .typed (framed s env a R.prov v d) := by
   have hD := hc.declared
@@ -139,7 +139,7 @@ theorem static_accepted (hj : Static Γ (G.on Γ d) d) (hf : d.Formed [] false) 
       exact .inr ⟨rfl, rfl⟩) (fun h => by
       cases h; exact Head.Basic.covered (h := .write (.lit (.desig a R.prov)) (.lit (.data [v]))) trivial _) (fun _ => nofun)
   have h₄ := h₃.before_tau (q₀ := ⟨.entry, env, none, .run (framed s env a R.prov v d).entry, [], 0⟩) (st₀ := framed₁ Θ s) rfl (.inr ⟨rfl, rfl⟩)
-  refine SafeAccepted.of_rel h₄ _ _ hc.init ⟨_, _, .inr ⟨rfl, rfl⟩, rfl, rfl⟩
+  refine SafeAccepted.of_rel (Program.sited_alone (P := framed s env a R.prov v d) rfl ⟨⟨trivial, trivial⟩, hcf⟩) h₄ _ _ hc.init ⟨_, _, .inr ⟨rfl, rfl⟩, rfl, rfl⟩
     (B := fun _ _ pt => pt = ⟨fun _ => none, none, (framed s env a R.prov v d).initShared⟩) ⟨rfl, ?_, ?_, ?_, ?_⟩
   · rintro n pt st' rfl rfl; rfl
   · intro n src rg md h; cases h
@@ -167,7 +167,7 @@ theorem verdict_accepted (hv : judge Γ G n b = some (.ok [])) (hd : designate �
     SafeAccepted (Dom.all (fun _ s s' => s' = s) Duty) (.empty Θ) .typed (framed s env a R.prov v d) := by
   obtain ⟨d', hd', h, hj⟩ := judge_static hv
   rw [hd] at hd'; cases hd'
-  exact static_accepted hj (designated_formed h hf) (designated_tidy h ht) (by rw [designated_peak h]; exact hp) hc Duty
+  exact static_accepted hj (designated_callFree h).2 (designated_formed h hf) (designated_tidy h ht) (by rw [designated_peak h]; exact hp) hc Duty
 
 /-- A step of a configuration with one control. -/
 theorem lone_step {P : Program Θ Empty} {m : Mach} {q : Ctl Θ Empty} {st : Shared} {a : Act Θ Empty} {σ : Config (Ctl Θ Empty)}

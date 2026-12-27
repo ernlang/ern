@@ -231,10 +231,13 @@ theorem resumed_refused (m : Mach) (D : Dom Θ₂ WX) (A : D.Fact) (Out : Outs D
       (.running (after (b07 0) (spawned (b07 0)) (woken 3))) :=
     ⟨fun h => absurd rfl h, fun h => absurd rfl h, fun h => absurd rfl h, fun _ => he, fun h => absurd rfl h,
       fun h => absurd rfl h, fun h => absurd rfl h⟩
-  have ha := derive_run (wExt_lawful m) (D := D) (A := A) (Out := Out)
+  have h₀ : Starts D wExt m 0 A _ Out _ :=
     ⟨⟨O, hj, hd⟩, (spawned_at (late := .skip) (fun m => by cases m <;> decide) m).2, _, rfl, trivial, rfl, rfl, hp _ rfl⟩
-    (runs_run hr) hR rfl trivial
-  exact absurd (ha.noReject hbad).2.1 (by simp)
+  obtain ⟨q, r, hq, hreq, hrej⟩ := id hbad
+  have hq' := hq
+  cases hq
+  exact hrej (derive_requests (fun _ => .inr rfl) (wExt_lawful m) h₀
+    (run_local (wExt_lawful m) (runs_run hr) rfl .refl h₀.live h₀.registered hR _ rfl) hq' trivial hreq (by simp)).1
 
 /-- **B-07**, contrast. With an initialization after the success of C8, the plan has a derivation from the same point under the
 interference `mayEnd`, with nothing left to discharge. It covers the wait, the end of the child at any moment and the read

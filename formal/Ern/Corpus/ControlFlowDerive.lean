@@ -33,7 +33,7 @@ theorem underivable {k : Nat} (hk : k ∈ [2, 3, 4, 5, 6]) {p : Plan Θ₂ WX} {
     ¬ (Derives D wExt m 0 A (.run p) Out O ∧ Settled D O) := by
   obtain ⟨q, hq, hh⟩ := Option.bind_eq_some_iff.1 hm.2.2
   refine not_derives (P := frame k p) (σ₀ := start k p) (σ := halt k p os)
-    (wExt_lawful _) (start_inv k hk _ m).1 (frame_start _ m k hk).2 trivial rfl rfl hp
+    (fun _ => .inr rfl) (wExt_lawful _) (start_inv k hk _ m).1 (frame_start _ m k hk).2 trivial rfl rfl hp
     (runs_run (hm.2.1 m)) hown hq (hu q hq) (fun h => ?_) (.inl hr)
   obtain ⟨ph, env, pay, cur, κ, nx⟩ := q
   obtain ⟨h₁, h₂, h₃⟩ := h
