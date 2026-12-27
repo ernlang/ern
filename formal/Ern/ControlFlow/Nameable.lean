@@ -838,8 +838,9 @@ structure Func.Placed (g : Func Θ X) (R : IdSet) (a p : Nat) : Prop where
 theorem Func.Placed.designate {g : Func Θ X} (hg : g.Formed) {a p : Nat} (h : g.Placed R a p) {k : Nat} (hk : k < g.parts.length) :
     (g.designate a p k).Inside R := ⟨h.auth k hk, h.place _ (Func.place_lt hg hk)⟩
 
-/-- The bindings of a callee (B4.5.1): the designations of its frame, and those that it has received. -/
-theorem Func.env_in {g : Func Θ X} (hg : g.Formed) {a p : Nat} (h : g.Placed R a p) {t : Entering} (ht : t.Inside R) :
+/-- The bindings of a callee (B4.5.1): the designations of its frame, but its internal places, and those that it has received. -/
+theorem Func.env_in {g : Func Θ X} {a p : Nat}
+    (h : ∀ k, 1 + g.schema.slots ≤ k → k < g.parts.length → (g.designate a p k).Inside R) {t : Entering} (ht : t.Inside R) :
     EnvIn R .none (g.env a p t) := by
   refine install_in ⟨fun _ _ _ h => (nomatch h), nofun⟩ fun n hn => ⟨List.not_mem_nil, ?_⟩
   have hlen := g.parts_length
@@ -850,14 +851,14 @@ theorem Func.env_in {g : Func Θ X} (hg : g.Formed) {a p : Nat} (h : g.Placed R 
     split at hv
     · rename_i hb
       cases hv
-      exact h.designate hg (by have := Func.home_lt (g := g) hq hb; omega)
+      exact h _ (by unfold Func.home; omega) (by have := Func.home_lt (g := g) hq hb; omega)
     · obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.1 hv
       exact ht.args w (List.mem_of_find?_eq_some hw)
   · exact ht.implicit _ (List.of_mem_zip hm).2
-  · refine h.designate hg ?_
+  · refine h _ (by unfold Func.stage; omega) ?_
     have : 0 < g.sig.result.toList.length := List.length_pos_of_mem hs
     unfold Func.stage; omega
-  · refine h.designate hg ?_
+  · refine h _ (by unfold Func.localAt Func.stage; omega) ?_
     have := List.mem_zipIdx hm
     unfold Func.localAt Func.stage; omega
 
@@ -1053,7 +1054,7 @@ theorem done_in {P : Program Θ X} {K : List (Kont Θ X)} {q : Ctl Θ X} (hu : q
       have hent := entering_some.1 ht
       have hg := (resolve_some hent.1).2.2.1
       have hin := Call.bound_in he hc hent.2.1
-      exact .inl ⟨.frame _ :: M, K', rfl, hK, Func.env_in hg hpl hin, nofun, Func.code_in hg hl hpl hin,
+      exact .inl ⟨.frame _ :: M, K', rfl, hK, Func.env_in (fun k _ hk => hpl.designate hg hk) hin, nofun, Func.code_in hg hl hpl hin,
         ⟨he, hp, Func.delivery_in hg hpl hin⟩, hk⟩
     · exact .inl same
   · rename_i h _; simp only at h; subst h

@@ -137,6 +137,7 @@ import Ern.ControlFlow.Sound
 import Ern.ControlFlow.State
 import Ern.ControlFlow.Static
 import Ern.ControlFlow.Structured
+import Ern.ControlFlow.Supply
 import Ern.ControlFlow.Total
 import Ern.ControlFlow.Track
 import Ern.ControlFlow.Verdict
