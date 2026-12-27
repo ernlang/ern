@@ -199,6 +199,7 @@ import Ern.Corpus.ControlFlowOccurrences
 import Ern.Corpus.ControlFlowOperands
 import Ern.Corpus.ControlFlowOwners
 import Ern.Corpus.ControlFlowPlaced
+import Ern.Corpus.ControlFlowPlay
 import Ern.Corpus.ControlFlowPrefixes
 import Ern.Corpus.ControlFlowProtected
 import Ern.Corpus.ControlFlowQuiet

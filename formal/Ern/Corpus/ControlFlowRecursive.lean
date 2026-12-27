@@ -354,20 +354,21 @@ theorem targets (hG : Given st₀ c b x r D) : Derives (dom (use c b x r D st₀
     refine ⟨rfl, b', pt.st.S.A.length, h13, rfl, hb', hlt', ⟨h₁, h₂, h₃, h₄, h₅, (lent_derive hs hB.lent).1, by rw [hI.1]; exact hB.holds⟩,
       ((lent_derive hs hg'.lent).2 (by omega)).grip, hg, by rw [hA, List.getElem?_append_left hlt']; exact hr', by rw [hA]; simp, hd⟩
 
-/-- The base case: the result is written in the own place. -/
-theorem writes (hG : Given st₀ c b x r D) : Derives (dom (use c b x r D st₀)) (Ext.empty Θa) m c (P₂ st₀ c b x r D)
-    (.run (op1 (.write (.var 11) (num 7)))) (one (P₅ st₀ c b r D)) [] := by
-  refine d_op (Rs := [[]]) (fun d ⟨env, h⟩ S => by
-    obtain ⟨_, -, h⟩ := Option.bind_eq_some_iff.1 h; obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 h; cases h; trivial) (fun pt ⟨⟨hE, hB, hb⟩, _⟩ => ?_) during_iff
+/-- The write of 7 in the own place, by its name. -/
+theorem writes_at (hG : Given st₀ c b x r D) {pt : Point} (hE : pt.env 11 = some (.desig (st₀.S.A.length + 1) (st₀.S.P.length + 1))) (hB : Body st₀ c b r D [] none pt.st) :
+    ∃ d, (Head.write (.var 11) (num 7) : Head Θa Empty).request pt.env = some (.core d) ∧ Legal c d pt.st ∧
+      (∀ t ∈ (use c b x r D st₀).args.dest, ∀ l < (use c b x r D st₀).st.S.P.length, ActsOn pt.st.S d l → l = t.2) ∧
+      (∀ t ∈ (use c b x r D st₀).args.dest, Disciplined t.1 (pt.st.S.view c) pt.env (.head (.write (.var 11) (num 7)) : Ask Θa Empty) [[]]) ∧
+      ∀ o w st', Adm m d pt.st o → Succ c d pt.st o w st' → w.1 = .normal ∧ P₅ st₀ c b r D ⟨bind pt.env none w.2, pt.pay, st'⟩ := by
   obtain ⟨htop, hf⟩ := hB.mem
   have hreq : (Head.write (.var 11) (num 7) : Head Θa Empty).request pt.env = some (.core (.write (st₀.S.A.length + 1) (st₀.S.P.length + 1) [7])) := by
-    simp [Head.request, Opd.eval, hE.2, LVal.desig?, LVal.data?]
+    simp [Head.request, Opd.eval, hE, LVal.desig?, LVal.data?]
   have hne : st₀.S.A.length + 1 ≠ r := by have := hG.lt.2; omega
   have hact : ∀ l < st₀.S.P.length, ¬ ActsOn pt.st.S (.write (st₀.S.A.length + 1) (st₀.S.P.length + 1) [7] : Demand Θa) l := fun l hl ha => by
     have := hB.cell.mem.1 ha; omega
   refine ⟨_, hreq, write_legal hB.since.calm htop hf hB.cell hB.lent.grip (by decide : (7 : Nat) < 100) (unsynced _), confined hact, fun t ht => ?_, fun o w st' ho hs => ?_⟩
   · cases ht
-    refine disciplined_one (m' := .modify) hB.since.calm.kernel hB.cell hB.lent.grip htop (by decide) (by simp [Ask.needs, Head.needs, Opd.eval, hE.2, LVal.desig?]) hne fun d hd => ?_
+    refine disciplined_one (m' := .modify) hB.since.calm.kernel hB.cell hB.lent.grip htop (by decide) (by simp [Ask.needs, Head.needs, Opd.eval, hE, LVal.desig?]) hne fun d hd => ?_
     cases hreq.symm.trans hd; exact fun h => h.elim id id
   · obtain ⟨h₁, h₂, h₃, h₄, h₅⟩ := hB.step hG.asked.calm hG.asked.target hs trivial hact id nofun nofun
     have hA := (local_effect hB.since.calm.quiet hs trivial).2.2.2.2 nofun nofun
@@ -380,6 +381,13 @@ theorem writes (hG : Given st₀ c b x r D) : Derives (dom (use c b x r D st₀)
       unfold setContents
       rw [ite_eq_left (ordinary (by omega)), show region pt.st.S (st₀.S.P.length + 1) = [st₀.S.P.length + 1] from hcell]
       simp [assoc]
+
+/-- The base case: the result is written in the own place. -/
+theorem writes (hG : Given st₀ c b x r D) : Derives (dom (use c b x r D st₀)) (Ext.empty Θa) m c (P₂ st₀ c b x r D)
+    (.run (op1 (.write (.var 11) (num 7)))) (one (P₅ st₀ c b r D)) [] :=
+  d_op (Rs := [[]]) (fun d ⟨env, h⟩ S => by
+    obtain ⟨_, -, h⟩ := Option.bind_eq_some_iff.1 h; obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 h; cases h; trivial)
+    (fun _ ⟨⟨hE, hB, _⟩, _⟩ => writes_at hG hE.2 hB) during_iff
 
 /-- The public condition of a call of `probe` from a calm state (B4.4.2, phases 5 and 6): two fresh authorities of the current frame, one on the observed leaf and one on the
 destination, whose origins are not yielded. -/
@@ -473,31 +481,42 @@ theorem codes (hG : Given st₀ c b x r D) : Derives (dom (use c b x r D st₀))
     split <;> exact hp
   · exact d_seq d_skip (d_seq (reserves hG) (d_seq d_skip (d_seq (targets hG) (recurs hG))))
 
-/-- The state after the O6 satisfies the first fact (S1 §72; B4.5.1, B4.6.2). -/
-theorem starts (hG : Given st₀ c b x r D) {o : Obs} {w : Edge × Option LVal} {st : Shared} (hs : Succ c (.enter [b, r] probe.frame : Demand Θa) st₀ o w st) :
-    P₀ st₀ c b x r D ⟨probe.env st₀.S.A.length st₀.S.P.length ⟨[(0, .desig b x)], [], some (r, D)⟩, none, st⟩ := by
+/-- **The state after the O6 of a function of this signature** (S1 §72; B4.5.1, B4.6.2), if its frame has `n` leaves and the second one is the place of its result: what an activation knows
+of the state, and its other places. -/
+theorem opens (hG : Given st₀ c b x r D) {F : Func Θa Empty} (hF : F.Formed) {n : Nat} (hn : 1 < n) (hfr : F.frame = List.replicate n (none, 0)) (hlen : F.parts.length = n)
+    (hpl : ∀ k < n, F.place k = k) {o : Obs} {w : Edge × Option LVal} {st : Shared} (hs : Succ c (.enter [b, r] F.frame : Demand Θa) st₀ o w st) :
+    Body st₀ c b r D [] none st ∧ Grip st.S st₀.S.nF b .observe x ∧
+      ∀ k < n, Grip st.S st₀.S.nF (st₀.S.A.length + k) .modify (st₀.S.P.length + k) ∧ Cell st.S (st₀.S.P.length + k) := by
   have h₀ := hG.asked.calm
   have hsi := since_enter (wΘ_dd _) h₀ hs
-  have hpre : EnterPreC st₀.S c [b, r] (probe.frame.at st₀.S.P.length) := (kout_ok hs.1 hs.2.2.1).1
-  have hS : st.S = enterEffC st₀.S c [b, r] (probe.frame.at st₀.S.P.length) := by rw [(succ_effect hs).2.2.2]; rfl
-  have placed := fun k (hk : k < probe.parts.length) => frame_placed (F := probe) (by decide) h₀.kernel hpre hk
-  have cells := fun i (hi : i < 2) => cell_enter (st := st) h₀.kernel (ls := probe.frame.at st₀.S.P.length) (by
+  have hpre : EnterPreC st₀.S c [b, r] (F.frame.at st₀.S.P.length) := (kout_ok hs.1 hs.2.2.1).1
+  have hS : st.S = enterEffC st₀.S c [b, r] (F.frame.at st₀.S.P.length) := by rw [(succ_effect hs).2.2.2]; rfl
+  have hat : F.frame.at st₀.S.P.length = List.replicate n (none, 0) := by rw [hfr]; simp [UnitShape.at]
+  have placed := fun k (hk : k < n) => frame_placed (F := F) hF h₀.kernel hpre (k := k) (by rw [hlen]; exact hk)
+  have cells := fun i (hi : i < n) => cell_enter (st := st) h₀.kernel (ls := F.frame.at st₀.S.P.length) (by
     intro e he
-    have : probe.frame.at st₀.S.P.length = [(none, 0), (none, 0)] := rfl
-    rw [this] at he; simp at he; rw [he]) hS (i := i) hi
+    rw [hat] at he; rw [(List.mem_replicate.1 he).2]) hS (i := i) (by rw [hat]; simpa using hi)
   rw [← hS] at placed
-  obtain ⟨hl₀, -⟩ := placed 0 (by decide)
-  obtain ⟨hl₁, hu₁⟩ := placed 1 (by decide)
+  have place : ∀ k < n, Local st.S st₀.S.nF (st₀.S.A.length + k) (st₀.S.P.length + k) := fun k hk => by have := (placed k hk).1; rwa [hpl k hk] at this
+  have hl₁ := place 1 hn
+  have hu₁ := (placed 1 hn).2
+  rw [hpl 1 hn] at hu₁
   have hD := hG.asked.target
   have hdu : st₀.S.flat.Usable D := (hG.dest.usable h₀.kernel).1
   have hwide : Since Θa st₀ c [b, r] (· = D) st := ⟨hsi.calm, hsi.stack, hsi.others, hsi.next, hsi.grown, hsi.places, hsi.fresh, hsi.dead, hsi.auths, hsi.old, hsi.ceded, hsi.news,
     fun l h₁ h₂ h₃ _ => hsi.cells l h₁ h₂ h₃ id⟩
-  refine ⟨⟨rfl, rfl⟩, ⟨hwide, destined_enter h₀.kernel hs (by simp) hG.dest, ?_, hl₁.lodged, cells 1 (by decide), (local_grip hl₁ (cells 1 (by decide))).lent, ?_⟩,
-    grip_enter hpre hS hG.seen (by simp), local_grip hl₀ (cells 0 (by decide)), cells 0 (by decide)⟩
+  refine ⟨⟨hwide, destined_enter h₀.kernel hs (by simp) hG.dest, ?_, hl₁.lodged, cells 1 hn, (local_grip hl₁ (cells 1 hn)).lent, ?_⟩,
+    grip_enter hpre hS hG.seen (by simp), fun k hk => ⟨local_grip (place k hk) (cells k hk), cells k hk⟩⟩
   · rw [(hsi.cells D hD.lt hD.leaf hdu id).1]; exact hG.asked.blank
-  · have := (hu₁ (st₀.S.P.length + 1) ((cells 1 (by decide)).mem.2 rfl)).2
+  · have := (hu₁ (st₀.S.P.length + 1) ((cells 1 hn).mem.2 rfl)).2
     show st.S.I (st₀.S.P.length + 1) ≠ .init
     rw [this]; nofun
+
+/-- The state after the O6 of `probe` satisfies the first fact. -/
+theorem starts (hG : Given st₀ c b x r D) {o : Obs} {w : Edge × Option LVal} {st : Shared} (hs : Succ c (.enter [b, r] probe.frame : Demand Θa) st₀ o w st) :
+    P₀ st₀ c b x r D ⟨probe.env st₀.S.A.length st₀.S.P.length ⟨[(0, .desig b x)], [], some (r, D)⟩, none, st⟩ := by
+  obtain ⟨h₁, h₂, h₃⟩ := opens hG (F := probe) (by decide) (n := 2) (by decide) rfl rfl (by decide) hs
+  exact ⟨⟨rfl, rfl⟩, h₁, h₂, h₃ 0 (by decide)⟩
 
 /-- What the delivery leaves: the destination holds 7. -/
 def P₆ (st₀ : Shared) (c b r D : Nat) (pt : Point) : Prop := Since Θa st₀ c [b, r] (· = D) pt.st ∧ pt.st.S.I D = .init ∧ pt.st.V D = some 7
@@ -565,10 +584,15 @@ end
 theorem probe_sited : Sited table.sigs probe.body :=
   .seq (.op .skip .skip) (.cond (.site (s := again 10 11) (g := asks) rfl (by decide) fun w hw => by rw [List.mem_singleton.1 hw]; exact .skip) (.op .skip .skip))
 
-/-- **The recursive function is verified against its contract** (B4.3; B4-O13, O14), on both machines, for every context and every state that the contract admits. The nested call is
-judged by the contract, and no execution is supposed to end. -/
-theorem probe_verified (m : Mach) : Verified table (Ext.empty Θa) m answers probe := by
-  refine ⟨rfl, by decide, probe_sited, fun c lam t st had hpre hk => ?_⟩
+/-- **A function of this signature is verified against the contract** (B4.3) when it is formed, its calls are sited, its delivery is that of its second place, and its code has a derivation from the
+state of its O6 to the state where this place holds 7. The delivery, the O7 and the relation of the outcome are the same for each one. -/
+theorem verified_of {m : Mach} {F : Func Θa Empty} (hsig : F.sig = asks) (hF : F.Formed) (hsi : Sited table.sigs F.body)
+    (hdel : ∀ a p t, F.delivery a p t = t.dest.map fun d => ⟨a + 1, p + 1, d.1, d.2⟩)
+    (H : ∀ {st₀ : Shared} {c b x r D : Nat}, Given st₀ c b x r D → ∃ A : Point → Prop,
+      Derives (dom (use c b x r D st₀)) (Ext.empty Θa) m c A (.run (F.code st₀.S.A.length st₀.S.P.length ⟨[(0, .desig b x)], [], some (r, D)⟩)) (one (P₅ st₀ c b r D)) [] ∧
+      ∀ o w st, Succ c (.enter [b, r] F.frame : Demand Θa) st₀ o w st → A ⟨F.env st₀.S.A.length st₀.S.P.length ⟨[(0, .desig b x)], [], some (r, D)⟩, none, st⟩) :
+    Verified table (Ext.empty Θa) m answers F := by
+  refine ⟨hsig, hF, hsi, fun c lam t st had hpre hk => ?_⟩
   obtain ⟨b, x, r, D, hA⟩ := hpre
   obtain rfl := hA.args
   have hG : Given st c b x r D := by
@@ -576,15 +600,23 @@ theorem probe_verified (m : Mach) : Verified table (Ext.empty Θa) m answers pro
     obtain ⟨⟨ls, ⟨y, hy, ya, yo, yh, ym, yl⟩, hls⟩, -, -⟩ := had.bindings ⟨b, x, .observe, some leaf1⟩ (.head _)
     refine ⟨hA, ⟨⟨y, hy, ya, ym, yh, ?_⟩, hA.idle b (.head _)⟩, had.result _ rfl, hstk⟩
     rw [yl]; exact (hls x).2 (hA.observed.mem.2 rfl)
-  refine ⟨dom (use c b x r D st), P₀ st c b x r D, one (P₅ st c b r D), [], rfl, fun _ _ h => h, codes hG, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
+  obtain ⟨A, hj, hst⟩ := H hG
+  have hced : (⟨[(0, .desig b x)], [], some (r, D)⟩ : Entering).ceded F.sig = [b, r] := by rw [hsig]; rfl
+  refine ⟨dom (use c b x r D st), A, one (P₅ st c b r D), [], rfl, fun _ _ h => h, hj, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
     fun L h i hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
-  · refine ⟨⟨_, rfl, (during_iff _).2 fun t _ rc hrc => ?_⟩, starts hG hs⟩
+  · refine ⟨⟨_, rfl, (during_iff _).2 fun t _ rc hrc => ?_⟩, hst o w st' (by unfold Engaged.enter at hs; rw [← hced]; exact hs)⟩
     rw [List.mem_singleton.1 hrc]
     intro d o' hdo l _ ha
     cases hdo; exact ha.elim
   · rintro B L pt ⟨⟨h, rfl, hh⟩, -⟩ h' hm
     cases List.mem_singleton.1 hm; exact hh
   · cases hB
+    rw [hdel]
     exact ends hG h pt hp
+
+/-- **The recursive function is verified against its contract** (B4.3; B4-O13, O14), on both machines, for every context and every state that the contract admits. The nested call is
+judged by the contract, and no execution is supposed to end. -/
+theorem probe_verified (m : Mach) : Verified table (Ext.empty Θa) m answers probe :=
+  verified_of rfl (by decide) probe_sited (fun a p t => by cases t with | mk _ _ d => cases d <;> rfl) fun hG => ⟨_, codes hG, fun _ _ _ hs => starts hG hs⟩
 
 end Ern.Corpus.ControlFlow.Recursive

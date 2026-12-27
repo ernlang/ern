@@ -1,4 +1,5 @@
 import Ern.Corpus.ControlFlowRecursive
+import Ern.Corpus.ControlFlowPlay
 
 /-!
 # Control flow corpus: accepted programs with an unbounded recursion (test module)
@@ -7,7 +8,7 @@ import Ern.Corpus.ControlFlowRecursive
 * `asking_accepted`: it is accepted for every function that is verified against the contract. The `trap` is not permitted, and the contract excludes it;
 * `probe_accepted`: so for the recursive function;
 * `direct_accepted`, `private_apart`: and for another function of the same contract, whose private frame is different, by replacement;
-* `eight_unverified`: a function that delivers 8 violates the contract on an execution, so it has no verification;
+* `three_violates`, `three_unverified`: a function that delivers 3 violates the contract on an execution, so it has no verification;
 * `calls_reported`: the computed verdict reports the call as outside its fragment, for a program that is accepted.
 
 This is a test module: no model module imports it.
@@ -290,5 +291,133 @@ theorem asking_accepted {m : Mach} {F : Func Θa Empty} (hn : F.name = 1) (hV : 
 
 /-- **The unbounded recursion is accepted** (B4.3, B4.5.1; B4-O13, O14), on both machines. -/
 theorem probe_accepted (m : Mach) : SafeAccepted top (Ext.empty Θa) m (asking probe) := asking_accepted rfl (probe_verified m)
+
+/-! ## Another private schema for the same contract -/
+
+/-- Another function of the contract: it has one more place, named 20, which it writes, another content of its provider and another label of return, and it does not call itself. -/
+def direct : Func Θa Empty where
+  name := 1
+  sig := asks
+  schema := { cell := 3, params := [10], result := 11, locals := [(20, leaf1)], ret := 4 }
+  body := .seq (op1 (.write (.var 20) (num 5))) (op1 (.write (.var 11) (num 7)))
+
+section
+variable {st₀ : Shared} {c b x r D : Nat} {m : Mach}
+
+/-- The facts of `direct`: its two places and its provider. -/
+def Q₀ (st₀ : Shared) (c b r D : Nat) (pt : Point) : Prop := pt.env 11 = some (.desig (st₀.S.A.length + 1) (st₀.S.P.length + 1)) ∧
+  pt.env 20 = some (.desig (st₀.S.A.length + 2) (st₀.S.P.length + 2)) ∧ Body st₀ c b r D [] none pt.st ∧
+  (Grip pt.st.S st₀.S.nF (st₀.S.A.length + 0) .modify (st₀.S.P.length + 0) ∧ Cell pt.st.S (st₀.S.P.length + 0)) ∧
+  Grip pt.st.S st₀.S.nF (st₀.S.A.length + 2) .modify (st₀.S.P.length + 2) ∧ Cell pt.st.S (st₀.S.P.length + 2)
+def Q₁ (st₀ : Shared) (c b r D : Nat) (pt : Point) : Prop := pt.env 11 = some (.desig (st₀.S.A.length + 1) (st₀.S.P.length + 1)) ∧
+  pt.env 20 = some (.desig (st₀.S.A.length + 2) (st₀.S.P.length + 2)) ∧ Body st₀ c b r D [] none pt.st ∧
+  Grip pt.st.S st₀.S.nF (st₀.S.A.length + 2) .modify (st₀.S.P.length + 2) ∧ Cell pt.st.S (st₀.S.P.length + 2)
+def Q₂ (st₀ : Shared) (c b r D : Nat) (pt : Point) : Prop := pt.env 11 = some (.desig (st₀.S.A.length + 1) (st₀.S.P.length + 1)) ∧ Body st₀ c b r D [] none pt.st
+
+/-- A write in the `i`-th place of the frame, which is not that of the result. -/
+theorem fill_other (hG : Given st₀ c b x r D) {A B : Point → Prop} {i v : Nat} (hi : i ≠ 1) (hv : v < 100) {e : Opd}
+    (he : ∀ pt, A pt → e.eval pt.env = some (.desig (st₀.S.A.length + i) (st₀.S.P.length + i)))
+    (hA : ∀ pt, A pt → Body st₀ c b r D [] none pt.st ∧ Grip pt.st.S st₀.S.nF (st₀.S.A.length + i) .modify (st₀.S.P.length + i) ∧ Cell pt.st.S (st₀.S.P.length + i))
+    (hB : ∀ pt st', A pt → Body st₀ c b r D [] none st' → st'.S.A = pt.st.S.A → Extends pt.st.S.P st'.S.P → B ⟨pt.env, pt.pay, st'⟩) :
+    Derives (dom (use c b x r D st₀)) (Ext.empty Θa) m c A (.run (op1 (.write e (num v)))) (one B) [] := by
+  refine d_op (Rs := [[]]) (fun d ⟨env, h⟩ S => by
+    obtain ⟨_, -, h⟩ := Option.bind_eq_some_iff.1 h; obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 h; cases h; trivial) (fun pt hp => ?_) during_iff
+  obtain ⟨hBo, hg, hc⟩ := hA pt hp
+  obtain ⟨htop, hf⟩ := hBo.mem
+  have hreq : (Head.write e (num v) : Head Θa Empty).request pt.env = some (.core (.write (st₀.S.A.length + i) (st₀.S.P.length + i) [v])) := by
+    show ((e.eval pt.env).bind LVal.desig?).bind _ = _
+    rw [he pt hp]; rfl
+  have hne : st₀.S.A.length + i ≠ r := by have := hG.lt.2; omega
+  have hact : ∀ l < st₀.S.P.length, ¬ ActsOn pt.st.S (.write (st₀.S.A.length + i) (st₀.S.P.length + i) [v] : Demand Θa) l := fun l hl ha => by
+    have := hc.mem.1 ha; omega
+  refine ⟨_, hreq, write_legal hBo.since.calm htop hf hc hg hv (unsynced _), confined hact, fun t ht => ?_, fun o w st' ho hs => ?_⟩
+  · cases ht
+    refine disciplined_one (m' := .modify) hBo.since.calm.kernel hc hg htop (by decide) (by simp [Ask.needs, Head.needs, he pt hp, LVal.desig?]) hne fun d hd => ?_
+    cases hreq.symm.trans hd; exact fun h => h.elim id id
+  · obtain ⟨h₁, h₂, h₃, h₄, h₅⟩ := hBo.step hG.asked.calm hG.asked.target hs trivial hact id nofun nofun
+    have hAA := (local_effect hBo.since.calm.quiet hs trivial).2.2.2.2 nofun nofun
+    have hna : ¬ ActsOn pt.st.S (.write (st₀.S.A.length + i) (st₀.S.P.length + i) [v] : Demand Θa) (st₀.S.P.length + 1) := fun ha => by have := hc.mem.1 ha; omega
+    have hI := untouched_step hBo.since.calm.kernel hs hBo.cell.lt hBo.cell.leaf (h₄.usable (h₁.frames.2 (.inl rfl))) hna
+    have hw := (succ_effect hs).2.2.1
+    refine ⟨by rw [hw]; rfl, ?_⟩
+    rw [show bind pt.env none w.2 = pt.env from rfl]
+    exact hB pt st' hp ⟨h₁, h₂, h₃, h₄, h₅, (hBo.lent.grip.same hAA).lent, by rw [hI.1]; exact hBo.holds⟩ hAA (succ_extends hs)
+
+theorem direct_codes (hG : Given st₀ c b x r D) : Derives (dom (use c b x r D st₀)) (Ext.empty Θa) m c (Q₀ st₀ c b r D)
+    (.run (direct.code st₀.S.A.length st₀.S.P.length ⟨[(0, .desig b x)], [], some (r, D)⟩)) (one (P₅ st₀ c b r D)) [] := by
+  refine d_seq (B := Q₁ st₀ c b r D) (d_seq (fill_other (i := 0) (v := 3) hG (by decide) (by decide) (fun _ _ => rfl) (fun pt hp => ⟨hp.2.2.1, hp.2.2.2.1⟩) fun pt st' hp hB hA hg => ?_) (d_seq d_skip d_skip))
+    (d_block (d_seq (B := Q₂ st₀ c b r D) (fill_other (i := 2) (v := 5) hG (by decide) (by decide) (fun pt hp => hp.2.1) (fun pt hp => ⟨hp.2.2.1, hp.2.2.2⟩) fun pt st' hp hB hA hg => ⟨hp.1, hB⟩) ?_))
+  · exact ⟨hp.1, hp.2.1, hB, hp.2.2.2.2.1.same hA, hp.2.2.2.2.2.grown hg⟩
+  · refine d_op (Rs := [[]]) (fun d ⟨env, h⟩ S => by
+      obtain ⟨_, -, h⟩ := Option.bind_eq_some_iff.1 h; obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 h; cases h; trivial) (fun pt hp => ?_) during_iff
+    exact writes_at hG hp.1 hp.2
+
+/-- **A second function of the contract**, with another private frame (B4.3). -/
+theorem direct_verified (m : Mach) : Verified table (Ext.empty Θa) m answers direct :=
+  verified_of rfl (by decide) (.seq (.op .skip .skip) (.op .skip .skip)) (fun a p t => by cases t with | mk _ _ d => cases d <;> rfl) fun hG => ⟨_, direct_codes hG, fun _ _ _ hs => by
+    obtain ⟨h₁, h₂, h₃⟩ := opens hG (F := direct) (by decide) (n := 3) (by decide) rfl rfl (by decide) hs
+    exact ⟨rfl, rfl, h₁, h₃ 0 (by decide), h₃ 2 (by decide)⟩⟩
+
+end
+
+/-- The two functions have one public signature and one contract, and different frames, different bodies and different private contents. -/
+theorem private_apart : probe.sig = direct.sig ∧ probe.frame ≠ direct.frame ∧ probe.schema ≠ direct.schema := by decide
+
+/-- **Substitution** (B4.8; B4-O20): the caller stays accepted when the recursive function is replaced by the other one, without a new derivation of the caller. -/
+theorem direct_accepted (m : Mach) : SafeAccepted top (Ext.empty Θa) m ((asking probe).implementing 1 direct) :=
+  substitution (probe_accepted m) (K := answers) rfl (direct_verified m) rfl
+
+/-! ## A violation of the contract -/
+
+/-- A function of the same signature that delivers 3. -/
+def three : Func Θa Empty where
+  name := 1
+  sig := asks
+  schema := { params := [10], result := 11, ret := 9 }
+  body := op1 (.write (.var 11) (num 3))
+
+/-- The control of context 0 is at a `trap` of the entry. -/
+def Trapped (σ : Config (Ctl Θa Empty)) : Prop := OptP (σ.Q 0) (fun q => q.phase = .entry ∧ q.kont.length = 0 ∧ (match q.cur with | .run .trap => True | _ => False)) False
+
+instance (σ : Config (Ctl Θa Empty)) : Decidable (Trapped σ) := by
+  unfold Trapped
+  cases σ.Q 0 with
+  | none => exact isFalse id
+  | some q => exact (by unfold OptP; exact instDecidableAnd (dq := instDecidableAnd (dq := by split <;> infer_instance)))
+
+/-- **The execution violates the contract** (B4.3): the function returns, the destination holds 3 and not 7, and the caller reaches its `trap`. Each request until there is legal: nothing fails but
+the relation of the outcome. -/
+theorem three_violates (m : Mach) : ∃ h σ, Run (Step (asking three) (Ext.empty Θa) m) (.running (asking three).init) h (.running σ) ∧ Trapped σ ∧ σ.st.V 1 = some 3 := by
+  have key : (playing (asking three) m 0 34 (asking three).init).map (fun σ => decide (Trapped σ ∧ σ.st.V 1 = some 3)) = some true := by cases m <;> decide +kernel
+  obtain ⟨σ, hσ, h⟩ := Option.map_eq_some_iff.1 key
+  obtain ⟨h', hr⟩ := playing_run hσ
+  exact ⟨h', σ, hr, of_decide_eq_true h⟩
+
+/-- **So this function has no verification against the contract** (B4.3; B4-O13): with one, the program would be accepted, and an accepted program reaches no stop that is not permitted. -/
+theorem three_unverified (m : Mach) : ¬ Verified table (Ext.empty Θa) m answers three := by
+  intro hV
+  obtain ⟨h, σ, hr, ht, -⟩ := three_violates m
+  unfold Trapped at ht
+  cases hq : σ.Q 0 with
+  | none => rw [hq] at ht; exact ht
+  | some q =>
+    rw [hq] at ht
+    obtain ⟨hph, -, hc⟩ := ht
+    have hcur : q.cur = .run .trap := by
+      split at hc
+      · assumption
+      · exact hc.elim
+    obtain ⟨-, -, -, -, -, -, -, -, L, hL⟩ := accepted_stop (asking_accepted rfl hV) hr (.trap hq (by rw [hph]; trivial) hcur)
+    exact hL
+
+/-! ## The computed verdict -/
+
+/-- **The computed verdict reports the call as outside its fragment** (B3.6.3), for every declaration, contract and fuel, and the program is accepted by the judgment: this cause is
+neither a formation error nor a negative verdict on the call. -/
+theorem calls_reported (Γ : Decls) (G : Rules) (n : Nat) (m : Mach) : (∃ i, judge Γ G n asked = some (.error (.calls i))) ∧ SafeAccepted top (Ext.empty Θa) m (asking probe) := by
+  refine ⟨?_, probe_accepted m⟩
+  cases hc : (asked).skel.called with
+  | none => exact absurd hc (by decide)
+  | some i => exact ⟨i, by unfold judge designate; rw [placement_call hc n]; rfl⟩
 
 end Ern.Corpus.ControlFlow.Recursive

@@ -8,6 +8,7 @@ import Ern.ControlFlow.Verdict
 * `accepted_run`: on every prefix from the initial configuration, each request of the program is legal and no O14 fails: the preparation, the O6 and the O7 of the start, the
   operations of every plan, the calls at every depth, their deliveries and their exits;
 * `accepted_calls`: each open invocation satisfies its contract on its actual history, and its destination is intact until its delivery;
+* `accepted_stop`: a stop is one that the entry and each open contract permit;
 * `accepted_typed`: so on every element of `D(P)`, with the ends that a request announces. No computed verdict is asked for: the acceptance is the third judgment.
 
 The statements are for one context and without extension head.
@@ -165,6 +166,18 @@ theorem accepted_calls (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Confi
   · obtain ⟨-, rfl⟩ := lone_own hq; exact hu.elim
   · obtain ⟨os, hi, ht, hw⟩ := modular_awaited hS.formed.disjoint hL hr₁ (respects_alone fun x hx => halone.1 x (List.mem_append_right _ hx))
     exact ⟨h₀, h₁, os, rfl, holding_modular hL.backed hi ht hq hu, (hw q hq hu).2⟩
+
+/-- **A stop of an accepted program is permitted** (B1-D01, B4.3): by the entry, and by the contract of each open invocation on its actual history. -/
+theorem accepted_stop (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)}
+    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hs : Step P (Ext.empty Θ) m σ (.trap 0) (.stopped σ')) :
+    ∃ h₀ h₁ q os, h = h₀ ++ h₁ ∧ σ.Q 0 = some q ∧ Modular P 0 (records h₁ σ.st) σ q os ∧ (∀ x ∈ os, x.1.Halts x.2 .trap) ∧ ∃ L, D.stops L .trap := by
+  obtain ⟨B, A, C, Out, O, hB, hj, hC, hw, hO⟩ := hS.checked
+  have halone := alone_run hr fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd
+  rcases accepted_split hS.formed hS.verified hB hj hO hr with ⟨n, st, rfl, hp, hn⟩ | ⟨σ₁, h₀, h₁, rfl, hL, hr₁⟩
+  · cases hs with
+    | trap hq hu => obtain ⟨-, rfl⟩ := lone_own hq; exact hu.elim
+  · obtain ⟨q, os, hq, -, hm, h₂, h₃⟩ := modular_stop hS.formed.disjoint hL hr₁ (respects_alone fun x hx => halone.1 x (List.mem_append_right _ hx)) hs
+    exact ⟨h₀, h₁, q, os, rfl, hq, hm, h₂, h₃⟩
 
 /-- **On `D(P)`** (B1.8, B4.8): the pre-executions of the typed machine of an accepted program, with their prefixes, their cuts and their infinite elements. No cut has a
 rejected request; each request at a cut is legal, and no O14 of it fails; each end that a request announces is admissible (B2.3.2, B3.7.3), those of the O7 of a call included.
