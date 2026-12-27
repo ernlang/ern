@@ -17,7 +17,7 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
 variable {at4 : List Nat}
 
 /-- What the next request of context 0 observes. -/
-def glance (P : Program (wΘ at4) Empty) (v : Nat) (σ : Config (Ctl (wΘ at4) Empty)) : Obs := match σ.Q 0 with
+def peeked (P : Program (wΘ at4) Empty) (v : Nat) (σ : Config (Ctl (wΘ at4) Empty)) : Obs := match σ.Q 0 with
   | none => .none
   | some q => match tauStep q, request P q with
     | none, some (.core (.readV _ p)) => .content ((region σ.st.S p).map fun l => (σ.st.V l).getD 0)
@@ -27,8 +27,8 @@ def glance (P : Program (wΘ at4) Empty) (v : Nat) (σ : Config (Ctl (wΘ at4) E
 /-- `n` transitions of context 0 alone, if each is ready. -/
 def playing (P : Program (wΘ at4) Empty) (m : Mach) (v : Nat) : Nat → Config (Ctl (wΘ at4) Empty) → Option (Config (Ctl (wΘ at4) Empty))
   | 0, σ => some σ
-  | n + 1, σ => if Ready P m 0 (glance P v σ) σ then
-      force (advance P 0 (glance P v σ) σ).2.st fun st => playing P m v n ⟨(advance P 0 (glance P v σ) σ).2.Q, st⟩
+  | n + 1, σ => if Ready P m 0 (peeked P v σ) σ then
+      force (advance P 0 (peeked P v σ) σ).2.st fun st => playing P m v n ⟨(advance P 0 (peeked P v σ) σ).2.Q, st⟩
     else none
 
 theorem playing_run {P : Program (wΘ at4) Empty} {m : Mach} {v : Nat} : ∀ {n : Nat} {σ σ' : Config (Ctl (wΘ at4) Empty)}, playing P m v n σ = some σ' →

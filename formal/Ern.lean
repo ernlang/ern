@@ -163,6 +163,7 @@ import Ern.Corpus.ControlFlowAnchors
 import Ern.Corpus.ControlFlowAssign
 import Ern.Corpus.ControlFlowAuthority
 import Ern.Corpus.ControlFlowBase
+import Ern.Corpus.ControlFlowBased
 import Ern.Corpus.ControlFlowBoot
 import Ern.Corpus.ControlFlowBranching
 import Ern.Corpus.ControlFlowCalls
@@ -192,7 +193,9 @@ import Ern.Corpus.ControlFlowExits
 import Ern.Corpus.ControlFlowFacts
 import Ern.Corpus.ControlFlowForce
 import Ern.Corpus.ControlFlowForms
+import Ern.Corpus.ControlFlowGlobal
 import Ern.Corpus.ControlFlowInstalled
+import Ern.Corpus.ControlFlowItems
 import Ern.Corpus.ControlFlowJoins
 import Ern.Corpus.ControlFlowJudgment
 import Ern.Corpus.ControlFlowKernel
@@ -219,6 +222,7 @@ import Ern.Corpus.ControlFlowStages
 import Ern.Corpus.ControlFlowStatic
 import Ern.Corpus.ControlFlowStructured
 import Ern.Corpus.ControlFlowTurns
+import Ern.Corpus.ControlFlowUses
 import Ern.Corpus.ControlFlowVerdict
 import Ern.Corpus.DataStack
 import Ern.Corpus.Lib
