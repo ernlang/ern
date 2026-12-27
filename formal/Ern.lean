@@ -222,6 +222,7 @@ import Ern.Corpus.ControlFlowSource
 import Ern.Corpus.ControlFlowStages
 import Ern.Corpus.ControlFlowStatic
 import Ern.Corpus.ControlFlowStructured
+import Ern.Corpus.ControlFlowTogether
 import Ern.Corpus.ControlFlowTurns
 import Ern.Corpus.ControlFlowUses
 import Ern.Corpus.ControlFlowVerdict
