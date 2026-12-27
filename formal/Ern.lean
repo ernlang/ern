@@ -87,10 +87,13 @@ import Ern.ControlFlow.Complete
 import Ern.ControlFlow.Content
 import Ern.ControlFlow.Covered
 import Ern.ControlFlow.Defer
+import Ern.ControlFlow.Delivery
 import Ern.ControlFlow.Demand
 import Ern.ControlFlow.Derive
 import Ern.ControlFlow.Designate
 import Ern.ControlFlow.Designated
+import Ern.ControlFlow.Destination
+import Ern.ControlFlow.Discipline
 import Ern.ControlFlow.Domains
 import Ern.ControlFlow.Entrance
 import Ern.ControlFlow.Epilogue

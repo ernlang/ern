@@ -109,26 +109,17 @@ theorem Plain.frame_same (h : Plain S x) (hw : WF3 S.flat) (hx : S.flat.Usable x
         exact .place ((h.moves_none hw hx).2 (.place hp hd ho hu) |>.trans hp) ho (ih hf')
   rw [pframe_iff.2 this, pframe_iff.2 hf]
 
-/-- **The O4 of a direct move is legal** (S1 §63.1–§63.9; B4.5.2), for a plain source that an exclusive right covers and a root place of the current
-frame, of the same ordered shape, whose leaves are not `Init`. Each condition is derived: nothing is assumed of the O4. -/
-theorem move_legal {k : K} (hk : KInvCA S) {c f a a' src dst : Nat} (htop : (S.view c).top = f) (hf : f ∈ S.frames)
-    (hsrc : ∀ l ∈ region S src, Sole S a f l) (hsu : S.flat.Usable src) (hdst : Local S f a' dst)
+/-- **The O4 of a plain value is legal** (S1 §63.1–§63.9; B4.5.2): from an exercised `Modify` with its own effective mode on each leaf of the source, a right over the
+destination, one ordered shape, `Init` leaves without a pin in the source and none in the destination. Each other condition is derived, that of S1 §63.4
+included: an active derivative on a leaf would take the effective mode of the exercised authority, and an ancestor is in its chain. -/
+theorem plain_transfer {k : K} (hk : KInvCA S) {c a src dst : Nat} (hlive : S.Live c) (hg : Grounds (S.view c) .modify src a) (hsu : S.flat.Usable src)
+    (hdr : HasRight (S.view c) .modify dst) (hdu : S.flat.Usable dst)
     (hshape : SameShape S.P src dst) (hinit : ∀ l ∈ region S src, S.I l = .init) (hblank : ∀ l ∈ region S dst, S.I l ≠ .init)
     (hpin : ∀ l ∈ region S src, ¬ k.Pinned l ∧ S.flat.pin l = false) (hpl : Plain S src) : TransferPreC k S c src dst := by
-  have hlive : S.Live c := Decidable.byContradiction fun hn => by
-    rw [SC.view_top_dead hn] at htop; exact SC.noFrame_not_mem (htop ▸ hf)
   have hw : WF3 S.flat := hk.1.1.2
   have hv : ∀ {q}, S.flat.Usable q → (S.view c).Usable q := fun h => (usable_mem_congr (t := S.flat) (F' := (S.view c).F) fun _ => SC.mem_view_F hlive).2 h
   have hv' : ∀ {q}, (S.view c).Usable q → S.flat.Usable q := PreservationAux.view_usable_flat hlive
-  have hdu : S.flat.Usable dst := hdst.usable hf
-  -- the right over the source
-  obtain ⟨l₀, hl₀⟩ : ∃ l, l ∈ region S src := footprint_ne (parents_before hw) _ src (Nat.le_refl _) hsu.lt
-  obtain ⟨⟨y, hy, ya, ym, yh, -⟩, -⟩ := hsrc l₀ hl₀
-  have hex : (S.view c).ExercisableAt a .modify := .base hy ya (by rw [ym]; decide) (by rw [yh, htop])
-  have hal : ∀ l ∈ footprint (S.view c).P src, Access.Allows (effective (S.view c) a l) .modify := fun l hl => by
-    rw [show effective (S.view c) a l = _ from (sole_guards hk (hsrc l hl)).2.1]; decide
-  have hg : Grounds (S.view c) .modify src a := ⟨List.mem_range.2 (lt_of_getElem? hy), hex, hal⟩
-  have hsr : HasRight (S.view c) .modify src := ⟨a, hg.1, hex, hal⟩
+  have hsr : HasRight (S.view c) .modify src := ⟨a, hg.1, hg.2.1, hg.2.2⟩
   -- the origins and the effective anchors do not change
   have hanc : ∀ j, (transferEff (S.view c) src dst).ancs j = (S.view c).ancs j := fun j => congrFun (transfer_skel (S.view c) src dst).ancs j
   have hactive : ∀ {j : Nat} {z : Authority}, S.A[j]? = some z → z.active = true → ¬ heldIn S.P src z.holder := fun {j z} hz za hh => by
@@ -157,7 +148,7 @@ theorem move_legal {k : K} (hk : KInvCA S) {c f a a' src dst : Nat} (htop : (S.v
       have := hw.holders _ r hr hra
       rw [hh] at this
       exact hpl.frame_same hw hsu this
-  refine ⟨hv hsu, hv hdu, hsr, (hdst.right hk htop).2.2, hshape, hinit, hblank, ?_, ⟨a, hg.1, hg, ?_⟩, hpin, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hv hsu, hv hdu, hsr, hdr, hshape, hinit, hblank, ?_, ⟨a, hg.1, hg, ?_⟩, hpin, ?_, ?_, ?_, ?_, ?_⟩
   · rintro ⟨l, hl, hl'⟩; exact hblank l hl' (hinit l hl)
   · intro j _ hj
     unfold ActiveDerivedOutside at hj
@@ -217,6 +208,20 @@ theorem move_legal {k : K} (hk : KInvCA S) {c f a a' src dst : Nat} (htop : (S.v
       have za : z.active = true := by have := hself.1; split at this <;> exact this
       exact hactive hz za hj
   · exact (usable_mem_congr (t := (transferEffC S c src dst).flat) (F' := (S.view c).F) fun _ => SC.mem_view_F hlive).2 ((hpl.moves_none hw hsu).1.2 hdu)
+
+/-- **The O4 of a direct move is legal** (S1 §63.1–§63.9; B4.5.2), for a plain source that an exclusive right covers and a root place of the current
+frame, of the same ordered shape, whose leaves are not `Init`. Each condition is derived: nothing is assumed of the O4. -/
+theorem move_legal {k : K} (hk : KInvCA S) {c f a a' src dst : Nat} (htop : (S.view c).top = f) (hf : f ∈ S.frames)
+    (hsrc : ∀ l ∈ region S src, Sole S a f l) (hsu : S.flat.Usable src) (hdst : Local S f a' dst)
+    (hshape : SameShape S.P src dst) (hinit : ∀ l ∈ region S src, S.I l = .init) (hblank : ∀ l ∈ region S dst, S.I l ≠ .init)
+    (hpin : ∀ l ∈ region S src, ¬ k.Pinned l ∧ S.flat.pin l = false) (hpl : Plain S src) : TransferPreC k S c src dst := by
+  have hlive : S.Live c := Decidable.byContradiction fun hn => by
+    rw [SC.view_top_dead hn] at htop; exact SC.noFrame_not_mem (htop ▸ hf)
+  obtain ⟨l₀, hl₀⟩ : ∃ l, l ∈ region S src := footprint_ne (parents_before hk.1.1.2) _ src (Nat.le_refl _) hsu.lt
+  obtain ⟨⟨y, hy, ya, ym, yh, -⟩, -⟩ := hsrc l₀ hl₀
+  refine plain_transfer hk hlive ⟨List.mem_range.2 (lt_of_getElem? hy), .base hy ya (by rw [ym]; decide) (by rw [yh, htop]), fun l hl => ?_⟩ hsu
+    (hdst.right hk htop).2.2 (hdst.usable hf) hshape hinit hblank hpin hpl
+  rw [show effective (S.view c) a l = _ from (sole_guards hk (hsrc l hl)).2.1]; decide
 
 end
 

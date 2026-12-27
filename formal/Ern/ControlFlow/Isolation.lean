@@ -90,8 +90,22 @@ structure Local (S : SC) (f a x : Nat) : Prop where
   root : ∃ y, S.A[a]? = some y ∧ y.active = true ∧ y.origin = none ∧ y.mode = .modify ∧ y.holder = .frame f ∧ ∀ l, l ∈ y.footprint ↔ l ∈ region S x
   childless : Childless S a
 
+/-- The same without the condition on the derivatives: a place of a live frame with its root authority, from which the plan of the frame may derive others
+(B4.5.1). -/
+structure Lodged (S : SC) (f a x : Nat) : Prop where
+  place : ∃ pl, S.P[x]? = some pl ∧ pl.parent = none ∧ pl.owner = .frame f
+  alive : S.dead x = false
+  root : ∃ y, S.A[a]? = some y ∧ y.active = true ∧ y.origin = none ∧ y.mode = .modify ∧ y.holder = .frame f ∧ ∀ l, l ∈ y.footprint ↔ l ∈ region S x
+
 section
 variable {S : SC} {f a x : Nat}
+
+theorem Local.lodged (h : Local S f a x) : Lodged S f a x := ⟨h.place, h.alive, h.root⟩
+
+theorem Lodged.lt (h : Lodged S f a x) : x < S.P.length := by obtain ⟨pl, h, -⟩ := h.place; exact lt_of_getElem? h
+
+theorem Lodged.usable (h : Lodged S f a x) (hf : f ∈ S.frames) : S.flat.Usable x := by
+  obtain ⟨pl, h₁, -, h₂⟩ := h.place; exact .frame h₁ h.alive h₂ hf
 
 theorem Local.lt (h : Local S f a x) : x < S.P.length := by obtain ⟨pl, h, -⟩ := h.place; exact lt_of_getElem? h
 
@@ -111,21 +125,19 @@ theorem Local.right (h : Local S f a x) (hk : KInvCA S) {c : Nat} (ht : (S.view 
   have hm : ∀ l ∈ region S x, effective S.flat a l = some .modify := fun l hl => (sole_guards hk (h.sole hl)).2.1
   exact ⟨he, hm, a, List.mem_range.2 (lt_of_getElem? hy), he, fun l hl => by rw [show effective (S.view c) a l = _ from hm l hl]; decide⟩
 
-/-- **A root place of a live frame goes through every step** (S1 §60–§75; B4.5.3), whatever its context, unless the step derives an authority from
-its root authority: it is owned by the frame, so the end of no other storage ends it, and its root authority is neither yielded, nor
-stored, nor released. -/
-theorem local_step {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (hk : KInvCA st.S) (hs : Succ c d st o w st')
-    (h : Local st.S f a x) (hn : ¬ d.Derives a) (hf : f ∈ st'.S.frames) : Local st'.S f a x := by
-  have hc := childless_step hs h.childless hn
+/-- **A root place of a live frame goes through every step** (S1 §60–§75; B4.5.1, B4.5.3), whatever its context: it is owned by the frame, so the end of no other
+storage ends it, and its root authority is neither yielded, nor stored, nor released. -/
+theorem lodged_step {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (hk : KInvCA st.S) (hs : Succ c d st o w st')
+    (h : Lodged st.S f a x) (hf : f ∈ st'.S.frames) : Lodged st'.S f a x := by
   have hx := h.lt
   have hreg := succ_region hk hs hx
   obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
-  obtain ⟨⟨pl, hpl, hpp, hpo⟩, hal, ⟨y, hy, ya, yo, ym, yh, yl⟩, -⟩ := h
+  obtain ⟨⟨pl, hpl, hpp, hpo⟩, hal, ⟨y, hy, ya, yo, ym, yh, yl⟩⟩ := h
   have hlt := lt_of_getElem? hy
   have hw : WF3 st.S.flat := hk.1.1.2
   have hfl : f ∈ st.S.frames := by have := hw.holders a y hy ya; rw [yh] at this; exact this
-  have mk : (∃ pl, st'.S.P[x]? = some pl ∧ pl.parent = none ∧ pl.owner = .frame f) → st'.S.dead x = false → st'.S.A[a]? = some y → Local st'.S f a x :=
-    fun h₁ h₂ h₃ => ⟨h₁, h₂, ⟨y, h₃, ya, yo, ym, yh, fun l => (yl l).trans (hreg l).symm⟩, hc⟩
+  have mk : (∃ pl, st'.S.P[x]? = some pl ∧ pl.parent = none ∧ pl.owner = .frame f) → st'.S.dead x = false → st'.S.A[a]? = some y → Lodged st'.S f a x :=
+    fun h₁ h₂ h₃ => ⟨h₁, h₂, ⟨y, h₃, ya, yo, ym, yh, fun l => (yl l).trans (hreg l).symm⟩⟩
   have hroot : RootPlace st.S.P x := ⟨hx, by simp [parentOf, hpl, hpp]⟩
   have cleaned : ∀ (t : S3), st.S.Live c → t.F = (st.S.view c).F → (if HolderLive t y.holder then y else { y with active := false }) = y :=
     fun t hl hF => by
@@ -133,7 +145,7 @@ theorem local_step {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
       rw [yh]; show f ∈ t.F; rw [hF]; exact (SC.mem_view_F hl).2 hfl
   have derived : ∀ {b : Nat}, OptP (st.S.A[b]?) (fun z => z.origin ≠ none) False → b ≠ a := fun hb e => by
     rw [e, hy] at hb; exact hb yo
-  have entered : ∀ {ps : List Nat} {ls₀ : LocalShape}, EnterPreC st.S c ps ls₀ → st'.S = enterEffC st.S c ps ls₀ → Local st'.S f a x := by
+  have entered : ∀ {ps : List Nat} {ls₀ : LocalShape}, EnterPreC st.S c ps ls₀ → st'.S = enterEffC st.S c ps ls₀ → Lodged st'.S f a x := by
     intro ps ls₀ hpre e
     have he := enterEffC_effect hpre
     rw [← e] at he
@@ -228,6 +240,12 @@ theorem local_step {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
     rw [exit_A_get, show (st.S.view c).A[a]? = some y from hy, Option.map_some]
     unfold exitG
     rw [ite_eq_left (exit_survives hk hpre.hasCaller hy ya yh (by rw [hS] at hf; exact hf)), yo]
+
+/-- The same place, with no derivative of its root authority, unless the step derives one from it. -/
+theorem local_step {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (hk : KInvCA st.S) (hs : Succ c d st o w st')
+    (h : Local st.S f a x) (hn : ¬ d.Derives a) (hf : f ∈ st'.S.frames) : Local st'.S f a x :=
+  have h' := lodged_step hk hs h.lodged hf
+  ⟨h'.place, h'.alive, h'.root, childless_step hs h.childless hn⟩
 
 end
 
