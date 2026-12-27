@@ -222,6 +222,39 @@ structure Modular (P : Program Θ Empty) (c : Nat) (rs : List (Rec Θ Empty)) (�
     x.2 = (r₀ :: rs₂).filter (·.ownOp c)
   /-- Each one satisfies the relation of its contract on this history. -/
   during : ∀ x ∈ os, x.1.During x.2
+  /-- The control is not stuck on a local head: without a local step it issues a request, is at a stop, or is at an exit of the whole plan. No transfer leaves an
+  invocation. -/
+  local_ : tauStep q = none → (∃ r, request P q = some r) ∨ q.cur = .run .trap ∨ (q.kont = [] ∧ (q.cur = .run .skip ∨ ∃ w, q.cur = .leave w))
+
+/-- The user code of a judged control is not stuck on a local head (B1.7, B4.3). -/
+theorem stands_local (hT : D₀.pacts = T.pacts) (hv : TableOK T m P) {os : List (OpenCall Θ)} {q : Ctl Θ Empty} {st : Shared} (h : Stands T m c D₀ Out₀ os q st) (hu : q.phase.User)
+    (ht : tauStep q = none) : (∃ r, request P q = some r) ∨ q.cur = .run .trap ∨ (q.kont = [] ∧ (q.cur = .run .skip ∨ ∃ w, q.cur = .leave w)) := by
+  have call : ∀ {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} {cl : Call}, D.pacts = T.pacts → HoldsAt D (Ext.empty Θ) m c fr Out b q st →
+      q.cur = .run (.call cl) → ∃ r, request P q = some r := by
+    intro D fr Out b cl hT h hc
+    obtain ⟨K, F, t, lam, B, O₁, hV, hen, -⟩ := call_point hT hv h hc
+    obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+    simp only at hc hen; subst hc
+    cases ph <;> first | exact hu.elim | exact ⟨_, by simp only [request, hen]; rfl⟩
+  cases h with
+  | entry h₁ h₂ =>
+    rcases holdsAt_local (P := P) (.inl rfl) h₂ hu ht with h | h | ⟨cl, K, h, -⟩ | h | ⟨_, _, _, -, -, h, -⟩
+    · exact .inl h
+    · exact .inr (.inl h)
+    · exact .inl (call hT h₂ h)
+    · exact .inr (.inr h)
+    · exact h.elim
+  | body h₁ h₂ h₃ h₄ h₅ h₆ h₇ =>
+    rcases holdsAt_local (P := P) (.inr ⟨_, rfl⟩) h₆ hu ht with h | h | ⟨cl, K, h, -⟩ | h | ⟨w, _, _, -, -, -, B, h⟩
+    · exact .inl h
+    · exact .inr (.inl h)
+    · exact .inl (call h₁.pacts h₆ h)
+    · exact .inr (.inr h)
+    · rw [h₁.closed w] at h; cases h
+  | sent _ _ h₃ h₄ =>
+    obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+    simp only at h₃ h₄; subst h₃; subst h₄
+    cases ph <;> first | exact hu.elim | exact .inl ⟨_, rfl⟩
 
 theorem waits_frames {e : Engaged Θ Empty} {I : Invocation} {k : List (Kont Θ Empty)} {h : Past Θ Empty} {os : List (OpenCall Θ)} (hw : Waits T m c D₀ Out₀ e I k h os) :
     os.map (·.1.frame) = (framesOf k).map (·.frame) := by
@@ -249,7 +282,7 @@ theorem stands_frames {os : List (OpenCall Θ)} {q : Ctl Θ Empty} {st : Shared}
 theorem holding_modular (hv : TableOK D₀.table m P) {σ : Config (Ctl Θ Empty)} {rs : List (Rec Θ Empty)} {os : List (OpenCall Θ)} (hi : Holding D₀.table m c D₀ Out₀ σ os)
     (ht : Tracked c rs os) {q : Ctl Θ Empty} (hq : σ.Q c = some q) (hu : q.phase.User) : Modular P c rs σ q os := by
   rcases hi.stands q hq with ⟨-, hg⟩ | ⟨h | h, -⟩
-  · refine ⟨fun d hr hx => (stands_request rfl hv hi.kernel hg hu hr hx).1, fun d hr => ?_, ?_, stands_frames hg, ht.actual, stands_during hg⟩
+  · refine ⟨fun d hr hx => (stands_request rfl hv hi.kernel hg hu hr hx).1, fun d hr => ?_, ?_, stands_frames hg, ht.actual, stands_during hg, stands_local rfl hv hg hu⟩
     · by_cases hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
       · obtain ⟨ph, env, pay, cur, k, nx⟩ := q
         obtain ⟨h₁, h₂, h₃⟩ := hx
@@ -269,6 +302,81 @@ theorem modular_safe (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ Empt
     {q : Ctl Θ Empty} (hq : σ.Q c = some q) (hu : q.phase.User) : ∃ os, Modular P c (records h σ.st) σ q os := by
   obtain ⟨os, hi, ht⟩ := modular_run hdd h₀.backed h₀.holding hr hR
   exact ⟨os, holding_modular h₀.backed hi ht hq hu⟩
+
+/-- Inside a divergent execution (B1.7, row Repetition; B4.8): the conclusions hold at each of its configurations, without any termination or fairness. -/
+theorem modular_diverges (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ Empty} {σ : Nat → Config (Ctl Θ Empty)} {a : Nat → Act Θ Empty}
+    (hd : (sem P (Ext.empty Θ) m).Diverges σ a) (h₀ : Launched P m c D₀ Out₀ A p (σ 0)) (hR : ∀ n, (a n).ctx ≠ c → D₀.rely c (σ n).st (σ (n + 1)).st) (n : Nat) :
+    ∃ os rs, Tracked c rs os ∧ ∀ q, (σ n).Q c = some q → q.phase.User → Modular P c rs (σ n) q os := by
+  have key : ∀ n, ∃ os rs, Holding D₀.table m c D₀ Out₀ (σ n) os ∧ Tracked c rs os := by
+    intro n
+    induction n with
+    | zero => exact ⟨[], [], h₀.holding, .nil⟩
+    | succ n ih =>
+      obtain ⟨os, rs, hi, ht⟩ := ih
+      obtain ⟨os', hi', ht'⟩ := modular_step hdd rfl h₀.backed hi (hd n) (hR n)
+      exact ⟨os', _, hi', .snoc ht ht'⟩
+  obtain ⟨os, rs, hi, ht⟩ := key n
+  exact ⟨os, rs, ht, fun q hq hu => holding_modular h₀.backed hi ht hq hu⟩
+
+/-- **A stop is one that each open contract permits, on its actual history** (B4.3, "a classification of stops"; B1-D01; B4-O13), and that the entry permits. A rejection is not a
+stop, and a prefix that is cut has none: the premise is the transition of the `trap`. -/
+theorem modular_stop (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ Empty} {σ₀ σ σ' : Config (Ctl Θ Empty)} (h₀ : Launched P m c D₀ Out₀ A p σ₀)
+    {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ))
+    (hs : Step P (Ext.empty Θ) m σ (.trap c) (.stopped σ')) : ∃ q os, σ.Q c = some q ∧ q.cur = .run .trap ∧ Modular P c (records h σ.st) σ q os ∧
+      (∀ x ∈ os, x.1.Halts x.2 .trap) ∧ ∃ L, D₀.stops L .trap := by
+  obtain ⟨os, hi, ht⟩ := modular_run hdd h₀.backed h₀.holding hr hR
+  cases hs with
+  | @trap _ q hq hu hc =>
+    rcases hi.stands q hq with ⟨-, hg⟩ | ⟨h | h, -⟩
+    · exact ⟨q, os, hq, hc, holding_modular h₀.backed hi ht hq hu, stands_halts hg hc⟩
+    · rw [h] at hu; exact hu.elim
+    · rw [h] at hu; exact hu.elim
+
+/-- **Each resumption has the relation of the outcome** (B4.3, "Outcome relations"; B4.6.1, step 5; B4-O13, O14). When the O7 of an invocation succeeds, the relation of its
+contract holds between the state before its O6 and the state after this O7, on its actual history; the caller has its suspended bindings, payload and continuations, and the
+rest of its plan is derived again from the fact that this relation gives (`Holding`). -/
+theorem modular_resumes (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ Empty} {σ₀ σ σ' : Config (Ctl Θ Empty)} (h₀ : Launched P m c D₀ Out₀ A p σ₀)
+    {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ))
+    {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op c (.core .exit) o ls n) (.running σ')) :
+    ∃ (e : Engaged Θ Empty) (h' : Past Θ Empty) (os : List (OpenCall Θ)) (q q' : Ctl Θ Empty) (I : Invocation) (k : List (Kont Θ Empty)), σ.Q c = some q ∧ σ'.Q c = some q' ∧
+      Modular P c (records h σ.st) σ q ((e, h') :: os) ∧ q.kont = .frame I :: k ∧ I.frame = e.frame ∧
+      q' = { q with env := I.env, pay := I.pay, kont := k } ∧ e.Post .returned (h' ++ [Rec.of c .exit o σ.st σ'.st]) σ'.st ∧
+      Holding D₀.table m c D₀ Out₀ σ' (logged (Rec.of c .exit o σ.st σ'.st) os) := by
+  obtain ⟨os, hi, ht⟩ := modular_run hdd h₀.backed h₀.holding hr hR
+  obtain ⟨os', hi', ht'⟩ := modular_step hdd rfl h₀.backed hi hs fun h => absurd rfl h
+  cases hs with
+  | @op _ q _ _ out hq hreq ho hout =>
+    obtain ⟨w, hsu, hw, hlb, hf, hrt⟩ := id hout
+    rcases hi.stands q hq with ⟨hu, hg⟩ | ⟨h | h, -⟩
+    · have hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []) := by
+        rintro ⟨h₁, h₂, h₃⟩
+        obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+        simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃; cases hreq
+      obtain ⟨I, k, hcur, hk, -, hb⟩ := (resume_frames hu hreq hx).1 _ rfl σ.st.S o
+      have hres : (σ.next c ⟨if out.retire then none else some (resume P q out.w), out.fresh⟩ out.st).Q c = some { q with env := I.env, pay := I.pay, kont := k } := by
+        rw [hf, hrt, hw, ← hb, ← (succ_effect hsu).2.2.1]
+        simp [Config.next, CtlChange.apply, setAt, resume]
+      cases ht' with
+      | other h => simp [Rec.ownOp] at h
+      | @own d' o' _ hrec hturn =>
+        have hac := congrArg Rec.act hrec
+        injection hac with h₁ h₂ h₃
+        injection h₂ with h₂
+        subst h₂; subst h₃
+        have hrec' : (⟨.op c (.core .exit) o out.lbls (out.fresh.map Prod.fst), σ.st, out.st⟩ : Rec Θ Empty) = Rec.of c .exit o σ.st out.st := hrec
+        cases hturn with
+        | stays _ h => exact absurd rfl h
+        | opens _ _ h => cases h
+        | @closes e h' os₁ hos _ hpost =>
+          subst hos
+          have hfr := stands_frames hg
+          unfold Ctl.calls at hfr
+          rw [hk] at hfr
+          refine ⟨e, h', os₁, q, _, I, k, hq, hres, holding_modular h₀.backed hi ht hq hu, hk, (List.cons.inj hfr).1.symm, rfl, ?_, ?_⟩
+          · have := hrec' ▸ hpost; exact this
+          · have := hrec' ▸ hi'; exact this
+    · simp [request, h] at hreq
+    · simp [request, h] at hreq
 
 end
 

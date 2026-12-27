@@ -1277,6 +1277,114 @@ structure Assured (D : Dom Θ X) (E : Ext Θ X) (m : Mach) (P : Program Θ X) (c
   transfer : ∀ w, q.cur = .leave w → q.kont = [] →
     ∃ B, Out (some w) = some B ∧ D.γ B c [] ⟨q.env, q.pay, σ.st⟩
 
+/-- The control is not stuck on a local head (B1.7): without a local step it issues a request, is at a stop, at a call that has a contract, at an exit of the whole plan, or at a
+transfer that leaves its invocation, which has then a fact. -/
+theorem holdsAt_local {P : Program Θ X} {fr : Prop} {Out : Outs D} {b : List (Layer Θ X)} (hb : Grounded b) {q : Ctl Θ X} {st : Shared} (hg : HoldsAt D E m c fr Out b q st)
+    (hu : q.phase.User) (ht : tauStep q = none) : (∃ r, request P q = some r) ∨ q.cur = .run .trap ∨ (∃ cl K, q.cur = .run (.call cl) ∧ D.pacts cl.fn = some K) ∨
+      (q.kont = [] ∧ (q.cur = .run .skip ∨ ∃ w, q.cur = .leave w)) ∨ ∃ w I k, q.cur = .leave w ∧ q.kont = .frame I :: k ∧ fr ∧ ∃ B, Out (some w) = some B := by
+  obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+  have ht₀ := ht
+  have ht : tauCur env pay cur k = none := tauCur_none hu ht
+  cases cur with
+  | opening A p =>
+    obtain ⟨hA, F, O₁, o, hj, hdis, hp, -⟩ := hg
+    obtain ⟨F', O₂, o', e, -, -, hd', -, B, O₃, G, o₀, o₁, o₂, h₁, -, -, -, hdd⟩ := hj.inv
+    cases hun : A.decl.unit with
+    | none => simp [tauCur, hun] at ht
+    | some u =>
+      have he := (h₁ (hdd (hd' hdis)).1).2 _ _ (e _ _ hp)
+      rw [hun] at he
+      obtain ⟨r, hr, -⟩ := he
+      simp only at hr
+      exact .inl (request_of (r := .core r) hu (by simp [hun, hr]))
+  | close w A t =>
+    obtain ⟨O₁, hk, ⟨F, o, hj, hdis, hp⟩ | ⟨rfl, hn, -⟩⟩ := hg
+    · cases t with
+      | nil =>
+        cases hun : A.unit with
+        | none => simp [tauCur, hun] at ht
+        | some u => exact .inl (request_of (r := .core (.free u.root u.auth)) hu (by simp [hun]))
+      | cons a t => cases a with
+        | act a => cases ht
+        | fin ee =>
+          obtain ⟨F', O₂, o', e', -, -, hd', -, B, o₁, o₂, h₁, -, hdd⟩ := hj.inv
+          obtain ⟨r', hr', -⟩ := (h₁ (hdd (hd' hdis)).1).2 _ _ _ _ rfl rfl (e' _ _ hp)
+          simp only at hr'
+          exact .inl (request_of (r := .core r') hu (by simp [hr']))
+    · simp [tauCur, hn] at ht
+  | leave w =>
+    cases k with
+    | nil => exact .inr (.inr (.inr (.inl ⟨rfl, .inr ⟨w, rfl⟩⟩)))
+    | cons f k =>
+      cases f with
+      | seq q | loop q | scope => cases ht
+      | block ℓ x => by_cases hℓ : w.target = ℓ <;> simp [tauCur, hℓ] at ht
+      | closing =>
+        obtain ⟨O₁, A, B, -, -, -, hB, _, _, _, -, hx, -⟩ := hg
+        rw [hx w] at hB; cases hB
+      | frame I =>
+        obtain ⟨O₁, A, B, -, -, -, hB, hfr, hle⟩ := hg
+        obtain ⟨B', hB', -⟩ := hle _ _ hB
+        exact .inr (.inr (.inr (.inr ⟨w, I, k, rfl, rfl, hfr, B', hB'⟩)))
+  | run p =>
+    obtain ⟨A₀, O₀, o₀, hj, hd, hp, hk⟩ := hg
+    obtain ⟨A, O₁, o, e, -, -, hd', -, hl⟩ := hj.inv
+    have hp := e _ _ hp
+    have hd := hd' hd
+    cases p with
+    | op h x alt fail =>
+      refine .inl ?_
+      rcases hl with ⟨post, o₁, o₂, h₁, -, -, hdd⟩ | ⟨z, args, J, post, G, o₁, o₂, o₃, rfl, -, h₁, -, -, -, hdd⟩
+      · obtain ⟨d, hr, -⟩ := (h₁ (hdd hd).1).1 _ _ hp
+        exact request_of (r := .core d) hu hr
+      · obtain ⟨vs, B, hv, -⟩ := (h₁ (hdd hd).1 _).entry _ hp
+        simp only at hv
+        exact request_of (r := .ext z vs) hu (by simp [Head.request, hv])
+    | trap => exact .inr (.inl rfl)
+    | skip =>
+      cases k with
+      | nil => exact .inr (.inr (.inr (.inl ⟨rfl, .inl rfl⟩)))
+      | cons f k => cases f with
+        | frame I => cases ph <;> first | exact hu.elim | exact .inl ⟨_, rfl⟩
+        | _ => cases ht
+    | seq | loop | block | edge => cases ht
+    | call cl => obtain ⟨K, _, hK, -⟩ := hl; exact .inr (.inr (.inl ⟨cl, K, rfl, hK⟩))
+    | scope d p =>
+      have := (tauStep_iff.2 ⟨hu, .inl ⟨d, p, rfl, rfl⟩⟩).symm.trans ht₀
+      cases this
+    | cond t p q =>
+      obtain ⟨side, o₁, o₂, o₃, h₁, -, -, hdd⟩ := hl
+      obtain ⟨b, B, hb, -⟩ := h₁ (hdd hd).1 _ _ hp
+      simp only at hb
+      simp [tauCur, hb] at ht
+    | exit w eo =>
+      obtain ⟨B, -, -, h₁⟩ := hl
+      obtain ⟨v, hv, -⟩ := h₁ _ _ hp
+      cases eo with
+      | none => cases ht
+      | some oo =>
+        obtain ⟨h₁, h₂⟩ := hv oo rfl
+        simp only at h₁
+        have ht : (oo.eval env).map (fun v => (env, some v, (Cur.leave w : Cur Θ X), k)) = none := ht
+        rw [h₁] at ht
+        cases v with
+        | none => exact absurd rfl h₂
+        | some v => cases ht
+    | intro x oo =>
+      obtain ⟨B, -, -, h₁⟩ := hl
+      obtain ⟨v, L', hv, hL, -⟩ := h₁ hd _ _ hp
+      simp only at hv
+      rw [← layersAt_onLexical hb] at hL
+      obtain ⟨k', hk', -⟩ := Option.map_eq_some_iff.1 hL
+      simp [tauCur, hv, hk'] at ht
+    | register a p =>
+      obtain ⟨B, -, -, h₁⟩ := hl
+      obtain ⟨v, L', hv, hL, -⟩ := h₁ hd _ _ hp
+      simp only at hv
+      rw [← layersAt_onLexical hb] at hL
+      obtain ⟨k', hk', -⟩ := Option.map_eq_some_iff.1 hL
+      simp [tauCur, hv, hk'] at ht
+
 theorem holds_assured {P : Program Θ X} (hN : ∀ f, D.pacts f = none) {Out : Outs D} {σ : Config (Ctl Θ X)} {q : Ctl Θ X}
     (hq : σ.Q c = some q) (hu : q.phase.User) (hg : Holds D E m c Out q σ.st) : Assured D E m P c Out σ q := by
   have hN' : Unbound D P := fun f => .inl (hN f)
@@ -1290,106 +1398,12 @@ theorem holds_assured {P : Program Θ X} (hN : ∀ f, D.pacts f = none) {Out : O
   · rintro ⟨q', r, hq', hr, hrej⟩
     rw [hq] at hq'; cases hq'
     exact Classical.byContradiction fun hx => hrej (holds_request hN' hg hu hr hx).1
-  · obtain ⟨ph, env, pay, cur, k, nx⟩ := q
-    have ht₀ := ht
-    have ht : tauCur env pay cur k = none := tauCur_none hu ht
-    cases cur with
-    | opening A p =>
-      obtain ⟨hA, F, O₁, o, hj, hdis, hp, -⟩ := hg
-      obtain ⟨F', O₂, o', e, -, -, hd', -, B, O₃, G, o₀, o₁, o₂, h₁, -, -, -, hdd⟩ := hj.inv
-      cases hun : A.decl.unit with
-      | none => simp [tauCur, hun] at ht
-      | some u =>
-        have he := (h₁ (hdd (hd' hdis)).1).2 _ _ (e _ _ hp)
-        rw [hun] at he
-        obtain ⟨r, hr, -⟩ := he
-        simp only at hr
-        exact .inl (request_of (r := .core r) hu (by simp [hun, hr]))
-    | close w A t =>
-      obtain ⟨O₁, hk, ⟨F, o, hj, hdis, hp⟩ | ⟨rfl, hn, -⟩⟩ := hg
-      · cases t with
-        | nil =>
-          cases hun : A.unit with
-          | none => simp [tauCur, hun] at ht
-          | some u => exact .inl (request_of (r := .core (.free u.root u.auth)) hu (by simp [hun]))
-        | cons a t => cases a with
-          | act a => cases ht
-          | fin ee =>
-            obtain ⟨F', O₂, o', e', -, -, hd', -, B, o₁, o₂, h₁, -, hdd⟩ := hj.inv
-            obtain ⟨r', hr', -⟩ := (h₁ (hdd (hd' hdis)).1).2 _ _ _ _ rfl rfl (e' _ _ hp)
-            simp only at hr'
-            exact .inl (request_of (r := .core r') hu (by simp [hr']))
-      · simp [tauCur, hn] at ht
-    | leave w =>
-      cases k with
-      | nil => exact .inr (.inr ⟨rfl, .inr ⟨w, rfl⟩⟩)
-      | cons f k =>
-        cases f with
-        | seq q | loop q | scope => cases ht
-        | block ℓ x => by_cases hℓ : w.target = ℓ <;> simp [tauCur, hℓ] at ht
-        | closing =>
-          obtain ⟨O₁, A, B, -, -, -, hB, _, _, _, -, hx, -⟩ := hg
-          rw [hx w] at hB; cases hB
-        | frame => obtain ⟨_, _, _, -, -, -, -, hk⟩ := hg; exact hk.1.elim
-    | run p =>
-      obtain ⟨A₀, O₀, o₀, hj, hd, hp, hk⟩ := hg
-      obtain ⟨A, O₁, o, e, -, -, hd', -, hl⟩ := hj.inv
-      have hp := e _ _ hp
-      have hd := hd' hd
-      cases p with
-      | op h x alt fail =>
-        refine .inl ?_
-        rcases hl with ⟨post, o₁, o₂, h₁, -, -, hdd⟩ | ⟨z, args, J, post, G, o₁, o₂, o₃, rfl, -, h₁, -, -, -, hdd⟩
-        · obtain ⟨d, hr, -⟩ := (h₁ (hdd hd).1).1 _ _ hp
-          exact request_of (r := .core d) hu hr
-        · obtain ⟨vs, B, hv, -⟩ := (h₁ (hdd hd).1 _).entry _ hp
-          simp only at hv
-          exact request_of (r := .ext z vs) hu (by simp [Head.request, hv])
-      | trap => exact .inr (.inl rfl)
-      | skip =>
-        cases k with
-        | nil => exact .inr (.inr ⟨rfl, .inl rfl⟩)
-        | cons f k => cases f with
-          | frame =>
-            cases k <;> exact hk.1.elim
-          | _ => cases ht
-      | seq | loop | block | edge => cases ht
-      | call cl => obtain ⟨K, _, hK, -⟩ := hl; rw [hN] at hK; cases hK
-      | scope d p =>
-        have := (tauStep_iff.2 ⟨hu, .inl ⟨d, p, rfl, rfl⟩⟩).symm.trans ht₀
-        cases this
-      | cond t p q =>
-        obtain ⟨side, o₁, o₂, o₃, h₁, -, -, hdd⟩ := hl
-        obtain ⟨b, B, hb, -⟩ := h₁ (hdd hd).1 _ _ hp
-        simp only at hb
-        simp [tauCur, hb] at ht
-      | exit w eo =>
-        obtain ⟨B, -, -, h₁⟩ := hl
-        obtain ⟨v, hv, -⟩ := h₁ _ _ hp
-        cases eo with
-        | none => cases ht
-        | some oo =>
-          obtain ⟨h₁, h₂⟩ := hv oo rfl
-          simp only at h₁
-          have ht : (oo.eval env).map (fun v => (env, some v, (Cur.leave w : Cur Θ X), k)) = none := ht
-          rw [h₁] at ht
-          cases v with
-          | none => exact absurd rfl h₂
-          | some v => cases ht
-      | intro x oo =>
-        obtain ⟨B, -, -, h₁⟩ := hl
-        obtain ⟨v, L', hv, hL, -⟩ := h₁ hd _ _ hp
-        simp only at hv
-        rw [← layersOf_onLexical] at hL
-        obtain ⟨k', hk', -⟩ := Option.map_eq_some_iff.1 hL
-        simp [tauCur, hv, hk'] at ht
-      | register a p =>
-        obtain ⟨B, -, -, h₁⟩ := hl
-        obtain ⟨v, L', hv, hL, -⟩ := h₁ hd _ _ hp
-        simp only at hv
-        rw [← layersOf_onLexical] at hL
-        obtain ⟨k', hk', -⟩ := Option.map_eq_some_iff.1 hL
-        simp [tauCur, hv, hk'] at ht
+  · rcases holdsAt_local (P := P) (.inl rfl) hg hu ht with h | h | ⟨cl, K, -, h⟩ | h | ⟨_, _, _, -, -, h, -⟩
+    · exact .inl h
+    · exact .inr (.inl h)
+    · rw [hN] at h; cases h
+    · exact .inr (.inr h)
+    · exact h.elim
   · obtain ⟨ph, env, pay, cur, k, nx⟩ := q
     simp only at hc hk; subst hc; subst hk
     obtain ⟨A₀, O₀, o₀, hj, -, hp, hk⟩ := hg
