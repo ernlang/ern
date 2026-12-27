@@ -136,7 +136,7 @@ theorem entered_effective {b l : Nat} (hb : b < S.A.length) : effective (entered
 theorem entered_region (hls : ShapeOK S.P.length ls.toShape) {q : Nat} (hq : q < S.P.length) (l : Nat) :
     l ∈ footprint (entered S c ps ls).P q ↔ l ∈ region S q := enter_footprint_old (s := S.view c) hls hq l
 
-private theorem parents_before (hw : WF3 S.flat) : ∀ q o, parentOf S.P q = some o → o < q := fun q o h => by
+theorem parents_before (hw : WF3 S.flat) : ∀ q o, parentOf S.P q = some o → o < q := fun q o h => by
   unfold parentOf at h
   cases hq : S.P[q]? with
   | none => rw [hq] at h; cases h

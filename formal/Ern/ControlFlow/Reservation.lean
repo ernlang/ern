@@ -23,6 +23,90 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel
 
 variable {Θ : Contracts} {X : Type}
 
+/-! ## The leaves on which a request acts -/
+
+/-- The request writes, ends, moves, fills or pins the leaf `l` (S1 §63, §65, §67–§70, §74), by the places that it names. -/
+def ActsOn (S : SC) : Demand Θ → Nat → Prop
+  | .write _ p _, l | .store _ p _ _, l | .rmw _ p _ _ _, l | .cas _ p _ _ _ _ _, l | .endV p, l | .pin _ p, l | .install _ _ p, l => l ∈ region S p
+  | .transfer _ src _ dst, l => l ∈ region S src ∨ l ∈ region S dst
+  | _, _ => False
+
+/-- **A leaf that a step does not touch, and that is usable after it, is as before** (S1 §60–§75; B1.4.5): its initialization, its content if it is
+ordinary, and the absence of a pin on it. -/
+theorem untouched_step {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (hk : KInvCA st.S)
+    (h : Succ c r st o w st') {l : Nat} (hlt : l < st.S.P.length) (hlf : isLeaf st.S.P l) (hu' : st'.S.flat.Usable l) (hn : ¬ ActsOn st.S r l) :
+    st'.S.I l = st.S.I l ∧ (Ordinary Θ l → st'.V l = st.V l) ∧ (st.S.flat.pin l = false → st'.S.flat.pin l = false) := by
+  obtain ⟨hpre, -, -, hS⟩ := kout_ok h.1 h.2.2.1
+  have hV := h.2.2.2.1
+  have written : ∀ {ls vs : List Nat}, l ∉ ls → setContents Θ st.V ls vs l = st.V l := fun hl => by
+    unfold setContents; rw [assoc_none hl]; split <;> rfl
+  have dropped : ∀ {e : List Nat}, l ∉ e → dropContents st.S (effS st.S c r o) e st.V l = st.V l := fun he => by
+    unfold dropContents
+    exact ite_eq_right fun h => h.elim he fun hd => hd.2.2 (by rw [← hS]; exact hu')
+  have pins : st'.S.pins = st.S.pins → (st.S.flat.pin l = false → st'.S.flat.pin l = false) := fun e h => by
+    unfold S3.pin at h ⊢; rw [show st'.S.flat.pins = st.S.flat.pins from e]; exact h
+  cases r with
+  | value | pure | readV | observe | join =>
+    exact ⟨by rw [hS]; rfl, fun _ => by rw [hV]; rfl, pins (by rw [hS]; rfl)⟩
+  | derive | split | depend | bootDerive => exact ⟨by rw [hS]; rfl, fun _ => by rw [hV]; rfl, pins (by rw [hS]; rfl)⟩
+  | pin a p =>
+    refine ⟨by rw [hS]; rfl, fun _ => by rw [hV]; rfl, fun h => ?_⟩
+    rw [hS]; show (st.S.pins ++ [_]).any _ = false
+    rw [List.any_append, show st.S.pins.any _ = false from h]
+    have hn : l ∉ footprint (st.S.view c).P p := hn
+    simpa using hn
+  | unpin a p t =>
+    refine ⟨by rw [hS]; rfl, fun _ => by rw [hV]; rfl, fun h => ?_⟩
+    rw [hS]; show (st.S.pins.modify t fun ob => { ob with active := false }).any _ = false
+    have h : ∀ ob ∈ st.S.pins, (ob.active && ob.leaves.contains l) = false := by
+      simp only [S3.pin, List.any_eq_false, Bool.not_eq_true] at h; exact h
+    rw [List.any_eq_false]
+    intro ob hob
+    obtain ⟨i, hi⟩ := List.getElem?_of_mem hob
+    rw [List.getElem?_modify] at hi
+    obtain ⟨ob₀, h₀, rfl⟩ := Option.map_eq_some_iff.1 hi
+    have := h ob₀ (List.mem_of_getElem? h₀)
+    split
+    · simp
+    · simpa using this
+  | release b =>
+    have e : ∀ s : S3, (releaseEff s b).I = s.I ∧ (releaseEff s b).pins = s.pins := fun s => by unfold releaseEff; split <;> exact ⟨rfl, rfl⟩
+    exact ⟨by rw [hS]; exact congrFun (e _).1 l, fun _ => by rw [hV]; rfl, pins (by rw [hS]; exact (e _).2)⟩
+  | write b p vs => exact ⟨by rw [hS]; exact ite_eq_right hn, fun _ => by rw [hV]; exact written hn, pins (by rw [hS]; rfl)⟩
+  | store b p ord vs => exact ⟨by rw [hS]; exact ite_eq_right hn, fun _ => by rw [hV]; exact written hn, pins (by rw [hS]; rfl)⟩
+  | rmw b p ord f args => exact ⟨by rw [hS]; exact ite_eq_right hn, fun _ => by rw [hV]; rfl, pins (by rw [hS]; rfl)⟩
+  | cas b p sc fl f e n =>
+    refine ⟨?_, fun _ => by rw [hV]; rfl, pins (by rw [hS]; cases o <;> first | rfl | (rename_i b; cases b <;> rfl))⟩
+    rw [hS]
+    cases o with
+    | cas v b => cases b with
+      | false => rfl
+      | true => exact ite_eq_right hn
+    | _ => exact h.1.elim
+  | transfer b src b' dst =>
+    have h₁ : l ∉ region st.S src := fun h => hn (.inl h)
+    have h₂ : l ∉ region st.S dst := fun h => hn (.inr h)
+    refine ⟨by rw [hS]; exact (ite_eq_right h₂).trans (ite_eq_right h₁), fun _ => ?_, pins (by rw [hS]; rfl)⟩
+    rw [hV]; show moveContents st.S src dst st.V l = _
+    unfold moveContents
+    cases e : sourceOf st.S src dst l with
+    | none => exact ite_eq_right h₁
+    | some l₀ => exact absurd (mem_footprint.2 ⟨hlt, hlf, corr_partOf (s := st.S.flat) hk.1.1.2 hpre.dstUsable.lt _ _ _ (Nat.lt_succ_self _) (sourceOf_some e).2⟩) h₂
+  | install x b p =>
+    have hl : l ≠ p := fun e => hn (by
+      show l ∈ region st.S p
+      rw [e]; exact mem_footprint.2 ⟨hpre.usable.lt, hpre.leaf, hpre.usable.lt, .inl rfl⟩)
+    have e : (storeEff (st.S.view c) x p).pins = st.S.pins := by unfold storeEff; split <;> rfl
+    refine ⟨?_, fun _ => by rw [hV]; exact written (by simpa using hl), pins (by rw [hS]; exact e)⟩
+    rw [hS]; show (storeEff (st.S.view c) x p).I l = _
+    unfold storeEff; split
+    · exact ite_eq_right hl
+    · rfl
+  | endV p => exact ⟨by rw [hS]; exact ite_eq_right hn, fun _ => by rw [hV]; exact dropped hn, pins (by rw [hS]; rfl)⟩
+  | free p b => exact ⟨by rw [hS]; rfl, fun _ => by rw [hV]; exact dropped List.not_mem_nil, pins (by rw [hS]; rfl)⟩
+  | bootExit | exit => exact ⟨by rw [hS]; rfl, fun _ => by rw [hV]; exact dropped List.not_mem_nil, pins (by rw [hS]; rfl)⟩
+  | alloc | bootEnter | enter => exact ⟨by rw [hS]; exact ite_eq_right (Nat.not_le.2 hlt), fun _ => by rw [hV]; rfl, pins (by rw [hS]; rfl)⟩
+
 /-! ## At a state -/
 
 /-- `a` is an active authority of own mode `Observe` that covers the leaf `l` (B4.4.1, B4.4.4). -/
@@ -112,59 +196,28 @@ theorem reserved_step {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w :
     (hk' : KInvCA st'.S) (h : Succ c r st o w st') {a l : Nat} (ha : Reserves st.S a l) (ha' : Reserves st'.S a l)
     (hn : ¬ SharedWrite st.S r o l) : st'.S.I l = st.S.I l ∧ (Ordinary Θ l → st'.V l = st.V l) := by
   obtain ⟨hpre, -, -, hS⟩ := kout_ok h.1 h.2.2.1
-  have hV := h.2.2.2.1
-  have hu := (reserved_guards hk ha).1
-  have hlt := hu.lt
-  have out : ∀ {p}, HasRight (st.S.view c) .modify p → l ∉ region st.S p := fun hp => ha.not_modified hk hp
-  have written : ∀ {ls vs : List Nat}, l ∉ ls → setContents Θ st.V ls vs l = st.V l := fun hl => by
-    unfold setContents; rw [assoc_none hl]; split <;> rfl
-  -- the storage that ends with the step is not that of the leaf
-  have dropped : ∀ {e : List Nat}, l ∉ e → dropContents st.S (effS st.S c r o) e st.V l = st.V l := fun he => by
-    unfold dropContents
-    refine ite_eq_right fun h => h.elim he fun hd => hd.2.2 ?_
-    rw [← hS]; exact (reserved_guards hk' ha').1
-  cases r with
-  | value | pure | readV | observe | join => exact ⟨by rw [hS]; rfl, fun _ => by rw [hV]; rfl⟩
-  | derive | split | depend | pin | unpin | bootDerive => exact ⟨by rw [hS]; rfl, fun _ => by rw [hV]; rfl⟩
-  | release b =>
-    refine ⟨by rw [hS]; show (releaseEff (st.S.view c) b).I l = _; unfold releaseEff; split <;> rfl, fun _ => by rw [hV]; rfl⟩
-  | write b p vs =>
-    have hl : l ∉ region st.S p := fun hl => (reserved_guards hk ha).2 b (hpre.effectiveModify l hl)
-    exact ⟨by rw [hS]; exact ite_eq_right hl, fun _ => by rw [hV]; exact written hl⟩
-  | store b p ord vs => exact ⟨by rw [hS]; exact ite_eq_right hn, fun _ => by rw [hV]; exact written hn⟩
-  | rmw b p ord f args => exact ⟨by rw [hS]; exact ite_eq_right hn, fun _ => by rw [hV]; rfl⟩
-  | cas b p sc fl f e n =>
-    refine ⟨?_, fun _ => by rw [hV]; rfl⟩
-    rw [hS]
-    cases o with
-    | cas v b => cases b with
-      | false => rfl
-      | true => exact ite_eq_right hn
-    | _ => exact h.1.elim
-  | transfer b src b' dst =>
-    have h₁ := out hpre.srcRight; have h₂ := out hpre.dstRight
-    refine ⟨by rw [hS]; exact (ite_eq_right h₂).trans (ite_eq_right h₁), fun _ => ?_⟩
-    rw [hV]; show moveContents st.S src dst st.V l = _
-    unfold moveContents
-    cases e : sourceOf st.S src dst l with
-    | none => exact ite_eq_right h₁
-    | some l₀ =>
-      exact absurd (mem_footprint.2 ⟨hlt, ((hk.1.1.2).footprints a _ ha.choose_spec.1 l ha.choose_spec.2.2.2).2,
-        corr_partOf (s := st.S.flat) hk.1.1.2 hpre.dstUsable.lt _ _ _ (Nat.lt_succ_self _) (sourceOf_some e).2⟩) h₂
-  | install x b p =>
-    have hl : l ≠ p := fun e => out hpre.right (by
-      rw [e]; exact mem_footprint.2 ⟨hpre.usable.lt, hpre.leaf, hpre.usable.lt, .inl rfl⟩)
-    refine ⟨?_, fun _ => by rw [hV]; exact written (by simpa using hl)⟩
-    rw [hS]; show (storeEff (st.S.view c) x p).I l = _
-    unfold storeEff; split
-    · exact ite_eq_right hl
-    · rfl
-  | endV p =>
-    have hl := out hpre.right
-    exact ⟨by rw [hS]; exact ite_eq_right hl, fun _ => by rw [hV]; exact dropped hl⟩
-  | free p b => exact ⟨by rw [hS]; rfl, fun _ => by rw [hV]; exact dropped List.not_mem_nil⟩
-  | bootExit | exit => exact ⟨by rw [hS]; rfl, fun _ => by rw [hV]; exact dropped List.not_mem_nil⟩
-  | alloc | bootEnter | enter => exact ⟨by rw [hS]; exact ite_eq_right (Nat.not_le.2 hlt), fun _ => by rw [hV]; rfl⟩
+  obtain ⟨hlt, hlf⟩ : l < st.S.P.length ∧ isLeaf st.S.P l := by
+    obtain ⟨y, hy, -, -, yl⟩ := ha; exact hk.1.1.2.footprints a y hy l yl
+  by_cases hx : ActsOn st.S r l
+  · -- an O10, an O4, an O8, an O12 and an O15 need a `Modify` that the reservation excludes; the failure of a CAS changes nothing
+    have out : ∀ {p}, HasRight (st.S.view c) .modify p → l ∉ region st.S p := fun hp => ha.not_modified hk hp
+    cases r with
+    | write b p vs => exact absurd (hpre.effectiveModify l hx) ((reserved_guards hk ha).2 b)
+    | store => exact absurd hx hn
+    | rmw => exact absurd hx hn
+    | cas b p sc fl f e n =>
+      cases o with
+      | cas v b => cases b with
+        | false => exact ⟨by rw [hS]; rfl, fun _ => by rw [h.2.2.2.1]; rfl⟩
+        | true => exact absurd hx hn
+      | _ => exact h.1.elim
+    | endV p => exact absurd hx (out hpre.right)
+    | pin b p => exact absurd hx (out hpre.right)
+    | install x b p => exact absurd hx (out hpre.right)
+    | transfer b src b' dst => exact (hx.elim (out hpre.srcRight) (out hpre.dstRight)).elim
+    | _ => exact hx.elim
+  · have := untouched_step hk h hlt hlf (reserved_guards hk' ha').1 hx
+    exact ⟨this.1, this.2.1⟩
 
 /-! ## Along an execution -/
 

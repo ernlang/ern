@@ -105,8 +105,10 @@ import Ern.ControlFlow.Heads
 import Ern.ControlFlow.Hidden
 import Ern.ControlFlow.Hygiene
 import Ern.ControlFlow.Identity
+import Ern.ControlFlow.Installation
 import Ern.ControlFlow.Interface
 import Ern.ControlFlow.Invocations
+import Ern.ControlFlow.Isolation
 import Ern.ControlFlow.Judgment
 import Ern.ControlFlow.Known
 import Ern.ControlFlow.Located
@@ -127,6 +129,7 @@ import Ern.ControlFlow.Request
 import Ern.ControlFlow.Reservation
 import Ern.ControlFlow.Reuse
 import Ern.ControlFlow.Scope
+import Ern.ControlFlow.Shapes
 import Ern.ControlFlow.Site
 import Ern.ControlFlow.Solve
 import Ern.ControlFlow.Sound

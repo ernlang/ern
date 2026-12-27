@@ -181,6 +181,27 @@ theorem exit_top_dead {S : SC} {c : Nat} (hnd : S.frames.Nodup) (hcall : (S.stk 
       generalize (S.stk c).headD 0 = t at hc ⊢; rw [hc]; exact List.mem_cons_self ..
     exact hdc (ReparentAux.stk_unique hnd hd h₁)
 
+/-- An active authority of a frame that is live after an O7 survives it (S1 §73.4). -/
+theorem exit_survives {S : SC} {c h f : Nat} {y : Authority} (hk : KInvCA S) (hcall : (S.stk c).tail ≠ []) (hy : S.A[h]? = some y)
+    (ya : y.active = true) (yh : y.holder = .frame f) (hf : f ∈ (exitEffC S c).frames) : Survives (S.view c) (S.view c).F.tail h := by
+  have hl : S.Live c := SC.live_of_stk fun e => hcall (by rw [e]; rfl)
+  have hfl : f ∈ S.frames := by have := hk.1.1.2.holders h y hy ya; rw [yh] at this; exact this
+  unfold Survives
+  rw [show (S.view c).A[h]? = some y from hy]
+  refine ⟨ya, ?_⟩
+  rw [yh]
+  show f ∈ (S.view c).F.tail
+  obtain ⟨t, r, htr⟩ : ∃ t r, S.stk c = t :: r := List.exists_cons_of_ne_nil fun e => hcall (by rw [e]; rfl)
+  have hfv : f ∈ (S.view c).F := (SC.mem_view_F hl).2 hfl
+  have htop : (S.view c).top = t := SC.view_top htr
+  have hne : f ≠ t := fun e => exit_top_dead hk.1.1.1.nodup hcall (by rw [htr]; show t ∈ _; rw [← e]; exact hf)
+  cases hF : (S.view c).F with
+  | nil => rw [hF] at hfv; cases hfv
+  | cons g F =>
+    rw [hF] at hfv
+    have hg : g = t := by rw [← htop]; unfold S3.top; rw [hF]; rfl
+    exact (List.mem_cons.1 hfv).resolve_left (hg ▸ hne)
+
 /-- **A step that does not name an authority held by a live frame keeps it** (S1 §60–§75), whatever its context: neither the death of a
 storage, nor the O7 of another frame, nor an O4 of a holder changes it, and an O13 does not unless it frees a unit through it
 (`free_through`). No authority derives from it if none did. -/
@@ -290,24 +311,7 @@ theorem keeps_auth {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
     have hget : ∀ j, st'.S.A[j]? = (st.S.A[j]?).map (exitG (st.S.view c) (st.S.view c).F.tail j) := fun j => by
       rw [hS]; exact Frames.exit_A_get (st.S.view c) j
     have hcall : (st.S.stk c).tail ≠ [] := hpre.hasCaller
-    have hl : st.S.Live c := SC.live_of_stk fun e => hcall (by rw [e]; rfl)
-    have hsurv : Survives (st.S.view c) (st.S.view c).F.tail h := by
-      unfold Survives
-      rw [show (st.S.view c).A[h]? = some y from hy]
-      refine ⟨ya, ?_⟩
-      rw [yh]
-      show f ∈ (st.S.view c).F.tail
-      obtain ⟨t, r, htr⟩ : ∃ t r, st.S.stk c = t :: r := List.exists_cons_of_ne_nil fun e => hcall (by rw [e]; rfl)
-      have hfv : f ∈ (st.S.view c).F := (SC.mem_view_F hl).2 hfl
-      have htop : (st.S.view c).top = t := SC.view_top htr
-      have hne : f ≠ t := fun e => exit_top_dead hk.1.1.1.nodup hcall (by
-        rw [htr]; show t ∈ _; rw [← e]; rw [hS] at hf; exact hf)
-      cases hF : (st.S.view c).F with
-      | nil => rw [hF] at hfv; cases hfv
-      | cons g F =>
-        rw [hF] at hfv
-        have hg : g = t := by rw [← htop]; unfold S3.top; rw [hF]; rfl
-        exact (List.mem_cons.1 hfv).resolve_left (hg ▸ hne)
+    have hsurv := exit_survives hk hcall hy ya yh (by rw [hS] at hf; exact hf)
     have hsame := Frames.exitG_same (st.S.view c) (st.S.view c).F.tail h y
     refine ⟨⟨_, by rw [hget, hy]; rfl, Frames.exitG_surv hy hsurv, ?_, hsame.2.2.trans yh, hsame.1.trans ym, hsame.2.1.trans yl⟩,
       fun j z hz => ?_⟩
