@@ -102,6 +102,7 @@ import Ern.ControlFlow.Flow
 import Ern.ControlFlow.Follow
 import Ern.ControlFlow.Graph
 import Ern.ControlFlow.Heads
+import Ern.ControlFlow.Hidden
 import Ern.ControlFlow.Hygiene
 import Ern.ControlFlow.Identity
 import Ern.ControlFlow.Interface
@@ -118,8 +119,12 @@ import Ern.ControlFlow.Origin
 import Ern.ControlFlow.Outcome
 import Ern.ControlFlow.Places
 import Ern.ControlFlow.Prefixes
+import Ern.ControlFlow.Protection
+import Ern.ControlFlow.Protocol
+import Ern.ControlFlow.Nameable
 import Ern.ControlFlow.Ready
 import Ern.ControlFlow.Request
+import Ern.ControlFlow.Reservation
 import Ern.ControlFlow.Reuse
 import Ern.ControlFlow.Scope
 import Ern.ControlFlow.Site
