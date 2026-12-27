@@ -11,6 +11,7 @@ The witnesses of B4.4.4 and B4.5.4 on the machine, with the programs of `Control
   fresh `Modify` that comes after it is refused;
 * `shared_write`: an O11 changes the content of a leaf of the `Confined` discipline under an active reservation, so the exception of
   `reservation_keeps` is necessary;
+* `holders_apart`: the premise of `site_enters` on the origins that places hold, true and false on the two sites below;
 * `original`, `without`, `corrected` (CF-T47): with the authority `t`, the origin `o` is exercisable by the callee through `q'`, and the O6 is
   refused by S1 §72.3; without `t`, the O6 of the same site is legal; in the corrected case the callee holds `q` on the two leaves of the holder
   and `q'` covers one of them, the O6 is legal, `o` is not exercisable before the end of `q'`, and it is after it, for the
@@ -202,6 +203,24 @@ theorem without_enters (m : Mach) :
         .release 5, .derive 3 0 .modify, .enter [6] 1, .write 7 3 [0], .exit]
       fun σ => place0 σ = some (.entry, [1, 0], 0) := by
   cases m <;> exact shown (by decide +kernel)
+
+instance (S : SC) (c : Nat) (ps : List Nat) : Decidable (HoldersApart S c ps) := by
+  unfold HoldersApart
+  have : ∀ z : Authority, Decidable (match z.holder with
+      | .frame _ => True
+      | .place q => ∀ b ∈ List.range S.A.length, (entered S c ps []).ExercisableAt b .observe → ¬ ∀ l ∈ region S q, Access.Allows (effective S.flat b l) .observe) := fun z => by
+    split <;> infer_instance
+  infer_instance
+
+/-- The premise `HoldersApart` of `site_enters` (B4.5.1, B4.5.4), on the two sites of CF-T47 before their O6: the origin 3 of the yielded `Modify` is held by the place 1 in both. It holds for the site
+without `t`, whose O6 is legal, and not for the original one. -/
+theorem holders_apart (m : Mach) :
+    Shown without m 29 [.enter [] 3, .write 0 0 [3], .derive 0 0 .modify, .other, .derive 1 1 .modify, .other, .derive 3 0 .observe, .release 5, .derive 3 0 .modify]
+      (fun σ => (asked without σ).map markOf = some (.enter [6] 1) ∧ HeldBy σ.st.S 3 1 ∧ HoldersApart σ.st.S 0 [6]) ∧
+    Shown original m 40 [.enter [] 3, .write 0 0 [3], .derive 0 0 .modify, .other, .derive 1 1 .modify, .other, .derive 3 0 .observe,
+        .derive 2 2 .observe, .release 5, .release 6, .derive 3 0 .modify, .derive 2 2 .modify]
+      fun σ => HeldBy σ.st.S 3 1 ∧ ¬ HoldersApart σ.st.S 0 [7, 8] := by
+  constructor <;> cases m <;> exact shown (by decide +kernel)
 
 /-- Three parameters to modify, the first one on an aggregate of two leaves. -/
 def give3 : FuncC where

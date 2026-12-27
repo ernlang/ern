@@ -112,12 +112,12 @@ theorem based_items (hv : v < 100) (hF : (shell n).Formed) (hfr : (shell n).fram
     rw [← hat]; exact hp
   exact ⟨⟨hp', encap_of_no_entry hs.lib hp', trivial⟩, g₁, g₂, g₃ 0 _ hi rfl (.head _)⟩
 
-/-- **The acceptance of such a program** (B1.7, B4.3). -/
-theorem based_accepted {m : Mach} {pacts : Nat → Option (Pact Θc Empty)} {A C : Point → Prop} (hv : v < 100) (hsi : (based v n env p fs).Sited)
+/-- **The acceptance of such a program** (B1.7, B4.3), whatever the stops `W` that its entry permits; `tops` permits none. -/
+theorem based_accepted {m : Mach} {pacts : Nat → Option (Pact Θc Empty)} {W : List (Layer Θc Empty) → Halt → Prop} {A C : Point → Prop} (hv : v < 100) (hsi : (based v n env p fs).Sited)
     (hver : ∀ f K, pacts f = some K → ∃ F, (based v n env p fs).resolve f = some F ∧ Verified ⟨pacts, fun _ s s' => s' = s⟩ (Ext.empty Θc) m K F)
     (hent : Legal 0 (.bootEnter [1] (List.replicate (n + 1) (none, 0)) : Demand Θc) (b₁ v)) (hA : A ⟨env, none, b₂ v n⟩)
-    (hj : Derives (tops pacts) (Ext.empty Θc) m 0 A (.run p) (one C) []) (hC : ∀ pt, C pt → ∃ T, Since Θc (b₁ v) 0 [1] T pt.st) :
-    SafeAccepted (tops pacts) (Ext.empty Θc) m (based v n env p fs) := by
+    (hj : Derives (domOf pacts (· = []) (fun _ => True) W fun _ _ _ _ => True) (Ext.empty Θc) m 0 A (.run p) (one C) []) (hC : ∀ pt, C pt → ∃ T, Since Θc (b₁ v) 0 [1] T pt.st) :
+    SafeAccepted (domOf pacts (· = []) (fun _ => True) W fun _ _ _ _ => True) (Ext.empty Θc) m (based v n env p fs) := by
   refine ⟨based_init hv, hsi, hver, fun k pt => pt = ⟨fun _ => none, none, if k = 0 then b₀ v else b₁ v⟩, A, C, one C, [],
     ⟨⟨rfl, rfl⟩, fun n pt st' h hr => (by have hr : st' = pt.st := hr; subst hr; exact h), ?_, ?_, ?_⟩, hj, fun _ h => by cases h; rfl, fun _ => rfl, settled_nil _⟩
   · rintro k src rg md hn pt ⟨-, rfl⟩

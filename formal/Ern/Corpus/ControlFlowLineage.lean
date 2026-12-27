@@ -5,7 +5,8 @@ import Ern.Corpus.ControlFlowInstalled
 
 The cases of B4.5 and B4.7.2 on the authorities that a call yields, on both machines:
 
-* `early_return`, `anchor_kept`, `anchor_none`, `root_anchor` (CF-T08): an O3 in the callee, and the end of a source with and without a dependency on it;
+* `early_return`, `early_abandons`, `early_ends` (CF-T08): an O3 of a parameter in the callee, and with or without an abandoned dependency;
+* `anchor_kept`, `anchor_none`, `root_anchor` (CF-T08): the same after the return, for the source of the caller;
 * `lent_blocks`, `lent_first` (CF-T09): an O3 with an active derivative, and after its end;
 * `lineage_exits` (CF-T09, CF-T57): the origin of a stored authority at each of two exits, up to a first surviving origin that a place holds;
 * `identity_ends`, `reborrow_lasts` (CF-T10, B4-T10, CF-T55): an identity that is yielded directly, and a fresh derivative of it;
@@ -131,6 +132,20 @@ theorem anchor_none (m : Mach) : Shown (tiesTo untied [op1 (.release (.var 40))]
 /-- B4.7.2: with the place 1 itself as the source, the dependency is on its root authority, 1. It protects a life, not a content: the write of the source is legal. -/
 theorem root_anchor (m : Mach) : Shown tiesRoot m 39 [.enter [] 2, .write 1 1 [3], .derive 0 0 .observe, .derive 1 1 .observe, .release 2, .derive 0 0 .modify, .enter [4, 3] 1,
       .write 5 2 [0], .other, .exit, .write 1 1 [8]] fun σ => σ.st.S.D 0 = [1] ∧ σ.st.V 1 = some 8 := by
+  cases m <;> exact shown (by decide +kernel)
+
+/-- Attaches the dependency if `ties`, then ends the parameter that it observes. -/
+def endsEarly (ties : Bool) : FuncC := { tieTo with body := .seq (if ties then op1 (.depend (.var 10) (.var 11)) else .skip) (op1 (.release (.var 11))) }
+
+/-- CF-T08, in the callee: the early O3 of the parameter 4 is refused at S1 §62.4, on which the place 0, still usable, now depends. -/
+theorem early_abandons (m : Mach) : Shown (tiesTo (endsEarly true) []) m 39 [.enter [] 2, .write 1 1 [3], .derive 1 1 .observe, .derive 0 0 .observe, .derive 2 1 .observe, .release 3,
+      .derive 0 0 .modify, .enter [5, 4] 1, .write 6 2 [0], .other]
+    fun σ => place0 σ = some (.entry, [2, 1, 0], 1) ∧ σ.st.S.D 0 = [4] ∧ Refuses (tiesTo (endsEarly true) []) (.release 4) (62, 4, 1) σ := by
+  cases m <;> exact shown (by decide +kernel)
+
+/-- CF-T08, the twin: without a dependency the same early O3 is legal, and the call returns. -/
+theorem early_ends (m : Mach) : Shown (tiesTo (endsEarly false) []) m 43 [.enter [] 2, .write 1 1 [3], .derive 1 1 .observe, .derive 0 0 .observe, .derive 2 1 .observe, .release 3,
+      .derive 0 0 .modify, .enter [5, 4] 1, .write 6 2 [0], .release 4, .exit, .exit] fun σ => place0 σ = some (.completed, [0], 0) := by
   cases m <;> exact shown (by decide +kernel)
 
 /-! ## The chain of an authority (CF-T09, CF-T57) -/
