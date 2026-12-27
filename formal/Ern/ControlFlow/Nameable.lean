@@ -33,6 +33,12 @@ structure IdSet where
   auth : Nat → Prop
   place : Nat → Prop
 
+/-- The first `a` authorities and the first `p` places. -/
+def upTo (a p : Nat) : IdSet := ⟨(· < a), (· < p)⟩
+
+instance (a p : Nat) : DecidablePred (upTo a p).auth := fun x => inferInstanceAs (Decidable (x < a))
+instance (a p : Nat) : DecidablePred (upTo a p).place := fun x => inferInstanceAs (Decidable (x < p))
+
 /-- Every identity of `R` is in `R'`. -/
 structure IdSet.Le (R R' : IdSet) : Prop where
   auth : ∀ a, R.auth a → R'.auth a
@@ -46,6 +52,8 @@ structure Own where
 
 /-- Nothing is owned. -/
 def Own.none : Own := {}
+
+instance : DecidablePred Own.none.unit := fun _ => isFalse id
 
 /-- The passive value names identities of `R` only. -/
 def LVal.Inside (R : IdSet) : LVal → Prop
@@ -165,6 +173,44 @@ def Crosses (K : List (Kont Θ X)) (q : Ctl Θ X) : Prop :=
 
 theorem rest_ne {K K' : List (Kont Θ X)} {κ : Kont Θ X} {k : List (Kont Θ X)} (h : K' = κ :: k) (hK : K'.map Kont.bare = K.map Kont.bare) :
     K ≠ [] := fun e => by rw [h, e] at hK; cases hK
+
+/-! ## Decision on a program -/
+
+section
+variable (R : IdSet) (O : Own) [DecidablePred R.auth] [DecidablePred R.place] [DecidablePred O.unit]
+
+instance LVal.decInside : (v : LVal) → Decidable (v.Inside R)
+  | .data _ => isTrue trivial
+  | .desig _ _ => inferInstanceAs (Decidable (_ ∧ _))
+  | .desigs l => inferInstanceAs (Decidable (∀ t ∈ l, _))
+
+instance Opd.decInside : (o : Opd) → Decidable (o.Inside R O)
+  | .lit v => inferInstanceAs (Decidable (v.Inside R))
+  | .var x | .nth x _ => inferInstanceAs (Decidable (x ∉ O.names))
+
+instance EndOp.decInside (e : EndOp) : Decidable (e.Inside R O) := by cases e <;> unfold EndOp.Inside <;> infer_instance
+
+instance Head.decInside (h : Head Θ X) [Decidable h.Honest] : Decidable (h.Inside R O) :=
+  decidable_of_iff ((∀ o ∈ h.opds, o.Inside R O) ∧ (∀ v ∈ h.lits, v.Inside R) ∧ h.Honest) ⟨fun h => ⟨h.1, h.2.1, h.2.2⟩, fun h => ⟨h.1, h.2, h.3⟩⟩
+
+instance ScopeDecl.decInside (d : ScopeDecl) : Decidable (d.Inside R O) :=
+  decidable_of_iff ((∀ u ∈ d.unit, ∀ p ∈ u.parts, p.2 < u.shape.length) ∧ (∀ u ∈ d.unit, O.unit u ∨ (u.prov.Inside R O ∧ u.owner.Inside R O)) ∧
+    (∀ e ∈ d.ends, e.2.Inside R O) ∧ ∀ x ∈ O.names, d.Spares x) ⟨fun h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2⟩, fun h => ⟨h.1, h.2, h.3, h.4⟩⟩
+
+/-- The set of the identities of a plan is decided on the plan, if the honesty of its pure operations is. -/
+instance Plan.decInside [∀ h : Head Θ X, Decidable h.Honest] : (p : Plan Θ X) → Decidable (p.Inside R O)
+  | .skip | .trap => isTrue trivial
+  | .op _ _ p q => haveI := Plan.decInside p; haveI := Plan.decInside q; inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _))
+  | .seq p q | .cond _ p q | .edge _ p q => haveI := Plan.decInside p; haveI := Plan.decInside q; inferInstanceAs (Decidable (_ ∧ _))
+  | .loop p => Plan.decInside p
+  | .block _ _ p | .scope _ p => haveI := Plan.decInside p; inferInstanceAs (Decidable (_ ∧ _))
+  | .exit _ none => isTrue nofun
+  | .exit _ (some o) => decidable_of_iff (o.Inside R O) ⟨fun h e he => by cases he; exact h, fun h => h o rfl⟩
+  | .intro _ _ => inferInstanceAs (Decidable (_ ∧ _))
+  | .register _ p => haveI := Plan.decInside p; inferInstanceAs (Decidable (_ ∧ _ ∧ _))
+  | .call c => inferInstanceAs (Decidable (∀ o ∈ c.opds, _))
+
+end
 
 section
 variable {R R' : IdSet} {O : Own}
@@ -745,7 +791,7 @@ theorem result_in {c : Nat} {st : Shared} {d : Demand Θ} (hd : d.Inside R ∨ �
 /-! ## The frame of a callee (B4.5.1) -/
 
 /-- The identities of the frame of a function, relative to it: its root authorities and its places. -/
-def Func.scope (g : Func Θ X) : IdSet := ⟨(· < g.parts.length), (· < g.frame.length)⟩
+def Func.scope (g : Func Θ X) : IdSet := upTo g.parts.length g.frame.length
 
 /-- The body of the function names identities of its own frame only (B4.5.1): its literals are relative to the frame, and none designates an
 identity that is not created with it. -/

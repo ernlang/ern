@@ -429,7 +429,7 @@ theorem taken_done {S : SC} {f N : Nat} {done : List (SiteStage Θ Empty)} {au :
 /-- What a transition does to a site: it goes on; its call is reached; or an operand has left it by a transfer. -/
 theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Site Θ Empty} {c : Nat} {K : List (Kont Θ Empty)} {f : Nat} {B : List Nat} {N M : Nat}
     {done l : List (SiteStage Θ Empty)} {au : List (Nat × Nat)} {v : Env} {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty}
-    (hs : s.Formed g) (hn : s.Names ⟨(· < N), (· < M)⟩) (hi : SiteInv g s c K f B N M done l au v σ)
+    (hs : s.Formed g) (hn : s.Names (upTo N M)) (hi : SiteInv g s c K f B N M done l au v σ)
     (h : Step P (Ext.empty Θ) m σ a (.running σ')) :
     (∃ done' l' au' v', SiteInv g s c K f B N M done' l' au' v' σ') ∨
       (a.ctx = c ∧ l = [] ∧ ∃ q, σ.Q c = some q ∧ q.cur = .run (.call (s.call g)) ∧ q.kont.map Kont.bare = K.map Kont.bare) ∨
@@ -442,7 +442,7 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
   have hgrown : N ≤ σ'.st.S.A.length ∧ M ≤ σ'.st.S.P.length := ⟨Nat.le_trans hi.grown.1 hc.auths, Nat.le_trans hi.grown.2 hc.places⟩
   have hle : (shownBut σ.st.S au).Le (shownBut σ'.st.S au) := shown_le hc
   have hoth := others_step hP h hA (fun _ h => h.elim) hi.others
-  have hold : (⟨(· < N), (· < M)⟩ : IdSet).Le (shownBut σ.st.S au) := ⟨fun b hb => ⟨Nat.lt_of_lt_of_le hb hi.grown.1, fun hm => by
+  have hold : (upTo N M).Le (shownBut σ.st.S au) := ⟨fun b hb => ⟨Nat.lt_of_lt_of_le hb hi.grown.1, fun hm => by
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 hm; exact absurd hb (Nat.not_lt.2 (hi.taken e he).1)⟩, fun p hp => ⟨Nat.lt_of_lt_of_le hp hi.grown.2, id⟩⟩
   obtain ⟨q, hq, hu, hstk, hpos⟩ := hi.pos
   obtain ⟨B', hB⟩ := hi.top
@@ -596,7 +596,7 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
         obtain ⟨⟨a₀, p⟩, hv, hd⟩ := Option.map_eq_some_iff.1 hr
         cases hd
         have hin : opd.Inside (shownBut σ.st.S au) (s.own v) := by
-          have h₁ : opd.Inside ⟨(· < N), (· < M)⟩ .none := by
+          have h₁ : opd.Inside (upTo N M) .none := by
             rcases hopd with ⟨w, hw, rfl⟩ | ⟨t, hm, rfl⟩ | ⟨t, hm, rfl⟩
             · exact hn.opd w hw
             · exact hn.implicit t hm
@@ -746,7 +746,7 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
 this occurrence, with its inventory, up to the first one where its call is reached, or that an operand has left by a transfer.
 A defined stop keeps the inventory as it is: it ends no reservation. -/
 theorem site_run (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Site Θ Empty} {c : Nat} {K : List (Kont Θ Empty)} {f : Nat} {B : List Nat} {N M : Nat}
-    (hs : s.Formed g) (hn : s.Names ⟨(· < N), (· < M)⟩) {st₀ st : RunState (Ctl Θ Empty)} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)}
+    (hs : s.Formed g) (hn : s.Names (upTo N M)) {st₀ st : RunState (Ctl Θ Empty)} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)}
     (hr : Run (Step P (Ext.empty Θ) m) st₀ h st) : ∀ {σ : Config (Ctl Θ Empty)} {done l au v}, st₀ = .running σ →
     SiteInv g s c K f B N M done l au v σ →
     ((∀ x ∈ h, ∃ done l au v, SiteInv g s c K f B N M done l au v x.1) ∧
@@ -834,7 +834,7 @@ will take do not. -/
 theorem site_start {g : Sig} {s : Site Θ Empty} {c f : Nat} {B B' : List Nat} {σ : Config (Ctl Θ Empty)} {q : Ctl Θ Empty} (hs : s.Formed g)
     (hσ : ControlLive σ) (hk : KInvCA σ.st.S) (hb : NamesExisting σ) (hq : σ.Q c = some q) (hu : q.phase.User) (hcur : q.cur = .run (s.plan g))
     (hstk : σ.st.S.stk c = q.calls ++ B) (htop : σ.st.S.stk c = f :: B') :
-    s.Names ⟨(· < σ.st.S.A.length), (· < σ.st.S.P.length)⟩ ∧
+    s.Names (upTo σ.st.S.A.length σ.st.S.P.length) ∧
       SiteInv g s c q.kont f B σ.st.S.A.length σ.st.S.P.length [] (s.stages g) [] q.env σ := by
   obtain ⟨M, K', hkt, -, he, hp, hc, -⟩ := (hb c q hq).2 hu
   rw [over_none] at he hc
@@ -1144,7 +1144,7 @@ theorem site_given {g : Sig} {s : Site Θ Empty} {c : Nat} {K : List (Kont Θ Em
 /-- The identities that exist when the declared user code starts (B1.6): the root authorities and the places of the statics, one authority
 for each preparation, and those of the locals. -/
 def Program.scope (P : Program Θ Empty) : IdSet :=
-  ⟨(· < (S3.init P.statics).A.length + P.prep.length + (rootIdx P.locals.toShape).length), (· < (S3.init P.statics).P.length + P.locals.length)⟩
+  upTo ((S3.init P.statics).A.length + P.prep.length + (rootIdx P.locals.toShape).length) ((S3.init P.statics).P.length + P.locals.length)
 
 /-- The literals and the bindings of a program designate identities that exist (B1.1.1–3, B1.6, B4.5.1): those of the entry at its start, and
 those of a function in its own frame. It is a condition of formation, on the declarations alone. -/
@@ -1155,7 +1155,7 @@ structure Program.Grounded (P : Program Θ Empty) : Prop where
 
 /-- **On every execution from the start, each control names identities of the state only** (B1.6, B2.1.4, B4.5.1), once the declared user code
 has started. -/
-theorem bounded_run (hg : P.Grounded) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)}
+theorem names_run (hg : P.Grounded) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)}
     (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hb : ∀ q, σ.Q 0 = some q → q.phase.Begun) : NamesExisting σ := by
   let J : Config (Ctl Θ Empty) → Prop := fun σ => NamesExisting σ ∨
     (∀ d, d ≠ 0 → σ.Q d = none) ∧ ∃ q n, σ.Q 0 = some q ∧ q.phase = .prep n ∧ n ≤ P.prep.length ∧

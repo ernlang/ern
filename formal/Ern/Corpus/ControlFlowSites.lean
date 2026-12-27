@@ -1,5 +1,5 @@
 import Ern.Corpus.ControlFlowCalls
-import Ern.ControlFlow.Site
+import Ern.ControlFlow.Protection
 
 /-!
 # Control flow corpus: the sites of calls (test module)
@@ -93,5 +93,59 @@ theorem reach_site (m : Mach) : Shown siteCall m 119 [.enter [] 5, .write 0 0 [3
       .read 1 1, .exit]
     fun σ => place0 σ = some (.completed, [0], 0) ∧ seen σ 40 = some (.data [3]) ∧ seen σ 41 = some (.data [3]) ∧ σ.st.S.I 2 = .moved := by
   cases m <;> exact shown (by decide +kernel)
+
+/-- The pure operations of the witnesses that forge no designation (B1.4.6): a projection of a designation gives another place, which its operand
+does not name. -/
+instance honest : ∀ h : Head Θc Empty, Decidable h.Honest
+  | .pure .pair _ => isTrue fun R vs _ => by
+      show (wPureFn .pair vs).Inside R; unfold wPureFn; split <;> first | trivial | contradiction
+  | .pure .isZero _ => isTrue fun R vs _ => by
+      show (wPureFn .isZero vs).Inside R; unfold wPureFn; split <;> first | trivial | contradiction
+  | .pure (.below n) _ => isTrue fun R vs _ => by
+      show (wPureFn (.below n) vs).Inside R; unfold wPureFn; split <;> first | trivial | contradiction
+  | .pure (.field 0) _ => isTrue fun R vs h => by
+      show (wPureFn (.field 0) vs).Inside R; unfold wPureFn; split <;> first | trivial | contradiction | skip
+      rename_i he; cases he; exact h _ (.head _)
+  | .pure (.field (n + 1)) _ => isFalse fun h => absurd (h ⟨(· = 0), (· = 0)⟩ [.desig 0 0] (by simp [LVal.Inside])).2 (by simp)
+  | .pure (.at n) _ => isFalse fun h => absurd (h ⟨(· = 0), (· = 0)⟩ [.desig 0 0, .data [0]] (by simp [LVal.Inside])).2 (by simp)
+  | .rmw _ _ _ _ => isTrue fun _ _ _ _ _ => trivial
+  | .ext x _ => x.elim
+  | .value _ _ | .readV _ | .write _ _ | .endV _ | .observe _ _ | .store _ _ _ | .cas _ _ _ _ _ _ | .join _ | .derive _ _ | .release _
+  | .split _ _ | .transfer _ _ | .depend _ _ | .install _ _ | .pin _ | .unpin _ _ | .fin _ => isTrue trivial
+
+instance (g : FuncC) : Decidable g.Local := inferInstanceAs (Decidable (g.body.Inside (upTo g.parts.length g.frame.length) .none))
+
+/-- A program of these witnesses designates identities that exist (`Program.Grounded`), by computation on its declarations. -/
+theorem calling_grounded {k : Nat} {fs : List FuncC} {p : PlanC} (hf : ∀ g ∈ fs, g.Local) (hp : p.Inside (upTo k k) .none)
+    (hk : (rootIdx (LocalShape.toShape (List.replicate k (none, 0)))).length = k) : (calling k fs p).Grounded := by
+  have hle : (upTo k k).Le (calling k fs p).scope := ⟨fun a ha => by
+      show a < (S3.init []).A.length + 0 + (rootIdx (LocalShape.toShape (List.replicate k (none, 0)))).length
+      rw [hk]; exact Nat.lt_of_lt_of_le ha (Nat.le_add_left ..), fun q hq => by
+      show q < (S3.init []).P.length + (List.replicate k (none, 0)).length
+      rw [List.length_replicate]; exact Nat.lt_of_lt_of_le hq (Nat.le_add_left ..)⟩
+  refine ⟨hf, hp.mono hle, fun x v hv => ?_⟩
+  have hv : (if x < k then some (LVal.desig x x) else none) = some v := hv
+  split at hv
+  · rename_i hx; cases hv; exact LVal.Inside.mono hle ⟨hx, hx⟩
+  · cases hv
+
+/-- The premises on the declarations hold for the site with the four modes (B4.4.1, B4.5.1). -/
+theorem siteCall_grounded : siteCall.Grounded := calling_grounded (by decide) (by decide) (by decide)
+
+/-- **The inventory of the protocol, on this execution** (B4.4.1–3, B4.5.1). The site of `blend` starts after 11 transitions; from there `site_run` applies:
+its premises are those of the declarations, and the state is reached. -/
+theorem siteCall_starts (m : Mach) : ∃ q, (reach siteCall 11).Q 0 = some q ∧ q.cur = .run (outer.plan blend.sig) ∧
+    outer.Names (upTo (reach siteCall 11).st.S.A.length (reach siteCall 11).st.S.P.length) ∧
+    SiteInv blend.sig outer 0 q.kont 1 [1, 0] (reach siteCall 11).st.S.A.length (reach siteCall 11).st.S.P.length [] (outer.stages blend.sig) [] q.env
+      (reach siteCall 11) := by
+  have hr : Run (Step siteCall (Ext.empty Θc) m) (.running siteCall.init) _ (.running (reach siteCall 11)) := runs_run (show Runs siteCall m siteCall.init (alone siteCall 11 siteCall.init) by
+    cases m <;> decide +kernel)
+  have hq : ∃ q, (reach siteCall 11).Q 0 = some q ∧ q.cur = .run (outer.plan blend.sig) ∧ q.phase = .entry ∧ q.calls = [] := ⟨_, rfl, rfl, rfl, rfl⟩
+  obtain ⟨q, hq, hcur, hph, hcl⟩ := hq
+  have hstk : (reach siteCall 11).st.S.stk 0 = [1, 0] := by decide +kernel
+  have hi := init_contentInv (calling_init 5 [peek, blend] siteCall.entry)
+  refine ⟨q, hq, hcur, site_start outer_formed (controlLive_run (Ext.empty_lawful m) hi.2 hr) (run_kInvCA (Ext.empty_lawful m) (wΘ_dd _) hr hi.1.kernel)
+    (names_run siteCall_grounded hr fun q' hq' => ?_) hq (by rw [hph]; trivial) hcur (by rw [hcl]; exact hstk) hstk⟩
+  rw [hq] at hq'; cases hq'; rw [hph]; nofun
 
 end Ern.Corpus.ControlFlow.Calls

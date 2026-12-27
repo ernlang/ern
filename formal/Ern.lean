@@ -111,6 +111,7 @@ import Ern.ControlFlow.Judgment
 import Ern.ControlFlow.Known
 import Ern.ControlFlow.Located
 import Ern.ControlFlow.Machine
+import Ern.ControlFlow.Nameable
 import Ern.ControlFlow.Naming
 import Ern.ControlFlow.Obligations
 import Ern.ControlFlow.Operate
@@ -121,7 +122,6 @@ import Ern.ControlFlow.Places
 import Ern.ControlFlow.Prefixes
 import Ern.ControlFlow.Protection
 import Ern.ControlFlow.Protocol
-import Ern.ControlFlow.Nameable
 import Ern.ControlFlow.Ready
 import Ern.ControlFlow.Request
 import Ern.ControlFlow.Reservation
@@ -180,6 +180,7 @@ import Ern.Corpus.ControlFlowOperands
 import Ern.Corpus.ControlFlowOwners
 import Ern.Corpus.ControlFlowPlaced
 import Ern.Corpus.ControlFlowPrefixes
+import Ern.Corpus.ControlFlowProtected
 import Ern.Corpus.ControlFlowRegimes
 import Ern.Corpus.ControlFlowRenaming
 import Ern.Corpus.ControlFlowResumed
