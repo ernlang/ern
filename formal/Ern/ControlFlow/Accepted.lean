@@ -208,7 +208,7 @@ theorem Launched.holding {A : D₀.Fact} {p : Plan Θ Empty} {σ₀ : Config (Ct
   exact ⟨A, Out₀, O, hj, hd, by rw [hk]; exact hp, by rw [hk]; exact .refl _⟩
 
 /-- What the modular judgment establishes at a configuration, for the control `q` of `c` and the records `rs` since the start (B1.2, B2.1.4, B4.3, B4.6). -/
-structure Modular (P : Program Θ Empty) (c : Nat) (rs : List (Rec Θ Empty)) (σ : Config (Ctl Θ Empty)) (q : Ctl Θ Empty) (os : List (OpenCall Θ)) : Prop where
+structure Modular (T : Table Θ Empty) (P : Program Θ Empty) (c : Nat) (rs : List (Rec Θ Empty)) (σ : Config (Ctl Θ Empty)) (q : Ctl Θ Empty) (os : List (OpenCall Θ)) : Prop where
   /-- Each request is legal, but that of the epilogue of the entry: the operations of the plans, the O6 of the calls, the final O4, the O7 of the invocations. -/
   legal : ∀ d, request P q = some (.core d) → ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []) → Legal c d σ.st
   /-- No O14 fails. -/
@@ -217,6 +217,8 @@ structure Modular (P : Program Θ Empty) (c : Nat) (rs : List (Rec Θ Empty)) (�
   noReject : Pending P (Ext.empty Θ) σ c .reject → q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
   /-- The open invocations are those of the control, the most recent first, by the frame of each. -/
   frames : os.map (·.1.frame) = q.calls
+  /-- Each one has the contract that the table gives to the function of its delimiter. -/
+  contracts : Named T os (framesOf q.kont)
   /-- The history of each one is the actual one since its O6. -/
   actual : ∀ x ∈ os, ∃ rs₁ r₀ rs₂, rs = rs₁ ++ r₀ :: rs₂ ∧ (∃ F : Func Θ Empty, ∃ o, r₀ = Rec.of c (x.1.enter F) o x.1.st r₀.post) ∧ x.1.ctx = c ∧
     x.2 = (r₀ :: rs₂).filter (·.ownOp c)
@@ -232,7 +234,7 @@ theorem stands_local (hT : D₀.pacts = T.pacts) (hv : TableOK T m P) {os : List
   have call : ∀ {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} {cl : Call}, D.pacts = T.pacts → HoldsAt D (Ext.empty Θ) m c fr Out b q st →
       q.cur = .run (.call cl) → ∃ r, request P q = some r := by
     intro D fr Out b cl hT h hc
-    obtain ⟨K, F, t, lam, B, O₁, hV, hen, -⟩ := call_point hT hv h hc
+    obtain ⟨K, F, t, lam, B, O₁, -, hV, hen, -⟩ := call_point hT hv h hc
     obtain ⟨ph, env, pay, cur, k, nx⟩ := q
     simp only at hc hen; subst hc
     cases ph <;> first | exact hu.elim | exact ⟨_, by simp only [request, hen]; rfl⟩
@@ -279,10 +281,32 @@ theorem stands_frames {os : List (OpenCall Θ)} {q : Ctl Θ Empty} {st : Shared}
   | body _ _ h₃ h₄ _ _ h₇ => rw [skip, h₃]; simp only [framesOf, List.map_cons, waits_frames h₇, h₄.1]
   | sent _ _ _ h₄ h₅ _ _ _ _ h₁₀ => rw [h₄]; simp only [framesOf, List.map_cons, waits_frames h₁₀, h₅.1]
 
+theorem waits_named {e : Engaged Θ Empty} {I : Invocation} {k : List (Kont Θ Empty)} {h : Past Θ Empty} {os : List (OpenCall Θ)} (hw : Waits T m c D₀ Out₀ e I k h os) :
+    Named T os (framesOf k) := by
+  have skip : ∀ k : List (Kont Θ Empty), framesOf k = framesOf (callersOf k) := by
+    intro k
+    induction k with
+    | nil => rfl
+    | cons a k ih => cases a <;> first | rfl | exact ih
+  induction hw with
+  | entry h₁ => rw [skip, h₁]; trivial
+  | nested _ _ h₃ h₄ _ _ _ _ _ _ _ _ ih => rw [skip, h₃]; exact ⟨⟨h₄.1, h₄.2.2⟩, ih⟩
+
+theorem stands_named {os : List (OpenCall Θ)} {q : Ctl Θ Empty} {st : Shared} (h : Stands T m c D₀ Out₀ os q st) : Named T os (framesOf q.kont) := by
+  have skip : ∀ k : List (Kont Θ Empty), framesOf k = framesOf (callersOf k) := by
+    intro k
+    induction k with
+    | nil => rfl
+    | cons a k ih => cases a <;> first | rfl | exact ih
+  cases h with
+  | entry h₁ => rw [skip, h₁]; trivial
+  | body _ _ h₃ h₄ _ _ h₇ => rw [skip, h₃]; exact ⟨⟨h₄.1, h₄.2.2⟩, waits_named h₇⟩
+  | sent _ _ _ h₄ h₅ _ _ _ _ h₁₀ => rw [h₄]; exact ⟨⟨h₅.1, h₅.2.2⟩, waits_named h₁₀⟩
+
 theorem holding_modular (hv : TableOK D₀.table m P) {σ : Config (Ctl Θ Empty)} {rs : List (Rec Θ Empty)} {os : List (OpenCall Θ)} (hi : Holding D₀.table m c D₀ Out₀ σ os)
-    (ht : Tracked c rs os) {q : Ctl Θ Empty} (hq : σ.Q c = some q) (hu : q.phase.User) : Modular P c rs σ q os := by
+    (ht : Tracked c rs os) {q : Ctl Θ Empty} (hq : σ.Q c = some q) (hu : q.phase.User) : Modular D₀.table P c rs σ q os := by
   rcases hi.stands q hq with ⟨-, hg⟩ | ⟨h | h, -⟩
-  · refine ⟨fun d hr hx => (stands_request rfl hv hi.kernel hg hu hr hx).1, fun d hr => ?_, ?_, stands_frames hg, ht.actual, stands_during hg, stands_local rfl hv hg hu⟩
+  · refine ⟨fun d hr hx => (stands_request rfl hv hi.kernel hg hu hr hx).1, fun d hr => ?_, ?_, stands_frames hg, stands_named hg, ht.actual, stands_during hg, stands_local rfl hv hg hu⟩
     · by_cases hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
       · obtain ⟨ph, env, pay, cur, k, nx⟩ := q
         obtain ⟨h₁, h₂, h₃⟩ := hx
@@ -299,14 +323,14 @@ recursion included: on every prefix of every execution in which the other contex
 no rejected request is pending, and each open invocation satisfies the relation of its contract on its actual history. Nothing is concluded on progress. -/
 theorem modular_safe (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ Empty} {σ₀ σ : Config (Ctl Θ Empty)} (h₀ : Launched P m c D₀ Out₀ A p σ₀)
     {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ))
-    {q : Ctl Θ Empty} (hq : σ.Q c = some q) (hu : q.phase.User) : ∃ os, Modular P c (records h σ.st) σ q os := by
+    {q : Ctl Θ Empty} (hq : σ.Q c = some q) (hu : q.phase.User) : ∃ os, Modular D₀.table P c (records h σ.st) σ q os := by
   obtain ⟨os, hi, ht⟩ := modular_run hdd h₀.backed h₀.holding hr hR
   exact ⟨os, holding_modular h₀.backed hi ht hq hu⟩
 
 /-- Inside a divergent execution (B1.7, row Repetition; B4.8): the conclusions hold at each of its configurations, without any termination or fairness. -/
 theorem modular_diverges (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ Empty} {σ : Nat → Config (Ctl Θ Empty)} {a : Nat → Act Θ Empty}
     (hd : (sem P (Ext.empty Θ) m).Diverges σ a) (h₀ : Launched P m c D₀ Out₀ A p (σ 0)) (hR : ∀ n, (a n).ctx ≠ c → D₀.rely c (σ n).st (σ (n + 1)).st) (n : Nat) :
-    ∃ os rs, Tracked c rs os ∧ ∀ q, (σ n).Q c = some q → q.phase.User → Modular P c rs (σ n) q os := by
+    ∃ os rs, Tracked c rs os ∧ ∀ q, (σ n).Q c = some q → q.phase.User → Modular D₀.table P c rs (σ n) q os := by
   have key : ∀ n, ∃ os rs, Holding D₀.table m c D₀ Out₀ (σ n) os ∧ Tracked c rs os := by
     intro n
     induction n with
@@ -322,7 +346,7 @@ theorem modular_diverges (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ 
 stop, and a prefix that is cut has none: the premise is the transition of the `trap`. -/
 theorem modular_stop (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ Empty} {σ₀ σ σ' : Config (Ctl Θ Empty)} (h₀ : Launched P m c D₀ Out₀ A p σ₀)
     {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ))
-    (hs : Step P (Ext.empty Θ) m σ (.trap c) (.stopped σ')) : ∃ q os, σ.Q c = some q ∧ q.cur = .run .trap ∧ Modular P c (records h σ.st) σ q os ∧
+    (hs : Step P (Ext.empty Θ) m σ (.trap c) (.stopped σ')) : ∃ q os, σ.Q c = some q ∧ q.cur = .run .trap ∧ Modular D₀.table P c (records h σ.st) σ q os ∧
       (∀ x ∈ os, x.1.Halts x.2 .trap) ∧ ∃ L, D₀.stops L .trap := by
   obtain ⟨os, hi, ht⟩ := modular_run hdd h₀.backed h₀.holding hr hR
   cases hs with
@@ -339,7 +363,7 @@ theorem modular_resumes (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ E
     {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ))
     {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op c (.core .exit) o ls n) (.running σ')) :
     ∃ (e : Engaged Θ Empty) (h' : Past Θ Empty) (os : List (OpenCall Θ)) (q q' : Ctl Θ Empty) (I : Invocation) (k : List (Kont Θ Empty)), σ.Q c = some q ∧ σ'.Q c = some q' ∧
-      Modular P c (records h σ.st) σ q ((e, h') :: os) ∧ q.kont = .frame I :: k ∧ I.frame = e.frame ∧
+      Modular D₀.table P c (records h σ.st) σ q ((e, h') :: os) ∧ q.kont = .frame I :: k ∧ I.frame = e.frame ∧ D₀.pacts I.fn = some e.pact ∧
       q' = { q with env := I.env, pay := I.pay, kont := k } ∧ e.Post .returned (h' ++ [Rec.of c .exit o σ.st σ'.st]) σ'.st ∧
       Holding D₀.table m c D₀ Out₀ σ' (logged (Rec.of c .exit o σ.st σ'.st) os) := by
   obtain ⟨os, hi, ht⟩ := modular_run hdd h₀.backed h₀.holding hr hR
@@ -372,7 +396,7 @@ theorem modular_resumes (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ E
           have hfr := stands_frames hg
           unfold Ctl.calls at hfr
           rw [hk] at hfr
-          refine ⟨e, h', os₁, q, _, I, k, hq, hres, holding_modular h₀.backed hi ht hq hu, hk, (List.cons.inj hfr).1.symm, rfl, ?_, ?_⟩
+          refine ⟨e, h', os₁, q, _, I, k, hq, hres, holding_modular h₀.backed hi ht hq hu, hk, (List.cons.inj hfr).1.symm, (by have := stands_named hg; rw [hk] at this; exact this.1.2.1), rfl, ?_, ?_⟩
           · have := hrec' ▸ hpost; exact this
           · have := hrec' ▸ hi'; exact this
     · simp [request, h] at hreq

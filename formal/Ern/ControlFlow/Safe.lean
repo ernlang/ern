@@ -159,7 +159,7 @@ theorem accepted_run (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config 
 its actual history, and its destination is intact as long as its result is not delivered. -/
 theorem accepted_calls (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)}
     (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) {q : Ctl Θ Empty} (hq : σ.Q 0 = some q) (hu : q.phase.User) :
-    ∃ h₀ h₁ os, h = h₀ ++ h₁ ∧ Modular P 0 (records h₁ σ.st) σ q os ∧ Awaited os q σ.st := by
+    ∃ h₀ h₁ os, h = h₀ ++ h₁ ∧ Modular D.table P 0 (records h₁ σ.st) σ q os ∧ Awaited os q σ.st := by
   obtain ⟨B, A, C, Out, O, hB, hj, hC, hw, hO⟩ := hS.checked
   have halone := alone_run hr fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd
   rcases accepted_split hS.formed hS.verified hB hj hO hr with ⟨n, st, rfl, hp, hn⟩ | ⟨σ₁, h₀, h₁, rfl, hL, hr₁⟩
@@ -170,7 +170,7 @@ theorem accepted_calls (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Confi
 /-- **A stop of an accepted program is permitted** (B1-D01, B4.3): by the entry, and by the contract of each open invocation on its actual history. -/
 theorem accepted_stop (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)}
     (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hs : Step P (Ext.empty Θ) m σ (.trap 0) (.stopped σ')) :
-    ∃ h₀ h₁ q os, h = h₀ ++ h₁ ∧ σ.Q 0 = some q ∧ Modular P 0 (records h₁ σ.st) σ q os ∧ (∀ x ∈ os, x.1.Halts x.2 .trap) ∧ ∃ L, D.stops L .trap := by
+    ∃ h₀ h₁ q os, h = h₀ ++ h₁ ∧ σ.Q 0 = some q ∧ Modular D.table P 0 (records h₁ σ.st) σ q os ∧ (∀ x ∈ os, x.1.Halts x.2 .trap) ∧ ∃ L, D.stops L .trap := by
   obtain ⟨B, A, C, Out, O, hB, hj, hC, hw, hO⟩ := hS.checked
   have halone := alone_run hr fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd
   rcases accepted_split hS.formed hS.verified hB hj hO hr with ⟨n, st, rfl, hp, hn⟩ | ⟨σ₁, h₀, h₁, rfl, hL, hr₁⟩

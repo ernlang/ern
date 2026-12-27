@@ -43,4 +43,21 @@ theorem playing_run {P : Program (wΘ at4) Empty} {m : Mach} {v : Nat} : ∀ {n 
       exact ⟨_ :: h', .cons (advance_step hr) hr'⟩
     · cases h
 
+/-- Each configuration of this execution is the result of fewer transitions. -/
+theorem playing_seen {P : Program (wΘ at4) Empty} {m : Mach} {v : Nat} : ∀ {n : Nat} {σ σ' : Config (Ctl (wΘ at4) Empty)}, playing P m v n σ = some σ' →
+    ∃ h, Run (Step P (Ext.empty (wΘ at4)) m) (.running σ) h (.running σ') ∧ ∀ x ∈ h, ∃ k < n, playing P m v k σ = some x.1
+  | 0, _, _, h => by cases h; exact ⟨[], .nil _, nofun⟩
+  | n + 1, σ, σ', h => by
+    unfold playing at h
+    split at h
+    · rename_i hr
+      rw [Force.eq] at h
+      obtain ⟨h', hr', hk⟩ := playing_seen h
+      refine ⟨_ :: h', .cons (advance_step hr) hr', fun x hx => ?_⟩
+      rcases List.mem_cons.1 hx with rfl | hx
+      · exact ⟨0, Nat.succ_pos _, rfl⟩
+      · obtain ⟨k, hk', e⟩ := hk x hx
+        exact ⟨k + 1, Nat.succ_lt_succ hk', by unfold playing; rw [ite_eq_left hr, Force.eq]; exact e⟩
+    · cases h
+
 end Ern.Corpus.ControlFlow

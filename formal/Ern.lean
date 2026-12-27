@@ -83,6 +83,7 @@ import Ern.ControlFlow.Assign
 import Ern.ControlFlow.Awaited
 import Ern.ControlFlow.Bindings
 import Ern.ControlFlow.Boot
+import Ern.ControlFlow.Bounds
 import Ern.ControlFlow.Capacity
 import Ern.ControlFlow.Closed
 import Ern.ControlFlow.Complete
@@ -165,6 +166,7 @@ import Ern.Corpus.ControlFlowAuthority
 import Ern.Corpus.ControlFlowBase
 import Ern.Corpus.ControlFlowBased
 import Ern.Corpus.ControlFlowBoot
+import Ern.Corpus.ControlFlowBounds
 import Ern.Corpus.ControlFlowBranching
 import Ern.Corpus.ControlFlowCalls
 import Ern.Corpus.ControlFlowCapacity

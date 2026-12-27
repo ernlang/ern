@@ -129,11 +129,11 @@ structure Pick (a p : Nat) (x : Nat) : Prop where
   auth : a = 1 ∨ 2 ≤ a
 
 /-- What a derivation of the entry gives: a new loan on the leaf of the item, whose record has the item as its origin; the other loans are kept, and the entry has one more authority. -/
-theorem derives {A B : Point → Prop} {a p x n : Nat} {m' : Mode} (hp : Pick a p x)
+theorem derives {pacts : Nat → Option (Pact Θc Empty)} {A B : Point → Prop} {a p x n : Nat} {m' : Mode} (hp : Pick a p x)
     (H : ∀ pt, A pt → ∃ lX lT lD lY uX uT uD uY u, Desk lX lT lD lY uX uT uD uY pt ∧ Item pt.st 1 ⟨a, p, .modify, [], u⟩ ∧
       ∀ w o st', Succ 0 (.derive a p m' : Demand Θc) pt.st o w st' → KInvCA st'.S → Loan st' pt.st.S.A.length p a m' u → Item st' 1 ⟨a, p, .modify, [pt.st.S.A.length], u⟩ →
         (m' = .modify → Destined st'.S pt.st.S.A.length 1 p) → B ⟨bind pt.env (some n) (some (.desig pt.st.S.A.length p)), pt.pay, st'⟩) :
-    Derives (tops pacts₃) (Ext.empty Θc) m 0 A (.run (op1 (.derive (.var x) m') (some n))) (one B) [] := by
+    Derives (tops pacts) (Ext.empty Θc) m 0 A (.run (op1 (.derive (.var x) m') (some n))) (one B) [] := by
   refine t_op fun pt hA => ?_
   obtain ⟨lX, lT, lD, lY, uX, uT, uD, uY, u, hd, hi, hB⟩ := H pt hA
   obtain ⟨htop, hf⟩ := hd.mem
@@ -148,8 +148,8 @@ theorem derives {A B : Point → Prop} {a p x n : Nat} {m' : Mode} (hp : Pick a 
   rw [htop] at this; exact this
 
 /-- What an O3 of the entry gives: the loan is back. -/
-theorem gives_back {A B : Point → Prop} {n : Nat} (H : ∀ pt, A pt → ∃ lX lT lD lY uX uT uD uY h p a m' u, Desk lX lT lD lY uX uT uD uY pt ∧ pt.env n = some (.desig h p) ∧ Loan pt.st h p a m' u ∧
-      ∀ o w st', Succ 0 (.release h : Demand Θc) pt.st o w st' → B ⟨pt.env, pt.pay, st'⟩) : Derives (tops pacts₃) (Ext.empty Θc) m 0 A (.run (op1 (.release (.var n)))) (one B) [] := by
+theorem gives_back {pacts : Nat → Option (Pact Θc Empty)} {A B : Point → Prop} {n : Nat} (H : ∀ pt, A pt → ∃ lX lT lD lY uX uT uD uY h p a m' u, Desk lX lT lD lY uX uT uD uY pt ∧ pt.env n = some (.desig h p) ∧ Loan pt.st h p a m' u ∧
+      ∀ o w st', Succ 0 (.release h : Demand Θc) pt.st o w st' → B ⟨pt.env, pt.pay, st'⟩) : Derives (tops pacts) (Ext.empty Θc) m 0 A (.run (op1 (.release (.var n)))) (one B) [] := by
   refine t_op fun pt hA => ?_
   obtain ⟨lX, lT, lD, lY, uX, uT, uD, uY, h, p, a, m', u, hd, hn, hl, hB⟩ := H pt hA
   obtain ⟨htop, hf⟩ := hd.mem
@@ -211,8 +211,8 @@ theorem o3 : Derives (tops pacts₃) (Ext.empty Θc) m 0 D₂ (.run (op1 (.deriv
     hd.act hs trivial id (fun _ _ _ e => by cases e; exact .inr (by decide)) nofun (low (by decide) _) (.inl ⟨not_derive (by decide), id, rfl, rfl⟩) (.inr fun _ => hi)
       (.inl ⟨not_derive (by decide), id, rfl, rfl⟩) (.inl ⟨not_derive (by decide), rfl, rfl⟩), hl.keep hd.since.calm hk hs trivial (not_derive (by omega)) nofun id, hl', hD rfl⟩⟩
 
-/-- A binding of the callee holds on a loan, when its mode is `Modify`. -/
-theorem Loan.holds {a p o' : Nat} {u : Option Nat} (h : Loan st a p o' .modify u) (ht : (st.S.view 0).top = 1) : ReborrowBinding.Holds st.S 0 ⟨a, p, .modify, some leaf1⟩ := by
+/-- A binding of the callee holds on a loan of its mode. -/
+theorem Loan.holds {a p o' : Nat} {m : Mode} {u : Option Nat} (h : Loan st a p o' m u) (ht : (st.S.view 0).top = 1) : ReborrowBinding.Holds st.S 0 ⟨a, p, m, some leaf1⟩ := by
   refine ⟨⟨[p], ⟨_, h.record, rfl, nofun, congrArg _ ht.symm, rfl, rfl⟩, fun l => by rw [h.item.cell.mem]; simp⟩, h.item.cell.lt, fun s hs => ?_⟩
   cases hs; exact shaped_leaf h.item.cell.leaf h.item.cell.lt
 
