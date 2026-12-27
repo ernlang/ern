@@ -170,6 +170,7 @@ import Ern.Corpus.ControlFlowContrasts
 import Ern.Corpus.ControlFlowDefer
 import Ern.Corpus.ControlFlowDerive
 import Ern.Corpus.ControlFlowDesignate
+import Ern.Corpus.ControlFlowDestined
 import Ern.Corpus.ControlFlowDomains
 import Ern.Corpus.ControlFlowDug
 import Ern.Corpus.ControlFlowElsewhere
