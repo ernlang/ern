@@ -3,7 +3,8 @@ import Ern.ControlFlow.Demand
 /-!
 # The designated plan (B3.1.1, B3.5.5, B3.5.6)
 
-* `Faulty`: the causes of a formation error (B3.5.2, B3.5.5, step 5; B3.5.6; B3.5.7);
+* `Faulty`: the causes of a formation error (B3.5.2, B3.5.5, step 5; B3.5.6; B3.5.7), and the plans that this computation does not
+  represent, which are not formation errors (`Cause.Formation`);
 * `Places`: the ends that the frontiers put at the insertion boundaries;
 * `Plan.weave`: a plan with ends inserted at its boundaries, and `Plan.erase`, which removes them;
 * `Designated`: the relation between the declarations, a base plan and its designated plan. It is stated from the rules of
@@ -48,7 +49,8 @@ instance : (p : Skel) → Decidable p.Base
 
 /-! ## Formation errors -/
 
-/-- The causes of a formation error (B3.5.7).
+/-- The causes for which the computation gives no designated plan: those of a formation error (B3.5.7), and the plans that it
+does not represent. `Cause.Formation` separates them.
 
 * outside the represented plans: `calls`, a call, which is outside the fragment of this computation and says nothing on a
   modular derivation; `prepared`, ends already inserted; `unsupported`, an operation of an extension;
@@ -76,6 +78,14 @@ inductive Cause where
   | unnamed (r : Role)
   | nowhere (n : Node)
 deriving DecidableEq, Repr
+
+/-- The cause is an error of formation of the plan (B3.5.7). A call, an end that is already inserted and an extension head are not: they
+are outside this computation, which says nothing of the plan (B3.6.3). -/
+def Cause.Formation : Cause → Prop
+  | .calls _ | .prepared | .unsupported _ => False
+  | _ => True
+
+instance : DecidablePred Cause.Formation := fun c => by cases c <;> unfold Cause.Formation <;> infer_instance
 
 /-- The operands of an operation that must designate a role (B3.2.2). -/
 def SHead.operands : SHead → List Opd
@@ -179,7 +189,7 @@ one role would have two instances. -/
 def Doubled (e : Option (Spot × (Issue × Node))) (r : Role) : Prop :=
   r.old = true ∧ (Γ.linkOf P e).dst.2.Open r ∧ (Γ.Needed P (Γ.linkOf P e).dst r ∨ Γ.Ends P e r)
 
-/-- The formation errors of a plan (B3.5.2, B3.5.5, B3.5.6, B3.5.7). -/
+/-- The formation errors of a plan (B3.5.2, B3.5.5, B3.5.6, B3.5.7), and what puts it outside the represented plans. -/
 def Faulty : Cause → Prop
   | .calls i => P.sub i = some .call
   | .prepared => ¬ P.Base

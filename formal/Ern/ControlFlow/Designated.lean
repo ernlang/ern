@@ -827,9 +827,16 @@ theorem placement_form {n : Nat} {r : Except Cause (List (Slot × List EndOp))} 
 
 /-- **A call is reported** (B3.6.3), by its own cause, whatever the fuel, the declarations and the rest of the plan, and wherever
 it is: in an alternative that the flow does not reach, in the body of an action, in a plan with another formation error. It is
-neither an exhausted computation nor a verdict on the call. -/
+neither an exhausted computation, nor a formation error, nor a verdict on the call. -/
 theorem placement_call {i : Nat} (h : P.called = some i) (n : Nat) : placement Γ P n = some (.error (.calls i)) := by
   unfold placement; rw [h]
+
+/-- The cause of a call is not a formation error (B3.5.7, B3.6.3), so an error of `placement` that is one says that the plan has no
+call. -/
+theorem placement_formation {n : Nat} {c : Cause} (h : placement Γ P n = some (.error c)) (hc : c.Formation) : P.called = none := by
+  cases hcall : P.called with
+  | none => rfl
+  | some i => rw [placement_call hcall n] at h; cases h; exact hc.elim
 
 /-- A call at any position is reported. -/
 theorem placement_calls {i : Nat} (h : P.sub i = some .call) (n : Nat) :
@@ -1047,7 +1054,7 @@ theorem designated_unique {b d d' : Plan Θ X} (h : Designated Γ b d) (h' : Des
   rw [hi.unique hi']
 
 /-- **`Designate` agrees with its relation** (B3.1.1): a completed computation returns `d` exactly when `d` is the designated
-plan, and an error exactly when a formation error holds. -/
+plan, and an error exactly when a formation error holds, or the plan is not represented (`Cause.Formation`). -/
 theorem designate_iff {n : Nat} {b : Plan Θ X} {r : Except Cause (Plan Θ X)} (h : designate Γ n b = some r) :
     (∀ d, r = .ok d ↔ Designated Γ b d) ∧ ((∃ c, r = .error c) ↔ ∃ c, Γ.Faulty b.skel c) := by
   obtain ⟨r', hr, rfl⟩ := Option.map_eq_some_iff.1 h
