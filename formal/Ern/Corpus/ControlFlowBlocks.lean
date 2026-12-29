@@ -187,8 +187,8 @@ def emitting (md : Passing) (n d i : Nat) : PlanX := ({ fn := 40, site := n, arg
 /-- Two calls, which receive the handle by copy. -/
 def calling (md : Passing) (rest : List PlanX) : Program Θk AX := yard ([emitting md 1 7 0, emitting md 2 8 1] ++ rest) [emit md]
 
-/-- **Two disjoint blocks of two successive calls are live in the caller** (B4.7.3): each O7 leaves the block that its call has issued. -/
-theorem calling_live (m : Mach) : Administered (calling .modify []) m [.created 3 9, .issued 0 [4] 7, .issued 0 [5] 8] fun σ => entryAt σ 0 = some ([], [[5], [4]]) := administered 139 (by decide +kernel)
+/-- **Two disjoint blocks of two successive calls are live in the caller** (B4.7.3), after both O7: each of them leaves the block that its call has issued. -/
+theorem calling_live (m : Mach) : Administered (calling .modify []) m [.created 3 9, .issued 0 [4] 7, .issued 0 [5] 8] fun σ => phaseOf σ = some (.entry, 0) ∧ entryAt σ 0 = some ([], [[5], [4]]) := administered 141 (by decide +kernel)
 
 theorem calling_refused (m : Mach) : Administered (calling .modify [clearing]) m [.created 3 9, .issued 0 [4] 7, .issued 0 [5] 8] (Declines (calling .modify [clearing]) (.inr (.cleared 0)) (78, 2, 1)) := administered 143 (by decide +kernel)
 

@@ -52,7 +52,7 @@ def held (st : Shared) : List (Nat × Option Nat × List Nat × Nat) := (List.ra
 
 def retained (ended : Bool) : Program Θk Empty := begun .observe true false (viewed ended (uncapture ++ [once (.write (.var 3) (datum 6))]))
 
-/-- **(i), before the O7 and after it**: the view derives from the capture 8, which the environment holds. -/
+/-- **(i), before the O7 and after it**: the view derives from the capture 7, which the environment holds. -/
 theorem retained_before (m : Mach) : Walked (retained false) m [.enter [] 7, .write 0 0 [0], .write 2 2 [0], .write 3 3 [5], .derive 3 3 .observe, .install 7 4, .derive 4 4 .observe, .derive 5 5 .modify, .enter [8, 9] 2, .write 10 7 [0],
       .read 8 4, .derive 7 3 .observe, .install 12 8, .move 11 8 9 5] fun σ => held σ.st = [(7, some 3, [3], 4), (12, some 7, [3], 5)] := by
   refine walked 45 [] ?_

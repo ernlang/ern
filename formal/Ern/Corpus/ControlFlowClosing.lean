@@ -169,10 +169,18 @@ theorem file_terminable (m : Mach) : fields.schema.Burdened Θf ∧ Terminable (
   obtain ⟨_, _, _, _, _, hp, _⟩ := (closing_entries m).1
   exact ⟨Terms.burdened (T := finishing) (by decide +kernel) nofun hp, fun _ => ⟨10, finishing.callable fields, by rw [closing]; rfl, rfl, rfl⟩⟩
 
-/-- **Without a function that takes it by `end self`, the closure is not terminable** (B6.8.2): a table whose functions only receive this environment without consuming it does not supply its end. The last part is such a table. -/
+/-- The same environment, received by a function that modifies it and gives it back. -/
+def touching : Callable Θf Empty := { finishing.callable fields with sig := { params := [⟨.modify, pair⟩] } }
+
+/-- **Without a function that takes it by `end self`, the closure is not terminable** (B6.8.2): a table whose functions only receive this environment without consuming it does not supply its end. The table of `touching` alone is one of them. -/
 theorem file_unterminated : (∀ T : Table Θf Empty, (∀ f (C : Callable Θf Empty), T.pacts f = some C.contract → C.env = fields.schema → C.sig.endSelf = false) → ¬ Terminable T fields.schema) ∧
-    ¬ Terminable ({ pacts := fun _ => none, rely := fun _ s s' => s' = s } : Table Θf Empty) fields.schema :=
-  ⟨fun _ hn => unterminated (file_terminable .typed).1 hn, unterminated (file_terminable .typed).1 nofun⟩
+    ¬ Terminable ({ pacts := fun f => if f = 10 then some touching.contract else none, rely := fun _ s s' => s' = s } : Table Θf Empty) fields.schema := by
+  refine ⟨fun _ hn => unterminated (file_terminable .typed).1 hn, unterminated (file_terminable .typed).1 fun f C h _ => ?_⟩
+  replace h : (if f = 10 then some touching.contract else none) = some C.contract := h
+  split at h
+  · have e : touching.sig = C.sig := congrArg Pact.sig (Option.some.inj h)
+    rw [← e]; rfl
+  · cases h
 
 /-- **T1 at each return of `finish`, on both outcomes** (B5.6.4; B6.8.3), in every execution of the program: nothing is due any more in the consumed environment; the duty of the file is discharged by its declared operation, or it is due, for the same file, in the charge of the error, where the bound of the contract
 declares it. -/

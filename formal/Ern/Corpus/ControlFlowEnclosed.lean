@@ -9,6 +9,8 @@ import Ern.Corpus.ControlFlowScenes
 * `enclosed_refused`, `enclosed_ended` (B6.9.3): an environment of an outer scope that observes a unit of an inner one: the O13 of the unit, and the same after the end of the capture;
 * `turning_runs` (B6.9.3): an environment that captures the activation of each turn of a loop: the two units are distinct;
 * `outside_runs` (B6.8.2, B6.8.4): a resource that stays outside the environment, which has a compatible access to it: the environment ends without a terminator, and the owner of the resource closes it;
+* `reported_owes`, `reported_runs` (B6.8.3): a terminator whose error only carries a diagnostic, while its receiver still has its duty; and the same function that discharges the duty before this error;
+* `partial_owes`, `partial_runs`, `stored_owes`, `stored_runs` (B6.8.4): a duty in one part of an aggregate whose other part is `Uninit`; and a duty in a storage whose owner is `Uninit`;
 * `named_runs`, `named_owes` (B6.8.2, B6.8.4): a named state with a separate terminator, after two uses that do not consume it; and the same state left without it.
 
 The content 99 of a value owes its end, and `drop` discharges it.
@@ -111,6 +113,58 @@ theorem named_runs (m : Mach) : Walked (namedState true) m [.enter [] 4, .write 
 theorem named_owes (m : Mach) : Walked (namedState false) m [.enter [] 4, .write 0 0 [0], .write 2 2 [0], .write 3 3 [99], .derive 3 3 .observe, .release 4, .derive 3 3 .modify, .enter [5] 1, .write 6 4 [0], .read 5 3, .exit,
       .derive 3 3 .observe, .release 7, .derive 3 3 .modify, .enter [8] 1, .write 9 5 [0], .read 8 3, .exit] (Owes (namedState false) (.exit)) := by
   refine walked 62 [] ?_
+  decide +kernel
+
+/-! ## A diagnostic alone (B6.8.3) -/
+
+/-- `close(end self, &io)`: it asks the device, and discharges the duty of the file if it answers. The error 5 is a diagnostic; with `clean`, the duty is discharged before it is returned. -/
+def close (clean : Bool) : FuncK where
+  name := 53
+  sig := { params := [⟨.move, leaf⟩, ⟨.observe, leaf⟩], result := some pair, channel := some twoWay, endSelf := true }
+  schema := { params := [10, 12], result := 11, ret := 90 }
+  decode := some decoding
+  body := .seq (exchange 12 (datum 0) (.seq (if clean then once (.write (.var 10) (datum 0)) else .skip) (err 5 1))) (.seq (once (.write (.var 10) (datum 0))) (ok 1 0))
+
+/-- The file is the place 3; the result goes to the pair 4, whose discriminant is read. -/
+def reported (clean : Bool) : Program Θk Empty := scene [leaf, pair] [close clean] (steps [once (.write (.var 3) (datum 99)),
+  ({ fn := 53, args := [{ param := 0, opd := .var 3, held := 20, taken := 21 }, { param := 1, opd := .var 2, held := 22, taken := 23 }], dest := some ⟨.var 4, 24⟩ } : SiteK).plan (close clean).sig, once (.readV (.var 5)) (some 21)])
+
+/-- **A diagnostic does not dispose of the resource**: the error is prepared and delivered, and the O7 is refused, since the consumed receiver still has the duty. -/
+theorem reported_owes (m : Mach) : Walked (reported false) m [.enter [] 7, .write 0 0 [0], .write 2 2 [0], .write 3 3 [99], .derive 3 3 .observe, .derive 2 2 .observe, .release 5, .derive 3 3 .modify, .derive 4 4 .modify, .enter [7, 6, 8] 5,
+      .write 9 7 [0], .move 7 3 10 8, .swap 2 false, .write 11 11 [5], .write 11 10 [2], .move 11 9 8 4] (Owes (reported false) (.exit)) := by
+  refine walked 64 [false] ?_
+  decide +kernel
+
+theorem reported_runs (m : Mach) : Walked (reported true) m [.enter [] 7, .write 0 0 [0], .write 2 2 [0], .write 3 3 [99], .derive 3 3 .observe, .derive 2 2 .observe, .release 5, .derive 3 3 .modify, .derive 4 4 .modify, .enter [7, 6, 8] 5,
+      .write 9 7 [0], .move 7 3 10 8, .swap 2 false, .write 10 8 [0], .write 11 11 [5], .write 11 10 [2], .move 11 9 8 4, .exit, .read 4 5, .exit] fun σ => Over 2 σ := by
+  refine walked 70 [false] ?_
+  decide +kernel
+
+/-! ## A part, and an `Uninit` owner (B6.8.4) -/
+
+/-- The part 4 of the pair 3 has a duty; its part 5 is `Uninit`. -/
+def halved (ended : Bool) : Program Θk Empty := scene [pair] [finish] (steps (once (.write (.var 4) (datum 99)) :: if ended then [finishing 4] else []))
+
+theorem partial_owes (m : Mach) : Walked (halved false) m [.enter [] 6, .write 0 0 [0], .write 2 2 [0], .write 3 4 [99]] (Owes (halved false) (.exit)) := by
+  refine walked 8 [] ?_
+  decide +kernel
+
+theorem partial_runs (m : Mach) : Walked (halved true) m [.enter [] 6, .write 0 0 [0], .write 2 2 [0], .write 3 4 [99], .derive 3 4 .observe, .release 4, .derive 3 4 .modify, .enter [5] 2, .write 6 6 [0], .move 5 4 7 7, .write 7 7 [0], .exit,
+      .exit] fun σ => standing σ = some (.completed, [0], 0) := by
+  refine walked 38 [] ?_
+  decide +kernel
+
+/-- The place 3 is never written, and owns the storage `70`, which has a duty. -/
+def stored (ended : Bool) : Program Θk Empty := scene [leaf] [] (.scope { id := 4, unit := some ⟨.lit (.desig 0 0), .lit (.desig 3 3), leaf, [(70, 0)]⟩ }
+  (steps (once (.write (.var 70) (datum 99)) :: if ended then [once (.write (.var 70) (datum 0))] else [])))
+
+/-- The O13 of the storage is refused for this duty. -/
+theorem stored_owes (m : Mach) : Walked (stored false) m [.enter [] 4, .write 0 0 [0], .write 2 2 [0], .open 1, .write 4 4 [99]] fun σ => Owes (stored false) (.free 4) σ ∧ σ.st.S.I 3 = .uninit ∧ (σ.st.S.P[4]?).map (·.owner) = some (.place 3) := by
+  refine walked 11 [] ?_
+  decide +kernel
+
+theorem stored_runs (m : Mach) : Walked (stored true) m [.enter [] 4, .write 0 0 [0], .write 2 2 [0], .open 1, .write 4 4 [99], .write 4 4 [0], .free 4, .exit] fun σ => standing σ = some (.completed, [0], 0) := by
+  refine walked 18 [] ?_
   decide +kernel
 
 end Ern.Corpus.ControlFlow.Enclosed

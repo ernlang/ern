@@ -72,7 +72,7 @@ Target: every plan of the represented forms, direct calls at every depth include
   every prefix (`attains_covered`, `prefix_covered`). The coverage of the phases of creation and of C5 is missing.
 
 Target: preservation, on every program, plan, observation and prefix of the represented operations.
-Premises: `KInvCA`, `HeldAtLeaf`, `DDSound`, `Ext.KeepsContent`. Excluded: C5, effects without a
+Premises: `KInvCA`, `HeldAtLeaf`, `DDSound`, `Ext.KeepsContent`. Excluded: C5, `issue` but for the instance of the test modules, effects without a
 classified write, Atomic and Synchronized contents. `prefix_covered` has the premises of the line L5 of B3.12.1 instead. Results:
 `prefix_covered`, `storedInv_preserved`, `succ_transfer`,
 `succ_install`, `succ_release`, `succ_quiet`, `covered_effect`, `readV_binds`, `endV_contents`,
@@ -1030,7 +1030,7 @@ of B5.11. The questions `B6-O01` to `B6-O28` (B6.18.6) are attached to the tasks
   `counter_restores`, `viewing_restores`, `table_restores`, `recursion_restores` (B-01).
 * Nothing is concluded on a prefix without a return but its relation (`modular_run`). Rest: the invariants of the types of the fields; Specification 4.
 
-### Task `D2` (B6.7.2; `B6-O15`; B6, B5): an extraction and its repair
+### Task `D2` (B6.7.2; B6, B5): an extraction and its repair
 
 * In the test modules: `emptied_refused`, `emptied_success`, `ahead_error`, `ahead_success`, `mended_error`, `lost_silent`, `restored_runs`, `restored_blocked`, on the kernel, and `unfilled_breaks` for the rule.
 * Rest: a program accepted with an extraction that a later error repairs is not exhibited.
@@ -1043,7 +1043,7 @@ of B5.11. The questions `B6-O01` to `B6-O28` (B6.18.6) are attached to the tasks
 ### Task `D4` (B6.8.4; `B6-O23`; B6, Specification 4): the passive ends
 
 * **Stated**: `Boundary.Passive`, `EvenEnds`. Result: `accepted_ends_nothing_due`, for each part of what a passive end reaches, of physical size zero and in a storage of an `Uninit` owner included. In the test modules: `named_owes`, `skipped_owed`,
-  `file_unterminated`, `outside_runs`, `duty_abandoned`.
+  `partial_owes`, `stored_owes`, `duty_abandoned` (a type without bytes included), `file_unterminated`, `outside_runs`.
 * A path that never reaches the end of a value gives no conclusion on it. Rest: the content of `EndAdmissible`; Specification 4.
 
 ### Task `D5` (B6.11; `B6-O24`; B6, B5): the deferred actions
@@ -1052,9 +1052,9 @@ of B5.11. The questions `B6-O01` to `B6-O28` (B6.18.6) are attached to the tasks
   `ended_after`, `younger_refused`, `older_runs`, `recovered_skips`, `stopped_owes`, `laws_together`.
 * Rest: the interference on a closing; B7.
 
-### Task `D6` (B6.8.3; `B6-O23`; B6, B5): the charge of an error
+### Task `D6` (B6.8.3; B6, B5): the charge of an error
 
-* Results: `Relinquished.field`, `Course.unique`: a duty is discharged, or it is due at one place that the bound of the outcome names. In the test modules: `finish_conforms`, `closing_settles`, `closing_runs`: the same file, with its rights and its duty.
+* Results: `Relinquished.field`, `Course.unique`: a duty is discharged, or it is due at one place that the bound of the outcome names. In the test modules: `finish_conforms`, `closing_settles`, `closing_runs`: the same file, with its rights and its duty; `reported_owes`: a diagnostic alone.
 * Rest: the notation of these bounds.
 
 ### Task `E1` (B6.12.2; CF-T20; `B6-O19`; Specification 4): the eligibility
