@@ -1,0 +1,499 @@
+import Ern.Corpus.ControlFlowAside
+import Ern.Corpus.ControlFlowServed
+import Ern.ControlFlow.Sending
+import Ern.ControlFlow.Completion
+
+/-!
+# Control flow corpus: public contracts of tasks on roles (test module)
+
+The public contract of a function that a launch starts (B7.1; B6.15.2), written before any body: what the created context receives, by roles, what it leaves in the storages that it has received, and what its neighbours can rely on.
+
+* `Errand`: the data; `Errand.sense`: the roles, from the operands and the state before the creation; `Enlisted`: the precondition;
+* `Errand.task`: the contract. Its guarantee is `Aside`: each step touches the own things of the created context only, and its end leaves the declared contents. It tolerates each step of another context that touches the own things of this one only.
+
+Nothing here names a body, a plan, a private place nor an execution. This is a test module: no model module imports it.
+-/
+
+namespace Ern.Corpus.ControlFlow.Roles
+
+open Ern.MemoryModel Ern.MemoryModel.Access Ern.MemoryModel.Access.Frames Ern.ConcurrencyModel Ern.ControlFlow Ern.Corpus.ControlFlow.Points
+
+/-- The authority and the place that an operand designates. -/
+def _root_.Ern.ControlFlow.Entering.named (t : Entering) (x : Nat) : Nat × Nat := ((t.args.find? fun v => decide (v.1 = x)).bind fun v => v.2.desig?).getD (0, 0)
+
+/-- The contract of a task, by roles (B7.1; B6.15.2). -/
+structure Errand where
+  sig : Sig
+  /-- What the created context receives: the yielded authorities, their origins, and the places that they cover, with their contents. -/
+  q : Pat
+  V : List (Option Nat)
+  /-- The operands. -/
+  t : Entering
+  /-- How each authority is found: that of an operand, or its origin. -/
+  who : List (Nat × Bool)
+  /-- How each place is found: a part of the place of an operand. -/
+  sites : List (Nat × Nat)
+  /-- How each code is found: the content of a place. -/
+  codes : List (Nat × Nat) := []
+  /-- The places whose contents can change, and the contents that the end leaves there. -/
+  eff : List Nat := []
+  V' : List (Option Nat) := []
+  /-- The entry needs (B7.2.2). -/
+  needs : List (Nat × Mode) := []
+
+namespace Errand
+variable (K : Errand)
+
+/-- The identities that the roles stand for: they are read on the operands and on the state before the creation. -/
+def sense (t : Entering) (s : Shared) : Sense :=
+  let q := fun k => match K.sites[k]? with
+    | some (x, j) => ((K.sig.params[x]?).bind fun p => p.shape.locate s.S.P (t.named x).2 j).getD 0
+    | none => 0
+  { a := fun i => match K.who[i]? with
+      | some (x, false) => (t.named x).1
+      | some (x, true) => (s.S.flat.org (t.named x).1).getD 0
+      | none => 0
+    q := q
+    v := fun n => if n < 50 then n else match K.codes.lookup n with
+      | some k => (s.V (q k)).getD 0
+      | none => 0 }
+
+/-- **The precondition** (B7.1; B7.3): the operands are those of the contract, on the identities of the creator; the created context sees the pattern, with its contents, once the authorities are yielded; no mutex is registered; the places are of the frames of others; and the inherited invariants of the contents hold. -/
+structure Enlisted (r : Sense) (c : Nat) (t : Entering) (s : Shared) : Prop where
+  args : t = K.t.on r
+  seen : Fit K.q r.a r.q (entry s.S c (t.lent K.sig)) c
+  live : (s.S.view c).top ∈ s.S.frames
+  yielded : ∀ a ∈ t.lent K.sig, ∀ y, s.S.A[a]? = some y → y.holder = .frame (s.S.view c).top
+  contents : Contents K.q r.q r.v K.V s
+  reads : Reads r.v
+  lib : s.L = ⟨[], []⟩
+  stored : StoredInv Θf s ∧ HeldAtLeaf s.S
+  known : (∀ x ∈ s.S.pins, ∀ l ∈ x.leaves, l < s.S.P.length) ∧ ∀ r < s.S.P.length, ∀ x ∈ s.S.D r, x < s.S.A.length
+  far : ∀ k < K.q.P.length, ∃ (z : Place) (f : Nat), s.S.P[r.q k]? = some z ∧ z.owner = .frame f
+  low : ∀ o < K.q.ext, ∀ i, K.q.Inner i → r.a o < r.a i
+  clean : Clean s.S
+
+/-- What the end leaves in the storages that the context has received. -/
+def Left₁ (r : Sense) (s : Shared) : Prop := ∀ k ∈ K.eff, match K.V'.getD k none with
+  | some v => s.V (r.q k) = some (r.v v)
+  | none => True
+
+/-- What each step of the created context guarantees (B7.1): it touches its own things and what it has received only; it creates no context; and its end leaves the declared contents. -/
+def Gives (r : Sense) (t : Entering) (s x x' : Shared) : Prop := Aside s.S.C.length (K.eff.map r.q) (t.lent K.sig) x x' ∧ x'.S.C.length = x.S.C.length ∧ (lifeOf x'.S s.S.C.length = some .done → K.Left₁ r x')
+
+/-- What the created context tolerates (B7.1): the steps of the others that touch their own things only. -/
+def _root_.Ern.Corpus.ControlFlow.Roles.Tolerates (s x x' : Shared) : Prop := ∃ a L Y, a ≠ s.S.C.length ∧ Aside a L Y x x'
+
+/-- **The public contract of the task** (B7.1; B6.15.2). -/
+def task : Task Θf Empty where
+  pact := {
+    sig := K.sig
+    Param := Sense
+    pre := fun r c t s => K.Enlisted r c t s
+    during := fun _ _ _ _ _ => True
+    halts := fun _ _ _ _ _ _ => False
+    post := fun r _ _ _ _ _ s' => K.Left₁ r s' }
+  param := fun _ t s => K.sense t s
+  gives := fun r _ t s x x' => K.Gives r t s x x'
+  takes := fun _ _ _ s x x' => Tolerates s x x'
+  needs := fun r _ _ _ => K.needs.map fun n => (r.q n.1, n.2)
+
+end Errand
+
+/-! ## The start of the created context (B7.5; S2 C4) -/
+
+/-- A usable place stays usable when the storage and the frames grow (S1 §40). -/
+theorem grown_usable {S S' : SC} (hP : ∀ q < S.P.length, S'.P[q]? = S.P[q]?) (hd : ∀ q < S.P.length, S'.dead q = S.dead q) (hF : ∀ f ∈ S.frames, f ∈ S'.frames) {q : Nat} (hu : S.flat.Usable q) : S'.flat.Usable q := by
+  induction hu with
+  | frame h₁ h₂ h₃ h₄ => exact .frame ((hP _ (lt_of_getElem? h₁)).trans h₁) ((hd _ (lt_of_getElem? h₁)).trans h₂) h₃ (hF _ h₄)
+  | place h₁ h₂ h₃ _ ih => exact .place ((hP _ (lt_of_getElem? h₁)).trans h₁) ((hd _ (lt_of_getElem? h₁)).trans h₂) h₃ ih
+
+/-- A pattern is seen in the same way from another context whose current frame has the same identity, if the frames are the same. -/
+theorem Fit.shown {p : Pat} {α π : Nat → Nat} {S S' : SC} {c c' : Nat} (h : Fit p α π S c) (hP : S'.P = S.P) (hA : S'.A = S.A) (hI : S'.I = S.I) (hD : S'.D = S.D) (hd : S'.dead = S.dead) (hp : S'.pins = S.pins) (hF : ∀ f, f ∈ S'.frames ↔ f ∈ S.frames) (ht : (S'.view c').top = (S.view c).top) : Fit p α π S' c' := by
+  have hu : ∀ {q}, S'.flat.Usable q ↔ S.flat.Usable q := fun {q} =>
+    (S3.Usable.congr (s := { S.flat with F := S'.frames }) (s' := S'.flat) hP rfl hd).trans (usable_mem_congr (t := S.flat) (F' := S'.frames) hF)
+  have hpf : ∀ q, S'.flat.pframe q = S.flat.pframe q := fun q => S3.pframe_congr hP q
+  have hact : ∀ {b}, S'.flat.Active b ↔ S.flat.Active b := fun {b} => by unfold S3.Active; rw [show S'.flat.A = S.flat.A from hA]
+  have hanc : S'.flat.ancs = S.flat.ancs := ancs_same fun b => by unfold S3.org; rw [show S'.flat.A = S.flat.A from hA]
+  exact {
+    base := by rw [hanc]; exact h.base
+    down := h.down
+    lenA := by rw [hA]; exact h.lenA
+    injA := h.injA
+    lenP := by rw [hP]; exact h.lenP
+    injP := h.injP
+    extern := fun i hi => ⟨(h.extern i hi).1, hact.2 (h.extern i hi).2⟩
+    row := by rw [hA, ht]; exact h.row
+    spot := by
+      rw [hP, ht, hd]
+      intro q r hr
+      obtain ⟨z, h₁, h₂, h₃, h₄, h₅⟩ := h.spot q r hr
+      exact ⟨z, h₁, h₂, h₃, h₄, fun hn => by rw [hu, hpf]; exact h₅ hn⟩
+    owners := h.owners
+    holders := h.holders
+    kids := by rw [hP]; exact h.kids
+    order := h.order
+    init := by rw [hI]; exact h.init
+    deps := by rw [hD]; exact h.deps
+    pins := fun q hq => by
+      have : S'.flat.pin (π q) = S.flat.pin (π q) := by unfold S3.pin; show S'.pins.any _ = S.pins.any _; rw [hp]
+      rw [this]; exact h.pins q hq
+    shut := by rw [hA, ht]; exact h.shut
+    apart := by rw [hP, hD, ht]; exact h.apart }
+
+section
+variable {K : Errand} {r : Sense} {cr : Nat} {t : Entering} {s st : Shared} {o : Obs} {w : Edge × Option LVal} {F : Func Θf Empty} {κ : Nat → Nat}
+
+/-- The interpretation of the roles in the frame that the creation opens. -/
+def Errand.shift (K : Errand) (r : Sense) (s : Shared) : Sense := ⟨onto r.a K.q.A.length s.S.A.length, onto r.q K.q.P.length s.S.P.length, r.v⟩
+
+/-- **The state after a creation without transfer contains the pattern of the contract with the private frame** (B7.5; S2 C4), seen from the created context. -/
+theorem Errand.begins (h : K.Enlisted r cr t s) (hk : KInvCA s.S) {sh : UnitShape} (hs : Succ cr (.launch (t.lent K.sig) sh [] : Demand Θf) s o w st) (hn : K.q.neat) (hu : Upward sh) (hsolo : K.q.solo = false) (hlod : (K.q.extend (.frame 1) sh).settled 0)
+    (hhome : ∀ k < (K.q.extend (.frame 1) sh).P.length, (K.q.extend (.frame 1) sh).s.pframe k ≠ some 1 → k < K.q.P.length) :
+    Among (K.q.extend (.frame 1) sh) (K.shift r s).a (K.shift r s).q κ st s.S.C.length ∧ st.V = s.V ∧ st.S.stk s.S.C.length = [s.S.nF] ∧ st.S.A.length = s.S.A.length + (tops sh).length ∧ st.S.P.length = s.S.P.length + sh.length := by
+  obtain ⟨B, hB⟩ := running_stack hk h.live
+  have hc : s.S.stk cr ≠ [] := by rw [hB]; nofun
+  obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
+  have hS : st.S = spawnEff s.S cr (t.lent K.sig) (sh.at s.S.P.length) := hS
+  have hpre : SpawnPre s.S cr (t.lent K.sig) (sh.at s.S.P.length) := hpre
+  have hck : EnterCheck s.S cr (t.lent K.sig) := (spawn_checks hk (upward_ok hu _)).1 hpre
+  have hk₀ := entry_kernel hk hck
+  obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆⟩ := enter_grafts s.S cr (t.lent K.sig) sh
+  have hAl : (entry s.S cr (t.lent K.sig)).A.length = s.S.A.length := by show (mapI _ 0 s.S.A ++ []).length = _; simp [length_mapI]
+  have low : ∀ {ls r x}, x ∈ (enterEffC s.S cr (t.lent K.sig) ls).D r → x < s.S.A.length := fun {ls r x} hx => by
+    have hx : x ∈ (if s.S.P.length ≤ r then [] else s.S.D r) := hx
+    split at hx
+    · cases hx
+    · exact h.known.2 r (by omega) x hx
+  have htop : ∀ ls, ((enterEffC s.S cr (t.lent K.sig) ls).view cr).top = s.S.nF := fun ls => entered_top hc
+  have hfit := h.seen.extend (S' := enterEffC s.S cr (t.lent K.sig) (sh.at s.S.P.length)) hk₀ hn (hd := .frame 1) (hd' := .frame s.S.nF) hu (by show (if 1 = 1 then _ else _); rw [ite_eq_left rfl]; exact congrArg Holder.frame (htop []).symm) (fun n e => by cases e; rfl) nofun
+    h₁ h₃ h₄ h₅ h₆ rfl ((htop _).trans (htop []).symm) rfl (by rw [h₂]; exact h.known.1) (fun r _ x hx => by rw [hAl]; exact low hx)
+  rw [h₂, hAl] at hfit
+  have hstk : st.S.stk s.S.C.length = [s.S.nF] := by rw [hS, PreservationAux.spawn_stk]; simp
+  have ht' : (st.S.view s.S.C.length).top = s.S.nF := SC.view_top hstk
+  have hpush := PreservationAux.spawn_push (ps := t.lent K.sig) (ls := sh.at s.S.P.length) hk.1.1.1 hc
+  have hpush' := PreservationAux.enter_push (ps := t.lent K.sig) (ls := sh.at s.S.P.length) hk.1.1.1 hc
+  have hlen := (succ_extends hs).len
+  have hk' : KInvCA st.S := Quiet.succ_kernel (show DDSound Θf.ks.toK from fun _ _ h => h.elim) hk hs
+  have hfit' : Fit (K.q.extend (.frame 1) sh) (K.shift r s).a (K.shift r s).q st.S s.S.C.length := by
+    rw [hS]
+    exact hfit.shown rfl rfl rfl rfl rfl rfl (fun f => (hpush.mem f).trans (hpush'.mem f).symm) (by rw [← hS, ht', htop])
+  have lP : (K.q.extend (.frame 1) sh).P.length = K.q.P.length + sh.length := grafts_len
+  have lA : (K.q.extend (.frame 1) sh).A.length = K.q.A.length + (tops sh).length := by simp [Pat.extend]
+  have hAs : st.S.A.length = s.S.A.length + (tops sh).length := by rw [hS]; show (enterEffC s.S cr (t.lent K.sig) (sh.at s.S.P.length)).A.length = _; rw [h₃]; simp [hAl]
+  have hPs : st.S.P.length = s.S.P.length + sh.length := by rw [hS]; show (enterEffC s.S cr (t.lent K.sig) (sh.at s.S.P.length)).P.length = _; rw [h₁, grafts_len, h₂]
+  refine ⟨⟨⟨hfit', hk', hs.2.2.2.2.1.trans h.lib, by rw [ht']; exact SC.mem_frames.2 ⟨_, by rw [hstk]; exact .head _⟩, fun e => ?_, storedInv_preserved hk h.stored.2 h.stored.1 hs, ⟨fun x hx l hl => ?_, fun e => ?_⟩, fun r _ x hx => ?_⟩, fun i y n hi hy ya hh => ?_, fun k hk₀ hne => ?_, fun o' ho i hi => ?_, fun r hr hu' => ?_⟩, hs.2.2.2.1, hstk, hAs, hPs⟩
+  · rw [show (K.q.extend (.frame 1) sh).solo = K.q.solo from rfl, hsolo] at e; cases e
+  · exact Nat.lt_of_lt_of_le (h.known.1 x (by rw [hS] at hx; exact hx) l hl) hlen
+  · rw [show (K.q.extend (.frame 1) sh).solo = K.q.solo from rfl, hsolo] at e; cases e
+  · rw [hS] at hx; exact Nat.lt_of_lt_of_le (low hx) (auths_grow hs)
+  · have := hlod.2.1 i (lt_of_getElem? hy) hi y hy ya
+    rw [hh] at this; exact absurd this (Nat.not_lt_zero _)
+  · have hkl := hhome k hk₀ hne
+    obtain ⟨z, f, hz, hzo⟩ := h.far k hkl
+    refine ⟨z, f, ?_, hzo⟩
+    show st.S.P[onto r.q K.q.P.length s.S.P.length k]? = some z
+    rw [onto_old hkl]; exact succ_framed hs hz hzo
+  · show onto r.a K.q.A.length s.S.A.length o' < onto r.a K.q.A.length s.S.A.length i
+    have hol := (h.seen.extern o' ho).1
+    rw [onto_old hol]
+    rcases old_or_new K.q.A.length i with hil | ⟨j, rfl⟩
+    · rw [onto_old hil]; exact h.low o' ho i ⟨hi.1, hil⟩
+    · rw [onto_new]; have := h.seen.lenA o' hol; rw [hAl] at this; omega
+  · -- a place that is not usable has no anchor
+    have hD : st.S.D r = if s.S.P.length ≤ r then [] else s.S.D r := by rw [hS]; rfl
+    rw [hD]
+    split
+    · rfl
+    · rename_i hlt
+      have hlt : r < s.S.P.length := by omega
+      refine h.clean r hlt fun hus => hu' ?_
+      refine grown_usable (fun q hq => ?_) (fun q hq => ?_) (fun f hf => ?_) hus
+      · rw [hS]; show (enterEffC s.S cr (t.lent K.sig) (sh.at s.S.P.length)).P[q]? = _; rw [h₁, h₂]; exact grafts_old hq
+      · rw [hS]; exact (h₆ q).trans ((ite_eq_right (by rw [h₂]; omega)).trans (ite_eq_right (show ¬ s.S.P.length ≤ q by omega)))
+      · rw [hS]; exact (hpush.mem f).2 (.inr hf)
+
+end
+
+/-! ## The end of the created context (B7.11; S2 C7) -/
+
+/-- The pattern of a created context that can end: it has yielded nothing, its own places have no anchor, and those of the other contexts have external ones only. -/
+def Pat.ending (p : Pat) : Prop := p.settled 0 ∧ (∀ k < p.P.length, p.s.pframe k = some 1 → p.s.D k = []) ∧ (∀ k < p.P.length, p.s.pframe k ≠ some 1 → ∀ j ∈ p.s.D k, j < p.ext) ∧ ∀ b < p.A.length, p.s.ExercisableAt b .modify → p.ext ≤ b
+
+instance (p : Pat) : Decidable p.ending := by unfold Pat.ending; infer_instance
+
+section
+variable {p : Pat} {α π κ ν : Nat → Nat} {s s' : Shared} {c f : Nat} {o : Obs} {w : Edge × Option LVal} {V : List (Option Nat)} {L Y : List Nat}
+
+/-- In a pattern without yielded role, no role is one. -/
+theorem Pat.settled.unlent {p : Pat} (h : p.settled 0) (i : Nat) : p.Inner i → ¬ p.Lent i := fun hi ⟨_, hl⟩ => by
+  cases hy : p.A[i]? with
+  | none => rw [hy] at hl; exact hl
+  | some y =>
+    rw [hy] at hl
+    obtain ⟨ya, n, hn, hne⟩ := hl
+    have := h.2.1 i hi.2 hi.1 y hy ya
+    cases hh : y.holder with
+    | place => rw [hh] at hn; cases hn
+    | frame m =>
+      rw [hh] at hn this
+      have hne : m ≠ 1 := fun e => hne (by rw [e] at hn; cases hn; rfl)
+      match m, hne, this with
+      | 0, _, h => exact h
+      | 1, h, _ => exact h rfl
+      | n + 2, _, h => exact absurd h (Nat.not_lt_zero _)
+
+/-- After the initial frame of the context, an active authority survives exactly if the frame does not hold it, itself or by a place (S1 §73.4). -/
+theorem survives_end (hk : KInvCA s.S) (hc : c ≠ 0) (hstk : s.S.stk c = [f]) {b : Nat} {z : Authority} (hz : s.S.A[b]? = some z) (za : z.active = true) :
+    Survives (s.S.view c) (s.S.view c).F.tail b ↔ ¬ Ours s.S c z.holder := by
+  have hlive : s.S.Live c := SC.live_of_stk (by rw [hstk]; nofun)
+  have hpop := termEffC_pop hk.1.1.1.nodup (by rw [hstk]; rfl) (hk.1.1.1.rooted c hc hlive)
+  rw [show (s.S.stk c).headD 0 = f by rw [hstk]; rfl] at hpop
+  have htail : ∀ {h}, h ∈ (s.S.view c).F.tail ↔ h ∈ s.S.frames ∧ h ≠ f := fun {h} => (ReparentAux.Pop.view_tail hk.1.1.1.nodup hpop).trans (ReparentAux.Pop.mem_frames hk.1.1.1.nodup hpop)
+  have hl := hk.1.1.2.holders b z hz za
+  unfold Survives
+  rw [show (s.S.view c).A[b]? = some z from hz]
+  show z.active = true ∧ HolderLive _ z.holder ↔ _
+  unfold Ours
+  cases hh : z.holder with
+  | frame g =>
+    rw [hh] at hl
+    dsimp only
+    rw [hstk]
+    exact ⟨fun h e => (htail.1 h.2).2 (List.mem_singleton.1 e), fun h => ⟨za, htail.2 ⟨hl, fun e => h (List.mem_singleton.2 e)⟩⟩⟩
+  | place r =>
+    rw [hh] at hl
+    dsimp only
+    rw [hstk]
+    have hu : (s.S.view c).Usable r := (usable_mem_congr (t := s.S.flat) (F' := (s.S.view c).F) fun _ => SC.mem_view_F hlive).2 hl
+    obtain ⟨h', k₁, k₂⟩ := hu.frameOf
+    have k₁' : FrameOf s.S.flat r h' := (FrameOf.congr (s := s.S.flat) (s' := s.S.view c) rfl).1 k₁
+    constructor
+    · rintro h ⟨g, hg, e⟩
+      cases List.mem_singleton.1 hg
+      obtain ⟨h'', m₁, m₂⟩ := S3.Usable.frameOf (s := { s.S.view c with F := (s.S.view c).F.tail }) h.2
+      have m₁ : FrameOf s.S.flat r h'' := (FrameOf.congr (s := s.S.flat) (s' := { s.S.view c with F := (s.S.view c).F.tail }) rfl).1 m₁
+      exact (htail.1 m₂).2 (m₁.det (pframe_iff.1 e))
+    · exact fun h => ⟨za, usable_in hu k₁ (htail.2 ⟨(SC.mem_view_F hlive).1 k₂, fun e => h ⟨f, .head _, by rw [← e]; exact pframe_iff.2 k₁'⟩⟩)⟩
+
+/-- **The C7 of a created context is legal** (B7.11; S2 C7), if no content of its frame owes its end. -/
+theorem Among.finishes (h : Among p α π κ s c) (hp : p.ending) (hc : c ≠ 0) (hstk : s.S.stk c = [f]) (hd : ∀ k < p.P.length, p.s.pframe k = some 1 → isLeaf p.P k → s.V (π k) ≠ some 49) :
+    Legal c (.finish : Demand Θf) s ∧ (∀ b, s.S.flat.Active b → Outside p α b → Survives (s.S.view c) (s.S.view c).F.tail b) ∧ ∀ q, s.S.flat.Usable q → s.S.flat.pframe q ≠ some f → ∀ x ∈ s.S.D q, Outside p α x ∧ s.S.flat.Active x := by
+  obtain ⟨hset, hown, hfar, hin⟩ := hp
+  have hk := h.here.kernel
+  have hf := h.here.fit
+  have hw : WF3 s.S.flat := hk.1.1.2
+  have htop : (s.S.view c).top = f := SC.view_top hstk
+  have out : ∀ b, s.S.flat.Active b → Outside p α b → Survives (s.S.view c) (s.S.view c).F.tail b := fun b ⟨z, hz, za⟩ ho => by
+    obtain ⟨-, h₂, h₃⟩ := hf.shut b z hz za ho
+    refine (survives_end hk hc hstk hz za).2 fun hh => ?_
+    unfold Ours at hh
+    cases hzh : z.holder with
+    | frame g => rw [hzh, hstk] at hh; exact h₂ (by rw [hzh, htop, List.mem_singleton.1 hh])
+    | place r =>
+      rw [hzh, hstk] at hh
+      obtain ⟨g, hg, e⟩ := hh
+      cases List.mem_singleton.1 hg
+      obtain ⟨k, hk', rfl, -⟩ := hf.framed (by rw [htop]; exact pframe_iff.1 e)
+      exact h₃ k hk' hzh
+  have anc : ∀ q, s.S.flat.Usable q → s.S.flat.pframe q ≠ some f → ∀ x ∈ s.S.D q, Outside p α x ∧ s.S.flat.Active x := fun q hu hq x hx => by
+    refine ⟨?_, hk.1.2.1.1.2.2.1 q hu x hx⟩
+    by_cases hin' : ∃ k < p.P.length, q = π k
+    · obtain ⟨k, hk₀, rfl⟩ := hin'
+      obtain ⟨j, hj, rfl⟩ := ((hf.deps k hk₀).1 x).1 hx
+      exact hf.outside_ext (hfar k hk₀ (fun e => hq (by rw [← htop]; exact hf.frame (pframe_iff.1 e))) j hj)
+    · exact fun i hi e => hset.unlent i hi ((hf.apart q _ (List.getElem?_eq_getElem hu.lt) fun k hk e => hin' ⟨k, hk, e⟩).2.2 x hx i hi e)
+  refine ⟨finish_legal hk h.here.lib hc hstk ⟨fun q hu hq x hx => ⟨x, .head _, out x (anc q hu hq x hx).2 (anc q hu hq x hx).1⟩, fun j z hz zo hs => ?_, fun q hu hq l hl => ?_⟩ fun q _ hq => ?_, out, anc⟩
+  · -- the origin of what survives is outside
+    have za : z.active = true := by unfold Survives at hs; rw [show (s.S.view c).A[j]? = some z from hz] at hs; exact hs.1
+    have hno := (survives_end hk hc hstk hz za).1 hs
+    obtain ⟨t, ht⟩ := Option.ne_none_iff_exists'.1 zo
+    have hm : t ∈ s.S.flat.ancs j := by
+      have : s.S.flat.org j = some t := by unfold S3.org; rw [show s.S.flat.A[j]? = some z from hz]; exact ht
+      rw [show s.S.flat.ancs j = t :: s.S.flat.ancs t from chain_cons this (hw.origins j z t hz ht)]; exact .head _
+    have hat : s.S.flat.Active t := (hk.1.2.1.1.2.1 j z t hz ht).elim fun v hv => ⟨v, hv.1, hv.2.2.2 za⟩
+    have hout : Outside p α j := fun i hi e => by
+      subst e
+      obtain ⟨y, hy⟩ : ∃ y, p.A[i]? = some y := ⟨_, List.getElem?_eq_getElem hi.2⟩
+      obtain ⟨z', hz', hza, hr⟩ := hf.row i y hi.1 hy
+      cases hz.symm.trans hz'
+      have ya := hza.symm.trans za
+      obtain ⟨-, -, -, h₄, -⟩ := hr ya
+      have hl := hset.2.1 i hi.2 hi.1 y hy ya
+      apply hno
+      cases hh : y.holder with
+      | place k =>
+        rw [hh] at hl h₄
+        rw [show z.holder = .place (π k) from h₄]
+        exact ⟨f, by rw [hstk]; exact .head _, by rw [← htop]; exact hf.frame (pframe_iff.1 hl)⟩
+      | frame n =>
+        rw [hh] at hl h₄
+        match n, hl, h₄ with
+        | 0, hl, _ => exact hl.elim
+        | 1, _, h₄ => rw [show z.holder = .frame (s.S.view c).top from h₄, htop]; show f ∈ s.S.stk c; rw [hstk]; exact .head _
+        | n + 2, hl, _ => exact absurd hl (Nat.not_lt_zero _)
+    exact ⟨t, hm, out t hat fun i hi e => hset.unlent i hi ((hf.shut j z hz za hout).1 t ht i hi e)⟩
+  · obtain ⟨k, hk', rfl, -⟩ := hf.framed (by rw [htop]; exact pframe_iff.1 hq)
+    obtain ⟨t, ht, rfl⟩ := (hf.region hk hk').1 hl
+    exact ⟨hf.pins t (region_lt ht), unpinnedF _⟩
+  · obtain ⟨hu, hn⟩ : s.S.flat.Usable q ∧ ¬ (termEffC s.S c).flat.Usable q := hq.resolve_left id
+    have hlive : s.S.Live c := SC.live_of_stk (by rw [hstk]; nofun)
+    have hpop := termEffC_pop hk.1.1.1.nodup (by rw [hstk]; rfl) (hk.1.1.1.rooted c hc hlive)
+    rw [show (s.S.stk c).headD 0 = f by rw [hstk]; rfl] at hpop
+    have hfq : FrameOf s.S.flat q f := Classical.byContradiction fun hne => hn (by
+      obtain ⟨h', k₁, k₂⟩ := hu.frameOf
+      have hne' : h' ≠ f := fun e => hne (e ▸ k₁)
+      exact S3.Usable.mono (s := (termEffC s.S c).flat) (s' := { s.S.flat with F := (termEffC s.S c).frames }) rfl (fun _ h => h) (fun _ h => h) (usable_in hu k₁ ((ReparentAux.Pop.mem_frames hk.1.1.1.nodup hpop).2 ⟨k₂, hne'⟩)))
+    obtain ⟨k, hk', rfl, hpk⟩ := hf.framed (by rw [htop]; exact hfq)
+    show ∀ v ∈ ((region s.S (π k)).map fun l => (l, s.V l)).map (·.2), v ≠ some 49
+    intro v hv
+    obtain ⟨_, hx, rfl⟩ := List.mem_map.1 hv
+    obtain ⟨l, hl, rfl⟩ := List.mem_map.1 hx
+    obtain ⟨t, ht, rfl⟩ := (hf.region hk hk').1 hl
+    refine hd t (region_lt ht) ((hf.framed_role (region_lt ht)).1 ?_) (mem_footprint.1 ht).2.1
+    obtain ⟨a', b', h₂, h₃, h₄⟩ := hw.ownerOf (mem_footprint.1 hl).2.2
+    rw [htop]
+    cases hfq with
+    | frame hz ho => cases (show s.S.P[π k]? = some b' from h₃).symm.trans hz; exact .frame h₂ (h₄.trans ho)
+    | place hz ho hfo => cases (show s.S.P[π k]? = some b' from h₃).symm.trans hz; exact .place h₂ (h₄.trans ho) hfo
+
+/-- What a C7 changes (S2 C7; S1 §73): the places keep their records; the authorities that survive too, with the first surviving origin of their chain; the anchors are renewed in the same way; and the context has completed. -/
+theorem finish_facts (hk : KInvCA s.S) (hs : Succ c (.finish : Demand Θf) s o w s') (hstk : s.S.stk c = [f]) :
+    s'.S.P = s.S.P ∧ s'.S.dead = s.S.dead ∧ s'.S.I = s.S.I ∧ s'.S.pins = s.S.pins ∧ s'.L = s.L ∧ s'.S.C.length = s.S.C.length ∧ (∀ q, s'.S.D q = (s.S.D q).map fun x => (firstSurv (s.S.view c) (s.S.view c).F.tail (x :: (s.S.view c).ancs x)).getD x) ∧
+      (∀ b, s'.S.A[b]? = (s.S.A[b]?).map (exitG (s.S.view c) (s.S.view c).F.tail b)) ∧ (∀ q, s'.S.flat.Usable q ↔ s.S.flat.Usable q ∧ s.S.flat.pframe q ≠ some f) ∧ (∀ l, (isLeaf s.S.P l → s.S.flat.Usable l → s.S.flat.pframe l ≠ some f) → s'.V l = s.V l) ∧
+      lifeOf s'.S c = some .done ∧ ∀ b, b ≠ c → lifeOf s'.S b = lifeOf s.S b := by
+  obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
+  have hS : s'.S = termEffC s.S c := hS
+  have hlive : s.S.Live c := SC.live_of_stk (by rw [hstk]; nofun)
+  have hpop := termEffC_pop hk.1.1.1.nodup (by rw [hstk]; rfl) (hk.1.1.1.rooted c hpre.nonInitial hlive)
+  rw [show (s.S.stk c).headD 0 = f by rw [hstk]; rfl] at hpop
+  have hfr : ∀ g, g ∈ (termEffC s.S c).frames ↔ g ∈ s.S.frames ∧ g ≠ f := fun g => ReparentAux.Pop.mem_frames hk.1.1.1.nodup hpop
+  have hus : ∀ q, s'.S.flat.Usable q ↔ s.S.flat.Usable q ∧ s.S.flat.pframe q ≠ some f := fun q => by
+    rw [hS]
+    constructor
+    · intro hu
+      obtain ⟨g, k₁, k₂⟩ := hu.frameOf
+      have hu₀ : s.S.flat.Usable q := S3.Usable.mono (s := s.S.flat) (s' := (termEffC s.S c).flat) rfl (fun g hg => ((hfr g).1 hg).1) (fun _ h => h) hu
+      have k₁ : FrameOf s.S.flat q g := (FrameOf.congr (s := s.S.flat) (s' := (termEffC s.S c).flat) rfl).1 k₁
+      exact ⟨hu₀, fun e => ((hfr g).1 k₂).2 (Option.some.inj ((pframe_iff.2 k₁).symm.trans e))⟩
+    · rintro ⟨hu, hne⟩
+      obtain ⟨g, k₁, k₂⟩ := hu.frameOf
+      exact S3.Usable.mono (s := (termEffC s.S c).flat) (s' := { s.S.flat with F := (termEffC s.S c).frames }) rfl (fun _ h => h) (fun _ h => h) (usable_in hu k₁ ((hfr g).2 ⟨k₂, fun e => hne (e ▸ pframe_iff.2 k₁)⟩))
+  refine ⟨by rw [hS]; rfl, by rw [hS]; rfl, by rw [hS]; rfl, by rw [hS]; rfl, hs.2.2.2.2.1, by rw [hS]; exact hpop.len, fun q => by rw [hS]; rfl, fun b => by rw [hS]; exact exit_A_get _ _, hus, fun l hl => ?_, ?_, fun b hb => ?_⟩
+  · refine (congrFun hs.2.2.2.1 l).trans (ite_eq_right ?_)
+    rintro (hm | ⟨h₁, h₂, h₃⟩)
+    · cases hm
+    · have h₃ : ¬ (termEffC s.S c).flat.Usable l := h₃
+      rw [← hS] at h₃
+      exact h₃ ((hus l).2 ⟨h₂, hl h₁ h₂⟩)
+  · have hlt : c < s.S.C.length := Nat.lt_of_not_le fun h => by unfold SC.stk at hstk; rw [List.getElem?_eq_none h] at hstk; cases hstk
+    unfold lifeOf
+    rw [hS, termEffC_C_get, List.getElem?_eq_getElem hlt]
+    simp
+  · unfold lifeOf
+    rw [hS, termEffC_C_get]
+    cases s.S.C[b]? with
+    | none => rfl
+    | some x => simp only [Option.map_some, ite_eq_right (Ne.symm hb)]; split <;> rfl
+
+/-- **The C7 of a created context touches its own things only** (B7.1; B7.11): what it had received is ended with it, and no place depends on that any more. -/
+theorem Among.ended (h : Among p α π κ s c) (hp : p.ending) (hc : c ≠ 0) (hstk : s.S.stk c = [f]) (hs : Succ c (.finish : Demand Θf) s o w s') (hd : ∀ k < p.P.length, p.s.pframe k = some 1 → isLeaf p.P k → s.V (π k) ≠ some 49)
+    (hY : ∀ i ∈ Y, p.Inner i) (hL : ∀ k ∈ L, k < p.P.length ∧ HasRight p.s .modify k ∧ p.s.pframe k ≠ some 1) :
+    Aside c (L.map π) (Y.map α) s s' ∧ s'.S.C.length = s.S.C.length ∧ lifeOf s'.S c = some .done ∧ ∀ k < p.P.length, p.s.pframe k ≠ some 1 → isLeaf p.P k → s'.V (π k) = s.V (π k) := by
+  obtain ⟨-, out, anc⟩ := h.finishes hp hc hstk hd
+  obtain ⟨hset, hown, hfar, hin⟩ := hp
+  have hk := h.here.kernel
+  have hf := h.here.fit
+  have hw : WF3 s.S.flat := hk.1.1.2
+  have htop : (s.S.view c).top = f := SC.view_top hstk
+  obtain ⟨hP, hdd, hI, hpn, hL', hlC, hD, hA, hus, hV, hdone, hlife⟩ := finish_facts hk hs hstk
+  have ours : ∀ {q}, s.S.flat.pframe q = some f → Ours s.S c (.place q) := fun e => ⟨f, by rw [hstk]; exact .head _, e⟩
+  -- a role is ended, and what is no role goes on
+  have role : ∀ i, p.Inner i → ∀ z, s.S.A[α i]? = some z → z.active = true → Ours s.S c z.holder := fun i hi z hz za => by
+    obtain ⟨y, hy⟩ : ∃ y, p.A[i]? = some y := ⟨_, List.getElem?_eq_getElem hi.2⟩
+    obtain ⟨z', hz', hza, hr⟩ := hf.row i y hi.1 hy
+    cases hz.symm.trans hz'
+    have ya := hza.symm.trans za
+    obtain ⟨-, -, -, h₄, -⟩ := hr ya
+    have hl := hset.2.1 i hi.2 hi.1 y hy ya
+    cases hh : y.holder with
+    | place k =>
+      rw [hh] at hl h₄
+      rw [show z.holder = .place (π k) from h₄]
+      exact ours (by rw [← htop]; exact hf.frame (pframe_iff.1 hl))
+    | frame n =>
+      rw [hh] at hl h₄
+      match n, hl, h₄ with
+      | 0, hl, _ => exact hl.elim
+      | 1, _, h₄ => rw [show z.holder = .frame (s.S.view c).top from h₄, htop]; show f ∈ s.S.stk c; rw [hstk]; exact .head _
+      | n + 2, hl, _ => exact absurd hl (Nat.not_lt_zero _)
+  have goes : ∀ {b : Nat} {y : Authority}, s.S.A[b]? = some y → y.active = true → ¬ Ours s.S c y.holder → s'.S.A[b]? = some y := fun {b y} hy ya hno => by
+    have hs := (survives_end hk hc hstk hy ya).2 hno
+    have hout : Outside p α b := fun i hi e => hno (role i hi y (e ▸ hy) ya)
+    rw [hA, hy]
+    show some (exitG _ _ b y) = _
+    unfold exitG
+    rw [ite_eq_left hs]
+    cases hyo : y.origin with
+    | none => rfl
+    | some t =>
+      have hat : s.S.flat.Active t := (hk.1.2.1.1.2.1 b y t hy hyo).elim fun v hv => ⟨v, hv.1, hv.2.2.2 ya⟩
+      have hso : (s.S.view c).org b = some t := by unfold S3.org; rw [show (s.S.view c).A[b]? = some y from hy]; exact hyo
+      have hanc : (s.S.view c).ancs b = t :: (s.S.view c).ancs t := chain_cons hso (hw.origins b y t hy hyo)
+      have hst := out t hat fun i hi e => hset.unlent i hi ((hf.shut b y hy ya hout).1 t hyo i hi e)
+      show some { y with origin := firstSurv _ _ _ } = some y
+      rw [hanc]; unfold firstSurv; rw [List.find?_cons_of_pos (by simpa using hst), ← hyo]
+  -- the anchors of a place that is not of the frame are the same
+  have same : ∀ r < s.S.P.length, s.S.flat.pframe r ≠ some f → s'.S.D r = s.S.D r := fun r hr hne => by
+    rw [hD]
+    by_cases hu : s.S.flat.Usable r
+    · refine (List.map_congr_left fun x hx => ?_).trans (List.map_id' _)
+      have hst := out x (anc r hu hne x hx).2 (anc r hu hne x hx).1
+      unfold firstSurv
+      rw [List.find?_cons_of_pos (by simpa using hst)]; rfl
+    · rw [h.clean r hr hu]; rfl
+  have none : ∀ r < s.S.P.length, s.S.flat.pframe r = some f → s'.S.D r = [] ∧ s.S.D r = [] := fun r hr e => by
+    obtain ⟨k, hk', rfl, hp⟩ := hf.framed (by rw [htop]; exact pframe_iff.1 e)
+    have : s.S.D (π k) = [] := List.eq_nil_iff_forall_not_mem.2 fun x hx => by
+      obtain ⟨j, hj, -⟩ := ((hf.deps k hk').1 x).1 hx
+      rw [hown k hk' (pframe_iff.2 hp)] at hj; cases hj
+    exact ⟨by rw [hD, this]; rfl, this⟩
+  have nof : ∀ {r}, ¬ Ours s.S c (.place r) → s.S.flat.pframe r ≠ some f := fun hno e => hno (ours e)
+  refine ⟨⟨fun b y hy ya hno => goes hy ya hno, fun b y' hy' ya' => .inl ?_, fun r z hz => .inl (by rw [← hP]; exact hz), fun r hr hno => ⟨by rw [hdd], fun x => by rw [same r hr (nof hno)], fun _ => ?_⟩, fun r hr x hx => .inl ?_, hpn, hL', fun l hl => ?_, fun b hb _ => hlife b hb, fun hcl r hr hu => ?_, fun e he => ⟨fun hne => absurd hdone hne, fun _ => ⟨?_, fun r hr hm => ?_⟩⟩⟩, hlC, hdone, fun k hk₀ hne _ => hV _ fun _ _ e => hne ((hf.framed_role hk₀).1 (by rw [htop]; exact pframe_iff.1 e))⟩
+  · obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 ((hA b).symm.trans hy')
+    have hs' := exitG_active ya'
+    have ya : y.active = true := by unfold Survives at hs'; rw [show (s.S.view c).A[b]? = some y from hy] at hs'; exact hs'.1
+    have := goes hy ya ((survives_end hk hc hstk hy ya).1 hs')
+    rw [hy']  at this; rw [hy, Option.some.inj this]
+  · have hv := hV r fun _ _ => nof hno
+    exact ⟨fun e => by rw [hI]; exact e, fun e => by rw [hv]; exact e, fun _ => ⟨by rw [hI], hv⟩⟩
+  · have hr₀ : r < s.S.P.length := by rw [← hP]; exact hr
+    refine ⟨hr₀, ?_⟩
+    by_cases e : s.S.flat.pframe r = some f
+    · rw [(none r hr₀ e).1] at hx; cases hx
+    · rw [← same r hr₀ e]; exact hx
+  · obtain ⟨k, hk₀, rfl⟩ := List.mem_map.1 hl
+    obtain ⟨g₁, g₂, -⟩ := hL k hk₀
+    exact hf.right hk (in_ext hin) g₁ g₂
+  · have hr₀ : r < s.S.P.length := by rw [← hP]; exact hr
+    by_cases e : s.S.flat.pframe r = some f
+    · exact (none r hr₀ e).1
+    · rw [same r hr₀ e]; exact hcl r hr₀ fun hu₀ => hu ((hus r).2 ⟨hu₀, e⟩)
+  · obtain ⟨i, hi, rfl⟩ := List.mem_map.1 he
+    rintro ⟨y', hy', ya'⟩
+    obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 ((hA _).symm.trans (show s'.S.A[α i]? = some y' from hy'))
+    have hs' := exitG_active ya'
+    have ya : y.active = true := by unfold Survives at hs'; rw [show (s.S.view c).A[α i]? = some y from hy] at hs'; exact hs'.1
+    exact (survives_end hk hc hstk hy ya).1 hs' (role i (hY i hi) y hy ya)
+  · obtain ⟨i, hi, rfl⟩ := List.mem_map.1 he
+    have hr₀ : r < s.S.P.length := by rw [← hP]; exact hr
+    by_cases e : s.S.flat.pframe r = some f
+    · rw [(none r hr₀ e).1] at hm; cases hm
+    · rw [same r hr₀ e] at hm
+      by_cases hu : s.S.flat.Usable r
+      · exact (anc r hu e _ hm).1 i (hY i hi) rfl
+      · rw [h.clean r hr₀ hu] at hm; cases hm
+
+end
+
+end Ern.Corpus.ControlFlow.Roles

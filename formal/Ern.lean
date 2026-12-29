@@ -90,6 +90,7 @@ import Ern.ControlFlow.Capacity
 import Ern.ControlFlow.Channel
 import Ern.ControlFlow.Closed
 import Ern.ControlFlow.Complete
+import Ern.ControlFlow.Completion
 import Ern.ControlFlow.Composed
 import Ern.ControlFlow.Concert
 import Ern.ControlFlow.Concerted
@@ -178,6 +179,7 @@ import Ern.ControlFlow.Scope
 import Ern.ControlFlow.Selection
 import Ern.ControlFlow.Sequential
 import Ern.ControlFlow.Shapes
+import Ern.ControlFlow.Sending
 import Ern.ControlFlow.Site
 import Ern.ControlFlow.Solve
 import Ern.ControlFlow.Sound
