@@ -136,6 +136,9 @@ def SameStage (T : ResultSlot Θ) (s : UnitShape) (st st' : Shared) : Prop := �
 
 theorem SameStage.of_eq {st st' : Shared} (e : st' = st) : SameStage T s st st' := by subst e; exact fun _ _ _ => ⟨rfl, fun _ => rfl⟩
 
+theorem SameStage.trans {st st' st'' : Shared} (h : SameStage T s st st') (h' : SameStage T s st' st'') : SameStage T s st st'' := fun i hi hl =>
+  ⟨(h' i hi hl).1.trans (h i hi hl).1, fun ho => ((h' i hi hl).2 ho).trans ((h i hi hl).2 ho)⟩
+
 theorem Whole.keep {st st' : Shared} (hs : SameStage T s st st') (hw : Whole T s st) : Whole T s st' := fun i hi hl => (hs i hi hl).1.trans (hw i hi hl)
 
 theorem Chosen.keep {st st' : Shared} {w : Way} {n : Nat} (hf : h.Formed s) (ho : Ordinary Θ (T.place + h.disc)) (hs : SameStage T s st st') (hc : Chosen T h s w n st) : Chosen T h s w n st' := by
@@ -386,11 +389,11 @@ theorem others_ask {R : IdSet} {c : Nat} {σ : Config (Ctl Θ Empty)} (ho : Othe
       · exact hu h
 
 /-- **One transition of any context, in an activation of a function with a channel** (B4.6.1; B5.1.2–3): the activation goes on, the reads of the discriminant are those that this transition adds, and a return that is
-selected stays so, with its reason; or this transition
+selected stays so, with its reason, and the leaves of `P` keep their initialization and their ordinary contents; or this transition
 is the request that ends its body, its final O4, of a return that is selected: its `P` is prepared, and its reason is that of the alternative that `P` holds. -/
 theorem renders_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) (hord : Ordinary Θ (T.place + h.disc)) {c : Nat} {I : Invocation} {K : List (Kont Θ Empty)} {B : List Nat} {n : Nat}
     {δ : Option Way} {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hi : Renders T h s P c I K B n δ σ) (hstep : Step P (Ext.empty Θ) m σ a (.running σ')) :
-    (∃ δ', Renders T h s P c I K B (n + (discriminates T h c (σ, a)).toNat) δ' σ' ∧ ∀ w, δ = some w → δ' = some w) ∨
+    (∃ δ', Renders T h s P c I K B (n + (discriminates T h c (σ, a)).toNat) δ' σ' ∧ ∀ w, δ = some w → δ' = some w ∧ SameStage T s σ.st σ'.st) ∨
       ∃ q o ls k w, δ = some w ∧ σ.Q c = some q ∧ q.kont = .frame I :: K ∧ a = .op c (.core I.request) o ls k ∧ Succ c (I.request : Demand Θ) σ.st o (result σ.st.S (I.request : Demand Θ) o) σ'.st ∧ Chosen T h s w n σ.st ∧ n ≤ 1 := by
   have hc : Counted σ.st.S σ'.st.S := (run_counted (Ext.empty_lawful m) (.cons hstep (.nil _))).1
   have hk' : KInvCA σ'.st.S := run_kInvCA (Ext.empty_lawful m) hdd (.cons hstep (.nil _)) hi.kernel
@@ -456,8 +459,8 @@ theorem renders_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) 
         rcases heff with e | ⟨d, o, hr, hs⟩
         · rw [e]; exact hi.staged
         · exact staged_step hi.kernel hs hi.staged hframe
-      have finish : ∀ {n'} {δ₀ : Option Way} (δ'), Standing T h s ((Kont.frame I :: K).map Kont.bare) σ'.st n' δ' q' → (∀ w, δ₀ = some w → δ' = some w) →
-          ∃ δ', Renders T h s P a.ctx I K B n' δ' σ' ∧ ∀ w, δ₀ = some w → δ' = some w := fun δ' hst hδ =>
+      have finish : ∀ {n'} {δ₀ : Option Way} (δ'), Standing T h s ((Kont.frame I :: K).map Kont.bare) σ'.st n' δ' q' → (∀ w, δ₀ = some w → δ' = some w ∧ SameStage T s σ.st σ'.st) →
+          ∃ δ', Renders T h s P a.ctx I K B n' δ' σ' ∧ ∀ w, δ₀ = some w → δ' = some w ∧ SameStage T s σ.st σ'.st := fun δ' hst hδ =>
         ⟨δ', ⟨hl', hk', hstaged, ⟨q', hq', hu', hstk', ⟨N', hN'⟩, ⟨v, hin'⟩, hst⟩, hoth, hi.status⟩, hδ⟩
       -- a transition without request
       have silent : request P q = none → SameStage T s σ.st σ'.st ∧ discriminates T h a.ctx (σ, a) = false := fun hr => by
@@ -469,7 +472,7 @@ theorem renders_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) 
       -- the requests of a return
       have est : ∀ {r : Returning Θ Empty} {i : Nat} {J : List (Kont Θ Empty)} {l : List (Head Θ Empty × Option Nat)}, r.Formed T h s → (∀ κ ∈ J, Clears T κ) →
           Establishing T h r i (J ++ .block T.ret none :: (Kont.frame I :: K).map Kont.bare) l q → Known T h s r σ.st n l q.env →
-          ∃ δ', Renders T h s P a.ctx I K B (n + (discriminates T h a.ctx (σ, a)).toNat) δ' σ' ∧ ∀ w, (none : Option Way) = some w → δ' = some w := by
+          ∃ δ', Renders T h s P a.ctx I K B (n + (discriminates T h a.ctx (σ, a)).toNat) δ' σ' ∧ ∀ w, (none : Option Way) = some w → δ' = some w ∧ SameStage T s σ.st σ'.st := by
         intro r i J l hr hJ hpos hkn
         obtain ⟨e, hm⟩ := hmv
         obtain ⟨ph, env, pay, cur, k, nx⟩ := q
@@ -604,13 +607,13 @@ theorem renders_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) 
           obtain ⟨ph, env, pay, cur, k, nx⟩ := q
           simp only at hcur hk hu; subst hcur
           cases hm with
-          | exit => exact finish _ (.leaves (.path hk hJ (.inl rfl)) (keep hch)) fun _ h => h
+          | exit => exact finish _ (.leaves (.path hk hJ (.inl rfl)) (keep hch)) fun _ h => ⟨h, hsame⟩
           | complete => exact hu.elim
         | leaves hs hch =>
           rw [hcount]; obtain ⟨e, hm⟩ := hmv
           rcases leaves_step hch.target hu hs hm with h₁ | ⟨h₁, h₂⟩
-          · exact finish _ (.leaves h₁ (keep hch)) fun _ h => h
-          · exact finish _ (.landed h₁ h₂ (keep hch)) fun _ h => h
+          · exact finish _ (.leaves h₁ (keep hch)) fun _ h => ⟨h, hsame⟩
+          · exact finish _ (.landed h₁ h₂ (keep hch)) fun _ h => ⟨h, hsame⟩
         | landed hcur hk => exact absurd ⟨hKne, hk, .inl hcur⟩ hncross
       · exact est hr hJ hpos hkn
   · -- another context
@@ -638,7 +641,7 @@ theorem renders_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) 
           rcases hp with rfl | rfl <;> exact ⟨by omega, by omega⟩
     have hcount : discriminates T h c (σ, a) = false := not_discriminates fun d o ls k' e p _ => hac (by rw [e]; rfl)
     rw [hcount]
-    refine ⟨δ, ⟨hl', hk', hsame.2, ⟨q, hq', hu, hstk'.trans hstk, ⟨N, hN⟩, ⟨v, hin.mono (shown_le hc)⟩, ?_⟩, hoth, hi.status⟩, fun _ h => h⟩
+    refine ⟨δ, ⟨hl', hk', hsame.2, ⟨q, hq', hu, hstk'.trans hstk, ⟨N, hN⟩, ⟨v, hin.mono (shown_le hc)⟩, ?_⟩, hoth, hi.status⟩, fun _ h => ⟨h, hsame.1⟩⟩
     show Standing T h s _ σ'.st n δ q
     cases hstand with
     | entering h₁ h₂ h₃ h₄ => exact .entering h₁ h₂ h₃ h₄

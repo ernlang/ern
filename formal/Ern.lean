@@ -94,6 +94,7 @@ import Ern.ControlFlow.Covered
 import Ern.ControlFlow.Defer
 import Ern.ControlFlow.Delivery
 import Ern.ControlFlow.Demand
+import Ern.ControlFlow.Departure
 import Ern.ControlFlow.Derive
 import Ern.ControlFlow.Designate
 import Ern.ControlFlow.Designated
@@ -123,6 +124,7 @@ import Ern.ControlFlow.Isolation
 import Ern.ControlFlow.Judgment
 import Ern.ControlFlow.Known
 import Ern.ControlFlow.Literal
+import Ern.ControlFlow.LocalUse
 import Ern.ControlFlow.Located
 import Ern.ControlFlow.Machine
 import Ern.ControlFlow.Modular

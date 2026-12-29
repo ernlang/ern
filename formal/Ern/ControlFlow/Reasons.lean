@@ -248,18 +248,18 @@ variable {T : ResultSlot Θ} {c : Nat} {I : Invocation} {K : List (Kont Θ Empty
 def discriminations (T : ResultSlot Θ) (h : Channel) (c : Nat) (hist : List (Config (Ctl Θ Empty) × Act Θ Empty)) : Nat := hist.countP (discriminates T h c)
 
 /-- **An activation of a function with a channel, on every prefix** (B4.6.1; B5.1.2–3), whatever the contexts that act: it is still there, with the return that it has selected, if any, or it has performed the final O4 of this
-return. The O9 of the discriminant are counted on the actual history. -/
+return. From the selection to the state before this O4, the leaves of `P` stay `Init`, with their ordinary contents. The O9 of the discriminant are counted on the actual history. -/
 theorem renders_run (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) (hord : Ordinary Θ (T.place + h.disc)) {s₀ st : RunState (Ctl Θ Empty)} {hist : List (Config (Ctl Θ Empty) × Act Θ Empty)}
     (hr : Run (Step P (Ext.empty Θ) m) s₀ hist st) : ∀ {σ : Config (Ctl Θ Empty)} {n : Nat} {δ : Option Way}, s₀ = .running σ → Renders T h s P c I K B n δ σ →
-      (∀ σ', st = .running σ' ∨ st = .stopped σ' → ∃ δ', Renders T h s P c I K B (n + discriminations T h c hist) δ' σ' ∧ ∀ w, δ = some w → δ' = some w) ∨
+      (∀ σ', st = .running σ' ∨ st = .stopped σ' → ∃ δ', Renders T h s P c I K B (n + discriminations T h c hist) δ' σ' ∧ ∀ w, δ = some w → δ' = some w ∧ SameStage T s σ.st σ'.st) ∨
         ∃ h₁ h₂ σ₂ σ₃ a q o ls k w, hist = h₁ ++ (σ₂, a) :: h₂ ∧ Run (Step P (Ext.empty Θ) m) s₀ h₁ (.running σ₂) ∧ Step P (Ext.empty Θ) m σ₂ a (.running σ₃) ∧ Run (Step P (Ext.empty Θ) m) (.running σ₃) h₂ st ∧
-          Renders T h s P c I K B (n + discriminations T h c h₁) (some w) σ₂ ∧ (∀ w', δ = some w' → w' = w) ∧ σ₂.Q c = some q ∧ q.kont = .frame I :: K ∧ a = .op c (.core I.request) o ls k ∧
+          Renders T h s P c I K B (n + discriminations T h c h₁) (some w) σ₂ ∧ (∀ w', δ = some w' → w' = w ∧ SameStage T s σ.st σ₂.st) ∧ σ₂.Q c = some q ∧ q.kont = .frame I :: K ∧ a = .op c (.core I.request) o ls k ∧
           Succ c (I.request : Demand Θ) σ₂.st o (result σ₂.st.S (I.request : Demand Θ) o) σ₃.st ∧ Chosen T h s w (n + discriminations T h c h₁) σ₂.st := by
   induction hr with
   | nil =>
     intro σ n δ e hi
     subst e
-    exact .inl fun σ' h => by rcases h with h | h <;> cases h; exact ⟨δ, hi, fun _ h => h⟩
+    exact .inl fun σ' h => by rcases h with h | h <;> cases h; exact ⟨δ, hi, fun _ h => ⟨h, .of_eq rfl⟩⟩
   | @cons σ₀ a s₁ s₂ hist hst hr ih =>
     intro σ n δ e hi
     cases e
@@ -270,7 +270,7 @@ theorem renders_run (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) (
       cases hr
       refine .inl fun σ' h => ?_
       rcases h with h | h <;> cases h
-      refine ⟨δ, ?_, fun _ h => h⟩
+      refine ⟨δ, ?_, fun _ h => ⟨h, .of_eq rfl⟩⟩
       unfold discriminations; rw [List.countP_cons, hn]; exact hi
     | running σ₁ =>
       have hcount : ∀ l, n + (discriminates T h c (σ₀, a)).toNat + discriminations T h c l = n + discriminations T h c ((σ₀, a) :: l) := fun l => by
@@ -279,9 +279,9 @@ theorem renders_run (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) (
       · rcases ih rfl hi₁ with g | ⟨h₁, h₂, σ₂, σ₃, a', q, o, ls, k, w, rfl, g₁, g₂, g₃, g₄, g₅, g₆, g₇, g₈, g₉, g₁₀⟩
         · refine .inl fun σ' h => ?_
           obtain ⟨δ', g₁, g₂⟩ := g σ' h
-          exact ⟨δ', by rw [← hcount]; exact g₁, fun w hw => g₂ w (hδ₁ w hw)⟩
-        · exact .inr ⟨(σ₀, a) :: h₁, h₂, σ₂, σ₃, a', q, o, ls, k, w, rfl, .cons hst g₁, g₂, g₃, by rw [← hcount]; exact g₄, fun w' hw' => g₅ w' (hδ₁ w' hw'), g₆, g₇, g₈, g₉, by rw [← hcount]; exact g₁₀⟩
-      · refine .inr ⟨[], hist, σ₀, σ₁, a, q, o, ls, k, w, rfl, .nil _, hst, hr, hi, fun w' hw' => (Option.some.inj hw').symm, hq, hk, ha, hs, hch⟩
+          exact ⟨δ', by rw [← hcount]; exact g₁, fun w hw => ⟨(g₂ w (hδ₁ w hw).1).1, (hδ₁ w hw).2.trans (g₂ w (hδ₁ w hw).1).2⟩⟩
+        · exact .inr ⟨(σ₀, a) :: h₁, h₂, σ₂, σ₃, a', q, o, ls, k, w, rfl, .cons hst g₁, g₂, g₃, by rw [← hcount]; exact g₄, fun w' hw' => ⟨(g₅ w' (hδ₁ w' hw').1).1, (hδ₁ w' hw').2.trans (g₅ w' (hδ₁ w' hw').1).2⟩, g₆, g₇, g₈, g₉, by rw [← hcount]; exact g₁₀⟩
+      · refine .inr ⟨[], hist, σ₀, σ₁, a, q, o, ls, k, w, rfl, .nil _, hst, hr, hi, fun w' hw' => ⟨(Option.some.inj hw').symm, .of_eq rfl⟩, hq, hk, ha, hs, hch⟩
 
 /-! ## The selection (B5.1.2–3) -/
 
@@ -351,16 +351,11 @@ private theorem Tail.refuses {X : Type} {Kb Kt : List (Kont Θ X)} {A : Option W
   | base => exact id
   | stage _ _ _ hM _ ih => exact Ern.ControlFlow.refuses hw ih hM
 
-/-- **The result is entirely prepared before a protocol is withdrawn for its propagation** (B5.3.2; B5.5.3): when a transfer to the returns abandons a protocol of the activation, at any depth of nested protocols, this return is selected, with its
-reason, and `P` is prepared. The withdrawal of a reservation comes after. -/
-theorem withdrawn_prepared {n : Nat} {δ : Option Way} {σ : Config (Ctl Θ Empty)} (hi : Renders T h s P c I K B n δ σ) {G : Guarded Θ Empty} {i f : Nat} {K' : List (Kont Θ Empty)} {B' : List Nat} {y : Way}
-    {rest au : List (Nat × Nat)} {v : Env} (hl : LeavingInv G c i K' f B' y rest au v σ) (hy : y.target = T.ret) {q : Ctl Θ Empty} (hq : σ.Q c = some q) {N : List (Kont Θ Empty)}
-    (hN : q.kont = N ++ .frame I :: K) (hlev : ∀ κ ∈ N, ¬ κ.Apart) : δ = some y ∧ Chosen T h s y n σ.st := by
+/-- Where the control leaves by a transfer to the returns, or closes an activation by it, at the level of the activation, this return is the selected one and its result is prepared (B5.1.2–3). -/
+theorem departed_prepared {n : Nat} {δ : Option Way} {σ : Config (Ctl Θ Empty)} (hi : Renders T h s P c I K B n δ σ) {y : Way} (hy : y.target = T.ret) {q : Ctl Θ Empty} (hq : σ.Q c = some q)
+    (hcur : q.cur = .leave y ∨ ∃ A t, q.cur = .close (some y) A t) {N : List (Kont Θ Empty)} (hN : q.kont = N ++ .frame I :: K) (hlev : ∀ κ ∈ N, ¬ κ.Apart) : δ = some y ∧ Chosen T h s y n σ.st := by
   obtain ⟨q₀, hq₀, -, -, -, -, hstand⟩ := hi.pos
   cases Option.some.inj (hq.symm.trans hq₀)
-  obtain ⟨q₁, hq₁, -, -, -, hpos⟩ := hl.pos
-  cases Option.some.inj (hq.symm.trans hq₁)
-  have hcur : q.cur = .leave y ∨ ∃ A t, q.cur = .close (some y) A t := hpos.imp (·.1) fun h => ⟨_, _, h.1⟩
   have norun : ∀ {p : Plan Θ Empty}, q.cur ≠ .run p := fun h => by rcases hcur with h' | ⟨_, _, h'⟩ <;> rw [h] at h' <;> cases h'
   have level : ∀ {N₁ M : List (Kont Θ Empty)} {κ : Kont Θ Empty}, κ.Apart → q.kont.map Kont.bare = N₁ ++ κ :: (M ++ (Kont.frame I :: K).map Kont.bare) → False := fun {N₁ M κ} hκ hk => by
     rw [hN, List.map_append, show N₁ ++ κ :: (M ++ (Kont.frame I :: K).map Kont.bare) = (N₁ ++ κ :: M) ++ (Kont.frame I :: K).map Kont.bare by simp] at hk
@@ -391,6 +386,15 @@ theorem withdrawn_prepared {n : Nat} {δ : Option Way} {σ : Config (Ctl Θ Empt
         rcases hc with hc | ⟨_, _, hc⟩ <;> rcases hcur with h' | ⟨_, _, h'⟩ <;> rw [hc] at h' <;> cases h' <;> rfl
       subst this; exact ⟨rfl, hch⟩
     | @away N₁ J v A a t hk => exact (level (N₁ := N₁) (κ := .closing (some w') v A a t) (M := J ++ [.block T.ret none]) trivial (by rw [hk]; simp)).elim
+
+/-- **The result is entirely prepared before a protocol is withdrawn for its propagation** (B5.3.2; B5.5.3): when a transfer to the returns abandons a protocol of the activation, at any depth of nested protocols, this return is selected, with its
+reason, and `P` is prepared. The withdrawal of a reservation comes after. -/
+theorem withdrawn_prepared {n : Nat} {δ : Option Way} {σ : Config (Ctl Θ Empty)} (hi : Renders T h s P c I K B n δ σ) {G : Guarded Θ Empty} {i f : Nat} {K' : List (Kont Θ Empty)} {B' : List Nat} {y : Way}
+    {rest au : List (Nat × Nat)} {v : Env} (hl : LeavingInv G c i K' f B' y rest au v σ) (hy : y.target = T.ret) {q : Ctl Θ Empty} (hq : σ.Q c = some q) {N : List (Kont Θ Empty)}
+    (hN : q.kont = N ++ .frame I :: K) (hlev : ∀ κ ∈ N, ¬ κ.Apart) : δ = some y ∧ Chosen T h s y n σ.st := by
+  obtain ⟨q₁, hq₁, -, -, -, hpos⟩ := hl.pos
+  cases Option.some.inj (hq.symm.trans hq₁)
+  exact departed_prepared hi hy hq (hpos.imp (·.1) fun h => ⟨_, _, h.1⟩) hN hlev
 
 /-- **The reason is `Error` exactly for the alternative `failure`** (B5.1.2): of a content that carries one of the two codes. `Ok(Err(e))` carries the alternative `success`, and a content that is none of the codes has no alternative. -/
 theorem Chosen.error_iff {w : Way} {n : Nat} {st : Shared} (hf : h.Formed s) (hc : Chosen T h s w n st) {v : Nat} (hv : st.V (T.place + h.disc) = some v) {x : Alternative} (hx : h.Carries v x) :

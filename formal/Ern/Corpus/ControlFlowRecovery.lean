@@ -1,5 +1,6 @@
 import Ern.Corpus.ControlFlowInstalled
 import Ern.ControlFlow.Handling
+import Ern.ControlFlow.Departure
 
 /-!
 # Control flow corpus: the propagation of an error (test module)
@@ -266,5 +267,9 @@ theorem recovery_grounded (x : Alternative) : (recovery x).Grounded := by
 
 /-- The contracts of the witnesses let a reservation end (S1 §62.5). -/
 theorem reservations_end : ReservationsEnd Θc := fun _ _ => trivial
+
+/-- The premises of `call_closed` and of `call_renders` hold for both programs: the results on a selected return, on its closing and on its delivery apply to the call of `recovers`, and to that of `gives` that it makes. -/
+theorem recovery_premises (x : Alternative) : InitContract (recovery x) ∧ (recovery x).Grounded ∧ (recovery x).StatusIn ∧ (recovery x).entry.Formed [] false ∧ recovers.Channeled chan pair1 ∧ (gives x).Channeled chan pair1 :=
+  ⟨recovery_init x, recovery_grounded x, nofun, by cases x <;> decide, recovers_channeled, gives_channeled x⟩
 
 end Ern.Corpus.ControlFlow.Calls
