@@ -234,6 +234,7 @@ import Ern.Corpus.ControlFlowElsewhere
 import Ern.Corpus.ControlFlowEnded
 import Ern.Corpus.ControlFlowEndings
 import Ern.Corpus.ControlFlowEnds
+import Ern.Corpus.ControlFlowEntered
 import Ern.Corpus.ControlFlowEntire
 import Ern.Corpus.ControlFlowEntireDuty
 import Ern.Corpus.ControlFlowEntirePlan
@@ -246,6 +247,7 @@ import Ern.Corpus.ControlFlowFile
 import Ern.Corpus.ControlFlowFilePaths
 import Ern.Corpus.ControlFlowForce
 import Ern.Corpus.ControlFlowForms
+import Ern.Corpus.ControlFlowFreed
 import Ern.Corpus.ControlFlowGlobal
 import Ern.Corpus.ControlFlowHidden
 import Ern.Corpus.ControlFlowHosted
@@ -260,6 +262,7 @@ import Ern.Corpus.ControlFlowLiteral
 import Ern.Corpus.ControlFlowLoops
 import Ern.Corpus.ControlFlowMixed
 import Ern.Corpus.ControlFlowOccurrences
+import Ern.Corpus.ControlFlowOpened
 import Ern.Corpus.ControlFlowOperands
 import Ern.Corpus.ControlFlowOwners
 import Ern.Corpus.ControlFlowPaths
@@ -268,7 +271,9 @@ import Ern.Corpus.ControlFlowPlay
 import Ern.Corpus.ControlFlowPointers
 import Ern.Corpus.ControlFlowEnvironments
 import Ern.Corpus.ControlFlowMovements
+import Ern.Corpus.ControlFlowMoves
 import Ern.Corpus.ControlFlowCaptures
+import Ern.Corpus.ControlFlowCarried
 import Ern.Corpus.ControlFlowPoints
 import Ern.Corpus.ControlFlowPrefixes
 import Ern.Corpus.ControlFlowProtected
@@ -287,6 +292,7 @@ import Ern.Corpus.ControlFlowResults
 import Ern.Corpus.ControlFlowResumed
 import Ern.Corpus.ControlFlowRetried
 import Ern.Corpus.ControlFlowReuse
+import Ern.Corpus.ControlFlowRoles
 import Ern.Corpus.ControlFlowRoutes
 import Ern.Corpus.ControlFlowScenes
 import Ern.Corpus.ControlFlowScope

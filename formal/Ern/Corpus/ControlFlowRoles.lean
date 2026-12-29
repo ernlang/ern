@@ -1,0 +1,526 @@
+import Ern.Corpus.ControlFlowPoints
+import Ern.ControlFlow.Movement
+import Ern.ControlFlow.Outcomes
+
+/-!
+# Control flow corpus: a finite pattern of roles in an arbitrary state (test module)
+
+A public contract speaks of a few places and authorities of the state of its caller, and of nothing else (B4.3; B6.12.1). `Pat` is such a finite pattern: its places, its authorities and their relations, by the numbers of their roles. `Fit` says that a state contains it: the
+roles are identities of the state, and what is outside does not reach them. The rest of the state is arbitrary.
+
+* `Fit.eff`, `Fit.exercised`, `Fit.right`, `Fit.usable`, `Fit.region`, `Fit.corr`: what the kernel reads in the state for a role is what the pattern gives;
+* the conditions of the operations follow on the state from finite conditions on the pattern (`ControlFlowMoves`).
+
+This is a test module: no model module imports it.
+-/
+
+namespace Ern.Corpus.ControlFlow.Roles
+
+open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
+
+/-! ## The patterns -/
+
+/-- A finite pattern of roles. The first `ext` authorities are external: only their activity is known, and they are the origins of others. The frame 1 is the current one; a place that the frame 0 owns is external: a frame or a place outside the pattern owns it. -/
+structure Pat where
+  ext : Nat
+  A : List Authority
+  P : List Place
+  I : List InitSt
+  D : List (List Nat)
+  dead : List Bool
+deriving DecidableEq
+
+/-- The state that the pattern alone makes. -/
+def Pat.s (p : Pat) : S3 where
+  F := [1, 0]
+  nF := 2
+  P := p.P
+  I l := p.I.getD l .uninit
+  A := p.A
+  D q := p.D.getD q []
+  dead q := p.dead.getD q false
+  pins := []
+
+/-- The authority is one of the pattern, and is not external. -/
+def Pat.Inner (p : Pat) (i : Nat) : Prop := p.ext ≤ i ∧ i < p.A.length
+
+instance (p : Pat) (i : Nat) : Decidable (p.Inner i) := by unfold Pat.Inner; infer_instance
+
+/-- The owner or the holder `h` of a role is `h'` in the state, whose current frame is `f`. -/
+def Image (π : Nat → Nat) (f : Nat) : Holder → Holder → Prop
+  | .frame n, h' => if n = 1 then h' = .frame f else h' ≠ .frame f
+  | .place q, h' => h' = .place (π q)
+
+/-- **The state `S` contains the pattern `p`** for the current frame of `c`: the roles are the authorities `α i` and the places `π q`. -/
+structure Fit (p : Pat) (α π : Nat → Nat) (S : SC) (c : Nat) : Prop where
+  /-- The origins and the parents of the pattern go down. -/
+  down : (∀ i o, p.s.org i = some o → o < i) ∧ ∀ q r, parentOf p.P q = some r → r < q
+  lenA : ∀ i < p.A.length, α i < S.A.length
+  injA : ∀ i < p.A.length, ∀ j < p.A.length, α i = α j → i = j
+  lenP : ∀ q < p.P.length, π q < S.P.length
+  injP : ∀ q < p.P.length, ∀ r < p.P.length, π q = π r → q = r
+  /-- The external authorities are active, whatever they are. -/
+  extern : ∀ i < p.ext, i < p.A.length ∧ S.flat.Active (α i)
+  /-- The other ones have the activity of their role, and, if they are active, its mode, its origin, its holder and its leaves. -/
+  row : ∀ i y, p.ext ≤ i → p.A[i]? = some y → ∃ z, S.A[α i]? = some z ∧ z.active = y.active ∧ (y.active = true → z.mode = y.mode ∧ z.origin = y.origin.map α ∧ (∀ n, y.holder = .frame n → n = 1) ∧ Image π (S.view c).top y.holder z.holder ∧
+    (∀ o, y.origin = some o → o < p.A.length) ∧ ∀ l, l ∈ z.footprint ↔ ∃ k ∈ y.footprint, k < p.P.length ∧ π k = l)
+  /-- The places have the parent and the owner of their role. -/
+  spot : ∀ q r, p.P[q]? = some r → ∃ z, S.P[π q]? = some z ∧ z.parent = r.parent.map π ∧ Image π (S.view c).top r.owner z.owner ∧ S.dead (π q) = p.s.dead q ∧
+    ((∃ n, r.owner = .frame n ∧ n ≠ 1) → S.flat.Usable (π q) ∧ S.flat.pframe (π q) ≠ some (S.view c).top ∧ ∀ k < p.P.length, z.owner ≠ .place (π k))
+  owners : ∀ (q o : Nat) (r : Place), p.P[q]? = some r → r.owner = .place o → o < p.P.length
+  holders : ∀ (i q : Nat) (y : Authority), p.ext ≤ i → p.A[i]? = some y → y.holder = .place q → q < p.P.length
+  /-- The parts of a place of the pattern are in it, and their order is kept. -/
+  kids : ∀ r, ∀ q < p.P.length, parentOf S.P r = some (π q) → ∃ k < p.P.length, r = π k
+  order : ∀ q r t, parentOf p.P q = some t → parentOf p.P r = some t → q < r → π q < π r
+  init : ∀ q < p.P.length, isLeaf p.P q → S.I (π q) = p.s.I q
+  deps : ∀ q < p.P.length, (∀ x, x ∈ S.D (π q) ↔ ∃ k ∈ p.s.D q, α k = x) ∧ ∀ k ∈ p.s.D q, k < p.A.length
+  pins : ∀ q < p.P.length, S.flat.pin (π q) = false
+  /-- An active authority that is no inner role derives from none, and is held neither by the current frame nor by a place of the pattern. -/
+  shut : ∀ b y, S.A[b]? = some y → y.active = true → (∀ i, p.Inner i → b ≠ α i) → (∀ o, y.origin = some o → ∀ i, p.Inner i → o ≠ α i) ∧ y.holder ≠ .frame (S.view c).top ∧ ∀ q < p.P.length, y.holder ≠ .place (π q)
+  /-- A usable place outside is owned neither by the current frame nor by a place of the pattern, and depends on no inner role. -/
+  apart : ∀ r z, S.P[r]? = some z → S.flat.Usable r → (∀ q < p.P.length, r ≠ π q) → z.owner ≠ .frame (S.view c).top ∧ (∀ q < p.P.length, z.owner ≠ .place (π q)) ∧ ∀ x ∈ S.D r, ∀ i, p.Inner i → x ≠ α i
+
+section
+variable {p : Pat} {α π : Nat → Nat} {S : SC} {c : Nat}
+
+/-! ## The places -/
+
+theorem parent_in {P : List Place} {q r : Nat} (h : parentOf P q = some r) : q < P.length := by
+  unfold parentOf at h
+  obtain ⟨x, hx, -⟩ := Option.bind_eq_some_iff.1 h
+  exact lt_of_getElem? hx
+
+/-- The places `P` are, by `π`, places of `Q` with the same parts (S1 §40). -/
+structure Sites (P : List Place) (π : Nat → Nat) (Q : List Place) : Prop where
+  len : ∀ q < P.length, π q < Q.length
+  inj : ∀ q < P.length, ∀ r < P.length, π q = π r → q = r
+  down : ∀ q r, parentOf P q = some r → r < q
+  parent : ∀ q < P.length, parentOf Q (π q) = (parentOf P q).map π
+  kids : ∀ r, ∀ q < P.length, parentOf Q r = some (π q) → ∃ k < P.length, r = π k
+
+namespace Sites
+variable {P Q : List Place} (h : Sites P π Q) (hb : ∀ q r, parentOf Q q = some r → r < q)
+include h hb
+
+/-- The chain of parents of a role is that of the pattern. -/
+theorem parents : ∀ n q, q < n → q < P.length → ∀ x, x ∈ chain (parentOf Q) (π q) ↔ ∃ k ∈ chain (parentOf P) q, π k = x
+  | 0, _, hn, _, _ => absurd hn (Nat.not_lt_zero _)
+  | n + 1, q, hn, hq, x => by
+    cases hp : parentOf P q with
+    | none => rw [chain_none (by rw [h.parent q hq, hp]; rfl), chain_none hp]; simp
+    | some t =>
+      have ht := h.down q t hp
+      have hs : parentOf Q (π q) = some (π t) := by rw [h.parent q hq, hp]; rfl
+      rw [chain_cons hs (hb _ _ hs), chain_cons hp ht, List.mem_cons, parents n t (by omega) (by omega) x]
+      simp only [List.mem_cons, exists_eq_or_imp]
+      exact or_congr_left eq_comm
+
+/-- What is part of a role is a role, with the relation of the pattern (S1 §40). -/
+theorem part {q : Nat} (hq : q < P.length) {r : Nat} : partOf Q r (π q) ↔ ∃ k, r = π k ∧ partOf P k q := by
+  constructor
+  · rintro ⟨hr, h₁⟩
+    -- going down from `π q`
+    have key : ∀ n r, r < n → r < Q.length → π q ∈ chain (parentOf Q) r → ∃ k < P.length, r = π k := by
+      intro n
+      induction n with
+      | zero => exact fun r hn _ _ => absurd hn (Nat.not_lt_zero _)
+      | succ n ih =>
+        intro r hn hr hm
+        obtain ⟨o, ho, hlt, hm⟩ := mem_chain hm
+        rcases hm with e | hm
+        · exact h.kids r q hq (e ▸ ho)
+        · obtain ⟨k, hk', rfl⟩ := ih o (by omega) (Nat.lt_trans hlt hr) hm
+          exact h.kids r k hk' ho
+    rcases h₁ with rfl | h₁
+    · exact ⟨q, rfl, hq, .inl rfl⟩
+    · obtain ⟨k, hk', rfl⟩ := key _ r (Nat.lt_succ_self _) hr h₁
+      obtain ⟨q', h₂, h₃⟩ := (h.parents hb _ k (Nat.lt_succ_self _) hk' _).1 h₁
+      have : q' < P.length := Nat.lt_trans (chain_lt h₂) hk'
+      exact ⟨k, rfl, hk', .inr (h.inj q' this q hq h₃ ▸ h₂)⟩
+  · rintro ⟨k, rfl, hk', h₁⟩
+    refine ⟨h.len k hk', ?_⟩
+    rcases h₁ with rfl | h₁
+    · exact .inl rfl
+    · exact .inr ((h.parents hb _ k (Nat.lt_succ_self _) hk' _).2 ⟨q, h₁, rfl⟩)
+
+omit hb in
+theorem leaf {q : Nat} (hq : q < P.length) : isLeaf Q (π q) ↔ isLeaf P q := by
+  constructor
+  · intro hl r hr hp
+    exact hl (π r) (h.len r hr) (by rw [h.parent r hr, hp]; rfl)
+  · intro hl r _ hp
+    obtain ⟨k, hk, rfl⟩ := h.kids r q hq hp
+    rw [h.parent k hk] at hp
+    obtain ⟨t, ht, e⟩ := Option.map_eq_some_iff.1 hp
+    have := h.inj t (Nat.lt_trans (h.down k t ht) hk) q hq e
+    exact hl k hk (this ▸ ht)
+
+/-- The leaves of a role are the roles of its leaves. -/
+theorem region {q : Nat} (hq : q < P.length) {l : Nat} : l ∈ footprint Q (π q) ↔ ∃ k ∈ footprint P q, π k = l := by
+  rw [mem_footprint]
+  constructor
+  · rintro ⟨h₁, h₂, h₃⟩
+    obtain ⟨k, rfl, hp⟩ := (h.part hb hq).1 h₃
+    exact ⟨k, mem_footprint.2 ⟨hp.1, (h.leaf hp.1).1 h₂, hp⟩, rfl⟩
+  · rintro ⟨k, hk', rfl⟩
+    obtain ⟨h₁, h₂, h₃⟩ := mem_footprint.1 hk'
+    exact ⟨h.len k h₁, (h.leaf h₁).2 h₂, (h.part hb hq).2 ⟨k, rfl, h₃⟩⟩
+
+end Sites
+
+theorem Fit.parent (h : Fit p α π S c) {q : Nat} (hq : q < p.P.length) : parentOf S.P (π q) = (parentOf p.P q).map π := by
+  obtain ⟨z, hz, hp, -⟩ := h.spot q _ (List.getElem?_eq_getElem hq)
+  unfold parentOf
+  rw [hz, List.getElem?_eq_getElem hq]
+  exact hp
+
+theorem Fit.sites (h : Fit p α π S c) : Sites p.P π S.P := ⟨h.lenP, h.injP, h.down.2, fun _ hq => h.parent hq, h.kids⟩
+
+/-- What is part of a role is a role, with the relation of the pattern (S1 §40). -/
+theorem Fit.part (h : Fit p α π S c) (hk : KInvCA S) {q : Nat} (hq : q < p.P.length) {r : Nat} : partOf S.P r (π q) ↔ ∃ k, r = π k ∧ partOf p.P k q := h.sites.part (parents_before hk.1.1.2) hq
+
+theorem Fit.leaf (h : Fit p α π S c) {q : Nat} (hq : q < p.P.length) : isLeaf S.P (π q) ↔ isLeaf p.P q := h.sites.leaf hq
+
+/-- The leaves of a role are the roles of its leaves. -/
+theorem Fit.region (h : Fit p α π S c) (hk : KInvCA S) {q : Nat} (hq : q < p.P.length) {l : Nat} : l ∈ footprint S.P (π q) ↔ ∃ k ∈ footprint p.P q, π k = l := h.sites.region (parents_before hk.1.1.2) hq
+
+theorem region_lt {P : List Place} {q k : Nat} (h : k ∈ footprint P q) : k < P.length := (mem_footprint.1 h).1
+
+/-- A role is usable in the state if it is in the pattern (S1 §40). -/
+theorem Fit.usable (h : Fit p α π S c) (hf : (S.view c).top ∈ S.frames) {q : Nat} (hu : p.s.Usable q) : S.flat.Usable (π q) := by
+  induction hu with
+  | @frame q n pl hp hd ho hn =>
+    obtain ⟨z, hz, -, hi, hdd, hx⟩ := h.spot q pl hp
+    by_cases e : n = 1
+    · subst e
+      rw [ho] at hi
+      exact .frame hz (by rw [show S.flat.dead (π q) = S.dead (π q) from rfl, hdd]; exact hd) hi hf
+    · exact (hx ⟨n, ho, e⟩).1
+  | @place q o pl hp hd ho _ ih =>
+    obtain ⟨z, hz, -, hi, hdd, -⟩ := h.spot q pl hp
+    rw [ho] at hi
+    exact .place hz (by rw [show S.flat.dead (π q) = S.dead (π q) from rfl, hdd]; exact hd) hi ih
+
+/-- The places of the current frame are those whose chain of owners ends at the frame 1. -/
+theorem Fit.frame (h : Fit p α π S c) {q : Nat} (hq : FrameOf p.s q 1) : S.flat.pframe (π q) = some (S.view c).top := by
+  refine pframe_iff.2 ?_
+  generalize hn : (1 : Nat) = n at hq
+  induction hq with
+  | frame hp ho =>
+    subst hn
+    obtain ⟨z, hz, -, hi, -⟩ := h.spot _ _ hp
+    rw [ho] at hi
+    exact .frame hz hi
+  | place hp ho _ ih =>
+    obtain ⟨z, hz, -, hi, -⟩ := h.spot _ _ hp
+    rw [ho] at hi
+    exact .place hz hi (ih hn)
+
+/-! ## The authorities -/
+
+/-- An authority of the state that is no inner role. -/
+def Outside (p : Pat) (α : Nat → Nat) (b : Nat) : Prop := ∀ i, p.Inner i → b ≠ α i
+
+theorem inside_or (p : Pat) (α : Nat → Nat) (b : Nat) : (∃ i, p.Inner i ∧ b = α i) ∨ Outside p α b := by
+  by_cases h : ∃ i, p.Inner i ∧ b = α i
+  · exact .inl h
+  · exact .inr fun i hi e => h ⟨i, hi, e⟩
+
+theorem Fit.outside_ext (h : Fit p α π S c) {i : Nat} (hi : i < p.ext) : Outside p α (α i) := fun j hj e => by
+  have := h.injA i (h.extern i hi).1 j hj.2 e
+  have := hj.1; omega
+
+/-- The origins of an active authority outside are outside (B4.3): no inner role is above it. -/
+theorem Fit.outside_chain (h : Fit p α π S c) (hk : KInvCA S) : ∀ n b, b < n → S.flat.Active b → Outside p α b → ∀ x ∈ S.flat.ancs b, Outside p α x
+  | 0, _, hn, _, _, _, _ => absurd hn (Nat.not_lt_zero _)
+  | n + 1, b, hn, ha, ho, x, hx => by
+    obtain ⟨o, h₁, h₂, h₃⟩ := mem_chain hx
+    have hoa : S.flat.Active o := I2.ancs_active hk.1.2.1.1.2.1 ha o (by unfold S3.ancs; rw [chain_cons h₁ h₂]; exact .head _)
+    obtain ⟨y, hy, ya⟩ := ha
+    have hyo : y.origin = some o := by have := h₁; unfold S3.org at this; rw [hy] at this; exact this
+    have hout : Outside p α o := (h.shut b y hy ya ho).1 o hyo
+    rcases h₃ with rfl | h₃
+    · exact hout
+    · exact h.outside_chain hk n o (by omega) hoa hout x h₃
+
+theorem Pat.org_row {p : Pat} {i : Nat} {y : Authority} (hy : p.A[i]? = some y) : p.s.org i = y.origin := by
+  unfold S3.org; rw [show p.s.A[i]? = some y from hy]; rfl
+
+/-- The active origins that an inner role has among the inner roles are those of the pattern. -/
+theorem Fit.ancs (h : Fit p α π S c) (hk : KInvCA S) : ∀ n i, i < n → p.ext ≤ i → ∀ y, p.A[i]? = some y → y.active = true → ∀ j, p.Inner j → (α j ∈ S.flat.ancs (α i) ↔ j ∈ p.s.ancs i)
+  | 0, _, hn, _, _, _, _, _, _ => absurd hn (Nat.not_lt_zero _)
+  | n + 1, i, hn, hi, y, hy, ya, j, hj => by
+    obtain ⟨z, hz, hza, hr⟩ := h.row i y hi hy
+    obtain ⟨-, hzo, -, -, hlt, -⟩ := hr ya
+    have hact : S.flat.Active (α i) := ⟨z, hz, hza.trans ya⟩
+    have hso : S.flat.org (α i) = y.origin.map α := by unfold S3.org; rw [show S.flat.A[α i]? = some z from hz]; exact hzo
+    cases ho : y.origin with
+    | none =>
+      rw [ho] at hso
+      unfold S3.ancs
+      rw [chain_none hso, chain_none ((Pat.org_row hy).trans ho)]
+      exact ⟨nofun, nofun⟩
+    | some o =>
+      rw [ho] at hso
+      have hop : p.s.org i = some o := (Pat.org_row hy).trans ho
+      have hoi := h.down.1 i o hop
+      have hol := hlt o ho
+      have hso' : α o < α i := hk.1.1.2.origins _ _ _ hz (by rw [hzo, ho]; rfl)
+      have hoact : S.flat.Active (α o) := I2.ancs_active hk.1.2.1.1.2.1 hact _ (by unfold S3.ancs; rw [chain_cons hso hso']; exact .head _)
+      have e₁ : S.flat.ancs (α i) = α o :: S.flat.ancs (α o) := by unfold S3.ancs; exact chain_cons hso hso'
+      have e₂ : p.s.ancs i = o :: p.s.ancs o := by unfold S3.ancs; exact chain_cons hop hoi
+      rw [e₁, e₂, List.mem_cons, List.mem_cons]
+      refine or_congr ⟨fun e => h.injA j hj.2 o hol e, fun e => e ▸ rfl⟩ ?_
+      by_cases hx : p.ext ≤ o
+      · obtain ⟨y', hy'⟩ : ∃ y', p.A[o]? = some y' := ⟨_, List.getElem?_eq_getElem hol⟩
+        have ya' : y'.active = true := by
+          obtain ⟨z', hz', hza', -⟩ := h.row o y' hx hy'
+          obtain ⟨z'', hz'', ha''⟩ := hoact
+          rw [show S.flat.A[α o]? = some z' from hz'] at hz''; cases hz''
+          exact hza'.symm.trans ha''
+        exact h.ancs hk n o (by omega) hx y' hy' ya' j hj
+      · refine ⟨fun hm => absurd rfl (h.outside_chain hk _ _ (Nat.lt_succ_self _) hoact (h.outside_ext (Nat.lt_of_not_le hx)) _ hm j hj), fun hm => ?_⟩
+        have := chain_lt hm; have := hj.1; omega
+
+/-- **The effective mode of an inner role on a leaf of the pattern is the one of the pattern** (S1 §43): no authority outside derives from it. -/
+theorem Fit.eff (h : Fit p α π S c) (hk : KInvCA S) {i k : Nat} (hi : p.Inner i) (hq : k < p.P.length) : effective S.flat (α i) (π k) = effective p.s i k := by
+  obtain ⟨y, hy⟩ : ∃ y, p.A[i]? = some y := ⟨_, List.getElem?_eq_getElem hi.2⟩
+  obtain ⟨z, hz, hza, hr⟩ := h.row i y hi.1 hy
+  unfold effective
+  rw [show S.flat.A[α i]? = some z from hz, show p.s.A[i]? = some y from hy]
+  show (if z.active = true ∧ π k ∈ z.footprint then _ else none) = if y.active = true ∧ k ∈ y.footprint then _ else none
+  by_cases ya : y.active = true
+  · obtain ⟨hm, -, -, -, -, hf⟩ := hr ya
+    have hmem : π k ∈ z.footprint ↔ k ∈ y.footprint := (hf _).trans ⟨fun ⟨k', h₁, h₂, h₃⟩ => h.injP k' h₂ k hq h₃ ▸ h₁, fun h₁ => ⟨k, h₁, hq, rfl⟩⟩
+    have hds : ∀ m, m ∈ descModes S.flat (α i) (π k) ↔ m ∈ descModes p.s i k := by
+      intro m
+      rw [Access.mem_descModes, Access.mem_descModes]
+      constructor
+      · rintro ⟨b, w, hw, wa, wl, hb, rfl⟩
+        rcases inside_or p α b with ⟨j, hj, rfl⟩ | hout
+        · obtain ⟨y', hy'⟩ : ∃ y', p.A[j]? = some y' := ⟨_, List.getElem?_eq_getElem hj.2⟩
+          obtain ⟨z', hz', hza', hr'⟩ := h.row j y' hj.1 hy'
+          cases (show S.flat.A[α j]? = some z' from hz').symm.trans hw
+          have ya' : y'.active = true := hza'.symm.trans wa
+          obtain ⟨hm', -, -, -, -, hf'⟩ := hr' ya'
+          obtain ⟨k', h₁, h₂, h₃⟩ := (hf' _).1 wl
+          exact ⟨j, y', hy', ya', h.injP k' h₂ k hq h₃ ▸ h₁, (h.ancs hk _ j (Nat.lt_succ_self _) hj.1 y' hy' ya' i hi).1 hb, hm'.symm⟩
+        · exact absurd rfl (h.outside_chain hk _ b (Nat.lt_succ_self _) ⟨w, hw, wa⟩ hout _ hb i hi)
+      · rintro ⟨j, y', hy', ya', hk', hj, rfl⟩
+        have hj' : p.Inner j := ⟨Nat.le_of_lt (Nat.lt_of_le_of_lt hi.1 (chain_lt hj)), lt_of_getElem? hy'⟩
+        obtain ⟨z', hz', hza', hr'⟩ := h.row j y' hj'.1 hy'
+        obtain ⟨hm', -, -, -, -, hf'⟩ := hr' ya'
+        exact ⟨α j, z', hz', hza'.trans ya', (hf' _).2 ⟨k, hk', hq, rfl⟩, (h.ancs hk _ j (Nat.lt_succ_self _) hj'.1 y' hy' ya' i hi).2 hj, hm'⟩
+    have he : effOf z.mode (descModes S.flat (α i) (π k)) = effOf y.mode (descModes p.s i k) := by
+      unfold effOf
+      have h₁ : descModes S.flat (α i) (π k) = [] ↔ descModes p.s i k = [] := by
+        rw [List.eq_nil_iff_forall_not_mem, List.eq_nil_iff_forall_not_mem]; exact forall_congr' fun m => not_congr (hds m)
+      simp only [h₁, hds, hm]
+    simp only [hza, ya, hmem, he]
+  · have : z.active ≠ true := fun e => ya (hza.symm.trans e)
+    simp [this, ya]
+
+/-- **An inner role is exercised in the state if it is in the pattern** (S1 §43; B6.6.3), through the same holders. -/
+theorem Fit.exercised (h : Fit p α π S c) (hk : KInvCA S) {i : Nat} {m : Mode} (hx : p.s.ExercisableAt i m) (hi : p.ext ≤ i) (hin : ∀ b, p.s.ExercisableAt b m → p.ext ≤ b) : (S.view c).ExercisableAt (α i) m := by
+  induction hx with
+  | @base a m y hy ya hm hh =>
+    obtain ⟨z, hz, hza, hr⟩ := h.row a y hi hy
+    obtain ⟨h₁, -, -, h₂, -⟩ := hr ya
+    rw [hh] at h₂
+    exact .base hz (hza.trans ya) (h₁ ▸ hm) h₂
+  | @held a q b m y hy ya hm hh hb hall ih =>
+    obtain ⟨z, hz, hza, hr⟩ := h.row a y hi hy
+    obtain ⟨h₁, -, -, h₂, -⟩ := hr ya
+    rw [hh] at h₂
+    have hbi := hin b hb
+    have hbl : b < p.A.length := by cases hb <;> exact lt_of_getElem? ‹_›
+    refine .held hz (hza.trans ya) (h₁ ▸ hm) h₂ (ih hbi hin) fun l hl => ?_
+    obtain ⟨k, hk', rfl⟩ := (h.region hk (h.holders a q y hi hy hh)).1 hl
+    rw [show effective (S.view c) (α b) (π k) = _ from h.eff hk ⟨hbi, hbl⟩ (region_lt hk')]
+    exact hall k hk'
+
+/-- The right on a role (S1 §43), with the authority that gives it. -/
+theorem Fit.grounds (h : Fit p α π S c) (hk : KInvCA S) {m : Mode} (hin : ∀ b, p.s.ExercisableAt b m → p.ext ≤ b) {q g : Nat} (hq : q < p.P.length) (hg : Grounds p.s m q g) : Grounds (S.view c) m (π q) (α g) := by
+  obtain ⟨h₁, h₂, h₃⟩ := hg
+  have hgi := hin g h₂
+  have hgl : g < p.A.length := List.mem_range.1 h₁
+  refine ⟨List.mem_range.2 (h.lenA g hgl), h.exercised hk h₂ hgi hin, fun l hl => ?_⟩
+  obtain ⟨k, hk', rfl⟩ := (h.region hk hq).1 hl
+  rw [show effective (S.view c) (α g) (π k) = _ from h.eff hk ⟨hgi, hgl⟩ (region_lt hk')]
+  exact h₃ k hk'
+
+theorem Fit.right (h : Fit p α π S c) (hk : KInvCA S) {m : Mode} (hin : ∀ b, p.s.ExercisableAt b m → p.ext ≤ b) {q : Nat} (hq : q < p.P.length) (hr : HasRight p.s m q) : HasRight (S.view c) m (π q) := by
+  obtain ⟨g, h₁, h₂, h₃⟩ := hr
+  obtain ⟨h₁, h₂, h₃⟩ := h.grounds hk hin hq ⟨h₁, h₂, h₃⟩
+  exact ⟨_, h₁, h₂, h₃⟩
+
+/-! ## The correspondence of two roles (S1 §63.2) -/
+
+theorem mem_kids' {P : List Place} {x r : Nat} : r ∈ Access.kids P x ↔ parentOf P r = some x := by
+  unfold Access.kids
+  rw [List.mem_filter, List.mem_range, decide_eq_true_eq]
+  exact ⟨fun h => h.2, fun h => ⟨parent_in h, h⟩⟩
+
+/-- The parts of a role are, in this order, those of the pattern. -/
+theorem Fit.kids_eq (h : Fit p α π S c) {q : Nat} (hq : q < p.P.length) : Access.kids S.P (π q) = (Access.kids p.P q).map π := by
+  have sorted : ∀ (P : List Place) (x : Nat), (Access.kids P x).Pairwise (· < ·) := fun P x => List.pairwise_lt_range.sublist List.filter_sublist
+  refine List.Perm.eq_of_pairwise (le := (· < ·)) (fun a b _ _ h₁ h₂ => absurd h₁ (Nat.lt_asymm h₂)) (sorted _ _) ?_ ?_
+  · refine List.pairwise_map.2 ((sorted p.P q).imp_of_mem fun ha hb hlt => ?_)
+    exact h.order _ _ q (mem_kids'.1 ha) (mem_kids'.1 hb) hlt
+  · refine (List.perm_ext_iff_of_nodup ((sorted _ _).imp Nat.ne_of_lt) ?_).2 fun r => ?_
+    · refine List.pairwise_map.2 (((sorted p.P q).imp Nat.ne_of_lt).imp_of_mem fun ha hb hne e => hne ?_)
+      exact h.injP _ (parent_in (mem_kids'.1 ha)) _ (parent_in (mem_kids'.1 hb)) e
+    · rw [mem_kids', List.mem_map]
+      constructor
+      · intro hp
+        obtain ⟨k, hk, rfl⟩ := h.kids r q hq hp
+        rw [h.parent hk] at hp
+        obtain ⟨t, ht, e⟩ := Option.map_eq_some_iff.1 hp
+        have := h.injP t (Nat.lt_trans (h.down.2 k t ht) hk) q hq e
+        exact ⟨k, mem_kids'.2 (this ▸ ht), rfl⟩
+      · rintro ⟨k, hk, rfl⟩
+        have := mem_kids'.1 hk
+        rw [h.parent (parent_in this), this]; rfl
+
+theorem posIn_map {f : Nat → Nat} {r : Nat} : ∀ {l : List Nat}, (∀ x ∈ l, f x = f r → x = r) → posIn (f r) (l.map f) = posIn r l
+  | [], _ => rfl
+  | a :: l, h => by
+    show (if f a = f r then 0 else posIn (f r) (l.map f) + 1) = if a = r then 0 else posIn r l + 1
+    by_cases e : a = r
+    · subst e; simp
+    · have : f a ≠ f r := fun e' => e (h a (.head _) e')
+      simp [e, this, posIn_map fun x hx => h x (.tail _ hx)]
+
+theorem corrF_fuel {P : List Place} {a b : Nat} (hd : ∀ q r, parentOf P q = some r → r < q) : ∀ n m r, r ≤ n → r ≤ m → corrF P a b n r = corrF P a b m r
+  | 0, m, r, h, _ => by
+    obtain rfl : r = 0 := by omega
+    cases m with
+    | zero => rfl
+    | succ m =>
+      show (if 0 = a then some b else none) = if 0 = a then some b else _
+      split
+      · rfl
+      · cases hp : parentOf P 0 with
+        | none => rfl
+        | some x => exact absurd (hd 0 x hp) (Nat.not_lt_zero _)
+  | n + 1, 0, r, _, h => by
+    obtain rfl : r = 0 := by omega
+    show (if 0 = a then some b else _) = if 0 = a then some b else none
+    split
+    · rfl
+    · cases hp : parentOf P 0 with
+      | none => rfl
+      | some x => exact absurd (hd 0 x hp) (Nat.not_lt_zero _)
+  | n + 1, m + 1, r, h₁, h₂ => by
+    show (if r = a then some b else _) = if r = a then some b else _
+    split
+    · rfl
+    · cases hp : parentOf P r with
+      | none => rfl
+      | some x =>
+        have := hd r x hp
+        simp only [this, ite_true]
+        rw [corrF_fuel hd n m x (by omega) (by omega)]
+
+theorem corr_step {P : List Place} {a b r t : Nat} (hd : ∀ q r, parentOf P q = some r → r < q) (hr : r ≠ a) (hp : parentOf P r = some t) :
+    corr P a b r = (corr P a b t).bind fun t' => (Access.kids P t')[posIn r (Access.kids P t)]? := by
+  have ht := hd r t hp
+  obtain ⟨n, rfl⟩ : ∃ n, r = n + 1 := ⟨r - 1, by omega⟩
+  show corrF P a b (n + 1) (n + 1) = _
+  show (if n + 1 = a then some b else _) = _
+  rw [ite_eq_right hr, hp]
+  simp only [ht, ite_true]
+  rw [corrF_fuel hd n t t (by omega) (Nat.le_refl _)]; rfl
+
+theorem corr_self' {P : List Place} {a b : Nat} : corr P a b a = some b := by
+  unfold corr; cases a <;> simp [corrF]
+
+theorem corr_none {P : List Place} {a b r : Nat} (hr : r ≠ a) (hp : parentOf P r = none) : corr P a b r = none := by
+  unfold corr; cases r <;> simp [corrF, hr, hp]
+
+/-- The correspondent of a part is a role, when the parts have one in the pattern. -/
+theorem Fit.corr (h : Fit p α π S c) (hk : KInvCA S) {a b : Nat} (ha : a < p.P.length) (hb : b < p.P.length) : ∀ n r, r < n → r < p.P.length → Access.corr S.P (π a) (π b) (π r) = (Access.corr p.P a b r).map π ∧ ∀ x, Access.corr p.P a b r = some x → x < p.P.length
+  | 0, _, hn, _ => absurd hn (Nat.not_lt_zero _)
+  | n + 1, r, hn, hr => by
+    by_cases e : r = a
+    · subst e; rw [corr_self', corr_self']; exact ⟨rfl, fun x hx => by cases hx; exact hb⟩
+    · have e' : π r ≠ π a := fun h' => e (h.injP r hr a ha h')
+      cases hp : parentOf p.P r with
+      | none => rw [corr_none e hp, corr_none e' (by rw [h.parent hr, hp]; rfl)]; exact ⟨rfl, nofun⟩
+      | some t =>
+        have ht := h.down.2 r t hp
+        have htl : t < p.P.length := Nat.lt_trans ht hr
+        rw [corr_step h.down.2 e hp, corr_step (parents_before hk.1.1.2) e' (by rw [h.parent hr, hp]; rfl)]
+        obtain ⟨h₁, h₂⟩ := h.corr hk ha hb n t (by omega) htl
+        rw [h₁]
+        cases hc : Access.corr p.P a b t with
+        | none => exact ⟨rfl, nofun⟩
+        | some t' =>
+          have ht' := h₂ t' hc
+          simp only [Option.map_some, Option.bind_some]
+          rw [h.kids_eq ht', h.kids_eq htl, posIn_map fun x hx e => h.injP x (parent_in (mem_kids'.1 hx)) r hr e, List.getElem?_map]
+          exact ⟨rfl, fun x hx => parent_in (mem_kids'.1 (List.mem_of_getElem? hx))⟩
+
+/-- Two roles have the same ordered shape in the state if they have it in the pattern (S1 §63.2). -/
+theorem Fit.sameShape (h : Fit p α π S c) (hk : KInvCA S) {a b : Nat} (ha : a < p.P.length) (hb : b < p.P.length) (hs : SameShape p.P a b) : SameShape S.P (π a) (π b) := by
+  obtain ⟨h₁, h₂⟩ := hs
+  constructor
+  · intro r _ hr
+    obtain ⟨k, rfl, hp⟩ := (h.part hk ha).1 hr
+    have := h₁ k (List.mem_range.2 hp.1) hp
+    obtain ⟨hc, hl⟩ := h.corr hk ha hb _ k (Nat.lt_succ_self _) hp.1
+    rw [hc]
+    cases hx : Access.corr p.P a b k with
+    | none => rw [hx] at this; exact this.elim
+    | some x =>
+      rw [hx] at this
+      show (Access.kids S.P (π x)).length = (Access.kids S.P (π k)).length
+      rw [h.kids_eq (hl x hx), h.kids_eq hp.1, List.length_map, List.length_map]; exact this
+  · intro z _ hz
+    obtain ⟨k, rfl, hp⟩ := (h.part hk hb).1 hz
+    obtain ⟨r, hr, h₃, h₄⟩ := h₂ k (List.mem_range.2 hp.1) hp
+    exact ⟨π r, List.mem_range.2 (h.lenP r h₃.1), (h.part hk ha).2 ⟨r, rfl, h₃⟩, by rw [(h.corr hk ha hb _ r (Nat.lt_succ_self _) h₃.1).1, h₄]; rfl⟩
+
+/-- What a role owns, transitively and usable, is a role (S1 §40). -/
+theorem Fit.ownedIn (h : Fit p α π S c) (hk : KInvCA S) {a : Nat} (ha : a < p.P.length) {r : Nat} (hu : S.flat.Usable r) (ho : OwnedIn S.P (π a) r) : ∃ k, k < p.P.length ∧ r = π k ∧ OwnedIn p.P a k := by
+  induction hu with
+  | @frame r n z hz _ hzo _ =>
+    cases ho with
+    | direct h₁ h₂ | step h₁ h₂ => cases (show S.P[r]? = some z from hz).symm.trans h₁; rw [hzo] at h₂; cases h₂
+  | @place r o z hz hd hzo hu' ih =>
+    -- the owner is a role
+    have own : ∃ k, k < p.P.length ∧ o = π k ∧ (partOf p.P k a ∨ OwnedIn p.P a k) := by
+      cases ho with
+      | direct h₁ h₂ h₃ =>
+        cases (show S.P[r]? = some z from hz).symm.trans h₁; rw [hzo] at h₂; cases h₂
+        obtain ⟨k, rfl, hp⟩ := (h.part hk ha).1 h₃
+        exact ⟨k, hp.1, rfl, .inl hp⟩
+      | step h₁ h₂ h₃ =>
+        cases (show S.P[r]? = some z from hz).symm.trans h₁; rw [hzo] at h₂; cases h₂
+        obtain ⟨k, hk', e, hp⟩ := ih h₃
+        exact ⟨k, hk', e, .inr hp⟩
+    obtain ⟨k, hk', rfl, hp⟩ := own
+    -- and so is the owned place
+    by_cases hr : ∃ q < p.P.length, r = π q
+    · obtain ⟨q, hq, rfl⟩ := hr
+      obtain ⟨z', hz', -, hi, -, hx⟩ := h.spot q _ (List.getElem?_eq_getElem hq)
+      cases (show S.P[π q]? = some z from hz).symm.trans hz'
+      refine ⟨q, hq, rfl, ?_⟩
+      cases ho' : (p.P[q]).owner with
+      | frame n =>
+        rw [ho', hzo] at hi
+        unfold Image at hi
+        by_cases hn : n = 1
+        · simp [hn] at hi
+        · exact absurd hzo ((hx ⟨n, ho', hn⟩).2.2 k hk')
+      | place o' =>
+        rw [ho', hzo] at hi
+        have e : π k = π o' := by simpa [Image] using hi
+        have := h.injP k hk' o' (h.owners q o' _ (List.getElem?_eq_getElem hq) ho') e
+        subst this
+        exact hp.elim (.direct (List.getElem?_eq_getElem hq) ho') (.step (List.getElem?_eq_getElem hq) ho')
+    · exact absurd hzo ((h.apart r z hz (.place hz hd hzo hu') fun q hq e => hr ⟨q, hq, e⟩).2.1 k hk')
+
+end
+
+end Ern.Corpus.ControlFlow.Roles
