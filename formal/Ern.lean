@@ -213,6 +213,7 @@ import Ern.Corpus.ControlFlowDestined
 import Ern.Corpus.ControlFlowDomains
 import Ern.Corpus.ControlFlowDug
 import Ern.Corpus.ControlFlowDuties
+import Ern.Corpus.ControlFlowEdges
 import Ern.Corpus.ControlFlowElsewhere
 import Ern.Corpus.ControlFlowEnded
 import Ern.Corpus.ControlFlowEndings
