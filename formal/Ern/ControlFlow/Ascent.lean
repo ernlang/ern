@@ -206,6 +206,19 @@ theorem nothing_given {a c b f : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs
 /-- **An O4 to the frame of its source, or to an ancestor of it, is not concerned by the check on the derivatives of the others** (B7.33, R1-M). -/
 theorem homeward_orderly {X : Type} {W : Crew Θ X} {c src dst a a' : Nat} {p : Past Θ X} {st : Shared} (hh : Homeward st.S src dst) : W.Orderly c p (.transfer a src a' dst : Demand Θ) st := .inl hh
 
+/-- A sequence of steps of any contexts from `st` to `s`, each one disciplined (B7.33: "the discipline from initialization"), for contracts and histories that can change from a step to the next one. No plan, no judgment and no acceptance is in it. -/
+inductive DisciplinedSteps (Θ : Contracts) (X : Type) (st : Shared) : Shared → Prop where
+  | start : DisciplinedSteps Θ X st st
+  | step {s s' : Shared} {W : Crew Θ X} {p : Past Θ X} {a : Nat} {d : Demand Θ} {o : Obs} {w : Edge × Option LVal} : DisciplinedSteps Θ X st s → W.Orderly a p d s → Succ a d s o w s' → DisciplinedSteps Θ X st s'
+
+/-- **`H-HeadLink` on the internal domain** (B7.33, F9.c): in each state that disciplined steps reach from the initialization, whatever the interleaving, each active derivative that a frame of the stack of `c` holds, the current one or a suspended one, covers only leaves of places of the current frame of `c` or of its ancestors. -/
+theorem disciplined_headLink {X : Type} {Q : Program Θ X} (hP : InitContract Q) {s : Shared} (h : DisciplinedSteps Θ X Q.initShared s) : KInvCA s.S ∧ HeadLink s.S := by
+  induction h with
+  | start => exact ⟨(init_contentInv hP).1.kernel, headLink_init⟩
+  | step _ ho hs ih =>
+    have hk := lrun_kInvCA hP.disjoint (succ_trace hs).restricted.run ih.1
+    exact ⟨hk, headLink_step ih.1 hk hs ho ih.2⟩
+
 /-- **`H-HeadLink` on every execution of an accepted program** (B7.33, F9.c): from the initialization on, whatever the interleaving, each active derivative that a frame of a live context holds, the current one or a suspended one, covers only leaves of places of the current frame of this context or of its ancestors. The admission does not suppose it, and no other result here does. -/
 theorem concurrent_headLink (hS : SafeConcurrent N D (Ext.empty Θ) m P) : ∀ (n : Nat) {h : Trail Θ} {σ : Config (Ctl Θ Empty)}, h.length = n → Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ) → HeadLink σ.st.S := by
   have hP := (hS.accepted fun _ => none).formed
