@@ -215,6 +215,7 @@ import Ern.Corpus.ControlFlowChosen
 import Ern.Corpus.ControlFlowClauses
 import Ern.Corpus.ControlFlowCleared
 import Ern.Corpus.ControlFlowClosed
+import Ern.Corpus.ControlFlowClosing
 import Ern.Corpus.ControlFlowCommon
 import Ern.Corpus.ControlFlowComplete
 import Ern.Corpus.ControlFlowConservative
@@ -225,6 +226,7 @@ import Ern.Corpus.ControlFlowCounter
 import Ern.Corpus.ControlFlowCrossed
 import Ern.Corpus.ControlFlowDefer
 import Ern.Corpus.ControlFlowDeferred
+import Ern.Corpus.ControlFlowDelivered
 import Ern.Corpus.ControlFlowDeparted
 import Ern.Corpus.ControlFlowDepth
 import Ern.Corpus.ControlFlowDerive

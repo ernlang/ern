@@ -39,7 +39,7 @@ def bumping : Terms where
 def fields : Stock := { shape := pair, scalars := [2], grants := [{ part := 1, mode := .modify, target := leaf }] }
 
 /-- **The contract of the callable is the one on roles** (B6.7.1): at each outcome, the environment is whole and satisfies what a next use asks of it. -/
-theorem counting : (bumping.callable fields).contract = bumping.pact := Terms.callable_pact (by decide +kernel)
+theorem counting : (bumping.callable fields).contract = bumping.pact := Terms.callable_pact (by decide +kernel) fun _ => by decide +kernel
 
 /-! ## The program -/
 

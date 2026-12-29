@@ -44,7 +44,7 @@ def Stock.schema (E : Stock) : Environment where
 /-! ## The finite check -/
 
 /-- The scalars and the resources of the environment `e` are established, with contents of their types. -/
-def Pat.fills (p : Pat) (V : List (Option Nat)) (E : Stock) (e : Nat) : Prop := ∀ k ∈ E.scalars ++ E.dues, ∃ r ∈ E.shape.locate p.P e k, footprint p.P r = [r] ∧ p.s.I r = .init ∧
+def Pat.fills (p : Pat) (V : List (Option Nat)) (E : Stock) (e : Nat) : Prop := ∀ k ∈ E.scalars ++ E.dues, ∃ r ∈ E.shape.locate p.P e k, (partOf p.P r e ∧ footprint p.P r = [r]) ∧ p.s.I r = .init ∧
   ∃ v ∈ V.getD r none, (k ∈ E.scalars → v ≠ 49 ∧ (v < 49 ∨ 50 ≤ v)) ∧ (k ∈ E.dues → v = 49)
 
 /-- The pointer field `g` holds an authority of its mode on a place of the pattern. -/
@@ -167,7 +167,7 @@ theorem stocks_whole (hf : Fit p α π (entry st.S c ps) c) (hk : KInvCA st.S) (
     · exact absurd yh ((hf.shut a _ hy' ya fun i hi e => hin ⟨i, hi, e⟩).2.2 k hk'.1)
   have belongs : ∀ {r}, Belongs st.S (π e) r → partOf st.S.P r (π e) := fun h => h.resolve_right fun h => hf.bare (hPe.symm ▸ parents_before hw) he hb (hPe.symm ▸ h)
   refine ⟨(entry_usable hk hc).1 (hf.usable (entry_live hc) hu), hsites.hasShape (parents_before hw) hf.order he hsh, ⟨_, .head _, fun k hk₀ => ?_, fun g hg => ?_⟩, fun x hx => ?_, trivial⟩
-  · obtain ⟨r, hr, hfp, hi, v, hv, h₁, h₂⟩ := hfill k hk₀
+  · obtain ⟨r, hr, ⟨-, hfp⟩, hi, v, hv, h₁, h₂⟩ := hfill k hk₀
     obtain ⟨hl, hr'⟩ := hloc k r hr
     refine ⟨π r, hl, fun l hl => ?_⟩
     obtain ⟨t, ht, rfl⟩ := (hreg hr' l).1 hl
@@ -238,8 +238,13 @@ end
 
 /-! ## The callable (B6.1.1; B6.7.1) -/
 
-/-- The case names the environment that it receives, and leaves it whole, with the scalars of the case. -/
-def Case.Keeps (C : Case) (E : Stock) : Prop := C.q'.P = C.q.P ∧ ∃ e ∈ C.t.receiver, C.q.stocks C.V E e ∧ C.q'.stocks C.V' E e ∧ ∀ k ∈ footprint C.q.P e, C.V'.getD k none = C.V.getD k none
+/-- The case names the environment that it receives, which is whole. -/
+def Case.Brings (C : Case) (E : Stock) : Prop := ∃ e ∈ C.t.receiver, C.q.stocks C.V E e
+
+instance (C : Case) (E : Stock) : Decidable (C.Brings E) := by unfold Case.Brings; infer_instance
+
+/-- The case leaves whole the environment that it receives, with the same contents. -/
+def Case.Keeps (C : Case) (E : Stock) : Prop := C.q'.P = C.q.P ∧ ∃ e ∈ C.t.receiver, C.q'.stocks C.V' E e ∧ ∀ k ∈ footprint C.q.P e, C.V'.getD k none = C.V.getD k none
 
 instance (C : Case) (E : Stock) : Decidable (C.Keeps E) := by unfold Case.Keeps; infer_instance
 
@@ -258,32 +263,52 @@ def Terms.callable (T : Terms) (E : Stock) : Callable Θf Empty where
   post := T.pact.post
   bound := T.pact.bound
 
-/-- **The contract on roles is the one of the callable** (B6.7.1), if each case keeps its environment: its precondition gives the integrity of what it receives, and its relation that of what it leaves, on each outcome. -/
-theorem Terms.callable_pact {T : Terms} {E : Stock} (h : ∀ C ∈ T.cases, C.Keeps E) : (T.callable E).contract = T.pact := by
-  have named : ∀ (t : Entering) (r : Sense), (t.on r).receiver = t.receiver.map r.q := fun t r => by
-    unfold Entering.receiver Entering.on
-    simp only [List.find?_map, Function.comp_def]
-    cases t.args.find? fun v => decide (v.1 = 0) with
-    | none => rfl
-    | some v => cases hv : v.2 <;> simp [LVal.on, LVal.desig?, hv]
+theorem receiver_on (t : Entering) (r : Sense) : (t.on r).receiver = t.receiver.map r.q := by
+  unfold Entering.receiver Entering.on
+  simp only [List.find?_map, Function.comp_def]
+  cases t.args.find? fun v => decide (v.1 = 0) with
+  | none => rfl
+  | some v => cases hv : v.2 <;> simp [LVal.on, LVal.desig?, hv]
+
+/-- The precondition of a case gives the integrity of the environment that it receives (B6.7.1). -/
+theorem Case.brought {C : Case} {E : Stock} {r : Sense} {g : Sig} {c : Nat} {t : Entering} {st : Shared} (h : C.Brings E) (ho : Offered C r g c t st) : ∃ e ∈ C.t.receiver, C.q.stocks C.V E e ∧ t.receiver = some (r.q e) ∧ E.schema.Whole Θf st (r.q e) := by
+  obtain ⟨e, he, h₁⟩ := h
+  obtain ⟨B, hB⟩ := live_stack ho.live ho.calm.alone
+  exact ⟨e, he, h₁, by rw [ho.args, receiver_on, Option.mem_def.1 he]; rfl, stocks_whole ho.seen ho.calm.kernel (by rw [hB]; nofun) (fun a ha y hy => ⟨_, ho.yielded a ha y hy⟩) ho.contents ho.reads h₁⟩
+
+/-- An environment with a resource can bear a duty (B6.8.2): the state of an entry shows it. -/
+theorem Terms.burdened {T : Terms} {E : Stock} (h : ∀ C ∈ T.cases, C.Brings E) (hd : E.dues ≠ []) {lam : Nat × Sense} {c : Nat} {t : Entering} {st : Shared} (hp : T.pact.pre lam c t st) : E.schema.Burdened Θf := by
+  obtain ⟨C, hC, ho⟩ := hp
+  obtain ⟨e, -, h₁, -, hw⟩ := Case.brought (h C (List.mem_of_getElem? hC)) ho
+  obtain ⟨k, hk⟩ := List.exists_mem_of_ne_nil _ hd
+  obtain ⟨r, -, ⟨hp, hfp⟩, -, v, hv, -, h₂⟩ := h₁.2.1 k (List.mem_append_right _ hk)
+  have hPe : (entry st.S c (t.ceded T.sig)).P = st.S.P := List.append_nil _
+  have hs : Sites C.q.P lam.2.q st.S.P := hPe ▸ ho.seen.sites
+  have hker : WF3 st.S.flat := ho.calm.kernel.1.1.2
+  have hpart := (hs.part (parents_before hker) h₁.1.1).2 ⟨r, rfl, hp⟩
+  have hrf : r ∈ footprint C.q.P r := by rw [hfp]; exact .head _
+  have hcv := ho.contents r hp.1 (mem_footprint.1 hrf).2.1
+  rw [Option.mem_def.1 hv, h₂ hk] at hcv
+  exact ⟨st, _, _, hw, .inl hpart, owing_iff.2 ⟨usable_of_partOf hker _ _ _ (Nat.lt_succ_self _) hpart hw.usable, _, (hs.region (parents_before hker) hp.1).2 ⟨r, hrf, rfl⟩, by rw [hcv, ho.reads.lit (by decide)]⟩⟩
+
+/-- **The contract on roles is the one of the callable** (B6.7.1), if each case brings a whole environment and, for a function that does not consume its receiver, keeps it: the precondition gives the integrity of what it receives, and the relation that of what it leaves, on each outcome. -/
+theorem Terms.callable_pact {T : Terms} {E : Stock} (h : ∀ C ∈ T.cases, C.Brings E) (h' : T.sig.consumes = false → ∀ C ∈ T.cases, C.Keeps E) : (T.callable E).contract = T.pact := by
   have pre : ∀ lam c t st, T.pact.pre lam c t st → ∃ q, t.receiver = some q ∧ E.schema.Whole Θf st q ∧ T.takes st q := fun lam c t st ⟨C, hC, ho⟩ => by
-    obtain ⟨-, e, he, h₁, -, -⟩ := h C (List.mem_of_getElem? hC)
-    obtain ⟨B, hB⟩ := live_stack ho.live ho.calm.alone
-    refine ⟨lam.2.q e, by rw [ho.args, named, Option.mem_def.1 he]; rfl,
-      stocks_whole ho.seen ho.calm.kernel (by rw [hB]; nofun) (fun a ha y hy => ⟨_, ho.yielded a ha y hy⟩) ho.contents ho.reads h₁, C, List.mem_of_getElem? hC, lam.2, e, he, rfl, ho.reads, fun l hl v hv => ?_⟩
+    obtain ⟨e, he, h₁, h₂, h₃⟩ := Case.brought (h C (List.mem_of_getElem? hC)) ho
+    refine ⟨_, h₂, h₃, C, List.mem_of_getElem? hC, lam.2, e, he, rfl, ho.reads, fun l hl v hv => ?_⟩
     have := ho.contents l (region_lt hl) (mem_footprint.1 hl).2.1
     rwa [Option.mem_def.1 hv] at this
-  have post : ∀ lam c t st i h' st', T.pact.post lam c t st i h' st' → ∃ q, t.receiver = some q ∧ E.schema.Whole Θf st' q ∧ T.takes st' q := fun lam c t st i h' st' ⟨C, hC, ht, _, hr⟩ => by
-    obtain ⟨hP, e, he, -, h₂, h₃⟩ := h C (List.mem_of_getElem? hC)
+  have post : T.sig.consumes = false → ∀ lam c t st i h' st', T.pact.post lam c t st i h' st' → ∃ q, t.receiver = some q ∧ E.schema.Whole Θf st' q ∧ T.takes st' q := fun hc lam c t st i _ st' ⟨C, hC, ht, _, hr⟩ => by
+    obtain ⟨hP, e, he, h₂, h₃⟩ := h' hc C (List.mem_of_getElem? hC)
     obtain ⟨α', hL⟩ := hr.left
     obtain ⟨B, hB⟩ := live_stack hr.live hL.calm.alone
-    refine ⟨lam.2.q e, by rw [ht, named, Option.mem_def.1 he]; rfl, stocks_whole hL.fit hL.calm.kernel (by rw [hB]; nofun) (fun _ h => nomatch h) hr.contents hr.reads h₂, C, List.mem_of_getElem? hC, lam.2, e, he, rfl, hr.reads, fun l hl v hv => ?_⟩
+    refine ⟨lam.2.q e, by rw [ht, receiver_on, Option.mem_def.1 he]; rfl, stocks_whole hL.fit hL.calm.kernel (by rw [hB]; nofun) (fun _ h => nomatch h) hr.contents hr.reads h₂, C, List.mem_of_getElem? hC, lam.2, e, he, rfl, hr.reads, fun l hl v hv => ?_⟩
     have := hr.contents l (by rw [hP]; exact region_lt hl) (by rw [hP]; exact (mem_footprint.1 hl).2.1)
     rwa [h₃ l hl, Option.mem_def.1 hv] at this
   have e₁ : (T.callable E).contract.pre = T.pact.pre := by
     funext lam c t st; exact propext ⟨fun h => h.2, fun hp => ⟨pre lam c t st hp, hp⟩⟩
   have e₂ : (T.callable E).contract.post = T.pact.post := by
-    funext lam c t st i h' st'; exact propext ⟨fun h => h.1, fun hp => ⟨hp, fun _ => (post lam c t st i h' st' hp).imp fun q h => ⟨h.1, h.2.1, lam, h.2.2⟩⟩⟩
+    funext lam c t st i h' st'; exact propext ⟨fun h => h.1, fun hp => ⟨hp, fun hc => (post hc lam c t st i h' st' hp).imp fun q h => ⟨h.1, h.2.1, lam, h.2.2⟩⟩⟩
   show (⟨_, _, (T.callable E).contract.pre, _, _, (T.callable E).contract.post, _, _⟩ : Pact Θf Empty) = _
   rw [e₁, e₂]; rfl
 

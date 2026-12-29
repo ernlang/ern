@@ -78,7 +78,7 @@ instance (q : Pat) (V V' : List (Option Nat)) (k : Nat) : Decidable (sameDue q V
 def Pat.covered (q q' : Pat) (V V' : List (Option Nat)) (Rs : List Retention) : Prop := q'.P = q.P ∧ (q'.ext = q.ext ∧ q.A.length ≤ q'.A.length ∧ ∀ u < q.ext, q.s.org u = none) ∧ (∀ k < q.P.length, q'.s.dead k = q.s.dead k) ∧
   (∀ j < q'.A.length, q'.ext ≤ j → ∀ y ∈ q'.A[j]?, y.active = true → ∀ k < q'.P.length, y.holder = .place k → q.sameHold q' j k ∨ ∃ R ∈ Rs, R.site = k ∧ q.declares q' R j y.footprint) ∧
   (∀ k < q'.P.length, ∀ j ∈ q'.s.D k, (j < q.A.length ∧ j ∈ q.s.D k ∧ (j < q.ext ∨ q'.s.Active j)) ∨ ∃ R ∈ Rs, R.site = k ∧ (R.fresh = true ∧ q.A.length ≤ j ∨ j < q.A.length ∧ j ∈ R.rights)) ∧
-  ∀ k < q'.P.length, sameDue q V V' k ∨ ∃ R ∈ Rs, R.site = k ∧ R.duty = true
+  ∀ k < q'.P.length, isLeaf q'.P k → V'.getD k none = some 49 → sameDue q V V' k ∨ ∃ R ∈ Rs, R.site = k ∧ R.duty = true
 
 set_option synthInstance.maxSize 1000 in
 instance (q q' : Pat) (V V' : List (Option Nat)) (Rs : List Retention) : Decidable (q.covered q' V V' Rs) := by unfold Pat.covered; infer_instance
@@ -423,7 +423,19 @@ theorem Left.covers (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : s
     obtain ⟨rfl, hx⟩ := hx
     by_cases hd : ∃ k < q.P.length, v = π k ∧ ¬ sameDue q V V' k
     · obtain ⟨k, hk₀, rfl, hn⟩ := hd
-      obtain ⟨R, hR, h₁, h₂⟩ := (c₆ k (by rw [c₁]; exact hk₀)).resolve_left hn
+      have hk₁ : k < q'.P.length := by rw [c₁]; exact hk₀
+      -- a bearer is a leaf that owes its end
+      have hlk : isLeaf q'.P k ∧ V'.getD k none = some 49 := by
+        obtain ⟨hu, l, hl', he⟩ := owing_iff.1 hx.1
+        have hs : Sites q'.P π st'.S.P := eP ▸ hq.sites
+        obtain ⟨t, ht, rfl⟩ := (hs.region (parents_before hw') hk₁).1 hl'
+        obtain ⟨g₁, g₂, g₃⟩ := mem_footprint.1 ht
+        have hp := (hs.part (parents_before hw') hk₁).2 ⟨t, rfl, g₃⟩
+        have e : t = k := Classical.byContradiction fun hne => hx.2 (π t) hp (fun e => hne (hq.injP t g₁ k hk₁ e))
+          (owing_iff.2 ⟨usable_of_partOf hw' _ _ _ (Nat.lt_succ_self _) hp hu, π t, (hs.region (parents_before hw') g₁).2 ⟨t, mem_footprint.2 ⟨g₁, g₂, g₁, .inl rfl⟩, rfl⟩, he⟩)
+        subst e
+        exact ⟨g₂, (hV'.due hν g₁ g₂).1 he⟩
+      obtain ⟨R, hR, h₁, h₂⟩ := (c₆ k hk₁ hlk.1 hlk.2).resolve_left hn
       exact .inr (decl rfl ⟨R, hR, by rw [h₁], h₂, by rw [h₁]⟩)
     · exact .inl ⟨hb₀, rfl, bearer hr (fun k hk₀ e => Classical.byContradiction fun hn => hd ⟨k, hk₀, e, hn⟩) hx⟩
   | pin o =>

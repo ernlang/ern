@@ -323,16 +323,21 @@ def Pat.leavesSites (p q : Pat) : Prop := (q.P.length ≤ p.P.length ∧ ∀ k <
 
 instance (p q : Pat) : Decidable (p.leavesSites q) := by unfold Pat.leavesSites; infer_instance
 
-/-- The record `y` of `q` is what the O7 leaves of the record `z` of the role `ia[j]`. -/
-def Pat.leavesRow (p q : Pat) (ia : List Nat) (j : Nat) (y z : Authority) : Prop := (y.active = true ↔ p.outlasts (ia.getD j 0)) ∧ y.mode = z.mode ∧ y.holder = z.holder ∧ (∀ t < p.P.length, y.holder = .place t → t < q.P.length) ∧
-    (y.active = true → (∀ k < p.P.length, k ∈ z.footprint ↔ k ∈ y.footprint ∧ k < q.P.length) ∧ match z.origin, y.origin with
+/-- The holder is a frame, or one of the first `n` places. -/
+def heldBelow (n : Nat) : Holder → Bool
+  | .place t => decide (t < n)
+  | .frame _ => true
+
+/-- The record `y` of `q` is what the O7 leaves of the record `z` of the role `ia[j]`: nothing is said of the mode nor of the holder of an authority that has ended. -/
+def Pat.leavesRow (p q : Pat) (ia : List Nat) (j : Nat) (y z : Authority) : Prop := (y.active = true ↔ p.outlasts (ia.getD j 0)) ∧ heldBelow q.P.length y.holder = true ∧
+    (y.active = true → (y.mode = z.mode ∧ y.holder = z.holder) ∧ (∀ k < p.P.length, k ∈ z.footprint ↔ k ∈ y.footprint ∧ k < q.P.length) ∧ match z.origin, y.origin with
       | none, none => True
       | some _, some t => t < q.A.length ∧ (p.s.ancs (ia.getD j 0)).find? (fun x => decide (p.outlasts x)) = some (ia.getD t 0)
       | _, _ => False)
 
 instance (p q : Pat) (ia : List Nat) (j : Nat) (y z : Authority) : Decidable (p.leavesRow q ia j y z) := by
   unfold Pat.leavesRow
-  refine @instDecidableAnd _ _ _ (@instDecidableAnd _ _ _ (@instDecidableAnd _ _ _ (@instDecidableAnd _ _ _ (@instDecidableForall _ _ _ (@instDecidableAnd _ _ _ ?_)))))
+  refine @instDecidableAnd _ _ _ (@instDecidableAnd _ _ _ (@instDecidableForall _ _ _ (@instDecidableAnd _ _ _ (@instDecidableAnd _ _ _ ?_))))
   split <;> infer_instance
 
 def Pat.leavesRows (p q : Pat) (ia : List Nat) : Prop := (∀ j < q.ext, j < q.A.length ∧ ia.getD j 0 < p.ext) ∧
@@ -444,7 +449,7 @@ theorem Here.leave (h : Here p α π st c) (hs : Succ c (.exit : Demand Θf) st 
       obtain ⟨g₁, g₂⟩ := h₆ j hjl hj
       have hil := (h₁ j hjl).1
       obtain ⟨z, hz⟩ : ∃ z, p.A[ia.getD j 0]? = some z := ⟨_, List.getElem?_eq_getElem hil⟩
-      obtain ⟨m₁, m₂, m₃, m₄, m₅⟩ := g₂ y hy z hz
+      obtain ⟨m₁, -, m₅⟩ := g₂ y hy z hz
       obtain ⟨zS, hzS, hza, hrow⟩ := hf.row _ z g₁ hz
       refine ⟨_, by rw [eA, hA, hzS]; rfl, ?_, fun ya => ?_⟩
       · by_cases za : z.active = true
@@ -467,7 +472,7 @@ theorem Here.leave (h : Here p α π st c) (hs : Succ c (.exit : Demand Θf) st 
         have za : z.active = true := ho.elim (fun e => by omega) fun ⟨y', e, h', _⟩ => by cases hz.symm.trans e; exact h'
         have hsv := (hf.outlasts hk hstk nofun (fun _ => ⟨z, hz, za⟩ : p.ext ≤ ia.getD j 0 → p.s.Active (ia.getD j 0))).2 ho
         obtain ⟨k₁, k₂, k₃, k₄, k₅, k₆⟩ := hrow za
-        obtain ⟨n₁, n₂⟩ := m₅ ya
+        obtain ⟨⟨m₂, m₃⟩, n₁, n₂⟩ := m₅ ya
         rw [show exitG (st.S.view c) (st.S.view c).F.tail (α (ia.getD j 0)) zS = match zS.origin with
           | none => zS
           | some _ => { zS with origin := firstSurv (st.S.view c) (st.S.view c).F.tail ((st.S.view c).ancs (α (ia.getD j 0))) } from ite_eq_left hsv]
@@ -531,8 +536,8 @@ theorem Here.leave (h : Here p α π st c) (hs : Succ c (.exit : Demand Θf) st 
       have hjl := lt_of_getElem? hy
       obtain ⟨g₁, g₂⟩ := h₆ j hjl hj
       obtain ⟨z, hz⟩ : ∃ z, p.A[ia.getD j 0]? = some z := ⟨_, List.getElem?_eq_getElem (h₁ j hjl).1⟩
-      obtain ⟨m₁, m₂, m₃, m₄, m₅⟩ := g₂ y hy z hz
-      exact m₄ k (hf.holders _ k z g₁ hz (m₃ ▸ hh)) hh
+      obtain ⟨-, m₂, -⟩ := g₂ y hy z hz
+      rw [hh] at m₂; exact of_decide_eq_true m₂
     kids := fun r k hk₀ e => by
       rw [eP, hP] at e
       obtain ⟨k', hk', rfl⟩ := hf.kids r k (hlen hk₀) e
