@@ -305,6 +305,7 @@ theorem Site.unbroken_rebase (h : s.Unbroken g) : (s.rebase a p).Unbroken g := b
 def Feeding.rebase (a p : Nat) : Feeding → Feeding
   | .move o h t => .move (o.rebase a p) h t
   | .share o h => .share (o.rebase a p) h
+  | .lend o h t => .lend (o.rebase a p) h t
   | .copy o x => .copy (o.rebase a p) x
   | .nested o => .nested (o.rebase a p)
 
@@ -320,10 +321,10 @@ private theorem flatMap_same {α β : Type} {f g : α → List β} {l : List α}
   rw [List.flatMap_def, List.flatMap_def, List.map_congr_left h]
 
 theorem Feeding.names_rebase : ∀ {t : Feeding}, (t.rebase a p).names = t.names
-  | .move _ _ _ | .share _ _ | .copy _ _ | .nested _ => rfl
+  | .move _ _ _ | .share _ _ | .lend _ _ _ | .copy _ _ | .nested _ => rfl
 
 theorem Feeding.source_rebase : ∀ {t : Feeding}, (t.rebase a p).source = t.source.rebase a p
-  | .move _ _ _ | .share _ _ | .copy _ _ | .nested _ => rfl
+  | .move _ _ _ | .share _ _ | .lend _ _ _ | .copy _ _ | .nested _ => rfl
 
 theorem Literal.names_rebase : (L.rebase a p).names = L.names := by
   unfold Literal.names Literal.rebase
@@ -379,11 +380,9 @@ theorem Literal.Formed.rebase (h : L.Formed) : (L.rebase a p).Formed := by
     exact Plan.spares_rebase.2 (h.dests f hf₁ f' hf₂ x hx)
   · rw [Literal.early_rebase]; unfold Separate; rw [departures_rebase]; exact h.separate
   · obtain ⟨f, hf₁, rfl⟩ := mem hf
-    refine ⟨(h.parts f hf₁).1, fun o x e => ?_⟩
+    refine ⟨(h.parts f hf₁).1, fun e => (h.parts f hf₁).2 ?_⟩
     obtain ⟨ev, t, k, d⟩ := f
-    cases t with
-    | share o' x' => exact (h.parts _ hf₁).2 o' x' rfl
-    | _ => cases e
+    cases t <;> exact e
   · show ((L.fields.map _).flatMap _).Nodup
     rw [List.flatMap_map]; exact h.once
 

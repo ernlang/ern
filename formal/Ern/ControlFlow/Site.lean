@@ -341,47 +341,54 @@ end Site
 
 /-! ## The literal of an aggregate (B5.4.1; B8.2.1) -/
 
-/-- What a field takes (B5.4.1; B8.2.1), with the internal names of the protocol: the value of a designated place, by a direct move, with the names of its reservation and of the authority that replaces it; the `Observe` that a reference stores, with its
-name; the content of a designated place, with the name of what is read; or the value that a nested production has left in its evaluation place. -/
+/-- What a field takes (B5.4.1; B8.2.1), with the internal names of the protocol: the value of a designated place, by a direct move, with the names of its reservation and of the authority that replaces it; the `Observe` that a reference `&x` stores, with its
+name; the `Modify` that a reference `&mut x` stores, with the names of its reservation and of the authority that replaces it (B6.3.2); the content of a designated place, with the name of what is read; or the value that a nested production has left in its evaluation place. -/
 inductive Feeding where
   | move (src : Opd) (held taken : Nat)
   | share (src : Opd) (held : Nat)
+  | lend (src : Opd) (held taken : Nat)
   | copy (src : Opd) (value : Nat)
   | nested (src : Opd)
 deriving DecidableEq, Repr
 
 /-- The place that it designates. -/
 def Feeding.source : Feeding → Opd
-  | .move o _ _ | .share o _ | .copy o _ | .nested o => o
+  | .move o _ _ | .share o _ | .lend o _ _ | .copy o _ | .nested o => o
 
 /-- Its internal names. -/
 def Feeding.names : Feeding → List Nat
-  | .move _ h t => [h, t]
+  | .move _ h t | .lend _ h t => [h, t]
   | .share _ h => [h]
   | .copy _ x => [x]
   | .nested _ => []
 
-/-- Its request at the position of the field (B5.4.1, B8.2.1), with the name of the result: a fresh O1 `Observe` for a direct move and for a reference, a read for a copy, none for a nested production, whose requests are those of its own protocol. -/
+/-- The field is a pointer field: it stores an authority (B6.3.1). -/
+def Feeding.points : Feeding → Bool
+  | .share _ _ | .lend _ _ _ => true
+  | _ => false
+
+/-- Its request at the position of the field (B5.4.1, B6.3.2, B8.2.1), with the name of the result: a fresh O1 `Observe` for a direct move and for a reference of either mode, a read for a copy, none for a nested production, whose requests are those of its own protocol. -/
 def Feeding.position : Feeding → Option (Head Θ X × Nat)
-  | .move o h _ | .share o h => some (.derive o .observe, h)
+  | .move o h _ | .share o h | .lend o h _ => some (.derive o .observe, h)
   | .copy o x => some (.readV o, x)
   | .nested _ => none
 
-/-- The end of the reservation to replace: that of a direct move only. -/
+/-- The end of the reservation to replace (B6.3.2): that of a direct move, and that of a `&mut`. -/
 def Feeding.ended : Feeding → List (Head Θ X × Option Nat)
-  | .move _ h _ => [(.release (.var h), none)]
+  | .move _ h _ | .lend _ h _ => [(.release (.var h), none)]
   | _ => []
 
-/-- The replacement: a fresh O1 `Modify` of the same designation, for a direct move only. -/
+/-- The replacement: a fresh O1 `Modify` of the same designation (B6.3.2), for a direct move and for a `&mut`. -/
 def Feeding.replaced : Feeding → List (Head Θ X × Option Nat)
-  | .move o _ t => [(.derive o .modify, some t)]
+  | .move o _ t | .lend o _ t => [(.derive o .modify, some t)]
   | _ => []
 
-/-- The establishment of the field at `d` (B5.4.1; B8.2.1): the O4 of a direct move, followed by the only O3 of its replacement; the O8 of the reservation itself for a reference; the O10 of what was read for a copy; the O4 from the evaluation place of a
+/-- The establishment of the field at `d` (B5.4.1; B8.2.1): the O4 of a direct move, followed by the only O3 of its replacement; the O8 of the reservation itself for a `&x`, and that of the replacement for a `&mut x`, which no O3 follows; the O10 of what was read for a copy; the O4 from the evaluation place of a
 nested production. -/
 def Feeding.established (d : Opd) : Feeding → List (Head Θ X × Option Nat)
   | .move _ _ t => [(.transfer (.var t) d, none), (.release (.var t), none)]
   | .share _ h => [(.install (.var h) d, none)]
+  | .lend _ _ t => [(.install (.var t) d, none)]
   | .copy _ x => [(.write d (.var x), none)]
   | .nested o => [(.transfer o d, none)]
 
@@ -428,17 +435,13 @@ structure Formed : Prop where
   dests : ∀ f ∈ L.fields, ∀ f' ∈ L.fields, ∀ x ∈ f.into.name?, f'.eval.Spares x
   separate : Separate L.early
   shape : L.shape.OneRoot
-  parts : ∀ f ∈ L.fields, f.part < L.shape.length ∧ ∀ o h, f.takes = .share o h → L.shape.leaf f.part = true
+  parts : ∀ f ∈ L.fields, f.part < L.shape.length ∧ (f.takes.points = true → L.shape.leaf f.part = true)
   once : (L.fields.flatMap fun f => L.shape.leavesOf f.part).Nodup
-
-instance (f : Field Θ X) (s : UnitShape) : Decidable (∀ o h, f.takes = .share o h → s.leaf f.part = true) := match f.takes with
-  | .share o x => decidable_of_iff (s.leaf f.part = true) ⟨fun hl _ _ _ => hl, fun h' => h' o x rfl⟩
-  | .move _ _ _ | .copy _ _ | .nested _ => isTrue nofun
 
 instance : Decidable L.Formed := decidable_of_iff
   (L.names.Nodup ∧ (∀ f ∈ L.fields, ∀ x ∈ L.names, f.takes.source.Avoids x ∧ f.into.Avoids x) ∧ (∀ f ∈ L.fields, ∀ x ∈ L.names, f.eval.Avoids x ∧ f.eval.Spares x) ∧
     (L.fields.Pairwise fun f f' => ∀ x ∈ f.takes.source.name?, f'.eval.Spares x) ∧ (∀ f ∈ L.fields, ∀ f' ∈ L.fields, ∀ x ∈ f.into.name?, f'.eval.Spares x) ∧ Separate L.early ∧ L.shape.OneRoot ∧
-    (∀ f ∈ L.fields, f.part < L.shape.length ∧ ∀ o h, f.takes = .share o h → L.shape.leaf f.part = true) ∧ (L.fields.flatMap fun f => L.shape.leavesOf f.part).Nodup)
+    (∀ f ∈ L.fields, f.part < L.shape.length ∧ (f.takes.points = true → L.shape.leaf f.part = true)) ∧ (L.fields.flatMap fun f => L.shape.leavesOf f.part).Nodup)
   ⟨fun ⟨a, b, c, d, e, f, g, h, i⟩ => ⟨a, b, c, d, e, f, g, h, i⟩, fun ⟨a, b, c, d, e, f, g, h, i⟩ => ⟨a, b, c, d, e, f, g, h, i⟩⟩
 
 end Literal

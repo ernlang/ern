@@ -125,7 +125,7 @@ theorem built_prepared (m : Mach) : Runs built m built.init (alone built 36 buil
     simp only [threeFields, List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl | rfl <;> assumption
   have no : ∀ x ∈ (threeFields .skip).fields, ∀ o, x.takes ≠ .nested o := each nofun nofun nofun nofun
-  refine ⟨hr, ⟨⟨(by decide : UnitShape.OneRoot quad), hl.lodged, graft_of h₂⟩, hl.childless⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hr, ⟨⟨(by decide : UnitShape.OneRoot quad), hl.lodged, graft_of h₂⟩, hl.childless⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact each (h₆ (1, 0, 1) (by decide)) (h₆ (2, 0, 2) (by decide)) (h₆ (3, 0, 3) (by decide)) (h₆ (4, 0, 4) (by decide))
   · intro x hx k hk
     show (reach built 36).st.S.I (0 + k) ≠ _
@@ -134,8 +134,9 @@ theorem built_prepared (m : Mach) : Runs built m built.init (alone built 36 buil
     · cases e; exact ⟨1, 5, h₆ (5, 1, 5) (by decide), by decide, movable_of h₄⟩
     · cases e; exact ⟨3, 7, h₆ (7, 3, 7) (by decide), by decide, movable_of h₅⟩
   · exact fun x hx o e => absurd e (no x hx o)
+  · exact fun x hx o y t e => absurd e (each (Q := fun x => ∀ o y t, x.takes ≠ .lend o y t) nofun nofun nofun nofun x hx o y t)
   · exact List.pairwise_of_forall_mem_list fun x hx _ _ o _ _ _ _ _ e => absurd e (no x hx o)
-  · exact fun _ _ y hy _ _ _ o _ _ _ _ _ e => absurd e (no y hy o)
+  · exact fun _ _ y hy _ o _ _ _ _ _ e => absurd e (no y hy o)
 
 /-- The conditions on the program (B1.6; B4.5.1), for both literals: the results of `Withdrawal` and of `Engagement` have their premises. -/
 theorem literally_init (p : PlanC) : InitContract (literally p) where

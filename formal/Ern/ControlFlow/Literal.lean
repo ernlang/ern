@@ -41,7 +41,7 @@ theorem Literal.Formed.guarded {L : Literal Θ X} (h : L.Formed) {C : Plan Θ X}
       have hs := fun z hz => (h.fixed f hf z hz).1
       cases ht : f.takes with
       | move o x y => rw [ht] at ha hn hs; cases ha; exact .inr ⟨o, x, .inl rfl, hn x (.head _), hs⟩
-      | share o x => rw [ht] at ha hn hs; cases ha; exact .inr ⟨o, x, .inl rfl, hn x (.head _), hs⟩
+      | share o x | lend o x _ => rw [ht] at ha hn hs; cases ha; exact .inr ⟨o, x, .inl rfl, hn x (.head _), hs⟩
       | copy o x => rw [ht] at ha hn hs; cases ha; exact .inr ⟨o, x, .inr rfl, hn x (.head _), hs⟩
       | nested => rw [ht] at ha; cases ha
   · obtain ⟨f, hf, e | ⟨a, -, e⟩⟩ := Literal.mem_early hw
@@ -56,7 +56,7 @@ theorem Literal.Formed.guarded {L : Literal Θ X} (h : L.Formed) {C : Plan Θ X}
         refine .append ?_ ih
         obtain ⟨ev, t, k, d⟩ := f
         cases t with
-        | move _ h t => exact .cons_cons h (.cons t .slnil)
+        | move _ h t | lend _ h t => exact .cons_cons h (.cons t .slnil)
         | share | copy | nested => exact List.Sublist.refl _
     exact List.Nodup.sublist (key L.fields) h.names
 
@@ -74,20 +74,21 @@ inductive Fields (z : Option Nat) : List (Field Θ X) → List (Item Θ X) → L
   | taken {f : Field Θ X} {l rs : List (Field Θ X)} {is is' : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave} : Path z f.eval is R .normal → Fields z l is' rs e →
       Fields z (f :: l) (is ++ (f.asks.map (.head z) ++ is')) (f :: rs) e
 
-/-- What a literal issues from its engagement on (B5.4.1; B8.2.1): the O3 of the reservation of each direct move, in the order of the fields; an O1 `Modify` for each of them, in this order; then each field in this order: the O4 of the replacement and
-its only O3, the O8 of a reservation, the O10 of what was read, or the O4 of a nested value. -/
+/-- What a literal issues from its engagement on (B5.4.1; B6.3.2; B8.2.1): the O3 of the reservation of each direct move and of each `&mut`, in the order of the fields; an O1 `Modify` for each of them, in this order; then each field in this order: the O4 of the replacement and
+its only O3, the O8 of a reservation or that of a replacement, the O10 of what was read, or the O4 of a nested value. -/
 def Literal.after (L : Literal Θ X) : List (Item Θ X) :=
-  (L.fields.filterMap fun f => match f.takes with | .move _ h _ => some (.head (some L.id) (.release (.var h))) | _ => none) ++
-    ((L.fields.filterMap fun f => match f.takes with | .move o _ _ => some (.head (some L.id) (.derive o .modify)) | _ => none) ++
+  (L.fields.filterMap fun f => match f.takes with | .move _ h _ | .lend _ h _ => some (.head (some L.id) (.release (.var h))) | _ => none) ++
+    ((L.fields.filterMap fun f => match f.takes with | .move o _ _ | .lend o _ _ => some (.head (some L.id) (.derive o .modify)) | _ => none) ++
       L.fields.flatMap fun f => match f.takes with
         | .move _ _ t => [.head (some L.id) (.transfer (.var t) f.into), .head (some L.id) (.release (.var t))]
         | .share _ h => [.head (some L.id) (.install (.var h) f.into)]
+        | .lend _ _ t => [.head (some L.id) (.install (.var t) f.into)]
         | .copy _ x => [.head (some L.id) (.write f.into (.var x))]
         | .nested o => [.head (some L.id) (.transfer o f.into)])
 
-/-- The reservation that a field still has before the engagement (B8.2.1): that of a direct move, and the observation that a reference is to store. -/
+/-- The reservation that a field still has before the engagement (B6.3.2; B8.2.1): that of a direct move, the observation that a `&x` is to store, and that of a `&mut x`. -/
 def Field.reserved (f : Field Θ X) : Option Nat := match f.takes with
-  | .move _ h _ | .share _ h => some h
+  | .move _ h _ | .share _ h | .lend _ h _ => some h
   | .copy _ _ | .nested _ => none
 
 /-- `LiteralOrder L is o e`: an occurrence of the literal `L` can issue the requests `is`, after which it is left by `e`, or cut (B5.4.1; B8.2.1; B4.4.3; B5.5.3). Before its engagement (`o = none`), they are those of its fields; if a transfer abandons it,
@@ -171,12 +172,12 @@ theorem engagement_heads (L : Literal Θ X) : ∀ h ∈ L.engagement, ∀ y os, 
   rcases List.mem_append.1 hm with hm | hm
   · obtain ⟨⟨ev, t, k, d⟩, -, hm⟩ := List.mem_flatMap.1 hm
     cases t with
-    | move => rw [List.mem_singleton.1 hm]; nofun
+    | move | lend => rw [List.mem_singleton.1 hm]; nofun
     | _ => cases hm
   · rcases List.mem_append.1 hm with hm | hm
     · obtain ⟨⟨ev, t, k, d⟩, -, hm⟩ := List.mem_flatMap.1 hm
       cases t with
-      | move => rw [List.mem_singleton.1 hm]; nofun
+      | move | lend => rw [List.mem_singleton.1 hm]; nofun
       | _ => cases hm
     · obtain ⟨⟨ev, t, k, d⟩, -, hm⟩ := List.mem_flatMap.1 hm
       cases t with
@@ -351,21 +352,23 @@ theorem own_requests {L : Literal Θ X} : (∀ f ∈ L.fields, ∀ h ∈ f.asks,
     cases ht : f.takes <;> rw [ht] at hh <;> simp only [Feeding.position, Option.map_some, Option.map_none, Option.toList_some, Option.toList_none, List.mem_singleton, List.not_mem_nil] at hh
     · exact .inl ⟨_, hh⟩
     · exact .inl ⟨_, hh⟩
+    · exact .inl ⟨_, hh⟩
     · exact .inr ⟨_, hh⟩
   · unfold Literal.after at hi
     rcases List.mem_append.1 hi with hi | hi
     · obtain ⟨f, -, hi⟩ := List.mem_filterMap.1 hi
       split at hi <;> cases hi
-      exact ⟨_, rfl, .inl ⟨_, rfl⟩⟩
+      all_goals exact ⟨_, rfl, .inl ⟨_, rfl⟩⟩
     · rcases List.mem_append.1 hi with hi | hi
       · obtain ⟨f, -, hi⟩ := List.mem_filterMap.1 hi
         split at hi <;> cases hi
-        exact ⟨_, rfl, .inr (.inl ⟨_, rfl⟩)⟩
+        all_goals exact ⟨_, rfl, .inr (.inl ⟨_, rfl⟩)⟩
       · obtain ⟨f, -, hi⟩ := List.mem_flatMap.1 hi
         split at hi <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
         · rcases hi with rfl | rfl
           · exact ⟨_, rfl, .inr (.inr (.inl ⟨_, _, rfl⟩))⟩
           · exact ⟨_, rfl, .inl ⟨_, rfl⟩⟩
+        · subst hi; exact ⟨_, rfl, .inr (.inr (.inr (.inl ⟨_, _, rfl⟩)))⟩
         · subst hi; exact ⟨_, rfl, .inr (.inr (.inr (.inl ⟨_, _, rfl⟩)))⟩
         · subst hi; exact ⟨_, rfl, .inr (.inr (.inr (.inr ⟨_, _, rfl⟩)))⟩
         · subst hi; exact ⟨_, rfl, .inr (.inr (.inl ⟨_, _, rfl⟩))⟩

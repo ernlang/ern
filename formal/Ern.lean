@@ -103,6 +103,10 @@ import Ern.ControlFlow.Destination
 import Ern.ControlFlow.Discipline
 import Ern.ControlFlow.Domains
 import Ern.ControlFlow.Engagement
+import Ern.ControlFlow.Storable
+import Ern.ControlFlow.Stowing
+import Ern.ControlFlow.Matching
+import Ern.ControlFlow.Correspondence
 import Ern.ControlFlow.Entrance
 import Ern.ControlFlow.Epilogue
 import Ern.ControlFlow.Eval

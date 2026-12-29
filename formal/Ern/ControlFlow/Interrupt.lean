@@ -294,11 +294,20 @@ theorem bare_length {k k' : List (Kont Θ Empty)} (h : k.map Kont.bare = k'.map 
 section
 variable {G : Guarded Θ Empty} {c i f : Nat} {K : List (Kont Θ Empty)} {B : List Nat} {N M : Nat}
 
+/-- What a transition adds to the reservations of a protocol (B4.4.1; B5.5.1; B6.3.4): nothing, and their names keep their values; or the reservation of the first stage left, which is the O1 `Observe` on the authority and the place that its operand designates in the state of this request,
+with the fresh identity bound to its name. -/
+def Links (G : Guarded Θ Empty) (c i : Nat) (K : List (Kont Θ Empty)) (done l : List (SiteStage Θ Empty)) (au : List (Nat × Nat)) (v : Env) (σ : Config (Ctl Θ Empty)) (a : Act Θ Empty)
+    (done' l' : List (SiteStage Θ Empty)) (au' : List (Nat × Nat)) (v' : Env) : Prop :=
+  (∀ e ∈ au, v' e.1 = v e.1) ∧ ((au' = au ∧ ∃ t, done' = done ++ t) ∨
+    ∃ (o : Opd) (y b p : Nat) (ob : Obs) (ls : List Label) (fr : Option Nat) (q : Ctl Θ Empty), l = .ask (.derive o .observe) (some y) :: l' ∧ done' = done ++ [.ask (.derive o .observe) (some y)] ∧ au' = au ++ [(y, σ.st.S.A.length)] ∧
+      a = .op c (.core (.derive b p .observe)) ob ls fr ∧ σ.Q c = some q ∧ q.cur = .run (.op (.derive o .observe) (some y) .skip .skip) ∧ q.kont.map Kont.bare = (Kont.seq (staging l' G.rest) :: .scope (G.act i) :: K).map Kont.bare ∧
+      o.eval q.env = some (.desig b p) ∧ v' y = some (.desig σ.st.S.A.length p))
+
 /-- **One transition of any context, before the boundary** (B4.4.1–3; B5.5.1–3): the protocol goes on, and the reservations it holds are those that the actual history leaves due; or its boundary is reached; or a
 transfer abandons it, and what its region then designates is the end of each of the reservations still due, the last one first. -/
-theorem early_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (hn : G.Names (upTo N M)) {done l : List (SiteStage Θ Empty)} {au : List (Nat × Nat)} {v : Env}
+theorem early_step_links (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (hn : G.Names (upTo N M)) {done l : List (SiteStage Θ Empty)} {au : List (Nat × Nat)} {v : Env}
     {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hi : EarlyInv G c i K f B N M done l au v σ) (h : Step P (Ext.empty Θ) m σ a (.running σ')) :
-    (∃ done' l' au' v', EarlyInv G c i K f B N M done' l' au' v' σ' ∧ au'.map (·.2) = dueAfter G.names (framesOf K).length c (au.map (·.2)) (σ, a)) ∨
+    (∃ done' l' au' v', EarlyInv G c i K f B N M done' l' au' v' σ' ∧ au'.map (·.2) = dueAfter G.names (framesOf K).length c (au.map (·.2)) (σ, a) ∧ Links G c i K done l au v σ a done' l' au' v') ∨
       (a.ctx = c ∧ l = [] ∧ ∃ q, σ.Q c = some q ∧ q.cur = .run G.rest ∧ q.kont.map Kont.bare = (Kont.scope (G.act i) :: K).map Kont.bare) ∨
       a.ctx = c ∧ a.req? = none ∧ ∃ w l' y, l = .eval w :: l' ∧ y ∈ w.eval.ways ∧ LeavingInv G c i K f B y au.reverse au v σ' := by
   have hc : Counted σ.st.S σ'.st.S := (run_counted (Ext.empty_lawful m) (.cons h (.nil _))).1
@@ -359,7 +368,7 @@ theorem early_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (hn 
         (∀ k, q.kont = .scope (G.act i) :: k → k.map Kont.bare = K.map Kont.bare → q.cur ≠ .run .skip ∧ ∀ w, q.cur ≠ .leave w) →
         ∀ {done' l'}, G.stages = done' ++ l' → (done' = done ∨ ∃ t, done' = done ++ [t] ∧ t.reserves = none) →
         EarlyPos (shownBut σ.st.S au) (G.own v) G.rest (.scope (G.act i) :: K) l' q' →
-        ∃ done' l' au' v', EarlyInv G a.ctx i K f B N M done' l' au' v' σ' ∧ au'.map (·.2) = dueAfter G.names (framesOf K).length a.ctx (au.map (·.2)) (σ, a) := by
+        ∃ done' l' au' v', EarlyInv G a.ctx i K f B N M done' l' au' v' σ' ∧ au'.map (·.2) = dueAfter G.names (framesOf K).length a.ctx (au.map (·.2)) (σ, a) ∧ Links G a.ctx i K done l au v σ a done' l' au' v' := by
       intro q' ht hr hcl hph hne done' l' hst hd hp
       obtain ⟨q'', ht', hq', hst'⟩ := step_local h hq hu hr
       cases Option.some.inj (ht.symm.trans ht')
@@ -369,7 +378,7 @@ theorem early_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (hn 
         | failed => exact (by assumption : Empty).elim
         | op hq₀ hr₀ => cases Option.some.inj (hq₀.symm.trans hq); rw [hr] at hr₀; cases hr₀
       refine ⟨done', l', au, v, ⟨hst, hl', hk', hb', hi.top, hgrown, ⟨q', hq', hph ▸ hu, by rw [hst', hcl]; exact hstk, hreg hne q' hq', hst' ▸ hp⟩, hoth, ?_, hi.distinct, hi.fresh, ?_⟩,
-        (due_other (.inr hnr)).symm⟩
+        (due_other (.inr hnr)).symm, fun _ _ => rfl, .inl ⟨rfl, hd.elim (fun e => ⟨[], by rw [e, List.append_nil]⟩) fun ⟨t, e, _⟩ => ⟨[t], e⟩⟩⟩
       · rcases hd with rfl | ⟨t, rfl, ht⟩
         · exact hi.names
         · rw [List.filterMap_append, ← hi.names]; simp [ht]
@@ -456,7 +465,7 @@ theorem early_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (hn 
                   cases κ <;> simp only [Kont.bare, reduceCtorEq, false_and] at h₂
                   cases hm <;> simp only [List.length_cons] at h₄ h₅ h₆ <;> first | omega | exact hu.elim
         refine .inl ⟨done, _, au, v, ⟨hi.stages, hl', hk', hb', hi.top, hgrown, ⟨q', hq', hph ▸ hu, hstk', hreg hdeep q' hq', .inside hin' hways'⟩, hoth, hi.names, hi.distinct, hi.fresh, ?_⟩,
-          (due_inside (K := .seq (staging l G.rest) :: .scope (G.act i) :: K) hq hin fun d r o ls k' e _ e₀ he₀ => ?_).symm⟩
+          (due_inside (K := .seq (staging l G.rest) :: .scope (G.act i) :: K) hq hin fun d r o ls k' e _ e₀ he₀ => ?_).symm, fun _ _ => rfl, .inl ⟨rfl, [], (List.append_nil _).symm⟩⟩
         · rcases heff with e | ⟨d, o, hr, hsucc⟩
           · rw [e]; exact hi.taken
           · intro e he'
@@ -596,7 +605,7 @@ theorem early_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (hn 
             · exact hb.2 hm
             · rw [List.mem_singleton.1 hm] at hb; exact Nat.lt_irrefl _ hb.1⟩, fun b hb => ⟨Nat.lt_of_lt_of_le hb.1 hc.places, id⟩⟩
         refine .inl ⟨done ++ [.ask (.derive op .observe) (some y)], l, au ++ [(y, σ.st.S.A.length)], bind env (some y) rv,
-          ⟨hstg, hl', hk', hb', hi.top, hgrown, ⟨_, hq', hu, hstk'', hreg hne _ hq', .passed rfl hkt ⟨fun z hz w hw => ?_, fun _ _ => rfl⟩ (hp.mono hle')⟩, fun d hd q hq => ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
+          ⟨hstg, hl', hk', hb', hi.top, hgrown, ⟨_, hq', hu, hstk'', hreg hne _ hq', .passed rfl hkt ⟨fun z hz w hw => ?_, fun _ _ => rfl⟩ (hp.mono hle')⟩, fun d hd q hq => ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
         · have hzy : z ≠ y := fun e => hz (e ▸ hy)
           simp only at hw; rw [hbo z hzy rfl] at hw
           exact (he.1 z hz w hw).mono hle'
@@ -627,12 +636,17 @@ theorem early_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (hn 
               simp only [acquires, ite_true, hq, Option.bind_some]
               exact ite_eq_left ⟨hdepth, hy⟩
             exact (congrArg Option.toList this).symm
+        · have hv' : op.eval env = some (.desig a₀ p) := by
+            cases he₀ : op.eval env with
+            | none => rw [he₀] at hv; cases hv
+            | some u => rw [he₀] at hv; cases u <;> cases hv; rfl
+          exact ⟨fun e he' => (hbo _ (hynew _ he') rfl).trans (he.2 _ (hi.taken _ he').1), .inr ⟨op, y, a₀, p, o, ls, fr, _, rfl, rfl, rfl, ha, hq, rfl, hkt, hv', by rw [hr₀]; simp [bind]⟩⟩
       · -- a read
         cases hform
         obtain ⟨⟨a₀, p⟩, hv, hd⟩ := Option.map_eq_some_iff.1 hr
         cases hd
         refine .inl ⟨done ++ [.ask (.readV op) (some y)], l, au, bind env (some y) rv,
-          ⟨hstg, hl', hk', hb', hi.top, hgrown, ⟨_, hq', hu, hstk'', hreg hne _ hq', .passed rfl hkt ⟨fun z hz w hw => ?_, fun _ _ => rfl⟩ (hp.mono hle)⟩, hoth, ?_, hi.distinct, hi.fresh, ?_⟩, ?_⟩
+          ⟨hstg, hl', hk', hb', hi.top, hgrown, ⟨_, hq', hu, hstk'', hreg hne _ hq', .passed rfl hkt ⟨fun z hz w hw => ?_, fun _ _ => rfl⟩ (hp.mono hle)⟩, hoth, ?_, hi.distinct, hi.fresh, ?_⟩, ?_, ?_⟩
         · have hzy : z ≠ y := fun e => hz (e ▸ hy)
           simp only at hw; rw [hbo z hzy rfl] at hw
           exact (he.1 z hz w hw).mono hle
@@ -644,6 +658,7 @@ theorem early_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (hn 
           · obtain ⟨e, he', rfl⟩ := List.mem_map.1 hb
             rw [ha] at hm; exact hdes e he' (disposes_designates hm).2
           · rw [ha]; rfl
+        · exact ⟨fun e he' => (hbo _ (hynew _ he') rfl).trans (he.2 _ (hi.taken _ he').1), .inl ⟨rfl, _, rfl⟩⟩
   · -- another context
     have hq' : σ'.Q c = some q := (others_same h c (Ne.symm hac)).trans hq
     have hstk' : σ'.st.S.stk c = σ.st.S.stk c := by
@@ -651,10 +666,18 @@ theorem early_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (hn 
       · exact h
       · exact absurd (congrArg List.length h) (by simp)
       · exact absurd (congrArg List.length h) (by simp)
-    refine .inl ⟨done, l, au, v, ⟨hi.stages, hl', hk', hb', hi.top, hgrown, ⟨q, hq', hu, hstk'.trans hstk, hhold, hpos.mono hle⟩, hoth, hi.names, hi.distinct, hi.fresh, ?_⟩, (due_other (.inl hac)).symm⟩
+    refine .inl ⟨done, l, au, v, ⟨hi.stages, hl', hk', hb', hi.top, hgrown, ⟨q, hq', hu, hstk'.trans hstk, hhold, hpos.mono hle⟩, hoth, hi.names, hi.distinct, hi.fresh, ?_⟩, (due_other (.inl hac)).symm, fun _ _ => rfl, .inl ⟨rfl, [], (List.append_nil _).symm⟩⟩
     exact taken_others hac h hi.others hi.kernel (SC.mem_frames_of (hstk' ▸ hfc)) hi.taken
 
 /-! ## The withdrawal (B4.4.3; B5.5.3) -/
+
+/-- The same without what the transition has acquired. -/
+theorem early_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (hn : G.Names (upTo N M)) {done l : List (SiteStage Θ Empty)} {au : List (Nat × Nat)} {v : Env}
+    {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hi : EarlyInv G c i K f B N M done l au v σ) (h : Step P (Ext.empty Θ) m σ a (.running σ')) :
+    (∃ done' l' au' v', EarlyInv G c i K f B N M done' l' au' v' σ' ∧ au'.map (·.2) = dueAfter G.names (framesOf K).length c (au.map (·.2)) (σ, a)) ∨
+      (a.ctx = c ∧ l = [] ∧ ∃ q, σ.Q c = some q ∧ q.cur = .run G.rest ∧ q.kont.map Kont.bare = (Kont.scope (G.act i) :: K).map Kont.bare) ∨
+      a.ctx = c ∧ a.req? = none ∧ ∃ w l' y, l = .eval w :: l' ∧ y ∈ w.eval.ways ∧ LeavingInv G c i K f B y au.reverse au v σ' :=
+  (early_step_links hP hdd hG hn hi h).imp_left fun ⟨done', l', au', v', h₁, h₂, _⟩ => ⟨done', l', au', v', h₁, h₂⟩
 
 /-- The O3 that a transition of the context `c` performs, by the identity that it ends. -/
 def withdraws (c : Nat) (x : Config (Ctl Θ X) × Act Θ X) : Option Nat := match x.2 with

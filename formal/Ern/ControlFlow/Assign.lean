@@ -425,11 +425,15 @@ theorem onLexical_spares {y : Nat} {f : Activation Θ X → Activation Θ X}
     exact ⟨_ :: N', K', rfl, List.forall_mem_cons.2 ⟨(List.forall_mem_cons.1 hN).1, h₁⟩, h₂⟩
   | .closing _ _ _ _ _ :: _, _, _, h, _ | .frame _ :: _, _, _, h, _ => by cases h
 
-/-- One step inside the part keeps the value of `y`, or leaves the part. -/
-theorem within_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {y : Nat} {v : LVal}
+/-- The control has left this part. If what follows it is in sequence, `y` still has the value `v` there. -/
+def BeyondWith (y : Nat) (v : LVal) (K : List (Kont Θ X)) (q : Ctl Θ X) : Prop :=
+  ∃ κ K', K.map Kont.bare = κ :: K' ∧ ((q.kont.map Kont.bare = K' ∧ ∀ p, κ = .seq p → q.env y = some v) ∨ q.kont.map Kont.bare = κ :: K' ∧ ∃ p, κ = .loop p)
+
+/-- One step inside the part keeps the value of `y`, or leaves the part, with this value for what follows in sequence. -/
+theorem within_step_env {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {y : Nat} {v : LVal}
     {K : List (Kont Θ X)} {σ σ' : Config (Ctl Θ X)} {a : Act Θ X} {q q' : Ctl Θ X} (hσ : ControlLive σ)
     (h : Step P E m σ a (.running σ')) (hq : σ.Q a.ctx = some q) (hi : Within y v K q)
-    (hq' : σ'.Q a.ctx = some q') : Within y v K q' ∨ Beyond K q' := by
+    (hq' : σ'.Q a.ctx = some q') : Within y v K q' ∨ BeyondWith y v K q' := by
   obtain ⟨hu, hi⟩ := hi
   have hopen := fun A p hu hc hy => opening_env (A := A) (p := p) (y := y) h hq hu hc hy hq'
   rcases step_move hE hσ h hq hu with ⟨hn, -⟩ | ⟨-, q₁, hm, h₁⟩
@@ -447,12 +451,12 @@ theorem within_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
   simp only at hu hv hc hk; subst hk
   -- a step that pops the first continuation
   have pop : ∀ {κ : Kont Θ X} {k : List (Kont Θ X)}, N ++ K' = κ :: k → q'.phase = ph → q'.kont = k →
-      (κ.Spares y → q'.env y = some v ∧ q'.cur.Spares y) → Within y v K q' ∨ Beyond K q' := by
-    intro κ k hk hp hk' hs
+      (κ.Spares y → q'.env y = some v ∧ q'.cur.Spares y) → (∀ p, κ.bare = .seq p → q'.env y = some v) → Within y v K q' ∨ BeyondWith y v K q' := by
+    intro κ k hk hp hk' hs he
     cases N with
     | nil =>
       simp only [List.nil_append] at hk; subst hk
-      exact .inr ⟨κ.bare, k.map Kont.bare, hK.symm, .inl (by rw [hk'])⟩
+      exact .inr ⟨κ.bare, k.map Kont.bare, hK.symm, .inl ⟨by rw [hk'], he⟩⟩
     | cons κ' N =>
       simp only [List.cons_append, List.cons.injEq] at hk
       obtain ⟨rfl, rfl⟩ := hk
@@ -466,25 +470,25 @@ theorem within_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
   generalize eventOf _ _ _ = ev at hm
   generalize hkk : N ++ K' = kk at hm
   cases hm with
-  | next => exact pop hkk rfl rfl fun hs => ⟨hv, hs⟩
+  | next => exact pop hkk rfl rfl (fun hs => ⟨hv, hs⟩) fun _ _ => hv
   | again =>
     cases N with
     | nil =>
       simp only [List.nil_append] at hkk; subst hkk
-      exact .inr ⟨_, _, hK.symm, .inr rfl⟩
+      exact .inr ⟨_, _, hK.symm, .inr ⟨rfl, _, rfl⟩⟩
     | cons κ N =>
       exact .inl (stay rfl hkk.symm hv (by
         simp only [List.cons_append, List.cons.injEq] at hkk
         obtain ⟨rfl, -⟩ := hkk
         exact hN _ (.head _)))
-  | blockEnd | passSeq | passLoop | passBlock => exact pop hkk rfl rfl fun _ => ⟨hv, trivial⟩
+  | blockEnd | passSeq | passLoop | passBlock => exact pop hkk rfl rfl (fun _ => ⟨hv, trivial⟩) fun _ _ => hv
   | seq => exact .inl (push (.seq _) rfl (congrArg (_ :: ·) hkk.symm) hc.2 hv hc.1)
   | @cond _ _ _ _ _ _ _ _ b => exact .inl (stay rfl hkk.symm hv (by cases b <;> first | exact hc.2 | exact hc.1))
   | edge => exact .inl (stay rfl hkk.symm hv hc.2)
   | loop => exact .inl (push (.loop _) rfl (congrArg (_ :: ·) hkk.symm) hc hv hc)
   | block => exact .inl (push (.block _ _) rfl (congrArg (_ :: ·) hkk.symm) hc.1 hv hc.2)
   | exit => exact .inl (stay rfl hkk.symm hv trivial)
-  | land => exact pop hkk rfl rfl fun hs => ⟨by rw [← hv]; exact bind_other hs, trivial⟩
+  | land => exact pop hkk rfl rfl (fun hs => ⟨by rw [← hv]; exact bind_other hs, trivial⟩) nofun
   | @intro _ _ _ _ _ w _ _ _ _ _ hl =>
     subst hkk
     obtain ⟨N', K'', h₁, h₂, h₃⟩ := onLexical_spares (f := (·.introduce _)) (fun _ => rfl)
@@ -501,7 +505,7 @@ theorem within_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
   | opened => exact .inl (push (.scope _) rfl (congrArg (_ :: ·) hkk.symm) hc.1 hv hc.2)
   | created => exact .inl (push (.scope _) rfl (congrArg (_ :: ·) hkk.symm) hc.1 ((hopen _ _ ‹_› rfl hc.1.1).trans hv) hc.2)
   | bodyEnd | bodyLeft =>
-    refine pop hkk rfl rfl fun hs => ⟨hv, hs, fun d hd => ?_⟩
+    refine pop hkk rfl rfl (fun hs => ⟨hv, hs, fun d hd => ?_⟩) fun _ _ => hv
     cases d with
     | fin => trivial
     | act a => exact hs.2.2 a (agenda_act hd).1
@@ -510,7 +514,7 @@ theorem within_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
     have ha := hc.2 _ (.head _)
     exact .inl (push (.closing _ _ _ _ _) rfl (congrArg (_ :: ·) hkk.symm) ⟨hc.1, ha, fun d hd => hc.2 d (.tail _ hd)⟩
       ((install_other ha.2.1).trans hv) ⟨ha.1, ha.2.2.atEdge _⟩)
-  | finish => exact pop hkk rfl rfl fun hs => ⟨hv, hs.1, hs.2.2⟩
+  | finish => exact pop hkk rfl rfl (fun hs => ⟨hv, hs.1, hs.2.2⟩) fun _ _ => hv
   | free => exact .inl (stay rfl hkk.symm hv ⟨hc.1, by simp⟩)
   | @retire _ _ _ w A =>
     refine .inl (stay rfl hkk.symm ?_ (by cases w <;> trivial))
@@ -533,9 +537,16 @@ theorem within_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
       simp only [List.cons_append, List.cons.injEq] at hkk
       obtain ⟨rfl, -⟩ := hkk
       exact (hN _ (.head _)).elim
-  | back => exact pop hkk rfl rfl fun hs => hs.elim
+  | back => exact pop hkk rfl rfl (fun hs => hs.elim) nofun
   | epilogue | status | quit => exact .inl ⟨fun _ h => (by cases h), .inl ⟨hv, trivial, N, K', hkk.symm, hN, hK⟩⟩
   | complete => exact .inl ⟨fun _ h => (by cases h), .inl ⟨hv, hc, N, K', hkk.symm, hN, hK⟩⟩
+
+/-- One step inside the part keeps the value of `y`, or leaves the part. -/
+theorem within_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {y : Nat} {v : LVal}
+    {K : List (Kont Θ X)} {σ σ' : Config (Ctl Θ X)} {a : Act Θ X} {q q' : Ctl Θ X} (hσ : ControlLive σ)
+    (h : Step P E m σ a (.running σ')) (hq : σ.Q a.ctx = some q) (hi : Within y v K q)
+    (hq' : σ'.Q a.ctx = some q') : Within y v K q' ∨ Beyond K q' :=
+  (within_step_env hE hσ h hq hi hq').imp_right fun ⟨κ, K', h₁, h₂⟩ => ⟨κ, K', h₁, h₂.imp (·.1) (·.1)⟩
 
 /-- B1.4.2–5, B3.3.2, step 3: a designation bound to `y` before a part of a plan that spares `y` is the value of
 `y` in every configuration of this part, on every prefix, its calls included: the requests that name it there form their demand on
