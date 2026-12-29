@@ -215,7 +215,7 @@ theorem m_read : Derives top (Ext.empty Θa) m 0 M₃ (.run (op1 (.readV (.var 1
 theorem m_test : Derives top (Ext.empty Θa) m 0 M₄ (.run (op1 (.pure (.below 7) [.var 16]) (some 17))) (one M₅) [] := by
   refine m_op (fun d ⟨_, h⟩ S => by obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 h; cases h; trivial) fun pt ⟨h16, hB⟩ => ?_
   have hreq : (Head.pure (.below 7) [.var 16] : Head Θa Empty).request pt.env = some (.core (.pure (.below 7) [.data [7]])) := by simp [Head.request, evalAll, Opd.eval, h16]
-  refine ⟨_, hreq, legal_of_check hB.since.calm.lib (by constructor <;> decide), fun o w st' _ hs => ?_⟩
+  refine ⟨_, hreq, legal_of_check hB.since.calm.lib ⟨by decide, by decide, projects_data⟩, fun o w st' _ hs => ?_⟩
   obtain ⟨-, -, rfl, rfl⟩ := succ_effect hs
   exact ⟨rfl, rfl, hB⟩
 

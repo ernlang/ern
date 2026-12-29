@@ -475,9 +475,10 @@ theorem Func.roots {g : Func Θ X} (hg : g.Formed) (n : Nat) : (rootIdx (g.frame
 section
 variable {P : Program Θ Empty} {m : Mach} {HA HP : Nat → Prop} {O : Own} {K : List (Kont Θ Empty)} {c : Nat}
 
-/-- The transition is the read of a pointer field: the only one whose result can designate an authority that the request does not name (B6.3.5). -/
+/-- The transition is the read of a pointer field, whose result can designate an authority that the request does not name (B6.3.5), or a pure operation whose result is a designation, which can be a part that the request does not name (B1.4.2–5). -/
 def Act.Follows : Act Θ Empty → Prop
   | .op _ (.core (.follow _ _ _)) _ _ _ => True
+  | .op _ (.core (.pure f vs)) _ _ _ => (Θ.pureFn f vs).designs ≠ []
   | _ => False
 
 /-- A set of the identities of a state grows with it. -/
@@ -485,13 +486,13 @@ theorem shown_le {S S' : SC} (h : Counted S S') : (shown S HA HP).Le (shown S' H
   ⟨fun _ ha => ⟨Nat.lt_of_lt_of_le ha.1 h.auths, ha.2⟩, fun _ hp => ⟨Nat.lt_of_lt_of_le hp.1 h.places, hp.2⟩⟩
 
 /-- The stored authorities show no hidden authority (B6.3.5), if none is stored: the places that they designate exist. -/
-theorem open_free {S : SC} (hA : ∀ x l, HeldBy S x l → ¬ HA x) : Open S (shown S HA fun _ => False) := fun x l hx => by
+theorem open_free {S : SC} (hA : ∀ x l, HeldBy S x l → ¬ HA x) : Open S (shown S HA fun _ => False) := ⟨fun x l hx => by
   obtain ⟨y, hy, -⟩ := id hx
-  exact ⟨⟨lt_of_getElem? hy, hA x l hx⟩, fun s q hq => ⟨(pointee_spec hy hq).1, id⟩⟩
+  exact ⟨⟨lt_of_getElem? hy, hA x l hx⟩, fun s q hq => ⟨(pointee_spec hy hq).1, id⟩⟩, fun _ _ _ h => ⟨h.1, id⟩⟩
 
-/-- The stored authorities show nothing hidden (B6.3.5), if no hidden authority is stored and no stored authority covers a leaf of a hidden place. -/
-theorem open_shown {S : SC} (hw : WF3 S.flat) (hA : ∀ x l, HeldBy S x l → ¬ HA x)
-    (hP : ∀ (x : Nat) (y : Authority) (p l : Nat), S.A[x]? = some y → y.active = true → y.origin ≠ none → HP p → l ∈ region S p → l ∉ y.footprint) : Open S (shown S HA HP) := fun x l hx => by
+/-- The stored authorities and the projections show nothing hidden (B1.4.2–5; B6.3.5), if a place with a hidden part is hidden, no hidden authority is stored, and no stored authority covers a leaf of a hidden place. -/
+theorem open_shown {S : SC} (hw : WF3 S.flat) (hU : ∀ p q, HP q → partOf S.P q p → HP p) (hA : ∀ x l, HeldBy S x l → ¬ HA x)
+    (hP : ∀ (x : Nat) (y : Authority) (p l : Nat), S.A[x]? = some y → y.active = true → y.origin ≠ none → HP p → l ∈ region S p → l ∉ y.footprint) : Open S (shown S HA HP) := .mk (parts := fun p q hp h => ⟨h.1, fun hq => hp.2 (hU p q hq h)⟩) fun x l hx => by
   obtain ⟨y, hy, ya, yo, -⟩ := id hx
   refine ⟨⟨lt_of_getElem? hy, hA x l hx⟩, fun s q hq => ?_⟩
   obtain ⟨hlt, -, h₂, -⟩ := pointee_spec hy hq
@@ -528,7 +529,13 @@ theorem ctl_step (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Emp
         have hnew : PayIn (shown out.st.S HA HP) (result σ.st.S d o).2 := by
           have use : ((d.Inside (shown out.st.S HA HP)) ∨ ∃ pr ow s, d = .alloc pr ow s) → PayIn (shown out.st.S HA HP) (result σ.st.S d o).2 := fun h =>
             result_in h hpre o (fun b h₁ h₂ => ⟨by rw [hS]; exact h₂, fun hn =>
-              absurd (hA b hn) (Nat.not_lt.2 h₁)⟩) (fun b h₁ h₂ => ⟨by rw [hS]; exact h₂, fun hn => absurd (hPl b hn) (Nat.not_lt.2 h₁)⟩) (fun ⟨_, _, _, e⟩ => (hS' (by subst e; exact trivial)).mono (shown_le hc))
+              absurd (hA b hn) (Nat.not_lt.2 h₁)⟩) (fun b h₁ h₂ => ⟨by rw [hS]; exact h₂, fun hn => absurd (hPl b hn) (Nat.not_lt.2 h₁)⟩) (fun ⟨_, _, _, e⟩ => by subst e; rw [hS]; exact hS' trivial) fun f vs e => by
+              subst e
+              by_cases hn : (Θ.pureFn f vs).designs = []
+              · exact LVal.inside_iff.2 (by rw [hn]; exact nofun)
+              · have h : (Demand.pure f vs : Demand Θ).Inside (shown out.st.S HA HP) := h.resolve_right nofun
+                rw [hS] at h ⊢
+                exact projects_in (hS' hn) h hs.2.1.2.2.2
           rcases hin with h | ⟨A, p, u, _, _, _, h⟩ | ⟨_, _, hd, _, _, _, -, -, -, hw, -, h⟩
           · exact use (.inl (h.mono (shown_le hc)))
           · refine use (.inr ?_)

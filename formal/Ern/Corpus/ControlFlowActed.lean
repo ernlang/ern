@@ -167,7 +167,7 @@ structure Owes (W : Owing Θf) (G : Stage) (r : Sense) (B : Option Base) (c : Na
   owed : ∀ h, W.owed h ↔ ∀ b ∈ B, Unchanged b.C b.r b.st h
   base : ∀ b ∈ B, G.m = b.C.q.P.length ∧ G.eff = b.C.eff
   known : Knows G.K r.q r.v
-  out : ∀ b, G.K.out = some b → ∀ (R : Run) (l : Past Θf Empty) (α : Nat → Nat) (st : Shared), Here R.p α r.q st c → (∀ x ∈ B, Serving x R c α r.q l st) → ∀ k < R.p.A.length, R.p.rooted k → st.S.flat.Active (α k) → EffAnchorOKC st.S (α k) (st.S.flat.pframe (r.q b))
+  out : ∀ b ∈ G.K.out, ∀ (R : Run) (l : Past Θf Empty) (α : Nat → Nat) (st : Shared), Here R.p α r.q st c → (∀ x ∈ B, Serving x R c α r.q l st) → ∀ k < R.p.A.length, R.p.rooted k → st.S.flat.Active (α k) → EffAnchorOKC st.S (α k) (st.S.flat.pframe (r.q b))
   pacts : ∀ f T, G.terms f = some T → W.pacts f = some T.pact
   assoc : ∀ (f : Nat) (t : Entering) (p : Pat) (V : List (Option Nat)) (α : Nat → Nat) (st : Shared), G.ties f t p V = true → Here p α r.q st c → Contents p r.q r.v V st → W.assoc f c (t.on ⟨α, r.q, r.v⟩) st
 
@@ -403,7 +403,7 @@ instance (H : Hint) (C : Case) (V : List (Option Nat)) : Decidable (H.fills C V)
 
 /-- The operands `t` of the site are those of the case, and are bound as the signature asks (B4.4.1; B4.7.1). -/
 def Hint.binds (H : Hint) (T : Terms) (C : Case) (t : Entering) (R : Run) : Prop := (C.t.on H.sense = t ∧ t.Fits T.sig) ∧ (∀ b ∈ t.bindings T.sig, R.p.binds b) ∧ (∀ a ∈ t.ceded T.sig, ∃ b ∈ t.bindings T.sig, b.auth = a) ∧
-  ∀ d ∈ t.dest, (∃ b ∈ t.bindings T.sig, b.auth = d.1 ∧ b.place = d.2 ∧ b.mode = .modify) ∧ R.last = some d.1 ∧ R.p.s.pframe d.2 = some 1
+  ∀ d ∈ t.dest, (∃ b ∈ t.bindings T.sig, b.auth = d.1 ∧ b.place = d.2 ∧ b.mode = .modify) ∧ R.last = some d.1
 
 instance (H : Hint) (T : Terms) (C : Case) (t : Entering) (R : Run) : Decidable (H.binds T C t R) := by unfold Hint.binds; infer_instance
 
@@ -414,7 +414,7 @@ instance (H : Hint) (T : Terms) (C : Case) (t : Entering) (R : Run) : Decidable 
 
 /-- What the case asks of the contents and of the places, and what the caller has declared of its own effects. -/
 def Hint.meets (H : Hint) (G : Stage) (C : Case) (R : Run) : Prop := (H.fills C R.V ∧ (∀ x ∈ C.sums, G.K.adds (H.code x.1) (H.code x.2.1) (H.code x.2.2)) ∧ ∀ e ∈ H.codes, e.2 ≠ 49) ∧
-  (∀ x ∈ C.near, G.K.next (H.iq.getD x.1 0) x.2 = true ∧ H.iq.getD (x.1 + x.2) 0 = H.iq.getD x.1 0 + x.2) ∧ ∀ k ∈ C.eff, k < C.q.P.length ∧ (H.iq.getD k 0 < G.m → H.iq.getD k 0 ∈ G.eff)
+  (∀ x ∈ C.near, G.K.next (H.iq.getD x.1 0) x.2 = true ∧ H.iq.getD (x.1 + x.2) 0 = H.iq.getD x.1 0 + x.2) ∧ (∀ k ∈ C.eff, k < C.q.P.length ∧ (H.iq.getD k 0 < G.m → H.iq.getD k 0 ∈ G.eff)) ∧ ∀ k ∈ C.homes, R.p.s.pframe (H.iq.getD k 0) = some 1
 
 instance (H : Hint) (G : Stage) (C : Case) (R : Run) : Decidable (H.meets G C R) := by unfold Hint.meets; infer_instance
 
@@ -482,7 +482,7 @@ theorem call_sound (hW : Owes W G r B c) {R R' : Run} {cl : Call} (ha : G.call R
     split at ha
     · rename_i hc
       cases ha
-      obtain ⟨⟨hnm, htie, hspare⟩, ⟨⟨harg, hfit⟩, hb, hceded, hdest⟩, ⟨hced, hhide, hret, hdesc⟩, ⟨⟨hfill, hsum, hcode⟩, hnear, heff⟩⟩ := hc
+      obtain ⟨⟨hnm, htie, hspare⟩, ⟨⟨harg, hfit⟩, hb, hceded, hdest⟩, ⟨hced, hhide, hret, hdesc⟩, ⟨⟨hfill, hsum, hcode⟩, hnear, heff, hhome⟩⟩ := hc
       have hK := hW.pacts f T hT
       refine ⟨T.pact, ?_, fun s => ⟨[], fun l pt hat => ?_⟩, fun l pt hat => ?_⟩
       · cases hfn : cl.fn with
@@ -526,7 +526,7 @@ theorem call_sound (hW : Owes W G r B c) {R R' : Run} {cl : Call} (ha : G.call R
         have hiq : ∀ {k}, k < C.q.P.length → H.iq.getD k 0 < R.p.P.length := fun hk => (hced.2.1.1 _ hk).1
         have hlt : ∀ {k}, k < C.q.P.length → r.q (H.iq.getD k 0) < pt.st.S.P.length := fun hk => h₃.fit.lenP _ (hiq hk)
         have hoff : Offered C r' T.sig c (t.on ⟨α, r.q, r.v⟩) pt.st := by
-          refine ⟨hon, by rw [Entering.ceded_on]; exact hseen, h₃.calm, fun k hk hl => ?_, Hint.code_small hv hcode, fun x hx => ?_, fun x hx => ?_, fun d hd => ?_⟩
+          refine ⟨hon, by rw [Entering.ceded_on]; exact hseen, h₃.calm, fun k hk hl => ?_, Hint.code_small hv hcode, fun x hx => ?_, fun x hx => ?_, fun k hk => h₃.fit.frame (pframe_iff.1 (hhome k hk))⟩
           · have h₀ := h₄ _ (hiq hk) (hleaf hk hl)
             have hf₀ := hfill k hk
             cases hcv : C.V.getD k none with
@@ -545,8 +545,6 @@ theorem call_sound (hW : Owes W G r B c) {R R' : Run} {cl : Call} (ha : G.call R
           · obtain ⟨g₁, g₂⟩ := hnear x hx
             show r.q (H.iq.getD (x.1 + x.2) 0) = r.q (H.iq.getD x.1 0) + x.2
             rw [g₂]; exact hW.known.near _ _ g₁
-          · obtain ⟨d, hd₁, rfl⟩ := Option.map_eq_some_iff.1 (show t.dest.map _ = some _ from hd)
-            exact h₃.fit.frame (pframe_iff.1 (hdest d hd₁).2.2)
         -- what the callee does along its prefixes
         have hpre : ∀ (b : Base), b ∈ B → ∀ h : Past Θf Empty, Unchanged C r' pt.st h → Unchanged b.C b.r b.st (l ++ h) := fun b hb h hu x hx t' ht' hn => by
           have hs := h₈ b hb
@@ -560,7 +558,7 @@ theorem call_sound (hW : Owes W G r B c) {R R' : Run} {cl : Call} (ha : G.call R
             · exact hn _ (b₂ ▸ g₂ hm) (by rw [e]; exact hs.within.old.2 _ (b₁ ▸ hm))
             · have := hs.within.new.2 _ (hiq g₁) (by rw [← b₁]; exact Nat.le_of_not_lt hm)
               omega
-        refine ⟨t.on ⟨α, r.q, r.v⟩, by rw [hcl, bound_on h₅, ht]; rfl, ⟨f, ?_, hK, hW.assoc f t R.p R.V α pt.st htie h₃ h₄⟩, h₃.admits hfit hb hceded (fun d hd => (hdest d hd).1) (fun d hd => (h₇ d.1 (hdest d hd).2.1).2) hced (fun a ha => let ⟨j, _, h⟩ := hhide a ha; ⟨j, h⟩),
+        refine ⟨t.on ⟨α, r.q, r.v⟩, by rw [hcl, bound_on h₅, ht]; rfl, ⟨f, ?_, hK, hW.assoc f t R.p R.V α pt.st htie h₃ h₄⟩, h₃.admits hfit hb hceded (fun d hd => (hdest d hd).1) (fun d hd => (h₇ d.1 (hdest d hd).2).2) hced (fun a ha => let ⟨j, _, h⟩ := hhide a ha; ⟨j, h⟩),
           (H.case, r'), ⟨C, hC, hoff⟩, fun h hd => (hW.owed _).2 fun b hb => hpre b hb h (hd C hC), fun _ => id, fun i h st' _ hpost _ => ?_⟩
         · cases hfn : cl.fn with
           | code g => rw [hfn] at hf; show (onCallee _ cl.fn).target _ = _; rw [hfn]; exact hf

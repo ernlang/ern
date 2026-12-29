@@ -212,7 +212,7 @@ witnesses. The C37 and C39 forms are checked in the terms of S2 C37 and C39. -/
 def Check (c : Nat) (r : Demand (capΘ at4 sat ends)) (S : SC) (V : Content) : Prop :=
   match r with
   | .value τ v => wLocalOK τ v
-  | .pure f args => wPureDom f args ∧ wLocalOK ((capΘ at4 sat ends).pureTy f) (wPureFn f args)
+  | .pure f args => wPureDom f args ∧ wLocalOK ((capΘ at4 sat ends).pureTy f) (wPureFn f args) ∧ Projects S.P args (wPureFn f args)
   | .readV a p | .follow a p _ => Read3Pre (S.view c) a (region S p) ∧ S.flat.Usable p ∧
       ExclusiveOK (Θ := capΘ at4 sat ends) S c a (region S p) ∧
       ∀ l ∈ region S p, Ordinary (capΘ at4 sat ends) l → OptP (V l) (fun v => v < 100) False

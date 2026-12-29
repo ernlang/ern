@@ -392,7 +392,14 @@ theorem others_ask {R : IdSet} {c : Nat} {σ : Config (Ctl Θ Empty)} (ho : Othe
 /-- The read of a pointer field reveals neither `P` nor its root authority (B4.6.1; B6.3.5): no derived authority covers a leaf of `P` before its delivery. -/
 theorem Renders.masked {c : Nat} {I : Invocation} {K : List (Kont Θ Empty)} {B : List Nat} {n : Nat} {δ : Option Way} {σ : Config (Ctl Θ Empty)} (hi : Renders T h s P c I K B n δ σ) : Open σ.st.S (T.hide s σ.st.S) := by
   have hloc : Local σ.st.S I.frame T.auth T.place := ⟨hi.staged.lodged.place, hi.staged.lodged.alive, hi.staged.lodged.root, hi.childless⟩
-  refine open_shown hi.kernel.1.1.2 (fun b l ⟨y, hy, _, yo, _⟩ e => ?_) fun _ y p l hy ya yo hp hl => hloc.clear hi.kernel hy ya yo ?_
+  refine open_shown hi.kernel.1.1.2 (fun p q hq hp => ?_) (fun b l ⟨y, hy, _, yo, _⟩ e => ?_) fun _ y p l hy ya yo hp hl => hloc.clear hi.kernel hy ya yo ?_
+  · have hw : WF3 σ.st.S.flat := hi.kernel.1.1.2
+    have hg := hi.staged.grafted.part hi.staged.shape (q := q)
+    rcases SyncInitAux.partOf_total hw _ q (Nat.lt_succ_self q) (hg.2 hq) hp with h | h
+    · obtain ⟨pl, h₁, h₂, -⟩ := hloc.place
+      rw [← EndFree.eq_of_partOf_root ⟨lt_of_getElem? h₁, by simp [parentOf, h₁, h₂]⟩ h]
+      exact ⟨Nat.le_refl _, by have := hq.2; have := hq.1; omega⟩
+    · exact (hi.staged.grafted.part hi.staged.shape).1 h
   · subst e
     obtain ⟨z, hz, -, zo, -⟩ := hloc.root
     cases Option.some.inj (hz.symm.trans hy); exact yo zo

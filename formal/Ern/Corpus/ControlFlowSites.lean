@@ -96,23 +96,10 @@ theorem reach_site (m : Mach) : Shown siteCall m 119 [.enter [] 5, .write 0 0 [3
     fun σ => place0 σ = some (.completed, [0], 0) ∧ seen σ 40 = some (.data [3]) ∧ seen σ 41 = some (.data [3]) ∧ σ.st.S.I 2 = .moved := by
   cases m <;> exact shown (by decide +kernel)
 
-/-- The pure operations of the witnesses that forge no designation (B1.4.6): a projection of a designation gives another place, which its operand
-does not name. -/
+/-- The computed values of the witnesses designate nothing (B1.4.6–8), but by a pure operation, whose request answers for it. -/
 instance honest {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Boundary → Prop} : ∀ h : Head (capΘ at4 sat ends) Empty, Decidable h.Honest
-  | .pure .pair _ => isTrue fun R vs _ => by
-      show (wPureFn .pair vs).Inside R; unfold wPureFn; split <;> first | trivial | contradiction
-  | .pure .plus _ => isTrue fun R vs _ => by
-      show (wPureFn .plus vs).Inside R; unfold wPureFn; split <;> first | trivial | contradiction
-  | .pure .isZero _ => isTrue fun R vs _ => by
-      show (wPureFn .isZero vs).Inside R; unfold wPureFn; split <;> first | trivial | contradiction
-  | .pure (.below n) _ => isTrue fun R vs _ => by
-      show (wPureFn (.below n) vs).Inside R; unfold wPureFn; split <;> first | trivial | contradiction
-  | .pure (.field 0) _ => isTrue fun R vs h => by
-      show (wPureFn (.field 0) vs).Inside R; unfold wPureFn; split <;> first | trivial | contradiction | skip
-      rename_i he; cases he; exact h _ (.head _)
-  | .pure (.field (n + 1)) _ => isFalse fun h => absurd (h ⟨(· = 0), (· = 0)⟩ [.desig 0 0] (by simp [LVal.Inside])).2 (by simp)
-  | .pure (.at n) _ => isFalse fun h => absurd (h ⟨(· = 0), (· = 0)⟩ [.desig 0 0, .data [0]] (by simp [LVal.Inside])).2 (by simp)
   | .rmw _ _ _ _ => isTrue fun _ _ _ _ _ => trivial
+  | .pure _ _ => isTrue trivial
   | .ext x _ => x.elim
   | .value _ _ | .readV _ | .follow _ _ | .write _ _ | .endV _ | .observe _ _ | .store _ _ _ | .cas _ _ _ _ _ _ | .join _ | .derive _ _ | .release _
   | .split _ _ | .transfer _ _ | .depend _ _ | .install _ _ | .pin _ | .unpin _ _ | .fin _ => isTrue trivial

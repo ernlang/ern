@@ -319,7 +319,7 @@ theorem isZero_ok : CoreOK (wD [1]) m 0 A₈ (.pure .isZero [.var 10]) (some 11)
   obtain rfl : st = f₃ := List.mem_singleton.1 hp.1
   simp only at hv
   refine ⟨.pure .isZero [.data [v]], by simp [Head.request, evalAll, Opd.eval, hv],
-    legal_of_check rfl ⟨trivial, rfl⟩, fun o _ _ => ⟨A₉, rfl, ?_⟩⟩
+    legal_of_check rfl ⟨trivial, rfl, projects_data⟩, fun o _ _ => ⟨A₉, rfl, ?_⟩⟩
   have kn : ∀ p ∈ A₉.known, p ∈ A₈.known ∧ some p.1 ≠ some 11 := by decide
   refine holds_bind hp (.head _) (fun p hp => .inl (kn p hp)) (fun y hy => ?_) rfl
   simp only [A₉, List.mem_cons, List.not_mem_nil, or_false] at hy

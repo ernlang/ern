@@ -26,6 +26,8 @@ structure Case where
   /-- The sums of contents that the caller guarantees, in the domain of the scalars; and the places that follow one another. -/
   sums : List (Nat × Nat × Nat) := []
   near : List (Nat × Nat) := []
+  /-- The places that are in the frame of the caller: the destination of the result, and those that the callee can fill by an O4. -/
+  homes : List Nat := []
   /-- The leaves whose contents can change along the invocation, whether it returns or not. -/
   eff : List Nat := []
   /-- The outcome, and what it leaves: the same places, their authorities with the new ones, and the contents. -/
@@ -40,7 +42,7 @@ structure Terms where
   sig : Sig
   cases : List Case
 
-/-- **The precondition** (B4.3): the operands are those of the case, on the identities of the caller; the state that the callee sees contains the pattern, with its contents; the context is alone and nothing is locked; and the destination is in the frame of the caller. -/
+/-- **The precondition** (B4.3): the operands are those of the case, on the identities of the caller; the state that the callee sees contains the pattern, with its contents; the context is alone and nothing is locked; and the places that the callee can fill by an O4 are in the frame of the caller. -/
 structure Offered (C : Case) (r : Sense) (g : Sig) (c : Nat) (t : Entering) (st : Shared) : Prop where
   args : t = C.t.on r
   seen : Fit C.q r.a r.q (entry st.S c (t.ceded g)) c
@@ -49,7 +51,7 @@ structure Offered (C : Case) (r : Sense) (g : Sig) (c : Nat) (t : Entering) (st 
   reads : Reads r.v
   sums : ∀ x ∈ C.sums, r.v x.2.2 = r.v x.1 + r.v x.2.1 ∧ r.v x.2.2 < 49
   near : ∀ x ∈ C.near, r.q (x.1 + x.2) = r.q x.1 + x.2
-  dest : ∀ d ∈ t.dest, st.S.flat.pframe d.2 = some (st.S.view c).top
+  homes : ∀ k ∈ C.homes, st.S.flat.pframe (r.q k) = some (st.S.view c).top
 
 /-- **The relation on the prefixes** (B4.3, "Prefix effects"): no operation changes the content of an existing leaf that the case does not name. -/
 def Unchanged (C : Case) (r : Sense) (st : Shared) (h : Past Θf Empty) : Prop := ∀ x ∈ h, ∀ l < st.S.P.length, (∀ k ∈ C.eff, l ≠ r.q k) → x.post.V l = st.V l

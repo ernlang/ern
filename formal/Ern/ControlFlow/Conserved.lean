@@ -227,10 +227,10 @@ end
 section
 variable {P : Program Θ Empty} {m : Mach} {HA HP : Nat → Prop} {O : Own} {K : List (Kont Θ Empty)} {c : Nat}
 
-/-- `result_in` (S1 §60, §61, §71, §72), for a request that is not the read of a pointer field: its result designates what it names and what it creates. -/
-theorem result_in_unread {R : IdSet} {c : Nat} {st : Shared} {d : Demand Θ} (hn : ∀ a p s, d ≠ .follow a p s) (hd : d.Inside R ∨ ∃ pr ow s, d = .alloc pr ow s) (hk : KPre c d st) (o : Obs)
+/-- `result_in` (S1 §60, §61, §71, §72), for a request that is not the read of a pointer field: its result designates what it names, what it creates, and what its pure value designates. -/
+theorem result_in_unread {R : IdSet} {c : Nat} {st : Shared} {d : Demand Θ} (hn : ∀ a p s, d ≠ .follow a p s) (hf : ∀ f vs, d = .pure f vs → (Θ.pureFn f vs).Inside R) (hd : d.Inside R ∨ ∃ pr ow s, d = .alloc pr ow s) (hk : KPre c d st) (o : Obs)
     (ha : ∀ a, st.S.A.length ≤ a → a < (effS st.S c d o).A.length → R.auth a) (hp : ∀ p, st.S.P.length ≤ p → p < (effS st.S c d o).P.length → R.place p) : PayIn R (result st.S d o).2 :=
-  result_in hd hk o ha hp fun ⟨_, _, _, e⟩ => absurd e (hn _ _ _)
+  result_in hd hk o ha hp (fun ⟨_, _, _, e⟩ => absurd e (hn _ _ _)) hf
 
 /-- `ctl_step`, likewise. -/
 theorem ctl_step_unread (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hn : ¬ a.Follows) (h : Step P (Ext.empty Θ) m σ a (.running σ'))

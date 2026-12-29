@@ -338,7 +338,7 @@ theorem o13 : Derives (tops pacts₃) (Ext.empty Θc) m 0 D₁₂ (.run (op1 (.r
 theorem o14 : Derives (tops pacts₃) (Ext.empty Θc) m 0 D₁₃ (.run (op1 (.pure (.below 5) [.var 60]) (some 61))) (one D₁₄) [] := by
   refine t_op fun pt ⟨h60, hsi⟩ => ?_
   have hreq : (Head.pure (.below 5) [.var 60] : Head Θc Empty).request pt.env = some (.core (.pure (.below 5) [.data [5]])) := by simp [Head.request, evalAll, Opd.eval, h60]
-  refine ⟨_, hreq, legal_of_check hsi.calm.lib (by constructor <;> decide), fun o w st' _ hs => ?_⟩
+  refine ⟨_, hreq, legal_of_check hsi.calm.lib ⟨by decide, by decide, projects_data⟩, fun o w st' _ hs => ?_⟩
   obtain ⟨-, -, rfl, rfl⟩ := succ_effect hs
   exact ⟨rfl, rfl, hsi⟩
 

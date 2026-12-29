@@ -82,10 +82,8 @@ def PayIn (R : IdSet) (pay : Option LVal) : Prop := ∀ v, pay = some v → v.In
 
 /-! ## Plans -/
 
-/-- The computed values of the head designate nothing else than what its operands designate (B1.4.6, B1.4.6–8): a pure operation and the result
-of an RMW forge no designation. An extension head is outside this law. -/
+/-- The computed value of an RMW designates nothing else than what its operands designate (B1.4.6–8). For a pure operation, whose result can be a projection, this is a requirement of the request (`Projects`; B1.4.2–5). An extension head is outside this law. -/
 def Head.Honest : Head Θ X → Prop
-  | .pure f _ => ∀ (R : IdSet) vs, (∀ v ∈ vs, v.Inside R) → (Θ.pureFn f vs).Inside R
   | .rmw _ _ f _ => ∀ (R : IdSet) vs v v', (∀ w ∈ vs, w.Inside R) → (Θ.modRes f vs v v').Inside R
   | .ext _ _ => False
   | _ => True
@@ -601,11 +599,10 @@ theorem tau_in {K : List (Kont Θ X)} {q q' : Ctl Θ X} (h : tauStep q = some q'
 
 /-! ## Requests -/
 
-/-- The request names identities of `R` only: the authorities and the places of its operands, those that it yields, and what its pure
-value designates. The requests of the boot control are not those of a plan. -/
+/-- The request names identities of `R` only: the authorities and the places of its operands, and those that it yields. The requests of the boot control are not those of a plan. -/
 def Demand.Inside (R : IdSet) : Demand Θ → Prop
   | .value _ v => v.Inside R
-  | .pure f vs => (Θ.pureFn f vs).Inside R
+  | .pure _ vs => ∀ v ∈ vs, v.Inside R
   | .readV a p | .follow a p _ | .write a p _ | .observe a p _ | .store a p _ _ | .cas a p _ _ _ _ _ | .derive a p _ | .pin a p | .unpin a p _
   | .free p a => R.auth a ∧ R.place p
   | .rmw a p _ f vs => (R.auth a ∧ R.place p) ∧ ∀ v v', (Θ.modRes f vs v v').Inside R
@@ -624,6 +621,7 @@ theorem Demand.Inside.mono (h : R.Le R') {d : Demand Θ} (hd : d.Inside R) : d.I
   have both : ∀ {a p}, R.auth a ∧ R.place p → R'.auth a ∧ R'.place p := fun hd => ⟨h.auth _ hd.1, h.place _ hd.2⟩
   cases d <;> first
     | exact LVal.Inside.mono h hd
+    | exact fun v hv => (hd v hv).mono h
     | exact both hd
     | exact ⟨both hd.1, fun v v' => (hd.2 v v').mono h⟩
     | exact ⟨both hd.1, fun r hr q hq => h.place _ (hd.2 r hr q hq)⟩
@@ -649,7 +647,7 @@ theorem Head.Inside.request {env : Env} (he : EnvIn R O env) {h : Head Θ X} (hh
   | value τ v => cases hr; exact ⟨_, rfl, hl v (.head _)⟩
   | pure f args =>
     obtain ⟨vs, h, rfl⟩ := Option.map_eq_some_iff.1 hr
-    exact ⟨_, rfl, hn R vs (evalAll_in he ho h)⟩
+    exact ⟨_, rfl, evalAll_in he ho h⟩
   | ext => exact hn.elim
   | join t => obtain ⟨v, h, rfl⟩ := Option.map_eq_some_iff.1 hr; exact ⟨_, rfl, trivial⟩
   | split d rs =>
@@ -831,10 +829,25 @@ theorem Ctl.Inside.request {P : Program Θ X} {K : List (Kont Θ X)} {q : Ctl Θ
         exact ⟨⟨this.1, this.2.1⟩, this.2.2⟩
       · trivial
 
-/-- What the read of a pointer field can give (B6.3.5): each authority stored in a place, and the place that it designates at an ordered shape, are in `R`. -/
-def Open (S : SC) (R : IdSet) : Prop := ∀ x l, HeldBy S x l → R.auth x ∧ ∀ s q, pointee S s x = some q → R.place q
+/-- What a request can designate without naming it. By the read of a pointer field (B6.3.5): each authority stored in a place, and the place that it designates at an ordered shape, are in `R`. By a projection (B1.4.2–5): each structural part of a place of `R`
+is in `R`. -/
+structure Open (S : SC) (R : IdSet) : Prop where
+  stored : ∀ x l, HeldBy S x l → R.auth x ∧ ∀ s q, pointee S s x = some q → R.place q
+  parts : ∀ p q, R.place p → partOf S.P q p → R.place q
 
-theorem Open.mono {S : SC} {R R' : IdSet} (h : Open S R) (hR : R.Le R') : Open S R' := fun x l hx => ⟨hR.1 _ (h x l hx).1, fun s q hq => hR.2 _ ((h x l hx).2 s q hq)⟩
+theorem LVal.inside_iff {v : LVal} : v.Inside R ↔ ∀ t ∈ v.designs, R.auth t.1 ∧ R.place t.2 := by
+  cases v with
+  | data => exact ⟨fun _ => nofun, fun _ => trivial⟩
+  | desig a p => exact ⟨fun h t ht => by cases List.mem_singleton.1 ht; exact h, fun h => h _ (.head _)⟩
+  | desigs l => exact Iff.rfl
+
+/-- The lawful designations of a pure operation are in `R`, if those of its operands are (B1.4.2–5). -/
+theorem projects_in {S : SC} (h : Open S R) {vs : List LVal} {v : LVal} (hv : ∀ u ∈ vs, u.Inside R) (hp : Projects S.P vs v) : v.Inside R :=
+  LVal.inside_iff.2 fun t ht => by
+    obtain ⟨u, hu, e, hpart⟩ := hp t ht
+    obtain ⟨w, hw, hu⟩ := List.mem_flatMap.1 hu
+    have := LVal.inside_iff.1 (hv w hw) u hu
+    exact ⟨e ▸ this.1, h.parts _ _ this.2 hpart⟩
 
 /-- The result of the read of a pointer field: the contents, or the designation that the stored authority gives. -/
 theorem followed_in {S : SC} (h : Open S R) {p : Nat} {s : UnitShape} {vs : List Nat} : (followed S p s vs).Inside R := by
@@ -846,18 +859,19 @@ theorem followed_in {S : SC} (h : Open S R) {p : Nat} {s : UnitShape} {vs : List
     obtain ⟨q, hq', rfl⟩ := Option.map_eq_some_iff.1 hq
     obtain ⟨l, -, hl⟩ := Option.bind_eq_some_iff.1 hx
     have hl : HeldBy S x l := by have := List.find?_some hl; exact of_decide_eq_true this
-    exact ⟨(h x l hl).1, (h x l hl).2 s q hq'⟩
+    exact ⟨(h.stored x l hl).1, (h.stored x l hl).2 s q hq'⟩
 
-/-- What the result of a request designates (S1 §60, §61, §71, §72; B6.3.5): places that the request names, identities that it creates, the
-next ones of the state, and what an authority stored in the state designates. -/
+/-- What the result of a request designates (S1 §60, §61, §71, §72; B1.4.2–5; B6.3.5): places that the request names, identities that it creates, the
+next ones of the state, what an authority stored in the state designates, and what its pure value designates. -/
 theorem result_in {c : Nat} {st : Shared} {d : Demand Θ} (hd : d.Inside R ∨ ∃ pr ow s, d = .alloc pr ow s) (hk : KPre c d st) (o : Obs)
     (ha : ∀ a, st.S.A.length ≤ a → a < (effS st.S c d o).A.length → R.auth a)
-    (hp : ∀ p, st.S.P.length ≤ p → p < (effS st.S c d o).P.length → R.place p) (hS : (∃ a p s, d = .follow a p s) → Open st.S R) : PayIn R (result st.S d o).2 := by
+    (hp : ∀ p, st.S.P.length ≤ p → p < (effS st.S c d o).P.length → R.place p) (hS : (∃ a p s, d = .follow a p s) → Open st.S R)
+    (hf : ∀ f vs, d = .pure f vs → (Θ.pureFn f vs).Inside R) : PayIn R (result st.S d o).2 := by
   intro v hv
   cases d with
   | follow => cases o <;> first | (cases hv; done) | (cases hv; exact followed_in (hS ⟨_, _, _, rfl⟩))
   | value => rcases hd with hd | ⟨_, _, _, h⟩ <;> cases hv; exact hd; cases h
-  | pure => rcases hd with hd | ⟨_, _, _, h⟩ <;> cases hv; exact hd; cases h
+  | pure => cases hv; exact hf _ _ rfl
   | rmw =>
     cases o <;> cases hv
     rcases hd with hd | ⟨_, _, _, h⟩

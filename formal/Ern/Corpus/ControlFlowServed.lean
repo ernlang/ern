@@ -210,7 +210,7 @@ def Case.start (C : Case) (F : Func Θf Empty) : Run where
 
 /-- What is fixed for the activation. -/
 def Case.stage (C : Case) (F : Func Θf Empty) (terms : Nat → Option Terms) (ties : Nat → Entering → Pat → List (Option Nat) → Bool) (S : Sheet) : Stage where
-  K := { sums := C.sums, near := C.near, own := C.q.P.length }
+  K := { sums := C.sums, near := C.near, own := C.q.P.length, out := C.homes }
   n := C.q.A.length + (tops F.frame).length
   dest := C.t.dest.map (·.1)
   via := S.via
@@ -223,8 +223,8 @@ def Case.stage (C : Case) (F : Func Θf Empty) (terms : Nat → Option Terms) (t
 /-- The O4 of the delivery (B4.6.1, step 3). -/
 def handing (v : Delivery) : Head Θf Empty := .transfer (.lit (.desig v.a v.p)) (.lit (.desig v.r v.d))
 
-/-- The stage of the delivery: the destination is the one of the caller. -/
-def Stage.last (G : Stage) (v : Delivery) : Stage := { G with dest := none, K := { G.K with out := some v.d } }
+/-- The stage of the delivery, which exercises the authority of the result. -/
+def Stage.last (G : Stage) : Stage := { G with dest := none }
 
 /-- **The path of an activation**: its code, then the delivery of its result. -/
 def Case.path (C : Case) (F : Func Θf Empty) (terms : Nat → Option Terms) (ties : Nat → Entering → Pat → List (Option Nat) → Bool) (S : Sheet) : Option Run :=
@@ -232,11 +232,11 @@ def Case.path (C : Case) (F : Func Θf Empty) (terms : Nat → Option Terms) (ti
     | some _ => none
     | none => match F.delivery C.q.A.length C.q.P.length C.t with
       | none => some x.2
-      | some v => ((C.stage F terms ties S).last v).act x.2 (handing v) none
+      | some v => (C.stage F terms ties S).last.act x.2 (handing v) none
 
 /-- The conditions of the start. -/
 def Case.Opens (C : Case) (F : Func Θf Empty) : Prop := (C.q.neat ∧ Upward F.frame ∧ lowEntering C.q.A.length C.q.P.length C.t ∧ ∀ a ∈ C.t.ceded F.sig, C.q.Inner a) ∧ (∀ e ∈ namesOn F C, inside (C.q.A.length + (tops F.frame).length) e.2 = true) ∧
-  (∀ d ∈ (C.start F).duties, ∀ k ∈ d.2, (C.start F).owes k) ∧ (planAll plainLit F.body = true ∧ F.schema.cell < 50) ∧ ∀ x ∈ C.near, x.1 + x.2 < C.q.P.length
+  (∀ d ∈ (C.start F).duties, ∀ k ∈ d.2, (C.start F).owes k) ∧ (planAll plainLit F.body = true ∧ F.schema.cell < 50) ∧ (∀ x ∈ C.near, x.1 + x.2 < C.q.P.length) ∧ ∀ k ∈ C.homes, k < C.q.P.length
 
 instance (C : Case) (F : Func Θf Empty) : Decidable (C.Opens F) := by
   unfold Case.Opens Pat.neat Upward
@@ -376,9 +376,9 @@ variable {T : Table Θf Empty} {terms : Nat → Option Terms} {ties : Nat → En
 theorem tops_lt {s : UnitShape} : (tops s).length ≤ s.length := Nat.le_trans (List.length_filter_le _ _) (by simp)
 
 /-- What the activation owes at each point, for its stage and for that of its delivery. -/
-theorem owes_stage (hT : Tabled T terms ties) (ho : Offered C r F.sig c t st₀) (hop : C.Opens F) : Owes (C.owing T r t st₀) (C.stage F terms ties S) (C.sense r st₀) (some ⟨C, r, st₀⟩) c := by
-  obtain ⟨⟨hn, hu, hlow, hin⟩, -, -, -, hnear⟩ := hop
-  refine ⟨?_, fun d hd => ?_, fun h => ?_, fun b hb => ?_, ⟨ho.reads, ho.sums, fun q i h => ?_⟩, nofun, hT.pacts, fun f t p V α st h₁ h₂ h₃ => hT.assoc (C.sense r st₀) f c t p V α st ho.reads h₁ h₂ h₃⟩
+theorem owes_stage (hT : Tabled T terms ties) (ho : Offered C r F.sig c t st₀) (hop : C.Opens F) (hlive : (st₀.S.view c).top ∈ st₀.S.frames) : Owes (C.owing T r t st₀) (C.stage F terms ties S) (C.sense r st₀) (some ⟨C, r, st₀⟩) c := by
+  obtain ⟨⟨hn, hu, hlow, hin⟩, -, -, -, hnear, hhome⟩ := hop
+  refine ⟨?_, fun d hd => ?_, fun h => ?_, fun b hb => ?_, ⟨ho.reads, ho.sums, fun q i h => ?_⟩, fun b hb R' l α st hh hsv k hk hr ha => ?_, hT.pacts, fun f t p V α st h₁ h₂ h₃ => hT.assoc (C.sense r st₀) f c t p V α st ho.reads h₁ h₂ h₃⟩
   · show t.dest.map (·.1) = (C.t.dest.map (·.1)).map _
     rw [ho.args]
     cases hd : C.t.dest with
@@ -402,6 +402,18 @@ theorem owes_stage (hT : Tabled T terms ties) (ho : Offered C r F.sig c t st₀)
       show onto _ _ _ _ = onto _ _ _ _ + i
       rw [onto_old (show q + i < C.q.P.length from this), onto_old (Nat.lt_of_not_le hq)]
       exact ho.near _ hm
+  · have hw := (hsv _ rfl).within
+    obtain ⟨B, hB⟩ := live_stack hlive ho.calm.alone
+    have hstk : st.S.stk c = st₀.S.nF :: (st₀.S.view c).top :: B := by rw [hw.stacks, ite_eq_left rfl, hB]
+    have hfr : FrameOf st.S.flat ((C.sense r st₀).q b) (st₀.S.view c).top := by
+      rw [show (C.sense r st₀).q b = r.q b from onto_old (hhome b hb)]
+      have key : ∀ {x f}, FrameOf st₀.S.flat x f → FrameOf st.S.flat x f := fun {x f} hx => by
+        induction hx with
+        | @frame x f z hz ho => exact .frame ((hw.spares.spots x (lt_of_getElem? hz)).trans hz) ho
+        | @place x o' f z hz ho _ ih => exact .place ((hw.spares.spots x (lt_of_getElem? hz)).trans hz) ho ih
+      exact key (pframe_iff.1 (ho.homes b hb))
+    rw [pframe_iff.2 hfr]
+    exact hh.anchored hstk hk hr ha
 
 /-- **The data of the start are those of each state that the O6 gives.** -/
 theorem opens_at (hf : F.sig = g) (ho : Offered C r g c t st₀) (hop : C.Opens F) (hlive : (st₀.S.view c).top ∈ st₀.S.frames) {o : Obs} {w : Edge × Option LVal} {st : Shared} (hs : Succ c (.enter (t.ceded F.sig) F.frame : Demand Θf) st₀ o w st) :
@@ -699,7 +711,7 @@ theorem Terms.implements {T' : Terms} (hT : Tabled T terms ties) {m : Mach} (hf 
     | nil => exact absurd hB this
     | cons f B => rw [SC.view_top hB]; exact SC.mem_frames.2 ⟨c, by rw [hB]; exact .head _⟩
   have ho' : Offered C r F.sig c t st₀ := hf ▸ ho
-  have hW := owes_stage (S := sheets k₀) hT ho' hop
+  have hW := owes_stage (S := sheets k₀) hT ho' hop hlive
   have hsense : C.t.on (C.sense r st₀) = t := by
     rw [ho.args]; exact hop.1.2.2.1.agree (fun i hi => onto_old hi) (fun k hk => onto_old hk) rfl
   have hcode : onPlan (LVal.on (C.sense r st₀)) (F.code C.q.A.length C.q.P.length C.t) = F.code st₀.S.A.length st₀.S.P.length t := by
@@ -737,31 +749,10 @@ theorem Terms.implements {T' : Terms} (hT : Tabled T terms ties) {m : Mach} (hf 
           exact closes_leaves hf ho hadm.check hop hlive hC hcl hat
         | some v =>
           rw [hv] at hend
-          have hend : ((C.stage F terms ties (sheets k₀)).last v).act R₁ (handing v) none = some R := hend
-          -- the destination of the caller
-          obtain ⟨d, hd, hvd⟩ : ∃ d ∈ C.t.dest, v.d = d.2 := by
-            unfold Func.delivery at hv
-            obtain ⟨s, -, hv⟩ := Option.bind_eq_some_iff.1 hv
-            obtain ⟨d, hd, rfl⟩ := Option.map_eq_some_iff.1 hv
-            exact ⟨d, hd, rfl⟩
-          have hdl := (hop.1.2.2.1.2.2 d hd).2
+          have hend : (C.stage F terms ties (sheets k₀)).last.act R₁ (handing v) none = some R := hend
           let W' : Owing Θf := { C.owing T r t st₀ with dest := none }
-          have hW' : Owes W' ((C.stage F terms ties (sheets k₀)).last v) (C.sense r st₀) (some ⟨C, r, st₀⟩) c := by
-            refine ⟨rfl, nofun, hW.owed, hW.base, ⟨hW.known.reads, hW.known.sums, hW.known.near⟩, fun b hb R' l α st hh hsv k hk hr ha => ?_, hW.pacts, hW.assoc⟩
-            cases hb
-            have hw := (hsv _ rfl).within
-            obtain ⟨B, hB⟩ := live_stack hlive ho.calm.alone
-            have hstk : st.S.stk c = st₀.S.nF :: (st₀.S.view c).top :: B := by rw [hw.stacks, ite_eq_left rfl, hB]
-            have hfr : FrameOf st.S.flat ((C.sense r st₀).q v.d) (st₀.S.view c).top := by
-              rw [hvd, show (C.sense r st₀).q d.2 = r.q d.2 from onto_old hdl]
-              have h₀ := pframe_iff.1 (ho.dest (r.a d.1, r.q d.2) (by rw [ho.args]; show C.t.dest.map _ = _; rw [Option.mem_def.1 hd]; rfl))
-              have key : ∀ {x f}, FrameOf st₀.S.flat x f → FrameOf st.S.flat x f := fun {x f} hx => by
-                induction hx with
-                | @frame x f z hz ho => exact .frame ((hw.spares.spots x (lt_of_getElem? hz)).trans hz) ho
-                | @place x o' f z hz ho _ ih => exact .place ((hw.spares.spots x (lt_of_getElem? hz)).trans hz) ho ih
-              exact key h₀
-            rw [pframe_iff.2 hfr]
-            exact hh.anchored hstk hk hr ha
+          have hW' : Owes W' (C.stage F terms ties (sheets k₀)).last (C.sense r st₀) (some ⟨C, r, st₀⟩) c := by
+            exact ⟨rfl, nofun, hW.owed, hW.base, hW.known, hW.out, hW.pacts, hW.assoc⟩
           obtain ⟨hask, -⟩ := act_sound (mc := m) (c := c) hW' hend
           obtain ⟨d', e₁, e₂, -, e₃⟩ := hask h pt hat
           cases e₁

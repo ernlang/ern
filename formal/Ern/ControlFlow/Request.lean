@@ -68,6 +68,12 @@ def LVal.desig? : LVal → Option (Nat × Nat)
   | .desig a p => some (a, p)
   | .data _ | .desigs _ => none
 
+/-- Every designation that a local value carries, a group included (B1.1.4). -/
+def LVal.designs : LVal → List (Nat × Nat)
+  | .desig a p => [(a, p)]
+  | .desigs l => l
+  | .data _ => []
+
 /-- The passive data carried by a local value (B1.1.4). -/
 def LVal.data? : LVal → Option (List Nat)
   | .data vs => some vs

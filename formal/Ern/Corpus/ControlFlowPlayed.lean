@@ -18,8 +18,8 @@ structure Known where
   sums : List (Nat × Nat × Nat) := []
   near : List (Nat × Nat) := []
   own : Nat := 0
-  /-- The destination of the caller, for the O4 of the delivery only. -/
-  out : Option Nat := none
+  /-- The places of the frame of the caller, to which an O4 can go. -/
+  out : List Nat := []
 
 /-- The part at the distance `i` of the role `q` is the role `q + i`. -/
 def Known.next (K : Known) (q i : Nat) : Bool := decide (K.own ≤ q) || K.near.contains (q, i)
@@ -64,7 +64,7 @@ instance (p : Pat) (k : Nat) : Decidable (p.rooted k) := by unfold Pat.rooted; i
 
 /-- **A request on roles.** -/
 def next (K : Known) (p : Pat) (V : List (Option Nat)) : Demand Θf → Option Move
-  | .pure f vs => (pureOn K f vs).map fun v => ⟨p, V, some v, []⟩
+  | .pure f vs => (pureOn K f vs).bind fun v => if Projects p.P vs v ∧ ∀ u ∈ vs.flatMap LVal.designs, u.2 < p.P.length then some ⟨p, V, some v, []⟩ else none
   | .readV i q => if p.reads i q then (V.getD q none).map fun v => ⟨p, V, some (.data [v]), []⟩ else none
   | .follow i q s => if s = leaf ∧ p.reads i q then
       ((List.range p.A.length).find? fun x => decide ((p.A[x]?).map (fun y => (y.origin.isSome, y.holder)) = some (true, .place q) ∧ p.s.Active x)).bind fun x =>
@@ -73,7 +73,7 @@ def next (K : Known) (p : Pat) (V : List (Option Nat)) : Demand Θf → Option M
   | .derive i q m => if p.derives i q m then some ⟨p.derive i q m, V, some (.desig p.A.length q), []⟩ else none
   | .release i => if p.releases i then some ⟨p.release i, V, none, []⟩ else none
   | .install x i q => if p.stores x i q ∧ V.length = p.P.length then some ⟨p.stow x q, V.set q none, none, [q]⟩ else none
-  | .transfer i a j b => if p.shifts i a j b ∧ (p.s.pframe b = some 1 ∨ K.out = some b ∧ ∀ k < p.A.length, p.bears a k → p.rooted k) ∧ p.bare a ∧ ∀ k ∈ footprint p.P b, ∃ t ∈ footprint p.P a, corr p.P a b t = some k then some ⟨p.shift a b, shiftV p V a b, none, footprint p.P a ++ footprint p.P b⟩ else none
+  | .transfer i a j b => if p.shifts i a j b ∧ (p.s.pframe b = some 1 ∨ b ∈ K.out ∧ ∀ k < p.A.length, p.bears a k → p.rooted k) ∧ p.bare a ∧ ∀ k ∈ footprint p.P b, ∃ t ∈ footprint p.P a, corr p.P a b t = some k then some ⟨p.shift a b, shiftV p V a b, none, footprint p.P a ++ footprint p.P b⟩ else none
   | _ => none
 
 section
@@ -132,6 +132,16 @@ theorem pureOn_sound (hK : Knows K π ν) {f : WOp} {vs : List LVal} {v : LVal} 
     · cases h
   · cases h
 
+/-- A projection in the pattern is one in the state (B1.4.2–5). -/
+theorem projects_on (h : Fit p α π S c) (hk : KInvCA S) {vs : List LVal} {v : LVal} (hv : Projects p.P vs v) (hl : ∀ u ∈ vs.flatMap LVal.designs, u.2 < p.P.length) : Projects S.P (vs.map (LVal.on ⟨α, π, ν⟩)) (v.on ⟨α, π, ν⟩) := by
+  have key : ∀ w : LVal, (w.on ⟨α, π, ν⟩).designs = w.designs.map fun t => (α t.1, π t.2) := fun w => by cases w <;> rfl
+  intro t' ht'
+  rw [key] at ht'
+  obtain ⟨t, ht, rfl⟩ := List.mem_map.1 ht'
+  obtain ⟨u, hu, e, hp⟩ := hv t ht
+  obtain ⟨w, hw, hu'⟩ := List.mem_flatMap.1 hu
+  exact ⟨(α u.1, π u.2), List.mem_flatMap.2 ⟨_, List.mem_map_of_mem hw, by rw [key]; exact List.mem_map_of_mem hu'⟩, congrArg α e, (h.part hk (hl u hu)).2 ⟨_, rfl, hp⟩⟩
+
 /-- What an operation leaves of what is around the pattern. -/
 def Around (p : Pat) (α π : Nat → Nat) (st : Shared) (p' : Pat) (α' : Nat → Nat) (st' : Shared) (c : Nat) : Prop := ∀ {q : Pat} {α₀ π₀ : Nat → Nat} {st₀ : Shared}, Within q α₀ π₀ c st₀ p α π st → Within q α₀ π₀ c st₀ p' α' π st'
 
@@ -142,7 +152,7 @@ def _root_.Ern.ControlFlow.Demand.grows : Demand Θf → Bool
 
 /-- **The request on roles is executed in every state that contains the pattern.** -/
 theorem next_sound (h : Here p α π st c) (hV : Contents p π ν V st) (hK : Knows K π ν) {d : Demand Θf} {R : Move} (hn : next K p V d = some R)
-    (hout : ∀ b, K.out = some b → ∀ k < p.A.length, p.rooted k → st.S.flat.Active (α k) → EffAnchorOKC st.S (α k) (st.S.flat.pframe (π b))) :
+    (hout : ∀ b ∈ K.out, ∀ k < p.A.length, p.rooted k → st.S.flat.Active (α k) → EffAnchorOKC st.S (α k) (st.S.flat.pframe (π b))) :
     Legal c (d.on ⟨α, π, ν⟩) st ∧ Covered Θf st.S (d.on ⟨α, π, ν⟩) ∧ ∀ m o w st', Adm m (d.on ⟨α, π, ν⟩) st o → Succ c (d.on ⟨α, π, ν⟩) st o w st' →
       ∃ α' : Nat → Nat, (∀ i < p.A.length, α' i = α i) ∧ p.A.length ≤ R.p.A.length ∧ w = (.normal, R.v.map (LVal.on ⟨α', π, ν⟩)) ∧ Here R.p α' π st' c ∧ Contents R.p π ν R.V st' ∧ (∀ k < p.P.length, k ∉ R.ch → st'.V (π k) = st.V (π k)) ∧ Around p α π st R.p α' st' c ∧
         if d.grows then α' p.A.length + 1 = st'.S.A.length else st'.S.A.length = st.S.A.length := by
@@ -326,10 +336,11 @@ theorem next_sound (h : Here p α π st c) (hV : Contents p π ν V st) (hK : Kn
       exact ⟨α, fun _ _ => rfl, Nat.le_refl _, hw, h, hV, fun _ _ _ => rfl, fun hW => hW, rfl⟩
     · cases hn
   | pure f vs =>
-    obtain ⟨v, hv, e⟩ := Option.map_eq_some_iff.1 (show (pureOn K f vs).map _ = _ from hn)
-    cases e
+    obtain ⟨v, hv, e⟩ := Option.bind_eq_some_iff.1 (show (pureOn K f vs).bind _ = _ from hn)
+    split at e <;> cases e
+    rename_i hpj
     obtain ⟨h₁, h₂, h₃⟩ := pureOn_sound (α := α) hK hv
-    refine ⟨⟨trivial, encap_of_no_entry h.lib trivial, h₁, h₂⟩, trivial, fun m' o w st' ho hs => ?_⟩
+    refine ⟨⟨trivial, encap_of_no_entry h.lib trivial, h₁, h₂, by show Projects _ _ (wPureFn f _); rw [h₃]; exact projects_on h.fit h.kernel hpj.1 hpj.2⟩, trivial, fun m' o w st' ho hs => ?_⟩
     obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
     have hsame : st' = st := by
       obtain ⟨S, V, L⟩ := st'

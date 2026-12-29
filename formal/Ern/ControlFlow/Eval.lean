@@ -333,6 +333,15 @@ def HXfer (P : List Place) (src dst : Nat) : Prop :=
 instance (P : List Place) (src dst : Nat) : Decidable (HXfer Θ P src dst) := by
   unfold HXfer; infer_instance
 
+/-- What a pure operation designates is lawful (B1.4.2–5, rows Designate and `EvalLocal`): the place that one of its operands designates, or a structural part of it by an index or a projection, through the same authority. It forges no other
+designation, and gives neither a permission nor a lifetime: each use revalidates it. -/
+def Projects (P : List Place) (vs : List LVal) (v : LVal) : Prop := ∀ t ∈ v.designs, ∃ u ∈ vs.flatMap LVal.designs, t.1 = u.1 ∧ partOf P t.2 u.2
+
+instance (P : List Place) (vs : List LVal) (v : LVal) : Decidable (Projects P vs v) := by unfold Projects; infer_instance
+
+/-- Contents designate nothing. -/
+theorem projects_data {P : List Place} {vs : List LVal} {ns : List Nat} : Projects P vs (.data ns) := nofun
+
 /-- The requirements of the safe interface on a request (B1.1.6; B1.4.2–8; B2.3.2): the encapsulation, and,
 for each form, the revalidation of the designated place at its use, and the type, content,
 classification, representation, comparison and termination contracts. The release of an authority
@@ -342,7 +351,7 @@ designates the place of its obligation (S1 §75). -/
 def Contract (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   Encap c r st ∧ match r with
   | .value τ v => Θ.LocalOK τ v
-  | .pure f args => Θ.pureDom f args ∧ Θ.LocalOK (Θ.pureTy f) (Θ.pureFn f args)
+  | .pure f args => Θ.pureDom f args ∧ Θ.LocalOK (Θ.pureTy f) (Θ.pureFn f args) ∧ Projects st.S.P args (Θ.pureFn f args)
   | .readV a p | .follow a p _ => st.S.flat.Usable p ∧ ProtocolOK (Θ := Θ) st c a (region st.S p) ∧
       ExclusiveOK (Θ := Θ) st.S c a (region st.S p) ∧
       ∀ l ∈ region st.S p, Ordinary Θ l → OptP (st.V l) (fun v => Θ.Valid l v) False

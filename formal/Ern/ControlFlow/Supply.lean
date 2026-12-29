@@ -344,7 +344,9 @@ theorem Supplier.mem (h : Supplier R au M c f K σ) : f ∈ σ.st.S.frames := by
 
 /-- The read of a pointer field reveals neither the provider, nor a slot, nor their root authorities (B2.1.4; B6.3.5): a stored authority is derived, and covers none of these places. -/
 theorem Supplier.masked (h : Supplier R au M c f K σ) : Open σ.st.S (shown σ.st.S (fun b => ∃ x, R.Has x ∧ b = au x) R.Has) :=
-  open_shown h.kernel.1.1.2 (fun b l ⟨y, hy, _, yo, _⟩ ⟨x, hx, e⟩ => by
+  open_shown h.kernel.1.1.2 (fun p q hq hp => by
+      obtain ⟨pl, h₁, h₂, -⟩ := (h.places q hq).1.place
+      rwa [← EndFree.eq_of_partOf_root ⟨lt_of_getElem? h₁, by simp [parentOf, h₁, h₂]⟩ hp]) (fun b l ⟨y, hy, _, yo, _⟩ ⟨x, hx, e⟩ => by
     subst e
     obtain ⟨z, hz, -, zo, -⟩ := (h.places x hx).1.root
     cases Option.some.inj (hz.symm.trans hy); exact yo zo) fun _ _ _ _ hy ya yo hp hl => (h.places _ hp).1.clear h.kernel hy ya yo hl

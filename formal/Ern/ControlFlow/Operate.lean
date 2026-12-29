@@ -127,7 +127,7 @@ theorem Rep.head {i : Nat} {h : Head Θ Empty} {x : Option Nat} {a f : Plan Θ E
     have hdm := Query.true_when.1 h₁
     obtain ⟨g₁, g₂, rs, g₃, g₄⟩ := hf.pure g args vs rfl hdm h₄
     have hreq : (Head.pure g args : Head Θ Empty).request env = some (.core (.pure g (vs.map fun v => .data [v]))) := by simp [Head.request, h₃]
-    refine ⟨_, hreq, ⟨trivial, encap_of_no_entry hp.lib trivial, g₁, g₂⟩, id, noUncovered hreq trivial, fun ob w st' _ hs' => ⟨ρ, ?_, .refl⟩⟩
+    refine ⟨_, hreq, ⟨trivial, encap_of_no_entry hp.lib trivial, g₁, g₂, by rw [g₃]; exact projects_data⟩, id, noUncovered hreq trivial, fun ob w st' _ hs' => ⟨ρ, ?_, .refl⟩⟩
     have hw : w = (.normal, some (Θ.pureFn g (vs.map fun v => .data [v]))) := (succ_parts hs').2.2.1
     rw [show w.1 = .normal by rw [hw]]
     exact hp.told hG hs' trivial rfl rfl (v := .data rs) (by rw [hw, g₃]) (tells_types hG g₄)

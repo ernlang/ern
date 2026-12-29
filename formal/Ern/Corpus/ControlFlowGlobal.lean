@@ -225,7 +225,7 @@ theorem transmits_derived : Derives (tops pacts₂) (Ext.empty Θc) m 0 H₀ (.r
     obtain ⟨rfl, rfl⟩ := hi.seen rfl ho hs
     exact ⟨rfl, rfl, hsi⟩
   · have hreq : (Head.pure (.below 5) [.var 16] : Head Θc Empty).request pt.env = some (.core (.pure (.below 5) [.data [5]])) := by simp [Head.request, evalAll, Opd.eval, h16]
-    refine ⟨_, hreq, legal_of_check hsi.calm.lib (by constructor <;> decide), fun o w st' _ hs => ?_⟩
+    refine ⟨_, hreq, legal_of_check hsi.calm.lib ⟨by decide, by decide, projects_data⟩, fun o w st' _ hs => ?_⟩
     obtain ⟨-, -, rfl, rfl⟩ := succ_effect hs
     exact ⟨rfl, rfl, hsi⟩
 

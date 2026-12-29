@@ -92,6 +92,17 @@ theorem Agreed.verified (ha : Agreed os ties) (hshow : Shows ties assoc) (hP : P
   · rw [offered_sigs hP ha]; exact hs.2 o.F (by rw [hP]; exact List.mem_map.2 ⟨o, ho, rfl⟩)
   · exact Terms.implements (tabled_ok hshow) h₂ (fun k C hC => ha.serves o ho k C hC) hadm hpre
 
+/-! ## Pieces of the programs -/
+
+/-- Plans in sequence. -/
+def chained : List (Plan Θf Empty) → Plan Θf Empty
+  | [] => .skip
+  | [p] => p
+  | p :: l => .seq p (chained l)
+
+/-- An external authority of a pattern: only its activity is known. -/
+def foreign : Authority := ⟨.modify, none, [], .frame 0, true⟩
+
 /-! ## The entry (B1.6) -/
 
 /-- The entry receives nothing. -/
@@ -303,6 +314,20 @@ theorem accepted_by_terms (ha : Agreed os ties) (hshow : Shows ties assoc) (hP :
     · exact (Option.some.inj ((out_at (w := none) rfl).symm.trans hC)).symm
     · rw [hstat]; exact nofun
     · unfold Program.Channeled; rw [hstat]; exact nofun
+
+/-! ## The formation of these programs -/
+
+theorem chained_sited {S : Nat → Option Sig} : ∀ {l : List (Plan Θf Empty)}, (∀ p ∈ l, Sited S p) → Sited S (chained l)
+  | [], _ => .skip
+  | [p], h => h p (.head _)
+  | p :: q :: l, h => .seq (h p (.head _)) (chained_sited (l := q :: l) fun x hx => h x (.tail _ hx))
+
+/-- The literals of the entry and its bindings designate what its O6 creates (B4.5.1). -/
+theorem front_grounded {names : Names} (hP : ∀ x, P.entryEnv x = look names x) (hfun : ∀ g ∈ P.funs, g.Local) {n m : Nat} (hle : (upTo n m).Le P.scope) (hE : P.entry.Inside (upTo n m) .none) (hn : ∀ t ∈ names, t.2.Inside (upTo n m)) : P.Grounded := by
+  refine ⟨hfun, Plan.Inside.mono hle hE, fun y v hv => ?_⟩
+  rw [hP] at hv
+  obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.1 hv
+  exact LVal.Inside.mono hle (hn t (List.mem_of_find?_eq_some ht))
 
 end
 

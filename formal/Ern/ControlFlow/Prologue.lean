@@ -385,7 +385,10 @@ theorem PrologueInv.top (h : PrologueInv c f k st₀ e R done l σ) : (σ.st.S.v
 
 /-- The read of a pointer field reveals neither an authority of the prologue nor a place of the frame (B6.3.5): the first ones are held by a frame, and no derived authority covers the second ones. -/
 theorem PrologueInv.masked (h : PrologueInv c f k st₀ e R done l σ) : Open σ.st.S (shown σ.st.S (withheld (done ++ l) R) fun x => x ∈ R.map (·.2)) :=
-  open_shown h.kernel.1.1.2 (fun x l hx hm => h.unstored x hm l hx) fun _ _ _ _ hy ya yo hp hl => by
+  open_shown h.kernel.1.1.2 (fun p q hq hp => by
+      obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hq
+      obtain ⟨pl, h₁, h₂, -⟩ := (h.kept t ht).place
+      rwa [← EndFree.eq_of_partOf_root ⟨lt_of_getElem? h₁, by simp [parentOf, h₁, h₂]⟩ hp]) (fun x l hx hm => h.unstored x hm l hx) fun _ _ _ _ hy ya yo hp hl => by
     obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hp; exact (h.kept t ht).clear h.kernel hy ya yo hl
 
 /-- **Each request of the prologue is legal at its turn** (B4.5.2; S1 §63, §67), contract included, and it has no declared failure. -/
