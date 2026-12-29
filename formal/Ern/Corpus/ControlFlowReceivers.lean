@@ -164,7 +164,7 @@ theorem spill_resolves : ∀ F ∈ spilling.funs, spilling.resolve F.name = some
   simp only [spilling, scene, List.mem_cons, List.not_mem_nil, or_false] at hF
   rcases hF with rfl | rfl <;> exact resolves rfl hf
 
-/-- `forget`: no return relinquishes the receiver: its duty has no course after the O10 of 5. -/
+/-- T1, B5.6.4, "Mutation is not proof of discharge": for `forget`, no return relinquishes the receiver: its duty has no course after the O10 of 5. -/
 theorem forget_abandons (m : Mach) : Act forgetting m plainDeclared (inl forgetting m plainDeclared 1) forget ⟨[(0, .desig 5 3)], [], none⟩ (beforeCall forgetting 23) fun i h st' =>
     i ∈ [Reply.returned] → ∀ A : Allowance, ¬ Relinquished (fun x q => emptied x.bare q = true) A forget.sig ⟨[(0, .desig 5 3)], [], none⟩ 3 (beforeCall forgetting 23) i h st' :=
   never_relinquishes (tbl := forgetting.funs) (N := 40) (more := fun F _ _ _ _ _ => !F.sig.endSelf) forget_resolves slotted_uniform (fun F t st i h st' hm => ⟨nofun, fun hs => by rw [hs] at hm; cases hm⟩) (by decide +kernel)
@@ -172,7 +172,7 @@ theorem forget_abandons (m : Mach) : Act forgetting m plainDeclared (inl forgett
 /-- The operands of the call of `spill`. -/
 abbrev spilled : Entering := ⟨[(0, .desig 9 3), (1, .desig 10 4), (2, .desig 8 2)], [], some (11, 5)⟩
 
-/-- `spill`: no return with the error relinquishes the receiver: the value is in the place 4 of the caller, and no bound makes this place a part of the charge. -/
+/-- T1, B5.6.4, "A residual resource returned on failure travels in the error charge": for `spill`, no return with the error relinquishes the receiver: the value is in the place 4 of the caller, and no bound makes this place a part of the charge. -/
 theorem spill_misplaces (m : Mach) : Act spilling m plainDeclared (inl spilling m plainDeclared 1) spill spilled (beforeCall spilling 43) fun i h st' =>
     i ∈ [Reply.failure] → ∀ A : Allowance, ¬ Relinquished (fun x q => emptied x.bare q = true) A spill.sig spilled 3 (beforeCall spilling 43) i h st' :=
   never_relinquishes (tbl := spilling.funs) (N := 40) (more := fun F _ _ _ _ _ => !F.sig.endSelf) spill_resolves slotted_uniform (fun F t st i h st' hm => ⟨nofun, fun hs => by rw [hs] at hm; cases hm⟩) (by decide +kernel)
@@ -186,10 +186,11 @@ def hand : FuncK where
   schema := { params := [10, 12] }
   body := once (.transfer (.var 10) (.var 12))
 
+/-- The place 3 has a duty; `hand` gives its value to the place 4, and the client drops it. -/
 def handing : Program Θk Empty := scene [leaf, leaf] [hand, drop] (steps [once (.write (.var 3) (datum 99)),
   ({ fn := 55, args := [{ param := 0, opd := .var 3, held := 50, taken := 51 }, { param := 1, opd := .var 4, held := 52, taken := 53 }] } : SiteK).plan hand.sig, dropping 4 64])
 
-/-- The execution of the ordinary move. -/
+/-- The execution of the ordinary move (B4.7.2). -/
 theorem hand_passes (m : Mach) : Walked (handing) m [.enter [] 5, .write 0 0 [0], .write 2 2 [0], .write 3 3 [99], .derive 3 3 .observe, .derive 4 4 .observe, .release 5, .release 6, .derive 3 3 .modify, .derive 4 4 .modify, .enter [7, 8] 2,
       .write 9 5 [0], .move 7 3 10 6, .move 10 6 8 4, .exit, .derive 4 4 .observe, .release 11, .derive 4 4 .modify, .enter [12] 2, .write 13 7 [0], .move 12 4 14 8, .write 14 8 [0], .exit,
       .exit] (fun σ => standing σ = some (.completed, [0], 0)) := by
@@ -201,17 +202,20 @@ def receives (t : Entering) : Limit := fun s x => match s, x, t.args with
   | .place D, .duty q, [_, (_, .desig _ y)] => decide (D = y ∧ q = y)
   | _, _, _ => false
 
+/-- What the contracts declare: the bound of `hand`, and the discharge of `drop`. -/
 def handingStated : Stated Θk where
   due := dueAt
   bounds f := if f = 55 then some fun _ _ t _ => receives t else none
   endings f := if f = 45 then some ⟨emptied, fun _ _ _ _ _ _ => false⟩ else none
 
+/-- The table resolves both functions. -/
 theorem handing_resolves : ∀ F ∈ handing.funs, handing.resolve F.name = some F := fun F hF => by
   have hf : ∀ F ∈ handing.funs, F.Formed := by decide +kernel
   have hf := hf F hF
   simp only [handing, scene, List.mem_cons, List.not_mem_nil, or_false] at hF
   rcases hF with rfl | rfl <;> exact resolves rfl hf
 
+/-- Every call of the program comes from a formed site (B4.4.1). -/
 theorem handing_sited : handing.Sited := by
   have hs : ∀ F ∈ handing.funs, handing.sigs F.name = some F.sig := fun F hF => congrArg (Option.map Func.sig) (handing_resolves F hF)
   have h₁ := hs hand (.head _)
@@ -220,6 +224,7 @@ theorem handing_sited : handing.Sited := by
   simp only [handing, scene, List.mem_cons, List.not_mem_nil, or_false] at hg
   rcases hg with rfl | rfl <;> exact .op .skip .skip
 
+/-- With the routes of the scenes. -/
 def handingDeclared : Declared Θk := plainDeclared.with handingStated
 
 /-- **An ordinary `move` transmits the same duty to a place of the caller, under a bound that declares it** (B4.7.2; B5.6.4): the program is accepted, on both machines. The contract owes nothing of T1, and the client discharges the duty. -/

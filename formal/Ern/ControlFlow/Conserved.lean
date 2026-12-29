@@ -17,7 +17,7 @@ variable {Θ : Contracts} {X : Type}
 
 /-! ## An entry without status (B1.6) -/
 
-/-- `request_position`, for a control that has no status to deliver. -/
+/-- `request_position` (B1.6), for a control that has no status to deliver. -/
 theorem request_position_absent {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hst : P.status = none) (hd : q.phase ≠ .delivered) (h : request P q = some r) :
     (∃ n, q.phase = .prep n ∧ (n < P.prep.length ∧ (∃ s g m, r = .core (.bootDerive s g m)) ∨ P.prep.length ≤ n ∧ r = .core (.bootEnter P.params P.locals))) ∨
     (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .bootExit) ∨
@@ -28,7 +28,7 @@ theorem request_position_absent {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X}
   · exact absurd h.1 hd
   · exact .inr (.inr h)
 
-/-- `request_position_plain`, likewise. -/
+/-- `request_position_plain` (B1.6), likewise. -/
 theorem request_position_plain_absent {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hst : P.status = none) (hd : q.phase ≠ .delivered)
     (ho : ∀ A p, q.cur ≠ .opening A p) (hc : ∀ w A t, q.cur ≠ .close w A t) (h : request P q = some r) :
     (∃ n, q.phase = .prep n ∧ (n < P.prep.length ∧ (∃ s g m, r = .core (.bootDerive s g m)) ∨ P.prep.length ≤ n ∧ r = .core (.bootEnter P.params P.locals))) ∨
@@ -40,7 +40,7 @@ theorem request_position_plain_absent {P : Program Θ X} {q : Ctl Θ X} {r : Req
   · exact absurd h.1 hd
   · exact .inr (.inr h)
 
-/-- `request_user`, likewise. -/
+/-- `request_user` (B1.6), likewise. -/
 theorem request_user_absent {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hst : P.status = none) (hu : q.phase.User) (h : request P q = some r) :
     (∃ hd x alt fail, q.cur = .run (.op hd x alt fail) ∧ hd.request q.env = some r) ∨
       (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .bootExit) ∨
@@ -51,7 +51,7 @@ theorem request_user_absent {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hs
       ∃ I k, q.cur = .run .skip ∧ q.kont = .frame I :: k ∧ r = .core I.request := by
   have := request_user hu h; rwa [epilogue_none hst] at this
 
-/-- `request_plain`, likewise. -/
+/-- `request_plain` (B1.6), likewise. -/
 theorem request_plain_absent {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hst : P.status = none) (hu : q.phase.User)
     (ho : ∀ A p, q.cur ≠ .opening A p) (hc : ∀ w A t, q.cur ≠ .close w A t) (h : request P q = some r) :
     (∃ hd x alt fail, q.cur = .run (.op hd x alt fail) ∧ hd.request q.env = some r) ∨
@@ -60,11 +60,11 @@ theorem request_plain_absent {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (h
       ∃ I k, q.cur = .run .skip ∧ q.kont = .frame I :: k ∧ r = .core I.request := by
   have := request_plain hu ho hc h; rwa [epilogue_none hst] at this
 
-/-- `Ctl.Tidy.request`, likewise: its premise on the end of the entry holds. -/
+/-- `Ctl.Tidy.request` (B2.1.4), likewise: its premise on the end of the entry holds. -/
 theorem tidy_request_absent {R : Reserve} {P : Program Θ X} {q : Ctl Θ X} (hst : P.status = none) (hq : q.Tidy R) (hu : q.phase.User) {r : Req Θ X} (hr : request P q = some r) :
     ∃ d, r = .core d ∧ d.Within R ∧ ∀ pr ow s, d = .alloc pr ow s → ∃ A p u, q.cur = .opening A p ∧ A.decl.unit = some u ∧ u.shape = s := hq.request hu hr fun _ => hst
 
-/-- `At.done`, likewise. -/
+/-- `At.done` (B3.6.4), likewise. -/
 theorem done_absent {D : Plan Θ X} {P : Program Θ X} {n : Node} {q : Ctl Θ X} {d : Demand Θ} {S : SC} {o : Obs} (hst : P.status = none) (h : At D n q)
     (hf : ∀ i, n.cur = .run i → D.skel.sub i ≠ some .call) (hu : q.phase.User) (hr : request P q = some (.core d)) :
     (q.phase = .entry ∧ d = .bootExit ∧ n = ⟨.done, []⟩ ∧ (resumeDone P q (result S d o).1 (result S d o).2).phase = .returned) ∨
@@ -73,26 +73,26 @@ theorem done_absent {D : Plan Θ X} {P : Program Θ X} {n : Node} {q : Ctl Θ X}
   have := At.done (S := S) (o := o) h hf hu hr
   rwa [epilogue_none hst, hst] at this
 
-/-- `designated_located`, likewise. -/
+/-- `designated_located` (B3.6.4), likewise. -/
 theorem designated_located_absent {P : Program Θ Empty} {m : Mach} {c : Nat} {Γ : Decls} {b D : Plan Θ Empty} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)}
     {q : Ctl Θ Empty} (hst : P.status = none) (hd : Designated Γ b D) (hb : b.Formed [] false) (hr : Run (Step P (.empty Θ) m) (.running σ) h (.running σ')) (hσ : ControlLive σ) (hq : σ.Q c = some q)
     (hu : q.phase.User) (hc : q.cur = .run D) (hk : q.kont = []) :
     ∃ q', σ'.Q c = some q' ∧ ((q'.phase.User ∧ ∃ n, D.Reaches n ∧ At D n q') ∨ q'.phase = .returned ∨ q'.phase = .completed) :=
   located_plain hst hr hσ hq hu hc hk (designated_formed hd hb) (designated_callFree hd).2
 
-/-- `localRun_good`, likewise. -/
+/-- `localRun_good` (B1.7), likewise. -/
 theorem localRun_good_absent {D : FactDom Θ X} {E : Ext Θ X} {m : Mach} {c : Nat} {P : Program Θ X} (hst : P.status = none) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X}
     {Out : Exits D} {σ₀ σ : Config (Ctl Θ X)} (h₀ : Entry D E m c A p Out σ₀) (hr : LocalRun D E m c P σ₀ σ) :
     ControlLive σ ∧ ∀ q, σ.Q c = some q → (q.phase.User ∧ Good D E m c Out q σ.st) ∨ q.phase = .returned ∨ q.phase = .completed :=
   ⟨(localRun_good hE h₀ hr).1, fun q hq => ((localRun_good hE h₀ hr).2 q hq).imp_right fun h => h.imp_right fun h => h.resolve_right fun h => h.2 hst⟩
 
-/-- `localRun_holds`, likewise. -/
+/-- `localRun_holds` (B1.7), likewise. -/
 theorem localRun_holds_absent {D : Dom Θ X} {E : Ext Θ X} {m : Mach} {c : Nat} {P : Program Θ X} (hst : P.status = none) (hN : Unbound D P) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X}
     {Out : Outs D} {σ₀ σ : Config (Ctl Θ X)} (h₀ : Starts D E m c A p Out σ₀) (hr : LocalRun (D.at []) E m c P σ₀ σ) :
     ControlLive σ ∧ ∀ q, σ.Q c = some q → (q.phase.User ∧ Holds D E m c Out q σ.st) ∨ q.phase = .returned ∨ q.phase = .completed :=
   ⟨(localRun_holds hN hE h₀ hr).1, fun q hq => ((localRun_holds hN hE h₀ hr).2 q hq).imp_right fun h => h.imp_right fun h => h.resolve_right fun h => h.2 hst⟩
 
-/-- `Ctl.Inside.request`, for an activation that owns no operand and an entry without status. -/
+/-- `Ctl.Inside.request` (B2.1.4; B4.1), for an activation that owns no operand and an entry without status. -/
 theorem inside_request_absent {R : IdSet} {O : Own} {P : Program Θ X} {K : List (Kont Θ X)} {q : Ctl Θ X} (hst : P.status = none) (ho : ∀ o, ¬ O.op o) (hq : q.Inside R O K)
     (hu : q.phase.User) {r : Req Θ X} (hr : request P q = some r) :
     (∃ d, r = .core d ∧ (d.Inside R ∨ q.OwnUnit O d)) ∨ Crosses K q ∧ ∃ I k, q.kont = .frame I :: k ∧ r = .core I.request := by
@@ -105,13 +105,13 @@ theorem inside_request_absent {R : IdSet} {O : Own} {P : Program Θ X} {K : List
 
 /-! ## A step that is no exhaustion (B1-D01; B5.7.1) -/
 
-/-- `trap_ends`, for a stop that is not the exhaustion of the stack: it is an executed `trap`. -/
+/-- `trap_ends` (B1-D01), for a stop that is not the exhaustion of the stack: it is an executed `trap`. -/
 theorem trap_ends_explicit {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : Config (Ctl Θ X)} {a : Act Θ X} (hx : ∀ c, a ≠ .exhausted c) (h : Step P E m σ a (.stopped σ')) :
     (∃ c, a = .trap c) ∧ σ' = σ ∧ a.labels = [] ∧ ∀ hist s, Run (Step P E m) (.stopped σ') hist s → hist = [] ∧ s = .stopped σ' :=
   have ⟨⟨c, hc⟩, h⟩ := trap_ends h
   ⟨⟨c, hc.resolve_right (hx c)⟩, h⟩
 
-/-- `step_of_pending`, for a step that is not the exhaustion of the stack. -/
+/-- `step_of_pending` (B1.2), for a step that is not the exhaustion of the stack. -/
 theorem step_of_pending_explicit {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ : Config (Ctl Θ X)} {c : Nat} {q : Ctl Θ X} {r : Req Θ X} (hq : σ.Q c = some q) (hr : request P q = some r)
     {a : Act Θ X} (hx : a ≠ .exhausted c) {s : RunState (Ctl Θ X)} (h : Step P E m σ a s) (hc : a.ctx = c) : (∃ o lbls new, a = .op c r o lbls new) ∨ ∃ lbls, a = .failed c r lbls :=
   (step_of_pending hq hr h hc).imp_right fun h => h.resolve_right fun h => hx h.1
@@ -122,7 +122,7 @@ section
 
 variable {T : Table Θ Empty} {m : Mach} {c : Nat} {D₀ : Dom Θ Empty} {Out₀ : Outs D₀} {P : Program Θ Empty} {os : List (OpenCall Θ)} {q q' : Ctl Θ Empty} {st st' : Shared}
 
-/-- `call_point`, for a contract without a channel: the only outcome is the return. -/
+/-- `call_point` (B4.3), for a contract without a channel: the only outcome is the return. -/
 theorem call_point_returned {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} (hT : D.pacts = T.pacts) (hv : TableOK T m P)
     (h : HoldsAt D (Ext.empty Θ) m c fr Out b q st) {cl : Call} (hc : q.cur = .run (.call cl)) (hch : ∀ K, T.pacts cl.fn = some K → K.sig.channel = none) :
     ∃ (K : Pact Θ Empty) (F : Func Θ Empty) (t : Entering) (lam : K.Param) (B : D.Fact) (O₁ : Outs D), T.pacts cl.fn = some K ∧ Verified T (Ext.empty Θ) m K F ∧ P.entering q.env cl = some (F, t) ∧
@@ -133,7 +133,7 @@ theorem call_point_returned {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : L
   have ⟨K, F, t, lam, B, O₁, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉⟩ := call_point hT hv h hc
   ⟨K, F, t, lam, B, O₁, h₁, h₂, h₃, h₄, h₅, h₆, h₇, fun h st' => h₈ _ h st' ((Sig.gives_plain (hch K h₁)).2 rfl), h₉⟩
 
-/-- `waits_resume`, likewise. -/
+/-- `waits_resume` (B4.3; B4.6.1), likewise. -/
 theorem waits_resume_returned {e : Engaged Θ Empty} {I : Invocation} {k : List (Kont Θ Empty)} {h : Past Θ Empty} (hch : e.pact.sig.channel = none) (hw : Waits T m c D₀ Out₀ e I k h os)
     (hp : e.Post .returned h st') (hq : q'.cur = .run .skip) (he : q'.env = I.env) (hy : q'.pay = I.pay) (hk : q'.kont = k) : Stands T m c D₀ Out₀ os q' st' :=
   waits_resume hw ((Sig.gives_plain hch).2 rfl) hp hq he hy hk

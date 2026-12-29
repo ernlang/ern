@@ -575,7 +575,8 @@ of its symbolic state.
   nor to the main place of an O12 (`endV_keeps`).
 * At the O7 of a call: the frame, the storage that it owns transitively and the authorities that it holds end once, and nothing is active again
   (`call_exit_ends`, `never_again`, `run_validityOnce`, `run_idsBound`). An O4 ends no validity (`moved_keeps`).
-* At the O13 of a unit that an error leaves (B5-T20): in the test modules, `ending` (the leaf has a content before the end), `late_contact`
+* At the O13 of a unit that an error leaves (B5-T20): in the test modules, `freed_untouched` (on every execution, this O13 is an
+  `EndsValidityV` of each content of the unit, and no later step is a `Touches` of it), `ending` (its premises, on an execution), `late_contact`
   (a read after it is a refused request) and `late_apart` (the same read of another leaf). The general statement stays `run_validityOnce`, on its domain.
 * Checks that await: B7 for C7, B8 for `EndedCoherent` and the global traces.
 
@@ -780,8 +781,8 @@ the results named `accepted_` or `modular_`. A result closes no duty. `A1` to `F
 ### Row `A2` (B5.5.3–4): a list of releases
 
 * **Stated**: `Releasable`. Results: `releases_legal`, `releases_perm`, `outstanding_releasable`, for a list without repetition whose elements are each releasable at the first state.
-  The reverse order stays the designated one (`withdrawals`).
-* Rest: none in this fragment, for the kernel.
+  The reverse order stays the designated one (`withdrawals`). They are results on the kernel conditions and the state only.
+* Rest: the contracts of the ends (row `A3`), the events and the interference: B7 and B8.
 
 ### Row `A3` (S1 §62.5): contract of the abstractions
 
@@ -796,8 +797,9 @@ the results named `accepted_` or `modular_`. A result closes no duty. `A1` to `F
 
 ### Row `B2` (B5.5.5): routes through a reservation
 
-* In the test modules: `leaning_reservation`, `leaning_ended`, `leaning_source`, `no_reservation_read`, `provider_first`, `provider_last`, `cites_authorities`.
-* Rest: none in this fragment.
+* In the test modules: `leaning_reservation`, `leaning_ended`, `leaning_source` (both edges and the route, O5, a use inside a nested call), `provider_first`, `provider_last` (O8), `no_reservation_read` (the
+  formation refuses the designation), `outer_broken`, `taking_broken` (omission, refused by the formation), `looked_entered` (own yield), `cites_authorities`, `action_anchors`, `action_renumbered` (identity collision).
+* Rest: these are executions of given plans; the general exclusion is `early_request` with `outstanding_step`. The interference: B7.
 
 ### Row `B3` (B5.5.1–2): persistence
 
@@ -843,7 +845,7 @@ the results named `accepted_` or `modular_`. A result closes no duty. `A1` to `F
 
 ### Row `D3` (B5.3.3, B5.6): delivery and cleanup
 
-* **Stated**: `Isolated`, `Destined`. Results: `renders_run`, `return_delivered`, `destined_run`. In the test modules: `corrupted`, `respected`, `isolation`, `pinned_edge`, `anchored_edge`, `outer_unit`.
+* **Stated**: `Isolated`, `Destined`. Results: `renders_run`, `return_delivered`, `destined_run`. In the test modules: `action_anchors`, `delivered_after`, `corrupted`, `respected`, `isolation`, `pinned_edge`, `anchored_edge`, `outer_unit`.
 * Rest: the actual captures (B6), the effects of another context on the destination between the final O4 and the O7 (B7).
 
 ### Row `E1` (B5.7): exhaustion

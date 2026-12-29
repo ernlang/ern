@@ -53,11 +53,24 @@ theorem target_dead (m : Mach) : Walked (lateTarget) m (opening 6 ++ [.write 9 1
 /-- The route of the replacement is a derived authority on `x`, which has ended. -/
 def lateRoute : Program Θk Empty := calls [(40, leaf)] (steps [once (.write (.var 40) (datum 4)), once (.derive (.var 40) .modify) (some 53), once (.release (.var 53)), renewing [(.endV (.var 40), none), (.transfer (.var 72) (.var 53), none)], ok 1 0]) [renew]
 
-/-- B5-T13: the route that was designated before the call uses the authority 10, which has ended. The kernel finds another right on the place, but the declared witness does not agree with the state (B3.2.2), so the discipline refuses the request; the witness of the owner 9 agrees. A replacement whose value depends on what it ends is `anchor_destroyed`. -/
+/-- What the control of the function asks is disciplined for its result authority 5, with the routes that an acceptance declares for its plan (B3.2.2; B4.6.2). -/
+def Obeyed (P : Program Θk Empty) (σ : Config (Ctl Θk Empty)) : Prop :=
+  OptP (σ.Q 0) (fun q => OptP (q.cur.ask P) (fun k => Disciplined 5 (σ.st.S.view 0) q.env k ((slotted fun _ => partsAt 70 : Declared Θk).routes 40 6 6 k)) False) False
+
+instance (P : Program Θk Empty) (σ : Config (Ctl Θk Empty)) : Decidable (Obeyed P σ) := by unfold Obeyed; infer_instance
+
+/-- B5-T13, B3.2.2: the next request is the O4 of the replacement, whose destination is designated by the authority 10, which has ended. The kernel accepts it, by another right on the place. The declared witness of this operand does not agree with the state: the request is not disciplined. A
+replacement whose value depends on what it ends is `anchor_destroyed`. -/
 theorem route_dead (m : Mach) : Walked (lateRoute) m (opening 6 ++ [.write 9 11 [4], .derive 9 11 .modify, .release 10, .open 3, .derive 9 11 .observe, .derive 4 2 .observe, .derive 11 12 .modify, .enter [12, 13, 14] 4, .write 15 15 [0],
       .read 12 11, .swap 2 true, .write 16 18 [8], .write 16 17 [7], .move 16 16 14 12, .exit, .read 11 13,
-      .endV 11]) (fun σ => ¬ Use.Agrees (σ.st.S.view 0) ⟨.access 10 [11] .modify, []⟩ ∧ Use.Agrees (σ.st.S.view 0) ⟨.access 9 [11] .modify, []⟩) := by
+      .endV 11]) (fun σ => (Paths.pending lateRoute σ).map (eventOf · .none) = some (.move 11 14 10 11) ∧ Check 0 (.transfer 11 14 10 11 : Demand Θk) σ.st.S σ.st.V ∧ (σ.st.S.A[10]?).map (·.active) = some false ∧ ¬ Obeyed lateRoute σ) := by
   refine walked 102 [true] ?_
+  decide +kernel
+
+/-- The twin, in `assigning`: the same O4, which designates the place by its owner 9, is disciplined with the same routes. -/
+theorem route_live (m : Mach) : Walked (assigning) m (opening 6 ++ [.write 9 11 [4], .open 3, .derive 9 11 .observe, .derive 4 2 .observe, .derive 10 12 .modify, .enter [11, 12, 13] 4, .write 14 15 [0], .read 11 11, .swap 2 true,
+      .write 15 18 [8], .write 15 17 [7], .move 15 16 13 12, .exit, .read 10 13, .endV 11]) (fun σ => (Paths.pending assigning σ).map (eventOf · .none) = some (.move 10 14 9 11) ∧ Obeyed assigning σ) := by
+  refine walked 99 [true] ?_
   decide +kernel
 
 /-! ## A receiver left incomplete (B-04, sequential part) -/

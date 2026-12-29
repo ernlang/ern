@@ -9,7 +9,7 @@ The regions, the units and the frames that an error leaves (B4.6.1; B5.3.3; B5.6
 * the O7 of a frame with a pinned place (CF-T39);
 * the cuts before and after the final O4 (B4-T26; B5-T07);
 * a contact after an end (B5-T20);
-* the absence of an observation point between the boundary of a site and its O6 (B5-T18), and the identities that a request cites (B5-T08).
+* the absence of an observation point between the boundary of a site and its O6 (B5-T18), and the isolation of the destination during an action, under two numberings (B5-T08).
 
 This is a test module: no model module imports it.
 -/
@@ -133,12 +133,28 @@ theorem cut_never (m : Mach) : Walked (plainly) m (opening 5 ++ [.open 3, .deriv
 /-- The unit 60 contains 3 and ends; then the place `x` is read. -/
 def late (x : Nat) : Program Θk Empty := calls [(40, leaf)] (steps [once (.write (.var 40) (datum 6)), withUnit 5 60 (once (.write (.var 60) (datum 3))), once (.readV (.var x)) (some 62), ok 1 0]) []
 
-/-- B5-T20: before the O13, the leaf 12 of the unit has a content in `V`. -/
-theorem ending (m : Mach) : Walked (late 60) m (opening 6 ++ [.write 9 11 [6], .open 1, .write 10 12 [3]]) (fun σ => σ.st.V 12 = some 3 ∧ σ.st.S.flat.Usable 12) := by
+/-- B5-T20: before the O13, the leaf 12 of the unit has a content in `V`, and it is one of the leaves that this O13 ends: the premises of `freed_untouched`. -/
+theorem ending (m : Mach) : Walked (late 60) m (opening 6 ++ [.write 9 11 [6], .open 1,
+      .write 10 12 [3]]) (fun σ => σ.st.V 12 = some 3 ∧ ContentLeaf Θk σ.st.S 12 ∧ FreedPlace σ.st.S.P 12 12 ∧ (Paths.pending (late 60) σ).map (eventOf · .none) = some (.free 12)) := by
   refine walked 37 [] ?_
   decide +kernel
 
-/-- B5-T20: after the O13, a read of this leaf is refused at S1 §66.1: it is a refused request, and no step touches the leaf. On the steps, `ValidityOnce` says it for every execution: after the end of the validity of a leaf, no step touches its identity. -/
+/-- **The O13 of a unit ends the validity of each content that it had, and no later step touches this identity** (B5.6.2; B3.9.2; S1 §70), on every execution of a program: no write, no transfer, no read and no invalidation. -/
+theorem freed_untouched {Θ : Contracts} {P : Program Θ Empty} {m : Mach} (hP : InitContract P) {h₁ h₂ : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ₁ : Config (Ctl Θ Empty)} {st : RunState (Ctl Θ Empty)}
+    {c p t : Nat} {o : Obs} {ls : List Label} {n : Option Nat} (hr₁ : Run (Step P (Ext.empty Θ) m) (.running P.init) h₁ (.running σ)) (hs : Step P (Ext.empty Θ) m σ (.op c (.core (.free p t)) o ls n) (.running σ₁))
+    (hr₂ : Run (Step P (Ext.empty Θ) m) (.running σ₁) h₂ st) {l : Nat} (hc : ContentLeaf Θ σ.st.S l) (hl : FreedPlace σ.st.S.P p l) :
+    EndsValidityV Θ (⟨.op c (.core (.free p t)) o ls n, σ.st, σ₁.st⟩ : Rec Θ Empty) l ∧ ∀ r ∈ records h₂ (sharedAt st), ¬ Touches Θ r l := by
+  have hE := Ext.empty_lawful (Θ := Θ) m
+  have hk : KInvCA σ.st.S := run_kInvCA hE hP.disjoint hr₁ (init_contentInv hP).1.kernel
+  have hk₁ : KInvCA σ₁.st.S := run_kInvCA hE hP.disjoint (.cons hs (.nil _)) hk
+  have hlt := hc.2.1.lt
+  have hd : ¬ σ₁.st.S.flat.Usable l := by
+    cases hs with
+    | op _ _ _ hout => obtain ⟨res, hsucc, -⟩ := hout; exact fun hu => ((succ_usable hk hsucc hlt).1 hu).2 hl
+  have hle := (run_counted hE (.cons hs (.nil _))).1.places
+  exact ⟨⟨hc, hd⟩, fun r hr => ((dead_stays hP.disjoint hE Ext.empty_keepsIds hr₂ hk₁ (Nat.lt_of_lt_of_le hlt hle) hd).1 r hr).2.2.2⟩
+
+/-- B5-T20: after the O13, a read of this leaf is refused at S1 §66.1: it is a refused request, and no step touches the leaf. On the steps, `freed_untouched` says it for every execution. -/
 theorem late_contact (m : Mach) : Walked (late 60) m (opening 6 ++ [.write 9 11 [6], .open 1, .write 10 12 [3], .free 12]) (Refuses (late 60) (.read 10 12) (66, 1, 1)) := by
   refine walked 41 [] ?_
   decide +kernel
@@ -163,6 +179,40 @@ theorem boundary_silent {Θ : Contracts} (g : Sig) (s : Site Θ Empty) : (∀ a 
   · exact .inr ⟨_, _, rfl⟩
 
 /-! ## The identities that a request cites (B5-T08; B5.11.4) -/
+
+/-- The entry takes and ends `k` observations of the device before its call: the result authority is then `5 + k`, and the places are the same. The function returns an error, and its `defer` writes a place of its own. -/
+def renumbered (k : Nat) : Program Θk Empty := scene [pair] [body [(41, leaf)] (steps [always 1 (once (.write (.var 41) (datum 1))), err 9 1])]
+  (.seq (steps (List.replicate k (.seq (once (.derive (.var 2) .observe) (some 70)) (once (.release (.var 70))))))
+    (.seq (({ fn := 40, args := [{ param := 0, opd := .var 2, held := 22, taken := 23 }], dest := some ⟨.var 3, 20⟩ } : SiteK).plan (body [(41, leaf)] .skip).sig) (once (.readV (.var 4)) (some 21))))
+
+/-- What an action could ask, for the result authority `r`: an O5 on the place `x`, designated by the authority `a`, with the anchor `y`, a right over the place `z`. The kernel accepts it, and `ok` is the answer of the discipline. -/
+def AsksAnchor (r a x y z : Nat) (ok : Bool) (σ : Config (Ctl Θk Empty)) : Prop :=
+  Check 0 (.depend a x y : Demand Θk) σ.st.S σ.st.V ∧ OptP (σ.Q 0) (fun q => decide (Disciplined r (σ.st.S.view 0) q.env (.head (.depend (.lit (.desig a x)) (.lit (.desig y z))) : Ask Θk Empty) [[]]) = ok) False
+
+instance (r a x y z : Nat) (ok : Bool) (σ : Config (Ctl Θk Empty)) : Decidable (AsksAnchor r a x y z ok σ) := by unfold AsksAnchor; infer_instance
+
+/-- B5-T08, B5.3.3, B4.6.2, at the first request of the `defer`, with the error prepared: an O5 on the leaf 5 of the destination, with the root authority 2 of a place of the entry as anchor, exercises the result authority 5; an O5 on the place 11 of the frame that cites this authority as its
+anchor does not exercise it and is refused too. The kernel accepts both. The same O5 with the anchor 2 is disciplined. The authority 5 and the place 5 have one number. -/
+theorem action_anchors (m : Mach) : Walked (renumbered 0) m (opening 6 ++ [.write 8 10 [9], .write 8 9 [2]]) (fun σ => AsksAnchor 5 5 5 2 2 false σ ∧ AsksAnchor 5 9 11 5 3 false σ ∧ AsksAnchor 5 9 11 2 2 true σ) := by
+  refine walked 51 [] ?_
+  decide +kernel
+
+/-- The same places with other authorities: the result authority is 7, which is the number of no place of the destination. The three answers are the same (B5.11.4). -/
+theorem action_renumbered (m : Mach) : Walked (renumbered 2) m [.enter [] 6, .write 0 0 [0], .write 2 2 [0], .derive 2 2 .observe, .release 4, .derive 2 2 .observe, .release 5, .derive 2 2 .observe, .derive 3 3 .modify, .enter [6, 7] 6,
+      .write 8 6 [0], .write 10 10 [9], .write 10 9 [2]] (fun σ => AsksAnchor 7 7 5 2 2 false σ ∧ AsksAnchor 7 11 11 7 3 false σ ∧ AsksAnchor 7 11 11 2 2 true σ) := by
+  refine walked 61 [] ?_
+  decide +kernel
+
+/-- B5-T08, B5.3.3: the action writes its own place only, and the whole error is delivered. -/
+theorem delivered_after (m : Mach) : Walked (renumbered 0) m (opening 6 ++ [.write 8 10 [9], .write 8 9 [2], .write 9 11 [1], .move 8 8 5 3, .exit, .read 3 4, .exit]) (Over 2) := by
+  refine walked 63 [] ?_
+  decide +kernel
+
+/-- The same with the other authorities. -/
+theorem delivered_renumbered (m : Mach) : Walked (renumbered 2) m [.enter [] 6, .write 0 0 [0], .write 2 2 [0], .derive 2 2 .observe, .release 4, .derive 2 2 .observe, .release 5, .derive 2 2 .observe, .derive 3 3 .modify, .enter [6, 7] 6,
+      .write 8 6 [0], .write 10 10 [9], .write 10 9 [2], .write 11 11 [1], .move 10 8 7 3, .exit, .read 3 4, .exit] (Over 2) := by
+  refine walked 73 [] ?_
+  decide +kernel
 
 /-- An O5 whose anchor is the result authority 7 cites it; with another anchor it does not, even on the place 7, and neither does an O13 whose opaque token is 7, on the place 7: a number of a place, or a token, is no use of the authority of this number. -/
 theorem cites_authorities : (.depend 3 7 7 : Demand Θk).Cites 7 ∧ ¬ (.depend 3 7 4 : Demand Θk).Cites 7 ∧ ¬ (.free 7 7 : Demand Θk).Cites 7 ∧ ¬ (.write 3 7 [1] : Demand Θk).Cites 7 := by decide
