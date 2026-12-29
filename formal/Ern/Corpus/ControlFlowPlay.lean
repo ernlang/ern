@@ -20,7 +20,7 @@ variable {at4 : List Nat}
 def peeked (P : Program (wΘ at4) Empty) (v : Nat) (σ : Config (Ctl (wΘ at4) Empty)) : Obs := match σ.Q 0 with
   | none => .none
   | some q => match tauStep q, request P q with
-    | none, some (.core (.readV _ p)) => .content ((region σ.st.S p).map fun l => (σ.st.V l).getD 0)
+    | none, some (.core (.readV _ p)) | none, some (.core (.follow _ p _)) => .content ((region σ.st.S p).map fun l => (σ.st.V l).getD 0)
     | none, some (.core (.observe _ _ _)) => .val v
     | _, _ => .none
 

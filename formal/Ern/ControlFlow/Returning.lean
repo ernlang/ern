@@ -146,7 +146,7 @@ def Places (s : UnitShape) : Head Θ X → Prop
 
 instance (s : UnitShape) : (h : Head Θ X) → Decidable (Places T s h)
   | .write _ e | .transfer e _ | .install e _ => inferInstanceAs (Decidable (∀ k < s.length, e ≠ T.out k))
-  | .value _ _ | .pure _ _ | .readV _ | .endV _ | .observe _ _ | .store _ _ _ | .rmw _ _ _ _ | .cas _ _ _ _ _ _ | .join _ | .derive _ _ | .release _ | .split _ _ | .depend _ _ | .pin _ | .unpin _ _
+  | .value _ _ | .pure _ _ | .readV _ | .follow _ _ | .endV _ | .observe _ _ | .store _ _ _ | .rmw _ _ _ _ | .cas _ _ _ _ _ _ | .join _ | .derive _ _ | .release _ | .split _ _ | .depend _ _ | .pin _ | .unpin _ _
   | .fin _ | .ext _ _ => inferInstanceAs (Decidable (∀ o ∈ _, ∀ k < s.length, o ≠ T.out k))
 
 /-- What a selection needs of the preparation (B5.1.1–3; B5.2.2). A constructor writes the code of its alternative in the discriminant, and establishes the parts of its payload by its own requests, not by the filling; a result

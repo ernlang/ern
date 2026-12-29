@@ -48,6 +48,36 @@ def unitOf : List Nat → Option Nat
   | [l] => some l
   | _ => none
 
+/-! ### The place that a stored authority designates (B6.3.5) -/
+
+/-- The places `P`, without their owners, followed by the shape `s` at a new base (S1 §63.2, §71). -/
+def UnitShape.laid (s : UnitShape) (P : List Place) : List Place :=
+  (P.map fun x => { x with owner := .frame 0 }) ++ (s.at P.length).map fun e => ⟨e.1, .frame 0, e.2⟩
+
+/-- The place `q` has the ordered shape `s` (S1 §63.2; B4.5.2): it corresponds to this shape placed after all the places (`hasShape_iff`). -/
+def HasShape (P : List Place) (q : Nat) (s : UnitShape) : Prop := s.OneRoot ∧ SameShape (s.laid P) q P.length
+
+instance (P : List Place) (q : Nat) (s : UnitShape) : Decidable (HasShape P q s) := by unfold HasShape; infer_instance
+
+/-- The place that the authority `x` designates at the declared shape `s` (B6.3.4–5; S1 §40, §60): its leaves are those of the footprint of `x`, and its ordered shape is `s`. There is one at most (`HasShape.unique`), and it is
+the place designated at the O1 (`pointee_derived`). An authority of an O2 on several places can have none (S1 §61). -/
+def pointee (S : SC) (s : UnitShape) (x : Nat) : Option Nat := (S.A[x]?).bind fun y =>
+  (List.range S.P.length).find? fun q => decide ((∀ l ∈ y.footprint, l ∈ region S q) ∧ (∀ l ∈ region S q, l ∈ y.footprint) ∧ HasShape S.P q s)
+
+theorem pointee_spec {S : SC} {s : UnitShape} {x q : Nat} {y : Authority} (hy : S.A[x]? = some y) (h : pointee S s x = some q) :
+    q < S.P.length ∧ (∀ l ∈ y.footprint, l ∈ region S q) ∧ (∀ l ∈ region S q, l ∈ y.footprint) ∧ HasShape S.P q s := by
+  unfold pointee at h
+  rw [hy, Option.bind_some] at h
+  have hc := List.find?_some h
+  exact ⟨List.mem_range.1 (List.mem_of_find?_eq_some h), of_decide_eq_true hc⟩
+
+/-- The authority stored in the place `l`, if there is one (B1.1.5; B3.9.1, `StoredUnique`). -/
+def stored (S : SC) (l : Nat) : Option Nat := (List.range S.A.length).find? fun x => decide (HeldBy S x l)
+
+/-- What the read of the pointer field `p` of the declared shape `s` gives (B1.1.4–6; B6.3.5): the designation through the authority stored in its leaf, or the contents alone, as for any ordinary read. A designation is never deduced from the contents. -/
+def followed (S : SC) (p : Nat) (s : UnitShape) (vs : List Nat) : LVal :=
+  (((unitOf (region S p)).bind (stored S)).bind fun x => (pointee S s x).map fun q => LVal.desig x q).getD (.data vs)
+
 /-- The value that the contents `vs` assign to the leaf `l` of the region `ls`. -/
 def assoc : List Nat → List Nat → Nat → Option Nat
   | l' :: ls, v :: vs, l => if l = l' then some v else assoc ls vs l
@@ -91,7 +121,7 @@ variable {Θ}
 for the forms `value` and `local`. -/
 def labels (S : SC) (c : Nat) : Demand Θ → Obs → List Label
   | .value _ _, _ | .pure _ _, _ => []
-  | .readV a p, _ => [.kernel c (.read a (region S p))]
+  | .readV a p, _ | .follow a p _, _ => [.kernel c (.read a (region S p))]
   | .write a p _, _ => [.kernel c (.write a (region S p))]
   | .endV p, _ => [.kernel c (.endUse p)]
   | .observe a p ord, .val v =>
@@ -168,6 +198,7 @@ def result (S : SC) : Demand Θ → Obs → Edge × Option LVal
   | .value _ v, _ => (.normal, some v)
   | .pure f args, _ => (.normal, some (Θ.pureFn f args))
   | .readV _ _, .content vs => (.normal, some (.data vs))
+  | .follow _ p s, .content vs => (.normal, some (followed S p s vs))
   | .observe _ _ _, .val v => (.normal, some (.data [v]))
   | .rmw _ _ _ f args, .val v => (.normal, some (Θ.modRes f args v (Θ.modFn f args v)))
   | .cas _ _ _ _ _ _ _, .cas v b => (if b then .normal else .casFailure, some (.data [v]))
@@ -182,11 +213,11 @@ def result (S : SC) : Demand Θ → Obs → Edge × Option LVal
 
 /-- The shape of the observation of a request (B1.1.6, B1.1.7), indexed by the resolved region. -/
 def Shape (S : SC) : Demand Θ → Obs → Prop
-  | .readV _ p, .content vs => vs.length = (region S p).length
+  | .readV _ p, .content vs | .follow _ p _, .content vs => vs.length = (region S p).length
   | .observe _ _ _, .val _ => True
   | .rmw _ _ _ _ _, .val _ => True
   | .cas _ _ _ _ _ _ _, .cas _ _ => True
-  | .readV _ _, _ | .observe _ _ _, _ | .rmw _ _ _ _ _, _ | .cas _ _ _ _ _ _ _, _ => False
+  | .readV _ _, _ | .follow _ _ _, _ | .observe _ _ _, _ | .rmw _ _ _ _ _, _ | .cas _ _ _ _ _ _ _, _ => False
   | _, o => o = .none
 
 variable (Θ) in
@@ -207,7 +238,7 @@ def BranchOK (m : Mach) (q : Θ.CmpOp) (e v : Nat) (b : Bool) : Prop :=
 only. -/
 def Adm (m : Mach) (r : Demand Θ) (st : Shared) (o : Obs) : Prop :=
   Shape st.S r o ∧ match r, o with
-  | .readV _ p, .content vs => ∀ l ∈ region st.S p,
+  | .readV _ p, .content vs | .follow _ p _, .content vs => ∀ l ∈ region st.S p,
       (Ordinary Θ l → assoc (region st.S p) vs l = st.V l) ∧
       (¬ Ordinary Θ l → ∀ v, assoc (region st.S p) vs l = some v → LeafDom Θ m l v)
   | .observe _ p _, .val v | .rmw _ p _ _ _, .val v => ∀ l ∈ region st.S p, LeafDom Θ m l v
@@ -223,7 +254,7 @@ availability of the provider of O14 are not part of it (B1.3). -/
 def KPre (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   match r with
   | .value _ _ | .pure _ _ => True
-  | .readV a p => Read3Pre (st.S.view c) a (region st.S p)
+  | .readV a p | .follow a p _ => Read3Pre (st.S.view c) a (region st.S p)
   | .write a p _ => Write3Pre (st.S.view c) a (region st.S p)
   | .endV p => EndUsePre Θ.ks.toK (st.S.view c) p
   | .observe a p ord => OptP (unitOf (region st.S p))
@@ -312,7 +343,7 @@ def Contract (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   Encap c r st ∧ match r with
   | .value τ v => Θ.LocalOK τ v
   | .pure f args => Θ.pureDom f args ∧ Θ.LocalOK (Θ.pureTy f) (Θ.pureFn f args)
-  | .readV a p => st.S.flat.Usable p ∧ ProtocolOK (Θ := Θ) st c a (region st.S p) ∧
+  | .readV a p | .follow a p _ => st.S.flat.Usable p ∧ ProtocolOK (Θ := Θ) st c a (region st.S p) ∧
       ExclusiveOK (Θ := Θ) st.S c a (region st.S p) ∧
       ∀ l ∈ region st.S p, Ordinary Θ l → OptP (st.V l) (fun v => Θ.Valid l v) False
   | .write a p vs => st.S.flat.Usable p ∧ ProtocolOK (Θ := Θ) st c a (region st.S p) ∧
@@ -353,9 +384,9 @@ def Fails (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   | _ => False
 
 /-- The demands of the forms of B1.4 and of the boot control (B1.6): all but the authority operations O1–O5, O8,
-O15 and O16 in user code, the O14 and O13 of the automatic units, and the O6 and O7 of the calls. -/
+O15 and O16 in user code, the read of a pointer field, whose result depends on the stored authority, the O14 and O13 of the automatic units, and the O6 and O7 of the calls. -/
 def Demand.Basic : Demand Θ → Prop
-  | .derive _ _ _ | .release _ | .alloc _ _ _ | .free _ _ | .split _ _ _ | .transfer _ _ _ _
+  | .follow _ _ _ | .derive _ _ _ | .release _ | .alloc _ _ _ | .free _ _ | .split _ _ _ | .transfer _ _ _ _
   | .depend _ _ _ | .install _ _ _ | .pin _ _ | .unpin _ _ _ | .enter _ _ | .exit => False
   | _ => True
 
@@ -376,7 +407,7 @@ C37 observation and the CAS (S2 C37, C38). -/
 def KOut (c : Nat) (r : Demand Θ) (S : SC) (o : Obs) : Outcome3 SC → Prop :=
   match r, o with
   | .value _ _, _ | .pure _ _, _ => fun out => out = .ok S
-  | .readV a p, _ => opStepC Θ.ks.toK (.read a (region S p)) c S
+  | .readV a p, _ | .follow a p _, _ => opStepC Θ.ks.toK (.read a (region S p)) c S
   | .write a p _, _ => opStepC Θ.ks.toK (.write a (region S p)) c S
   | .endV p, _ => opStepC Θ.ks.toK (.endUse p) c S
   | .observe a p ord, _ => match unitOf (region S p) with
@@ -508,7 +539,7 @@ theorem kout_agrees {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} (ho : Shap
   | free p a => exact guarded_agrees (viewStep_guarded fun _ => Iff.rfl)
   | value τ v => exact ⟨fun _ _ => Iff.rfl, fun h => (h trivial).elim⟩
   | pure f args => exact ⟨fun _ _ => Iff.rfl, fun h => (h trivial).elim⟩
-  | readV a p =>
+  | readV a p | follow a p s =>
     exact guarded_agrees (viewStep_guarded fun _ => Iff.rfl)
   | write a p vs => exact guarded_agrees (viewStep_guarded fun _ => Iff.rfl)
   | endV p => exact guarded_agrees (viewStep_guarded fun _ => Iff.rfl)
@@ -711,7 +742,7 @@ theorem coreIface_laws (m : Mach) :
         cases r with
         | alloc pr ow s => exact ⟨pr, ow, s, rfl⟩
         | value | pure => cases hk
-        | readV | write | endV | derive | release | free | bootDerive | split | pin | unpin =>
+        | readV | follow | write | endV | derive | release | free | bootDerive | split | pin | unpin =>
           obtain ⟨o, hg, ho⟩ := hk; cases hg <;> cases ho
         | store | transfer | depend | install | bootEnter | bootExit | enter | exit => cases hk
         | observe a p ord =>
@@ -733,7 +764,7 @@ theorem coreIface_laws (m : Mach) :
   · have hatom : ∀ {l : Nat} {a : Nat} {ord : MemOrder}, ReadSharedPre Θ.ks st.S c a l ord →
         ∃ v, LeafDom Θ m l v := fun h => hinh _ (readShared_not_ordinary h)
     cases r with
-    | readV a p =>
+    | readV a p | follow a p s =>
       have hex : ∀ l, ∃ v, (Ordinary Θ l → l ∈ region st.S p → st.V l = some v) ∧
           (¬ Ordinary Θ l → LeafDom Θ m l v) := by
         intro l
@@ -813,7 +844,7 @@ theorem succ_trace {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
   cases r with
   | value τ v => cases hk; exact .nil
   | pure f args => cases hk; exact .nil
-  | readV a p => exact one _ rfl (.kernel hk)
+  | readV a p | follow a p s => exact one _ rfl (.kernel hk)
   | write a p vs => exact one _ rfl (.kernel hk)
   | endV p => exact one _ rfl (.kernel hk)
   | observe a p ord =>
@@ -882,7 +913,7 @@ theorem encap_of_no_entry {Θ : Contracts} {c : Nat} {r : Demand Θ} {st : Share
       | (obtain ⟨_, -, rfl⟩ := hl; trivial)
   · cases r with
     | value | pure => simp [labels] at hl
-    | readV a p => simp only [labels, List.mem_singleton] at hl; subst hl; exact free hk.exercisable
+    | readV a p | follow a p s => simp only [labels, List.mem_singleton] at hl; subst hl; exact free hk.exercisable
     | write a p vs => simp only [labels, List.mem_singleton] at hl; subst hl; exact free hk.exercisable
     | endV p =>
       simp only [labels, List.mem_singleton] at hl; subst hl

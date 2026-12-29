@@ -239,7 +239,7 @@ theorem Progress.of_step {m m' : Mach} {σ₀ : Config (Ctl Θ X)} {t : Trace Θ
 /-- The request observes stored contents only: it is not an Atomic observation, and it reads no leaf of another class
 (B1.4.6–8). An ordinary read of an Atomic leaf, alone or with ordinary ones, is excluded: its value is free. -/
 def Demand.Stored (st : Shared) : Demand Θ → Prop
-  | .readV _ p => ∀ l ∈ region st.S p, Ordinary Θ l
+  | .readV _ p | .follow _ p _ => ∀ l ∈ region st.S p, Ordinary Θ l
   | .observe _ _ _ | .rmw _ _ _ _ _ | .cas _ _ _ _ _ _ _ => False
   | _ => True
 
@@ -247,7 +247,7 @@ def Demand.Stored (st : Shared) : Demand Θ → Prop
 theorem Adm.stored {m m' : Mach} {d : Demand Θ} {st : Shared} {o : Obs} (hd : d.Stored st) (h : Adm m d st o) :
     Adm m' d st o := by
   cases d with
-  | readV a p =>
+  | readV a p | follow a p s =>
     cases o with
     | content vs => exact ⟨h.1, fun l hl => ⟨(h.2 l hl).1, fun hn => absurd (hd l hl) hn⟩⟩
     | _ => exact ⟨h.1, trivial⟩
@@ -287,7 +287,7 @@ theorem PreExec₀.typed_of_ordinary {t : Trace Θ Empty} {P : Program Θ Empty}
     | none => rw [hu] at h; exact h
     | some l => rw [hu] at h; obtain ⟨_, _, e⟩ := ReadSharedPre.atomic h; exact none_atomic e
   cases d with
-  | readV a p => exact fun l _ => ho l
+  | readV a p | follow a p s => exact fun l _ => ho l
   | observe => exact unread hk
   | cas => exact unread hk.2
   | rmw => obtain ⟨_, _, _, _, e, _⟩ := (hk 0).discipline; exact none_atomic e

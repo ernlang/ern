@@ -106,6 +106,7 @@ import Ern.ControlFlow.Engagement
 import Ern.ControlFlow.Entrance
 import Ern.ControlFlow.Epilogue
 import Ern.ControlFlow.Eval
+import Ern.ControlFlow.Exercise
 import Ern.ControlFlow.Exit
 import Ern.ControlFlow.Facts
 import Ern.ControlFlow.Finite
@@ -139,6 +140,7 @@ import Ern.ControlFlow.Outcome
 import Ern.ControlFlow.Outcomes
 import Ern.ControlFlow.Outstanding
 import Ern.ControlFlow.Places
+import Ern.ControlFlow.Pointer
 import Ern.ControlFlow.Prefixes
 import Ern.ControlFlow.Prologue
 import Ern.ControlFlow.Protection
@@ -248,6 +250,7 @@ import Ern.Corpus.ControlFlowOwners
 import Ern.Corpus.ControlFlowPaths
 import Ern.Corpus.ControlFlowPlaced
 import Ern.Corpus.ControlFlowPlay
+import Ern.Corpus.ControlFlowPointers
 import Ern.Corpus.ControlFlowPoints
 import Ern.Corpus.ControlFlowPrefixes
 import Ern.Corpus.ControlFlowProtected

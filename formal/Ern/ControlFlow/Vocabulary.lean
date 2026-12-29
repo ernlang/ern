@@ -897,7 +897,7 @@ theorem within_headEff {i : Nat} {h : Head Θ X} {x : Option Nat} {a f : Plan Θ
     cases f with
     | pinned j _ => exact within_onOblig (ho t (by simp [Head.reads])) hf.1
     | _ => trivial
-  | join _ | ext _ _ => exact he
+  | join _ | follow _ _ | ext _ _ => exact he
 
 /-- The effect of the O14 of a unit of the plan. -/
 theorem within_creating {i : Nat} {d : ScopeDecl} {u : UnitDecl} (hd : D.skel.declAt i = some d) (hdu : d.unit = some u) (hu : Rooted Γ D.skel)
@@ -1354,7 +1354,7 @@ theorem demands_within {i : Nat} {h : Head Θ X} {x : Option Nat} {a f : Plan Θ
     refine .append (reads_modifying hR hd) <| .cons (by simp only [Query.within_ex]; exact fun j hj => within_onOblig ht (pinner_lt hj)) (one ?_)
     simp only [Query.within_all, Query.within_imp, Query.within_and]
     exact fun j hj => ⟨within_onOblig ht (pinner_lt hj), Query.within_when, within_forPlace hd fun _ hp => ⟨pinner_lt hj, hp⟩⟩
-  | join _ | ext _ _ => exact one trivial
+  | join _ | follow _ _ | ext _ _ => exact one trivial
 
 theorem exiting_within : Inside V (exiting Γ D.skel G) := by
   refine .cons trivial <| .cons ?_ <| .cons ?_ <| .cons ?_ <| .cons ?_ .nil

@@ -83,7 +83,7 @@ theorem childless_step {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w 
       · rw [he.others j hj hjp] at hz; exact hc j z hz
     · rw [(he.roots j z hj hz).2.1]; nofun
   cases d with
-  | value | pure | readV | observe | join | write | store | rmw | depend | pin | unpin => exact same (by rw [hS]; rfl)
+  | value | pure | readV | follow | observe | join | write | store | rmw | depend | pin | unpin => exact same (by rw [hS]; rfl)
   | cas => exact same (by rw [hS]; cases o <;> first | rfl | (rename_i b; cases b <;> rfl))
   | derive a p md | bootDerive a p md =>
     refine append [_] (by rw [hS]; rfl) fun z hz => ?_
@@ -255,7 +255,7 @@ theorem keeps_auth {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
       · rw [he.others j hj hjp] at hz; exact hc j z hz
     · rw [(he.roots j z hj hz).2.1]; nofun
   cases d with
-  | value | pure | readV | observe | join | write | store | rmw | depend | pin | unpin => exact same (by rw [hS]; rfl)
+  | value | pure | readV | follow | observe | join | write | store | rmw | depend | pin | unpin => exact same (by rw [hS]; rfl)
   | cas => exact same (by rw [hS]; cases o <;> first | rfl | (rename_i b; cases b <;> rfl))
   | derive a p md | bootDerive a p md =>
     refine append [_] (by rw [hS]; rfl) fun z hz => ?_
@@ -326,6 +326,81 @@ theorem keeps_auth {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
       · rw [e]; exact hc j z₀ hz₀
       · rw [e]; intro hfs
         exact hc.not_anc _ j (Nat.lt_succ_self j) (List.mem_of_find?_eq_some hfs)
+
+/-- **An authority that no place holds is stored by an O8 only** (S1 §63, §65, §72, §73): an O4 moves the stored ones, and an O6 gives those that it yields to a frame. -/
+theorem unstored_step {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (hs : Succ c d st o w st') {h : Nat} (hlt : h < st.S.A.length)
+    (hu : ∀ l, ¬ HeldBy st.S h l) (hn : ∀ a p, d ≠ .install h a p) : ∀ l, ¬ HeldBy st'.S h l := by
+  obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
+  have same : st'.S.A = st.S.A → ∀ l, ¬ HeldBy st'.S h l := fun e l ⟨y, hy, r⟩ => hu l ⟨y, e ▸ hy, r⟩
+  have append : ∀ l : List Authority, st'.S.A = st.S.A ++ l → ∀ l, ¬ HeldBy st'.S h l := fun l e l' ⟨y, hy, r⟩ => by
+    rw [e, List.getElem?_append_left hlt] at hy; exact hu l' ⟨y, hy, r⟩
+  have map : ∀ g : Authority → Authority, st'.S.A = st.S.A.map g → (∀ z, (g z).active = true → z.active = true) → (∀ z, (g z).origin = z.origin) → (∀ z l, (g z).holder = .place l → ∃ l', z.holder = .place l') →
+      ∀ l, ¬ HeldBy st'.S h l := fun g e ha ho hh l ⟨y, hy, ya, yo, yh⟩ => by
+    rw [e, List.getElem?_map] at hy
+    obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.1 hy
+    obtain ⟨l', hl⟩ := hh z l yh
+    exact hu l' ⟨z, hz, ha z ya, by rw [← ho z]; exact yo, hl⟩
+  have set : ∀ (a : Nat) (x x' : Authority), st.S.A[a]? = some x → st'.S.A = st.S.A.set a x' → (a = h → ∀ l, ¬ (x'.active = true ∧ x'.origin ≠ none ∧ x'.holder = .place l)) → ∀ l, ¬ HeldBy st'.S h l :=
+    fun a x x' hx e hx' l ⟨y, hy, r⟩ => by
+      rw [e] at hy
+      by_cases hj : a = h
+      · subst hj; rw [List.getElem?_set_self (lt_of_getElem? hx)] at hy; cases hy; exact hx' rfl l r
+      · rw [List.getElem?_set_ne hj] at hy; exact hu l ⟨y, hy, r⟩
+  have entered : ∀ {ps : List Nat} {ls₀ : LocalShape}, EnterPreC st.S c ps ls₀ → st'.S = enterEffC st.S c ps ls₀ → ∀ l, ¬ HeldBy st'.S h l := by
+    intro ps ls₀ hpre e l ⟨y, hy, ya, yo, yh⟩
+    have he := enterEffC_effect hpre
+    rw [← e] at he
+    by_cases hp : h ∈ ps
+    · obtain ⟨z, hz, hz'⟩ := he.yielded h hp
+      rw [hy] at hz'; cases hz'; cases yh
+    · rw [he.others h hlt hp] at hy; exact hu l ⟨y, hy, ya, yo, yh⟩
+  cases d with
+  | value | pure | readV | follow | observe | join | write | store | rmw | depend | pin | unpin => exact same (by rw [hS]; rfl)
+  | cas => exact same (by rw [hS]; cases o <;> first | rfl | (rename_i b; cases b <;> rfl))
+  | derive a p md | bootDerive a p md => exact append [_] (by rw [hS]; rfl)
+  | split a p rs => exact append _ (by rw [hS]; rfl)
+  | alloc pr ow s => exact append _ (by rw [hS]; rfl)
+  | release a =>
+    obtain ⟨x, hx, -⟩ := hpre.active
+    exact set a x { x with active := false } hx (by rw [hS]; show (releaseEff (st.S.view c) a).A = st.S.A.set a { x with active := false }; rw [releaseEff_eq hx]; rfl) fun _ _ h => nomatch h.1
+  | install a b p =>
+    have hd := hpre.derivedHeld
+    unfold OptP at hd; split at hd
+    · rename_i x hx
+      exact set a x { x with holder := .place p } hx (by
+        rw [hS]; show (storeEff (st.S.view c) a p).A = _; unfold storeEff; rw [hx]; rfl) fun e => absurd (e ▸ rfl) (hn b p)
+    · exact hd.elim
+  | transfer a src a' dst =>
+    refine map _ (by rw [hS]; rfl) (fun z => ?_) (fun z => by split <;> rfl) fun z l hz => ?_
+    · split <;> exact id
+    · cases hh : z.holder with
+      | place l' => exact ⟨l', rfl⟩
+      | frame f => exfalso; revert hz; simp [hh, heldIn]
+  | endV p =>
+    refine map (fun z => if HolderLive (endUseS (st.S.view c) p) (if heldIn st.S.P p z.holder then { z with active := false } else z).holder
+      then (if heldIn st.S.P p z.holder then { z with active := false } else z)
+      else { (if heldIn st.S.P p z.holder then { z with active := false } else z) with active := false })
+      (by rw [hS]; exact List.map_map ..) (fun z => ?_) (fun z => by split <;> split <;> rfl) fun z l hz => ⟨l, by revert hz; split <;> split <;> exact id⟩
+    split <;> split <;> first | exact id | nofun
+  | free p a =>
+    refine map (fun z =>
+      if HolderLive (freeS (st.S.view c) p) (if (∃ l ∈ z.footprint, FreedPlace st.S.P p l) ∨ heldIn st.S.P p z.holder then { z with active := false } else z).holder
+      then (if (∃ l ∈ z.footprint, FreedPlace st.S.P p l) ∨ heldIn st.S.P p z.holder then { z with active := false } else z)
+      else { (if (∃ l ∈ z.footprint, FreedPlace st.S.P p l) ∨ heldIn st.S.P p z.holder then { z with active := false } else z) with active := false })
+      (by rw [hS]; exact List.map_map ..) (fun z => ?_) (fun z => by split <;> split <;> rfl) fun z l hz => ⟨l, by revert hz; split <;> split <;> exact id⟩
+    split <;> split <;> first | exact id | nofun
+  | bootEnter ps ls₀ => exact entered hpre hS
+  | enter ps s => exact entered hpre hS
+  | bootExit | exit =>
+    intro l ⟨y, hy, ya, yo, yh⟩
+    have hy : (exitEffC st.S c).A[h]? = some y := by rw [hS] at hy; exact hy
+    rw [show (exitEffC st.S c).A[h]? = _ from Frames.exit_A_get (st.S.view c) h] at hy
+    obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.1 hy
+    have hsame := Frames.exitG_same (st.S.view c) (st.S.view c).F.tail h z
+    refine hu l ⟨z, hz, Frames.exitG_active' (s := st.S.view c) hz ya, ?_, hsame.2.2.symm.trans yh⟩
+    rcases Frames.exitG_origin (s := st.S.view c) (F₀ := (st.S.view c).F.tail) (a := h) (y := z) with e | ⟨-, e, -⟩
+    · rw [← e]; exact yo
+    · exact e
 
 /-- The leaves of an existing place never change (S1 §40): the parts of a new place are new. -/
 theorem succ_region {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (hk : KInvCA st.S)
@@ -400,14 +475,33 @@ theorem Func.roots {g : Func Θ X} (hg : g.Formed) (n : Nat) : (rootIdx (g.frame
 section
 variable {P : Program Θ Empty} {m : Mach} {HA HP : Nat → Prop} {O : Own} {K : List (Kont Θ Empty)} {c : Nat}
 
+/-- The transition is the read of a pointer field: the only one whose result can designate an authority that the request does not name (B6.3.5). -/
+def Act.Follows : Act Θ Empty → Prop
+  | .op _ (.core (.follow _ _ _)) _ _ _ => True
+  | _ => False
+
 /-- A set of the identities of a state grows with it. -/
 theorem shown_le {S S' : SC} (h : Counted S S') : (shown S HA HP).Le (shown S' HA HP) :=
   ⟨fun _ ha => ⟨Nat.lt_of_lt_of_le ha.1 h.auths, ha.2⟩, fun _ hp => ⟨Nat.lt_of_lt_of_le hp.1 h.places, hp.2⟩⟩
 
+/-- The stored authorities show no hidden authority (B6.3.5), if none is stored: the places that they designate exist. -/
+theorem open_free {S : SC} (hA : ∀ x l, HeldBy S x l → ¬ HA x) : Open S (shown S HA fun _ => False) := fun x l hx => by
+  obtain ⟨y, hy, -⟩ := id hx
+  exact ⟨⟨lt_of_getElem? hy, hA x l hx⟩, fun s q hq => ⟨(pointee_spec hy hq).1, id⟩⟩
+
+/-- The stored authorities show nothing hidden (B6.3.5), if no hidden authority is stored and no stored authority covers a leaf of a hidden place. -/
+theorem open_shown {S : SC} (hw : WF3 S.flat) (hA : ∀ x l, HeldBy S x l → ¬ HA x)
+    (hP : ∀ (x : Nat) (y : Authority) (p l : Nat), S.A[x]? = some y → y.active = true → y.origin ≠ none → HP p → l ∈ region S p → l ∉ y.footprint) : Open S (shown S HA HP) := fun x l hx => by
+  obtain ⟨y, hy, ya, yo, -⟩ := id hx
+  refine ⟨⟨lt_of_getElem? hy, hA x l hx⟩, fun s q hq => ?_⟩
+  obtain ⟨hlt, -, h₂, -⟩ := pointee_spec hy hq
+  obtain ⟨l', hl'⟩ := footprint_ne (P := S.P) (fun _ _ h => (WF3.parent_lt hw h).1) _ q (Nat.le_refl _) hlt
+  exact ⟨hlt, fun hh => hP x y q l' hy ya yo hh hl' (h₂ l' hl')⟩
+
 /-- One transition of a control that names shown identities only. -/
 theorem ctl_step (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (h : Step P (Ext.empty Θ) m σ a (.running σ'))
     (hA : ∀ h, HA h → h < σ.st.S.A.length) (hPl : ∀ p, HP p → p < σ.st.S.P.length) {q q' : Ctl Θ Empty} (hq : σ.Q a.ctx = some q)
-    (hq' : σ'.Q a.ctx = some q') (hb : q.phase.Begun) (hu : q.phase.User) (hi : q.Inside (shown σ.st.S HA HP) O K) :
+    (hq' : σ'.Q a.ctx = some q') (hb : q.phase.Begun) (hu : q.phase.User) (hS' : a.Follows → Open σ.st.S (shown σ.st.S HA HP)) (hi : q.Inside (shown σ.st.S HA HP) O K) :
     (q'.phase.Begun ∧ q'.Inside (shown σ'.st.S HA HP) O K) ∨ Crosses K q := by
   have hc : Counted σ.st.S σ'.st.S := (run_counted (Ext.empty_lawful m) (.cons h (.nil _))).1
   cases h with
@@ -434,7 +528,7 @@ theorem ctl_step (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Emp
         have hnew : PayIn (shown out.st.S HA HP) (result σ.st.S d o).2 := by
           have use : ((d.Inside (shown out.st.S HA HP)) ∨ ∃ pr ow s, d = .alloc pr ow s) → PayIn (shown out.st.S HA HP) (result σ.st.S d o).2 := fun h =>
             result_in h hpre o (fun b h₁ h₂ => ⟨by rw [hS]; exact h₂, fun hn =>
-              absurd (hA b hn) (Nat.not_lt.2 h₁)⟩) (fun b h₁ h₂ => ⟨by rw [hS]; exact h₂, fun hn => absurd (hPl b hn) (Nat.not_lt.2 h₁)⟩)
+              absurd (hA b hn) (Nat.not_lt.2 h₁)⟩) (fun b h₁ h₂ => ⟨by rw [hS]; exact h₂, fun hn => absurd (hPl b hn) (Nat.not_lt.2 h₁)⟩) (fun ⟨_, _, _, e⟩ => (hS' (by subst e; exact trivial)).mono (shown_le hc))
           rcases hin with h | ⟨A, p, u, _, _, _, h⟩ | ⟨_, _, hd, _, _, _, -, -, -, hw, -, h⟩
           · exact use (.inl (h.mono (shown_le hc)))
           · refine use (.inr ?_)
@@ -493,7 +587,7 @@ theorem others_same {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (h : Ste
 
 /-- One transition of a control whose user code names shown identities only, in any phase after the boot. -/
 theorem ctl_next (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (h : Step P (Ext.empty Θ) m σ a (.running σ'))
-    (hA : ∀ h, HA h → h < σ.st.S.A.length) (hPl : ∀ p, HP p → p < σ.st.S.P.length) {q : Ctl Θ Empty} (hq : σ.Q a.ctx = some q)
+    (hA : ∀ h, HA h → h < σ.st.S.A.length) (hPl : ∀ p, HP p → p < σ.st.S.P.length) (hS' : a.Follows → Open σ.st.S (shown σ.st.S HA HP)) {q : Ctl Θ Empty} (hq : σ.Q a.ctx = some q)
     (hi : q.phase.Begun ∧ (q.phase.User → q.Inside (shown σ.st.S HA HP) O K)) :
     (∀ q', σ'.Q a.ctx = some q' → q'.phase.Begun ∧ (q'.phase.User → q'.Inside (shown σ'.st.S HA HP) O K)) ∨ Crosses K q := by
   obtain ⟨hb, hi⟩ := hi
@@ -501,7 +595,7 @@ theorem ctl_next (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Emp
   · by_cases hx : Crosses K q
     · exact .inr hx
     · refine .inl fun q' hq' => ?_
-      obtain ⟨h₁, h₂⟩ := (ctl_step hP h hA hPl hq hq' hb hu (hi hu)).resolve_right hx
+      obtain ⟨h₁, h₂⟩ := (ctl_step hP h hA hPl hq hq' hb hu hS' (hi hu)).resolve_right hx
       exact ⟨h₁, fun _ => h₂⟩
   · refine .inl fun q' hq' => ?_
     -- the epilogue of the entry
@@ -543,6 +637,31 @@ theorem ctl_next (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Emp
 def OthersIn (R : IdSet) (c : Nat) (σ : Config (Ctl Θ Empty)) : Prop :=
   ∀ d, d ≠ c → ∀ q, σ.Q d = some q → q.phase.Begun ∧ (q.phase.User → q.Inside R .none [])
 
+/-- **A control that names shown identities only derives nothing from a hidden authority** (B4.6.1; B6.3.5): neither its own heads, which are without result, nor the control of the units, the calls and the deliveries. -/
+theorem Ctl.Inside.not_derives {S : SC} {q : Ctl Θ Empty} (hi : q.Inside (shown S HA HP) O K) (hu : q.phase.User) {d : Demand Θ} (hr : ControlFlow.request P q = some (.core d)) {b : Nat} (hb : HA b) : ¬ d.Derives b := by
+  rcases hi.request hu hr with ⟨d', hd, h | ⟨_, _, u, -, -, -, h⟩ | ⟨_, _, hd', _, _, _, -, -, -, hw, -, h⟩⟩ | ⟨-, I, _, -, hd⟩ | ⟨t, -, hd⟩
+  · cases hd
+    cases d <;> first
+      | exact id
+      | exact h.elim
+      | exact fun h' => h.1.1.2 (h' ▸ hb)
+      | exact fun h' => h.1.2 (h' ▸ hb)
+  · cases hd
+    unfold UnitDecl.request at h
+    obtain ⟨t, -, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨u, -, h⟩ := Option.map_eq_some_iff.1 h
+    cases h; exact id
+  · cases hd
+    have hm := hw.1
+    cases hd' <;> first | exact hm.elim | skip
+    case readV | endV => obtain ⟨t, -, h⟩ := Option.map_eq_some_iff.1 h; cases h; exact id
+    case write | transfer | install =>
+      obtain ⟨t, -, h⟩ := Option.bind_eq_some_iff.1 h
+      obtain ⟨u, -, h⟩ := Option.map_eq_some_iff.1 h
+      cases h; exact id
+  · cases hd; unfold Invocation.request; split <;> exact id
+  · cases hd; exact id
+
 /-- What another context asks names shown identities only, but the delivery of the status of the entry (B5.9.1). -/
 theorem OthersIn.asks {R : IdSet} {σ : Config (Ctl Θ Empty)} (h : OthersIn R c σ) {e : Nat} (he : e ≠ c) {q : Ctl Θ Empty} (hq : σ.Q e = some q)
     {d : Demand Θ} (hr : request P q = some (.core d)) : d.Inside R ∨ ∃ t : Delivery, d = .transfer t.a t.p t.r t.d := by
@@ -561,7 +680,7 @@ theorem OthersIn.asks {R : IdSet} {σ : Config (Ctl Θ Empty)} (h : OthersIn R c
 
 /-- Every transition keeps it, whatever its context. -/
 theorem others_step (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (h : Step P (Ext.empty Θ) m σ a (.running σ'))
-    (hA : ∀ h, HA h → h < σ.st.S.A.length) (hPl : ∀ p, HP p → p < σ.st.S.P.length) (hi : OthersIn (shown σ.st.S HA HP) c σ) :
+    (hA : ∀ h, HA h → h < σ.st.S.A.length) (hPl : ∀ p, HP p → p < σ.st.S.P.length) (hS' : a.Follows → Open σ.st.S (shown σ.st.S HA HP)) (hi : OthersIn (shown σ.st.S HA HP) c σ) :
     OthersIn (shown σ'.st.S HA HP) c σ' := by
   have hle := shown_le (HA := HA) (HP := HP) (run_counted (Ext.empty_lawful m) (.cons h (.nil _))).1
   intro d hdc q' hq'
@@ -570,23 +689,23 @@ theorem others_step (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ 
     obtain ⟨q, hq⟩ : ∃ q, σ.Q a.ctx = some q := by
       cases h with
       | tau h | op h | failed h | complete h => exact ⟨_, h⟩
-    exact ((ctl_next hP h hA hPl hq (hi _ hdc q hq)).resolve_right fun hx => hx.1 rfl) q' hq'
+    exact ((ctl_next hP h hA hPl hS' hq (hi _ hdc q hq)).resolve_right fun hx => hx.1 rfl) q' hq'
   · rw [others_same h d hda] at hq'; exact (hi d hdc q' hq').imp_right fun h hu => (h hu).mono hle
 
 /-- **Every transition keeps the hidden identities hidden** (B2.1.4, B4.5.1), whatever its context: what it creates is new. The followed
 control goes on in the continuations below when the part of its plan is over. -/
 theorem allIn_step (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (h : Step P (Ext.empty Θ) m σ a (.running σ'))
-    (hA : ∀ h, HA h → h < σ.st.S.A.length) (hPl : ∀ p, HP p → p < σ.st.S.P.length)
+    (hA : ∀ h, HA h → h < σ.st.S.A.length) (hPl : ∀ p, HP p → p < σ.st.S.P.length) (hS' : a.Follows → Open σ.st.S (shown σ.st.S HA HP))
     (hi : AllIn (shown σ.st.S HA HP) c O K σ) :
     AllIn (shown σ'.st.S HA HP) c O K σ' ∨ a.ctx = c ∧ ∃ q, σ.Q c = some q ∧ Crosses K q := by
   have hle := shown_le (HA := HA) (HP := HP) (run_counted (Ext.empty_lawful m) (.cons h (.nil _))).1
-  have ho := others_step hP h hA hPl hi.others
+  have ho := others_step hP h hA hPl hS' hi.others
   by_cases hd : c = a.ctx
   · subst hd
     obtain ⟨q, hq⟩ : ∃ q, σ.Q a.ctx = some q := by
       cases h with
       | tau h | op h | failed h | complete h => exact ⟨_, h⟩
-    rcases ctl_next hP h hA hPl hq (hi.own q hq) with h₁ | hx
+    rcases ctl_next hP h hA hPl hS' hq (hi.own q hq) with h₁ | hx
     · exact .inl ⟨h₁, ho⟩
     · exact .inr ⟨rfl, q, hq, hx⟩
   · exact .inl ⟨fun q' hq' => by rw [others_same h c hd] at hq'; exact (hi.own q' hq').imp_right fun h hu => (h hu).mono hle, ho⟩

@@ -366,6 +366,7 @@ structure PrologueInv (c f : Nat) (k : List (Kont Θ Empty)) (st₀ : Shared) (e
   pos : ∃ q, σ.Q c = some q ∧ q.phase.User ∧ (q.env = e ∧ q.pay = none) ∧ InstAt k l q
   frame : ∃ B, σ.st.S.stk c = f :: B
   exist : ∀ b, withheld (done ++ l) R b → b < σ.st.S.A.length
+  unstored : ∀ b, withheld (done ++ l) R b → ∀ q, ¬ HeldBy σ.st.S b q
   others : OthersIn (shown σ.st.S (withheld (done ++ l) R) fun x => x ∈ R.map (·.2)) c σ
   kept : ∀ t ∈ R, Local σ.st.S f t.1 t.2
   distinct : ((done ++ l).flatMap Inst.auths).Nodup
@@ -381,6 +382,11 @@ variable {P : Program Θ Empty} {m : Mach} {c f : Nat} {k : List (Kont Θ Empty)
 theorem PrologueInv.top (h : PrologueInv c f k st₀ e R done l σ) : (σ.st.S.view c).top = f ∧ f ∈ σ.st.S.frames := by
   obtain ⟨B, hB⟩ := h.frame
   exact ⟨SC.view_top hB, SC.mem_frames_of (c := c) (by rw [hB]; exact .head _)⟩
+
+/-- The read of a pointer field reveals neither an authority of the prologue nor a place of the frame (B6.3.5): the first ones are held by a frame, and no derived authority covers the second ones. -/
+theorem PrologueInv.masked (h : PrologueInv c f k st₀ e R done l σ) : Open σ.st.S (shown σ.st.S (withheld (done ++ l) R) fun x => x ∈ R.map (·.2)) :=
+  open_shown h.kernel.1.1.2 (fun x l hx hm => h.unstored x hm l hx) fun _ _ _ _ hy ya yo hp hl => by
+    obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hp; exact (h.kept t ht).clear h.kernel hy ya yo hl
 
 /-- **Each request of the prologue is legal at its turn** (B4.5.2; S1 §63, §67), contract included, and it has no declared failure. -/
 theorem prologue_legal (h : PrologueInv c f k st₀ e R done l σ) (hk : ∃ C k', k = .seq C :: k') {q : Ctl Θ Empty} (hq : σ.Q c = some q) {r : Req Θ Empty}
@@ -424,7 +430,7 @@ theorem prologue_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {a : Act Θ Empty
   have hc : Counted σ.st.S σ'.st.S := (run_counted (Ext.empty_lawful m) (.cons h (.nil _))).1
   have hk' : KInvCA σ'.st.S := run_kInvCA (Ext.empty_lawful m) hdd (.cons h (.nil _)) hi.kernel
   have hl' := controlLive_step (Ext.empty_lawful m) hi.live h
-  have hoth := others_step hP h hi.exist (fun x hx => let ⟨t, ht, e⟩ := List.mem_map.1 hx; e ▸ (hi.kept t ht).lt) hi.others
+  have hoth := others_step hP h hi.exist (fun x hx => let ⟨t, ht, e⟩ := List.mem_map.1 hx; e ▸ (hi.kept t ht).lt) (fun _ => hi.masked) hi.others
   have hex : ∀ b, withheld (done ++ l) R b → b < σ'.st.S.A.length := fun b hb => Nat.lt_of_lt_of_le (hi.exist b hb) hc.auths
   obtain ⟨q, hq, hu, hbind, hpos⟩ := hi.pos
   obtain ⟨B, hB⟩ := hi.frame
@@ -448,7 +454,7 @@ theorem prologue_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {a : Act Θ Empty
       obtain ⟨q'', ht', hq', hst⟩ := step_local h hq hu hr
       cases Option.some.inj (ht.symm.trans ht')
       refine ⟨done', l', he, hl', hk', hlib.trans hi.lib, ⟨q', hq', hph ▸ hu, ⟨hep.1.trans hbind.1, hep.2.trans hbind.2⟩, hp⟩,
-        ⟨B, by rw [hst]; exact hB⟩, he ▸ hex, he ▸ hoth, by rw [hst]; exact hi.kept, he ▸ hi.distinct,
+        ⟨B, by rw [hst]; exact hB⟩, he ▸ hex, fun b hb => by rw [hst]; exact hi.unstored b (he ▸ hb), he ▸ hoth, by rw [hst]; exact hi.kept, he ▸ hi.distinct,
         by rw [hst]; exact hi.grown, by rw [he, hst]; exact hi.idle,
         fun i h => by rw [hst]; exact hi.ready i (hsub i h), fun i h => ?_⟩
       rcases hsub' i h with h | rfl
@@ -509,7 +515,8 @@ theorem prologue_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {a : Act Θ Empty
           obtain ⟨b', hb', hs'⟩ := hready.sole p (htar p hp)
           exact apart_of_sole hi.kernel (hne b' hb') hs' hx
       have happ : done ++ i :: l = done ++ [i] ++ l := by simp
-      refine .inl ⟨done ++ [i], l, happ.symm, hl', hk', hlib.trans hi.lib, ⟨_, hq', hu, hbind, .passed rfl rfl⟩, ⟨B, hstk⟩, happ ▸ hex, happ ▸ hoth,
+      refine .inl ⟨done ++ [i], l, happ.symm, hl', hk', hlib.trans hi.lib, ⟨_, hq', hu, hbind, .passed rfl rfl⟩, ⟨B, hstk⟩, happ ▸ hex,
+        fun b hb => unstored_step hs (hi.exist b (happ ▸ hb)) (hi.unstored b (happ ▸ hb)) fun _ _ e => (hnone b).1 (e ▸ rfl), happ ▸ hoth,
         fun t ht => local_step hi.kernel hs (hi.kept t ht) (hnone _).2 hf', happ ▸ hi.distinct, hi.grown.trans (succ_extends hs), fun t ht hn => ?_, fun j hj => ?_, fun j hj => ?_⟩
       · rw [← happ] at hn
         exact plain_step hi.kernel hs (hi.kept t ht).lt (hi.idle t ht hn) (hap (x := t.2) (b := t.1) (fun b' hb' e => hn (e ▸ List.mem_flatMap.2 ⟨i, List.mem_append_right _ (.head _), hb'⟩)) fun l hl => (hi.kept t ht).sole hl)
@@ -533,7 +540,7 @@ theorem prologue_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {a : Act Θ Empty
       cases h with
       | tau h | op h | failed h | complete h => exact ⟨_, h⟩
     rcases (step_effect h hq₀).2 with e | ⟨d, o, hr, hs⟩
-    · exact .inl ⟨done, l, rfl, hl', hk', hlib.trans hi.lib, ⟨q, hq', hu, hbind, hpos⟩, ⟨B, hstk⟩, hex, hoth, by rw [e]; exact hi.kept, hi.distinct, by rw [e]; exact hi.grown, by rw [e]; exact hi.idle,
+    · exact .inl ⟨done, l, rfl, hl', hk', hlib.trans hi.lib, ⟨q, hq', hu, hbind, hpos⟩, ⟨B, hstk⟩, hex, by rw [e]; exact hi.unstored, hoth, by rw [e]; exact hi.kept, hi.distinct, by rw [e]; exact hi.grown, by rw [e]; exact hi.idle,
         by rw [e]; exact hi.ready, by rw [e]; exact hi.done⟩
     · have hd := OthersIn.asks hi.others hac hq₀ hr
       have hnt : (σ.st.S.view a.ctx).top ≠ f := fun e => by
@@ -552,7 +559,7 @@ theorem prologue_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {a : Act Θ Empty
           | exact fun h => hd.1.2 (h ▸ hb)
           | exact fun h => hd.2 (h ▸ hb)
           | exact fun h => (hd _ h).2 hb
-      refine .inl ⟨done, l, rfl, hl', hk', hlib.trans hi.lib, ⟨q, hq', hu, hbind, hpos⟩, ⟨B, hstk⟩, hex, hoth,
+      refine .inl ⟨done, l, rfl, hl', hk', hlib.trans hi.lib, ⟨q, hq', hu, hbind, hpos⟩, ⟨B, hstk⟩, hex, fun b hb => unstored_step hs (hi.exist b hb) (hi.unstored b hb) fun _ _ e => (hnames b hb).1 (e ▸ rfl), hoth,
         fun t ht => local_step hi.kernel hs (hi.kept t ht) (hnames _ (.inr (List.mem_map_of_mem ht))).2 hf', hi.distinct,
         hi.grown.trans (succ_extends hs), fun t ht hn => plain_step hi.kernel hs (hi.kept t ht).lt (hi.idle t ht hn) (sole_apart hi.kernel (fun l hl => (hi.kept t ht).sole hl) hpre hnt),
         fun j hj => ?_, fun j hj => ?_⟩
@@ -937,7 +944,7 @@ theorem site_installs {g : Sig} {s : Site Θ Empty} {K : List (Kont Θ Empty)} {
       obtain ⟨k, -, rfl⟩ := List.mem_map.1 ht; exact Nat.le_add_right ..
   refine ⟨⟨σ.st.S.nF, (s.call F.sig).site, (s.call F.sig).fn, t.ceded F.sig, q.env, q.pay, F.delivery σ.st.S.A.length σ.st.S.P.length t, false⟩, rfl,
     controlLive_step (Ext.empty_lawful m) hi.live h, run_kInvCA (Ext.empty_lawful m) hdd (.cons h (.nil _)) hi.kernel, hsucc.2.2.2.2.1.trans hL,
-    ⟨_, hq', ?_, ?_, .first rfl ?_ ?_⟩, ⟨σ.st.S.stk a.ctx, ?_⟩, fun b hb => (fresh b hb).1, ?_, kept, p₂, Extends.refl _, fun t ht _ => idle t ht, by rw [show σ'.st.V = σ.st.V from hsucc.2.2.2.1]; exact p₁, nofun⟩
+    ⟨_, hq', ?_, ?_, .first rfl ?_ ?_⟩, ⟨σ.st.S.stk a.ctx, ?_⟩, fun b hb => (fresh b hb).1, ?_, ?_, kept, p₂, Extends.refl _, fun t ht _ => idle t ht, by rw [show σ'.st.V = σ.st.V from hsucc.2.2.2.1]; exact p₁, nofun⟩
   · obtain ⟨ph, env, pay, cur, k, n⟩ := q
     simp only at hcur hu hent; subst hcur
     cases ph <;> first | exact hu.elim | (simp only [resumeDone, hent, result]; exact hu)
@@ -952,6 +959,13 @@ theorem site_installs {g : Sig} {s : Site Θ Empty} {K : List (Kont Θ Empty)} {
     simp only at hcur hu hent; subst hcur
     cases ph <;> first | exact hu.elim | (simp only [resumeDone, hent, result]; rfl)
   · rw [hS, PreservationAux.enter_stk hpre.callerLive]; simp
+  · rintro b hb p' ⟨y, hy, -, -, yh⟩
+    have he := enterEffC_effect hpre
+    rw [← hS] at he
+    rcases (fresh b hb).2 with h' | h'
+    · obtain ⟨z, -, hz⟩ := he.yielded b h'
+      cases Option.some.inj (hz.symm.trans hy); cases yh
+    · rw [(he.roots b y h' hy).2.2.1] at yh; cases yh
   · intro d hd q' hq''
     rw [others_same h d hd] at hq''
     have hc : Counted σ.st.S σ'.st.S := (run_counted (Ext.empty_lawful m) (.cons h (.nil _))).1

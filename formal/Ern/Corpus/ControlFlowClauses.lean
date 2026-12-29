@@ -71,7 +71,7 @@ def conditions (S : SC) (c : Nat) : Demand (capΘ at4 sat ends) → List (At × 
      ((65, 2, 3), HasRight s .modify p), ((65, 2, 4), ∀ j ∈ List.range s.A.length, OptP (s.A[j]?) (fun z => z.active = true → z.holder ≠ .place p) True),
      ((65, 3, 1), ∀ l ∈ s.afp x, l ∉ footprint s.P p ∧ ∀ q ∈ List.range s.P.length, OwnedIn s.P p q → l ∉ footprint s.P q),
      ((65, 4, 1), EffAnchorOKC S x (s.pframe p)), ((65, 5, 1), HasRight (storeEff s x p) .modify p), ((65, 5, 2), AnchorOrderHeldC (storeEffC S c x p))]
-  | .readV a p => let s := S.view c
+  | .readV a p | .follow a p _ => let s := S.view c
     [((66, 1, 1), ∀ l ∈ region S p, LeafOfUsable s l), ((66, 1, 2), ∀ l ∈ region S p, s.I l = .init), ((66, 2, 1), s.ExercisableAt a .observe),
      ((66, 2, 2), ∀ l ∈ region S p, effective s a l ≠ none), ((66, 3, 1), ∀ l ∈ region S p, DepsValid s l)]
   | .write a p _ => let s := S.view c
@@ -101,7 +101,7 @@ def conditions (S : SC) (c : Nat) : Demand (capΘ at4 sat ends) → List (At × 
 
 /-- The forms that `conditions` lists. -/
 def Listed : Demand (capΘ at4 sat ends) → Prop
-  | .derive _ _ _ | .bootDerive _ _ _ | .release _ | .transfer _ _ _ _ | .depend _ _ _ | .install _ _ _ | .readV _ _ | .write _ _ _ | .endV _ | .free _ _
+  | .derive _ _ _ | .bootDerive _ _ _ | .release _ | .transfer _ _ _ _ | .depend _ _ _ | .install _ _ _ | .readV _ _ | .follow _ _ _ | .write _ _ _ | .endV _ | .free _ _
   | .alloc _ _ _ | .enter _ _ | .bootEnter _ _ | .exit | .bootExit => True
   | _ => False
 

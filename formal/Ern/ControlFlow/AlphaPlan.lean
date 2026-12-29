@@ -971,6 +971,7 @@ def Head.ren : Head Θ X → Head Θ X
   | .value τ v => .value τ v
   | .pure g os => .pure g (os.map (·.ren f))
   | .readV d => .readV (d.ren f)
+  | .follow d s => .follow (d.ren f) s
   | .write d e => .write (d.ren f) (e.ren f)
   | .endV d => .endV (d.ren f)
   | .observe d o => .observe (d.ren f) o

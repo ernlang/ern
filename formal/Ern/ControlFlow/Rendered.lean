@@ -75,6 +75,7 @@ structure Renders (P : Program Θ Empty) (c : Nat) (I : Invocation) (K : List (K
   live : ControlLive σ
   kernel : KInvCA σ.st.S
   staged : Staged T s I.frame σ.st.S
+  childless : Childless σ.st.S T.auth
   pos : ∃ q, σ.Q c = some q ∧ q.phase.User ∧ σ.st.S.stk c = q.calls ++ B ∧ (∃ N, q.kont = N ++ .frame I :: K) ∧ (∃ v, q.Inside (T.hide s σ.st.S) (T.own s v) (.frame I :: K)) ∧
     Standing T h s ((Kont.frame I :: K).map Kont.bare) σ.st n δ q
   others : OthersIn (T.hide s σ.st.S) c σ
@@ -388,6 +389,17 @@ theorem others_ask {R : IdSet} {c : Nat} {σ : Config (Ctl Θ Empty)} (ho : Othe
       · cases h
       · exact hu h
 
+/-- The read of a pointer field reveals neither `P` nor its root authority (B4.6.1; B6.3.5): no derived authority covers a leaf of `P` before its delivery. -/
+theorem Renders.masked {c : Nat} {I : Invocation} {K : List (Kont Θ Empty)} {B : List Nat} {n : Nat} {δ : Option Way} {σ : Config (Ctl Θ Empty)} (hi : Renders T h s P c I K B n δ σ) : Open σ.st.S (T.hide s σ.st.S) := by
+  have hloc : Local σ.st.S I.frame T.auth T.place := ⟨hi.staged.lodged.place, hi.staged.lodged.alive, hi.staged.lodged.root, hi.childless⟩
+  refine open_shown hi.kernel.1.1.2 (fun b l ⟨y, hy, _, yo, _⟩ e => ?_) fun _ y p l hy ya yo hp hl => hloc.clear hi.kernel hy ya yo ?_
+  · subst e
+    obtain ⟨z, hz, -, zo, -⟩ := hloc.root
+    cases Option.some.inj (hz.symm.trans hy); exact yo zo
+  · have hw : WF3 σ.st.S.flat := hi.kernel.1.1.2
+    obtain ⟨h₁, h₂, h₃⟩ := mem_footprint.1 hl
+    exact mem_footprint.2 ⟨h₁, h₂, SyncInitAux.partOf_trans hw h₃ ((hi.staged.grafted.part hi.staged.shape).2 hp)⟩
+
 /-- **One transition of any context, in an activation of a function with a channel** (B4.6.1; B5.1.2–3): the activation goes on, the reads of the discriminant are those that this transition adds, and a return that is
 selected stays so, with its reason, and the leaves of `P` keep their initialization and their ordinary contents; or this transition
 is the request that ends its body, its final O4, of a return that is selected: its `P` is prepared, and its reason is that of the alternative that `P` holds. -/
@@ -401,7 +413,7 @@ theorem renders_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) 
   have hA : ∀ b, b = T.auth → b < σ.st.S.A.length := fun b hb => by
     obtain ⟨y, hy, -⟩ := hi.staged.lodged.root; exact hb ▸ lt_of_getElem? hy
   have hPl : ∀ p, (T.place ≤ p ∧ p < T.place + s.length) → p < σ.st.S.P.length := fun p hp => by have := hi.staged.grafted.fits; omega
-  have hoth := others_step hP hstep hA hPl hi.others
+  have hoth := others_step hP hstep hA hPl (fun _ => hi.masked) hi.others
   obtain ⟨q, hq, hu, hstk, ⟨N, hN⟩, ⟨v, hin⟩, hstand⟩ := hi.pos
   have hKne : (Kont.frame I :: K) ≠ [] := nofun
   have hfr : I.frame ∈ q.calls := by
@@ -438,7 +450,7 @@ theorem renders_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) 
       have hph := phase_next hi.live hstep hq hu hkne hq'
       have hu' : q'.phase.User := hph ▸ hu
       obtain ⟨hmv, hin'⟩ : (∃ e, Move Θ Empty q e q') ∧ q'.Inside (T.hide s σ'.st.S) (T.own s v) (.frame I :: K) := by
-        refine ⟨?_, ((ctl_step hP hstep hA hPl hq hq' hu.begun hu hin).resolve_right hncross).2⟩
+        refine ⟨?_, ((ctl_step hP hstep hA hPl hq hq' hu.begun hu (fun _ => hi.masked) hin).resolve_right hncross).2⟩
         rcases step_move (Ext.empty_lawful m) hi.live hstep hq hu.begun with ⟨h₁, -⟩ | ⟨-, q₁, hm, h₁⟩
         · exact absurd rfl h₁
         · rw [h₁ _ hq']; exact ⟨_, hm⟩
@@ -459,9 +471,13 @@ theorem renders_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) 
         rcases heff with e | ⟨d, o, hr, hs⟩
         · rw [e]; exact hi.staged
         · exact staged_step hi.kernel hs hi.staged hframe
+      have hchild : Childless σ'.st.S T.auth := by
+        rcases heff with e | ⟨d, o, hr, hs⟩
+        · rw [e]; exact hi.childless
+        · exact childless_step hs hi.childless (hin.not_derives hu hr rfl)
       have finish : ∀ {n'} {δ₀ : Option Way} (δ'), Standing T h s ((Kont.frame I :: K).map Kont.bare) σ'.st n' δ' q' → (∀ w, δ₀ = some w → δ' = some w ∧ SameStage T s σ.st σ'.st) →
           ∃ δ', Renders T h s P a.ctx I K B n' δ' σ' ∧ ∀ w, δ₀ = some w → δ' = some w ∧ SameStage T s σ.st σ'.st := fun δ' hst hδ =>
-        ⟨δ', ⟨hl', hk', hstaged, ⟨q', hq', hu', hstk', ⟨N', hN'⟩, ⟨v, hin'⟩, hst⟩, hoth, hi.status⟩, hδ⟩
+        ⟨δ', ⟨hl', hk', hstaged, hchild, ⟨q', hq', hu', hstk', ⟨N', hN'⟩, ⟨v, hin'⟩, hst⟩, hoth, hi.status⟩, hδ⟩
       -- a transition without request
       have silent : request P q = none → SameStage T s σ.st σ'.st ∧ discriminates T h a.ctx (σ, a) = false := fun hr => by
         obtain ⟨-, -, -, hst'⟩ := step_local hstep hq hu hr
@@ -639,9 +655,20 @@ theorem renders_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) 
           intro p hp
           simp only [Demand.targets, List.mem_cons, List.not_mem_nil, or_false] at hp
           rcases hp with rfl | rfl <;> exact ⟨by omega, by omega⟩
+    have hchild : Childless σ'.st.S T.auth := by
+      rcases (step_effect hstep hq₀).2 with e | ⟨d, o, hr, hs⟩
+      · rw [e]; exact hi.childless
+      · refine childless_step hs hi.childless ?_
+        by_cases hu₀ : q₀.phase.User
+        · exact ((hi.others _ hac _ hq₀).2 hu₀).not_derives hu₀ hr rfl
+        · rcases request_position hr with ⟨n, hn, -⟩ | ⟨-, -, -, h⟩ | ⟨-, -, -, h⟩ | ⟨h, -⟩
+          · exact absurd hn ((hi.others _ hac _ hq₀).1 n)
+          · cases h; unfold Program.epilogue; split <;> exact id
+          · cases h; exact id
+          · exact absurd h hu₀
     have hcount : discriminates T h c (σ, a) = false := not_discriminates fun d o ls k' e p _ => hac (by rw [e]; rfl)
     rw [hcount]
-    refine ⟨δ, ⟨hl', hk', hsame.2, ⟨q, hq', hu, hstk'.trans hstk, ⟨N, hN⟩, ⟨v, hin.mono (shown_le hc)⟩, ?_⟩, hoth, hi.status⟩, fun _ h => ⟨h, hsame.1⟩⟩
+    refine ⟨δ, ⟨hl', hk', hsame.2, hchild, ⟨q, hq', hu, hstk'.trans hstk, ⟨N, hN⟩, ⟨v, hin.mono (shown_le hc)⟩, ?_⟩, hoth, hi.status⟩, fun _ h => ⟨h, hsame.1⟩⟩
     show Standing T h s _ σ'.st n δ q
     cases hstand with
     | entering h₁ h₂ h₃ h₄ => exact .entering h₁ h₂ h₃ h₄

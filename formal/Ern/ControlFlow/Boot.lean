@@ -100,7 +100,7 @@ theorem head_not_boot {env : Env} {h : Head Θ X} {r : Req Θ X} (hr : h.request
     Option.some.injEq] at hr
   case value => subst hr; exact id
   case pure => obtain ⟨_, -, rfl⟩ := hr; exact id
-  case readV => obtain ⟨_, -, rfl⟩ := hr; exact id
+  case readV | follow => obtain ⟨_, -, rfl⟩ := hr; exact id
   case write => obtain ⟨_, -, _, -, rfl⟩ := hr; exact id
   case endV => obtain ⟨_, -, rfl⟩ := hr; exact id
   case observe => obtain ⟨_, -, rfl⟩ := hr; exact id

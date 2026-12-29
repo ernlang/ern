@@ -63,7 +63,7 @@ theorem calling_init (k : Nat) (fs : List FuncC) (p : PlanC) : InitContract (cal
 def seeing (P : Program Θc Empty) (σ : Config (Ctl Θc Empty)) : Obs := match σ.Q 0 with
   | none => .none
   | some q => match tauStep q, request P q with
-    | none, some (.core (.readV _ p)) => .content ((region σ.st.S p).map fun l => (σ.st.V l).getD 0)
+    | none, some (.core (.readV _ p)) | none, some (.core (.follow _ p _)) => .content ((region σ.st.S p).map fun l => (σ.st.V l).getD 0)
     | _, _ => .none
 
 /-- The schedule of `n` transitions of context 0 alone. -/
@@ -92,7 +92,7 @@ def markOf : Demand Θc → Mark
   | .bootEnter ps ls => .enter ps ls.length
   | .enter ps s => .enter ps s.length
   | .bootExit | .exit => .exit
-  | .readV a p => .read a p
+  | .readV a p | .follow a p _ => .read a p
   | .write a p vs => .write a p vs
   | .derive a p m => .derive a p m
   | .release a => .release a

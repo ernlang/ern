@@ -116,6 +116,7 @@ instance {Θ : Contracts} : Force (Demand Θ) where
     | .value τ v => force v fun v => k (.value τ v)
     | .pure f args => force args fun args => k (.pure f args)
     | .readV a p => force a fun a => force p fun p => k (.readV a p)
+    | .follow a p s => force a fun a => force p fun p => k (.follow a p s)
     | .write a p vs => force a fun a => force p fun p => force vs fun vs => k (.write a p vs)
     | .endV p => force p fun p => k (.endV p)
     | .cas a p sc fl q e n => force a fun a => force p fun p => force e fun e => force n fun n => k (.cas a p sc fl q e n)
@@ -198,7 +199,7 @@ theorem Watching.okay_ok {W : Watching (capΘ at4 sat ends)} {k : Ask (capΘ at4
 
 /-- The only observation of a request that has one: none, or the contents of an ordinary leaf. -/
 def sight (d : Demand (capΘ at4 sat ends)) (st : Shared) : Obs := match d with
-  | .readV _ p => .content ((region st.S p).filterMap st.V)
+  | .readV _ p | .follow _ p _ => .content ((region st.S p).filterMap st.V)
   | _ => .none
 
 /-- What follows a request with one observation, on its success. -/
@@ -609,7 +610,7 @@ def closing (F : Func (capΘ at4 sat ends) Empty) (t : Entering) (st : Shared) (
 /-- The routes of what is asked, from that of each operand: one for each need. -/
 def routed (r : Opd → List Opd) : Ask (capΘ at4 sat ends) Empty → Routes
   | .head (.value _ _) | .head (.pure _ _) | .head (.join _) | .head (.ext _ _) | .call _ _ _ => []
-  | .head (.readV d) | .head (.observe d _) | .head (.store d _ _) | .head (.rmw d _ _ _) | .head (.cas d _ _ _ _ _) | .head (.write d _) | .head (.endV d) | .head (.fin (.endV d)) | .head (.depend d _) | .head (.install _ d) | .head (.pin d)
+  | .head (.readV d) | .head (.follow d _) | .head (.observe d _) | .head (.store d _ _) | .head (.rmw d _ _ _) | .head (.cas d _ _ _ _ _) | .head (.write d _) | .head (.endV d) | .head (.fin (.endV d)) | .head (.depend d _) | .head (.install _ d) | .head (.pin d)
   | .head (.unpin d _) | .head (.derive d _) | .head (.release d) | .head (.fin (.release d)) | .head (.split d _) => [r d]
   | .head (.transfer s d) => [r s, r d]
   | .unit u => [r u.prov, r u.owner]

@@ -392,7 +392,7 @@ def Head.Tidy (R : Reserve) : Head Θ X → Prop
   | .depend d _ | .install _ d | .pin d | .unpin d _ => d.Tidy R
   | .fin e => e.Tidy R
   | .join _ => True
-  | .ext _ _ => False
+  | .follow _ _ | .ext _ _ => False
 
 /-- The hygiene of a plan (B2.1.4), checked at elaboration on the resolved operands, the regions, the branches,
 the preparations, the deferred bodies and the lists of ends. It is that of one invocation without calls. -/
@@ -629,7 +629,7 @@ theorem tau_tidy {q q' : Ctl Θ X} (h : tauStep q = some q') (hq : q.Tidy R) : q
 
 /-- A request of the fragment (B2.1.4): it designates no reserved place, its pure functions yield no
 designation of one, and only the control allocates from the provider, for a slot. O6, O1 of the boot, the requests of a call
-and the extensions are not in the fragment. -/
+and the extensions are not in the fragment, nor is the read of a pointer field, whose designation depends on the stored authorities. -/
 def Demand.Within (R : Reserve) : Demand Θ → Prop
   | .value _ v => v.Tidy R
   | .pure f vs => (Θ.pureFn f vs).Tidy R
@@ -641,7 +641,7 @@ def Demand.Within (R : Reserve) : Demand Θ → Prop
   | .depend _ p _ | .install _ _ p | .pin _ p | .unpin _ p _ => ¬ R.Has p
   | .alloc pr ow s => pr = R.prov ∧ ow ∈ R.slots ∧ s.OneRoot
   | .join _ | .release _ | .free _ _ | .bootExit => True
-  | .bootDerive _ _ _ | .bootEnter _ _ | .enter _ _ | .exit => False
+  | .follow _ _ _ | .bootDerive _ _ _ | .bootEnter _ _ | .enter _ _ | .exit => False
 
 theorem Opd.Tidy.desig {env : Env} (he : TidyEnv R env) {o : Opd} (h : o.Tidy R) {t : Nat × Nat}
     (hv : (o.eval env).bind LVal.desig? = some t) : ¬ R.Has t.2 := by
@@ -702,6 +702,7 @@ theorem Head.Tidy.within {env : Env} (he : TidyEnv R env) {h : Head Θ X} (hh : 
       obtain ⟨t, h', rfl⟩ := Option.map_eq_some_iff.1 h
       have hh : o.Tidy R := hh
       exact ⟨_, rfl, Opd.Tidy.desig he hh h', by simp⟩
+  | follow => exact hh.elim
   | readV | endV | observe | derive | release | pin =>
     obtain ⟨t, h, rfl⟩ := Option.map_eq_some_iff.1 hr
     first

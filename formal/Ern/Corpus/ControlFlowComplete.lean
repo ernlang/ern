@@ -25,8 +25,8 @@ variable {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Boundary 
 /-- `o` is the only observation that both machines allow for `r`: it has none, or it reads one ordinary leaf. -/
 def Sole (r : Demand (capΘ at4 sat ends)) (st : Shared) (o : Obs) : Prop :=
   match r, o with
-  | .readV _ p, .content [v] => ∃ l ∈ region st.S p, region st.S p = [l] ∧ Ordinary (capΘ at4 sat ends) l ∧ st.V l = some v
-  | .readV _ _, _ | .observe _ _ _, _ | .rmw _ _ _ _ _, _ | .cas _ _ _ _ _ _ _, _ => False
+  | .readV _ p, .content [v] | .follow _ p _, .content [v] => ∃ l ∈ region st.S p, region st.S p = [l] ∧ Ordinary (capΘ at4 sat ends) l ∧ st.V l = some v
+  | .readV _ _, _ | .follow _ _ _, _ | .observe _ _ _, _ | .rmw _ _ _ _ _, _ | .cas _ _ _ _ _ _ _, _ => False
   | _, o => o = .none
 
 instance (l : Nat) : Decidable (Ordinary (capΘ at4 sat ends) l) := by unfold Ordinary; infer_instance
@@ -38,7 +38,7 @@ theorem Sole.eq {r : Demand (capΘ at4 sat ends)} {st : Shared} {o o' : Obs} {m 
     o' = o := by
   obtain ⟨hs, hv⟩ := ha
   cases r with
-  | readV a p =>
+  | readV a p | follow a p s =>
     cases o with
     | content vs =>
       match vs, h with

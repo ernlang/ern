@@ -6,7 +6,7 @@ import Ern.ControlFlow.Capacity
 # The programs without status, without channel and without exhaustion (B1.6; B4.3; B5.7.1; B5.9.1)
 
 An entry that declares no status and a contract without a channel keep the statements that they had before these forms, and so does a stop that is an executed `trap`. Each theorem of this module is the special case of the one that it names, with the text of this domain.
-`modular_resumes_plain`, `modular_covered_plain` and `located_plain` are next to theirs.
+`modular_resumes_plain`, `modular_covered_plain` and `located_plain` are next to theirs. The theorems `*_unread` keep the statements that the transitions had before the read of a pointer field.
 -/
 
 namespace Ern.ControlFlow
@@ -137,6 +137,40 @@ theorem call_point_returned {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : L
 theorem waits_resume_returned {e : Engaged Θ Empty} {I : Invocation} {k : List (Kont Θ Empty)} {h : Past Θ Empty} (hch : e.pact.sig.channel = none) (hw : Waits T m c D₀ Out₀ e I k h os)
     (hp : e.Post .returned h st') (hq : q'.cur = .run .skip) (he : q'.env = I.env) (hy : q'.pay = I.pay) (hk : q'.kont = k) : Stands T m c D₀ Out₀ os q' st' :=
   waits_resume hw ((Sig.gives_plain hch).2 rfl) hp hq he hy hk
+
+end
+
+/-! ## The transitions that read no pointer field (B2.1.4; B4.5.1; B6.3.5) -/
+
+section
+variable {P : Program Θ Empty} {m : Mach} {HA HP : Nat → Prop} {O : Own} {K : List (Kont Θ Empty)} {c : Nat}
+
+/-- `result_in` (S1 §60, §61, §71, §72), for a request that is not the read of a pointer field: its result designates what it names and what it creates. -/
+theorem result_in_unread {R : IdSet} {c : Nat} {st : Shared} {d : Demand Θ} (hn : ∀ a p s, d ≠ .follow a p s) (hd : d.Inside R ∨ ∃ pr ow s, d = .alloc pr ow s) (hk : KPre c d st) (o : Obs)
+    (ha : ∀ a, st.S.A.length ≤ a → a < (effS st.S c d o).A.length → R.auth a) (hp : ∀ p, st.S.P.length ≤ p → p < (effS st.S c d o).P.length → R.place p) : PayIn R (result st.S d o).2 :=
+  result_in hd hk o ha hp fun ⟨_, _, _, e⟩ => absurd e (hn _ _ _)
+
+/-- `ctl_step`, likewise. -/
+theorem ctl_step_unread (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hn : ¬ a.Follows) (h : Step P (Ext.empty Θ) m σ a (.running σ'))
+    (hA : ∀ h, HA h → h < σ.st.S.A.length) (hPl : ∀ p, HP p → p < σ.st.S.P.length) {q q' : Ctl Θ Empty} (hq : σ.Q a.ctx = some q)
+    (hq' : σ'.Q a.ctx = some q') (hb : q.phase.Begun) (hu : q.phase.User) (hi : q.Inside (shown σ.st.S HA HP) O K) :
+    (q'.phase.Begun ∧ q'.Inside (shown σ'.st.S HA HP) O K) ∨ Crosses K q := ctl_step hP h hA hPl hq hq' hb hu (fun h => absurd h hn) hi
+
+/-- `ctl_next`, likewise. -/
+theorem ctl_next_unread (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hn : ¬ a.Follows) (h : Step P (Ext.empty Θ) m σ a (.running σ'))
+    (hA : ∀ h, HA h → h < σ.st.S.A.length) (hPl : ∀ p, HP p → p < σ.st.S.P.length) {q : Ctl Θ Empty} (hq : σ.Q a.ctx = some q)
+    (hi : q.phase.Begun ∧ (q.phase.User → q.Inside (shown σ.st.S HA HP) O K)) :
+    (∀ q', σ'.Q a.ctx = some q' → q'.phase.Begun ∧ (q'.phase.User → q'.Inside (shown σ'.st.S HA HP) O K)) ∨ Crosses K q := ctl_next hP h hA hPl (fun h => absurd h hn) hq hi
+
+/-- `others_step`, likewise. -/
+theorem others_step_unread (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hn : ¬ a.Follows) (h : Step P (Ext.empty Θ) m σ a (.running σ'))
+    (hA : ∀ h, HA h → h < σ.st.S.A.length) (hPl : ∀ p, HP p → p < σ.st.S.P.length) (hi : OthersIn (shown σ.st.S HA HP) c σ) :
+    OthersIn (shown σ'.st.S HA HP) c σ' := others_step hP h hA hPl (fun h => absurd h hn) hi
+
+/-- `allIn_step` (B2.1.4; B4.5.1), likewise. -/
+theorem allIn_step_unread (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hn : ¬ a.Follows) (h : Step P (Ext.empty Θ) m σ a (.running σ'))
+    (hA : ∀ h, HA h → h < σ.st.S.A.length) (hPl : ∀ p, HP p → p < σ.st.S.P.length) (hi : AllIn (shown σ.st.S HA HP) c O K σ) :
+    AllIn (shown σ'.st.S HA HP) c O K σ' ∨ a.ctx = c ∧ ∃ q, σ.Q c = some q ∧ Crosses K q := allIn_step hP h hA hPl (fun h => absurd h hn) hi
 
 end
 

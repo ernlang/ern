@@ -157,7 +157,7 @@ end
 def Head.reads {Θ : Contracts} {X : Type} : Head Θ X → List Opd
   | .value _ _ => []
   | .pure _ os | .ext _ os => os
-  | .readV d | .endV d | .observe d _ | .join d | .derive d _ | .release d | .pin d | .fin (.release d) | .fin (.endV d) => [d]
+  | .readV d | .follow d _ | .endV d | .observe d _ | .join d | .derive d _ | .release d | .pin d | .fin (.release d) | .fin (.endV d) => [d]
   | .write d e | .store d _ e | .transfer d e | .depend d e | .install d e | .unpin d e => [d, e]
   | .rmw d _ _ os => d :: os
   | .cas d _ _ _ e n => [d, e, n]

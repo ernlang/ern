@@ -213,7 +213,7 @@ def Check (c : Nat) (r : Demand (capΘ at4 sat ends)) (S : SC) (V : Content) : P
   match r with
   | .value τ v => wLocalOK τ v
   | .pure f args => wPureDom f args ∧ wLocalOK ((capΘ at4 sat ends).pureTy f) (wPureFn f args)
-  | .readV a p => Read3Pre (S.view c) a (region S p) ∧ S.flat.Usable p ∧
+  | .readV a p | .follow a p _ => Read3Pre (S.view c) a (region S p) ∧ S.flat.Usable p ∧
       ExclusiveOK (Θ := capΘ at4 sat ends) S c a (region S p) ∧
       ∀ l ∈ region S p, Ordinary (capΘ at4 sat ends) l → OptP (V l) (fun v => v < 100) False
   | .write a p vs => Write3Pre (S.view c) a (region S p) ∧ S.flat.Usable p ∧
@@ -263,12 +263,12 @@ instance (c : Nat) (r : Demand (capΘ at4 sat ends)) (S : SC) (V : Content) : De
 forms; an ordinary read is checked on regions of ordinary leaves. -/
 def AdmCheck (m : Mach) (r : Demand (capΘ at4 sat ends)) (S : SC) (V : Content) (o : Obs) : Prop :=
   match r, o with
-  | .readV _ p, .content vs => vs.length = (region S p).length ∧
+  | .readV _ p, .content vs | .follow _ p _, .content vs => vs.length = (region S p).length ∧
       ∀ l ∈ region S p, Ordinary (capΘ at4 sat ends) l ∧ assoc (region S p) vs l = V l
   | .cas _ _ _ _ q e _, .cas v b => (m = .typed → v < 100) ∧ (b = true → e = v) ∧
       (q = true → e = v → b = true)
   | .observe _ _ _, .val v | .rmw _ _ _ _ _, .val v => m = .typed → v < 100
-  | .readV _ _, _ | .cas _ _ _ _ _ _ _, _ | .observe _ _ _, _ | .rmw _ _ _ _ _, _ => False
+  | .readV _ _, _ | .follow _ _ _, _ | .cas _ _ _ _ _ _ _, _ | .observe _ _ _, _ | .rmw _ _ _ _ _, _ => False
   | _, o => o = .none
 
 instance (m : Mach) (r : Demand (capΘ at4 sat ends)) (S : SC) (V : Content) (o : Obs) :
@@ -278,7 +278,7 @@ instance (m : Mach) (r : Demand (capΘ at4 sat ends)) (S : SC) (V : Content) (o 
 theorem adm_of_check {m : Mach} {r : Demand (capΘ at4 sat ends)} {st : Shared} {o : Obs}
     (h : AdmCheck m r st.S st.V o) : Adm m r st o := by
   cases r with
-  | readV a p =>
+  | readV a p | follow a p s =>
     cases o with
     | content vs => exact ⟨h.1, fun l hl => ⟨fun _ => (h.2 l hl).2, fun hn => absurd (h.2 l hl).1 hn⟩⟩
     | _ => exact h.elim
@@ -368,7 +368,7 @@ theorem legal_of_checks {c : Nat} {r : Demand (capΘ at4 sat ends)} {st : Shared
   cases r with
   | value τ v => exact mk trivial fun hk => ⟨encap_empty hL hk, h⟩
   | pure f args => exact mk trivial fun hk => ⟨encap_empty hL hk, h⟩
-  | readV a p => exact mk h.1 fun hk => ⟨encap_empty hL hk, h.2.1, no_protocol, h.2.2.1, h.2.2.2⟩
+  | readV a p | follow a p s => exact mk h.1 fun hk => ⟨encap_empty hL hk, h.2.1, no_protocol, h.2.2.1, h.2.2.2⟩
   | write a p vs =>
     exact mk h.1 fun hk => ⟨encap_empty hL hk, h.2.1, no_protocol, h.2.2.1,
       fun l _ v hv => h.2.2.2.1 v (assoc_mem hv), h.2.2.2.2⟩

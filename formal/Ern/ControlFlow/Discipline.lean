@@ -143,7 +143,7 @@ def Head.needs (env : Env) (h : Head Θ X) : Option (List Need) :=
   let on := fun (d : Opd) (m : Mode) => ((d.eval env).bind LVal.desig?).map fun t => [Need.access t.1 [t.2] m]
   match h with
   | .value _ _ | .pure _ _ | .join _ | .ext _ _ => some []
-  | .readV d | .observe d _ | .store d _ _ | .rmw d _ _ _ | .cas d _ _ _ _ _ => on d .observe
+  | .readV d | .follow d _ | .observe d _ | .store d _ _ | .rmw d _ _ _ | .cas d _ _ _ _ _ => on d .observe
   | .write d _ | .endV d | .fin (.endV d) | .depend d _ | .install _ d | .pin d | .unpin d _ => on d .modify
   | .derive d m => on d m
   | .release d | .fin (.release d) => ((d.eval env).bind LVal.desig?).map fun t => [.holder t.1]
@@ -201,7 +201,7 @@ def Demand.Cites (r : Nat) (d : Demand Θ) : Prop := d.Names r ∨ match d with
 /-- The rights that the kernel asks for on places, each with its mode (S1 §60–§75): for an O2, on the places of the regions; for an O14, on the provider and on the
 owner. The right over the holder of a released authority is apart (S1 §62.2). -/
 def Demand.rights : Demand Θ → List (Nat × Mode)
-  | .readV _ p | .observe _ p _ | .store _ p _ _ | .rmw _ p _ _ _ | .cas _ p _ _ _ _ _ => [(p, .observe)]
+  | .readV _ p | .follow _ p _ | .observe _ p _ | .store _ p _ _ | .rmw _ p _ _ _ | .cas _ p _ _ _ _ _ => [(p, .observe)]
   | .write _ p _ | .endV p | .depend _ p _ | .install _ _ p | .pin _ p | .unpin _ p _ | .free p _ => [(p, .modify)]
   | .derive _ p m => [(p, m)]
   | .split _ _ rs => rs.flatten.map (·, .modify)
@@ -247,7 +247,7 @@ theorem needs_cover {env : Env} {k : Ask Θ X} {d : Demand Θ} {ns : List Need} 
     | ext x args => obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 hr; cases h
     | pure f args => obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 hr; cases h; exact ⟨nofun, nofun⟩
     | join t => obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 hr; cases h; exact ⟨nofun, nofun⟩
-    | readV e | endV e | observe e _ | derive e _ | pin e =>
+    | readV e | follow e _ | endV e | observe e _ | derive e _ | pin e =>
       obtain ⟨t, h₁, h⟩ := Option.map_eq_some_iff.1 hr
       obtain ⟨t', h₂, rfl⟩ := Option.map_eq_some_iff.1 hn
       cases h₁.symm.trans h₂; cases h; exact ⟨one rfl, nofun⟩

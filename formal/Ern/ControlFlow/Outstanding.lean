@@ -27,7 +27,7 @@ variable {Θ : Contracts} {X : Type}
 /-- The request designates the authority `h` by its identity (B5.5.2; B5.11.4): it derives from it, ends it, stores it, yields it, exercises it, or anchors a place on it. The
 token of an O13 is opaque to the kernel (S1 §70.2) and is no such designation, and neither is a place. -/
 def Demand.Designates (h : Nat) : Demand Θ → Prop
-  | .derive a _ _ | .split a _ _ | .release a | .readV a _ | .write a _ _ | .observe a _ _ | .store a _ _ _ | .rmw a _ _ _ _ | .cas a _ _ _ _ _ _ | .pin a _
+  | .derive a _ _ | .split a _ _ | .release a | .readV a _ | .follow a _ _ | .write a _ _ | .observe a _ _ | .store a _ _ _ | .rmw a _ _ _ _ | .cas a _ _ _ _ _ _ | .pin a _
   | .unpin a _ _ | .bootDerive a _ _ => a = h
   | .install x a _ => x = h ∨ a = h
   | .depend a _ x => a = h ∨ x = h
@@ -104,7 +104,7 @@ theorem unanchored_step (hs : Succ c d st o w st') {h : Nat} (hu : Unanchored st
       · subst e; exact hu q hx
       · exact hc.not_anc _ x (Nat.lt_succ_self x) hz
   cases d with
-  | value | pure | readV | observe | join => rw [hS]; exact hu
+  | value | pure | readV | follow | observe | join => rw [hS]; exact hu
   | write | store | rmw | pin | unpin => exact same (by rw [hS]; rfl)
   | bootDerive | derive | split => exact same (by rw [hS]; rfl)
   | cas a p sc fl f e n =>
@@ -175,6 +175,11 @@ structure Outstanding (S : SC) (f h p : Nat) : Prop where
 
 theorem Outstanding.lt {S : SC} {f h p : Nat} (r : Outstanding S f h p) : h < S.A.length := by
   obtain ⟨_, ⟨y, hy, -⟩, -⟩ := r.held; exact lt_of_getElem? hy
+
+/-- A due reservation is held by a frame: no place holds it (B6.3.5). -/
+theorem Outstanding.unstored {S : SC} {f h p : Nat} (r : Outstanding S f h p) : ∀ l, ¬ HeldBy S h l := fun l ⟨z, hz, _, _, zh⟩ => by
+  obtain ⟨_, ⟨y, hy, -, -, yh, -⟩, -⟩ := r.held
+  cases Option.some.inj (hy.symm.trans hz); rw [yh] at zh; cases zh
 
 /-- It covers the leaves of its place (B4.4.4). -/
 theorem Outstanding.reserves {S : SC} {f h p : Nat} (r : Outstanding S f h p) {l : Nat} (hl : l ∈ region S p) : Reserves S h l := by

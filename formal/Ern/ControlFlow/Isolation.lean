@@ -116,6 +116,17 @@ theorem Local.sole (h : Local S f a x) {l : Nat} (hl : l ∈ region S x) : Sole 
   obtain ⟨y, hy, ya, -, ym, yh, yl⟩ := h.root
   exact ⟨⟨y, hy, ya, ym, yh, (yl l).2 hl⟩, h.childless⟩
 
+/-- No active authority but the root one covers a leaf of the place (S1 §50): a stored authority, which is derived, covers none (B6.3.5). -/
+theorem Local.clear (hk : KInvCA S) (h : Local S f a x) {j : Nat} {y : Authority} (hy : S.A[j]? = some y) (ya : y.active = true) (yo : y.origin ≠ none) {l : Nat} (hl : l ∈ region S x) : l ∉ y.footprint := fun yl => by
+  obtain ⟨⟨z, hz, za, zm, -, zl⟩, hc⟩ := h.sole hl
+  obtain ⟨z', hz', -, zo, -⟩ := h.root
+  cases Option.some.inj (hz.symm.trans hz')
+  have hj : a ≠ j := fun e => by subst e; cases Option.some.inj (hz.symm.trans hy); exact yo zo
+  have hanc : j ∉ S.flat.ancs a := by
+    rw [S3.ancs, chain_none (by simp [S3.org, SC.flat, hz, zo])]; exact List.not_mem_nil
+  have := (hk.1.2.1.1.1 a j z y l hj hz hy za ya zl yl (hc.not_anc _ j (Nat.lt_succ_self j)) hanc).1
+  rw [zm] at this; cases this
+
 /-- The frame exercises `Modify` over the place through its root authority when it is the current one (S1 §43): on the first entry, and again after
 each nested call. -/
 theorem Local.right (h : Local S f a x) (hk : KInvCA S) {c : Nat} (ht : (S.view c).top = f) :
@@ -155,7 +166,7 @@ theorem lodged_step {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : E
     · have := hpre.params a hm
       rw [show (st.S.view c).A[a]? = some y from hy] at this; exact this.2.2 yo
   cases d with
-  | value | pure | readV | observe | join | write | store | rmw | depend | pin | unpin =>
+  | value | pure | readV | follow | observe | join | write | store | rmw | depend | pin | unpin =>
     exact mk ⟨pl, by rw [hS]; exact hpl, hpp, hpo⟩ (by rw [hS]; exact hal) (by rw [hS]; exact hy)
   | cas =>
     refine mk ⟨pl, ?_, hpp, hpo⟩ ?_ ?_ <;> rw [hS] <;> cases o <;> first | exact hpl | exact hal | exact hy | (rename_i b; cases b <;> first | exact hpl | exact hal | exact hy)

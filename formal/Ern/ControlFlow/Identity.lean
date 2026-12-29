@@ -80,7 +80,7 @@ theorem succ_usable {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : E
     rw [this, ← view hl]
     exact ⟨fun h => enter_usable_back hwv h hq, enter_usable_old⟩
   cases r with
-  | value | pure | readV | observe | join => exact none (by rw [hS]; exact Iff.rfl) id
+  | value | pure | readV | follow | observe | join => exact none (by rw [hS]; exact Iff.rfl) id
   | write | store | rmw | bootDerive | derive | split | depend | pin | unpin =>
     exact none (same hS rfl rfl) id
   | cas a p sc fl f e n =>
@@ -218,7 +218,7 @@ theorem succ_idsBound (hdd : DDSound Θ.ks.toK) {c : Nat} {r : Demand Θ} {st st
     · cases hx
     · exact hx
   cases r with
-  | value | pure | readV | observe | join => rw [hS]; exact hb.deps
+  | value | pure | readV | follow | observe | join => rw [hS]; exact hb.deps
   | write | store | rmw | pin | unpin => exact quiet hS (Nat.le_refl _) rfl
   | bootDerive | derive | split =>
     exact quiet hS (by simp [deriveEff, S3.addAuth, splitEff, SC.view, SC.flat]) rfl
@@ -494,7 +494,7 @@ variable (Θ) in
 as the source of a transport. -/
 def ReadsVO (r : Rec Θ X) (l : Nat) : Prop :=
   ContentLeaf Θ r.pre.S l ∧ ∃ d o, r.demand = some (d, o) ∧
-    ((∃ a p, d = .readV a p ∧ l ∈ region r.pre.S p) ∨ ∃ l', movedFrom r.pre.S d l' = some l)
+    ((∃ a p, (d = .readV a p ∨ ∃ s, d = .follow a p s) ∧ l ∈ region r.pre.S p) ∨ ∃ l', movedFrom r.pre.S d l' = some l)
 
 variable (Θ) in
 /-- `InvalidatesV` (B3.9.2; `B1-R03`): the leaf `l` leaves the content domain. -/

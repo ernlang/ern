@@ -75,7 +75,7 @@ def Head.skel : Head Θ X → SHead
   | .pin d => .pin d
   | .unpin d _ => .unpin d
   | .fin e => .fin e
-  | .ext _ _ => .other
+  | .follow _ _ | .ext _ _ => .other
 
 /-- The skeleton of a plan. -/
 def Plan.skel : Plan Θ X → Skel

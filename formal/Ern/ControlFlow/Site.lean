@@ -268,7 +268,7 @@ instance (x : Nat) (d : ScopeDecl) : Decidable (d.Avoids x) := by unfold ScopeDe
 def Head.opds : Head Θ X → List Opd
   | .value _ _ => []
   | .pure _ os | .ext _ os => os
-  | .readV d | .endV d | .observe d _ | .derive d _ | .release d | .pin d | .join d => [d]
+  | .readV d | .follow d _ | .endV d | .observe d _ | .derive d _ | .release d | .pin d | .join d => [d]
   | .write d e | .store d _ e => [d, e]
   | .rmw d _ _ os => d :: os
   | .cas d _ _ _ e n => [d, e, n]

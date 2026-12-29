@@ -161,6 +161,7 @@ structure LeavingInv (G : Guarded Θ Empty) (c i : Nat) (K : List (Kont Θ Empty
   sub : ∀ e ∈ rest, e ∈ au
   distinct : (rest.map (·.2)).Nodup
   bounded : ∀ e ∈ au, e.2 < σ.st.S.A.length
+  unstored : ∀ e ∈ au, ∀ l, ¬ HeldBy σ.st.S e.2 l
   taken : ∀ e ∈ rest, e.1 ∈ G.names ∧ ∃ p, v e.1 = some (.desig e.2 p) ∧ Outstanding σ.st.S f e.2 p
 
 /-- The activation that evaluates above continuations without open call owns the names of the one at their end. -/
@@ -309,7 +310,8 @@ theorem early_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (hn 
     obtain ⟨-, p, -, r⟩ := hi.taken e he; exact r.lt
   have hgrown : N ≤ σ'.st.S.A.length ∧ M ≤ σ'.st.S.P.length := ⟨Nat.le_trans hi.grown.1 hc.auths, Nat.le_trans hi.grown.2 hc.places⟩
   have hle : (shownBut σ.st.S au).Le (shownBut σ'.st.S au) := shown_le hc
-  have hoth := others_step hP h hA (fun _ h => h.elim) hi.others
+  have hun : ∀ e ∈ au, ∀ l, ¬ HeldBy σ.st.S e.2 l := fun e he => by obtain ⟨-, p, -, ho⟩ := hi.taken e he; exact ho.unstored
+  have hoth := others_step hP h hA (fun _ h => h.elim) (fun _ => open_but hun) hi.others
   have hold : (upTo N M).Le (shownBut σ.st.S au) := ⟨fun b hb => ⟨Nat.lt_of_lt_of_le hb hi.grown.1, fun hm => by
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 hm; exact absurd hb (Nat.not_lt.2 (hi.fresh e he))⟩, fun p hp => ⟨Nat.lt_of_lt_of_le hp hi.grown.2, id⟩⟩
   have hhid : ∀ e ∈ au, ¬ (shownBut σ.st.S au).auth e.2 := fun e he h => h.2 (List.mem_map_of_mem he)
@@ -416,7 +418,7 @@ theorem early_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (hn 
         refine deep (N' := M') (κ := .seq (staging l G.rest)) ?_
         show k.map Kont.bare = _
         rw [show k = M' ++ K' from hk, List.map_append, hb, List.map_append]
-      rcases ctl_step hP h hA (fun _ h => h.elim) hq hq' hu.begun hu hin with ⟨-, hin'⟩ | ⟨-, hkt, hcur⟩
+      rcases ctl_step hP h hA (fun _ h => h.elim) hq hq' hu.begun hu (fun _ => open_but hun) hin with ⟨-, hin'⟩ | ⟨-, hkt, hcur⟩
       · have hstk' : σ'.st.S.stk a.ctx = q'.calls ++ B := by
           rcases step_stack (Ext.empty_lawful m) Ext.empty_keepsFrames hi.live hi.kernel h hq hu hq' (hph ▸ hu) with ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩ | ⟨f₀, h₁, h₂⟩
           · rw [h₁, h₂]; exact hstk
@@ -512,7 +514,7 @@ theorem early_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (hn 
               | failed => exact (by assumption : Empty).elim
               | op hq₀ hr₀ => cases Option.some.inj (hq₀.symm.trans hq); rw [hr] at hr₀; cases hr₀
             refine .inr (.inr ⟨rfl, hnr, w, l, wy, rfl, hy, hl', hk', hi.top, ⟨_, hq'', hu, by rw [hst']; exact hstk, he.2, .inl ⟨rfl, k', hk₁, hk₂, ?_⟩⟩, hoth, fun e he => List.mem_reverse.1 he, ?_,
-              fun e he => Nat.lt_of_lt_of_le (hA _ (List.mem_map_of_mem he)) hc.auths, fun e he => ?_⟩)
+              fun e he => Nat.lt_of_lt_of_le (hA _ (List.mem_map_of_mem he)) hc.auths, by rw [hst']; exact hun, fun e he => ?_⟩)
             · rw [hG.agenda hi.stages hy, ← hi.names, ← List.map_reverse, List.map_map]; rfl
             · rw [List.map_reverse]; exact List.pairwise_reverse.2 (hi.distinct.imp Ne.symm)
             · rw [hst']; exact hi.taken e (List.mem_reverse.1 he)
@@ -669,7 +671,7 @@ theorem leaving_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {y : Way} {rest au
   have hc : Counted σ.st.S σ'.st.S := (run_counted (Ext.empty_lawful m) (.cons h (.nil _))).1
   have hk' : KInvCA σ'.st.S := run_kInvCA (Ext.empty_lawful m) hdd (.cons h (.nil _)) hi.kernel
   have hl' := controlLive_step (Ext.empty_lawful m) hi.live h
-  have hoth := others_step hP h (fun b hb => by obtain ⟨e, he, rfl⟩ := List.mem_map.1 hb; exact hi.bounded e he) (fun _ h => h.elim) hi.others
+  have hoth := others_step hP h (fun b hb => by obtain ⟨e, he, rfl⟩ := List.mem_map.1 hb; exact hi.bounded e he) (fun _ h => h.elim) (fun _ => open_but hi.unstored) hi.others
   have hbd : ∀ e ∈ au, e.2 < σ'.st.S.A.length := fun e he => Nat.lt_of_lt_of_le (hi.bounded e he) hc.auths
   obtain ⟨q, hq, hu, hstk, henv, hpos⟩ := hi.pos
   obtain ⟨B', hB⟩ := hi.top
@@ -694,7 +696,7 @@ theorem leaving_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {y : Way} {rest au
           some ⟨ph, env, pay, .close (some y) (G.act i) ((G.act i : Activation Θ Empty).agenda (some y)), k', n⟩ := by cases ph <;> first | exact hu.elim | rfl
       rw [this] at ht; cases ht
       rw [hag] at hq'
-      exact .inl ⟨⟨hl', hk', ⟨B', hB⟩, ⟨_, hq', hu, by rw [hst]; exact hstk, henv, .inr ⟨rfl, hb⟩⟩, hoth, hi.sub, hi.distinct, hbd, by rw [hst]; exact hi.taken⟩, .inr (silent hr)⟩
+      exact .inl ⟨⟨hl', hk', ⟨B', hB⟩, ⟨_, hq', hu, by rw [hst]; exact hstk, henv, .inr ⟨rfl, hb⟩⟩, hoth, hi.sub, hi.distinct, hbd, by rw [hst]; exact hi.unstored, by rw [hst]; exact hi.taken⟩, .inr (silent hr)⟩
     · simp only at hcur hb hu; subst hcur
       cases rest with
       | nil =>
@@ -725,7 +727,7 @@ theorem leaving_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {y : Way} {rest au
           · exact absurd (congrArg List.length h) (by simp [Ctl.calls])
         have hf : f ∈ σ'.st.S.frames := SC.mem_frames_of (c := a.ctx) (by rw [hstk', hstk]; exact hfc)
         refine .inr (.inl ⟨e, rest, o, ls, fr, rfl, ha, hl', hk', ⟨B', hB⟩, ⟨_, hq', hu, hstk'.trans hstk, henv, .inr ⟨rfl, hb⟩⟩, hoth, fun e he => hi.sub e (.tail _ he),
-          (List.nodup_cons.1 hi.distinct).2, hbd, fun e' he' => ?_⟩)
+          (List.nodup_cons.1 hi.distinct).2, hbd, fun e he => unstored_step hsucc (hi.bounded e he) (hi.unstored e he) nofun, fun e' he' => ?_⟩)
         obtain ⟨g₄, p', g₅, g₆⟩ := hi.taken e' (.tail _ he')
         exact ⟨g₄, p', g₅, outstanding_step hi.kernel hsucc g₆ (fun h => (List.nodup_cons.1 hi.distinct).1 (by
           have h : e.2 = e'.2 := h
@@ -737,7 +739,7 @@ theorem leaving_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {y : Way} {rest au
       · exact h
       · exact absurd (congrArg List.length h) (by simp)
       · exact absurd (congrArg List.length h) (by simp)
-    exact .inl ⟨⟨hl', hk', ⟨B', hB⟩, ⟨q, hq', hu, hstk'.trans hstk, henv, hpos⟩, hoth, hi.sub, hi.distinct, hbd,
+    exact .inl ⟨⟨hl', hk', ⟨B', hB⟩, ⟨q, hq', hu, hstk'.trans hstk, henv, hpos⟩, hoth, hi.sub, hi.distinct, hbd, unstored_others hac h hi.others hi.bounded hi.unstored,
       taken_others hac h hi.others hi.kernel (SC.mem_frames_of (c := c) (by rw [hstk', hstk]; exact hfc)) hi.taken hi.sub⟩, .inl hac⟩
 
 /-- **The withdrawal of the first reservation that is due is legal** (B5.5.3–4; S1 §62.1–5), in the state where it is requested and whatever remains after it: the request of the control is this O3, and nothing
@@ -893,7 +895,7 @@ theorem protocol_run (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (h
 
 /-- Every transition keeps the names of the controls among the identities of the state (B4.5.1). -/
 theorem names_step (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hb : NamesExisting σ) (h : Step P (Ext.empty Θ) m σ a (.running σ')) : NamesExisting σ' := fun d q hq =>
-  others_step (c := d + 1) (HA := fun a => a ∈ ([] : List (Nat × Nat)).map (·.2)) (HP := fun _ => False) hP h (fun _ h => (nomatch h)) (fun _ h => h.elim) (fun d _ q hq => hb d q hq)
+  others_step (c := d + 1) (HA := fun a => a ∈ ([] : List (Nat × Nat)).map (·.2)) (HP := fun _ => False) hP h (fun _ h => (nomatch h)) (fun _ h => h.elim) (fun _ => open_but nofun) (fun d _ q hq => hb d q hq)
     d (Nat.ne_of_lt (Nat.lt_succ_self d)) q hq
 
 /-- The control that enters the protocol (B2.2.2): at its start, or with its region opened. -/

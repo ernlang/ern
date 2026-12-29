@@ -107,7 +107,7 @@ def Head.Mute : Head Θ X → Prop
 
 instance : ∀ h : Head Θ X, Decidable h.Mute
   | .write _ _ | .transfer _ _ | .install _ _ | .readV _ | .endV _ => isTrue trivial
-  | .value _ _ | .pure _ _ | .observe _ _ | .store _ _ _ | .rmw _ _ _ _ | .cas _ _ _ _ _ _ | .join _ | .derive _ _ | .release _ | .split _ _ | .depend _ _ | .pin _ | .unpin _ _
+  | .value _ _ | .pure _ _ | .follow _ _ | .observe _ _ | .store _ _ _ | .rmw _ _ _ _ | .cas _ _ _ _ _ _ | .join _ | .derive _ _ | .release _ | .split _ _ | .depend _ _ | .pin _ | .unpin _ _
   | .fin _ | .ext _ _ => isFalse id
 
 /-- The head is one of those of a preparation (B4.6.1): it is mute, and each of its operands is in `R`, or is one that the activation owns. -/
@@ -606,7 +606,7 @@ value designates. The requests of the boot control are not those of a plan. -/
 def Demand.Inside (R : IdSet) : Demand Θ → Prop
   | .value _ v => v.Inside R
   | .pure f vs => (Θ.pureFn f vs).Inside R
-  | .readV a p | .write a p _ | .observe a p _ | .store a p _ _ | .cas a p _ _ _ _ _ | .derive a p _ | .pin a p | .unpin a p _
+  | .readV a p | .follow a p _ | .write a p _ | .observe a p _ | .store a p _ _ | .cas a p _ _ _ _ _ | .derive a p _ | .pin a p | .unpin a p _
   | .free p a => R.auth a ∧ R.place p
   | .rmw a p _ f vs => (R.auth a ∧ R.place p) ∧ ∀ v v', (Θ.modRes f vs v v').Inside R
   | .endV p => R.place p
@@ -679,7 +679,7 @@ theorem Head.Inside.request {env : Env} (he : EnvIn R O env) {h : Head Θ X} (hh
     cases e <;> exact ho _ (.head _)
   | endV => obtain ⟨t, h, rfl⟩ := Option.map_eq_some_iff.1 hr; exact ⟨_, rfl, (Opd.Inside.desig he (ho _ (.head _)) h).2⟩
   | release => obtain ⟨t, h, rfl⟩ := Option.map_eq_some_iff.1 hr; exact ⟨_, rfl, (Opd.Inside.desig he (ho _ (.head _)) h).1⟩
-  | readV | observe | derive | pin =>
+  | readV | follow | observe | derive | pin =>
     obtain ⟨t, h, rfl⟩ := Option.map_eq_some_iff.1 hr; exact ⟨_, rfl, Opd.Inside.desig he (ho _ (.head _)) h⟩
   | write | store =>
     obtain ⟨t, h, hr⟩ := Option.bind_eq_some_iff.1 hr
@@ -831,13 +831,31 @@ theorem Ctl.Inside.request {P : Program Θ X} {K : List (Kont Θ X)} {q : Ctl Θ
         exact ⟨⟨this.1, this.2.1⟩, this.2.2⟩
       · trivial
 
-/-- What the result of a request designates (S1 §60, §61, §71, §72): places that the request names, and identities that it creates, the
-next ones of the state. -/
+/-- What the read of a pointer field can give (B6.3.5): each authority stored in a place, and the place that it designates at an ordered shape, are in `R`. -/
+def Open (S : SC) (R : IdSet) : Prop := ∀ x l, HeldBy S x l → R.auth x ∧ ∀ s q, pointee S s x = some q → R.place q
+
+theorem Open.mono {S : SC} {R R' : IdSet} (h : Open S R) (hR : R.Le R') : Open S R' := fun x l hx => ⟨hR.1 _ (h x l hx).1, fun s q hq => hR.2 _ ((h x l hx).2 s q hq)⟩
+
+/-- The result of the read of a pointer field: the contents, or the designation that the stored authority gives. -/
+theorem followed_in {S : SC} (h : Open S R) {p : Nat} {s : UnitShape} {vs : List Nat} : (followed S p s vs).Inside R := by
+  unfold followed
+  cases hq : ((unitOf (region S p)).bind (stored S)).bind fun x => (pointee S s x).map fun q => LVal.desig x q with
+  | none => trivial
+  | some v =>
+    obtain ⟨x, hx, hq⟩ := Option.bind_eq_some_iff.1 hq
+    obtain ⟨q, hq', rfl⟩ := Option.map_eq_some_iff.1 hq
+    obtain ⟨l, -, hl⟩ := Option.bind_eq_some_iff.1 hx
+    have hl : HeldBy S x l := by have := List.find?_some hl; exact of_decide_eq_true this
+    exact ⟨(h x l hl).1, (h x l hl).2 s q hq'⟩
+
+/-- What the result of a request designates (S1 §60, §61, §71, §72; B6.3.5): places that the request names, identities that it creates, the
+next ones of the state, and what an authority stored in the state designates. -/
 theorem result_in {c : Nat} {st : Shared} {d : Demand Θ} (hd : d.Inside R ∨ ∃ pr ow s, d = .alloc pr ow s) (hk : KPre c d st) (o : Obs)
     (ha : ∀ a, st.S.A.length ≤ a → a < (effS st.S c d o).A.length → R.auth a)
-    (hp : ∀ p, st.S.P.length ≤ p → p < (effS st.S c d o).P.length → R.place p) : PayIn R (result st.S d o).2 := by
+    (hp : ∀ p, st.S.P.length ≤ p → p < (effS st.S c d o).P.length → R.place p) (hS : (∃ a p s, d = .follow a p s) → Open st.S R) : PayIn R (result st.S d o).2 := by
   intro v hv
   cases d with
+  | follow => cases o <;> first | (cases hv; done) | (cases hv; exact followed_in (hS ⟨_, _, _, rfl⟩))
   | value => rcases hd with hd | ⟨_, _, _, h⟩ <;> cases hv; exact hd; cases h
   | pure => rcases hd with hd | ⟨_, _, _, h⟩ <;> cases hv; exact hd; cases h
   | rmw =>
@@ -988,7 +1006,7 @@ theorem Opd.Inside.rebase (ha : ∀ i, R₀.auth i → R.auth (a + i)) (hp : ∀
   | .var x, h | .nth x _, h => show x ∉ O.names from hO.1 ▸ h
 
 theorem Head.opds_rebase : ∀ h : Head Θ X, (h.rebase a p).opds = h.opds.map (·.rebase a p)
-  | .value _ _ | .pure _ _ | .ext _ _ | .readV _ | .endV _ | .observe _ _ | .derive _ _ | .release _ | .pin _ | .join _ | .write _ _
+  | .value _ _ | .pure _ _ | .ext _ _ | .readV _ | .follow _ _ | .endV _ | .observe _ _ | .derive _ _ | .release _ | .pin _ | .join _ | .write _ _
   | .store _ _ _ | .rmw _ _ _ _ | .cas _ _ _ _ _ _ | .transfer _ _ | .depend _ _ | .install _ _ | .unpin _ _
   | .fin (.release _) | .fin (.endV _) => rfl
   | .split d rs => by simp [Head.rebase, Head.opds, List.map_flatten]

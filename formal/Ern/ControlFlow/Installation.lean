@@ -297,7 +297,7 @@ theorem plain_step {c x : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : 
       · rw [List.getElem?_append_left hj] at hy; exact h.holds j y hy ya q hh hq
       · rw [List.getElem?_append_right hj] at hy; exact hl y (List.mem_of_getElem? hy) hh
     cases d with
-    | value | pure | readV | observe | join | write | store | rmw | depend | pin | unpin => exact same (by rw [hS]; rfl)
+    | value | pure | readV | follow | observe | join | write | store | rmw | depend | pin | unpin => exact same (by rw [hS]; rfl)
     | cas => exact same (by rw [hS]; cases o <;> first | rfl | (rename_i b; cases b <;> rfl))
     | derive | bootDerive => exact appended [_] (by rw [hS]; rfl) fun z hz e => by rw [List.mem_singleton.1 hz] at e; cases e
     | split => exact appended _ (by rw [hS]; rfl) fun z hz e => by obtain ⟨r, -, rfl⟩ := List.mem_map.1 hz; cases e

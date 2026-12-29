@@ -51,7 +51,7 @@ def eventOf (d : Demand (capΘ at4 sat ends)) (o : Obs) : Event := match d with
   | .bootEnter ps ls => .enter ps ls.length
   | .enter ps s => .enter ps s.length
   | .bootExit | .exit => .exit
-  | .readV a p => .read a p
+  | .readV a p | .follow a p _ => .read a p
   | .write a p vs => .write a p vs
   | .cas _ p _ _ _ _ _ => .swap p (match o with | .cas _ b => b | _ => false)
   | .endV p => .endV p
@@ -79,7 +79,7 @@ def eventsOf (h : List (Config (Ctl (capΘ at4 sat ends) Empty) × Act (capΘ at
 def foresee (P : Program (capΘ at4 sat ends) Empty) (σ : Config (Ctl (capΘ at4 sat ends) Empty)) (a : List Bool) : Obs × List Bool := match σ.Q 0 with
   | none => (.none, a)
   | some q => match tauStep q, request P q with
-    | none, some (.core (.readV _ p)) => (.content ((region σ.st.S p).map fun l => (σ.st.V l).getD 0), a)
+    | none, some (.core (.readV _ p)) | none, some (.core (.follow _ p _)) => (.content ((region σ.st.S p).map fun l => (σ.st.V l).getD 0), a)
     | none, some (.core (.cas _ _ _ _ _ e _)) => (match a with | true :: _ => .cas e true | _ => .cas 0 false, a.tail)
     | _, _ => (.none, a)
 
@@ -132,6 +132,7 @@ theorem ready_any {P : Program (capΘ at4 sat ends) Empty} {c : Nat} {o : Obs} {
           have ha := h.2.2.2.2.1
           unfold AdmCheck at ha ⊢
           split at ha
+          · exact ha
           · exact ha
           · exact ⟨nofun, ha.2⟩
           all_goals first | exact ha | exact fun h => (nomatch h)

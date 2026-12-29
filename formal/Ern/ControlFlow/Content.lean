@@ -663,6 +663,7 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
   | value τ v => exact unchanged hS hV
   | pure f args => exact unchanged hS hV
   | readV a p => exact unchanged hS hV
+  | follow a p s => exact unchanged hS hV
   | observe a p ord => exact unchanged hS hV
   | join d => exact unchanged hS hV
   | write a p vs =>

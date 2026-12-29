@@ -1457,6 +1457,7 @@ obligation (S1 §75). An O2 takes the designation of its source, then the places
 numbers are declared (S1 §61). -/
 inductive Form where
   | readV
+  | follow (s : UnitShape)
   | write
   | endV
   | observe (ord : MemOrder)
@@ -1493,6 +1494,7 @@ theorem groups_sizes {α : Type} : ∀ {ns : List Nat} {l : List α} {gs : List 
 /-- The head of a source operation from its operands in the order of B1.5. -/
 def Form.head : Form Θ → List Opd → Option (Head Θ X)
   | .readV, [d] => some (.readV d)
+  | .follow s, [d] => some (.follow d s)
   | .write, [d, e] => some (.write d e)
   | .endV, [d] => some (.endV d)
   | .observe ord, [d] => some (.observe d ord)
@@ -1511,7 +1513,7 @@ def Form.head : Form Θ → List Opd → Option (Head Θ X)
 
 /-- Whether a source operation completes with a value (B1.1.4). -/
 def Form.valued : Form Θ → Bool
-  | .readV | .observe _ | .rmw _ _ | .derive _ | .split _ | .pin => true
+  | .readV | .follow _ | .observe _ | .rmw _ _ | .derive _ | .split _ | .pin => true
   | _ => false
 
 mutual
@@ -1606,6 +1608,7 @@ def Head.kind : Head Θ X → Kind Θ
   | .value τ v => .value τ v
   | .pure f _ => .pure f
   | .readV _ => .op .readV
+  | .follow _ s => .op (.follow s)
   | .write _ _ => .op .write
   | .endV _ => .op .endV
   | .observe _ ord => .op (.observe ord)
@@ -1821,7 +1824,7 @@ theorem Form.head_kind {h : Form Θ} {os : List Opd} {hd : Head Θ X} (e : h.hea
     hd.kind = .op h ∧ ∀ x args, hd ≠ .ext x args := by
   unfold Form.head at e
   split at e
-  case h_10 ns d ps =>
+  case h_11 ns d ps =>
     obtain ⟨gs, hg, rfl⟩ := Option.map_eq_some_iff.1 e
     exact ⟨by simp [Head.kind, (groups_sizes hg).1], by simp⟩
   all_goals first | cases e; exact ⟨rfl, by simp⟩ | cases e

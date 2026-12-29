@@ -113,6 +113,7 @@ theorem Rep.head {i : Nat} {h : Head Θ Empty} {x : Option Nat} {a f : Plan Θ E
   cases h with
   | ext y => exact y.elim
   | join d => exact absurd (ho (.unsupported, .ff) (by simp [demands])) Query.true_ff
+  | follow d s => exact absurd (ho (.unsupported, .ff) (by simp [demands])) Query.true_ff
   | value τ v =>
     have hdm : G.domain i = true := Query.true_when.1 (ho (.contract, _) (by simp only [demands]; exact List.mem_singleton_self _))
     refine ⟨.value τ v, rfl, ⟨trivial, encap_of_no_entry hp.lib trivial, hf.value τ v rfl hdm⟩, id, noUncovered rfl trivial, fun ob w st' _ hs' => ⟨ρ, ?_, .refl⟩⟩
@@ -532,7 +533,7 @@ theorem head_caller {K : Skel} {i : Nat} {h : Head Θ Empty} {x : Option Nat} {w
     | fin e => cases e with
       | endV => exact ending_caller
       | release => exact fun _ h => nomatch h
-    | release => exact fun _ h => nomatch h
+    | release | follow => exact fun _ h => nomatch h
     | derive d m =>
       refine also (giving_caller (fun k e he => ?_) newRight_caller)
       simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_map] at he

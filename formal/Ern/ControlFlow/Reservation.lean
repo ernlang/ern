@@ -46,7 +46,7 @@ theorem untouched_step {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w 
   have pins : st'.S.pins = st.S.pins → (st.S.flat.pin l = false → st'.S.flat.pin l = false) := fun e h => by
     unfold S3.pin at h ⊢; rw [show st'.S.flat.pins = st.S.flat.pins from e]; exact h
   cases r with
-  | value | pure | readV | observe | join =>
+  | value | pure | readV | follow | observe | join =>
     exact ⟨by rw [hS]; rfl, fun _ => by rw [hV]; rfl, pins (by rw [hS]; rfl)⟩
   | derive | split | depend | bootDerive => exact ⟨by rw [hS]; rfl, fun _ => by rw [hV]; rfl, pins (by rw [hS]; rfl)⟩
   | pin a p =>

@@ -273,6 +273,7 @@ against the current state at the operation (`Eval.region`).
 
 * `value`, `pure`: the forms `value` and `local` (B1.7);
 * `readV`, `write`, `endV`: O9, O10 and O12 on ordinary contents (B1.4.2–5);
+* `follow`: the same O9 on a pointer field, whose result is the designation that the authority stored there gives, for the ordered shape `s` that the field declares (B1.1.4–6; B3.9.1; B6.3.5);
 * `observe`, `store`, `rmw`, `cas`: the shared observation C37, the store without read, the
   unconditional RMW and the CAS (B1.4.6–8; S2 C37, C39);
 * `join`: C8 (B1.3);
@@ -292,6 +293,7 @@ inductive Demand where
   | value (τ : Θ.LTy) (v : LVal)
   | pure (f : Θ.PureOp) (args : List LVal)
   | readV (a p : Nat)
+  | follow (a p : Nat) (s : UnitShape)
   | write (a p : Nat) (vs : List Nat)
   | endV (p : Nat)
   | observe (a p : Nat) (ord : MemOrder)
@@ -328,6 +330,7 @@ inductive Head where
   | value (τ : Θ.LTy) (v : LVal)
   | pure (f : Θ.PureOp) (args : List Opd)
   | readV (d : Opd)
+  | follow (d : Opd) (s : UnitShape)
   | write (d e : Opd)
   | endV (d : Opd)
   | observe (d : Opd) (ord : MemOrder)
@@ -629,6 +632,7 @@ def Head.rebase (a p : Nat) : Head Θ X → Head Θ X
   | .value τ v => .value τ (v.rebase a p)
   | .pure f args => .pure f (args.map (·.rebase a p))
   | .readV d => .readV (d.rebase a p)
+  | .follow d s => .follow (d.rebase a p) s
   | .write d e => .write (d.rebase a p) (e.rebase a p)
   | .endV d => .endV (d.rebase a p)
   | .observe d o => .observe (d.rebase a p) o
@@ -899,6 +903,7 @@ def Head.request (env : Env) : Head Θ X → Option (Req Θ X)
   | .value τ v => some (.core (.value τ v))
   | .pure f args => (evalAll env args).map fun vs => .core (.pure f vs)
   | .readV d => ((d.eval env).bind LVal.desig?).map fun t => .core (.readV t.1 t.2)
+  | .follow d s => ((d.eval env).bind LVal.desig?).map fun t => .core (.follow t.1 t.2 s)
   | .write d e => ((d.eval env).bind LVal.desig?).bind fun t =>
       ((e.eval env).bind LVal.data?).map fun vs => .core (.write t.1 t.2 vs)
   | .endV d => ((d.eval env).bind LVal.desig?).map fun t => .core (.endV t.2)
@@ -928,9 +933,9 @@ def Head.request (env : Env) : Head Θ X → Option (Req Θ X)
   | .ext x args => (evalAll env args).map fun vs => .ext x vs
 
 /-- The heads of the forms of B1.4 and of B1.7: all but the authority operations O1–O5, O8, O15 and O16 in
-user code, and the inserted ends of rights. -/
+user code, the read of a pointer field, and the inserted ends of rights. -/
 def Head.Basic : Head Θ X → Prop
-  | .derive _ _ | .release _ | .split _ _ | .transfer _ _ | .depend _ _ | .install _ _ | .pin _
+  | .follow _ _ | .derive _ _ | .release _ | .split _ _ | .transfer _ _ | .depend _ _ | .install _ _ | .pin _
   | .unpin _ _ | .fin _ => False
   | _ => True
 

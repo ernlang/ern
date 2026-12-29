@@ -224,12 +224,14 @@ theorem renders_start (hdd : DDSound Θ.ks.toK) {g : Func Θ Empty} (hg : g.Chan
     exact ⟨k, hk, (g.slot.out_rebase).symm⟩
   have hpro := prologue_aside (O := (g.slotAt σ.st.S.A.length σ.st.S.P.length).own s (g.env σ.st.S.A.length σ.st.S.P.length t)) hg.result (fun x hx y _ => by rw [hx]; nofun) hnew
     (fun k hk hh => hh.2 ⟨Nat.le_add_right _ _, Nat.add_lt_add_left hk _⟩) htin
-  refine ⟨hl', hk', ⟨(hform.2.2.2.1 s (List.mem_of_getElem? hpart)), ?_, ?_⟩, ⟨_, hq', hu, ?_, ⟨[], rfl⟩, ⟨g.env σ.st.S.A.length σ.st.S.P.length t, [], _, rfl, rfl, env_aside hg.result hnew htin, nofun,
+  refine ⟨hl', hk', ⟨(hform.2.2.2.1 s (List.mem_of_getElem? hpart)), ?_, ?_⟩, ?_, ⟨_, hq', hu, ?_, ⟨[], rfl⟩, ⟨g.env σ.st.S.A.length σ.st.S.P.length t, [], _, rfl, rfl, env_aside hg.result hnew htin, nofun,
     ⟨hpro.2, fun y _ => nofun, hbody⟩, trivial⟩, ?_⟩, fun d hd q₁ hq₁ => ?_, fun t' ht' => ?_⟩
   · show Lodged σ'.st.S σ.st.S.nF (σ.st.S.A.length + g.stage) (σ.st.S.P.length + g.place g.stage)
     rw [hS]; exact (frame_placed hform hk hpre hkl).1.lodged
   · show Grafted σ'.st.S.P (σ.st.S.P.length + g.place g.stage) s
     rw [hS]; exact Func.grafted hform (parents_before hk.1.1.2) hpart
+  · show Childless σ'.st.S (σ.st.S.A.length + g.stage)
+    rw [hS]; exact (frame_placed hform hk hpre hkl).1.childless
   · show σ'.st.S.stk a.ctx = σ.st.S.nF :: q.calls ++ B
     rw [hS, PreservationAux.enter_stk hpre.callerLive]; simp [hstk]
   · exact .entering rfl rfl hpro.1 hg.rends.rebase

@@ -114,7 +114,7 @@ instance honest {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Bo
   | .pure (.at n) _ => isFalse fun h => absurd (h ⟨(· = 0), (· = 0)⟩ [.desig 0 0, .data [0]] (by simp [LVal.Inside])).2 (by simp)
   | .rmw _ _ _ _ => isTrue fun _ _ _ _ _ => trivial
   | .ext x _ => x.elim
-  | .value _ _ | .readV _ | .write _ _ | .endV _ | .observe _ _ | .store _ _ _ | .cas _ _ _ _ _ _ | .join _ | .derive _ _ | .release _
+  | .value _ _ | .readV _ | .follow _ _ | .write _ _ | .endV _ | .observe _ _ | .store _ _ _ | .cas _ _ _ _ _ _ | .join _ | .derive _ _ | .release _
   | .split _ _ | .transfer _ _ | .depend _ _ | .install _ _ | .pin _ | .unpin _ _ | .fin _ => isTrue trivial
 
 instance (g : FuncC) : Decidable g.Local := inferInstanceAs (Decidable (g.body.Inside (upTo g.parts.length g.frame.length) .none))

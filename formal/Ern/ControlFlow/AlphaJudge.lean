@@ -457,7 +457,7 @@ theorem headEff_ren {i : Nat} {h : Head Θ X} {x : Option Nat} :
   | unpin d t =>
     refine ⟨fun a => ?_, rfl⟩
     cases a <;> simp only [headEff, Head.ren, Atom.ren, onOblig_ren, Query.ren_not, Query.ren_tt]
-  | join t | ext y os => exact .nil
+  | join t | follow d s | ext y os => exact .nil
 
 theorem creating_ren {i : Nat} {u : UnitDecl} : Eff.Follows f (creating (Γ.ren f) (P.ren f) (G.ren f) i (u.ren f)) (creating Γ P G i u) := by
   unfold creating
@@ -819,7 +819,7 @@ theorem demands_ren {i : Nat} {h : Head Θ X} : demands (Γ.ren f) (P.ren f) (G.
   | unpin d t =>
     simp only [demands, Head.ren, dues_append, one, dues_nil, modifying_ren hR, show (G.ren f).ended = G.ended from rfl]
     simp only [Obl.ren, show onOblig (t.ren f) = fun a => (onOblig t a).ren f from funext fun _ => onOblig_ren]; push
-  | join t | ext y os => rfl
+  | join t | follow d s | ext y os => rfl
 
 theorem dueAt_ren : ∀ {k : List SKont}, dueAt (Γ.ren f) (P.ren f) (k.map (·.ren f)) = dueAt Γ P k
   | [] => rfl
