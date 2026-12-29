@@ -82,6 +82,13 @@ def Shows (ties : Nat → Entering → Pat → List (Option Nat) → Bool) (asso
 
 theorem tabled_ok (h : Shows ties assoc) : Tabled (tabled os assoc) (offered os) ties := ⟨fun f K hK => by show (offered os f).map _ = _; rw [hK]; rfl, h, fun _ _ _ h => h⟩
 
+/-- **The conformity to a public contract, for each instance of its parameters** (B4.3): the function implements it from every state that satisfies the public condition of the O6 and the precondition. -/
+def Conforms (os : List Offer) (assoc : Nat → Nat → Entering → Shared → Prop) (m : Mach) (o : Offer) : Prop := ∀ (lam : Nat × Sense) (c : Nat) (t : Entering) (st : Shared), Admits (Θ := Θf) o.T.sig c t st → o.T.pact.pre lam c t st →
+  ∃ D A Out O, Implements (tabled os assoc) (Ext.empty Θf) m o.F ⟨o.T.pact, lam, c, t, st⟩ D A Out O
+
+theorem Agreed.conforms (ha : Agreed os ties) (hshow : Shows ties assoc) {o : Offer} (ho : o ∈ os) : Conforms os assoc m o := fun _ _ _ _ hadm hpre =>
+  Terms.implements (tabled_ok hshow) (ha.formed o ho).2 (ha.serves o ho) hadm hpre
+
 /-- **Each function is verified against its public contract** (B4.3). -/
 theorem Agreed.verified (ha : Agreed os ties) (hshow : Shows ties assoc) (hP : P.funs = os.map (·.F)) (hs : P.Sited) {f : Nat} {K : Pact Θf Empty} (hK : (tabled os assoc).pacts f = some K) :
     ∃ F, P.resolve f = some F ∧ Verified (tabled os assoc) (Ext.empty Θf) m K F := by
@@ -330,5 +337,37 @@ theorem front_grounded {names : Names} (hP : ∀ x, P.entryEnv x = look names x)
   exact LVal.Inside.mono hle (hn t (List.mem_of_find?_eq_some ht))
 
 end
+
+/-! ## The entries that an execution reaches -/
+
+/-- The control is at a call of the function `f`. -/
+def atCall (f : Nat) (σ : Config (Ctl Θf Empty)) : Bool := match σ.Q 0 with
+  | some q => (match q.cur with
+    | .run (.call cl) => decide (cl.fn.target q.env = some f) && decide (q.phase = .entry)
+    | _ => false)
+  | none => false
+
+/-- An execution of `P` reaches an entry of a function of contract `T`, whose precondition holds in a state that satisfies `φ`. -/
+def Entered (P : Program Θf Empty) (m : Mach) (T : Terms) (φ : Shared → Prop) : Prop := ∃ h σ t lam, Ern.ControlFlow.Run (Step P (Ext.empty _) m) (.running P.init) h (.running σ) ∧ T.pact.pre lam 0 t σ.st ∧ φ σ.st
+
+/-- The precondition of each call of an accepted program holds at the O6 that its execution reaches (B1.7; B4.3). -/
+theorem entered_at {P : Program Θf Empty} {m : Mach} {D : Dom Θf Empty} (hS : SafeAccepted D (Ext.empty Θf) m P) {f : Nat} {T : Terms} (hK : D.pacts f = some T.pact) (n : Nat) (a : List Bool) {φ : Shared → Prop} [DecidablePred φ]
+    (h : ((Paths.walk P .typed n a P.init []).map fun t => atCall f t.2 && decide (φ t.2.st)) = some true) : Entered P m T φ := by
+  obtain ⟨⟨l, σ⟩, h₁, h₂⟩ := Option.map_eq_some_iff.1 h
+  obtain ⟨h₂, h₃⟩ := Bool.and_eq_true_iff.1 h₂
+  have hr := Ern.Corpus.ControlFlow.runs_run (Paths.runs_any m (Paths.walk_spec h₁).1)
+  rw [(Paths.walk_spec h₁).2.2] at hr
+  unfold atCall at h₂
+  split at h₂
+  · rename_i q hq
+    split at h₂
+    · rename_i cl hc
+      obtain ⟨g₁, g₂⟩ := Bool.and_eq_true_iff.1 h₂
+      obtain ⟨K, F, t, lam, hf, -, -, hp, -, -, -, hpre⟩ := accepted_selects hS hr hq (by rw [of_decide_eq_true g₂]; trivial) hc
+      cases hf.symm.trans (of_decide_eq_true g₁)
+      cases hp.symm.trans hK
+      exact ⟨_, σ, t, lam, hr, hpre, of_decide_eq_true h₃⟩
+    · cases h₂
+  · cases h₂
 
 end Ern.Corpus.ControlFlow.Roles

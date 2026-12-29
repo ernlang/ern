@@ -526,7 +526,17 @@ theorem call_sound (hW : Owes W G r B c) {R R' : Run} {cl : Call} (ha : G.call R
         have hiq : ∀ {k}, k < C.q.P.length → H.iq.getD k 0 < R.p.P.length := fun hk => (hced.2.1.1 _ hk).1
         have hlt : ∀ {k}, k < C.q.P.length → r.q (H.iq.getD k 0) < pt.st.S.P.length := fun hk => h₃.fit.lenP _ (hiq hk)
         have hoff : Offered C r' T.sig c (t.on ⟨α, r.q, r.v⟩) pt.st := by
-          refine ⟨hon, by rw [Entering.ceded_on]; exact hseen, h₃.calm, fun k hk hl => ?_, Hint.code_small hv hcode, fun x hx => ?_, fun x hx => ?_, fun k hk => h₃.fit.frame (pframe_iff.1 (hhome k hk))⟩
+          refine ⟨hon, by rw [Entering.ceded_on]; exact hseen, h₃.calm, h₃.live, fun a ha y hy => ?_, fun k hk hl => ?_, Hint.code_small hv hcode, fun x hx => ?_, fun x hx => ?_, fun k hk => h₃.fit.frame (pframe_iff.1 (hhome k hk))⟩
+          · rw [Entering.ceded_on] at ha
+            obtain ⟨a₀, ha₀, rfl⟩ := List.mem_map.1 ha
+            obtain ⟨b, hb', rfl⟩ := hceded a₀ ha₀
+            obtain ⟨⟨h₁, -⟩, -, g⟩ := hb b hb'
+            obtain ⟨z, hz⟩ : ∃ z, R.p.A[b.auth]? = some z := ⟨_, List.getElem?_eq_getElem h₁.2⟩
+            rw [hz] at g
+            obtain ⟨y', hy', -, hr⟩ := h₃.fit.row _ z h₁.1 hz
+            cases hy'.symm.trans hy
+            obtain ⟨-, -, -, h, -⟩ := hr g.1
+            rw [g.2.2.1] at h; exact h
           · have h₀ := h₄ _ (hiq hk) (hleaf hk hl)
             have hf₀ := hfill k hk
             cases hcv : C.V.getD k none with
@@ -577,9 +587,9 @@ theorem call_sound (hW : Owes W G r B c) {R R' : Run} {cl : Call} (ha : G.call R
               rw [he] at hf
               match v, hf with
               | .data [n], hf => cases hf; exact congrArg some (hv.lit hnm.2)
-        · obtain ⟨C', hC', -, hret'⟩ := hpost
+        · obtain ⟨C', hC', -, -, hret'⟩ := hpost
           cases (show T.cases[H.case]? = some C' from hC').symm.trans hC
-          obtain ⟨⟨α', hL⟩, hcont, hkept, hpref⟩ := hret'
+          obtain ⟨⟨α', hL⟩, -, hcont, -, hkept, hpref⟩ := hret'
           have hnew := h₃.resume hced hret hdesc hL
           have hlen : (R.p.resume C.q C.q' H.ia H.iq).A.length = R.p.A.length + (C.q'.A.length - C.q.A.length) := by simp [Pat.resume]
           have hlenA : R.p.A.length ≤ (R.p.resume C.q C.q' H.ia H.iq).A.length := by rw [hlen]; exact Nat.le_add_right ..

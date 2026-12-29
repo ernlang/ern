@@ -539,7 +539,8 @@ theorem closes_leaves (hf : F.sig = T'.sig) (ho : Offered C r T'.sig c t st₀) 
     | none => rw [hv] at h₄; exact fun e => h₄ ((hV.due ho.reads (hold hk) (hleaf hk hl)).1 e)
     | some v => rw [hv] at h₄; have h₄ : R.V.getD k none = some v := h₄; rw [h₄] at h₃; exact h₃
   have hret : Returned C r c st₀ (h ++ [Rec.of c .exit o pt.st st']) st' := by
-    refine ⟨⟨_, L⟩, hcont, fun k hk hn => (hVold (hw.known.2 k hk)).trans (hs.kept k hk hn), fun x hx l hl hn => ?_⟩
+    have hl' : st'.S.stk c = (st₀.S.view c).top :: B := (L.stacks c).trans hB
+    refine ⟨⟨_, L⟩, by rw [SC.view_top hl']; exact SC.mem_frames_of (c := c) (by rw [hl']; exact .head _), hcont, ho.reads, fun k hk hn => (hVold (hw.known.2 k hk)).trans (hs.kept k hk hn), fun x hx l hl hn => ?_⟩
     rcases List.mem_append.1 hx with hx | hx
     · exact hs.prefixes x hx l hl hn
     · cases List.mem_singleton.1 hx; exact (hVold hl).trans (hs.still hl hn)
@@ -549,7 +550,7 @@ theorem closes_leaves (hf : F.sig = T'.sig) (ho : Offered C r T'.sig c t st₀) 
     obtain ⟨g₁, g₂⟩ := hsites.locate L.fit.order (s := s) (by rw [z₁]; exact hd) _ j (Nat.lt_succ_self _)
     exact ⟨by rw [g₁, e]; rfl, g₂ l e⟩
   have hargd : ∀ d ∈ C.t.dest, (r.a d.1, r.q d.2) ∈ t.dest := fun d hd => by rw [ho.args]; show C.t.dest.map _ = _; rw [Option.mem_def.1 hd]; rfl
-  refine ⟨C.i, ?_, ⟨C, hC, rfl, hret⟩, ?_, fun he => ?_⟩
+  refine ⟨C.i, ?_, ⟨C, hC, ho.args, rfl, hret⟩, ?_, fun he => ?_⟩
   · show T'.sig.Gives t st' C.i
     unfold Case.Gives at hgive
     unfold Sig.Gives

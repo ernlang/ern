@@ -42,11 +42,13 @@ structure Terms where
   sig : Sig
   cases : List Case
 
-/-- **The precondition** (B4.3): the operands are those of the case, on the identities of the caller; the state that the callee sees contains the pattern, with its contents; the context is alone and nothing is locked; and the places that the callee can fill by an O4 are in the frame of the caller. -/
+/-- **The precondition** (B4.3): the operands are those of the case, on the identities of the caller; the state that the callee sees contains the pattern, with its contents; the context is alone and nothing is locked; the frame of the caller is the current one, and holds what it yields; and the places that the callee can fill by an O4 are in the frame of the caller. -/
 structure Offered (C : Case) (r : Sense) (g : Sig) (c : Nat) (t : Entering) (st : Shared) : Prop where
   args : t = C.t.on r
   seen : Fit C.q r.a r.q (entry st.S c (t.ceded g)) c
   calm : Calm c st
+  live : (st.S.view c).top ∈ st.S.frames
+  yielded : ∀ a ∈ t.ceded g, ∀ y, st.S.A[a]? = some y → y.holder = .frame (st.S.view c).top
   contents : Contents C.q r.q r.v C.V st
   reads : Reads r.v
   sums : ∀ x ∈ C.sums, r.v x.2.2 = r.v x.1 + r.v x.2.1 ∧ r.v x.2.2 < 49
@@ -56,10 +58,12 @@ structure Offered (C : Case) (r : Sense) (g : Sig) (c : Nat) (t : Entering) (st 
 /-- **The relation on the prefixes** (B4.3, "Prefix effects"): no operation changes the content of an existing leaf that the case does not name. -/
 def Unchanged (C : Case) (r : Sense) (st : Shared) (h : Past Θf Empty) : Prop := ∀ x ∈ h, ∀ l < st.S.P.length, (∀ k ∈ C.eff, l ≠ r.q k) → x.post.V l = st.V l
 
-/-- **The relation of the outcome** (B4.3; B4.7.2): the state after the O7 contains the pattern of the outcome, with its contents, and the rest is the same. -/
+/-- **The relation of the outcome** (B4.3; B4.7.2): the state after the O7 contains the pattern of the outcome, with its contents, the frame of the caller is the current one, and the rest is the same. -/
 structure Returned (C : Case) (r : Sense) (c : Nat) (st : Shared) (h : Past Θf Empty) (st' : Shared) : Prop where
   left : ∃ α' : Nat → Nat, Left C.q C.q' r.a r.q α' c st st'
+  live : (st'.S.view c).top ∈ st'.S.frames
   contents : Contents C.q' r.q r.v C.V' st'
+  reads : Reads r.v
   kept : ∀ k < C.q.P.length, k ∉ C.eff → st'.V (r.q k) = st.V (r.q k)
   prefixes : Unchanged C r st h
 
@@ -70,7 +74,7 @@ def Terms.pact (T : Terms) : Pact Θf Empty where
   pre lam c t st := ∃ C, T.cases[lam.1]? = some C ∧ Offered C lam.2 T.sig c t st
   during lam _ _ st h := ∀ C ∈ T.cases[lam.1]?, Unchanged C lam.2 st h
   halts _ _ _ _ _ _ := False
-  post lam c _ st i h st' := ∃ C, T.cases[lam.1]? = some C ∧ i = C.i ∧ Returned C lam.2 c st h st'
+  post lam c t st i h st' := ∃ C, T.cases[lam.1]? = some C ∧ t = C.t.on lam.2 ∧ i = C.i ∧ Returned C lam.2 c st h st'
   bound _ lam _ _ st := fun s x => ∃ C ∈ T.cases[lam.1]?, allowed C.rets lam.2.a lam.2.q st s x
 
 end Ern.Corpus.ControlFlow.Roles
