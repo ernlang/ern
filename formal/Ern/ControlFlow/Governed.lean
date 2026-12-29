@@ -1,3 +1,4 @@
+import Ern.ControlFlow.Projection
 import Ern.ControlFlow.Residue
 import Ern.ConcurrencyModel.Capability
 
@@ -195,7 +196,8 @@ variable (W : Crew Θ X)
 * `clear`: at the start of each transfer, no frame of another context keeps a derivative on the storage that follows the source (R1-M). The destination frame is new: it is neither that of the source nor one of its ancestors;
 * `given`: after the yields, no frame of the creator keeps one on what the created context has received (R1-M);
 * `needs`: the created context has the capability of each entry need that the contract of its function declares (R1-A.1);
-* `returns`: nothing depends on an authority whose end the contract promises before the C7, from whenever the dependency is (R1-A.2). -/
+* `returns`: nothing depends on an authority whose end the contract promises before the C7, from whenever the dependency is (R1-A.2);
+* `unmasked`: no frame of the creator keeps a derivative on an old leaf of a source that the created context reaches (R2; B7.3): the witness of such a source is not separate. -/
 structure Lending (c : Nat) (ps : List Nat) (s : UnitShape) (vs : List (Nat × Nat × Nat)) (st : Shared) : Prop where
   clear : ∀ x ∈ transferPoints c (spawnCreate st.S c (s.at st.S.P.length)) (boards st.S vs), Unlent x.1 c x.2.1
   given : ∀ v ∈ boards st.S vs, ∀ x ∈ List.range (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)).A.length,
@@ -204,6 +206,8 @@ structure Lending (c : Nat) (ps : List Nat) (s : UnitShape) (vs : List (Nat × N
     Access.Allows (cap (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)) st.L.reg st.S.C.length n.1) n.2
   returns : ∀ u K, W.cast st.S.C.length = some u → W.tasks u.fn = some K → ∀ v ∈ u.args.args, v.1 ∈ K.returns → ∀ d ∈ v.2.desig?, ∀ q ∈ List.range st.S.P.length,
     (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)).flat.Usable q → d.1 ∉ (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)).D q
+  unmasked : ∀ v ∈ boards st.S vs, ∀ l ∈ region st.S v.1, Projected st.S ((boards st.S vs).map (·.1)) ps [] l → ∀ x ∈ List.range (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)).A.length,
+    Withheld (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)) (st.S.stk c) x → l ∉ (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)).flat.afp x
 
 /-- **The discipline of the request `d` of the context `c`** in the state `st`, after its operations `h` (B7.2, B7.21, B7.33). It is asked beside the legality of the request, and never replaces it:
 

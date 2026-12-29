@@ -143,14 +143,46 @@ theorem Movement.within (hk : KInvCA S) (hu : S.flat.Usable src ∧ S.flat.Usabl
     simp only [OptP] at this
     rw [hpf, hfq] at this; exact this
 
+/-- The conditions of `Movement`, without the ordinary exercise of the destination: those that a transfer of a creation shares with an O4 (S2 C5, items 1 to 4; B7.5, phase 2). -/
+structure Passage (k : K) (S : SC) (c src dst : Nat) : Prop where
+  usable : S.flat.Usable src ∧ S.flat.Usable dst
+  right : ∃ g, Grounds (S.view c) .modify src g
+  shape : SameShape S.P src dst
+  init : ∀ l ∈ region S src, S.I l = .init
+  blank : ∀ l ∈ region S dst, S.I l ≠ .init
+  pins : ∀ l ∈ region S src, ¬ k.Pinned l ∧ S.flat.pin l = false
+  inner : ∀ q, S.flat.Usable q → GoesWith S.P src q → ∀ x, Bearing S x q → (∀ z, S.A[S.flat.effAnchor x]? = some z → ∀ p, z.holder = .place p → ¬ GoesWith S.P src p) → EffAnchorOKC S x (S.flat.pframe dst)
+  outer : ∀ q, S.flat.Usable q → ¬ GoesWith S.P src q → ∀ x, Bearing S x q → ∀ z p, S.A[S.flat.effAnchor x]? = some z → z.holder = .place p → GoesWith S.P src p → ∀ f g, S.flat.pframe dst = some g → S.flat.pframe q = some f → S.ancestorC g f
+  apart : ¬ OwnedIn S.P src dst
+  alone : ∀ (j r r' : Nat) (y : Authority), S.A[j]? = some y → y.active = true → y.holder = .place r → partOf S.P r src → corr S.P src dst r = some r' → ∀ l ∈ y.footprint, ¬ partOf S.P l r'
+
+theorem Movement.passage (h : Movement k S c src dst) : Passage k S c src dst := ⟨h.usable, h.right, h.shape, h.init, h.blank, h.pins, h.inner, h.outer, h.apart, h.alone⟩
+
+/-- What the nine points of S1 §63 ask for, but the exercise of the destination (S2 C5, items 1 to 4). -/
+structure PassageOK (k : K) (S : SC) (c src dst : Nat) : Prop where
+  srcUsable : (S.view c).Usable src
+  dstUsable : (S.view c).Usable dst
+  srcRight : HasRight (S.view c) .modify src
+  sameShape : SameShape (S.view c).P src dst
+  srcInit : ∀ l ∈ footprint (S.view c).P src, (S.view c).I l = .init
+  dstNotInit : ∀ l ∈ footprint (S.view c).P dst, (S.view c).I l ≠ .init
+  disjoint : ¬ overlap (S.view c).P src dst
+  noOutsideDerived : ∃ g ∈ List.range (S.view c).A.length, Grounds (S.view c) .modify src g ∧ ∀ j ∈ List.range (S.view c).A.length, ActiveDerivedOutside (S.view c) src j → RightChain (S.view c) g j
+  notPinned : ∀ l ∈ footprint (S.view c).P src, ¬ k.Pinned l ∧ (S.view c).pin l = false
+  depsValid : ∀ x ∈ movedDeps (S.view c) src, (S.view c).Active x
+  anchorOrder : AnchorOrderC (transferEffC S c src dst)
+  anchorOrderHeld : ∀ x ∈ List.range (S.view c).A.length, AnchorMoves (S.view c) src x → ∀ q ∈ List.range (S.view c).P.length, (transferEff (S.view c) src dst).Usable q →
+    OptP ((transferEff (S.view c) src dst).A[x]?) (fun y => y.active = true → y.holder = .place q → EffAnchorOKC (transferEffC S c src dst) x ((transferEff (S.view c) src dst).pframe q)) True
+  noSelfLock : NoLocalSelfLock (S.view c) src dst
+  dstUsableAfter : (transferEff (S.view c) src dst).Usable dst
+
 /-- **The nine points of S1 §63 from these conditions** (B6.5.1), whatever the value carries.
 
 * §63.4 is derived from the right itself (`grounds_cover_rightChain`): an active derivative on a leaf of the source, held inside or outside, would take the effective mode of the exercised authority, unless it is this one or one of its origins;
 * §63.6–7: the frame of what goes with the value becomes that of the destination, and no other frame changes; the origins do not change, so that the four cases of an anchor and of the place that bears it are `inner`, `outer`, the reflexivity of the order, and the order before the effect;
 * §63.8 is read on the footprints, which the effect keeps; §63.9 on the owners. -/
-theorem Movement.legal (hk : KInvCA S) (h : Movement k S c src dst) : TransferPreC k S c src dst := by
+theorem Passage.clauses (hk : KInvCA S) (hlive : S.Live c) (h : Passage k S c src dst) : PassageOK k S c src dst := by
   have hw : WF3 S.flat := hk.1.1.2
-  have hlive : S.Live c := SC.live_of_hasRight h.into
   have hvw : WF3 (S.view c) := (PreservationAux.view_facts hk hlive).1
   obtain ⟨hsu, hdu⟩ := h.usable
   have hv : ∀ {q}, S.flat.Usable q → (S.view c).Usable q := fun h => (usable_mem_congr (t := S.flat) (F' := (S.view c).F) fun _ => SC.mem_view_F hlive).2 h
@@ -229,7 +261,7 @@ theorem Movement.legal (hk : KInvCA S) (h : Movement k S c src dst) : TransferPr
     by_cases ho : OwnedIn S.P src q
     · rw [ite_eq_left (.inr ho)]; exact owned hq ho
     · rw [ite_eq_right fun h => h.elim hn ho]; exact stays hq ho
-  refine ⟨hv hsu, hv hdu, ⟨g, hg.1, hg.2.1, hg.2.2⟩, h.into, h.shape, h.init, h.blank, ?_, ⟨g, hg.1, hg, ?_⟩, h.pins, ?_, ?_, ?_, ?_, husable⟩
+  refine ⟨hv hsu, hv hdu, ⟨g, hg.1, hg.2.1, hg.2.2⟩, h.shape, h.init, h.blank, ?_, ⟨g, hg.1, hg, ?_⟩, h.pins, ?_, ?_, ?_, ?_, husable⟩
   · rintro ⟨l, hl, hl'⟩; exact h.blank l hl' (h.init l hl)
   · intro j _ hj
     unfold ActiveDerivedOutside at hj
@@ -299,6 +331,11 @@ theorem Movement.legal (hk : KInvCA S) (h : Movement k S c src dst) : TransferPr
         have hl' : l ∈ footprint (transferEff (S.view c) src dst).P ((corr S.P src dst r).getD dst) := hl'
         rw [hc, transfer_footprint] at hl'
         exact h.alone j r r' z hz za hzh hj hc l hl (mem_footprint.1 hl').2.2
+
+/-- The same for an O4, with the exercise of its destination. -/
+theorem Movement.legal (hk : KInvCA S) (h : Movement k S c src dst) : TransferPreC k S c src dst :=
+  have g := h.passage.clauses hk (SC.live_of_hasRight h.into)
+  ⟨g.srcUsable, g.dstUsable, g.srcRight, h.into, g.sameShape, g.srcInit, g.dstNotInit, g.disjoint, g.noOutsideDerived, g.notPinned, g.depsValid, g.anchorOrder, g.anchorOrderHeld, g.noSelfLock, g.dstUsableAfter⟩
 
 end
 

@@ -395,7 +395,7 @@ theorem Kid.lends.lending {C : Crew Θf Empty} (hl : kd.lends R t) (hfi : kd.fin
   obtain ⟨F, -, -, -⟩ := spawn_facts hk hstk hs
   have hS : st'.S = spawnEff pt.st.S U.ctx (kd.received.map α) (sh.at pt.st.S.P.length) := (kout_ok hs.1 hs.2.2.1).2.2.2
   have hk' : KInvCA st'.S := Quiet.succ_kernel (show DDSound Θf.ks.toK from fun _ _ h => h.elim) hk hs
-  refine ⟨nofun, nofun, fun u K' hu hK' n hn => ?_, fun u K' hu hK' v _ hv => ?_⟩
+  refine ⟨nofun, nofun, fun u K' hu hK' n hn => ?_, fun u K' hu hK' v _ hv => ?_, nofun⟩
   · rw [hc] at hu; cases hu
     rw [hK] at hK'; cases hK'
     obtain ⟨n, hn', rfl⟩ := List.mem_map.1 (show n ∈ kd.K.needs.map _ from hn)
