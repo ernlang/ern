@@ -1,4 +1,4 @@
-import Ern.Corpus.ControlFlowResumed
+import Ern.Corpus.ControlFlowRegained
 import Ern.Corpus.ControlFlowFreed
 
 /-!

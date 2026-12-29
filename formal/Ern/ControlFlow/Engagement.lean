@@ -814,6 +814,9 @@ theorem Feeding.gives_nested {env : Env} {o : Opd} {a p : Nat} (h : o.eval env =
 theorem Feeding.gives_share {env : Env} {o : Opd} {h a p : Nat} (e : env h = some (.desig a p)) : (Feeding.share o h).gives env = some a := by
   show ((env h).bind LVal.desig?).map _ = _; rw [e]; rfl
 
+theorem Feeding.gives_move {env : Env} {o : Opd} {h t a p : Nat} (e : env h = some (.desig a p)) : (Feeding.move o h t).gives env = some a := by
+  show ((env h).bind LVal.desig?).map _ = _; rw [e]; rfl
+
 theorem Moving.gives {env : Env} {v : Moving} {a p : Nat} (e : env v.held = some (.desig a p)) : v.takes.gives env = some a := by
   unfold Moving.takes; split <;> (show ((env v.held).bind LVal.desig?).map _ = _; rw [e]; rfl)
 

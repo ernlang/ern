@@ -304,6 +304,7 @@ import Ern.Corpus.ControlFlowProtected
 import Ern.Corpus.ControlFlowQuiet
 import Ern.Corpus.ControlFlowReceivers
 import Ern.Corpus.ControlFlowRefused
+import Ern.Corpus.ControlFlowRegained
 import Ern.Corpus.ControlFlowRecovery
 import Ern.Corpus.ControlFlowRecursive
 import Ern.Corpus.ControlFlowReentered
