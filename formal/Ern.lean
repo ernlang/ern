@@ -72,6 +72,7 @@ import Ern.ConcurrencyModel.WitnessSafe
 import Ern.ConcurrencyModel.WitnessSafeCycle
 import Ern.ConcurrencyModel.WitnessSafeExec
 import Ern.ConcurrencyModel.WitnessSafeShared
+import Ern.ControlFlow.Abandonment
 import Ern.ControlFlow.Accept
 import Ern.ControlFlow.Accepted
 import Ern.ControlFlow.Advance
@@ -162,6 +163,7 @@ import Ern.ControlFlow.Prefixes
 import Ern.ControlFlow.Prologue
 import Ern.ControlFlow.Protection
 import Ern.ControlFlow.Protocol
+import Ern.ControlFlow.Provenance
 import Ern.ControlFlow.Ready
 import Ern.ControlFlow.Reasons
 import Ern.ControlFlow.Relocate
