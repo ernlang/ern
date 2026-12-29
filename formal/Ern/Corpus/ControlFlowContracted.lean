@@ -95,7 +95,7 @@ theorem offered_sigs (hP : P.funs = os.map (·.F)) (ha : Agreed os ties) : (tabl
 def Shows (ties : Nat → Entering → Pat → List (Option Nat) → Bool) (assoc : Nat → Nat → Entering → Shared → Prop) : Prop :=
   ∀ (r : Sense) (f c : Nat) (t : Entering) (p : Pat) (V : List (Option Nat)) (α : Nat → Nat) (st : Shared), Reads r.v → ties f t p V = true → Here p α r.q st c → Contents p r.q r.v V st → assoc f c (t.on ⟨α, r.q, r.v⟩) st
 
-theorem tabled_ok (h : Shows ties assoc) : Tabled (tabled os assoc) (offered os) ties := ⟨fun f K hK => by show (offered os f).map _ = _; rw [hK]; rfl, h, fun _ _ _ h => h⟩
+theorem tabled_ok (h : Shows ties assoc) : Tabled (tabled os assoc) (offered os) ties := ⟨fun f K hK => by show (offered os f).map _ = _; rw [hK]; rfl, h, fun _ _ _ h => h, rfl, rfl⟩
 
 /-- The associations `assoc` are what the sites show, and give what the functions need. -/
 structure Bound (os : List Offer) (ties : Nat → Entering → Pat → List (Option Nat) → Bool) (assoc : Nat → Nat → Entering → Shared → Prop) : Prop where
@@ -263,6 +263,7 @@ theorem call_same (c : Call) : onCall id c = c := by
 theorem head_same (h : Head Θf Empty) : onHead id h = h := by
   cases h with
   | split d rs => simp only [onHead, opd_same]; congr 1; exact (List.map_congr_left fun l _ => opds_same l).trans (List.map_id' rs)
+  | mutex o => cases o <;> simp [onHead, MutexOp.map, opd_same]
   | _ => simp [onHead, opd_same, end_same, opds_same]
 theorem act_same (d : ActDecl) : onAct id d = d := by
   obtain ⟨s, e, ps, r⟩ := d
@@ -272,7 +273,7 @@ theorem plan_same : ∀ p : Plan Θf Empty, onPlan id p = p
   | .skip | .trap => rfl
   | .op _ _ q r | .seq q r | .cond _ q r | .edge _ q r => by simp only [onPlan, plan_same q, plan_same r, head_same, opd_same]
   | .loop q | .block _ _ q | .scope _ q | .register _ q => by simp only [onPlan, plan_same q, scope_same, act_same]
-  | .exit _ _ | .intro _ _ | .call _ => by simp only [onPlan, opt_same, opd_same, call_same]
+  | .exit _ _ | .intro _ _ | .call _ | .launch _ _ => by simp only [onPlan, opt_same, opd_same, call_same]
 
 /-! ### The acceptance (B1.7; B4.3) -/
 
@@ -412,7 +413,7 @@ theorem accepted_by_terms (ha : Agreed os ties) (hb : Bound os ties assoc) (hP :
       rwa [hsame] at this
     let B₀ : Nat → (owing (entryOwing os assoc)).Fact := fun _ => ⟨fun L pt => L = [] ∧ pt = ⟨fun _ => none, none, P.initShared⟩, fun _ _ h _ hm => by rw [h.1] at hm; cases hm⟩
     let C : (owing (entryOwing os assoc)).Fact := under (entryOwing os assoc) false [] (At r 0 (E.stage (offered os) ties).n (some ⟨alone₀, nowhere, P.initShared⟩) R)
-    refine ⟨hP, hs, fun f K hK => ha.verified hb hfun hs hK, ⟨B₀, _, C, _, [], ⟨⟨rfl, rfl⟩, fun n => Straight.kept _ [], fun n src rg md h => ?_, fun pt hp => ?_, ?_⟩, hTri _ hfrag, fun C' hC => ?_, fun w => rfl, nofun⟩, ?_, ?_⟩
+    refine ⟨hP, hs, fun f K hK => ha.verified hb hfun hs hK, nofun, ⟨B₀, _, C, _, [], ⟨⟨rfl, rfl⟩, fun n => Straight.kept _ [], fun n src rg md h => ?_, fun pt hp => ?_, ?_⟩, hTri _ hfrag, fun C' hC => ?_, fun w => rfl, nofun⟩, ?_, ?_⟩
     · rw [hprep] at h; cases h
     · obtain ⟨-, rfl⟩ := hp
       obtain ⟨⟨hk, -, -⟩, -⟩ := init_contentInv hP
@@ -463,7 +464,7 @@ def Entered (P : Program Θf Empty) (m : Mach) (T : Terms) (φ : Shared → Prop
 
 /-- The precondition of each call of an accepted program holds at the O6 that its execution reaches (B1.7; B4.3). -/
 theorem enters {P : Program Θf Empty} {m : Mach} {D : Dom Θf Empty} (hS : SafeAccepted D (Ext.empty Θf) m P) {h : List (Config (Ctl Θf Empty) × Act Θf Empty)} {σ : Config (Ctl Θf Empty)} (hr : Ern.ControlFlow.Run (Step P (Ext.empty _) m) (.running P.init) h (.running σ))
-    {f : Nat} {T : Terms} (hK : D.pacts f = some T.pact) {φ : Shared → Prop} [DecidablePred φ] (hc : (atCall f σ && decide (φ σ.st)) = true) : Entered P m T φ := by
+    {f : Nat} {T : Terms} (hK : D.pacts f = some T.pact) {φ : Shared → Prop} [DecidablePred φ] (hc : (atCall f σ && decide (φ σ.st)) = true) (hN : ∀ f, D.tasks f = none := by exact fun _ => rfl) : Entered P m T φ := by
   obtain ⟨h₂, h₃⟩ := Bool.and_eq_true_iff.1 hc
   unfold atCall at h₂
   split at h₂
@@ -471,7 +472,7 @@ theorem enters {P : Program Θf Empty} {m : Mach} {D : Dom Θf Empty} (hS : Safe
     split at h₂
     · rename_i cl hc
       obtain ⟨g₁, g₂⟩ := Bool.and_eq_true_iff.1 h₂
-      obtain ⟨K, F, t, lam, hf, -, -, hp, -, -, -, hpre⟩ := accepted_selects hS hr hq (by rw [of_decide_eq_true g₂]; trivial) hc
+      obtain ⟨K, F, t, lam, hf, -, -, hp, -, -, -, hpre⟩ := accepted_selects hS hr (accepted_unlaunched hS hN hr) hq (by rw [of_decide_eq_true g₂]; trivial) hc
       cases hf.symm.trans (of_decide_eq_true g₁)
       cases hp.symm.trans hK
       exact ⟨_, σ, t, lam, hr, hpre, of_decide_eq_true h₃⟩
@@ -480,10 +481,10 @@ theorem enters {P : Program Θf Empty} {m : Mach} {D : Dom Θf Empty} (hS : Safe
 
 /-- The same after `n` transitions from the start. -/
 theorem entered_at {P : Program Θf Empty} {m : Mach} {D : Dom Θf Empty} (hS : SafeAccepted D (Ext.empty Θf) m P) {f : Nat} {T : Terms} (hK : D.pacts f = some T.pact) (n : Nat) (a : List Bool) {φ : Shared → Prop} [DecidablePred φ]
-    (h : ((Paths.walk P .typed n a P.init []).map fun t => atCall f t.2 && decide (φ t.2.st)) = some true) : Entered P m T φ := by
+    (h : ((Paths.walk P .typed n a P.init []).map fun t => atCall f t.2 && decide (φ t.2.st)) = some true) (hN : ∀ f, D.tasks f = none := by exact fun _ => rfl) : Entered P m T φ := by
   obtain ⟨⟨l, σ⟩, h₁, h₂⟩ := Option.map_eq_some_iff.1 h
   have hr := Ern.Corpus.ControlFlow.runs_run (Paths.runs_any m (Paths.walk_spec h₁).1)
   rw [(Paths.walk_spec h₁).2.2] at hr
-  exact enters hS hr hK h₂
+  exact enters hS hr hK h₂ hN
 
 end Ern.Corpus.ControlFlow.Roles

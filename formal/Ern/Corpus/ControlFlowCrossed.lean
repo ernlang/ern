@@ -196,7 +196,7 @@ theorem same_step (h₀ : Rested st₀) (h : Near st₀ c ps T st) (hs : Succ c 
   have key : ∀ S' : SC, S' = (effect c d o st).S → S'.A = st.S.A ∧ S'.P = st.S.P ∧ S'.dead = st.S.dead ∧ (∀ d, S'.stk d = st.S.stk d) ∧ S'.nF = st.S.nF ∧ S'.D = st.S.D ∧ S'.pins = st.S.pins := fun S' e => by
     rcases hd with ⟨a, p, v, rfl⟩ | ⟨a, p, rfl⟩ <;> subst e <;> exact ⟨rfl, rfl, rfl, fun _ => rfl, rfl, rfl, rfl⟩
   obtain ⟨e₁, e₂, e₃, e₄, e₅, e₆, e₇⟩ := key _ rfl
-  refine ⟨near_step h₀ h hs' ⟨hk, h.tidy.lib, by rw [e₆]; exact h.tidy.deps, by rw [e₇]; exact h.tidy.pins⟩ e₄ e₅ (by rw [e₂]; exact fun _ _ => rfl) (by rw [e₃]; exact fun _ _ => rfl) (by rw [e₁]; exact Nat.le_refl _) (by rw [e₁]; exact fun _ _ => rfl)
+  refine ⟨near_step h₀ h hs' ⟨hk, by rcases hd with ⟨a, p, v, rfl⟩ | ⟨a, p, rfl⟩ <;> exact h.tidy.lib, by rw [e₆]; exact h.tidy.deps, by rw [e₇]; exact h.tidy.pins⟩ e₄ e₅ (by rw [e₂]; exact fun _ _ => rfl) (by rw [e₃]; exact fun _ _ => rfl) (by rw [e₁]; exact Nat.le_refl _) (by rw [e₁]; exact fun _ _ => rfl)
     (by rw [e₁]; exact h.origins) hact, e₁, e₂, e₃, e₄, e₅⟩
 
 theorem Clear.same (h : Clear st₀ st) (hA : st'.S.A = st.S.A) (hP : st'.S.P = st.S.P) (hd : st'.S.dead = st.S.dead) : Clear st₀ st' := ⟨by rw [hP, hd]; exact h.fresh, by rw [hA]; exact h.news, by rw [hA, hP]; exact h.bound⟩

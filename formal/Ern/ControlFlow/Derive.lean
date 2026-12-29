@@ -132,6 +132,7 @@ and the actions that are registered (B3.6.1). The first fields are those of `Fac
 body of a function (B4.3, B4.6.2):
 
 * `pacts`: the table of the resolved contracts. A call of a function without contract has no rule;
+* `tasks`, `cast`: the table of the contracts of the functions that a launch can start, and the uses of these contracts by the created contexts (B7.1; B6.15.2). A launch of a function without such a contract has no rule;
 * `assoc`: the private association of each function with the state that it receives (B6.1.1; B6.12.4), which the site of an indirect call checks for the function that it selects;
 * `due`: what the prefix of the operations of the activation owes, on its layers;
 * `stops`: the stops that are permitted at a point, apart from the exhaustion of the stack, which is always permitted (B5.7.1);
@@ -145,12 +146,20 @@ structure Dom (Θ : Contracts) (X : Type) where
   Duty : Nat → X → List LVal → Shared → Out Θ X → Prop
   pacts : Nat → Option (Pact Θ X) := fun _ => none
   assoc : Nat → Nat → Entering → Shared → Prop := fun _ _ _ _ => True
+  tasks : Nat → Option (Task Θ X) := fun _ => none
+  cast : Nat → Option TaskUse := fun _ => none
   due : List (Layer Θ X) → Prop := fun _ => True
   stops : List (Layer Θ X) → Halt → Prop := fun _ _ => True
   guard : Ask Θ X → Routes → Nat → Point → Prop := fun _ _ _ _ => True
 
-/-- The domain without calls, and without what a function body owes: the one of the judgment of B1.7. -/
-def Dom.Plain (D : Dom Θ X) : Prop := (∀ f, D.pacts f = none) ∧ (∀ L h, D.stops L h) ∧ ∀ k R c pt, D.guard k R c pt
+/-- The domain gives no contract to a function: neither to call it nor to launch it. -/
+def Dom.Bare (D : Dom Θ X) : Prop := ∀ f, D.pacts f = none ∧ D.tasks f = none
+
+/-- The domain without calls nor launches, and without what a function body owes: the one of the judgment of B1.7. -/
+def Dom.Plain (D : Dom Θ X) : Prop := D.Bare ∧ (∀ L h, D.stops L h) ∧ ∀ k R c pt, D.guard k R c pt
+
+/-- The domain has the resolved contracts and the created contexts of the table (B4.3, B7.1). -/
+def Dom.Follows (D : Dom Θ X) (T : Table Θ X) : Prop := D.pacts = T.pacts ∧ D.assoc = T.assoc ∧ D.tasks = T.tasks ∧ D.cast = T.cast
 
 /-- The facts at the layers `L`. The premises of the operations are those of B1.7 at each of them. -/
 abbrev Dom.at (D : Dom Θ X) (L : List (Layer Θ X)) : FactDom Θ X :=
@@ -160,7 +169,7 @@ abbrev Dom.at (D : Dom Θ X) (L : List (Layer Θ X)) : FactDom Θ X :=
 abbrev FactDom.lift (D : FactDom Θ X) : Dom Θ X :=
   { Fact := D.Fact, γ := fun A c _ pt => D.γ A c pt, rely := D.rely, Ob := D.Ob, Holds := D.Holds, Duty := D.Duty }
 
-theorem FactDom.lift_plain (D : FactDom Θ X) : D.lift.Plain := ⟨fun _ => rfl, fun _ _ => trivial, fun _ _ _ _ => trivial⟩
+theorem FactDom.lift_plain (D : FactDom Θ X) : D.lift.Plain := ⟨fun _ => ⟨rfl, rfl⟩, fun _ _ => trivial, fun _ _ _ _ => trivial⟩
 
 /-- What the judgment is about: a plan, or the rest `T` of the closing of a scope or region `d` by `w` (B2.8.1). -/
 inductive Code (Θ : Contracts) (X : Type) where
@@ -224,6 +233,20 @@ def CallOK (A : D.Fact) (cl : Call) (K : Pact Θ X) (B : D.Fact) : Prop := ∀ L
   ∃ t, cl.bound pt.env = some t ∧ (∃ f, cl.fn.target pt.env = some f ∧ D.pacts f = some K ∧ D.assoc f c t pt.st) ∧ Admits (Θ := Θ) K.sig c t pt.st ∧ ∃ lam, K.pre lam c t pt.st ∧
     (∀ h, K.during lam c t pt.st h → D.due (extend h L)) ∧ (∀ h, K.halts lam c t pt.st h .trap → D.stops (extend h L) .trap) ∧
     ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → K.Settles lam c t pt.st i h st' → D.γ B c (extend h L) ⟨pt.env, pt.pay, st'⟩
+
+/-- The contract of the function that a launch starts (B7.1; B6.12.4), as for a call: that of the function that it names; or the one that it presents, whose signature is the presented one. -/
+def Tasked : Callee → Task Θ X → Prop
+  | .code f, K => D.tasks f = some K
+  | .held _ s, K => K.pact.sig = s
+
+/-- **The premise of a launch** (B7.3, step 4; B7.5; B7.8), against the contract `K` of its function only. On each represented point the operands are bound; the function that is named or selected has the contract `K`, and
+its private association holds; the operands agree with the signature, and the precondition of the task holds, for the logical parameters that the creation fixes. For every function with this signature, whatever its frame and its body, the single
+request C4 or C5 is legal, and each success gives the fact of the continuation: the identity of the created context is bound, and it is this use of the contract. Nothing else is known of the created context: what
+it does is in the interference. -/
+def LaunchOK (A : D.Fact) (cl : Call) (x : Option Nat) (K : Task Θ X) (B : D.Fact) : Prop := ∀ L pt, D.γ A c L pt →
+  ∃ t f, cl.bound pt.env = some t ∧ cl.fn.target pt.env = some f ∧ D.tasks f = some K ∧ D.assoc f c t pt.st ∧ t.Boards K.pact.sig ∧ K.pact.pre (K.param c t pt.st) c t pt.st ∧
+    ∀ F : Func Θ X, F.sig = K.pact.sig → F.Formed → Legal c (F.departs t) pt.st ∧ ∀ o w st', Adm m (F.departs t) pt.st o → Succ c (F.departs t) pt.st o w st' →
+      D.cast pt.st.S.C.length = some ⟨f, c, t, pt.st⟩ → D.γ B c (extend [Rec.of c (F.departs t) o pt.st st'] L) ⟨bind pt.env x w.2, pt.pay, st'⟩
 
 /-- The entry of a scope or region `d` (B2.2.1–2, B2.1.4). Without a unit the body starts at once. Otherwise, on the
 whole interpretation of `A`, the O14 is formed and legal, and its provider satisfies it: its failure is excluded,
@@ -292,6 +315,7 @@ B3.9.1. The others are:
 * `scope`: B2.2.1–2, and the closing of B2.8.1 at each exit of the body, for each rest that the fact of this exit
   represents;
 * `call`: a call of a function that has a contract, against this contract only (B4.3). The O6 has no other rule: a call is not an operation head;
+* `launch`: a launch of a function that has a contract of task, against this contract only (B7.1, B7.3). The C4 and the C5 have no other rule;
 * `fin`, `act`, `done`: the rest of a closing (B2.8.1, steps 3 to 5; B2.7.3; B5.6.2). The body of an action is judged
   with the placement of the edge that closes (B3.5.5), and no transfer leaves it (B2.7.3). -/
 inductive Derives : D.Fact → Code Θ X → Outs D → List D.Ob → Prop where
@@ -339,6 +363,8 @@ inductive Derives : D.Fact → Code Θ X → Outs D → List D.Ob → Prop where
   | trap {A : D.Fact} {Out : Outs D} : Kept D c A → (∀ L pt, D.γ A c L pt → D.stops L .trap) → Derives A (.run .trap) Out []
   | call {A B : D.Fact} {cl : Call} {K : Pact Θ X} {Out : Outs D} {O : List D.Ob} : Kept D c A → Kept D c B → Presented D cl.fn K → Out none = some B →
       (Settled D O → CallOK D c A cl K B ∧ ∀ s, Watched D c A (.call cl K.sig s)) → Derives A (.run (.call cl)) Out O
+  | launch {A B : D.Fact} {cl : Call} {x : Option Nat} {K : Task Θ X} {Out : Outs D} {O : List D.Ob} : Kept D c A → Kept D c B → Tasked D cl.fn K → Out none = some B →
+      (Settled D O → LaunchOK D m c A cl x K B ∧ ∀ F : Func Θ X, F.sig = K.pact.sig → Watched D c A (.launch cl F)) → Derives A (.run (.launch cl x)) Out O
   | edge {A : D.Fact} {w : Option Way} {p q : Plan Θ X} {Out : Outs D} {o : List D.Ob} : Kept D c A →
       Derives A (.run q) Out o → Derives A (.run (.edge w p q)) Out o
   | intro {A B : D.Fact} {x : Nat} {e : Opd} {Out : Outs D} {O : List D.Ob} : Kept D c A → Kept D c B →
@@ -444,6 +470,7 @@ def Last (A : D.Fact) (Out : Outs D) (O : List D.Ob) : Code Θ X → Prop
         (e = none → v = none) ∧ D.γ B c L ⟨pt.env, v, pt.st⟩
   | .run .trap => ∀ L pt, D.γ A c L pt → D.stops L .trap
   | .run (.call cl) => ∃ K B, Presented D cl.fn K ∧ Kept D c B ∧ Out none = some B ∧ (Settled D O → CallOK D c A cl K B ∧ ∀ s, Watched D c A (.call cl K.sig s))
+  | .run (.launch cl x) => ∃ K B, Tasked D cl.fn K ∧ Kept D c B ∧ Out none = some B ∧ (Settled D O → LaunchOK D m c A cl x K B ∧ ∀ F : Func Θ X, F.sig = K.pact.sig → Watched D c A (.launch cl F))
   | .run (.edge _ _ q) => Derives D E m c A (.run q) Out O
   | .run (.intro x e) => ∃ B, Kept D c B ∧ Out none = some B ∧
       (Settled D O → ∀ L pt, D.γ A c L pt → ∃ v L', e.eval pt.env = some v ∧
@@ -492,6 +519,7 @@ theorem Derives.inv {A : D.Fact} {code : Code Θ X} {Out : Outs D} {O : List D.O
   | exit hA hB hO h => exact base hA (.exit hA hB hO h) ⟨_, hB, hO, h⟩
   | trap hA h => exact base hA (.trap hA h) h
   | call hA hB hK hO h => exact base hA (.call hA hB hK hO h) ⟨_, _, hK, hB, hO, h⟩
+  | launch hA hB hK hO h => exact base hA (.launch hA hB hK hO h) ⟨_, _, hK, hB, hO, h⟩
   | edge hA h => exact base hA (.edge hA h) h
   | intro hA hB hO h => exact base hA (.intro hA hB hO h) ⟨_, hB, hO, h⟩
   | register hA hB hO h => exact base hA (.register hA hB hO h) ⟨_, hB, hO, h⟩
@@ -760,7 +788,7 @@ theorem holdsAt_tau {fr : Prop} {Out : Outs D} {b : List (Layer Θ X)} (hb : Gro
     have hk := hk.mono hle
     have hd := hd' hd
     cases p with
-    | op | trap | scope | call => cases ht
+    | op | trap | scope | call | launch => cases ht
     | skip =>
       cases k with
       | nil => cases ht
@@ -863,6 +891,15 @@ theorem holdsAt_call {fr : Prop} {Out : Outs D} {b : List (Layer Θ X)} {q : Ctl
   obtain ⟨A, O₁, _, e, -, hle, hd', -, K, B, hK, hB, hO, h₁⟩ := hj.inv
   exact ⟨K, A, B, O₁, hK, e _ _ hp, (h₁ (hd' hd)).1, (h₁ (hd' hd)).2, hB, hO, hk.mono hle⟩
 
+/-- What the invariant gives at a prepared launch (B7.3): the contract of the function, the premise of its rule at this point, and the rest of the evaluation from the fact of the continuation. -/
+theorem holdsAt_launch {fr : Prop} {Out : Outs D} {b : List (Layer Θ X)} {q : Ctl Θ X} {st : Shared} {cl : Call} {x : Option Nat} (h : HoldsAt D E m c fr Out b q st)
+    (hc : q.cur = .run (.launch cl x)) : ∃ (K : Task Θ X) (A B : D.Fact) (O₁ : Outs D), Tasked D cl.fn K ∧ D.γ A c (layersAt b q.kont) ⟨q.env, q.pay, st⟩ ∧
+      LaunchOK D m c A cl x K B ∧ (∀ F : Func Θ X, F.sig = K.pact.sig → Watched D c A (.launch cl F)) ∧ Kept D c B ∧ O₁ none = some B ∧ AcceptsAt D E m c fr Out O₁ q.kont := by
+  unfold HoldsAt at h; rw [hc] at h
+  obtain ⟨_, _, _, hj, hd, hp, hk⟩ := h
+  obtain ⟨A, O₁, _, e, -, hle, hd', -, K, B, hK, hB, hO, h₁⟩ := hj.inv
+  exact ⟨K, A, B, O₁, hK, e _ _ hp, (h₁ (hd' hd)).1, (h₁ (hd' hd)).2, hB, hO, hk.mono hle⟩
+
 /-- What the invariant gives where the plan of an invocation is complete (B4.6.1): the fact of its normal exit, on the history of the invocation. -/
 theorem holdsAt_ending {fr : Prop} {Out : Outs D} {b : List (Layer Θ X)} {q : Ctl Θ X} {st : Shared} (h : HoldsAt D E m c fr Out b q st)
     (hc : q.cur = .run .skip) {I : Invocation} {k : List (Kont Θ X)} (hk : q.kont = .frame I :: k) :
@@ -877,12 +914,12 @@ theorem holdsAt_ending {fr : Prop} {Out : Outs D} {b : List (Layer Θ X)} {q : C
 state, before any observation. That of an O14 does not fail (B2.1.4). The O7 of the epilogue is the boot
 control's: the plan says nothing of it. -/
 theorem holdsAt_request {P : Program Θ X} {fr : Prop} {Out : Outs D} {b : List (Layer Θ X)} {q : Ctl Θ X} {st : Shared}
-    (h : HoldsAt D E m c fr Out b q st) (hnc : ∀ cl, q.cur ≠ .run (.call cl)) (hne : q.cur = .run .skip → ¬ q.Ending) (hu : q.phase.User) {r : Req Θ X} (hr : request P q = some r)
+    (h : HoldsAt D E m c fr Out b q st) (hnc : ∀ cl, q.cur ≠ .run (.call cl)) (hnl : ∀ cl x, q.cur ≠ .run (.launch cl x)) (hne : q.cur = .run .skip → ¬ q.Ending) (hu : q.phase.User) {r : Req Θ X} (hr : request P q = some r)
     (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) :
     (reqIface E).Legal c r st ∧ ∀ d, r = .core d → ¬ Fails c d st := by
   obtain ⟨ph, env, pay, cur, k, nx⟩ := q
   rcases request_user hu hr with ⟨hd, x, a, f, h', hreq⟩ | ⟨h₁, h₂, h₃, -⟩ | ⟨A, p, u, dm, h', hun, hreq, rfl⟩ |
-    ⟨w, A, e, t, dm, h', hreq, rfl⟩ | ⟨w, A, u, h', hun, rfl⟩ | ⟨cl, t, h', -, rfl⟩ | ⟨I, k', h', hk', rfl⟩
+    ⟨w, A, e, t, dm, h', hreq, rfl⟩ | ⟨w, A, u, h', hun, rfl⟩ | ⟨cl, t, h', -, rfl⟩ | ⟨I, k', h', hk', rfl⟩ | ⟨cl, x, t, h', -⟩ | ⟨h₁, h₂, h₃, rfl⟩
   · simp only at h' hreq; subst h'
     obtain ⟨A₀, O₀, o₀, hj, hdis, hp, -⟩ := h
     obtain ⟨A, O₁, o, e, -, -, hd', -, hl⟩ := hj.inv
@@ -925,7 +962,9 @@ theorem holdsAt_request {P : Program Θ X} {fr : Prop} {Out : Outs D} {b : List 
       exact ((h₁ (hd' hdis)).2 _ _ _ _ rfl hun (e' _ _ hp)).1
     · rw [hun] at hn; cases hn
   · exact absurd h' (hnc _)
-  · exact absurd ⟨I, k', hk'⟩ (hne h')
+  · exact absurd (.inl ⟨I, k', hk'⟩) (hne h')
+  · exact absurd h' (hnl _ _)
+  · exact absurd (.inr ⟨h₁, h₃⟩) (hne h₂)
 
 /-- The layers of an invocation after its operation `r` (B4.3): the operation is in the history. A form of an extension is not recorded: the represented fragment has none. -/
 def noted (c : Nat) (r : Req Θ X) (o : Obs) (st st' : Shared) (b : List (Layer Θ X)) : List (Layer Θ X) := match r with
@@ -935,7 +974,7 @@ def noted (c : Nat) (r : Req Θ X) (o : Obs) (st st' : Shared) (b : List (Layer 
 /-- A successful transition of the acting context keeps the invariant and satisfies the duty of its position, for
 every admissible observation, and so does a declared failure of an extension (B1.7; B2.1.4, B2.8.1). -/
 theorem holdsAt_op {P : Program Θ X} {fr : Prop} {Out : Outs D} {b : List (Layer Θ X)} {q : Ctl Θ X} {st : Shared}
-    (h : HoldsAt D E m c fr Out b q st) (hnc : ∀ cl, q.cur ≠ .run (.call cl)) (hne : q.cur = .run .skip → ¬ q.Ending) (hu : q.phase.User) {r : Req Θ X} (hr : request P q = some r)
+    (h : HoldsAt D E m c fr Out b q st) (hnc : ∀ cl, q.cur ≠ .run (.call cl)) (hnl : ∀ cl x, q.cur ≠ .run (.launch cl x)) (hne : q.cur = .run .skip → ¬ q.Ending) (hu : q.phase.User) {r : Req Θ X} (hr : request P q = some r)
     (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) :
     (∀ o out, (reqIface E).Adm m c r st o → OutRel E c r st o out →
       (∀ y vs, r = .ext y vs → D.Duty c y vs st out) ∧
@@ -954,7 +993,7 @@ theorem holdsAt_op {P : Program Θ X} {fr : Prop} {Out : Outs D} {b : List (Laye
     obtain ⟨res, hs, hw, -⟩ := hout
     rw [hw]; exact h o res out.st ho hs
   rcases request_user hu hr with ⟨hd, x, alt, fail, h', hreq⟩ | ⟨h₁, h₂, h₃, -⟩ | ⟨A, p, u, dm, h', hun, hreq, rfl⟩ |
-    ⟨w, A, e, t, dm, h', hreq, rfl⟩ | ⟨w, A, u, h', hun, rfl⟩ | ⟨cl, t, h', -, rfl⟩ | ⟨I, k', h', hk', rfl⟩
+    ⟨w, A, e, t, dm, h', hreq, rfl⟩ | ⟨w, A, u, h', hun, rfl⟩ | ⟨cl, t, h', -, rfl⟩ | ⟨I, k', h', hk', rfl⟩ | ⟨cl, x, t, h', -⟩ | ⟨h₁, h₂, h₃, rfl⟩
   · simp only at h' hreq; subst h'
     obtain ⟨A₀, O₀, o₀, hj, hdis, hp, hk⟩ := h
     obtain ⟨A, O₁, o, e, -, hle, hd', -, hst⟩ := hj.inv
@@ -1065,7 +1104,9 @@ theorem holdsAt_op {P : Program Θ X} {fr : Prop} {Out : Outs D} {b : List (Laye
         rw [noted, ← extend_layersAt]; exact ((h₁ (hd' hdis)).2 _ _ _ _ rfl hun (e' _ _ hp)).2 ob res st' hs⟩⟩
     · rw [hun] at hn; cases hn
   · exact absurd h' (hnc _)
-  · exact absurd ⟨I, k', hk'⟩ (hne h')
+  · exact absurd (.inl ⟨I, k', hk'⟩) (hne h')
+  · exact absurd h' (hnl _ _)
+  · exact absurd (.inr ⟨h₁, h₃⟩) (hne h₂)
 
 /-! ## The invariant without an invocation
 
@@ -1094,15 +1135,28 @@ theorem holds_tau {Out : Outs D} {q q' : Ctl Θ X} {st : Shared} (h : Holds D E 
     (ht : tauStep q = some q') : Holds D E m c Out q' st := holdsAt_tau (.inl rfl) h ht
 
 /-- Without contract, no call is derived. -/
-theorem holds_call {Out : Outs D} {q : Ctl Θ X} {st : Shared} {cl : Call} (hN : ∀ f, D.pacts f = none) (h : Holds D E m c Out q st)
+theorem holds_call {Out : Outs D} {q : Ctl Θ X} {st : Shared} {cl : Call} (hN : D.Bare) (h : Holds D E m c Out q st)
     (hc : q.cur = .run (.call cl)) : False := by
   obtain ⟨K, _, _, _, -, hp, hok, -⟩ := holdsAt_call h hc
   obtain ⟨_, -, ⟨f, -, hK, -⟩, -⟩ := hok _ _ hp
-  rw [hN] at hK; cases hK
+  rw [(hN f).1] at hK; cases hK
 
 variable (D) in
 /-- No function of the program has a contract in the domain: the case of a program without functions, whatever the domain is. -/
-def Unbound (P : Program Θ X) : Prop := ∀ f, D.pacts f = none ∨ P.resolve f = none
+def Unbound (P : Program Θ X) : Prop := ∀ f, (D.pacts f = none ∧ D.tasks f = none) ∨ P.resolve f = none
+
+/-- A derived control that issues a request is at no launch. -/
+theorem holds_unlaunched {P : Program Θ X} {Out : Outs D} {q : Ctl Θ X} {st : Shared} (hN : Unbound D P) (h : Holds D E m c Out q st)
+    (hu : q.phase.User) {r : Req Θ X} (hr : request P q = some r) (cl : Call) (x : Option Nat) : q.cur ≠ .run (.launch cl x) := by
+  intro hc
+  obtain ⟨K, _, _, _, -, hp, hok, -⟩ := holdsAt_launch h hc
+  obtain ⟨_, f, -, hf, hK, -⟩ := hok _ _ hp
+  rcases hN f with h' | h'
+  · rw [h'.2] at hK; cases hK
+  · rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ |
+      ⟨_, _, h, -⟩ | ⟨_, _, h, -⟩ | ⟨cl', x', t, h, he, -⟩ | ⟨-, h, -⟩ <;> rw [hc] at h <;> cases h
+    obtain ⟨h₁, h₂, -⟩ := select_some.1 (launching_some.1 he).1
+    cases h₁.symm.trans hf; rw [h'] at h₂; cases h₂
 
 /-- A derived control that issues a request is at no call. -/
 theorem holds_uncalled {P : Program Θ X} {Out : Outs D} {q : Ctl Θ X} {st : Shared} (hN : Unbound D P) (h : Holds D E m c Out q st)
@@ -1111,31 +1165,36 @@ theorem holds_uncalled {P : Program Θ X} {Out : Outs D} {q : Ctl Θ X} {st : Sh
   obtain ⟨K, _, _, _, -, hp, hok, -⟩ := holdsAt_call h hc
   obtain ⟨_, -, ⟨f, hf, hK, -⟩, -⟩ := hok _ _ hp
   rcases hN f with h' | h'
-  · rw [h'] at hK; cases hK
+  · rw [h'.1] at hK; cases hK
   · rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ |
-      ⟨cl', t, h, he, -⟩ | ⟨_, _, h, -⟩ <;> rw [hc] at h <;> cases h
+      ⟨cl', t, h, he, -⟩ | ⟨_, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨-, h, -⟩ <;> rw [hc] at h <;> cases h
     obtain ⟨h₁, h₂, -⟩ := select_some.1 (entering_some.1 he).1
     cases h₁.symm.trans hf; rw [h'] at h₂; cases h₂
 
-theorem holds_ending {Out : Outs D} {q : Ctl Θ X} {st : Shared} (h : Holds D E m c Out q st)
-    (hc : q.cur = .run .skip) (he : q.Ending) : False :=
-  let ⟨_, _, hk⟩ := he; (holdsAt_ending h hc hk).1
+/-- A control without invocation whose plan is complete is at the end of none: only the C7 of a created context remains, if there is one (B4.6.1, B7.11). -/
+theorem holds_ending {P : Program Θ X} {Out : Outs D} {q : Ctl Θ X} {st : Shared} (h : Holds D E m c Out q st) (hu : q.phase.User) {r : Req Θ X} (hr : request P q = some r)
+    (hf : r ≠ .core .finish) (hc : q.cur = .run .skip) (he : q.Ending) : False := by
+  rcases he with ⟨_, _, hk⟩ | ⟨h₁, h₂⟩
+  · exact (holdsAt_ending h hc hk).1
+  · obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+    simp only at h₁ h₂ hc; subst h₁; subst h₂; subst hc
+    cases hr; exact hf rfl
 
 theorem holds_request {P : Program Θ X} {Out : Outs D} {q : Ctl Θ X} {st : Shared} (hN : Unbound D P)
     (h : Holds D E m c Out q st) (hu : q.phase.User) {r : Req Θ X} (hr : request P q = some r)
-    (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) :
+    (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) (hf : r ≠ .core .finish) :
     (reqIface E).Legal c r st ∧ ∀ d, r = .core d → ¬ Fails c d st :=
-  holdsAt_request h (holds_uncalled hN h hu hr) (holds_ending h) hu hr hx
+  holdsAt_request h (holds_uncalled hN h hu hr) (holds_unlaunched hN h hu hr) (holds_ending h hu hr hf) hu hr hx
 
 theorem holds_op {P : Program Θ X} {Out : Outs D} {q : Ctl Θ X} {st : Shared} (hN : Unbound D P)
     (h : Holds D E m c Out q st) (hu : q.phase.User) {r : Req Θ X} (hr : request P q = some r)
-    (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) :
+    (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) (hf : r ≠ .core .finish) :
     (∀ o out, (reqIface E).Adm m c r st o → OutRel E c r st o out →
       (∀ y vs, r = .ext y vs → D.Duty c y vs st out) ∧
       (out.retire = false → Holds D E m c Out (resume P q out.w) out.st)) ∧
     ∀ y vs lbls st', r = .ext y vs → E.FailTo c y vs st lbls st' →
       Holds D E m c Out (resumeFail q) st' := by
-  have := holdsAt_op h (holds_uncalled hN h hu hr) (holds_ending h) hu hr hx
+  have := holdsAt_op h (holds_uncalled hN h hu hr) (holds_unlaunched hN h hu hr) (holds_ending h hu hr hf) hu hr hx
   cases r <;> exact this
 
 /-! ## Local correctness -/
@@ -1203,7 +1262,7 @@ theorem localRun_holds {P : Program Θ X} (hN : Unbound D P) (hE : E.Lawful m) {
         · obtain ⟨ph, env, pay, cur, k, nx⟩ := q
           obtain ⟨h₁, h₂, h₃⟩ := hx
           simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃; cases hr
-        · refine .inl ⟨?_, (holds_op hN hg hu hr hx).2 _ _ _ _ rfl hf⟩
+        · refine .inl ⟨?_, (holds_op hN hg hu hr hx nofun).2 _ _ _ _ rfl hf⟩
           obtain ⟨ph, env, pay, cur, k, nx⟩ := q
           cases cur with
           | run p => cases p <;> exact hu
@@ -1214,23 +1273,15 @@ theorem localRun_holds {P : Program Θ X} (hN : Unbound D P) (hE : E.Lawful m) {
     | @op d q r o out hq hr ho hout =>
       cases hctx
       have hself : out.retire = false ∧ q' = resume P q out.w := by
-        have hne : ∀ e q₂, out.fresh = some (e, q₂) → e ≠ d := by
-          rintro e q₂ hf rfl
-          cases r with
-          | core _ => obtain ⟨-, -, -, -, hn, -⟩ := hout; rw [hn] at hf; cases hf
-          | ext x args =>
-            exact lifeOf_ne_none.2 (Nat.lt_of_not_le fun hge => not_live_of_ge hge
-              ((hl e).1 (by rw [hq]; simp))) (hE.fresh _ _ _ _ _ _ _ _ hout hf)
-        have h' : setAt σ₁.Q d (if out.retire then none else some (resume P q out.w)) d = some q' := by
-          rw [← hq']
-          unfold Config.next CtlChange.apply
-          cases hf : out.fresh with
-          | none => rfl
-          | some eq => exact (setAt_ne _ _ (Ne.symm (hne eq.1 eq.2 hf))).symm
+        have h' := (next_self hE hl hq hr hout (st := out.st)).symm.trans hq'
         cases hrt : out.retire with
-        | false => rw [hrt] at h'; simp [setAt] at h'; exact ⟨rfl, h'.symm⟩
-        | true => rw [hrt] at h'; simp [setAt] at h'
+        | false => rw [hrt] at h'; exact ⟨rfl, (Option.some.inj h').symm⟩
+        | true => rw [hrt] at h'; cases h'
       obtain ⟨hnr, rfl⟩ := hself
+      have hf : r ≠ .core .finish := by
+        rintro rfl
+        obtain ⟨-, -, -, -, -, hrt⟩ := hout
+        rw [hrt] at hnr; cases hnr
       rcases ih q hq with ⟨hu, hg⟩ | h | h | ⟨h, -⟩
       · by_cases hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
         · have : r = .core P.epilogue := by
@@ -1244,7 +1295,7 @@ theorem localRun_holds {P : Program Θ X} (hN : Unbound D P) (hE : E.Lawful m) {
           | none => exact .inr (.inl (by simp))
           | some t => exact .inr (.inr (.inr ⟨by simp, nofun⟩))
         · exact .inl ⟨by rw [(resume_phase hu (request_skip hr hx) out.w).1]; exact hu,
-            ((holds_op hN hg hu hr hx).1 o out ho hout).2 hnr⟩
+            ((holds_op hN hg hu hr hx hf).1 o out ho hout).2 hnr⟩
       · simp [request, h] at hr
       · simp [request, h] at hr
       · obtain rfl := (delivered_ask h hr).2.2
@@ -1278,15 +1329,15 @@ structure Assured (D : Dom Θ X) (E : Ext Θ X) (m : Mach) (P : Program Θ X) (c
     (σ : Config (Ctl Θ X)) (q : Ctl Θ X) : Prop where
   /-- A fact of the current code holds, and the rest is derived from it. -/
   holds : Holds D E m c Out q σ.st
-  /-- Every request of the control is legal, but that of the epilogue of the entry: the operations of the plan, the O14
+  /-- Every request of the control is legal, but that of the epilogue of the entry and the C7 of a created context (B7.11), which come after the plan: the operations of the plan, the O14
   of a unit, the ends of rights of a closing and the O13 of a unit. -/
-  legal : ∀ r, request P q = some r → ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []) →
+  legal : ∀ r, request P q = some r → ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []) → r ≠ .core .finish →
     (reqIface E).Legal c r σ.st
   /-- No represented request fails: the provider of an automatic unit satisfies its O14 (B2.1.4). The declared
   failures of an extension remain. -/
   noFail : ∀ d, request P q = some (.core d) → ¬ Fails c d σ.st
-  /-- No illegal request is pending, unless it is that of the epilogue of the entry. -/
-  noReject : Pending P E σ c .reject → q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
+  /-- No illegal request is pending, unless it is that of the epilogue of the entry, or the C7 of a created context after its plan (B7.11). -/
+  noReject : Pending P E σ c .reject → (q.phase = .entry ∨ q.phase = .body) ∧ q.cur = .run .skip ∧ q.kont = []
   /-- The control is not stuck on a local head: without a local step it issues a request, is at a stop, or is at an
   exit of the whole plan. -/
   local_ : tauStep q = none → (∃ r, request P q = some r) ∨ q.cur = .run .trap ∨
@@ -1297,11 +1348,11 @@ structure Assured (D : Dom Θ X) (E : Ext Θ X) (m : Mach) (P : Program Θ X) (c
   transfer : ∀ w, q.cur = .leave w → q.kont = [] →
     ∃ B, Out (some w) = some B ∧ D.γ B c [] ⟨q.env, q.pay, σ.st⟩
 
-/-- The control is not stuck on a local head (B1.7): without a local step it issues a request, is at a stop, at a call that has a contract, at an exit of the whole plan, or at a
+/-- The control is not stuck on a local head (B1.7): without a local step it issues a request, is at a stop, at a call or a launch that has a contract, at an exit of the whole plan, or at a
 transfer that leaves its invocation, which has then a fact. -/
 theorem holdsAt_local {P : Program Θ X} {fr : Prop} {Out : Outs D} {b : List (Layer Θ X)} (hb : Grounded b) {q : Ctl Θ X} {st : Shared} (hg : HoldsAt D E m c fr Out b q st)
     (hu : q.phase.User) (ht : tauStep q = none) : (∃ r, request P q = some r) ∨ q.cur = .run .trap ∨ (∃ cl K, q.cur = .run (.call cl) ∧ ∃ f, cl.fn.target q.env = some f ∧ D.pacts f = some K) ∨
-      (q.kont = [] ∧ (q.cur = .run .skip ∨ ∃ w, q.cur = .leave w)) ∨ ∃ w I k, q.cur = .leave w ∧ q.kont = .frame I :: k ∧ fr ∧ ∃ B, Out (some w) = some B := by
+      (∃ cl x K, q.cur = .run (.launch cl x) ∧ ∃ f, cl.fn.target q.env = some f ∧ D.tasks f = some K) ∨ (q.kont = [] ∧ (q.cur = .run .skip ∨ ∃ w, q.cur = .leave w)) ∨ ∃ w I k, q.cur = .leave w ∧ q.kont = .frame I :: k ∧ fr ∧ ∃ B, Out (some w) = some B := by
   obtain ⟨ph, env, pay, cur, k, nx⟩ := q
   have ht₀ := ht
   have ht : tauCur env pay cur k = none := tauCur_none hu ht
@@ -1334,7 +1385,7 @@ theorem holdsAt_local {P : Program Θ X} {fr : Prop} {Out : Outs D} {b : List (L
     · simp [tauCur, hn] at ht
   | leave w =>
     cases k with
-    | nil => exact .inr (.inr (.inr (.inl ⟨rfl, .inr ⟨w, rfl⟩⟩)))
+    | nil => exact .inr (.inr (.inr (.inr (.inl ⟨rfl, .inr ⟨w, rfl⟩⟩))))
     | cons f k =>
       cases f with
       | seq q | loop q | scope => cases ht
@@ -1345,7 +1396,7 @@ theorem holdsAt_local {P : Program Θ X} {fr : Prop} {Out : Outs D} {b : List (L
       | frame I =>
         obtain ⟨O₁, A, B, -, -, -, hB, hfr, hle⟩ := hg
         obtain ⟨B', hB', -⟩ := hle _ _ hB
-        exact .inr (.inr (.inr (.inr ⟨w, I, k, rfl, rfl, hfr, B', hB'⟩)))
+        exact .inr (.inr (.inr (.inr (.inr ⟨w, I, k, rfl, rfl, hfr, B', hB'⟩))))
   | run p =>
     obtain ⟨A₀, O₀, o₀, hj, hd, hp, hk⟩ := hg
     obtain ⟨A, O₁, o, e, -, -, hd', -, hl⟩ := hj.inv
@@ -1363,11 +1414,15 @@ theorem holdsAt_local {P : Program Θ X} {fr : Prop} {Out : Outs D} {b : List (L
     | trap => exact .inr (.inl rfl)
     | skip =>
       cases k with
-      | nil => exact .inr (.inr (.inr (.inl ⟨rfl, .inl rfl⟩)))
+      | nil => exact .inr (.inr (.inr (.inr (.inl ⟨rfl, .inl rfl⟩))))
       | cons f k => cases f with
         | frame I => cases ph <;> first | exact hu.elim | exact .inl ⟨_, rfl⟩
         | _ => cases ht
     | seq | loop | block | edge => cases ht
+    | launch cl x =>
+      obtain ⟨K, _, -, -, -, hok⟩ := hl
+      obtain ⟨_, f, -, hf, hK, -⟩ := (hok hd).1 _ _ hp
+      exact .inr (.inr (.inr (.inl ⟨cl, x, K, rfl, f, hf, hK⟩)))
     | call cl =>
       obtain ⟨K, _, -, -, -, hok⟩ := hl
       obtain ⟨_, -, ⟨f, hf, hK, -⟩, -⟩ := (hok hd).1 _ _ hp
@@ -1408,24 +1463,30 @@ theorem holdsAt_local {P : Program Θ X} {fr : Prop} {Out : Outs D} {b : List (L
       obtain ⟨k', hk', -⟩ := Option.map_eq_some_iff.1 hL
       simp [tauCur, hv, hk'] at ht
 
-theorem holds_assured {P : Program Θ X} (hN : ∀ f, D.pacts f = none) {Out : Outs D} {σ : Config (Ctl Θ X)} {q : Ctl Θ X}
+theorem holds_assured {P : Program Θ X} (hN : D.Bare) {Out : Outs D} {σ : Config (Ctl Θ X)} {q : Ctl Θ X}
     (hq : σ.Q c = some q) (hu : q.phase.User) (hg : Holds D E m c Out q σ.st) : Assured D E m P c Out σ q := by
   have hN' : Unbound D P := fun f => .inl (hN f)
-  refine ⟨hg, fun r hr hx => (holds_request hN' hg hu hr hx).1, fun d hr => ?_, ?_, fun ht => ?_, fun hc hk => ?_,
+  refine ⟨hg, fun r hr hx hf => (holds_request hN' hg hu hr hx hf).1, fun d hr => ?_, ?_, fun ht => ?_, fun hc hk => ?_,
     fun w hc hk => ?_⟩
   · by_cases hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
     · obtain ⟨ph, env, pay, cur, k, nx⟩ := q
       obtain ⟨h₁, h₂, h₃⟩ := hx
       simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃; cases hr
       exact epilogue_not_fails P c σ.st
-    · exact (holds_request hN' hg hu hr hx).2 d rfl
+    · by_cases hf : d = .finish
+      · subst hf; exact id
+      · exact (holds_request hN' hg hu hr hx fun h => hf (Req.core.inj h)).2 d rfl
   · rintro ⟨q', r, hq', hr, hrej⟩
     rw [hq] at hq'; cases hq'
-    exact Classical.byContradiction fun hx => hrej (holds_request hN' hg hu hr hx).1
-  · rcases holdsAt_local (P := P) (.inl rfl) hg hu ht with h | h | ⟨cl, K, -, h⟩ | h | ⟨_, _, _, -, -, h, -⟩
+    by_cases hf : r = .core .finish
+    · subst hf; exact ⟨.inr (finish_end hr).1, (finish_end hr).2⟩
+    · have := Classical.byContradiction fun hx => hrej (holds_request hN' hg hu hr hx hf).1
+      exact ⟨.inl this.1, this.2⟩
+  · rcases holdsAt_local (P := P) (.inl rfl) hg hu ht with h | h | ⟨cl, K, -, h⟩ | ⟨cl, x, K, -, h⟩ | h | ⟨_, _, _, -, -, h, -⟩
     · exact .inl h
     · exact .inr (.inl h)
-    · obtain ⟨_, -, h⟩ := h; rw [hN] at h; cases h
+    · obtain ⟨_, -, h⟩ := h; rw [(hN _).1] at h; cases h
+    · obtain ⟨_, -, h⟩ := h; rw [(hN _).2] at h; cases h
     · exact .inr (.inr h)
     · exact h.elim
   · obtain ⟨ph, env, pay, cur, k, nx⟩ := q
@@ -1444,7 +1505,7 @@ theorem holds_assured {P : Program Θ X} (hN : ∀ f, D.pacts f = none) {Out : O
 position holds, every request of the control is formed and legal, no O14 of a unit fails, no `PendingReject` is
 reached, and each exit taken has its fact. The premises are those of the rules at each point; none assumes
 the legality of a reached request. -/
-theorem derive_sound {P : Program Θ X} (hN : ∀ f, D.pacts f = none) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X} {Out : Outs D}
+theorem derive_sound {P : Program Θ X} (hN : D.Bare) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X} {Out : Outs D}
     {σ₀ σ : Config (Ctl Θ X)} (h₀ : Starts D E m c A p Out σ₀) (hr : LocalRun (D.at []) E m c P σ₀ σ)
     {q : Ctl Θ X} (hq : σ.Q c = some q) (hu : q.phase.User) : Assured D E m P c Out σ q := by
   rcases (localRun_holds (fun f => .inl (hN f)) hE h₀ hr).2 q hq with ⟨-, hg⟩ | h | h | ⟨h, -⟩
@@ -1454,10 +1515,11 @@ theorem derive_sound {P : Program Θ X} (hN : ∀ f, D.pacts f = none) (hE : E.L
   · rw [h] at hu; exact hu.elim
 
 /-- With the epilogue of the entry (B1.6, B1.7): when the fact of the normal exit makes the request of the epilogue
-legal, no `PendingReject` of context `c` is reached at all. The program declares no status: for one with a status, see `accepted_run`. -/
-theorem derive_no_reject {P : Program Θ X} (hst : P.status = none) (hN : ∀ f, D.pacts f = none) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X} {Out : Outs D}
+legal, no `PendingReject` of context `c` is reached at all. For a created context, this fact makes its C7 legal (B7.11). The program declares no status: for one with a status, see `accepted_run`. -/
+theorem derive_no_reject {P : Program Θ X} (hst : P.status = none) (hN : D.Bare) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X} {Out : Outs D}
     {σ₀ σ : Config (Ctl Θ X)} (h₀ : Starts D E m c A p Out σ₀)
     (hx : ∀ B, Out none = some B → ∀ pt, D.γ B c [] pt → Legal c (.bootExit : Demand Θ) pt.st)
+    (hy : ∀ q, σ.Q c = some q → q.phase = .body → ∀ B, Out none = some B → ∀ pt, D.γ B c [] pt → Legal c (.finish : Demand Θ) pt.st)
     (hr : LocalRun (D.at []) E m c P σ₀ σ) : ¬ Pending P E σ c .reject := by
   intro hp
   obtain ⟨q, r, hq, hreq, hrej⟩ := id hp
@@ -1465,12 +1527,20 @@ theorem derive_no_reject {P : Program Θ X} (hst : P.status = none) (hN : ∀ f,
   · have hs := holds_assured (P := P) hN hq hu hg
     obtain ⟨h₁, h₂, h₃⟩ := hs.noReject hp
     obtain ⟨B, hB, hpt⟩ := hs.normal h₂ h₃
-    have : r = .core .bootExit := by
-      obtain ⟨ph, env, pay, cur, k, nx⟩ := q
-      simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
-      cases hreq; rw [epilogue_none hst]
-    subst this
-    exact hrej (hx B hB _ hpt)
+    rcases h₁ with h₁ | h₁
+    · have : r = .core .bootExit := by
+        obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+        simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
+        cases hreq; rw [epilogue_none hst]
+      subst this
+      exact hrej (hx B hB _ hpt)
+    · have hy := hy q hq h₁ B hB _ hpt
+      have : r = .core .finish := by
+        obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+        simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
+        cases hreq; rfl
+      subst this
+      exact hrej hy
   · simp [request, h] at hreq
   · simp [request, h] at hreq
   · exact absurd hst h
@@ -1480,10 +1550,10 @@ program (B1.7). -/
 theorem derive_requests {P : Program Θ X} (hN : Unbound D P) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X} {Out : Outs D}
     {σ₀ σ : Config (Ctl Θ X)} (h₀ : Starts D E m c A p Out σ₀) (hr : LocalRun (D.at []) E m c P σ₀ σ)
     {q : Ctl Θ X} (hq : σ.Q c = some q) (hu : q.phase.User) {r : Req Θ X} (hreq : request P q = some r)
-    (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) :
+    (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) (hf : r ≠ .core .finish) :
     (reqIface E).Legal c r σ.st ∧ ∀ d, r = .core d → ¬ Fails c d σ.st := by
   rcases (localRun_holds hN hE h₀ hr).2 q hq with ⟨-, hg⟩ | h | h | ⟨h, -⟩
-  · exact holds_request hN hg hu hreq hx
+  · exact holds_request hN hg hu hreq hx hf
   · rw [h] at hu; exact hu.elim
   · rw [h] at hu; exact hu.elim
   · rw [h] at hu; exact hu.elim
@@ -1496,7 +1566,7 @@ theorem derive_duty {P : Program Θ X} (hN : Unbound D P) (hE : E.Lawful m) {A :
     {o : Obs} {out : ControlFlow.Out Θ X} (ho : E.Adm m c y vs σ.st o) (hs : E.Succ c y vs σ.st o out) :
     D.Duty c y vs σ.st out := by
   rcases (localRun_holds hN hE h₀ hr).2 q hq with ⟨hu, hg⟩ | h | h | ⟨h, -⟩
-  · refine ((holds_op (P := P) hN hg hu hreq fun hx => ?_).1 o out ho hs).1 y vs rfl
+  · refine ((holds_op (P := P) hN hg hu hreq (fun hx => ?_) nofun).1 o out ho hs).1 y vs rfl
     obtain ⟨ph, env, pay, cur, k, nx⟩ := q
     obtain ⟨h₁, h₂, h₃⟩ := hx
     simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃; cases hreq
@@ -1506,13 +1576,13 @@ theorem derive_duty {P : Program Θ X} (hN : Unbound D P) (hE : E.Lawful m) {A :
 
 /-- A wait (B1.3, B1.7): under permitted interference a waiting request is kept with its operands, stays legal, and
 is classified again on the new state. -/
-theorem derive_wait {P : Program Θ X} (hN : ∀ f, D.pacts f = none) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X} {Out : Outs D}
+theorem derive_wait {P : Program Θ X} (hN : D.Bare) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X} {Out : Outs D}
     {σ₀ σ σ' : Config (Ctl Θ X)} (h₀ : Starts D E m c A p Out σ₀) (hr : LocalRun (D.at []) E m c P σ₀ σ)
     {q : Ctl Θ X} {r : Req Θ X} (hq : σ.Q c = some q) (hreq : request P q = some r) (hu : q.phase.User)
-    (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []))
+    (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) (hf : r ≠ .core .finish)
     (hq' : σ'.Q c = σ.Q c) (hrel : D.rely c σ.st σ'.st) (hl : ControlLive σ') :
     σ'.Q c = some q ∧ (reqIface E).Legal c r σ'.st ∧ ∃ k, k ≠ .reject ∧ (reqIface E).HasClass c r σ'.st k := by
-  have hleg := (derive_sound hN hE h₀ (.env hr hq' hrel hl) (hq'.trans hq) hu).legal r hreq hx
+  have hleg := (derive_sound hN hE h₀ (.env hr hq' hrel hl) (hq'.trans hq) hu).legal r hreq hx hf
   obtain ⟨k, hk, -⟩ := (reqIface E).class_unique c r σ'.st
   refine ⟨hq'.trans hq, hleg, k, ?_, hk⟩
   rintro rfl; exact hk hleg
@@ -1525,7 +1595,7 @@ theorem Starts.registered {A : D.Fact} {p : Plan Θ X} {Out : Outs D} {σ₀ : C
   rw [live_iff_life.1 ((hl c).1 (by rw [hq]; simp))]; simp
 
 /-- On every finite prefix of an execution of the program in which the other contexts respect the rely (B1.7). -/
-theorem derive_run {P : Program Θ X} (hN : ∀ f, D.pacts f = none) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X} {Out : Outs D}
+theorem derive_run {P : Program Θ X} (hN : D.Bare) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X} {Out : Outs D}
     {σ₀ σ : Config (Ctl Θ X)} (h₀ : Starts D E m c A p Out σ₀) {h : List (Config (Ctl Θ X) × Act Θ X)}
     (hr : Run (Step P E m) (.running σ₀) h (.running σ)) (hR : Respects (D.at []) c h (.running σ))
     {q : Ctl Θ X} (hq : σ.Q c = some q) (hu : q.phase.User) : Assured D E m P c Out σ q :=
@@ -1533,7 +1603,7 @@ theorem derive_run {P : Program Θ X} (hN : ∀ f, D.pacts f = none) (hE : E.Law
 
 /-- Inside a divergent execution (B1.7, row Repetition): the conclusion holds at each of its configurations, without
 any termination or fairness. -/
-theorem derive_diverges {P : Program Θ X} (hN : ∀ f, D.pacts f = none) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X} {Out : Outs D}
+theorem derive_diverges {P : Program Θ X} (hN : D.Bare) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X} {Out : Outs D}
     {σ : Nat → Config (Ctl Θ X)} {a : Nat → Act Θ X} (hd : (sem P E m).Diverges σ a)
     (h₀ : Starts D E m c A p Out (σ 0)) (hR : ∀ n, (a n).ctx ≠ c → D.rely c (σ n).st (σ (n + 1)).st) (n : Nat)
     {q : Ctl Θ X} (hq : (σ n).Q c = some q) (hu : q.phase.User) : Assured D E m P c Out (σ n) q := by
@@ -1558,7 +1628,7 @@ theorem not_derives {P : Program Θ X} (hN : Unbound D P) (hE : E.Lawful m) {A :
     (hc : q₀.cur = .run p) (hk : q₀.kont = []) (hp : D.γ A c [] ⟨q₀.env, q₀.pay, σ₀.st⟩)
     {h : List (Config (Ctl Θ X) × Act Θ X)} (hr : Run (Step P E m) (.running σ₀) h (.running σ))
     (hown : ∀ x ∈ h, x.2.ctx = c) (hq : σ.Q c = some q) (hu : q.phase.User)
-    (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []))
+    (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) (hf : request P q ≠ some (.core .finish))
     (hbad : Pending P E σ c .reject ∨ ∃ d, request P q = some (.core d) ∧ Fails c d σ.st) :
     ¬ (Derives D E m c A (.run p) Out O ∧ Settled D O) := by
   rintro ⟨hj, hd⟩
@@ -1574,7 +1644,7 @@ theorem not_derives {P : Program Θ X} (hN : Unbound D P) (hE : E.Lawful m) {A :
       | cons y h => exact ⟨fun hne => absurd hx hne, ih fun z hz => hh z (.tail _ hz)⟩
   have hs : Starts D E m c A p Out σ₀ := ⟨⟨O, hj, hd⟩, hl, q₀, h₀, hu₀, hc, hk, hp⟩
   have ha := fun {r} (hreq : request P q = some r) =>
-    derive_requests hN hE hs (run_local hE hr rfl .refl hl hs.registered (hR hown) _ rfl) hq hu hreq hx
+    derive_requests hN hE hs (run_local hE hr rfl .refl hl hs.registered (hR hown) _ rfl) hq hu hreq hx fun e => hf (e ▸ hreq)
   rcases hbad with ⟨q', r, hq', hr, hrej⟩ | ⟨d, hd, hf⟩
   · rw [hq] at hq'; cases hq'
     exact hrej (ha hr).1

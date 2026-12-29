@@ -185,6 +185,7 @@ theorem renders_start (hdd : DDSound Θ.ks.toK) {g : Func Θ Empty} (hg : g.Chan
     cases ph <;> first | exact hu.elim | simp [request, hent]
   obtain ⟨d, o, ls, fr, ha, hr, hs, hq'⟩ := step_performs hstep hq hu ht₀
   rw [hreq] at hr; cases hr
+  replace hq' := hq' (by rw [hcur]; nofun)
   rw [ctl_call hu hcur hent] at hq'
   obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
   have hS : σ'.st.S = enterEffC σ.st.S a.ctx (t.ceded g.sig) (g.frame.at σ.st.S.P.length) := hS
@@ -235,7 +236,7 @@ theorem renders_start (hdd : DDSound Θ.ks.toK) {g : Func Θ Empty} (hg : g.Chan
   · show σ'.st.S.stk a.ctx = σ.st.S.nF :: q.calls ++ B
     rw [hS, PreservationAux.enter_stk hpre.callerLive]; simp [hstk]
   · exact .entering rfl rfl hpro.1 hg.rends.rebase
-  · rw [others_same hstep d hd] at hq₁
+  · rw [others_same hstep (fun hl => by rw [ha] at hl; exact hl) d hd] at hq₁
     exact ⟨(hn d q₁ hq₁).1, fun hu₁ => ((hn d q₁ hq₁).2 hu₁).mono hold⟩
   · have := hst t' ht'
     show t'.p < σ.st.S.P.length + g.place g.stage ∧ t'.d < σ.st.S.P.length + g.place g.stage
@@ -430,27 +431,27 @@ end
 
 /-! ## From the start of a program (B1.6) -/
 
-/-- The identities of the declarations exist once the declared user code has started (B1.6). -/
-theorem scope_run {hist : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) hist (.running σ))
-    (hb : ∀ q, σ.Q 0 = some q → q.phase.Begun) :
-    (S3.init P.statics).A.length + P.prep.length + (rootIdx P.locals.toShape).length ≤ σ.st.S.A.length ∧ (S3.init P.statics).P.length + P.locals.length ≤ σ.st.S.P.length := by
+/-- Before the entry, only the boot control exists; after it, the identities of the declarations exist (B1.6). -/
+theorem scope_boot {hist : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) hist (.running σ)) :
+    ((S3.init P.statics).A.length + P.prep.length + (rootIdx P.locals.toShape).length ≤ σ.st.S.A.length ∧ (S3.init P.statics).P.length + P.locals.length ≤ σ.st.S.P.length) ∨
+      (∀ d, d ≠ 0 → σ.Q d = none) ∧ ∃ q n, σ.Q 0 = some q ∧ q.phase = .prep n := by
   let Done : SC → Prop := fun S => (S3.init P.statics).A.length + P.prep.length + (rootIdx P.locals.toShape).length ≤ S.A.length ∧ (S3.init P.statics).P.length + P.locals.length ≤ S.P.length
-  let J : Config (Ctl Θ Empty) → Prop := fun σ => Done σ.st.S ∨ ∃ q n, σ.Q 0 = some q ∧ q.phase = .prep n ∧ n ≤ P.prep.length ∧
+  let J : Config (Ctl Θ Empty) → Prop := fun σ => Done σ.st.S ∨ (∀ d, d ≠ 0 → σ.Q d = none) ∧ ∃ q n, σ.Q 0 = some q ∧ q.phase = .prep n ∧ n ≤ P.prep.length ∧
     (S3.init P.statics).A.length + n ≤ σ.st.S.A.length ∧ (S3.init P.statics).P.length ≤ σ.st.S.P.length
-  suffices J σ by
-    rcases this with h | ⟨q, n, hq, hp, -⟩
-    · exact h
-    · exact absurd hp (hb q hq n)
-  have h0 : J P.init := .inr ⟨bootCtl, 0, by simp [Program.init], rfl, Nat.zero_le _, Nat.le_refl _, Nat.le_refl _⟩
+  suffices J σ from this.imp_right fun ⟨h, q, n, hq, hp, _⟩ => ⟨h, q, n, hq, hp⟩
+  have h0 : J P.init := .inr ⟨fun d hd => by simp [Program.init, hd], bootCtl, 0, by simp [Program.init], rfl, Nat.zero_le _, Nat.le_refl _, Nat.le_refl _⟩
   refine (hr.invariant (Inv := J) (fun σ a σ' hσ h => ?_) (fun σ₁ h => by rcases h with h | h <;> cases h; exact h0)).2 σ (.inl rfl)
   rcases h with h | h
   · have hc : Counted σ.st.S σ'.st.S := (run_counted (Ext.empty_lawful m) (.cons h (.nil _))).1
-    rcases hσ with hd | ⟨q, n, hq, hph, hn, hA, hpl⟩
+    rcases hσ with hd | ⟨hd, q, n, hq, hph, hn, hA, hpl⟩
     · exact .inl ⟨Nat.le_trans hd.1 hc.auths, Nat.le_trans hd.2 hc.places⟩
     · have hgA := Nat.le_trans hA hc.auths
       have hgP := Nat.le_trans hpl hc.places
+      have hd' : a.ctx = 0 → ∀ d, d ≠ 0 → σ'.Q d = none := fun hac d hne =>
+        (others_same h (fun hl => by have := (launches_at h hl (hac ▸ hq)).1; rw [hph] at this; exact this) d (hac ▸ hne)).trans (hd d hne)
       by_cases hac : a.ctx = 0
-      · cases h with
+      · have hd' := hd' hac
+        cases h with
         | tau hq₀ ht =>
           simp only [Act.ctx] at hac; subst hac
           cases Option.some.inj (hq₀.symm.trans hq)
@@ -463,10 +464,16 @@ theorem scope_run {hist : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Co
           cases r with
           | ext x => exact x.elim
           | core d' =>
+            have hself := next_core (E := Ext.empty Θ) hr hout (st := out.st)
             obtain ⟨res, hs, hw, -, hf, hrt⟩ := hout
             obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
-            have hq' : (σ.next 0 ⟨if out.retire then none else some (resume P q out.w), out.fresh⟩ out.st).Q 0 = some (resumeDone P q res.1 res.2) := by
-              simp only [Config.next, CtlChange.apply, hf, hrt, hw, setAt_same, Bool.false_eq_true, ite_false]; rfl
+            have hq' : (σ.next 0 ⟨if out.retire then none else some (resume P q out.w), P.brings q σ.st.S out⟩ out.st).Q 0 = some (resumeDone P q res.1 res.2) := by
+              have hres := hs.2.2.2.2.2
+              rw [← hres] at hself
+              refine hself.trans (ite_eq_right fun h => ?_)
+              have : d' = .finish := by cases d' <;> first | rfl | cases h
+              subst this
+              have := (finish_end hr).1; rw [hph] at this; cases this
             obtain ⟨ph, env, pay, cur, k, nx⟩ := q
             simp only at hph; subst hph
             simp only [request] at hr
@@ -475,7 +482,7 @@ theorem scope_run {hist : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Co
               cases hr
               have hlt := (List.getElem?_eq_some_iff.1 hget).1
               have hph' : (resumeDone P (⟨.prep n, env, pay, cur, k, nx⟩ : Ctl Θ Empty) res.1 res.2).phase = .prep (n + 1) := by unfold resumeDone; simp only [hlt, ite_true]
-              refine .inr ⟨_, n + 1, hq', hph', hlt, ?_, hgP⟩
+              refine .inr ⟨hd' rfl, _, n + 1, hq', hph', hlt, ?_, hgP⟩
               show _ ≤ out.st.S.A.length
               rw [hS]; show _ ≤ (σ.st.S.A ++ [_]).length
               rw [List.length_append]; simp only [List.length_singleton]; omega
@@ -486,8 +493,18 @@ theorem scope_run {hist : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Co
               have hS' : out.st.S = enterEffC σ.st.S 0 P.params P.locals := hS
               rw [← hS'] at he
               exact .inl ⟨by show _ ≤ out.st.S.A.length; have := he.auths; omega, by show _ ≤ out.st.S.P.length; have := he.places; omega⟩
-      · exact .inr ⟨q, n, (others_same h 0 (Ne.symm hac)).trans hq, hph, hn, hgA, hgP⟩
+      · exfalso
+        have : ∃ q, σ.Q a.ctx = some q := by
+          cases h with
+          | tau h | op h | failed h | complete h => exact ⟨_, h⟩
+        rw [hd _ hac] at this; obtain ⟨_, h⟩ := this; cases h
   · cases h <;> exact hσ
+
+/-- The identities of the declarations exist once the declared user code has started (B1.6). -/
+theorem scope_run {hist : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) hist (.running σ))
+    (hb : ∀ q, σ.Q 0 = some q → q.phase.Begun) :
+    (S3.init P.statics).A.length + P.prep.length + (rootIdx P.locals.toShape).length ≤ σ.st.S.A.length ∧ (S3.init P.statics).P.length + P.locals.length ≤ σ.st.S.P.length :=
+  (scope_boot hr).resolve_right fun ⟨_, q, n, hq, hp⟩ => hb q hq n hp
 
 /-- **Every call of a function with a channel, at any depth of any execution of a grounded program, starts an activation that `Renders` describes** (B4.5.1; B4.6.1; B5.1.2–3): `renders_run` then says what each of its prefixes is, and
 `return_selected` and `delivered_reason` what its return and its delivery are. -/
@@ -496,13 +513,13 @@ theorem call_renders (hP : InitContract P) (hg : P.Grounded) (hstat : P.StatusIn
     {cl : Call} (hcur : q.cur = .run (.call cl)) {g : Func Θ Empty} {t : Entering} (hent : P.entering q.env cl = some (g, t)) (hc : g.Channeled h s) :
     ∃ B, Renders (g.slotAt σ.st.S.A.length σ.st.S.P.length) h s P a.ctx ⟨σ.st.S.nF, cl.site, g.name, t.ceded g.sig, q.env, q.pay, g.delivery σ.st.S.A.length σ.st.S.P.length t, false⟩ q.kont B 0 none σ' := by
   have hi := init_contentInv hP
-  have hc0 : a.ctx = 0 := Decidable.byContradiction fun hne => by rw [run_alone hr σ (.inl rfl) _ hne] at hq; cases hq
-  have hq0 : σ.Q 0 = some q := hc0 ▸ hq
-  obtain ⟨-, e, hstk⟩ := entry_stack hP (Ext.empty_lawful m) Ext.empty_keepsBoot hr hq0 hu
-  have hb : ∀ q', σ.Q 0 = some q' → q'.phase.Begun := fun q' hq' => by cases Option.some.inj (hq0.symm.trans hq'); exact hu.begun
-  have hsc := (scope_run hr hb).2
-  exact ⟨[e, 0], renders_start hP.disjoint hc (controlLive_run (Ext.empty_lawful m) hi.2 hr) (run_kInvCA (Ext.empty_lawful m) hP.disjoint hr hi.1.kernel) (names_run hg hr hb) hq hu hcur hent
-    (by rw [hc0]; exact hstk) (fun t' ht' => ⟨Nat.lt_of_lt_of_le (hstat t' ht').1 hsc, Nat.lt_of_lt_of_le (hstat t' ht').2 hsc⟩) hstep⟩
+  obtain ⟨e, B, hstk⟩ := user_stack hP hr hq hu
+  have hsc := ((scope_boot hr).resolve_right fun ⟨h, q₀, n, hq₀, hp⟩ => by
+    by_cases hc : a.ctx = 0
+    · rw [hc] at hq; cases Option.some.inj (hq.symm.trans hq₀); exact hu.begun n hp
+    · rw [h _ hc] at hq; cases hq).2
+  exact ⟨e :: B, renders_start hP.disjoint hc (controlLive_run (Ext.empty_lawful m) hi.2 hr) (run_kInvCA (Ext.empty_lawful m) hP.disjoint hr hi.1.kernel) (names_run_at hg hr hq hu.begun) hq hu hcur hent
+    hstk (fun t' ht' => ⟨Nat.lt_of_lt_of_le (hstat t' ht').1 hsc, Nat.lt_of_lt_of_le (hstat t' ht').2 hsc⟩) hstep⟩
 
 end
 

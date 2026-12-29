@@ -50,7 +50,7 @@ theorem bounds_weave : ∀ {p : Plan Θ X} {v : Option (Option Way)} {i : Nat}, 
   | .register a p, v, i => by
     simp only [Plan.weave, Plan.bounds]
     rw [bounds_choose fun w => by rw [bounds_before, bounds_weave (p := p)]]
-  | .edge _ _ _, _, _ | .skip, _, _ | .exit _ _, _, _ | .trap, _, _ | .intro _ _, _, _ | .call _, _, _ => rfl
+  | .edge _ _ _, _, _ | .skip, _, _ | .exit _ _, _, _ | .trap, _, _ | .intro _ _, _, _ | .call _, _, _ | .launch _ _, _, _ => rfl
 
 variable {R : Reserve}
 
@@ -93,7 +93,7 @@ theorem tidy_weave (hi : ∀ s, ∀ e ∈ ins s, e.Tidy R) : ∀ {p : Plan Θ X}
       obtain ⟨e', he', rfl⟩ := List.mem_map.1 he
       exact hi _ e' he'
   | .register a p, v, i, h => ⟨h.1, h.2.1, tidy_choose (fun w => tidy_before (hi _) (tidy_weave hi h.2.2)) h.2.2⟩
-  | .edge _ _ _, _, _, h | .skip, _, _, h | .exit _ _, _, _, h | .trap, _, _, h | .intro _ _, _, _, h | .call _, _, _, h => h
+  | .edge _ _ _, _, _, h | .skip, _, _, h | .exit _ _, _, _, h | .trap, _, _, h | .intro _ _, _, _, h | .call _, _, _, h | .launch _ _, _, _, h => h
 
 /-! ## Formation (B2.6.1, B2.7.1–3) -/
 
@@ -125,7 +125,7 @@ theorem sites_weave : ∀ {p : Plan Θ X} {v : Option (Option Way)} {i : Nat}, (
   | .scope d p, v, i => by
     simp only [Plan.weave]
     split <;> simp only [Plan.sites, sites_before, sites_weave (p := p), ite_true]
-  | .register _ _, _, _ | .edge _ _ _, _, _ | .skip, _, _ | .exit _ _, _, _ | .trap, _, _ | .intro _ _, _, _ | .call _, _, _ => rfl
+  | .register _ _, _, _ | .edge _ _ _, _, _ | .skip, _, _ | .exit _ _, _, _ | .trap, _, _ | .intro _ _, _, _ | .call _, _, _ | .launch _ _, _, _ => rfl
 
 theorem formed_finsOf {T : List Nat} {l : Bool} : ∀ {es : List EndOp}, (finsOf es : Plan Θ X).Formed T l
   | [] => trivial
@@ -174,7 +174,7 @@ theorem formed_weave : ∀ {p : Plan Θ X} {v : Option (Option Way)} {i : Nat} {
     exact ⟨h.1, formed_choose h.2.1 fun w => ⟨formed_before (formed_weave h.2.1), hs w⟩, fun hr => by
       rw [sites_choose hs]; exact h.2.2 hr⟩
   | .edge _ _ _, _, _, _, _, h | .skip, _, _, _, _, h | .exit _ _, _, _, _, _, h | .trap, _, _, _, _, h
-  | .intro _ _, _, _, _, _, h | .call _, _, _, _, _, h => h
+  | .intro _ _, _, _, _, _, h | .call _, _, _, _, _, h | .launch _ _, _, _, _, _, h => h
 
 /-! ## Calls (B3.6.3, B4.6.1) -/
 
@@ -212,7 +212,7 @@ theorem callFree_weave : ∀ {p : Plan Θ X} {v : Option (Option Way)} {i : Nat}
   | .register a p, v, i, h => by
     simp only [Plan.weave]
     exact callFree_choose (p := p) (fun w => callFree_before (callFree_weave (p := p) h)) h
-  | .edge _ _ _, _, _, h | .skip, _, _, h | .exit _ _, _, _, h | .trap, _, _, h | .intro _ _, _, _, h | .call _, _, _, h => h
+  | .edge _ _ _, _, _, h | .skip, _, _, h | .exit _ _, _, _, h | .trap, _, _, h | .intro _ _, _, _, h | .call _, _, _, h | .launch _ _, _, _, h => h
 
 section
 variable {Γ : Decls} {b d : Plan Θ X}

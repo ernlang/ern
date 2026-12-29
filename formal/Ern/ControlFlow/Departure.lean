@@ -181,13 +181,13 @@ theorem return_closed (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s)
 
 /-- As long as the delivery is not done, a context that has completed the body of its activation performs nothing: its next request is this delivery. -/
 private theorem idle_prefix (hs : I.sent = false) {s₀ st : RunState (Ctl Θ Empty)} {hist : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) s₀ hist st) :
-    ∀ {σ : Config (Ctl Θ Empty)} {q : Ctl Θ Empty}, s₀ = .running σ → σ.Q c = some q → q.phase.User → q.cur = .run .skip → q.kont = .frame I :: K → (∃ t, I.due = some t) →
+    ∀ {σ : Config (Ctl Θ Empty)} {q : Ctl Θ Empty}, s₀ = .running σ → ControlLive σ → σ.Q c = some q → q.phase.User → q.cur = .run .skip → q.kont = .frame I :: K → (∃ t, I.due = some t) →
       (∀ x ∈ hist, ∃ q', x.1.Q c = some q' ∧ Unsent I K q') → (∀ σ', st = .running σ' ∨ st = .stopped σ' → ∃ q', σ'.Q c = some q' ∧ Unsent I K q') →
       (∀ x ∈ hist, x.2.ctx ≠ c) ∧ ∀ σ', st = .running σ' ∨ st = .stopped σ' → σ'.Q c = some q := by
   induction hr with
-  | nil => intro σ q e hq _ _ _ _ _ _; subst e; exact ⟨nofun, fun σ' h => by rcases h with h | h <;> cases h; exact hq⟩
+  | nil => intro σ q e _ hq _ _ _ _ _ _; subst e; exact ⟨nofun, fun σ' h => by rcases h with h | h <;> cases h; exact hq⟩
   | @cons σ₀ a s₁ s₂ hist hst hr ih =>
-    intro σ q e hq hu hcur hk hdue hall hend
+    intro σ q e hl₀ hq hu hcur hk hdue hall hend
     cases e
     cases s₁ with
     | stopped σ₁ =>
@@ -222,8 +222,8 @@ private theorem idle_prefix (hs : I.sent = false) {s₀ st : RunState (Ctl Θ Em
         subst this
         simp only [List.nil_append, List.cons.injEq, Kont.frame.injEq] at hN
         exact absurd (congrArg Invocation.sent hN.1) (by simp)
-      · have hq₁ : σ₁.Q c = some q := (others_same hst c (Ne.symm hac)).trans hq
-        obtain ⟨g₁, g₂⟩ := ih rfl hq₁ hu hcur hk hdue (fun x hx => hall x (.tail _ hx)) hend
+      · have hq₁ : σ₁.Q c = some q := others_kept hl₀ hst (Ne.symm hac) hq
+        obtain ⟨g₁, g₂⟩ := ih rfl (controlLive_step (Ext.empty_lawful m) hl₀ hst) hq₁ hu hcur hk hdue (fun x hx => hall x (.tail _ hx)) hend
         exact ⟨List.forall_mem_cons.2 ⟨hac, g₁⟩, g₂⟩
 
 /-- **The delivery of a closed return** (B4.6.1, steps 3 and 4; B5.3.3), from its landing, on every prefix. Either the context has performed nothing since, whatever the others do; or its first request was the final O4, the only one, of the result that was
@@ -233,21 +233,21 @@ theorem return_delivered (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed
     {σ : Config (Ctl Θ Empty)} (hi : Renders T h s P c I K B n (some w) σ) {q : Ctl Θ Empty} (hq : σ.Q c = some q) (hcur : q.cur = .run .skip) (hk : q.kont = .frame I :: K) {st : RunState (Ctl Θ Empty)}
     {hist : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ) hist st) :
     ((∀ x ∈ hist, x.2.ctx ≠ c) ∧ ∀ σ', st = .running σ' ∨ st = .stopped σ' → σ'.Q c = some q) ∨
-      ∃ h₁ σ₁ a₁ h₂ o₁ n₁, hist = h₁ ++ (σ₁, a₁) :: h₂ ∧ (∀ x ∈ h₁, x.2.ctx ≠ c) ∧ σ₁.Q c = some q ∧ a₁ = .op c (.core (.transfer t.a t.p t.r t.d)) o₁ (labels σ₁.st.S c (.transfer t.a t.p t.r t.d : Demand Θ) o₁) none ∧
+      ∃ h₁ σ₁ a₁ h₂ o₁ n₁, hist = h₁ ++ (σ₁, a₁) :: h₂ ∧ (∀ x ∈ h₁, x.2.ctx ≠ c) ∧ σ₁.Q c = some q ∧ a₁ = .op c (.core (.transfer t.a t.p t.r t.d)) o₁ (labels σ₁.st c (.transfer t.a t.p t.r t.d : Demand Θ) o₁) none ∧
         Chosen T h s w n₁ σ₁.st ∧ SameStage T s σ.st σ₁.st ∧
         ((∀ x ∈ h₂, x.2.ctx ≠ c ∧ ∃ q', x.1.Q c = some q' ∧ Sent I K q') ∧ (∀ σ', st = .running σ' ∨ st = .stopped σ' → ∃ q', σ'.Q c = some q' ∧ Sent I K q') ∨
           ∃ h₃ σ₂ a₂ h₄ o₂ σ₃ q₃, h₂ = h₃ ++ (σ₂, a₂) :: h₄ ∧ (∀ x ∈ h₃, x.2.ctx ≠ c ∧ ∃ q', x.1.Q c = some q' ∧ Sent I K q') ∧
-            a₂ = .op c (.core .exit) o₂ (labels σ₂.st.S c (.exit : Demand Θ) o₂) none ∧ Step P (Ext.empty Θ) m σ₂ a₂ (.running σ₃) ∧ σ₃.Q c = some q₃ ∧ BackTo I K q₃) := by
+            a₂ = .op c (.core .exit) o₂ (labels σ₂.st c (.exit : Demand Θ) o₂) none ∧ Step P (Ext.empty Θ) m σ₂ a₂ (.running σ₃) ∧ σ₃.Q c = some q₃ ∧ BackTo I K q₃) := by
   obtain ⟨q₀, hq₀, hu, -⟩ := id hi.pos
   cases Option.some.inj (hq.symm.trans hq₀)
   have hI : ({ I with sent := false } : Invocation) = I := by rw [← hsent]
   rcases delivers_once hdue hr rfl hi.live hq ⟨hu, [], by rw [hI]; exact hk⟩ with ⟨h₁, h₂⟩ | ⟨h₁, σ₁, a₁, h₂, q₁, o₁, rfl, g₁, g₂, g₃, -, -, g₆, g₇⟩
-  · exact .inl (idle_prefix hsent hr rfl hq hu hcur hk ⟨t, hdue⟩ h₁ h₂)
+  · exact .inl (idle_prefix hsent hr rfl hi.live hq hu hcur hk ⟨t, hdue⟩ h₁ h₂)
   · right
     obtain ⟨s₁, hr₁, hr₂⟩ := hr.split
     obtain ⟨g₄, g₅⟩ : ((∀ x ∈ h₁, x.2.ctx ≠ c) ∧ ∀ σ', s₁ = .running σ' ∨ s₁ = .stopped σ' → σ'.Q c = some q) ∧ s₁ = .running σ₁ := by
       cases hr₂ with
-      | cons => exact ⟨idle_prefix hsent hr₁ rfl hq hu hcur hk ⟨t, hdue⟩ g₁ fun σ' h => by rcases h with h | h <;> cases h; exact ⟨q₁, g₂, g₃⟩, rfl⟩
+      | cons => exact ⟨idle_prefix hsent hr₁ rfl hi.live hq hu hcur hk ⟨t, hdue⟩ g₁ fun σ' h => by rcases h with h | h <;> cases h; exact ⟨q₁, g₂, g₃⟩, rfl⟩
     subst g₅
     rcases renders_run hP hdd hf hord hr₁ rfl hi with hR | ⟨e₁, e₂, σ₂, σ₃, a, q₂, o, ls, k, w', rfl, -, -, -, -, -, -, -, ha, -⟩
     · obtain ⟨δ', hR, hδ⟩ := hR σ₁ (.inl rfl)
@@ -306,7 +306,7 @@ theorem entry_starts {P : Program Θ Empty} {m : Mach} (hP : InitContract P) (hf
             | op d r o ls k => cases r <;> cases o <;> rfl
             | _ => rfl
           · rfl
-        rcases lone_step (q := { bootCtl with phase := .prep n }) (by nofun) hst with ⟨_, ht, -⟩ | ⟨r, o, w, st', hreq, hs, rfl⟩
+        rcases lone_step (q := { bootCtl with phase := .prep n }) (by nofun) (fun _ h => by simp only [request] at h; split at h <;> cases h <;> trivial) hst with ⟨_, ht, -⟩ | ⟨r, o, w, st', hreq, hs, rfl⟩
         · simp [tauStep, Phase.User] at ht
         · by_cases hlt : n < P.prep.length
           · have hres : resumeDone P ({ bootCtl with phase := .prep n } : Ctl Θ Empty) w.1 w.2 = { bootCtl with phase := .prep (n + 1) } := by simp [resumeDone, hlt]
@@ -322,7 +322,7 @@ theorem entry_starts {P : Program Θ Empty} {m : Mach} (hP : InitContract P) (hf
 /-- **From the start of a program, for each call of a function with a channel, at any depth, recursion included** (B5.3.3; B5.6.1–2): as long as its activation is open, a transfer to its returns at its level is that of a selected return, and its closing, its
 actions and its landing are those of `return_closed`. The premises are the formation of the program and of its declarations: no verdict, no progress and no success. -/
 theorem call_closed {P : Program Θ Empty} {m : Mach} {s : UnitShape} {h : Channel} (hP : InitContract P) (hg : P.Grounded) (hstat : P.StatusIn) (hform : P.entry.Formed [] false)
-    {hist h₁ h₂ : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ₁ σ₂ : Config (Ctl Θ Empty)} {st : RunState (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) hist (.running σ)) {a : Act Θ Empty}
+    {hist h₁ h₂ : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ₁ σ₂ : Config (Ctl Θ Empty)} {st : RunState (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) hist (.running σ)) (hone : Unlaunched hist) {a : Act Θ Empty}
     (hstep : Step P (Ext.empty Θ) m σ a (.running σ₁)) {q : Ctl Θ Empty} (hq : σ.Q a.ctx = some q) (hu : q.phase.User) {cl : Call} (hcur : q.cur = .run (.call cl)) {g : Func Θ Empty} {t : Entering}
     (hent : P.entering q.env cl = some (g, t)) (hc : g.Channeled h s) (hord : Ordinary Θ (σ.st.S.P.length + g.place g.stage + h.disc))
     (hr₁ : Run (Step P (Ext.empty Θ) m) (.running σ₁) h₁ (.running σ₂)) (hr₂ : Run (Step P (Ext.empty Θ) m) (.running σ₂) h₂ st) :
@@ -342,7 +342,7 @@ theorem call_closed {P : Program Θ Empty} {m : Mach} {s : UnitShape} {h : Chann
   obtain ⟨B, hR⟩ := call_renders hP hg hstat hr hstep hq hu hcur hent hc
   have hor : Ordinary Θ (T.place + h.disc) := hord
   have hloc : P.Local := hg.funs
-  have hctx : a.ctx = 0 := Classical.byContradiction fun hne => by rw [run_alone hr σ (.inl rfl) _ hne] at hq; cases hq
+  have hctx : a.ctx = 0 := Classical.byContradiction fun hne => by rw [run_alone hr hone σ (.inl rfl) _ hne] at hq; cases hq
   -- the return is selected
   have hsel : Renders T h s P a.ctx I q.kont B (discriminations T h a.ctx h₁) (some w) σ₂ := by
     rcases renders_run hloc hP.disjoint hc.formed hor hr₁ rfl hR with hR' | ⟨e₁, e₂, σ₄, σ₅, a', q₄, o, ls, k, w', rfl, -, hst₄, hr₅, hR₄, -, hq₄, hk₄, ha, -⟩

@@ -121,21 +121,30 @@ def Use.Agrees (s : S3) (u : Use) : Prop := match u.need with
 
 instance (s : S3) (u : Use) : Decidable (u.Agrees s) := by unfold Use.Agrees; split <;> infer_instance
 
-/-- What an activation asks at a point of its plan (B4.6.2): an operation head, the O14 of the unit of a scope, its O13, or the O6 of a prepared call. -/
+/-- What an activation asks at a point of its plan (B4.6.2): an operation head, the O14 of the unit of a scope, its O13, the O6 of a prepared call, or the creation of a prepared launch of the resolved function `F` (B7.3). -/
 inductive Ask (Θ : Contracts) (X : Type) where
   | head (h : Head Θ X)
   | unit (u : UnitDecl)
   | free (u : UnitRef)
   | call (c : Call) (g : Sig) (s : UnitShape)
+  | launch (c : Call) (F : Func Θ X)
 
-/-- What the active evaluation asks, if its next step is not local. The O4 and the O7 that end an invocation are those of the protocol, and not of the plan. -/
+/-- What the active evaluation asks, if its next step is not local. The O4 and the O7 that end an invocation, and the C7 that ends a context, are those of the protocol, and not of the plan. -/
 def Cur.ask (P : Program Θ X) (env : Env) : Cur Θ X → Option (Ask Θ X)
   | .run (.op h _ _ _) => some (.head h)
   | .run (.call c) => (P.select env c.fn).map fun F => .call c F.sig F.frame
+  | .run (.launch c _) => (P.select env c.fn).map fun F => .launch c F
   | .opening A _ => A.decl.unit.map .unit
   | .close _ _ (.fin e :: _) => some (.head (.fin e))
   | .close _ A [] => A.unit.map .free
   | _ => none
+
+/-- The witnesses of an operation of a mutex (B7.19–21; S2 C13, C16–C18): a right on the designated value, which contains the controller, `Modify` to create the entry and to recover, `Observe` to acquire and to unlock; and, for an unlock, the right over
+the holder of the grant that it ends. -/
+def MutexOp.needs : MutexOp (Nat × Nat) → List Need
+  | .create m | .recover m => [.access m.1 [m.2] .modify]
+  | .acquire m _ => [.access m.1 [m.2] .observe]
+  | .unlock m g => [.access m.1 [m.2] .observe, .holder g.1]
 
 /-- The witnesses that a head requires (B3.2.2, table), under the bindings `env`. The authority is the one that the operand designates. An anchor of an O5 and the
 authority that an O8 stores are effects and need no exercise. -/
@@ -149,14 +158,16 @@ def Head.needs (env : Env) (h : Head Θ X) : Option (List Need) :=
   | .release d | .fin (.release d) => ((d.eval env).bind LVal.desig?).map fun t => [.holder t.1]
   | .split d rs => ((d.eval env).bind LVal.desig?).bind fun t => (regionsOf env rs).map fun ps => [.access t.1 ps.flatten .modify]
   | .transfer s d => ((s.eval env).bind LVal.desig?).bind fun t => ((d.eval env).bind LVal.desig?).map fun u => [.access t.1 [t.2] .modify, .access u.1 [u.2] .modify]
+  | .mutex o => (o.bound fun d => (d.eval env).bind LVal.desig?).map MutexOp.needs
 
 /-- The witnesses that an activation needs for what it asks: a unit exercises its provider and its owner; its end, the root of the unit. A call yields
-authorities that the frame holds, and exercises none. -/
+authorities that the frame holds, and exercises none. A launch likewise, but it exercises `Modify` on the source of each value that it transfers (B7.3; S2 C5, item 1). -/
 def Ask.needs (env : Env) : Ask Θ X → Option (List Need)
   | .head h => h.needs env
   | .unit u => ((u.prov.eval env).bind LVal.desig?).bind fun t => ((u.owner.eval env).bind LVal.desig?).map fun o => [.access t.1 [t.2] .modify, .access o.1 [o.2] .modify]
   | .free u => some [.access u.auth [u.root] .modify]
   | .call _ _ _ => some []
+  | .launch c F => (c.bound env).map fun t => (F.moves t).map fun v => .access v.1 [v.2.1] .modify
 
 /-- The request of what is asked. -/
 def Ask.request (env : Env) : Ask Θ X → Option (Req Θ X)
@@ -164,6 +175,7 @@ def Ask.request (env : Env) : Ask Θ X → Option (Req Θ X)
   | .unit u => (u.request env).map .core
   | .free u => some (.core (.free u.root u.auth))
   | .call c g s => (c.bound env).bind fun t => if t.Fits g then some (.core (.enter (t.ceded g) s)) else none
+  | .launch c F => (c.bound env).bind fun t => if t.Boards F.sig then some (.core (F.departs t)) else none
 
 /-- The declared routes, one for each need: each is a list of operands, whose designations name the authorities of the chain. They are fixed on the plan, before
 any state is considered. -/
@@ -199,7 +211,7 @@ def Demand.Cites (r : Nat) (d : Demand Θ) : Prop := d.Names r ∨ match d with
   | _ => False
 
 /-- The rights that the kernel asks for on places, each with its mode (S1 §60–§75): for an O2, on the places of the regions; for an O14, on the provider and on the
-owner. The right over the holder of a released authority is apart (S1 §62.2). -/
+owner; for a creation C5, on its sources; for an operation of a mutex, on its value. The right over the holder of a released authority, or of the grant of an unlock, is apart (S1 §62.2). -/
 def Demand.rights : Demand Θ → List (Nat × Mode)
   | .readV _ p | .follow _ p _ | .observe _ p _ | .store _ p _ _ | .rmw _ p _ _ _ | .cas _ p _ _ _ _ _ => [(p, .observe)]
   | .write _ p _ | .endV p | .depend _ p _ | .install _ _ p | .pin _ p | .unpin _ p _ | .free p _ => [(p, .modify)]
@@ -207,27 +219,42 @@ def Demand.rights : Demand Θ → List (Nat × Mode)
   | .split _ _ rs => rs.flatten.map (·, .modify)
   | .transfer _ src _ dst => [(src, .modify), (dst, .modify)]
   | .alloc pr ow _ => [(pr, .modify), (ow, .modify)]
+  | .launch _ _ vs => vs.map fun v => (v.2.1, .modify)
+  | .mutex (.create m) | .mutex (.recover m) => [(m.2, .modify)]
+  | .mutex (.acquire m _) | .mutex (.unlock m _) => [(m.2, .observe)]
   | _ => []
 
 /-- A request acts on places over which it needs a right only. -/
-theorem acts_rights {S : SC} {d : Demand Θ} {l : Nat} (hl : ActsOn S d l) : ∃ x ∈ d.rights, l ∈ region S x.1 := by
+theorem acts_rights {S : SC} {d : Demand Θ} {l : Nat} (hlt : l < S.P.length) (hlf : isLeaf S.P l) (hl : ActsOn S d l) : ∃ x ∈ d.rights, l ∈ region S x.1 := by
   cases d with
   | transfer a src a' dst => exact hl.elim (fun h => ⟨(src, .modify), .head _, h⟩) fun h => ⟨(dst, .modify), .tail _ (.head _), h⟩
   | write | store | rmw | cas | endV | pin | install => exact ⟨_, .head _, hl⟩
+  | launch ps s vs =>
+    obtain ⟨v, hv, hl⟩ := hl
+    obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv
+    exact ⟨_, List.mem_map_of_mem hw, placing_region hlt hlf hl⟩
   | _ => exact hl.elim
 
 /-- **The needs cover each right that the request requires** (B3.2.2; B4.6.2, "Witness completeness"), with its mode, whether it is legal or not: they are read on the
-plan, and the kernel looks for a provider only afterwards. For an O3, the need is that of the holder of the released authority. -/
+plan, and the kernel looks for a provider only afterwards. For an O3, the need is that of the holder of the released authority, or of the grant that an unlock ends. -/
 theorem needs_cover {env : Env} {k : Ask Θ X} {d : Demand Θ} {ns : List Need} (hr : k.request env = some (.core d)) (hn : k.needs env = some ns) :
-    (∀ x ∈ d.rights, ∃ a ps, Need.access a ps x.2 ∈ ns ∧ x.1 ∈ ps) ∧ ∀ a, d = .release a → .holder a ∈ ns := by
+    (∀ x ∈ d.rights, ∃ a ps, Need.access a ps x.2 ∈ ns ∧ x.1 ∈ ps) ∧ (∀ a, d = .release a → .holder a ∈ ns) ∧ ∀ v g, d = .mutex (.unlock v g) → .holder g.1 ∈ ns := by
   have one : ∀ {a p : Nat} {m : Mode}, ns = [.access a [p] m] → ∀ x ∈ [(p, m)], ∃ a ps, Need.access a ps x.2 ∈ ns ∧ x.1 ∈ ps := fun h x hx => by
     rw [List.mem_singleton.1 hx, h]; exact ⟨_, _, .head _, .head _⟩
   cases k with
   | call c g s =>
     obtain ⟨_, -, h⟩ := Option.bind_eq_some_iff.1 hr
     split at h <;> cases h
-    exact ⟨nofun, nofun⟩
-  | free u => cases hr; cases hn; exact ⟨one rfl, nofun⟩
+    exact ⟨nofun, nofun, nofun⟩
+  | launch c F =>
+    obtain ⟨t, ht, h⟩ := Option.bind_eq_some_iff.1 hr
+    split at h <;> cases h
+    simp only [Ask.needs, ht, Option.map_some, Option.some.injEq] at hn
+    subst hn
+    refine ⟨fun x hx => ?_, nofun, nofun⟩
+    obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hx
+    exact ⟨_, _, List.mem_map_of_mem hv, .head _⟩
+  | free u => cases hr; cases hn; exact ⟨one rfl, nofun, nofun⟩
   | unit u =>
     obtain ⟨_, h, h'⟩ := Option.map_eq_some_iff.1 hr
     cases h'
@@ -235,7 +262,7 @@ theorem needs_cover {env : Env} {k : Ask Θ X} {d : Demand Θ} {ns : List Need} 
     obtain ⟨o, h₂, rfl⟩ := Option.map_eq_some_iff.1 h
     simp only [Ask.needs, h₁, h₂, Option.bind_some, Option.map_some, Option.some.injEq] at hn
     subst hn
-    refine ⟨fun x hx => ?_, nofun⟩
+    refine ⟨fun x hx => ?_, nofun, nofun⟩
     rcases List.mem_cons.1 hx with rfl | hx
     · exact ⟨_, _, .head _, .head _⟩
     · rw [List.mem_singleton.1 hx]; exact ⟨_, _, .tail _ (.head _), .head _⟩
@@ -243,18 +270,18 @@ theorem needs_cover {env : Env} {k : Ask Θ X} {d : Demand Θ} {ns : List Need} 
     have hr : h.request env = some (.core d) := hr
     have hn : h.needs env = some ns := hn
     cases h with
-    | value => cases hr; exact ⟨nofun, nofun⟩
+    | value => cases hr; exact ⟨nofun, nofun, nofun⟩
     | ext x args => obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 hr; cases h
-    | pure f args => obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 hr; cases h; exact ⟨nofun, nofun⟩
-    | join t => obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 hr; cases h; exact ⟨nofun, nofun⟩
+    | pure f args => obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 hr; cases h; exact ⟨nofun, nofun, nofun⟩
+    | join t => obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 hr; cases h; exact ⟨nofun, nofun, nofun⟩
     | readV e | follow e _ | endV e | observe e _ | derive e _ | pin e =>
       obtain ⟨t, h₁, h⟩ := Option.map_eq_some_iff.1 hr
       obtain ⟨t', h₂, rfl⟩ := Option.map_eq_some_iff.1 hn
-      cases h₁.symm.trans h₂; cases h; exact ⟨one rfl, nofun⟩
+      cases h₁.symm.trans h₂; cases h; exact ⟨one rfl, nofun, nofun⟩
     | release e =>
       obtain ⟨t, h₁, h⟩ := Option.map_eq_some_iff.1 hr
       obtain ⟨t', h₂, rfl⟩ := Option.map_eq_some_iff.1 hn
-      cases h₁.symm.trans h₂; cases h; exact ⟨nofun, fun a h => by cases h; exact .head _⟩
+      cases h₁.symm.trans h₂; cases h; exact ⟨nofun, fun a h => by cases h; exact .head _, nofun⟩
     | fin e =>
       obtain ⟨_, h₀, h⟩ := Option.map_eq_some_iff.1 hr
       cases h
@@ -262,31 +289,40 @@ theorem needs_cover {env : Env} {k : Ask Θ X} {d : Demand Θ} {ns : List Need} 
       | release e =>
         obtain ⟨t, h₁, h⟩ := Option.map_eq_some_iff.1 h₀
         obtain ⟨t', h₂, rfl⟩ := Option.map_eq_some_iff.1 hn
-        cases h₁.symm.trans h₂; cases h; exact ⟨nofun, fun a h => by cases h; exact .head _⟩
+        cases h₁.symm.trans h₂; cases h; exact ⟨nofun, fun a h => by cases h; exact .head _, nofun⟩
       | endV e =>
         obtain ⟨t, h₁, h⟩ := Option.map_eq_some_iff.1 h₀
         obtain ⟨t', h₂, rfl⟩ := Option.map_eq_some_iff.1 hn
-        cases h₁.symm.trans h₂; cases h; exact ⟨one rfl, nofun⟩
+        cases h₁.symm.trans h₂; cases h; exact ⟨one rfl, nofun, nofun⟩
     | write e _ | store e _ _ | rmw e _ _ _ | cas e _ _ _ _ _ | depend e _ | unpin e _ =>
       obtain ⟨t, h₁, h⟩ := Option.bind_eq_some_iff.1 hr
       obtain ⟨t', h₂, rfl⟩ := Option.map_eq_some_iff.1 hn
       cases h₁.symm.trans h₂
       first
-        | (obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 h; cases h; exact ⟨one rfl, nofun⟩)
+        | (obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 h; cases h; exact ⟨one rfl, nofun, nofun⟩)
         | (obtain ⟨_, -, h⟩ := Option.bind_eq_some_iff.1 h
-           obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 h; cases h; exact ⟨one rfl, nofun⟩)
+           obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 h; cases h; exact ⟨one rfl, nofun, nofun⟩)
+    | mutex o =>
+      obtain ⟨o', h₁, h⟩ := Option.map_eq_some_iff.1 hr
+      obtain ⟨o'', h₂, rfl⟩ := Option.map_eq_some_iff.1 hn
+      cases h₁.symm.trans h₂; cases h
+      cases o' with
+      | unlock v g =>
+        refine ⟨fun x hx => ?_, nofun, fun _ _ h => by cases h; exact .tail _ (.head _)⟩
+        rw [List.mem_singleton.1 hx]; exact ⟨_, _, .head _, .head _⟩
+      | _ => exact ⟨one rfl, nofun, nofun⟩
     | install y e =>
       obtain ⟨_, -, h⟩ := Option.bind_eq_some_iff.1 hr
       obtain ⟨t, h₁, h⟩ := Option.map_eq_some_iff.1 h
       obtain ⟨t', h₂, rfl⟩ := Option.map_eq_some_iff.1 hn
-      cases h₁.symm.trans h₂; cases h; exact ⟨one rfl, nofun⟩
+      cases h₁.symm.trans h₂; cases h; exact ⟨one rfl, nofun, nofun⟩
     | split e rs =>
       obtain ⟨t, h₁, h⟩ := Option.bind_eq_some_iff.1 hr
       obtain ⟨ps, h₂, h⟩ := Option.map_eq_some_iff.1 h
       cases h
       simp only [Head.needs, h₁, h₂, Option.bind_some, Option.map_some, Option.some.injEq] at hn
       subst hn
-      refine ⟨fun x hx => ?_, nofun⟩
+      refine ⟨fun x hx => ?_, nofun, nofun⟩
       obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hx
       exact ⟨_, _, .head _, hq⟩
     | transfer e e' =>
@@ -295,7 +331,7 @@ theorem needs_cover {env : Env} {k : Ask Θ X} {d : Demand Θ} {ns : List Need} 
       cases h
       simp only [Head.needs, h₁, h₂, Option.bind_some, Option.map_some, Option.some.injEq] at hn
       subst hn
-      refine ⟨fun x hx => ?_, nofun⟩
+      refine ⟨fun x hx => ?_, nofun, nofun⟩
       rcases List.mem_cons.1 hx with rfl | hx
       · exact ⟨_, _, .head _, .head _⟩
       · rw [List.mem_singleton.1 hx]; exact ⟨_, _, .tail _ (.head _), .head _⟩
@@ -328,7 +364,9 @@ def Disciplined (r : Nat) (s : S3) (env : Env) (k : Ask Θ X) (Rs : Routes) : Pr
   ∃ us, k.uses env Rs = some us ∧ ∀ d, k.request env = some (.core d) → Obeys r s us d
 
 instance (r : Nat) (d : Demand Θ) : Decidable (d.Cites r) := by
-  cases d <;> unfold Demand.Cites Demand.Names <;> infer_instance
+  cases d
+  case mutex o => cases o <;> unfold Demand.Cites Demand.Names <;> infer_instance
+  all_goals unfold Demand.Cites Demand.Names <;> infer_instance
 
 instance (r : Nat) (s : S3) (us : List Use) (d : Demand Θ) : Decidable (Obeys r s us d) :=
   decidable_of_iff ((∀ u ∈ us, u.Agrees s) ∧ (∀ u ∈ us, r ∉ u.need.auth :: u.route) ∧ ¬ d.Cites r) ⟨fun h => ⟨h.1, h.2.1, h.2.2⟩, fun h => ⟨h.1, h.2, h.3⟩⟩
@@ -364,13 +402,15 @@ theorem disciplined_spares {S : SC} (hk : KInvCA S) {c r f : Nat} {env : Env} {k
     rw [he] at hag hsp
     have := hag.2 _ hp l hl
     refine allows_present this ((sole_guards hk hs).2.2 a fun e => hsp (e ▸ .head _))
-  exact ⟨key, fun hl => let ⟨x, hx, h⟩ := acts_rights hl; key x hx h⟩
+  obtain ⟨hlt, hlf⟩ : l < S.P.length ∧ isLeaf S.P l := by
+    obtain ⟨⟨y, hy, -, -, -, yl⟩, -⟩ := hs; exact hk.1.1.2.footprints r y hy l yl
+  exact ⟨key, fun hl => let ⟨x, hx, h⟩ := acts_rights hlt hlf hl; key x hx h⟩
 
-/-- What a control asks is its request (B1.1.7), but the O4 and the O7 of the end of an invocation, and the O7 of the epilogue. -/
+/-- What a control asks is its request (B1.1.7), but the O4 and the O7 of the end of an invocation, the O7 of the epilogue, and the C7 of a created context. -/
 theorem request_ask {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) {r : Req Θ X} (hr : request P q = some r) :
     (∃ k, q.cur.ask P q.env = some k ∧ k.request q.env = some r) ∨ q.cur = .run .skip := by
   rcases request_user hu hr with ⟨hd, x, a, f, h, hreq⟩ | ⟨-, h, -⟩ | ⟨A, p, u, d, h, hau, hreq, rfl⟩ | ⟨w, A, e, t, d, h, hreq, rfl⟩ | ⟨w, A, u, h, hau, rfl⟩ |
-    ⟨c, t, h, hent, rfl⟩ | ⟨_, _, h, -⟩
+    ⟨c, t, h, hent, rfl⟩ | ⟨_, _, h, -⟩ | ⟨c, x, t, h, hent, rfl⟩ | ⟨-, h, -⟩
   · exact .inl ⟨.head hd, by rw [h]; rfl, hreq⟩
   · exact .inr h
   · exact .inl ⟨.unit u, by rw [h]; show Option.map _ _ = _; rw [hau]; rfl, by show Option.map _ _ = _; rw [hreq]; rfl⟩
@@ -378,6 +418,11 @@ theorem request_ask {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) {r : R
   · exact .inl ⟨.free u, by rw [h]; show Option.map _ _ = _; rw [hau]; rfl, rfl⟩
   · obtain ⟨h₁, h₂, h₃⟩ := entering_some.1 hent
     refine .inl ⟨.call c t.1.sig t.1.frame, by rw [h]; show Option.map _ _ = _; rw [h₁]; rfl, ?_⟩
+    show Option.bind _ _ = _
+    rw [h₂, Option.bind_some, ite_eq_left h₃]
+  · exact .inr h
+  · obtain ⟨h₁, h₂, h₃⟩ := launching_some.1 hent
+    refine .inl ⟨.launch c t.1, by rw [h]; show Option.map _ _ = _; rw [h₁]; rfl, ?_⟩
     show Option.bind _ _ = _
     rw [h₂, Option.bind_some, ite_eq_left h₃]
   · exact .inr h

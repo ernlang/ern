@@ -140,7 +140,7 @@ theorem sly_unverified (m : Mach) : ¬ Verified table₃ (Ext.empty Θc) m mixin
       split at hc
       · assumption
       · exact hc.elim
-    obtain ⟨-, -, -, -, -, -, -, -, L, hL⟩ := accepted_stop (consuming_accepted rfl hV) hr (.trap hq (by rw [hph]; trivial) hcur)
+    obtain ⟨-, -, -, -, -, -, -, -, L, hL⟩ := accepted_stop (consuming_accepted rfl hV) hr (accepted_unlaunched (consuming_accepted rfl hV) (fun _ => rfl) hr) (.trap hq (by rw [hph]; trivial) hcur)
     exact hL
 
 end Ern.Corpus.ControlFlow.Items

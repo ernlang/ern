@@ -296,6 +296,16 @@ textual order, the implicit accesses, and the authority of the result. -/
 def Entering.ceded (t : Entering) (g : Sig) : List Nat :=
   t.args.filterMap g.yields ++ t.implicit.map (·.1) ++ t.dest.toList.map (·.1)
 
+/-- The operations of the reference mutex on the value `M` (B7.19–21; S2 C13, C16–C18), with operands of type `α`: each one designates `M`, the structural parent of the slot of
+`guarded` and of the controller (S2 C12). `create` registers an entry for the authority that the slot of `M` stores; `acquire` returns the designation of the protected storage, of the
+ordered shape `s`, through the fresh grant; `unlock` ends the grant that its second operand designates; `recover` is `resetLock`. -/
+inductive MutexOp (α : Type) where
+  | create (m : α)
+  | acquire (m : α) (s : UnitShape)
+  | unlock (m g : α)
+  | recover (m : α)
+deriving DecidableEq, Repr
+
 section
 variable (Θ : Contracts) (X : Type)
 
@@ -320,7 +330,12 @@ against the current state at the operation (`Eval.region`).
 * `alloc`, `free`: O14 and O13 of an automatic unit (B2.1.4–5; S1 §71, §70), issued by the control only;
 * `bootDerive`, `bootEnter`, `bootExit`: O1, O6 and O7 issued by the boot control only (B1.6);
 * `enter`, `exit`: the O6 of a call and the O7 of its invocation (B4.4.2, B4.6.1; S1 §72, §73). The shape of the
-  frame is static, as that of an O14, and is placed at the end of the current places. -/
+  frame is static, as that of an O14, and is placed at the end of the current places;
+* `launch`: the creation of a context (B7.3–5; S2 C4, C5), a single request: the authorities `ps` that it yields, the static
+  shape of the initial frame, and the transfers by value in their order, each one with the authority through which the creator
+  exercises its source, this source, and the element of the shape where the destination starts. Without transfer it is C4;
+* `finish`: the end of a context by its own initial frame (B7.11; S2 C7);
+* `mutex o`: the operations of the reference mutex (B7.19–21; S2 C13, C16–C18), each through the authority of its operand. -/
 inductive Demand where
   | value (τ : Θ.LTy) (v : LVal)
   | pure (f : Θ.PureOp) (args : List LVal)
@@ -348,6 +363,9 @@ inductive Demand where
   | bootExit
   | enter (ps : List Nat) (shape : UnitShape)
   | exit
+  | launch (ps : List Nat) (shape : UnitShape) (vs : List (Nat × Nat × Nat))
+  | finish
+  | mutex (o : MutexOp (Nat × Nat))
 
 /-- An operation request (B1.1.7): a represented operation, or a phase of a declared compound form
 (B1.7, last row). -/
@@ -379,6 +397,7 @@ inductive Head where
   | pin (d : Opd)
   | unpin (d t : Opd)
   | fin (e : EndOp)
+  | mutex (o : MutexOp Opd)
   | ext (x : X) (args : List Opd)
 
 /-- The plans of the represented forms (B1.2, B1.7):
@@ -402,7 +421,10 @@ inductive Head where
   the placement inserts: the registration and its captures are shared;
 * `call c`: the call `c` once prepared (B4.4.2, phase 6). Its O6 suspends the plan, which goes on after the O7 of the
   invocation (B4.6.1). It is not an operation head: the callee runs on this machine (B4.3), and the call binds no
-  result, which is delivered to its destination. -/
+  result, which is delivered to its destination;
+* `launch c x`: the launch `c` once prepared (B7.3, B7.4). Its only request creates the context (S2 C4, C5), whose control
+  serves the designated function in its initial frame, and the plan goes on with the identity of this context bound to `x`,
+  as data: this identity gives no right (B7.1). -/
 inductive Plan where
   | skip
   | op (h : Head Θ X) (x : Option Nat) (alt fail : Plan)
@@ -417,6 +439,7 @@ inductive Plan where
   | register (a : ActDecl) (p : Plan)
   | edge (w : Option Way) (p q : Plan)
   | call (c : Call)
+  | launch (c : Call) (x : Option Nat)
 
 /-- A registered action (B2.7.1): its site, the values that its preparation captured, and its body. -/
 structure Action where
@@ -542,7 +565,7 @@ def Plan.sites : Plan Θ X → List Nat
   | .loop p | .block _ _ p | .edge _ p _ => p.sites
   | .scope d p => if d.region then p.sites else []
   | .register a _ => [a.site]
-  | .skip | .exit _ _ | .trap | .intro _ _ | .call _ => []
+  | .skip | .exit _ _ | .trap | .intro _ _ | .call _ | .launch _ _ => []
 
 /-- The formation of a plan under the active targets `T` (B2.6.1), with an enclosing lexical activation of the
 current turn if `l` (B2.2.1, B2.7.1–2):
@@ -565,7 +588,7 @@ def Plan.Formed : List Nat → Bool → Plan Θ X → Prop
   | _, l, .intro _ _ => l = true
   | _, l, .register a p => l = true ∧ p.Formed [] (!a.region.region) ∧
       (a.region.region = false → p.sites.Nodup)
-  | _, _, .skip | _, _, .trap | _, _, .call _ => True
+  | _, _, .skip | _, _, .trap | _, _, .call _ | _, _, .launch _ _ => True
 
 instance Plan.instDecidableFormed : (T : List Nat) → (l : Bool) → (p : Plan Θ X) → Decidable (p.Formed T l)
   | T, l, .op _ _ p q | T, l, .seq p q | T, l, .cond _ p q =>
@@ -586,14 +609,14 @@ instance Plan.instDecidableFormed : (T : List Nat) → (l : Bool) → (p : Plan 
   | _, _, .register a p =>
     haveI := Plan.instDecidableFormed [] (!a.region.region) p
     inferInstanceAs (Decidable (_ ∧ _ ∧ _))
-  | _, _, .skip | _, _, .trap | _, _, .call _ => isTrue trivial
+  | _, _, .skip | _, _, .trap | _, _, .call _ | _, _, .launch _ _ => isTrue trivial
 
-/-- A plan without call, in its alternatives and in the bodies of its actions too: the domain of what is stated on one
+/-- A plan without call nor launch, in its alternatives and in the bodies of its actions too: the domain of what is stated on one
 invocation only (B4.6.1). -/
 def Plan.CallFree : Plan Θ X → Prop
   | .op _ _ p q | .seq p q | .cond _ p q | .edge _ p q => p.CallFree ∧ q.CallFree
   | .loop p | .block _ _ p | .scope _ p | .register _ p => p.CallFree
-  | .call _ => False
+  | .call _ | .launch _ _ => False
   | .skip | .exit _ _ | .trap | .intro _ _ => True
 
 instance Plan.instDecidableCallFree : (p : Plan Θ X) → Decidable p.CallFree
@@ -602,7 +625,7 @@ instance Plan.instDecidableCallFree : (p : Plan Θ X) → Decidable p.CallFree
     haveI := Plan.instDecidableCallFree q
     inferInstanceAs (Decidable (_ ∧ _))
   | .loop p | .block _ _ p | .scope _ p | .register _ p => Plan.instDecidableCallFree p
-  | .call _ => isFalse id
+  | .call _ | .launch _ _ => isFalse id
   | .skip | .exit _ _ | .trap | .intro _ _ => isTrue trivial
 
 /-! ## Functions (B4.3, B4.5.1) -/
@@ -664,6 +687,42 @@ def Call.rebase (a p : Nat) (c : Call) : Call :=
   { c with fn := c.fn.rebase a p, args := c.args.map fun e => (e.1, e.2.rebase a p), implicit := c.implicit.map (·.rebase a p)
            dest := c.dest.map (·.rebase a p) }
 
+def MutexOp.map {α β : Type} (f : α → β) : MutexOp α → MutexOp β
+  | .create m => .create (f m)
+  | .acquire m s => .acquire (f m) s
+  | .unlock m g => .unlock (f m) (f g)
+  | .recover m => .recover (f m)
+
+/-- The mutex value that an operation designates (S2 C12). -/
+def MutexOp.value {α : Type} : MutexOp α → α
+  | .create m | .acquire m _ | .unlock m _ | .recover m => m
+
+/-- The operands of an operation on a mutex, in their order. -/
+def MutexOp.opds {α : Type} : MutexOp α → List α
+  | .create m | .acquire m _ | .recover m => [m]
+  | .unlock m g => [m, g]
+
+/-- The operation with its operands bound, if they are all. -/
+def MutexOp.bound {α β : Type} (f : α → Option β) : MutexOp α → Option (MutexOp β)
+  | .create m => (f m).map .create
+  | .acquire m s => (f m).map (.acquire · s)
+  | .unlock m g => (f m).bind fun m => (f g).map (.unlock m ·)
+  | .recover m => (f m).map .recover
+
+/-- The operands of a bound operation are the values of its operands. -/
+theorem MutexOp.bound_opds {α β : Type} {f : α → Option β} {o : MutexOp α} {o' : MutexOp β} (h : o.bound f = some o') : ∀ d ∈ o'.opds, ∃ e ∈ o.opds, f e = some d := by
+  intro d hd
+  cases o with
+  | unlock m g =>
+    obtain ⟨m', hm, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨g', hg, rfl⟩ := Option.map_eq_some_iff.1 h
+    rcases List.mem_cons.1 hd with rfl | hd
+    · exact ⟨m, .head _, hm⟩
+    · cases List.mem_singleton.1 hd; exact ⟨g, .tail _ (.head _), hg⟩
+  | _ =>
+    obtain ⟨m', hm, rfl⟩ := Option.map_eq_some_iff.1 h
+    cases List.mem_singleton.1 hd; exact ⟨_, .head _, hm⟩
+
 def Head.rebase (a p : Nat) : Head Θ X → Head Θ X
   | .value τ v => .value τ (v.rebase a p)
   | .pure f args => .pure f (args.map (·.rebase a p))
@@ -685,6 +744,7 @@ def Head.rebase (a p : Nat) : Head Θ X → Head Θ X
   | .pin d => .pin (d.rebase a p)
   | .unpin d t => .unpin (d.rebase a p) (t.rebase a p)
   | .fin e => .fin (e.rebase a p)
+  | .mutex o => .mutex (o.map (·.rebase a p))
   | .ext x args => .ext x (args.map (·.rebase a p))
 
 /-- The body of a function in the frame whose first root authority is `a` and first place is `p` (B4.5.1): each literal
@@ -704,6 +764,7 @@ def Plan.rebase (a p : Nat) : Plan Θ X → Plan Θ X
   | .register d q => .register (d.rebase a p) (q.rebase a p)
   | .edge w q r => .edge w (q.rebase a p) (r.rebase a p)
   | .call c => .call (c.rebase a p)
+  | .launch c x => .launch (c.rebase a p) x
 
 /-- The private schema of a function (B4.5.1; B2.1.4; B2.2.1, `LocalPlaceSchema`): the content by which the local provider is
 initialized, the number of the owner slots, the names of the parameters and of the implicit accesses in the declared
@@ -793,6 +854,10 @@ def prologue (a p : Nat) (t : Entering) : Plan Θ X :=
 def code (a p : Nat) (t : Entering) : Plan Θ X :=
   .seq (g.prologue a p t) (.block g.schema.ret none (g.body.rebase a p))
 
+/-- What the initial frame of a created context evaluates (B7.3, B7.5): the initialization of its provider, then the body. The operands are installed by the creation itself:
+the yielded authorities are the parameters, and each value is in its local by its transfer of C5. The prologue makes no second transfer. -/
+def served (a p : Nat) : Plan Θ X := g.code a p ⟨[], [], none⟩
+
 /-- The delivery that an activation owes (B4.6.1): none without a result. -/
 def delivery (a p : Nat) (t : Entering) : Option Delivery := g.sig.result.bind fun _ => t.dest.map fun d =>
   ⟨a + g.stage, p + g.place g.stage, d.1, d.2⟩
@@ -881,10 +946,51 @@ theorem select_some {P : Program Θ X} {env : Env} {f : Callee} {g : Func Θ X} 
   · rintro ⟨h₁, h₂, h₃⟩
     rw [h₁, Option.bind_some, h₂, Option.bind_some, ite_eq_left h₃]
 
+/-- The operands of a launch agree with the signature (B7.3; B4.4.1): as those of a call, but each written operand is a designation, that of the staging place for a copy, and there is
+neither result nor destination: the initial function of a context has no implicit channel of return (B7.11). -/
+def Entering.Boards (t : Entering) (g : Sig) : Prop :=
+  (t.args.map (·.1)).Perm (List.range g.params.length) ∧ (∀ v ∈ t.args, v.2.desig?.isSome) ∧
+    t.implicit.length = g.implicit.length ∧ t.dest = none ∧ g.result = none ∧ g.endSelf = false
+
+instance (t : Entering) (g : Sig) : Decidable (t.Boards g) := by unfold Entering.Boards; infer_instance
+
+/-- The authority that a written operand of a launch yields (B7.3, table): that of an access; a value is transferred. -/
+def Sig.lends (g : Sig) (v : Nat × LVal) : Option Nat :=
+  (g.params[v.1]?).bind fun q => if q.mode.byValue then none else v.2.desig?.map (·.1)
+
+/-- The authorities that a launch yields (B7.5, phase 3): those of the accesses in the textual order, then the implicit ones. -/
+def Entering.lent (t : Entering) (g : Sig) : List Nat := t.args.filterMap g.lends ++ t.implicit.map (·.1)
+
+/-- The transfers of a launch in the textual order (B7.5, phase 2): the authority through which the source is exercised, the source, and the element of the frame where the local of the
+parameter starts. -/
+def Func.moves (g : Func Θ X) (t : Entering) : List (Nat × Nat × Nat) := t.args.filterMap fun v =>
+  (g.sig.params[v.1]?).bind fun q => if q.mode.byValue then v.2.desig?.map fun d => (d.1, d.2, g.place (g.home v.1)) else none
+
+/-- The request of a prepared launch (B7.3, step 4; S2 C4, C5). -/
+def Func.departs (g : Func Θ X) (t : Entering) : Demand Θ := .launch (t.lent g.sig) g.frame (g.moves t)
+
+/-- The resolved launch of a prepared head under the bindings of its creator (B7.3), absent on a formation error, as `Program.entering`. -/
+def Program.launching (P : Program Θ X) (env : Env) (c : Call) : Option (Func Θ X × Entering) :=
+  (P.select env c.fn).bind fun g => (c.bound env).bind fun t => if t.Boards g.sig then some (g, t) else none
+
 /-- What a resolved call gives (B4.4.1): the function, the bound operands and their agreement with the signature. -/
 theorem entering_some {P : Program Θ X} {env : Env} {c : Call} {t : Func Θ X × Entering} :
     P.entering env c = some t ↔ P.select env c.fn = some t.1 ∧ c.bound env = some t.2 ∧ t.2.Fits t.1.sig := by
   unfold Program.entering
+  constructor
+  · intro h
+    obtain ⟨g, hg, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.1 h
+    split at h
+    · cases h; exact ⟨hg, hu, by assumption⟩
+    · cases h
+  · rintro ⟨h₁, h₂, h₃⟩
+    rw [h₁, Option.bind_some, h₂, Option.bind_some, ite_eq_left h₃]
+
+/-- What a resolved launch gives (B7.3): the function, the bound operands and their agreement with the signature. -/
+theorem launching_some {P : Program Θ X} {env : Env} {c : Call} {t : Func Θ X × Entering} :
+    P.launching env c = some t ↔ P.select env c.fn = some t.1 ∧ c.bound env = some t.2 ∧ t.2.Boards t.1.sig := by
+  unfold Program.launching
   constructor
   · intro h
     obtain ⟨g, hg, h⟩ := Option.bind_eq_some_iff.1 h
@@ -940,7 +1046,7 @@ def Plan.Uniform : Plan Θ X → Prop
   | .op _ _ p q | .seq p q | .cond _ p q => p.Uniform ∧ q.Uniform
   | .loop p | .block _ _ p | .scope _ p | .register _ p => p.Uniform
   | .edge _ _ _ => False
-  | .skip | .exit _ _ | .trap | .intro _ _ | .call _ => True
+  | .skip | .exit _ _ | .trap | .intro _ _ | .call _ | .launch _ _ => True
 
 /-- The uniform case (B2.8.1): a body without placement by edge is the same on every edge. -/
 theorem Plan.atEdge_uniform (v : Option Way) : ∀ {p : Plan Θ X}, p.Uniform → p.atEdge v = p
@@ -949,7 +1055,7 @@ theorem Plan.atEdge_uniform (v : Option Way) : ∀ {p : Plan Θ X}, p.Uniform �
   | .loop p, h => congrArg Plan.loop (atEdge_uniform (p := p) v h)
   | .block ℓ x p, h => congrArg (Plan.block ℓ x) (atEdge_uniform (p := p) v h)
   | .scope d p, h => congrArg (Plan.scope d) (atEdge_uniform (p := p) v h)
-  | .register _ _, _ | .skip, _ | .exit _ _, _ | .trap, _ | .intro _ _, _ | .call _, _ => rfl
+  | .register _ _, _ | .skip, _ | .exit _ _, _ | .trap, _ | .intro _ _, _ | .call _, _ | .launch _ _, _ => rfl
 
 /-- The request of an end of rights (B2.8.1, step 3). -/
 def EndOp.request (env : Env) : EndOp → Option (Demand Θ)
@@ -989,16 +1095,17 @@ def Head.request (env : Env) : Head Θ X → Option (Req Θ X)
   | .unpin d o => ((d.eval env).bind LVal.desig?).bind fun t =>
       ((o.eval env).bind LVal.one?).map fun n => .core (.unpin t.1 t.2 n)
   | .fin e => (e.request env).map .core
+  | .mutex o => (o.bound fun d => (d.eval env).bind LVal.desig?).map fun o => .core (.mutex o)
   | .ext x args => (evalAll env args).map fun vs => .ext x vs
 
 /-- The heads of the forms of B1.4 and of B1.7: all but the authority operations O1–O5, O8, O15 and O16 in
-user code, the read of a pointer field, and the inserted ends of rights. -/
+user code, the read of a pointer field, the inserted ends of rights and the operations of a mutex. -/
 def Head.Basic : Head Θ X → Prop
   | .follow _ _ | .derive _ _ | .release _ | .split _ _ | .transfer _ _ | .depend _ _ | .install _ _ | .pin _
-  | .unpin _ _ | .fin _ => False
+  | .unpin _ _ | .fin _ | .mutex _ => False
   | _ => True
 
-/-- The plans of B1.2 and B1.7 alone: no scope, no deferred action, no authority operation, no call, and
+/-- The plans of B1.2 and B1.7 alone: no scope, no deferred action, no authority operation, no call, no launch, and
 ordinary transfers. -/
 def Plan.Basic : Plan Θ X → Prop
   | .skip | .trap => True
@@ -1006,7 +1113,7 @@ def Plan.Basic : Plan Θ X → Prop
   | .seq p q | .cond _ p q => p.Basic ∧ q.Basic
   | .loop p | .block _ _ p => p.Basic
   | .exit w _ => w = (w.target : Way)
-  | .scope _ _ | .intro _ _ | .register _ _ | .edge _ _ _ | .call _ => False
+  | .scope _ _ | .intro _ _ | .register _ _ | .edge _ _ _ | .call _ | .launch _ _ => False
 
 /-- The request of the automatic O14 of a unit (B2.1.4). -/
 def UnitDecl.request (env : Env) (u : UnitDecl) : Option (Demand Θ) :=
@@ -1037,7 +1144,8 @@ request is formed. The boot control issues the declared preparations, then O6, a
 code has completed (B1.6), after the delivery of its status if it declares one (B5.9.1). The control issues the O14 of a unit at the entry of its activation (B2.2.1), the
 ends of rights of a closing, and the O13 of a created unit once the rest of the closing is done,
 whatever the state of its leaves (B2.1.5; B2.8.1, step 4). A prepared call issues the O6 of its function (B4.4.2), and the
-end of an invocation its delivery and its O7 (B4.6.1). -/
+end of an invocation its delivery and its O7 (B4.6.1). A prepared launch issues its creation (B7.3), and the control of a created
+context, once its body and its closings are done without a nested frame, its C7 (B7.11). -/
 def request (P : Program Θ X) (q : Ctl Θ X) : Option (Req Θ X) :=
   match q.phase, q.cur, q.kont with
   | .prep n, _, _ => match P.prep[n]? with
@@ -1045,9 +1153,12 @@ def request (P : Program Θ X) (q : Ctl Θ X) : Option (Req Θ X) :=
     | none => some (.core (.bootEnter P.params P.locals))
   | .entry, .run .skip, [] => some (.core P.epilogue)
   | .delivered, .run .skip, [] => some (.core .bootExit)
+  | .body, .run .skip, [] => some (.core .finish)
   | .entry, .run .skip, .frame I :: _ | .body, .run .skip, .frame I :: _ => some (.core I.request)
   | .entry, .run (.call c), _ | .body, .run (.call c), _ =>
       (P.entering q.env c).map fun t => .core (.enter (t.2.ceded t.1.sig) t.1.frame)
+  | .entry, .run (.launch c _), _ | .body, .run (.launch c _), _ =>
+      (P.launching q.env c).map fun t => .core (t.1.departs t.2)
   | .entry, .run (.op h _ _ _), _ | .body, .run (.op h _ _ _), _ => h.request q.env
   | .entry, .opening A _, _ | .body, .opening A _, _ =>
       (A.decl.unit.bind (·.request q.env)).map .core

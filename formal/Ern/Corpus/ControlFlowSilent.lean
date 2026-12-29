@@ -1,3 +1,4 @@
+import Ern.ControlFlow.Sequential
 import Ern.Corpus.ControlFlowPointers
 import Ern.ControlFlow.Selection
 
@@ -45,7 +46,7 @@ def straying (P : Program Θk Empty) (f g n : Nat) (xs : List Nat) : Bool := mat
   | _ => false
 
 /-- **An actual prefix that the contract does not permit refutes the acceptance** (B4.3; B6.12.3; B6.13.3), whether the function returns or not, for each domain of facts and each table that gives a silent contract to the function. -/
-theorem prefix_refused {P : Program Θk Empty} {f g n : Nat} {xs : List Nat} (h : straying P f g n xs = true) (m : Mach) {D : Dom Θk Empty} (hK : ∀ K, D.pacts f = some K → Silent K) : ¬ SafeAccepted D (Ext.empty Θk) m P := by
+theorem prefix_refused {P : Program Θk Empty} {f g n : Nat} {xs : List Nat} (h : straying P f g n xs = true) (m : Mach) {D : Dom Θk Empty} (hK : ∀ K, D.pacts f = some K → Silent K) (hbars : P.Bars false true := by decide) : ¬ SafeAccepted D (Ext.empty Θk) m P := by
   intro hS
   unfold straying at h
   split at h
@@ -66,7 +67,7 @@ theorem prefix_refused {P : Program Θk Empty} {f g n : Nat} {xs : List Nat} (h 
     case h_2 => cases hk'
     rename_i I ks hk
     obtain ⟨h₄, h₅, h₆⟩ := of_decide_eq_true hk'
-    obtain ⟨h₀, h₁', os, hh, hm, -⟩ := accepted_calls hS hr hq₀ (by rw [hph]; trivial)
+    obtain ⟨h₀, h₁', os, hh, hm, -⟩ := accepted_calls hS hr (hbars.unlaunched hr) hq₀ (by rw [hph]; trivial)
     have hn := hm.contracts
     rw [hk] at hn
     match os, hn, hm with

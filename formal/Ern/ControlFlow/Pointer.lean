@@ -249,10 +249,24 @@ theorem succ_record {Θ : Contracts} {c : Nat} {d : Demand Θ} {st st' : Shared}
       (by rw [hS]; exact List.map_map ..) fun z => by split <;> split <;> exact ⟨rfl, rfl⟩
   | bootEnter ps ls₀ => exact entered hpre hS
   | enter ps s => exact entered hpre hS
-  | bootExit | exit =>
+  | launch ps s vs =>
+    obtain ⟨z, hz, hk, -⟩ := launch_auth_old (c := c) (ps := ps) (ls := s.at st.S.P.length) (vs := boards st.S vs) hy
+    exact ⟨z, by rw [hS]; exact hz, hk.footprint, hk.mode⟩
+  | mutex op =>
+    cases op with
+    | acquire m s =>
+      cases hg : guardOf Θ.L st.S m.2 with
+      | none => exact same (by rw [hS]; show (match guardOf Θ.L st.S m.2 with | some g => deriveSyncEff st.S c g | none => st.S).A = _; rw [hg])
+      | some g => exact append [_] (by rw [hS]; show (match guardOf Θ.L st.S m.2 with | some g => deriveSyncEff st.S c g | none => st.S).A = _; rw [hg]; rfl)
+    | unlock m g =>
+      cases hx : (st.S.view c).A[g.1]? with
+      | none => exact same (by rw [hS]; show (releaseEff (st.S.view c) g.1).A = _; unfold releaseEff; rw [hx]; rfl)
+      | some x => exact set g.1 x { x with active := false } hx (by rw [hS]; show (releaseEff (st.S.view c) g.1).A = _; rw [releaseEff_eq hx]; rfl) ⟨rfl, rfl⟩
+    | _ => exact same (by rw [hS]; rfl)
+  | bootExit | exit | finish =>
     have hsame := Frames.exitG_same (st.S.view c) (st.S.view c).F.tail h y
     refine ⟨_, ?_, hsame.2.1, hsame.1⟩
-    have : (exitEffC st.S c).A[h]? = _ := Frames.exit_A_get (st.S.view c) h
+    have : (exitEff (st.S.view c)).A[h]? = _ := Frames.exit_A_get (st.S.view c) h
     rw [hS]; exact this.trans (by rw [show (st.S.view c).A[h]? = some y from hy]; rfl)
 
 /-- The shape of an existing place does not change with the growth of the state (S1 §40). -/
@@ -281,10 +295,10 @@ section
 variable {Θ : Contracts} {m : Mach} {c a p : Nat} {s : UnitShape} {st st' : Shared} {o : Obs} {w : Edge × Option LVal}
 
 /-- **The read of a pointer field is the O9 of its leaf** (B1.4.2–5; B6.3.5): the same legality, the same labels, the same admissible observations on each machine and the same successor. Its result alone differs. -/
-theorem follow_reads : (Legal c (.follow a p s : Demand Θ) st ↔ Legal c (.readV a p : Demand Θ) st) ∧ labels st.S c (.follow a p s : Demand Θ) o = labels st.S c (.readV a p : Demand Θ) o ∧
+theorem follow_reads : (Legal c (.follow a p s : Demand Θ) st ↔ Legal c (.readV a p : Demand Θ) st) ∧ labels st c (.follow a p s : Demand Θ) o = labels st c (.readV a p : Demand Θ) o ∧
     (Adm m (.follow a p s : Demand Θ) st o ↔ Adm m (.readV a p : Demand Θ) st o) ∧ effect c (.follow a p s : Demand Θ) o st = effect c (.readV a p : Demand Θ) o st := by
   have hsh : ∀ o, Shape st.S (.follow a p s : Demand Θ) o ↔ Shape st.S (.readV a p : Demand Θ) o := fun o => by cases o <;> exact Iff.rfl
-  refine ⟨and_congr Iff.rfl (and_congr ⟨fun h o ho => h o ((hsh o).2 ho), fun h o ho => h o ((hsh o).1 ho)⟩ Iff.rfl), rfl, ?_, rfl⟩
+  refine ⟨and_congr Iff.rfl (and_congr ⟨fun h he o ho => h he o ((hsh o).2 ho), fun h he o ho => h he o ((hsh o).1 ho)⟩ Iff.rfl), rfl, ?_, rfl⟩
   cases o <;> exact Iff.rfl
 
 /-- An authority that `stored` finds is stored in the leaf, and is the only one (B3.9.1, `StoredUnique`). -/

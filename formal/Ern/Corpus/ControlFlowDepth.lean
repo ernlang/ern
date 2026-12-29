@@ -48,9 +48,9 @@ theorem Leads.tau (ht : tauStep q = some q') (h : Leads m q' Φ) : Leads m q Φ 
 
 /-- An operation with an admissible observation goes on: the program is accepted, so the request is legal. -/
 theorem Leads.op {d : Demand Θa} {o : Obs} (hreq : request PR q = some (.core d)) (he : ∀ st, Enabled d st) (ho : ∀ st, Adm m d st o)
-    (h : ∀ S, Leads m (resumeDone PR q (result S d o).1 (result S d o).2) Φ) : Leads m q Φ := fun k σ hr hq => by
-  obtain ⟨hl, hf⟩ := (accepted_run (probe_accepted m) hr).2 q d hq hreq
-  have hs := step_core (E := Ext.empty Θa) hq hreq hl (he σ.st) hf (ho σ.st)
+    (h : ∀ S, Leads m (resumeDone PR q (result S d o).1 (result S d o).2) Φ) (hstay : d.Stays := by trivial) : Leads m q Φ := fun k σ hr hq => by
+  obtain ⟨hl, hf⟩ := (accepted_run (probe_accepted m) hr (accepted_unlaunched (probe_accepted m) (fun _ => rfl) hr)).2 q d hq hreq
+  have hs := step_core (E := Ext.empty Θa) hstay hq hreq hl (he σ.st) hf (ho σ.st)
   obtain ⟨h₂, σ₂, q₂, hr₂, hq₂, hΦ⟩ := h σ.st.S _ _ (hr.append (.cons hs (.nil _))) (by simp [Config.next, CtlChange.apply, setAt])
   exact ⟨_, σ₂, q₂, .cons hs hr₂, hq₂, hΦ⟩
 

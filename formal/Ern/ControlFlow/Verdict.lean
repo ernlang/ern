@@ -41,16 +41,20 @@ theorem SafeRel.before_tau (hR : SafeRel P .typed 0 (fun _ s s' => s' = s) R) {q
     · exact hR.covered h' hc
     · obtain ⟨-, ⟨_, _, h, -⟩ | ⟨_, _, _, _, h, -⟩⟩ := tauStep_iff.1 ht <;> rw [hc] at h <;> cases h
   single := by
-    rintro q st (h | ⟨rfl, rfl⟩) cl hc
-    · exact hR.single h cl hc
-    · obtain ⟨-, ⟨_, _, h, -⟩ | ⟨_, _, _, _, h, -⟩⟩ := tauStep_iff.1 ht <;> rw [hc] at h <;> cases h
+    rintro q st (h | ⟨rfl, rfl⟩)
+    · exact hR.single h
+    · constructor
+      · intro cl hc
+        obtain ⟨-, ⟨_, _, h, -⟩ | ⟨_, _, _, _, h, -⟩⟩ := tauStep_iff.1 ht <;> rw [hc] at h <;> cases h
+      · intro cl x hc
+        obtain ⟨-, ⟨_, _, h, -⟩ | ⟨_, _, _, _, h, -⟩⟩ := tauStep_iff.1 ht <;> rw [hc] at h <;> cases h
 
 /-- So can a control whose head demand is legal, covered and without failure, and whose successes are in the relation. -/
 theorem SafeRel.before_op (hR : SafeRel P .typed 0 (fun _ s s' => s' = s) R) {q₀ : Ctl Θ Empty} {st₀ : Shared} {r₀ : Demand Θ} (hu : q₀.phase.User)
     (hr₀ : request P q₀ = some (.core r₀)) (hl : Legal 0 r₀ st₀) (hf : ¬ Fails 0 r₀ st₀)
     (hs₀ : ∀ o w st', Succ 0 r₀ st₀ o w st' → R (resumeDone P q₀ w.1 w.2) st')
     (hc₀ : ∀ {h x alt fail}, q₀.cur = .run (.op h x alt fail) → NoUncoveredAt .typed 0 (fun env s => env = q₀.env ∧ s = st₀) h)
-    (hcl : ∀ cl, q₀.cur ≠ .run (.call cl)) :
+    (hcl : (∀ cl, q₀.cur ≠ .run (.call cl)) ∧ ∀ cl x, q₀.cur ≠ .run (.launch cl x)) :
     SafeRel P .typed 0 (fun _ s s' => s' = s) fun q st => R q st ∨ q = q₀ ∧ st = st₀ where
   user := by
     rintro q st (h | ⟨rfl, rfl⟩)
@@ -137,7 +141,7 @@ theorem static_accepted (hj : Static Γ (G.on Γ d) d) (hcf : d.CallFree) (hf : 
       obtain ⟨-, -, rfl, rfl⟩ := succ_effect hs
       cases (show o = .none from hs.1)
       exact .inr ⟨rfl, rfl⟩) (fun h => by
-      cases h; exact Head.Basic.covered (h := .write (.lit (.desig a R.prov)) (.lit (.data [v]))) trivial _) (fun _ => nofun)
+      cases h; exact Head.Basic.covered (h := .write (.lit (.desig a R.prov)) (.lit (.data [v]))) trivial _) ⟨fun _ => nofun, fun _ _ => nofun⟩
   have h₄ := h₃.before_tau (q₀ := ⟨.entry, env, none, .run (framed s env a R.prov v d).entry, [], 0⟩) (st₀ := framed₁ Θ s) rfl (.inr ⟨rfl, rfl⟩)
   refine SafeAccepted.of_rel rfl (Program.sited_alone (P := framed s env a R.prov v d) rfl ⟨⟨trivial, trivial⟩, hcf⟩) h₄ _ _ hc.init ⟨_, _, .inr ⟨rfl, rfl⟩, rfl, rfl⟩
     (B := fun _ _ pt => pt = ⟨fun _ => none, none, (framed s env a R.prov v d).initShared⟩) ⟨rfl, ?_, ?_, ?_, ?_⟩
@@ -169,9 +173,9 @@ theorem verdict_accepted (hv : judge Γ G n b = some (.ok [])) (hd : designate �
   rw [hd] at hd'; cases hd'
   exact static_accepted hj (designated_callFree h).2 (designated_formed h hf) (designated_tidy h ht) (by rw [designated_peak h]; exact hp) hc Duty
 
-/-- A step of a configuration with one control. -/
+/-- A step of a configuration with one control, whose request neither creates nor ends a context. -/
 theorem lone_step {P : Program Θ Empty} {m : Mach} {q : Ctl Θ Empty} {st : Shared} {a : Act Θ Empty} {σ : Config (Ctl Θ Empty)}
-    (hu : q.phase ≠ .returned) (h : Step P (.empty Θ) m (lone q st) a (.running σ)) :
+    (hu : q.phase ≠ .returned) (hs₀ : ∀ d, request P q = some (.core d) → d.Stays) (h : Step P (.empty Θ) m (lone q st) a (.running σ)) :
     (∃ q', tauStep q = some q' ∧ σ = lone q' st) ∨
       ∃ r o w st', request P q = some (.core r) ∧ Succ 0 r st o w st' ∧ σ = lone (resumeDone P q w.1 w.2) st' := by
   have own : ∀ {c q₁}, (lone q st).Q c = some q₁ → c = 0 ∧ q₁ = q := fun {c q₁} h => by
@@ -186,7 +190,8 @@ theorem lone_step {P : Program Θ Empty} {m : Mach} {q : Ctl Θ Empty} {st : Sha
     | ext x => exact x.elim
     | core r =>
       obtain ⟨w, hs, h₁, -, h₂, h₃⟩ := hs
-      exact .inr ⟨r, o, w, out.st, hr, hs, by rw [h₁, h₂, h₃]; exact lone_next⟩
+      have hst := hs₀ r hr
+      exact .inr ⟨r, o, w, out.st, hr, hs, by rw [h₁, brings_core hr hst h₂, h₃, hst.retires]; exact lone_next⟩
   | @failed _ _ x => exact x.elim
   | complete hq hp => obtain ⟨-, rfl⟩ := own hq; exact absurd hp hu
 
@@ -236,22 +241,22 @@ theorem verdict_run (hv : judge Γ G n b = some (.ok [])) (hd : designate Γ n b
     · exact judged_run hj hb h₀ hr
   · rintro σ a' σ' hI (hs | hs)
     · rcases hI with rfl | rfl | rfl | rfl | ⟨h, hr⟩
-      · rcases lone_step (q := bootCtl) (by nofun) hs with ⟨_, ht, -⟩ | ⟨r, o, w, st', hr, hs, rfl⟩
+      · rcases lone_step (q := bootCtl) (by nofun) (fun _ h => by cases h; trivial) hs with ⟨_, ht, -⟩ | ⟨r, o, w, st', hr, hs, rfl⟩
         · cases ht
         · cases hr
           obtain ⟨-, -, rfl, rfl⟩ := succ_effect hs
           cases (show o = .none from hs.1)
           exact .inr (.inl rfl)
-      · rcases lone_step (by nofun) hs with ⟨_, ht, rfl⟩ | ⟨r, o, w, st', hr, hs, rfl⟩
+      · rcases lone_step (by nofun) (fun _ h => by cases h <;> trivial) hs with ⟨_, ht, rfl⟩ | ⟨r, o, w, st', hr, hs, rfl⟩
         · cases ht; exact .inr (.inr (.inl rfl))
         · cases hr
-      · rcases lone_step (by nofun) hs with ⟨_, ht, rfl⟩ | ⟨r, o, w, st', hr, hs, rfl⟩
+      · rcases lone_step (by nofun) (fun _ h => by cases h <;> trivial) hs with ⟨_, ht, rfl⟩ | ⟨r, o, w, st', hr, hs, rfl⟩
         · cases ht
         · cases hr
           obtain ⟨-, -, rfl, rfl⟩ := succ_effect hs
           cases (show o = .none from hs.1)
           exact .inr (.inr (.inr (.inl rfl)))
-      · rcases lone_step (by nofun) hs with ⟨_, ht, rfl⟩ | ⟨r, o, w, st', hr, hs, rfl⟩
+      · rcases lone_step (by nofun) (fun _ h => by cases h <;> trivial) hs with ⟨_, ht, rfl⟩ | ⟨r, o, w, st', hr, hs, rfl⟩
         · cases ht; exact .inr (.inr (.inr (.inr ⟨[], .nil _⟩)))
         · cases hr
       · exact .inr (.inr (.inr (.inr ⟨_, hr.append (.cons hs (.nil _))⟩)))

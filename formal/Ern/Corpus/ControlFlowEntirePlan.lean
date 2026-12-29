@@ -149,9 +149,10 @@ theorem entire_located {m : Mach} {h : List (Config (Ctl Θd Empty) × Act Θd E
   have hd : Designated (decls entire) entire designated := ((designate_iff entire_designated).1 designated).1 rfl
   obtain ⟨q, hq, hp, hc, hk⟩ := begun_control
   have h₁ : Runs (prog designated) .typed (prog designated).init (still 4) := by decide +kernel
-  exact located_plain rfl hr
+  refine (located_plain rfl hr
     (controlLive_run (Ext.empty_lawful _) (init_contentInv (entire_init designated)).2 (runs_run h₁)) hq
-    (by rw [hp]; trivial) hc hk (designated_formed hd (by decide +kernel)) (designated_callFree hd).2
+    (by rw [hp]; trivial) hc hk (designated_formed hd (by decide +kernel)) (designated_callFree hd).2).resolve_left fun h => ?_
+  rw [hp] at h; cases h.1
 
 end Entire
 

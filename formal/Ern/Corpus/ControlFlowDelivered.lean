@@ -146,8 +146,8 @@ theorem Traced.last {N : Nat} (h : Traced P m l (stepped P N P.init)) (n : Nat) 
 
 /-- The precondition of a call that is reached (B1.7; B4.3). -/
 theorem Traced.entered {N : Nat} (h : Traced P m l (stepped P N P.init)) {D : Dom Θf Empty} (hS : SafeAccepted D (Ext.empty Θf) m P) {f : Nat} {T : Terms} (hK : D.pacts f = some T.pact) {φ : Shared → Prop} [DecidablePred φ]
-    (hc : leap P N P.init (fun σ => atCall f σ && decide (φ σ.st)) = true) : Entered P m T φ :=
-  let ⟨_, hr, _⟩ := h; enters hS hr hK (by rwa [leap_eq] at hc)
+    (hc : leap P N P.init (fun σ => atCall f σ && decide (φ σ.st)) = true) (hN : ∀ f, D.tasks f = none := by exact fun _ => rfl) : Entered P m T φ :=
+  let ⟨_, hr, _⟩ := h; enters hS hr hK (by rwa [leap_eq] at hc) hN
 
 end
 

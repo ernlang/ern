@@ -987,6 +987,7 @@ def Head.ren : Head Θ X → Head Θ X
   | .install y d => .install (y.ren f) (d.ren f)
   | .pin d => .pin (d.ren f)
   | .unpin d t => .unpin (d.ren f) (t.ren f)
+  | .mutex o => .mutex (o.map (·.ren f))
   | .fin e => .fin (e.ren f)
   | .ext x os => .ext x (os.map (·.ren f))
 
@@ -1000,7 +1001,7 @@ the renaming of a caller keeps. -/
 def Call.ren (c : Call) : Call :=
   { c with fn := c.fn.ren f, args := c.args.map fun e => (e.1, e.2.ren f), implicit := c.implicit.map (·.ren f), dest := c.dest.map (·.ren f) }
 
-/-- The renamed plan: its names, its registration sites and its scopes (P26). The labels of its blocks are kept. -/
+/-- The renamed plan: its names, its registration sites and its scopes (P26). The labels of its blocks are kept. A launch renames its operands and the name of its result. -/
 def Plan.ren : Plan Θ X → Plan Θ X
   | .skip => .skip
   | .op h x p q => .op (h.ren f) (x.map f.name) p.ren q.ren
@@ -1015,6 +1016,7 @@ def Plan.ren : Plan Θ X → Plan Θ X
   | .register a p => .register (a.ren f) p.ren
   | .edge w p q => .edge w p.ren q.ren
   | .call c => .call (c.ren f)
+  | .launch c x => .launch (c.ren f) (x.map f.name)
 
 variable {f}
 
@@ -1024,7 +1026,7 @@ theorem Plan.skel_ren : ∀ {p : Plan Θ X}, (p.ren f).skel = p.skel.ren f
   | .op h x p q => by simp only [ren, skel, Skel.ren, Head.skel_ren, skel_ren (p := p), skel_ren (p := q)]
   | .seq p q | .cond _ p q | .edge _ p q => by simp only [ren, skel, Skel.ren, skel_ren (p := p), skel_ren (p := q)]
   | .loop p | .block _ _ p | .scope _ p | .register _ p => by simp only [ren, skel, Skel.ren, skel_ren (p := p)]
-  | .skip | .exit _ _ | .trap | .intro _ _ | .call _ => rfl
+  | .skip | .exit _ _ | .trap | .intro _ _ | .call _ | .launch _ _ => rfl
 
 theorem finsOf_ren : ∀ {es : List EndOp}, (finsOf (es.map (·.ren f)) : Plan Θ X) = (finsOf es).ren f
   | [] => rfl

@@ -186,6 +186,10 @@ def Ctl.call (q : Ctl Θ X) (c : Call) (t : Func Θ X × Entering) (f a p : Nat)
   { q with env := t.1.env a p t.2, pay := none, cur := .run (t.1.code a p t.2),
            kont := .frame ⟨f, c.site, t.1.name, t.2.ceded t.1.sig, q.env, q.pay, t.1.delivery a p t.2, false⟩ :: q.kont }
 
+/-- The control of a context that a launch of the function `g` creates (B7.3, B7.5; S2 C4, C5), when `a` is the first root authority and `p` the first place of its initial frame: it
+serves the function with its bindings, and nothing is suspended below it. Its environment names the yielded authorities and the locals that the transfers have filled. -/
+def Func.launched (g : Func Θ X) (a p : Nat) (t : Entering) : Ctl Θ X := { phase := .body, env := g.env a p t, cur := .run (g.served a p) }
+
 /-- The control after a request of a completed invocation (B4.6.1, steps 3 to 5): the delivery is done, and the O7 is the next
 step; or the frame is left, and the caller resumes where it was suspended. -/
 def Ctl.back (q : Ctl Θ X) (I : Invocation) (k : List (Kont Θ X)) : Ctl Θ X :=
@@ -196,7 +200,7 @@ def Ctl.back (q : Ctl Θ X) (I : Invocation) (k : List (Kont Θ X)) : Ctl Θ X :
 the designated edge is followed. In the boot control, a preparation leads to the next one, O6 to the
 declared user code, and O7 to the resumption of the base. After the O14 of its unit an activation runs its
 body; an end of rights leaves the rest of the closing; after O13 the unit is no longer due (B2.8.1). After the O6 of a
-call the callee starts, and after its O7 the caller resumes (B4.6.1). The O7 of the entry follows the O4 of its status, if it
+call the callee starts, and after its O7 the caller resumes (B4.6.1). After a launch the creator goes on with the identity of the new context (B7.3). The O7 of the entry follows the O4 of its status, if it
 declares one (B5.9.1). -/
 def resumeDone (P : Program Θ X) (q : Ctl Θ X) (e : Edge) (res : Option LVal) : Ctl Θ X :=
   match q.phase, q.cur with
@@ -212,6 +216,7 @@ def resumeDone (P : Program Θ X) (q : Ctl Θ X) (e : Edge) (res : Option LVal) 
   | _, .run (.call c) => match P.entering q.env c, res with
       | some t, some (.data [f, a, p]) => q.call c t f a p
       | _, _ => q
+  | _, .run (.launch _ x) => { q with env := bind q.env x res, cur := .run .skip }
   | _, .run (.op _ x alt _) =>
       { q with env := bind q.env x res, cur := .run (match e with
         | .normal => .skip
@@ -276,13 +281,251 @@ def Ext.empty (Θ : Contracts) : Ext Θ Empty where
   Succ _ x := x.elim
   FailTo _ x := x.elim
 
+/-! ## The creation and the end of a context (B7.3–5, B7.11) -/
+
+/-- The request ends the context that issues it (B7.11; S2 C7). -/
+def Demand.retires : Demand Θ → Bool
+  | .finish => true
+  | _ => false
+
+/-- The request neither creates nor ends a context (B7.3, B7.11). -/
+def Demand.Stays : Demand Θ → Prop
+  | .launch _ _ _ | .finish => False
+  | _ => True
+
+theorem Demand.Stays.retires {d : Demand Θ} (h : d.Stays) : d.retires = false := by cases d <;> first | rfl | exact h.elim
+
+theorem Demand.Basic.stays {d : Demand Θ} (h : d.Basic) : d.Stays := by cases d <;> first | trivial | exact h.elim
+
+/-- The control that a prepared launch installs, with the identity of its context in the state `S` (B7.5; S2 C4, C5): the next one. It is a function of the private control of the creator and of
+the identities that its request will create, and it is installed by the success of this request only (`Step`). -/
+def Program.born (P : Program Θ X) (q : Ctl Θ X) (S : SC) : Option (Nat × Ctl Θ X) := match q.phase, q.cur with
+  | .entry, .run (.launch c _) | .body, .run (.launch c _) =>
+      (P.launching q.env c).map fun t => (S.C.length, t.1.launched S.A.length S.P.length t.2)
+  | _, _ => none
+
+/-- The control that a successful request installs, if any (B1.1.3): that of a compound form, or that of a launch. -/
+def Program.brings (P : Program Θ X) (q : Ctl Θ X) (S : SC) (out : Out Θ X) : Option (Nat × Ctl Θ X) := out.fresh.or (P.born q S)
+
+/-- The request of a user control (B1.1.7): that of its head; that of the entry epilogue (B1.6; B5.9.1); the O14
+of an entered activation (B2.1.4); an end of rights of a closing, or the O13 of a created unit
+(B2.8.1); the O6 of a call (B4.4.2); a request of a completed invocation (B4.6.1); the creation of a launch (B7.3); or the C7 of a
+created context (B7.11). -/
+theorem request_user {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.phase.User)
+    (h : request P q = some r) :
+    (∃ hd x alt fail, q.cur = .run (.op hd x alt fail) ∧ hd.request q.env = some r) ∨
+      (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core P.epilogue) ∨
+      (∃ A p u d, q.cur = .opening A p ∧ A.decl.unit = some u ∧ u.request q.env = some d ∧
+        r = .core d) ∨
+      (∃ w A e t d, q.cur = .close w A (.fin e :: t) ∧ e.request q.env = some d ∧ r = .core d) ∨
+      (∃ w A u, q.cur = .close w A [] ∧ A.unit = some u ∧ r = .core (.free u.root u.auth)) ∨
+      (∃ c t, q.cur = .run (.call c) ∧ P.entering q.env c = some t ∧
+        r = .core (.enter (t.2.ceded t.1.sig) t.1.frame)) ∨
+      (∃ I k, q.cur = .run .skip ∧ q.kont = .frame I :: k ∧ r = .core I.request) ∨
+      (∃ c x t, q.cur = .run (.launch c x) ∧ P.launching q.env c = some t ∧ r = .core (t.1.departs t.2)) ∨
+      (q.phase = .body ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .finish) := by
+  obtain ⟨ph, env, pay, cur, k⟩ := q
+  have user : ∀ {hd : Option (Req Θ X)}, hd = some r → (∀ p, cur ≠ .run p) →
+      (hd = match cur with
+        | .opening A _ => (A.decl.unit.bind (·.request env)).map .core
+        | .close _ _ (.fin e :: _) => (e.request env).map .core
+        | .close _ A [] => A.unit.map fun u => .core (.free u.root u.auth)
+        | _ => none) →
+      (∃ A p u d, cur = .opening A p ∧ A.decl.unit = some u ∧ u.request env = some d ∧ r = .core d) ∨
+      (∃ w A e t d, cur = .close w A (.fin e :: t) ∧ e.request env = some d ∧ r = .core d) ∨
+      (∃ w A u, cur = .close w A [] ∧ A.unit = some u ∧ r = .core (.free u.root u.auth)) ∨
+      (∃ c t, cur = .run (.call c) ∧ P.entering env c = some t ∧
+        r = .core (.enter (t.2.ceded t.1.sig) t.1.frame)) ∨
+      (∃ I k', cur = .run .skip ∧ k = .frame I :: k' ∧ r = .core I.request) ∨
+      (∃ c x t, cur = .run (.launch c x) ∧ P.launching env c = some t ∧ r = .core (t.1.departs t.2)) ∨
+      (ph = .body ∧ cur = .run .skip ∧ k = [] ∧ r = .core .finish) := by
+    intro hd hr hn he
+    subst hr
+    cases cur with
+    | run p => exact absurd rfl (hn p)
+    | leave w => cases he
+    | opening A p =>
+      obtain ⟨d, hd, rfl⟩ := Option.map_eq_some_iff.1 he.symm
+      obtain ⟨u, hu, hd⟩ := Option.bind_eq_some_iff.1 hd
+      exact .inl ⟨A, p, u, d, rfl, hu, hd, rfl⟩
+    | close w A t =>
+      cases t with
+      | nil =>
+        obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.1 he.symm
+        exact .inr (.inr (.inl ⟨w, A, u, rfl, hu, rfl⟩))
+      | cons x t => cases x with
+        | act a => cases he
+        | fin e =>
+          obtain ⟨d, hd, rfl⟩ := Option.map_eq_some_iff.1 he.symm
+          exact .inr (.inl ⟨w, A, e, t, d, rfl, hd, rfl⟩)
+  have call : ∀ {c}, cur = .run (.call c) → (P.entering env c).map (fun t => Req.core (.enter (t.2.ceded t.1.sig) t.1.frame)) =
+      some r → ∃ c t, cur = .run (.call c) ∧ P.entering env c = some t ∧
+        r = .core (.enter (t.2.ceded t.1.sig) t.1.frame) := fun hc h => by
+    obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.1 h
+    exact ⟨_, t, hc, ht, rfl⟩
+  have start : ∀ {c x}, cur = .run (.launch c x) → (P.launching env c).map (fun t => Req.core (t.1.departs t.2)) = some r →
+      ∃ c x t, cur = .run (.launch c x) ∧ P.launching env c = some t ∧ r = .core (t.1.departs t.2) := fun hc h => by
+    obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.1 h
+    exact ⟨_, _, t, hc, ht, rfl⟩
+  cases ph
+  case entry =>
+    cases cur with
+    | leave w => cases h
+    | opening A p => exact .inr (.inr (user h (by simp) rfl))
+    | close w A t =>
+      refine .inr (.inr (user h (by simp) ?_))
+      cases t with
+      | nil => rfl
+      | cons x t => cases x <;> rfl
+    | run p => cases p with
+      | skip => cases k with
+        | nil => cases h; exact .inr (.inl ⟨rfl, rfl, rfl, rfl⟩)
+        | cons κ k => cases κ with
+          | frame I => cases h; exact .inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨I, k, rfl, rfl, rfl⟩))))))
+          | _ => cases h
+      | op hd x alt fail => exact .inl ⟨hd, x, alt, fail, rfl, h⟩
+      | call c => exact .inr (.inr (.inr (.inr (.inr (.inl (call rfl h))))))
+      | launch c x => exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (start rfl h))))))))
+      | _ => cases h
+  case body =>
+    cases cur with
+    | leave w => cases h
+    | opening A p => exact .inr (.inr (user h (by simp) rfl))
+    | close w A t =>
+      refine .inr (.inr (user h (by simp) ?_))
+      cases t with
+      | nil => rfl
+      | cons x t => cases x <;> rfl
+    | run p => cases p with
+      | skip => cases k with
+        | nil => cases h; exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, rfl, rfl, rfl⟩)))))))
+        | cons κ k => cases κ with
+          | frame I => cases h; exact .inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨I, k, rfl, rfl, rfl⟩))))))
+          | _ => cases h
+      | op hd x alt fail => exact .inl ⟨hd, x, alt, fail, rfl, h⟩
+      | call c => exact .inr (.inr (.inr (.inr (.inr (.inl (call rfl h))))))
+      | launch c x => exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (start rfl h))))))))
+      | _ => cases h
+  all_goals exact False.elim hu
+
+/-- An end of rights is no creation. -/
+theorem end_not_launch {env : Env} {e : EndOp} {ps : List Nat} {s : UnitShape} {vs : List (Nat × Nat × Nat)} : (e.request env : Option (Demand Θ)) ≠ some (.launch ps s vs) := by
+  intro h
+  cases e <;> obtain ⟨t, -, h⟩ := Option.map_eq_some_iff.1 h <;> cases h
+
+/-- No operation head requests the creation nor the end of a context (B7.3, B7.11). -/
+theorem head_not_launch {env : Env} {hd : Head Θ X} {ps : List Nat} {s : UnitShape} {vs : List (Nat × Nat × Nat)} : hd.request env ≠ some (.core (.launch ps s vs)) := by
+  intro h
+  cases hd with
+  | fin e =>
+    obtain ⟨d, hd, h⟩ := Option.map_eq_some_iff.1 h
+    cases h
+    exact end_not_launch hd
+  | _ => simp [Head.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h
+
+/-- The request of an operation head creates and ends no context (B7.3, B7.11). -/
+theorem head_stays {env : Env} {hd : Head Θ X} {d : Demand Θ} (h : hd.request env = some (.core d)) : d.Stays := by
+  cases d with
+  | launch ps s vs => exact absurd h head_not_launch
+  | finish =>
+    cases hd with
+    | fin e =>
+      obtain ⟨d, hd, h⟩ := Option.map_eq_some_iff.1 h
+      cases h
+      cases e <;> obtain ⟨t, -, h⟩ := Option.map_eq_some_iff.1 hd <;> cases h
+    | _ => simp [Head.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h
+  | _ => trivial
+
+/-- The O14 of an automatic unit creates and ends no context. -/
+theorem unit_stays {env : Env} {u : UnitDecl} {d : Demand Θ} (h : u.request env = some d) : d.Stays := by
+  cases d <;> first | trivial | simp [UnitDecl.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h
+
+/-- Only a launch installs a control among the represented operations, and it installs that of the function that it designates (B7.3, B7.5). -/
+theorem born_cases {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hr : request P q = some r) (S : SC) :
+    (P.born q S = none ∧ ∀ ps s vs, r ≠ .core (.launch ps s vs)) ∨
+      ∃ c x t, q.phase.User ∧ q.cur = .run (.launch c x) ∧ P.launching q.env c = some t ∧ r = .core (t.1.departs t.2) ∧
+        P.born q S = some (S.C.length, t.1.launched S.A.length S.P.length t.2) := by
+  have away : (∀ c x, q.phase.User → q.cur ≠ .run (.launch c x)) → P.born q S = none := fun h => by
+    unfold Program.born
+    split
+    · rename_i c x h₁ h₂; exact absurd h₂ (h c x (by rw [h₁]; trivial))
+    · rename_i c x h₁ h₂; exact absurd h₂ (h c x (by rw [h₁]; trivial))
+    · rfl
+  by_cases hu : q.phase.User
+  · rcases request_user hu hr with ⟨hd, x, alt, fail, hc, h⟩ | ⟨-, hc, -, h⟩ | ⟨A, p, u, d, hc, -, h, h'⟩ | ⟨w, A, e, t, d, hc, h, h'⟩ | ⟨w, A, u, hc, -, h⟩ | ⟨c, t, hc, -, h⟩ | ⟨I, k, hc, -, h⟩ |
+      ⟨c, x, t, hc, ht, h⟩ | ⟨-, hc, -, h⟩
+    · refine .inl ⟨away fun _ _ _ h' => (by rw [hc] at h'; cases h'), fun ps s vs e => ?_⟩
+      subst e; exact head_not_launch h
+    · refine .inl ⟨away fun _ _ _ h' => (by rw [hc] at h'; cases h'), fun ps s vs e => ?_⟩
+      rcases epilogue_cases P with ⟨-, h₁⟩ | ⟨t, -, h₁⟩ <;> rw [h, h₁] at e <;> cases e
+    · refine .inl ⟨away fun _ _ _ h' => (by rw [hc] at h'; cases h'), fun ps s vs e => ?_⟩
+      rw [h'] at e; cases e
+      simp [UnitDecl.request, Option.bind_eq_some_iff] at h
+    · refine .inl ⟨away fun _ _ _ h' => (by rw [hc] at h'; cases h'), fun ps s vs e => ?_⟩
+      rw [h'] at e; cases e
+      exact end_not_launch h
+    · exact .inl ⟨away fun _ _ _ h' => (by rw [hc] at h'; cases h'), fun ps s vs e => (by rw [h] at e; cases e)⟩
+    · exact .inl ⟨away fun _ _ _ h' => (by rw [hc] at h'; cases h'), fun ps s vs e => (by rw [h] at e; cases e)⟩
+    · refine .inl ⟨away fun _ _ _ h' => (by rw [hc] at h'; cases h'), fun ps s vs e => ?_⟩
+      rw [h] at e; unfold Invocation.request at e; split at e <;> cases e
+    · refine .inr ⟨c, x, t, hu, hc, ht, h, ?_⟩
+      obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+      simp only at hc ht; subst hc
+      cases ph <;> first | exact hu.elim | simp [Program.born, ht]
+    · exact .inl ⟨away fun _ _ _ h' => (by rw [hc] at h'; cases h'), fun ps s vs e => (by rw [h] at e; cases e)⟩
+  · refine .inl ⟨away fun _ _ h => absurd h hu, fun ps s vs e => ?_⟩
+    subst e
+    obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+    cases ph with
+    | prep n =>
+      simp only [request] at hr
+      split at hr <;> cases hr
+    | entry | body => exact hu trivial
+    | delivered =>
+      unfold request at hr
+      split at hr <;> first | (cases hr; done) | (rename_i h _ _; cases h) | (rename_i h _; cases h) | (rename_i h; cases h) | skip
+      all_goals simp_all
+    | _ => cases hr
+
+/-- A request that creates no context installs no control. -/
+theorem born_none {P : Program Θ X} {q : Ctl Θ X} {d : Demand Θ} (hr : request P q = some (.core d)) (hd : d.Stays) {S : SC} : P.born q S = none := by
+  rcases born_cases hr S with ⟨h, -⟩ | ⟨c, x, t, -, -, -, h, -⟩
+  · exact h
+  · cases h; exact hd.elim
+
+/-- A represented request that creates no context brings no control. -/
+theorem brings_core {P : Program Θ X} {q : Ctl Θ X} {d : Demand Θ} (hr : request P q = some (.core d)) (hd : d.Stays) {S : SC} {out : Out Θ X} (hf : out.fresh = none) : P.brings q S out = none := by
+  unfold Program.brings; rw [hf, born_none hr hd]; rfl
+
+/-- A represented request other than a launch brings no control, the end of a context included. -/
+theorem brings_quiet {P : Program Θ X} {q : Ctl Θ X} {d : Demand Θ} (hr : request P q = some (.core d)) (hd : ∀ ps s vs, d ≠ .launch ps s vs) {S : SC} {out : Out Θ X} (hf : out.fresh = none) :
+    P.brings q S out = none := by
+  unfold Program.brings; rw [hf]
+  rcases born_cases hr S with ⟨h, -⟩ | ⟨c, x, t, -, -, -, h, -⟩
+  · rw [h]; rfl
+  · cases h; exact absurd rfl (hd _ _ _)
+
+/-- A program without functions creates no context by itself (B7.3): a launch resolves one of its functions. -/
+theorem born_funless {P : Program Θ X} (hf : P.funs = []) {q : Ctl Θ X} {r : Req Θ X} (hr : request P q = some r) (S : SC) : P.born q S = none := by
+  rcases born_cases hr S with ⟨h, -⟩ | ⟨c, x, t, -, -, ht, -⟩
+  · exact h
+  · have := (resolve_some (select_some.1 (launching_some.1 ht).1).2.1).1
+    rw [hf] at this; cases this
+
+/-- What a compound form installs is what its own relation says. -/
+theorem brings_ext {P : Program Θ X} {q : Ctl Θ X} {x : X} {args : List LVal} (hr : request P q = some (.ext x args)) {S : SC} {out : Out Θ X} : P.brings q S out = out.fresh := by
+  unfold Program.brings
+  rcases born_cases hr S with ⟨h, -⟩ | ⟨_, _, _, -, -, -, h, -⟩
+  · rw [h]; exact Option.or_none
+  · cases h
+
 /-! ## The interface of all requests -/
 
-/-- The transitions of a request with everything they produce (B1.1.6). -/
+/-- The transitions of a request with everything they produce (B1.1.6). The control that a launch installs is a function of the private control (`Program.born`), and is no part of this relation. -/
 def OutRel (E : Ext Θ X) (c : Nat) (r : Req Θ X) (st : Shared) (o : Obs) (out : Out Θ X) : Prop :=
   match r with
   | .core d => ∃ res, Succ c d st o res out.st ∧ out.w = .done res.1 res.2 ∧
-      out.lbls = labels st.S c d o ∧ out.fresh = none ∧ out.retire = false
+      out.lbls = labels st c d o ∧ out.fresh = none ∧ out.retire = d.retires
   | .ext x args => E.Succ c x args st o out
 
 /-- The interface of the requests of a program (B1.1.6): that of the represented operations and the
@@ -365,7 +608,7 @@ theorem reqIface_laws {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) :
     cases r with
     | core d =>
       obtain ⟨w, st', res, h, -⟩ := h2 c d st o hl he hf ho
-      exact ⟨_, _, ⟨.done res.1 res.2, labels st.S c d o, none, false, st'⟩,
+      exact ⟨_, _, ⟨.done res.1 res.2, labels st c d o, none, d.retires, st'⟩,
         ⟨res, h, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
     | ext x args =>
       obtain ⟨out, h⟩ := hE.if02 c x args st o hl he hf ho
@@ -396,12 +639,12 @@ inductive Step : Config (Ctl Θ X) → Act Θ X → RunState (Ctl Θ X) → Prop
   /-- A local control step (B1.1.3, B1.4.1). -/
   | tau {σ : Config (Ctl Θ X)} {c : Nat} {q q' : Ctl Θ X} : σ.Q c = some q → tauStep q = some q' →
       Step σ (.tau c) (.running (σ.next c ⟨some q', none⟩ σ.st))
-  /-- A successful operation, or a producing phase of a compound form (B1.2, row `ok`; B1.7). -/
+  /-- A successful operation, or a producing phase of a compound form (B1.2, row `ok`; B1.7). A launch installs the control of the new context, and the end of a context removes its own. -/
   | op {σ : Config (Ctl Θ X)} {c : Nat} {q : Ctl Θ X} {r : Req Θ X} {o : Obs} {out : Out Θ X} :
       σ.Q c = some q → request P q = some r → (reqIface E).Adm m c r σ.st o →
       OutRel E c r σ.st o out →
-      Step σ (.op c r o out.lbls (out.fresh.map Prod.fst)) (.running (σ.next c
-        ⟨if out.retire then none else some (resume P q out.w), out.fresh⟩ out.st))
+      Step σ (.op c r o out.lbls ((P.brings q σ.st.S out).map Prod.fst)) (.running (σ.next c
+        ⟨if out.retire then none else some (resume P q out.w), P.brings q σ.st.S out⟩ out.st))
   /-- A declared recoverable failure (B1.2, row `fail`): only an extension declares one with a
   continuation. A failed O14 of an automatic unit has no transition (B2.1.4). -/
   | failed {σ : Config (Ctl Θ X)} {c : Nat} {q : Ctl Θ X} {x : X} {args : List LVal}
@@ -422,21 +665,31 @@ inductive Step : Config (Ctl Θ X) → Act Θ X → RunState (Ctl Θ X) → Prop
 
 /-- The shared components after a successful represented operation (B1.4.2–8). -/
 def effect (c : Nat) (d : Demand Θ) (o : Obs) (st : Shared) : Shared :=
-  ⟨effS st.S c d o, effV st.S c st.V d o, st.L⟩
+  ⟨effS st.S c d o, effV st.S c st.V d o, effL st d⟩
 
 /-- A legal and enabled represented request outside its declared failure has a transition for each
-admissible observation (B1.2, row `ok`; `IF-02`), with the declared effect and result. The premise on
-`Fails` is effective for O14 only (`step_basic`). -/
-theorem step_core {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ : Config (Ctl Θ X)} {c : Nat}
+admissible observation (B1.2, row `ok`; `IF-02`), with the declared effect and result, the control that a launch installs and the
+removal of that of a context that ends (B7.3–5, B7.11). The premise on `Fails` is effective for O14 only (`step_basic`). -/
+theorem step_native {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ : Config (Ctl Θ X)} {c : Nat}
     {q : Ctl Θ X} {d : Demand Θ} {o : Obs} (hq : σ.Q c = some q)
     (hr : request P q = some (.core d)) (hl : Legal c d σ.st) (he : Enabled d σ.st)
     (hf : ¬ Fails c d σ.st) (ho : Adm m d σ.st o) :
-    Step P E m σ (.op c (.core d) o (labels σ.st.S c d o) none) (.running (σ.next c
-      ⟨some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2), none⟩ (effect c d o σ.st))) := by
+    Step P E m σ (.op c (.core d) o (labels σ.st c d o) ((P.born q σ.st.S).map Prod.fst)) (.running (σ.next c
+      ⟨if d.retires then none else some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2), P.born q σ.st.S⟩ (effect c d o σ.st))) := by
   have hs : Succ c d σ.st o (result σ.st.S d o) (effect c d o σ.st) :=
     ⟨ho.1, hl.2, ((kout_agrees ho.1 he).1 hl.1 hf _).2 rfl, rfl, rfl, rfl⟩
-  exact Step.op (out := ⟨.done (result σ.st.S d o).1 (result σ.st.S d o).2, labels σ.st.S c d o, none,
-    false, effect c d o σ.st⟩) hq hr ho ⟨result σ.st.S d o, hs, rfl, rfl, rfl, rfl⟩
+  exact Step.op (out := ⟨.done (result σ.st.S d o).1 (result σ.st.S d o).2, labels σ.st c d o, none,
+    d.retires, effect c d o σ.st⟩) hq hr ho ⟨result σ.st.S d o, hs, rfl, rfl, rfl, rfl⟩
+
+/-- `step_native` for a request that creates and ends no context: the acting control goes on, and no other one changes. -/
+theorem step_core {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ : Config (Ctl Θ X)} {c : Nat}
+    {q : Ctl Θ X} {d : Demand Θ} {o : Obs} (hd : d.Stays) (hq : σ.Q c = some q)
+    (hr : request P q = some (.core d)) (hl : Legal c d σ.st) (he : Enabled d σ.st)
+    (hf : ¬ Fails c d σ.st) (ho : Adm m d σ.st o) :
+    Step P E m σ (.op c (.core d) o (labels σ.st c d o) none) (.running (σ.next c
+      ⟨some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2), none⟩ (effect c d o σ.st))) := by
+  have := step_native (E := E) (m := m) hq hr hl he hf ho
+  rwa [born_none hr hd, hd.retires] at this
 
 /-- `step_core` for the demands of B1.4 and of the boot control, none of which has a declared failure
 (`Demand.Basic.not_fails`; B1.2, row `ok`; `IF-02`). -/
@@ -444,9 +697,9 @@ theorem step_basic {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ : Config (Ct
     {q : Ctl Θ X} {d : Demand Θ} {o : Obs} (hb : d.Basic) (hq : σ.Q c = some q)
     (hr : request P q = some (.core d)) (hl : Legal c d σ.st) (he : Enabled d σ.st)
     (ho : Adm m d σ.st o) :
-    Step P E m σ (.op c (.core d) o (labels σ.st.S c d o) none) (.running (σ.next c
+    Step P E m σ (.op c (.core d) o (labels σ.st c d o) none) (.running (σ.next c
       ⟨some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2), none⟩ (effect c d o σ.st))) :=
-  step_core hq hr hl he hb.not_fails ho
+  step_core hb.stays hq hr hl he hb.not_fails ho
 
 /-- The class of the pending request of context `c` (B1.2): a property of its control and of the current
 state. -/
@@ -495,7 +748,7 @@ theorem request_head {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (h : reque
         | act a => cases h
     | run p =>
       cases p with
-      | op | call => exact ⟨rfl, by simp, by simp⟩
+      | op | call | launch => exact ⟨rfl, by simp, by simp⟩
       | skip => cases k with
         | nil => first | (cases h; done) | exact ⟨rfl, by simp, by simp⟩
         | cons κ k => cases κ with
@@ -576,96 +829,6 @@ theorem head_not_fails {env : Env} {h : Head Θ X} {d : Demand Θ} (hr : h.reque
     | _ => simp [Head.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at hr
   | _ => exact id
 
-/-- The request of a user control (B1.1.7): that of its head; that of the entry epilogue (B1.6; B5.9.1); the O14
-of an entered activation (B2.1.4); an end of rights of a closing, or the O13 of a created unit
-(B2.8.1); the O6 of a call (B4.4.2), or a request of a completed invocation (B4.6.1). -/
-theorem request_user {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.phase.User)
-    (h : request P q = some r) :
-    (∃ hd x alt fail, q.cur = .run (.op hd x alt fail) ∧ hd.request q.env = some r) ∨
-      (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core P.epilogue) ∨
-      (∃ A p u d, q.cur = .opening A p ∧ A.decl.unit = some u ∧ u.request q.env = some d ∧
-        r = .core d) ∨
-      (∃ w A e t d, q.cur = .close w A (.fin e :: t) ∧ e.request q.env = some d ∧ r = .core d) ∨
-      (∃ w A u, q.cur = .close w A [] ∧ A.unit = some u ∧ r = .core (.free u.root u.auth)) ∨
-      (∃ c t, q.cur = .run (.call c) ∧ P.entering q.env c = some t ∧
-        r = .core (.enter (t.2.ceded t.1.sig) t.1.frame)) ∨
-      ∃ I k, q.cur = .run .skip ∧ q.kont = .frame I :: k ∧ r = .core I.request := by
-  obtain ⟨ph, env, pay, cur, k⟩ := q
-  have user : ∀ {hd : Option (Req Θ X)}, hd = some r → (∀ p, cur ≠ .run p) →
-      (hd = match cur with
-        | .opening A _ => (A.decl.unit.bind (·.request env)).map .core
-        | .close _ _ (.fin e :: _) => (e.request env).map .core
-        | .close _ A [] => A.unit.map fun u => .core (.free u.root u.auth)
-        | _ => none) →
-      (∃ A p u d, cur = .opening A p ∧ A.decl.unit = some u ∧ u.request env = some d ∧ r = .core d) ∨
-      (∃ w A e t d, cur = .close w A (.fin e :: t) ∧ e.request env = some d ∧ r = .core d) ∨
-      (∃ w A u, cur = .close w A [] ∧ A.unit = some u ∧ r = .core (.free u.root u.auth)) ∨
-      (∃ c t, cur = .run (.call c) ∧ P.entering env c = some t ∧
-        r = .core (.enter (t.2.ceded t.1.sig) t.1.frame)) ∨
-      ∃ I k', cur = .run .skip ∧ k = .frame I :: k' ∧ r = .core I.request := by
-    intro hd hr hn he
-    subst hr
-    cases cur with
-    | run p => exact absurd rfl (hn p)
-    | leave w => cases he
-    | opening A p =>
-      obtain ⟨d, hd, rfl⟩ := Option.map_eq_some_iff.1 he.symm
-      obtain ⟨u, hu, hd⟩ := Option.bind_eq_some_iff.1 hd
-      exact .inl ⟨A, p, u, d, rfl, hu, hd, rfl⟩
-    | close w A t =>
-      cases t with
-      | nil =>
-        obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.1 he.symm
-        exact .inr (.inr (.inl ⟨w, A, u, rfl, hu, rfl⟩))
-      | cons x t => cases x with
-        | act a => cases he
-        | fin e =>
-          obtain ⟨d, hd, rfl⟩ := Option.map_eq_some_iff.1 he.symm
-          exact .inr (.inl ⟨w, A, e, t, d, rfl, hd, rfl⟩)
-  have call : ∀ {c}, cur = .run (.call c) → (P.entering env c).map (fun t => Req.core (.enter (t.2.ceded t.1.sig) t.1.frame)) =
-      some r → ∃ c t, cur = .run (.call c) ∧ P.entering env c = some t ∧
-        r = .core (.enter (t.2.ceded t.1.sig) t.1.frame) := fun hc h => by
-    obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.1 h
-    exact ⟨_, t, hc, ht, rfl⟩
-  cases ph
-  case entry =>
-    cases cur with
-    | leave w => cases h
-    | opening A p => exact .inr (.inr (user h (by simp) rfl))
-    | close w A t =>
-      refine .inr (.inr (user h (by simp) ?_))
-      cases t with
-      | nil => rfl
-      | cons x t => cases x <;> rfl
-    | run p => cases p with
-      | skip => cases k with
-        | nil => cases h; exact .inr (.inl ⟨rfl, rfl, rfl, rfl⟩)
-        | cons κ k => cases κ with
-          | frame I => cases h; exact .inr (.inr (.inr (.inr (.inr (.inr ⟨I, k, rfl, rfl, rfl⟩)))))
-          | _ => cases h
-      | op hd x alt fail => exact .inl ⟨hd, x, alt, fail, rfl, h⟩
-      | call c => exact .inr (.inr (.inr (.inr (.inr (.inl (call rfl h))))))
-      | _ => cases h
-  case body =>
-    cases cur with
-    | leave w => cases h
-    | opening A p => exact .inr (.inr (user h (by simp) rfl))
-    | close w A t =>
-      refine .inr (.inr (user h (by simp) ?_))
-      cases t with
-      | nil => rfl
-      | cons x t => cases x <;> rfl
-    | run p => cases p with
-      | skip => cases k with
-        | nil => cases h
-        | cons κ k => cases κ with
-          | frame I => cases h; exact .inr (.inr (.inr (.inr (.inr (.inr ⟨I, k, rfl, rfl, rfl⟩)))))
-          | _ => cases h
-      | op hd x alt fail => exact .inl ⟨hd, x, alt, fail, rfl, h⟩
-      | call c => exact .inr (.inr (.inr (.inr (.inr (.inl (call rfl h))))))
-      | _ => cases h
-  all_goals exact False.elim hu
-
 /-- `request_user` for a control that neither enters nor closes a scope: an operation head, the O7 of the entry
 (B1.2, B1.6), the O6 of a call or a request of a completed invocation (B4.4.2, B4.6.1). -/
 theorem request_plain {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.phase.User)
@@ -674,7 +837,9 @@ theorem request_plain {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.p
       (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core P.epilogue) ∨
       (∃ c t, q.cur = .run (.call c) ∧ P.entering q.env c = some t ∧
         r = .core (.enter (t.2.ceded t.1.sig) t.1.frame)) ∨
-      ∃ I k, q.cur = .run .skip ∧ q.kont = .frame I :: k ∧ r = .core I.request := by
+      (∃ I k, q.cur = .run .skip ∧ q.kont = .frame I :: k ∧ r = .core I.request) ∨
+      (∃ c x t, q.cur = .run (.launch c x) ∧ P.launching q.env c = some t ∧ r = .core (t.1.departs t.2)) ∨
+      (q.phase = .body ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .finish) := by
   rcases request_user hu h with h | h | ⟨A, p, _, _, h, -⟩ | ⟨w, A, _, _, _, h, -⟩ | ⟨w, A, _, h, -⟩ | h
   · exact .inl h
   · exact .inr (.inl h)
@@ -784,8 +949,9 @@ theorem tauStep_frames {q q' : Ctl Θ X} (h : tauStep q = some q') : framesOf q'
          obtain ⟨k₁, hk, ht⟩ := Option.map_eq_some_iff.1 ht
          cases ht; exact onLexical_frames hk)
 
-/-- The control is at the end of the code of an open invocation, whose delivery or O7 is the next request (B4.6.1). -/
-def Ctl.Ending (q : Ctl Θ X) : Prop := ∃ I k, q.kont = .frame I :: k
+/-- The control is at the end of the code of an open invocation, whose delivery or O7 is the next request (B4.6.1), or at the end of the entry function of a created context, whose C7 is the next
+request (B7.11). -/
+def Ctl.Ending (q : Ctl Θ X) : Prop := (∃ I k, q.kont = .frame I :: k) ∨ q.phase = .body ∧ q.kont = []
 
 theorem ctl_call {P : Program Θ X} {q : Ctl Θ X} {c : Call} {t : Func Θ X × Entering} {S : SC} {ps : List Nat}
     {s : UnitShape} {o : Obs} (hu : q.phase.User) (hc : q.cur = .run (.call c)) (ht : P.entering q.env c = some t) :
@@ -800,6 +966,19 @@ theorem ctl_back {P : Program Θ X} {q : Ctl Θ X} {I : Invocation} {k : List (K
   obtain ⟨ph, env, pay, cur, k', nx⟩ := q
   simp only at hc hk; subst hc; subst hk
   cases ph <;> first | exact hu.elim | rfl
+
+/-- After a launch the creator goes on with the identity of the new context (B7.3). -/
+theorem ctl_launch {P : Program Θ X} {q : Ctl Θ X} {c : Call} {x : Option Nat} {e : Edge} {res : Option LVal} (hu : q.phase.User) (hc : q.cur = .run (.launch c x)) :
+    resumeDone P q e res = { q with env := bind q.env x res, cur := .run .skip } := by
+  obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+  simp only at hc; subst hc
+  cases ph <;> first | exact hu.elim | rfl
+
+/-- The C7 of a context leaves nothing to its control (B7.11): it is removed. -/
+theorem ctl_finish {P : Program Θ X} {q : Ctl Θ X} {e : Edge} {res : Option LVal} (hp : q.phase = .body) (hc : q.cur = .run .skip) (hk : q.kont = []) :
+    resumeDone P q e res = q := by
+  obtain ⟨ph, env, pay, cur, k, nx⟩ := q
+  simp only at hp hc hk; subst hp; subst hc; subst hk; rfl
 
 /-- The two steps of the end of an invocation (B4.6.1, steps 3 and 4): its request is the O4 of the delivery, after which only
 the O7 remains; or it is the O7, after which the caller resumes. -/
@@ -855,7 +1034,16 @@ theorem resume_frames {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) {r :
     | done e res => exact h₁ e res
     | more r => show (resumeMore q r).calls = _; unfold resumeMore; rw [hc]; cases r <;> rfl
   rcases request_user hu hr with ⟨hd, x, alt, fail, hc, hreq⟩ | ⟨h₁, h₂, h₃, -⟩ | ⟨A, p, u, d, hc, hau, hreq, rfl⟩ |
-    ⟨w, A, e, t, d, hc, hreq, rfl⟩ | ⟨w, A, u, hc, hau, rfl⟩ | ⟨c, t, hc, ht, rfl⟩ | ⟨I, k, hc, hk, rfl⟩
+    ⟨w, A, e, t, d, hc, hreq, rfl⟩ | ⟨w, A, u, hc, hau, rfl⟩ | ⟨c, t, hc, ht, rfl⟩ | ⟨I, k, hc, hk, rfl⟩ | ⟨c, x, t, hc, ht, rfl⟩ | ⟨hp, hc, hk, rfl⟩
+  rotate_right 2
+  · refine ⟨fun d' hd' S o => ?_, fun _ _ h => by cases h⟩
+    cases hd'
+    show Ctl.calls (resumeDone P q _ _) = _
+    rw [ctl_launch hu hc]; rfl
+  · refine ⟨fun d' hd' S o => ?_, fun _ _ h => by cases h⟩
+    cases hd'
+    show Ctl.calls (resumeDone P q _ _) = _
+    rw [ctl_finish hp hc hk]
   · refine ⟨fun d hd' S o => ?_, fun _ _ _ => (op hc).2⟩
     subst hd'
     have hn := head_not_call hreq
@@ -913,7 +1101,12 @@ theorem resume_below {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) {r : 
     | done e res => cases ph <;> first | exact hu.elim | rfl
     | more r => cases r <;> rfl
   rcases request_user hu hr with ⟨hd, x, alt, fail, hc, hreq⟩ | ⟨-, -, h₃, -⟩ | ⟨A, p, u, d, hc, hau, hreq, rfl⟩ |
-    ⟨w, A, e, t, d, hc, hreq, rfl⟩ | ⟨w, A, u, hc, hau, rfl⟩ | ⟨c, t, hc, ht, rfl⟩ | ⟨I, k', hc, hk', rfl⟩
+    ⟨w, A, e, t, d, hc, hreq, rfl⟩ | ⟨w, A, u, hc, hau, rfl⟩ | ⟨c, t, hc, ht, rfl⟩ | ⟨I, k', hc, hk', rfl⟩ | ⟨c, x, t, hc, ht, rfl⟩ | ⟨hp, hc, hk', rfl⟩
+  rotate_right 2
+  · refine ⟨fun d' _ => .inl ?_, .inr ⟨_, rfl⟩⟩
+    show below n (resumeDone P q _ _).kont = _
+    rw [ctl_launch hu hc]; exact hk
+  · rw [hk'] at hk; cases hk
   · refine ⟨fun d _ => .inl ?_, .inl fun w => by rw [op hc w]; exact hk⟩
     show below n (resume P q (.done _ _)).kont = _
     rw [op hc]; exact hk
@@ -1005,14 +1198,14 @@ theorem step_determined {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Fun
       rw [ht] at ht'; cases ht'; rfl
   | @op c q r o out hq hr ho hout =>
     generalize hl : out.lbls = lbls at h₂
-    generalize hn : out.fresh.map Prod.fst = new at h₂
+    generalize hn : (P.brings q σ.st.S out).map Prod.fst = new at h₂
     cases h₂ with
     | @op _ q' _ _ out' hq' hr' _ hout' =>
       rw [hq] at hq'; cases hq'
       have : out = out' := by
         cases r with
         | core d => exact outRel_core_det hout hout'
-        | ext x args => exact hE.1 c x args σ.st o out out' hout hout' hl hn
+        | ext x args => rw [brings_ext hr, brings_ext hr] at hn; exact hE.1 c x args σ.st o out out' hout hout' hl hn
       rw [this]
   | failed hq _ hf =>
     cases h₂ with
@@ -1055,9 +1248,11 @@ theorem pure_step_frame {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : C
     (hr : (∃ τ v, r = .value τ v) ∨ ∃ f args, r = .pure f args)
     (h : Step P E m σ (.op c (.core r) o lbls new) (.running σ')) : LocalFrame c σ σ' := by
   cases h with
-  | @op _ q _ _ out _ _ _ hout =>
+  | @op _ q _ _ out _ hreq _ hout =>
     obtain ⟨res, ⟨-, -, hk, hv, hl, -⟩, -, -, hf, -⟩ := hout
-    refine ⟨?_, fun d hd => next_other hd (by simp [hf])⟩
+    have hst : r.Stays := by rcases hr with ⟨τ, v, rfl⟩ | ⟨f, args, rfl⟩ <;> trivial
+    refine ⟨?_, fun d hd => next_other hd (by simp [brings_core hreq hst hf])⟩
+    replace hl : out.st.L = σ.st.L := by rcases hr with ⟨τ, v, rfl⟩ | ⟨f, args, rfl⟩ <;> exact hl
     show out.st = σ.st
     have hS : out.st.S = σ.st.S := by
       rcases hr with ⟨τ, v, rfl⟩ | ⟨f, args, rfl⟩ <;> exact Outcome3.ok.inj hk
@@ -1065,6 +1260,116 @@ theorem pure_step_frame {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : C
       rcases hr with ⟨τ, v, rfl⟩ | ⟨f, args, rfl⟩ <;> exact hv
     have : out.st = ⟨out.st.S, out.st.V, out.st.L⟩ := rfl
     rw [this, hS, hV, hl]
+
+/-- **An installed control concerns an identity that no context has yet** (`IF-04`; S2 C4.2): by the law owed by an extension, and for a launch because it is the next identity. -/
+theorem brings_fresh {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {q q' : Ctl Θ X} {r : Req Θ X} (hr : request P q = some r) {c : Nat} {st : Shared} {o : Obs} {out : Out Θ X}
+    (hout : OutRel E c r st o out) {e : Nat} (h : P.brings q st.S out = some (e, q')) : lifeOf st.S e = none := by
+  cases r with
+  | ext x args => rw [brings_ext hr] at h; exact hE.fresh _ _ _ _ _ _ _ _ hout h
+  | core d =>
+    obtain ⟨-, -, -, -, hf, -⟩ := hout
+    unfold Program.brings at h
+    rw [hf] at h
+    rcases born_cases hr st.S with ⟨h', -⟩ | ⟨_, _, t, -, -, -, -, h'⟩
+    · rw [h'] at h; cases h
+    · rw [h'] at h
+      cases h
+      unfold lifeOf; rw [List.getElem?_eq_none (Nat.le_refl _)]; rfl
+
+/-- The C7 of a context is requested by its control at the end of its entry function only (B7.11). -/
+theorem finish_end {P : Program Θ X} {q : Ctl Θ X} (hr : request P q = some (.core .finish)) : q.phase = .body ∧ q.cur = .run .skip ∧ q.kont = [] := by
+  by_cases hu : q.phase.User
+  · rcases request_user hu hr with ⟨hd, _, _, _, _, h⟩ | ⟨-, -, -, h⟩ | ⟨A, _, _, _, _, hau, h, h'⟩ | ⟨_, _, e, _, _, _, h, h'⟩ | ⟨_, _, _, _, _, h⟩ | ⟨_, _, _, _, h⟩ | ⟨I, k, _, _, h⟩ | ⟨_, _, _, _, _, h⟩ | ⟨h₁, h₂, h₃, -⟩
+    · cases hd with
+      | fin e =>
+        obtain ⟨d, hd, h⟩ := Option.map_eq_some_iff.1 h
+        cases h
+        cases e <;> obtain ⟨t, -, h⟩ := Option.map_eq_some_iff.1 hd <;> cases h
+      | _ => simp [Head.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h
+    · unfold Program.epilogue at h; split at h <;> cases h
+    · cases h'; simp [UnitDecl.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h
+    · cases h'; cases e <;> obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 h <;> cases h
+    · cases h
+    · cases h
+    · rcases back_cases (Θ := Θ) q I k with ⟨t, -, -, h', -⟩ | ⟨-, h', -⟩ <;> rw [h'] at h <;> cases h
+    · cases h
+    · exact ⟨h₁, h₂, h₃⟩
+  · obtain ⟨ph, env, pay, cur, k, n⟩ := q
+    cases ph with
+    | prep n => simp only [request] at hr; split at hr <;> cases hr
+    | returned | completed => cases hr
+    | delivered => cases cur with
+      | run p => cases p <;> cases k <;> cases hr
+      | _ => cases hr
+    | entry | body => exact absurd trivial hu
+
+/-- The control of the acting context after an operation (B1.1.3): it resumes, or it is removed by the end of its context. What a launch or an extension installs has another identity. -/
+theorem next_self {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {σ : Config (Ctl Θ X)} (hσ : ControlLive σ) {c : Nat} {q : Ctl Θ X} (hq : σ.Q c = some q) {r : Req Θ X} (hr : request P q = some r)
+    {o : Obs} {out : Out Θ X} (hout : OutRel E c r σ.st o out) {st : Shared} :
+    (σ.next c ⟨if out.retire then none else some (resume P q out.w), P.brings q σ.st.S out⟩ st).Q c = if out.retire then none else some (resume P q out.w) := by
+  unfold Config.next CtlChange.apply
+  cases hf : P.brings q σ.st.S out with
+  | none => simp
+  | some eq =>
+    obtain ⟨e, q'⟩ := eq
+    have : e ≠ c := by
+      rintro rfl
+      exact not_live_of_ge (Decidable.byContradiction fun hlt => lifeOf_ne_none.2 (Nat.lt_of_not_le hlt) (brings_fresh hE hr hout hf)) ((hσ e).1 (by simp [hq]))
+    simp [Ne.symm this]
+
+/-- The transition performs the creation of a launch (B7.3, B7.5). -/
+def Act.Launches : Act Θ X → Prop
+  | .op _ (.core (.launch _ _ _)) _ _ _ => True
+  | _ => False
+
+/-- `next_self` for a represented request, without premise on the configuration: the creator of a context is live, so it is not the new one (S2 C4.1–2). -/
+theorem next_core {P : Program Θ X} {E : Ext Θ X} {σ : Config (Ctl Θ X)} {c : Nat} {q : Ctl Θ X} {d : Demand Θ} (hr : request P q = some (.core d)) {o : Obs} {out : Out Θ X}
+    (hout : OutRel E c (.core d) σ.st o out) {st : Shared} : (σ.next c ⟨if out.retire then none else some (resume P q out.w), P.brings q σ.st.S out⟩ st).Q c =
+      if d.retires then none else some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2) := by
+  obtain ⟨res, hs, hw, -, hf, hrt⟩ := hout
+  have hres := hs.2.2.2.2.2
+  rw [hrt, hw, hres]
+  unfold Config.next CtlChange.apply
+  cases hb : P.brings q σ.st.S out with
+  | none => simp [resume]
+  | some eq =>
+    obtain ⟨e, q'⟩ := eq
+    have : e ≠ c := by
+      unfold Program.brings at hb
+      rw [hf] at hb
+      rcases born_cases hr σ.st.S with ⟨h, -⟩ | ⟨_, _, t, -, -, -, h, h'⟩
+      · rw [h] at hb; cases hb
+      · rw [h'] at hb; cases hb; cases h
+        have hp := (kout_ok hs.1 hs.2.2.1).1
+        have hl : σ.st.S.stk c ≠ [] := by
+          revert hp
+          show LaunchPre _ _ _ _ _ _ → _
+          cases boards σ.st.S (t.1.moves t.2) with
+          | nil => exact SpawnPre.creatorLive
+          | cons => exact SpawnValPre.creatorLive
+        rintro rfl
+        unfold SC.stk at hl
+        rw [List.getElem?_eq_none (Nat.le_refl _)] at hl; exact hl rfl
+    simp [Ne.symm this, resume]
+
+/-- **The other controls after an operation** (B1.1.3; B7.5): each one is as before, or it is the one that this launch installs for the new context. -/
+theorem next_others {P : Program Θ X} {E : Ext Θ X} {σ : Config (Ctl Θ X)} {c : Nat} {q : Ctl Θ X} {dm : Demand Θ} (hr : request P q = some (.core dm)) {o : Obs} {out : Out Θ X}
+    (hout : OutRel E c (.core dm) σ.st o out) {st : Shared} {self : Option (Ctl Θ X)} {d : Nat} (hd : d ≠ c) :
+    (σ.next c ⟨self, P.brings q σ.st.S out⟩ st).Q d = σ.Q d ∨ ∃ cl x t, q.phase.User ∧ q.cur = .run (.launch cl x) ∧ P.launching q.env cl = some t ∧ dm = t.1.departs t.2 ∧ d = σ.st.S.C.length ∧
+      (σ.next c ⟨self, P.brings q σ.st.S out⟩ st).Q d = some (t.1.launched σ.st.S.A.length σ.st.S.P.length t.2) := by
+  obtain ⟨res, -, -, -, hf, -⟩ := hout
+  have hb : P.brings q σ.st.S out = P.born q σ.st.S := by unfold Program.brings; rw [hf]; rfl
+  rw [hb]
+  rcases born_cases hr σ.st.S with ⟨h, -⟩ | ⟨cl, x, t, hu, hc, ht, h, h'⟩
+  · rw [h]; exact .inl (setAt_ne _ _ hd)
+  · rw [h']
+    by_cases he : d = σ.st.S.C.length
+    · cases h
+      refine .inr ⟨cl, x, t, hu, hc, ht, rfl, he, ?_⟩
+      simp [Config.next, CtlChange.apply, he, setAt]
+    · refine .inl ?_
+      simp only [Config.next, CtlChange.apply]
+      rw [setAt_ne _ _ he, setAt_ne _ _ hd]
 
 /-- B1.1.3: every transition of context `c` preserves every other pre-existing control. An
 installed control concerns an identity without a live control, by the law `IF-04` owed by the
@@ -1076,15 +1381,12 @@ theorem op_step_frame {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawfu
     (h : Step P E m σ a (.running σ')) : OpFrame c σ σ' := by
   rcases ha with ⟨o, lbls, new, rfl⟩ | ⟨lbls, rfl⟩
   · cases h with
-    | @op _ q _ _ out _ _ _ hout =>
+    | @op _ q _ _ out _ hreq _ hout =>
       refine fun d hd hlive => next_other hd fun e q' hf he => ?_
       subst he
-      cases r with
-      | core d' => obtain ⟨-, -, -, -, hn, -⟩ := hout; simp [hn] at hf
-      | ext x args =>
-        have := hE.fresh c x args σ.st o out e q' hout hf
-        exact not_live_of_ge (Decidable.byContradiction fun hlt =>
-          lifeOf_ne_none.2 (Nat.lt_of_not_le hlt) this) ((hσ e).1 hlive)
+      have := brings_fresh hE hreq hout hf
+      exact not_live_of_ge (Decidable.byContradiction fun hlt =>
+        lifeOf_ne_none.2 (Nat.lt_of_not_le hlt) this) ((hσ e).1 hlive)
   · cases h with
     | failed => exact fun d hd _ => next_other hd (by simp)
 
@@ -1125,19 +1427,24 @@ theorem step_keeps {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m
   | tau => exact next_other (Ne.symm hc) (by simp)
   | complete => exact next_other (Ne.symm hc) (by simp)
   | failed => exact next_other (Ne.symm hc) (by simp)
-  | @op d q r o out _ _ _ hout =>
+  | @op d q r o out _ hr _ hout =>
     refine next_other (Ne.symm hc) fun e q' hf he => ?_
     subst he
-    cases r with
-    | core _ => obtain ⟨-, -, -, -, hn, -⟩ := hout; rw [hn] at hf; cases hf
-    | ext x args => exact hreg (hE.fresh _ _ _ _ _ _ _ _ hout hf)
+    exact hreg (brings_fresh hE hr hout hf)
 
 theorem live_iff_life {S : SC} {d : Nat} : S.Live d ↔ lifeOf S d = some .live := by
   unfold SC.Live lifeOf
   cases S.C[d]? <;> simp [OptP]
 
-/-- The represented operations create and end no context (B1.4, B1.6). -/
-theorem succ_live {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal}
+/-- A creation adds one context, live, whose only frame is the fresh one (S2 C4, C5). -/
+theorem launchEff_C (S : SC) (c : Nat) (ps : List Nat) (ls : LocalShape) (vs : List (Nat × Nat)) :
+    (launchEff S c ps ls vs).C = S.C ++ [⟨[S.nF], .live, (S.stk c).head?⟩] := by
+  cases vs with
+  | nil => rfl
+  | cons v vs => show (spawnValEff S c ps ls (v :: vs)).C = _; simp only [spawnValEff, yieldEff]; rw [transfersEff_C]; rfl
+
+/-- The represented operations other than a launch and the end of a context create and end no context (B1.4, B1.6; B7.5, B7.11). -/
+theorem succ_live {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (hr : r.Stays)
     (h : Succ c r st o w st') (d : Nat) : st'.S.Live d ↔ st.S.Live d := by
   obtain ⟨hsh, -, hk, -⟩ := h
   obtain ⟨-, -, -, hS⟩ := kout_ok hsh hk
@@ -1154,7 +1461,59 @@ theorem succ_live {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Edg
     cases o with
     | cas v b => cases b <;> exact same (by rw [hS]; rfl)
     | _ => exact hsh.elim
+  | launch | finish => exact hr.elim
+  | mutex op =>
+    refine same ?_
+    rw [hS]
+    cases op with
+    | acquire m s => simp only [effS]; split <;> rfl
+    | _ => rfl
   | _ => exact same (by rw [hS]; rfl)
+
+/-- **The contexts that are live after a represented operation** (B1.1.3; S2 C4, C5, C7): the one that a launch creates, the acting one unless the request ends it, and the others live before. -/
+theorem succ_control {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (h : Succ c r st o w st') (hc : st.S.Live c) (d : Nat) :
+    st'.S.Live d ↔ ((∃ ps s vs, r = .launch ps s vs) ∧ d = st.S.C.length) ∨ if d = c then r.retires = false else st.S.Live d := by
+  by_cases hr : r.Stays
+  · rw [succ_live hr h d, hr.retires]
+    have : ¬ ∃ ps s vs, r = .launch ps s vs := by rintro ⟨_, _, _, rfl⟩; exact hr
+    simp only [this, false_and, false_or]
+    split
+    · rename_i e; subst e; simp [hc]
+    · exact Iff.rfl
+  obtain ⟨-, -, -, hS⟩ := kout_ok h.1 h.2.2.1
+  cases r with
+  | launch ps s vs =>
+    have hC : st'.S.C = st.S.C ++ [⟨[st.S.nF], .live, (st.S.stk c).head?⟩] := by rw [hS]; exact launchEff_C _ _ _ _ _
+    have key : st'.S.Live d ↔ d = st.S.C.length ∨ st.S.Live d := by
+      unfold SC.Live
+      rw [hC]
+      rcases Nat.lt_trichotomy d st.S.C.length with hd | hd | hd
+      · rw [List.getElem?_append_left hd]
+        exact ⟨.inr, fun h => h.resolve_left (Nat.ne_of_lt hd)⟩
+      · subst hd; simp [OptP]
+      · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by omega)]
+        exact ⟨.inr, fun h => h.resolve_left (Nat.ne_of_gt hd)⟩
+    rw [key]
+    refine or_congr (by simp) ?_
+    split
+    · rename_i e; subst e; simp [hc, Demand.retires]
+    · exact Iff.rfl
+  | finish =>
+    have hS : st'.S = termEffC st.S c := hS
+    simp only [reduceCtorEq, exists_false, false_and, false_or, Demand.retires]
+    rw [hS]
+    split
+    · rename_i e; subst e
+      exact ⟨fun h => absurd h termEffC_not_live, nofun⟩
+    · rename_i hne
+      unfold SC.Live
+      rw [termEffC_C_get]
+      cases st.S.C[d]? with
+      | none => exact Iff.rfl
+      | some x =>
+        simp only [Option.map_some, Ne.symm hne, ite_false, OptP]
+        split <;> exact Iff.rfl
+  | _ => exact absurd trivial hr
 
 /-- Every transition keeps the correspondence between the live controls and the live contexts
 (B1.1.3), by the law `control` owed by the extension. -/
@@ -1173,26 +1532,37 @@ theorem controlLive_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.La
   | tau hq _ => exact own hq fun _ => Iff.rfl
   | complete hq _ => exact own hq fun _ => Iff.rfl
   | failed hq _ hf => exact own hq (hE.failControl _ _ _ _ _ _ hf)
-  | @op c q r o out hq _ _ hout =>
-    cases r with
-    | core d =>
-      obtain ⟨res, hs, -, -, hf, hr⟩ := hout
-      rw [hf, hr]; exact own hq (succ_live hs)
-    | ext x args =>
-      intro d
-      rw [show (σ.next c _ out.st).st.S = out.st.S from rfl, hE.control _ _ _ _ _ _ hout d]
-      unfold Config.next CtlChange.apply
-      cases hf : out.fresh with
-      | none =>
-        by_cases hd : d = c
-        · subst hd; cases hr : out.retire <;> simp
-        · simp [hd, hσ d]
-      | some eq =>
-        obtain ⟨e, q'⟩ := eq
-        by_cases he : d = e
-        · subst he; simp
-        · by_cases hd : d = c
-          · subst hd; cases hr : out.retire <;> simp [he, Ne.symm he]
-          · simp [hd, he, Ne.symm he, hσ d]
+  | @op c q r o out hq hreq _ hout =>
+    -- what is live after the transition, by the installed control and by the removal of the acting one
+    have hlive : ∀ d, out.st.S.Live d ↔ ((P.brings q σ.st.S out).map Prod.fst = some d ∨ if d = c then out.retire = false else σ.st.S.Live d) := by
+      cases r with
+      | core dm =>
+        intro d
+        obtain ⟨res, hs, -, -, hf, hr⟩ := hout
+        rw [succ_control hs ((hσ c).1 (by rw [hq]; nofun)) d, hr]
+        refine or_congr_left ?_
+        unfold Program.brings; rw [hf]
+        rcases born_cases hreq σ.st.S with ⟨h₁, h₂⟩ | ⟨_, _, t, -, -, -, h₁, h₂⟩
+        · rw [h₁]
+          exact ⟨fun ⟨⟨ps, s, vs, e⟩, _⟩ => absurd (congrArg Req.core e) (h₂ ps s vs), nofun⟩
+        · rw [h₂]
+          cases h₁
+          exact ⟨fun h => congrArg some h.2.symm, fun h => ⟨⟨_, _, _, rfl⟩, (Option.some.inj h).symm⟩⟩
+      | ext x args => rw [brings_ext hreq]; exact hE.control _ _ _ _ _ _ hout
+    intro d
+    rw [show (σ.next c _ out.st).st.S = out.st.S from rfl, hlive d]
+    unfold Config.next CtlChange.apply
+    cases hf : P.brings q σ.st.S out with
+    | none =>
+      by_cases hd : d = c
+      · subst hd; cases hr : out.retire <;> simp
+      · simp [hd, hσ d]
+    | some eq =>
+      obtain ⟨e, q'⟩ := eq
+      by_cases he : d = e
+      · subst he; simp
+      · by_cases hd : d = c
+        · subst hd; cases hr : out.retire <;> simp [he, Ne.symm he]
+        · simp [hd, he, Ne.symm he, hσ d]
 
 end Ern.ControlFlow

@@ -126,7 +126,7 @@ theorem dig_never_fails (m : Mach) {r : RunState (Ctl (Θd 1) Empty)} {h : List 
     · exact ⟨by decide +kernel, fun l _ v hv => by have := assoc_mem hv; simp only [List.mem_singleton] at this; subst this; show 0 < 100; decide, hu _⟩
     · exact ⟨by decide +kernel, fun l _ v hv => by have := assoc_mem hv; simp only [List.mem_singleton] at this; subst this; show 1 < 100; decide, hu _⟩
   have hap : UnitsApart (dug 1 5) := unitsApart_run (m := m) (runs_run (show Runs (digging 1) m _ (digTo 1 5) by cases m <;> decide +kernel))
-  have := site_never_fails digging_grounded.funs (wΘ_dd _) dig_static.2.2.2 hi hq hcur hent rfl rfl (advance_step hready) (by rfl) hop hrep dig_static.1 hap (each_capacity 1 0)
+  have := site_never_fails digging_grounded.funs (wΘ_dd _) dig_static.2.2.2 hi hq hcur hent rfl (advance_step hready) (by rfl) hop hrep dig_static.1 hap (each_capacity 1 0)
     (Nat.le_of_eq dig_static.2.1) hr
   rw [hk] at this
   exact this

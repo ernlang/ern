@@ -424,6 +424,12 @@ theorem emptied_iff : Evaluates (emptied (at4 := at4) (sat := sat) (ends := ends
           | exact h.elim
           | (revert h; show zeroed ⟨(unitOf _).toList.map _, _⟩ _ _ _ → _; cases unitOf (region st.S p) <;> exact False.elim)
       | rmw => refine ⟨nofun, fun ⟨_, h⟩ => ?_⟩; cases o <;> exact h.elim
+      | launch ps s vs => refine ⟨nofun, fun ⟨_, h⟩ => ?_⟩; cases vs <;> exact h.elim
+      | mutex o' =>
+        refine ⟨nofun, fun ⟨_, h⟩ => ?_⟩
+        cases o' with
+        | create k => revert h; show zeroed ⟨(guardOf (capΘ at4 sat ends).L st.S k.2).toList.map _, _⟩ _ _ _ → _; cases guardOf (capΘ at4 sat ends).L st.S k.2 <;> exact False.elim
+        | _ k => revert h; show zeroed ⟨(lockAt (capΘ at4 sat ends).L st.S st.L.reg k.2).toList.map _, _⟩ _ _ _ → _; cases lockAt (capΘ at4 sat ends).L st.S st.L.reg k.2 <;> exact False.elim
       | _ => exact ⟨nofun, fun ⟨_, h⟩ => h.elim⟩
   | _ => exact ⟨nofun, fun ⟨_, h⟩ => h.elim⟩
 

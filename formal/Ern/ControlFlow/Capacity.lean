@@ -47,7 +47,7 @@ def ScopeDecl.around (d : ScopeDecl) (b : Nat × Nat) : Nat × Nat :=
 the actions that it leaves registered in the enclosing activation. A call adds nothing: the units of the callee are supplied by
 its own provider to its own slots (B4.5.3). -/
 def Plan.bounds : Plan Θ X → Nat × Nat
-  | .skip | .exit _ _ | .trap | .intro _ _ | .call _ => (0, 0)
+  | .skip | .exit _ _ | .trap | .intro _ _ | .call _ | .launch _ _ => (0, 0)
   | .op _ _ p q | .seq p q | .cond _ p q | .edge _ p q =>
       (max p.bounds.1 q.bounds.1, max p.bounds.2 q.bounds.2)
   | .loop p | .block _ _ p => p.bounds
@@ -72,7 +72,7 @@ theorem Plan.atEdge_bounds (v : Option Way) : ∀ (p : Plan Θ X),
     split <;> simp only [Plan.bounds] <;> omega
   | .loop p | .block _ _ p => atEdge_bounds v p
   | .scope d p => d.around_mono (atEdge_bounds v p).1 (atEdge_bounds v p).2
-  | .register _ _ | .skip | .exit _ _ | .trap | .intro _ _ | .call _ => ⟨Nat.le_refl _, Nat.le_refl _⟩
+  | .register _ _ | .skip | .exit _ _ | .trap | .intro _ _ | .call _ | .launch _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩
 
 /-- The bound of the units due at once during the run of a plan (B2.1.4). -/
 def Plan.peak (p : Plan Θ X) : Nat := p.bounds.1
@@ -298,6 +298,8 @@ theorem move_room {M : Nat} {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move �
     · exact h₂
     · exact hq
   case call => exact absurd rfl (hc _)
+  case launch => exact hq
+  case ended => exact hq
   case deliver => exact hq.2.elim
   case back => exact hq.2.elim
   case epilogue => exact hq
@@ -392,13 +394,13 @@ def Head.Tidy (R : Reserve) : Head Θ X → Prop
   | .depend d _ | .install _ d | .pin d | .unpin d _ => d.Tidy R
   | .fin e => e.Tidy R
   | .join _ => True
-  | .follow _ _ | .ext _ _ => False
+  | .follow _ _ | .mutex _ | .ext _ _ => False
 
 /-- The hygiene of a plan (B2.1.4), checked at elaboration on the resolved operands, the regions, the branches,
 the preparations, the deferred bodies and the lists of ends. It is that of one invocation without calls. -/
 def Plan.Tidy (R : Reserve) : Plan Θ X → Prop
   | .skip | .trap => True
-  | .call _ => False
+  | .call _ | .launch _ _ => False
   | .op h _ p q => h.Tidy R ∧ p.Tidy R ∧ q.Tidy R
   | .seq p q | .cond _ p q | .edge _ p q => p.Tidy R ∧ q.Tidy R
   | .loop p | .block _ _ p => p.Tidy R
@@ -418,7 +420,7 @@ theorem Plan.Tidy.atEdge {R : Reserve} (v : Option Way) : ∀ {p : Plan Θ X}, p
     split
     · exact atEdge v h.1
     · exact atEdge v h.2
-  | .register _ _, h | .skip, h | .exit _ _, h | .trap, h | .intro _ _, h | .call _, h => h
+  | .register _ _, h | .skip, h | .exit _ _, h | .trap, h | .intro _ _, h | .call _, h | .launch _ _, h => h
 
 /-! ## The hygiene of a control -/
 
@@ -628,7 +630,7 @@ theorem tau_tidy {q q' : Ctl Θ X} (h : tauStep q = some q') (hq : q.Tidy R) : q
 /-! ## The requests of the fragment -/
 
 /-- A request of the fragment (B2.1.4): it designates no reserved place, its pure functions yield no
-designation of one, and only the control allocates from the provider, for a slot. O6, O1 of the boot, the requests of a call
+designation of one, and only the control allocates from the provider, for a slot. O6, O1 of the boot, the requests of a call or of a launch, the operations of a mutex
 and the extensions are not in the fragment, nor is the read of a pointer field, whose designation depends on the stored authorities. -/
 def Demand.Within (R : Reserve) : Demand Θ → Prop
   | .value _ v => v.Tidy R
@@ -640,8 +642,8 @@ def Demand.Within (R : Reserve) : Demand Θ → Prop
   | .transfer _ src _ dst => ¬ R.Has src ∧ ¬ R.Has dst
   | .depend _ p _ | .install _ _ p | .pin _ p | .unpin _ p _ => ¬ R.Has p
   | .alloc pr ow s => pr = R.prov ∧ ow ∈ R.slots ∧ s.OneRoot
-  | .join _ | .release _ | .free _ _ | .bootExit => True
-  | .follow _ _ _ | .bootDerive _ _ _ | .bootEnter _ _ | .enter _ _ | .exit => False
+  | .join _ | .release _ | .free _ _ | .bootExit | .finish => True
+  | .follow _ _ _ | .bootDerive _ _ _ | .bootEnter _ _ | .enter _ _ | .exit | .launch _ _ _ | .mutex _ => False
 
 theorem Opd.Tidy.desig {env : Env} (he : TidyEnv R env) {o : Opd} (h : o.Tidy R) {t : Nat × Nat}
     (hv : (o.eval env).bind LVal.desig? = some t) : ¬ R.Has t.2 := by
@@ -676,7 +678,7 @@ theorem Head.Tidy.within {env : Env} (he : TidyEnv R env) {h : Head Θ X} (hh : 
   | pure f args =>
     obtain ⟨vs, h, rfl⟩ := Option.map_eq_some_iff.1 hr
     exact ⟨_, rfl, hh.2 _ (evalAll_tidy he hh.1 h), by simp⟩
-  | ext => exact hh.elim
+  | ext | mutex => exact hh.elim
   | join t => obtain ⟨v, h, rfl⟩ := Option.map_eq_some_iff.1 hr; exact ⟨_, rfl, trivial, by simp⟩
   | split =>
     obtain ⟨t, h, hr⟩ := Option.bind_eq_some_iff.1 hr
@@ -729,7 +731,7 @@ theorem Ctl.Tidy.request {P : Program Θ X} {q : Ctl Θ X} (hq : q.Tidy R) (hu :
       ∀ pr ow s, d = .alloc pr ow s → ∃ A p u, q.cur = .opening A p ∧ A.decl.unit = some u ∧ u.shape = s := by
   rcases request_user hu hr with ⟨hd, x, alt, fail, hcur, hreq⟩ | ⟨h₁, h₂, h₃, rfl⟩ |
     ⟨A, p, u, d, hcur, hau, hreq, rfl⟩ | ⟨w, A, e, t, d, hcur, hreq, rfl⟩ | ⟨w, A, u, hcur, hau, rfl⟩ |
-    ⟨c, t, hcur, -, rfl⟩ | ⟨I, k, -, hk, rfl⟩
+    ⟨c, t, hcur, -, rfl⟩ | ⟨I, k, -, hk, rfl⟩ | ⟨c, x, t, hcur, -, rfl⟩ | ⟨-, -, -, rfl⟩
   · have hc := hq.cur
     rw [hcur] at hc
     obtain ⟨d, h₁, h₂, h₃⟩ := Head.Tidy.within hq.env hc.1 hreq
@@ -752,6 +754,9 @@ theorem Ctl.Tidy.request {P : Program Θ X} {q : Ctl Θ X} (hq : q.Tidy R) (hu :
   · have hc := hq.cur
     rw [hcur] at hc; exact hc.elim
   · exact (hq.kont (.frame I) (by rw [hk]; exact .head _)).elim
+  · have hc := hq.cur
+    rw [hcur] at hc; exact hc.elim
+  · exact ⟨_, rfl, trivial, by simp⟩
 
 theorem splitDesigs_tidy {n p : Nat} {rs : List (List Nat)} (hp : ¬ R.Has p)
     (hr : ∀ r ∈ rs, ∀ q ∈ r, ¬ R.Has q) : (LVal.desigs (splitDesigs n p rs)).Tidy R := by
@@ -767,8 +772,14 @@ an O2 are among those it names, and an O14 returns a new place (S1 §60, §61, �
 theorem Demand.Within.result {S : SC} (hlt : ∀ p, R.Has p → p < S.P.length) {d : Demand Θ} (hd : d.Within R)
     (o : Obs) : TidyPay R (Ern.ControlFlow.result S d o).2 := by
   intro v hv
-  cases d <;> cases o <;> simp only [Ern.ControlFlow.result, Option.some.injEq, reduceCtorEq] at hv <;>
-    subst hv <;> first
+  cases d
+  case mutex => exact hd.elim
+  case launch => exact hd.elim
+  case finish => cases hv
+  all_goals cases o
+  all_goals simp only [Ern.ControlFlow.result, Option.some.injEq, reduceCtorEq] at hv
+  all_goals subst hv
+  all_goals first
     | exact hd
     | exact hd.2 _ _ _
     | trivial
@@ -793,6 +804,7 @@ theorem done_tidy {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) (hq : q.
   · split
     · rename_i I k' h; simp only at h; subst h; exact (hk _ (.head _)).elim
     · exact ⟨he, hp, hc, hk⟩
+  · rename_i h _ _; simp only at h; subst h; exact hc.elim
   · rename_i h _ _; simp only at h; subst h; exact hc.elim
   · rename_i h _ _; simp only at h; subst h
     refine ⟨bind_tidy he _ hres, hp, ?_, hk⟩
@@ -903,13 +915,14 @@ source owns, and no reserved place is owned by a place; the storage that dies wi
 owned by a place, and a reserved place is owned by the frame. -/
 theorem Reserved.step {R : Reserve} (h : Reserved S f x) (hx : R.Has x) {V : Content} {L : Admin}
     {c : Nat} {d : Demand Θ} {o : Obs} (hk : KPre c d ⟨S, V, L⟩) (hd : d.Within R)
-    (hb : d ≠ .bootExit) : Reserved (effS S c d o) f x := by
+    (hb : d ≠ .bootExit) (hz : d ≠ .finish) : Reserved (effS S c d o) f x := by
   have hne : ∀ {p}, ¬ R.Has p → x ≠ p := fun h e => h (e ▸ hx)
   have keep : ∀ {S' : SC}, S'.P = S.P → S'.dead = S.dead → S'.A = S.A → Reserved S' f x := fun h₁ h₂ h₃ =>
     h.same h₁ (h₂ ▸ h.alive) fun j y hy ha hx => ⟨y, h₃ ▸ hy, ha, hx, rfl⟩
   cases d with
   | bootExit => exact absurd rfl hb
-  | bootDerive | bootEnter | enter | exit => exact hd.elim
+  | finish => exact absurd rfl hz
+  | bootDerive | bootEnter | enter | exit | launch | mutex => exact hd.elim
   | cas => cases o with
     | cas _ b => cases b <;> exact keep rfl rfl rfl
     | _ => exact keep rfl rfl rfl
@@ -1317,12 +1330,13 @@ theorem mem_frames_of_stk {S : SC} (h : ∃ fs, S.stk c = f :: fs) : f ∈ S.fra
 /-- An operation of the fragment keeps the initialization of the provider (S1 §§60–71): it writes, ends or
 creates no leaf of it. -/
 theorem effS_init {S : SC} (h : Reserved S f R.prov) (hi : S.I R.prov = .init) {d : Demand Θ} {o : Obs}
-    (hd : d.Within R) (hb : d ≠ .bootExit) : (effS S c d o).I R.prov = .init := by
+    (hd : d.Within R) (hb : d ≠ .bootExit) (hz : d ≠ .finish) : (effS S c d o).I R.prov = .init := by
   have wr : ∀ p, (if R.prov ∈ region S p then InitSt.init else S.I R.prov) = .init := by
     intro p; split <;> first | rfl | exact hi
   cases d with
   | bootExit => exact absurd rfl hb
-  | bootDerive | bootEnter | enter | exit => exact hd.elim
+  | finish => exact absurd rfl hz
+  | bootDerive | bootEnter | enter | exit | launch | mutex => exact hd.elim
   | write a p | store a p | rmw a p => exact wr p
   | cas a p => cases o with
     | cas _ b =>
@@ -1355,7 +1369,7 @@ theorem effS_init {S : SC} (h : Reserved S f R.prov) (hi : S.I R.prov = .init) {
 (B2.1.4), for the event `e` that it is for the control. -/
 theorem units_step {P : Program Θ X} {st : Shared} {q q' : Ctl Θ X} {d : Demand Θ} {o : Obs}
     (hb : q.phase.Begun) (hr : request P q = some (.core d)) (h : Held R M c f st.S q) (hd : d.Within R)
-    (hx : d ≠ .bootExit) (hk : KPre c d st) (hf' : f ∈ (effS st.S c d o).frames)
+    (hx : d ≠ .bootExit) (hz : d ≠ .finish) (hk : KPre c d st) (hf' : f ∈ (effS st.S c d o).frames)
     (hs' : ∀ x, R.Has x → Reserved (effS st.S c d o) f x)
     (hm : Move Θ X q (opEvent q st.S o (.core d)) q') : Units R (effS st.S c d o) q'.dues := by
   have hf := mem_frames_of_stk h.frame
@@ -1382,7 +1396,8 @@ theorem units_step {P : Program Θ X} {st : Shared} {q q' : Ctl Θ X} {d : Deman
     exact h.units.keep hf hf' hs hs'' hP hdd
   cases d with
   | bootExit => exact absurd rfl hx
-  | bootDerive | bootEnter | enter | exit => exact hd.elim
+  | finish => exact absurd rfl hz
+  | bootDerive | bootEnter | enter | exit | launch | mutex => exact hd.elim
   | alloc pr ow s =>
     obtain ⟨i, u, he⟩ := h₃ _ _ _ rfl
     obtain ⟨A, p, d', pr', hc, -, hu, h₅, h₆, -⟩ := (h₁ i u).1 he
@@ -1482,34 +1497,37 @@ theorem held_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
     rw [show σ.Q c = some q from hq] at hq₀; cases hq₀
     obtain ⟨d, rfl, hd, hal⟩ := h.tidy.request huser hr fun h => absurd h hx
     have hw := outRel_core hout
+    have hself := (next_self hE hσ (show σ.Q c = some q from hq) hr hout (st := out.st)).symm.trans hq'
     obtain ⟨res, hsucc, -, -, hfr, hret⟩ := hout
     have hst := succ_stk hk hsucc
     obtain ⟨hpre, -, -, hS⟩ := kout_ok hsucc.1 hsucc.2.2.1
+    have hz : d ≠ .finish := by rintro rfl; rw [hret] at hself; cases hself
     have hq'' : q' = resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2 := by
-      simpa [Config.next, CtlChange.apply, Act.ctx, hfr, hret, hw, resume] using hq'.symm
+      have hret : out.retire = false := by rw [hret]; cases d <;> first | rfl | exact absurd rfl hz
+      simpa [hret, hw, resume] using hself.symm
     have hx : d ≠ .bootExit := by
       rintro rfl
       exact user_not_boot huser hr hx trivial
     have hstk : out.st.S.stk c = σ.st.S.stk c := by
-      cases d <;> first | exact hst c | exact hd.elim | exact absurd rfl hx
+      cases d <;> first | exact hd.elim | exact absurd rfl hx | exact absurd rfl hz | exact hst c
     have hfr' : ∃ fs, out.st.S.stk c = f :: fs := hstk ▸ h.frame
     have hres : ∀ x, R.Has x → Reserved (effS σ.st.S c d o) f x := fun x hx' =>
-      (h.reserved x hx').step hx' (V := σ.st.V) (L := σ.st.L) hpre hd hx
+      (h.reserved x hx').step hx' (V := σ.st.V) (L := σ.st.L) hpre hd hx hz
     have hlt : ∀ p, R.Has p → p < σ.st.S.P.length := fun p hp => (h.reserved p hp).lt
     show Held R M c f out.st.S q'
     refine ⟨hroom, ?_, hfr', hS ▸ hres, ?_, ?_⟩
     · rw [hq'']
       refine done_tidy huser h.tidy _ (hd.result hlt o) fun A p hc a r hr' i => ?_
       rcases request_user huser hr with ⟨_, _, _, _, hc', -⟩ | ⟨-, hc', -⟩ | ⟨A', p', u, d', hc', hau, hreq, hd'⟩ |
-        ⟨_, _, _, _, _, hc', -⟩ | ⟨_, _, _, hc', -⟩ | ⟨_, _, hc', -⟩ | ⟨_, _, hc', -⟩ <;> rw [hc] at hc' <;> cases hc'
+        ⟨_, _, _, _, _, hc', -⟩ | ⟨_, _, _, hc', -⟩ | ⟨_, _, hc', -⟩ | ⟨_, _, hc', -⟩ | ⟨_, _, _, hc', -⟩ | ⟨-, hc', -⟩ <;> rw [hc] at hc' <;> cases hc'
       cases hd'
       obtain ⟨pr, ow, rfl, -⟩ := A.created_eq (S := σ.st.S) (o := o) hau hreq
       simp only [result, Option.some.injEq, LVal.desig.injEq] at hr'
       obtain ⟨-, rfl⟩ := hr'
       exact fun h' => by have := hlt _ h'; omega
-    · rw [hS]; exact effS_init (h.reserved _ (.inl rfl)) h.init hd hx
+    · rw [hS]; exact effS_init (h.reserved _ (.inl rfl)) h.init hd hx hz
     · rw [hS]
-      exact units_step hb hr h hd hx hpre (hS ▸ mem_frames_of_stk hfr') hres hm
+      exact units_step hb hr h hd hx hz hpre (hS ▸ mem_frames_of_stk hfr') hres hm
 
 end
 
@@ -1571,23 +1589,23 @@ theorem fragment_held {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawfu
           have hac : c' = c := hac
           subst hac
           rw [hq₁] at hq₀; cases hq₀
-          have hcore : ∃ d', r = .core d' := by
+          have hcore : ∃ d', r = .core d' ∧ ∀ ps s vs, d' ≠ .launch ps s vs := by
             by_cases huser : q₁.phase.User
             · by_cases hx : q₁.phase = .entry ∧ q₁.cur = .run .skip ∧ q₁.kont = []
               · obtain ⟨ph, env, pay, cur, k, n⟩ := q₁
                 obtain ⟨h₁, h₂, h₃⟩ := hx
                 simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
-                cases hr'; exact ⟨_, rfl⟩
-              · obtain ⟨d', h, -⟩ := (hu₁ huser).tidy.request huser hr' fun h => absurd h hx
-                exact ⟨d', h⟩
+                cases hr'; exact ⟨_, rfl, fun ps s vs => by rcases epilogue_cases P with ⟨-, h⟩ | ⟨t, -, h⟩ <;> rw [h] <;> nofun⟩
+              · obtain ⟨d', h, hd', -⟩ := (hu₁ huser).tidy.request huser hr' fun h => absurd h hx
+                exact ⟨d', h, fun ps s vs e => by subst e; exact hd'⟩
             · rcases request_position hr' with ⟨n, hph, -⟩ | ⟨-, -, -, h⟩ | ⟨-, -, -, h⟩ | ⟨hu, -⟩
               · exact absurd hph (hb n)
-              · exact ⟨_, h⟩
-              · exact ⟨_, h⟩
+              · exact ⟨_, h, fun ps s vs => by rcases epilogue_cases P with ⟨-, h⟩ | ⟨t, -, h⟩ <;> rw [h] <;> nofun⟩
+              · exact ⟨_, h, nofun⟩
               · exact absurd hu huser
-          obtain ⟨d', rfl⟩ := hcore
+          obtain ⟨d', rfl, hnl⟩ := hcore
           obtain ⟨_, -, -, -, hfr, -⟩ := hout
-          simpa [Config.next, CtlChange.apply, setAt, hfr, hd] using hσ
+          simpa [Config.next, CtlChange.apply, setAt, brings_quiet hr' hnl hfr, hd] using hσ
       · rcases step_move hE hl hs hq₁ hb with ⟨h, -⟩ | ⟨-, q₂, hm, h⟩
         · exact absurd hac h
         · rw [h q' hq']; exact hm.begun
@@ -1822,7 +1840,7 @@ theorem if02_on_fragment {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.La
     cases d with
     | alloc pr ow s => exact (capacity_suffices hE hdd hcap h₀ hpeak hr hq hreq).2.2.2.2
     | _ => exact id
-  exact ⟨(reqIface_laws hE).2.2.1 c _ σ.st o hl he hf ho, _, _, rfl, step_core hq hreq hl he hf ho⟩
+  exact ⟨(reqIface_laws hE).2.2.1 c _ σ.st o hl he hf ho, _, _, rfl, step_native hq hreq hl he hf ho⟩
 
 end
 

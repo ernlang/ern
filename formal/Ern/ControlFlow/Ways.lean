@@ -22,7 +22,7 @@ def Plan.ways : Plan Θ X → List Way
   | .op _ _ p q | .seq p q | .cond _ p q | .edge _ p q => p.ways ++ q.ways
   | .loop p | .scope _ p => p.ways
   | .block ℓ _ p => p.ways.filter fun w => decide (w.target ≠ ℓ)
-  | .skip | .trap | .intro _ _ | .register _ _ | .call _ => []
+  | .skip | .trap | .intro _ _ | .register _ _ | .call _ | .launch _ _ => []
 
 /-! ## On a control -/
 
@@ -128,7 +128,7 @@ theorem ways_step {W : Way → Prop} {K : List (Kont Θ X)} {q q' : Ctl Θ X} {e
     · exact hw
   | call => exact push (.frame _) rfl trivial fun _ _ => trivial
   | deliver => exact same rfl nofun
-  | epilogue | status | quit | complete => exact same rfl hc
+  | epilogue | status | quit | ended | launch | complete => exact same rfl hc
 
 /-- A plan that starts above `K` reaches it by the transfers that leave it only. -/
 theorem ways_start {K : List (Kont Θ X)} {q : Ctl Θ X} {p : Plan Θ X} (hc : q.cur = .run p) (hk : q.kont.map Kont.bare = K.map Kont.bare) : q.WaysIn (· ∈ p.ways) K :=
@@ -179,7 +179,7 @@ theorem holds_step {A : Activation Θ X} (hA : A.decl.region = true) {K : List (
   | next | blockEnd | bodyEnd | finish | back => exact pop rfl rfl (.inl rfl)
   | passSeq | passLoop | passBlock | land | bodyLeft => exact pop rfl rfl (.inr ⟨_, rfl⟩)
   | seq | loop | block | opened | created | start | call => exact .inl (push _ rfl)
-  | again | cond | edge | exit | enter | fin | free | retire | op | epilogue | status | quit | complete => exact .inl (same rfl)
+  | again | cond | edge | exit | enter | fin | free | retire | op | launch | ended | epilogue | status | quit | complete => exact .inl (same rfl)
   | deliver =>
     left
     cases N with

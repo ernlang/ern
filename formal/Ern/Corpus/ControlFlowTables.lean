@@ -224,7 +224,7 @@ theorem stepping_conforms (m : Mach) : ∀ o ∈ offers, o.T = stepping → Conf
 theorem table_restores {m : Mach} {h : List (Config (Ctl Θf Empty) × Act Θf Empty)} {σ σ' : Config (Ctl Θf Empty)} (hr : Ern.ControlFlow.Run (Step program (Ext.empty Θf) m) (.running program.init) h (.running σ))
     {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step program (Ext.empty Θf) m σ (.op 0 (.core .exit) o ls n) (.running σ')) {q : Ctl Θf Empty} {I : Invocation} {k : List (Kont Θf Empty)} (hq : σ.Q 0 = some q) (hk : q.kont = .frame I :: k) (hf : I.fn = 31 ∨ I.fn = 32) :
     ∃ e, fields.schema.Whole Θf σ'.st e ∧ (stepping.callable fields).ContractUse σ'.st e := by
-  obtain ⟨_, _, e, _, -, -, -, -, -, h₁, h₂⟩ := accepted_restores (C := stepping.callable fields) (table_accepted m) hr hs hq hk (by rcases hf with hf | hf <;> rw [hf, stepping_callable] <;> rfl) (by decide)
+  obtain ⟨_, _, e, _, -, -, -, -, -, h₁, h₂⟩ := accepted_restores (C := stepping.callable fields) (table_accepted m) hr (accepted_unlaunched (table_accepted m) (fun _ => rfl) hr) hs hq hk (by rcases hf with hf | hf <;> rw [hf, stepping_callable] <;> rfl) (by decide)
   exact ⟨e, h₁, h₂⟩
 
 end Ern.Corpus.ControlFlow.Tables

@@ -162,6 +162,7 @@ def Head.reads {Θ : Contracts} {X : Type} : Head Θ X → List Opd
   | .rmw d _ _ os => d :: os
   | .cas d _ _ _ e n => [d, e, n]
   | .split d rs => d :: rs.flatten
+  | .mutex o => o.opds
 
 /-- The names that an activation reads for its unit and its ends. -/
 def ScopeDecl.reads (d : ScopeDecl) : List Opd :=
@@ -455,7 +456,7 @@ theorem Track.tau (hT : Track Γ G D ρ val n q st t) (ho : ∀ c ∈ D.obls Γ 
   simp only at hc hk
   generalize tauEvent q = ev at hm
   cases hm with
-  | op | created | fin | epilogue | status | quit | complete | free | call | deliver | back =>
+  | op | created | fin | epilogue | status | quit | complete | free | call | deliver | back | launch | ended =>
     obtain ⟨hu, ⟨d, p, hc, -⟩ | ⟨_, _, _, _, h', -⟩⟩ := tauStep_iff.1 ht
     · first | (cases hc; done) | exact hu.elim
     · first | (cases h'; done) | exact hu.elim | simp [tauCur, *] at h'

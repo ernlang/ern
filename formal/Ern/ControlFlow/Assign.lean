@@ -153,10 +153,10 @@ theorem before_step {r : Plan Θ X} {K : List (Kont Θ X)} {q q' : Ctl Θ X} {e 
   | passSeq => exact pop rfl rfl rfl fun p h => .inr ⟨_, rfl⟩
   | passLoop | passBlock | land | bodyLeft => exact pop rfl rfl rfl fun p h => by cases h
   | seq | loop | block | opened | created | start | call => exact .inl (push _ rfl rfl)
-  | again | cond | edge | exit | enter | fin | free | retire | op | deliver => exact .inl (same rfl rfl)
+  | again | cond | edge | exit | enter | fin | free | retire | op | launch | deliver => exact .inl (same rfl rfl)
   | intro _ _ hl => exact .inl (same (onLexical_bare (f := (·.introduce _)) (fun _ => rfl) hl) rfl)
   | register _ _ _ hl => exact .inl (same (onLexical_bare (f := (·.enroll _)) (fun _ => rfl) hl) rfl)
-  | epilogue | status | quit => cases N <;> cases hN
+  | epilogue | status | quit | ended => cases N <;> cases hN
   | complete => exact hu.elim
 
 /-- B1.5, B2.4.1: along every execution from a control that evaluates something before `r`, on every prefix, the
@@ -201,7 +201,7 @@ theorem op_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : Config (C
     {q : Ctl Θ X} {hd : Head Θ X} {d : Demand Θ} {x : Option Nat} {alt fail : Plan Θ X}
     (h : Step P E m σ a (.running σ')) (hq : σ.Q a.ctx = some q) (hu : q.phase.User)
     (hc : q.cur = .run (.op hd x alt fail)) (hr : hd.request q.env = some (.core d)) :
-    ∃ o w st', a = .op a.ctx (.core d) o (labels σ.st.S a.ctx d o) none ∧ Adm m d σ.st o ∧
+    ∃ o w st', a = .op a.ctx (.core d) o (labels σ.st a.ctx d o) none ∧ Adm m d σ.st o ∧
       Succ a.ctx d σ.st o w st' ∧
       σ' = σ.next a.ctx ⟨some (resumeDone P q w.1 w.2), none⟩ st' := by
   obtain ⟨ph, env, pay, cur, k, n⟩ := q
@@ -218,6 +218,8 @@ theorem op_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : Config (C
     obtain ⟨res, hs, h₅, h₆, h₇, h₈⟩ := h₄
     obtain ⟨w, ls, fr, rt, st'⟩ := out
     simp only at h₅ h₆ h₇ h₈; subst h₅ h₆ h₇ h₈
+    have hst := head_stays hr
+    rw [brings_core hreq hst rfl, hst.retires]
     exact ⟨o, res, st', rfl, h₃, hs, rfl⟩
   | failed h₁ h₂ => simp only [Act.ctx] at hq; rw [hq] at h₁; cases h₁; rw [hreq] at h₂; cases h₂
   | complete h₁ h₂ =>
@@ -262,9 +264,10 @@ def ActDecl.Spares (y : Nat) (a : ActDecl) : Prop := y ∉ a.prep.map (·.1) ∧
 instance (y : Nat) (a : ActDecl) : Decidable (a.Spares y) := by unfold ActDecl.Spares; infer_instance
 
 /-- No step of the plan binds or withdraws the name `y`, its closings and registered actions included. A call neither: the
-callee has its own names, and the caller finds its own again (B4.6.1). -/
+callee has its own names, and the caller finds its own again (B4.6.1). A launch binds the identity of the new context (B7.3). -/
 def Plan.Spares (y : Nat) : Plan Θ X → Prop
   | .skip | .exit _ _ | .trap | .call _ => True
+  | .launch _ x => x ≠ some y
   | .op _ x p q => x ≠ some y ∧ p.Spares y ∧ q.Spares y
   | .seq p q | .cond _ p q | .edge _ p q => p.Spares y ∧ q.Spares y
   | .loop p => p.Spares y
@@ -275,6 +278,7 @@ def Plan.Spares (y : Nat) : Plan Θ X → Prop
 
 instance Plan.decSpares (y : Nat) : (p : Plan Θ X) → Decidable (p.Spares y)
   | .skip | .exit _ _ | .trap | .call _ => isTrue trivial
+  | .launch _ x => inferInstanceAs (Decidable (x ≠ some y))
   | .op _ _ p q => haveI := Plan.decSpares y p; haveI := Plan.decSpares y q; inferInstanceAs (Decidable (_ ∧ _ ∧ _))
   | .seq p q | .cond _ p q | .edge _ p q =>
     haveI := Plan.decSpares y p; haveI := Plan.decSpares y q; inferInstanceAs (Decidable (_ ∧ _))
@@ -284,7 +288,7 @@ instance Plan.decSpares (y : Nat) : (p : Plan Θ X) → Decidable (p.Spares y)
   | .intro x _ => inferInstanceAs (Decidable (x ≠ y))
 
 theorem Plan.Spares.atEdge {y : Nat} (w : Option Way) : ∀ {p : Plan Θ X}, p.Spares y → (p.atEdge w).Spares y
-  | .skip, _ | .exit _ _, _ | .trap, _ | .intro _ _, _ | .register _ _, _ | .call _, _ => by assumption
+  | .skip, _ | .exit _ _, _ | .trap, _ | .intro _ _, _ | .register _ _, _ | .call _, _ | .launch _ _, _ => by assumption
   | .op _ _ p q, h => ⟨h.1, h.2.1.atEdge w, h.2.2.atEdge w⟩
   | .seq p q, h | .cond _ p q, h => ⟨h.1.atEdge w, h.2.atEdge w⟩
   | .loop p, h => Plan.Spares.atEdge w (p := p) h
@@ -357,12 +361,12 @@ theorem opening_env {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : Confi
   obtain ⟨ph, env, pay, cur, k, n⟩ := q
   simp only at hc hu; subst hc
   have req : ∀ {r : Req Θ X}, request P (⟨ph, env, pay, .opening A p, k, n⟩ : Ctl Θ X) = some r →
-      ∃ d, r = .core d := by
+      ∃ d, r = .core d ∧ d.Stays := by
     intro r hr
-    rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, d, -, -, -, h⟩ |
-      ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨_, _, h, -⟩ | ⟨_, _, h, -⟩
+    rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, d, -, -, hd, h⟩ |
+      ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨_, _, h, -⟩ | ⟨_, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨-, h, -⟩
     any_goals cases h
-    exact ⟨d, rfl⟩
+    exact ⟨d, rfl, unit_stays hd⟩
   cases h with
   | tau h₁ h₂ =>
     simp only [Act.ctx] at hq hq'; rw [hq] at h₁; cases h₁
@@ -377,9 +381,9 @@ theorem opening_env {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : Confi
     | complete => exact hu.elim
   | @op c q₁ r o out h₁ h₂ h₃ h₄ =>
     simp only [Act.ctx] at hq hq'; rw [hq] at h₁; cases h₁
-    obtain ⟨d, rfl⟩ := req h₂
+    obtain ⟨d, rfl, hst⟩ := req h₂
     obtain ⟨res, -, h₅, -, h₆, h₇⟩ := h₄
-    simp only [Config.next, CtlChange.apply, h₆, h₇, setAt, ite_true, Bool.false_eq_true, ite_false,
+    simp only [Config.next, CtlChange.apply, brings_core h₂ hst h₆, h₇, hst.retires, setAt, ite_true, Bool.false_eq_true, ite_false,
       Option.some.injEq] at hq'
     subst hq'
     rw [h₅]
@@ -400,7 +404,7 @@ theorem opening_env {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : Confi
     · rfl
   | failed h₁ h₂ =>
     simp only [Act.ctx] at hq; rw [hq] at h₁; cases h₁
-    obtain ⟨d, h⟩ := req h₂; cases h
+    obtain ⟨d, h, -⟩ := req h₂; cases h
   | complete h₁ h₂ =>
     simp only [Act.ctx] at hq; rw [hq] at h₁; cases h₁; simp only at h₂; subst h₂; exact hu.elim
 
@@ -528,6 +532,8 @@ theorem within_step_env {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Law
     · exact hc.2.2
     · exact hc
   | call => exact .inl ⟨hu, .inr ⟨[], _, N, K', congrArg (_ :: ·) hkk.symm, hv, hN, hK⟩⟩
+  | launch => exact .inl (stay rfl hkk.symm ((bind_other hc).trans hv) trivial)
+  | ended => exact .inl (stay rfl hkk.symm hv trivial)
   | @deliver _ _ _ I k =>
     cases N with
     | nil =>

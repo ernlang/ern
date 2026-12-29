@@ -24,7 +24,7 @@ def Plan.size : Plan Θ X → Nat
   | .op _ _ p q | .seq p q | .cond _ p q | .edge _ p q => p.size + q.size + 1
   | .loop p | .block _ _ p | .register _ p => p.size + 1
   | .scope _ p => p.size + 2
-  | .skip | .exit _ _ | .trap | .intro _ _ | .call _ => 0
+  | .skip | .exit _ _ | .trap | .intro _ _ | .call _ | .launch _ _ => 0
 
 theorem Plan.size_atEdge (w : Option Way) : ∀ p : Plan Θ X, (p.atEdge w).size ≤ p.size
   | .op _ _ p q | .seq p q | .cond _ p q => by
@@ -36,7 +36,7 @@ theorem Plan.size_atEdge (w : Option Way) : ∀ p : Plan Θ X, (p.atEdge w).size
   | .loop p | .block _ _ p | .scope _ p => by
     have := size_atEdge w p
     simp only [Plan.atEdge, Plan.size]; omega
-  | .register _ _ | .skip | .exit _ _ | .trap | .intro _ _ | .call _ => Nat.le_refl _
+  | .register _ _ | .skip | .exit _ _ | .trap | .intro _ _ | .call _ | .launch _ _ => Nat.le_refl _
 
 /-! ## The domain of the predicates -/
 
@@ -46,7 +46,7 @@ abbrev Dom.all (rely : Nat → Shared → Shared → Prop) (Duty : Nat → X →
   { Fact := List (Layer Θ X) → Point → Prop, γ := fun A _ L pt => A L pt, rely := rely, Ob := Prop, Holds := id, Duty := Duty }
 
 theorem Dom.all_plain (rely : Nat → Shared → Shared → Prop) (Duty : Nat → X → List LVal → Shared → Out Θ X → Prop) :
-    (Dom.all (Θ := Θ) rely Duty).Plain := ⟨fun _ => rfl, fun _ _ => trivial, fun _ _ _ _ => trivial⟩
+    (Dom.all (Θ := Θ) rely Duty).Plain := ⟨fun _ => ⟨rfl, rfl⟩, fun _ _ => trivial, fun _ _ _ _ => trivial⟩
 
 /-- The control `q` has completed its plan. -/
 def Ctl.Done (q : Ctl Θ X) : Prop := q.cur = .run .skip ∧ q.kont = []
@@ -54,7 +54,7 @@ def Ctl.Done (q : Ctl Θ X) : Prop := q.cur = .run .skip ∧ q.kont = []
 /-- A relation on the controls of the context `c` and the states, kept by the permitted interference and by each step
 of the control, at whose points the plan is completed, stops by `trap`, has a local step, or has a head demand
 that is formed, legal and without the failure of an O14 (B1.7, B2.1.4). Each head demand is covered (B3.9.1). It has
-no extension head, and no call: the relation is on one invocation (B4.3). -/
+no extension head, no call and no launch: the relation is on one invocation of one context (B4.3). -/
 structure SafeRel (P : Program Θ X) (m : Mach) (c : Nat) (rely : Nat → Shared → Shared → Prop)
     (R : Ctl Θ X → Shared → Prop) : Prop where
   user : ∀ {q st}, R q st → q.phase.User
@@ -66,7 +66,7 @@ structure SafeRel (P : Program Θ X) (m : Mach) (c : Nat) (rely : Nat → Shared
     ∃ r, request P q = some (.core r) ∧ Legal c r st ∧ ¬ Fails c r st
   covered : ∀ {q st h x alt fail}, R q st → q.cur = .run (.op h x alt fail) →
     NoUncoveredAt m c (fun env s => env = q.env ∧ s = st) h
-  single : ∀ {q st}, R q st → ∀ cl, q.cur ≠ .run (.call cl)
+  single : ∀ {q st}, R q st → (∀ cl, q.cur ≠ .run (.call cl)) ∧ ∀ cl x, q.cur ≠ .run (.launch cl x)
 
 /-! ## Positions -/
 
@@ -176,7 +176,7 @@ theorem AtPos.step (hR : SafeRel P m c rely R) {K K' : List (Kont Θ X × Nat)} 
 /-- An end of rights or an O13 without rejection has a success. -/
 theorem succ_of {r : Demand Θ} {st : Shared} (hs : Shape st.S r .none) (hl : Legal c r st)
     (he : Enabled r st) (hf : ¬ Fails c r st) : ∃ w st', Succ c r st .none w st' :=
-  ⟨_, ⟨effS st.S c r .none, effV st.S c st.V r .none, st.L⟩,
+  ⟨_, ⟨effS st.S c r .none, effV st.S c st.V r .none, effL st r⟩,
     ⟨hs, hl.2, ((kout_agrees hs he).1 hl.1 hf _).2 rfl, rfl, rfl, rfl⟩⟩
 
 /-- The claim of `derive_complete` on one plan, at every position whose registrations are bounded. -/
@@ -549,11 +549,13 @@ theorem run_tau (hR : SafeRel P m c rely R) {q : Ctl Θ X} {st : Shared} (hq : R
   · rw [hc] at h; exact absurd (by simpa using h) h₂
   · exact h
   · rcases request_user hu h with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ |
-      ⟨_, _, _, h, -⟩ | ⟨_, _, h, -⟩ | ⟨_, _, h, -⟩
+      ⟨_, _, _, h, -⟩ | ⟨_, _, h, -⟩ | ⟨_, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨-, h, -⟩
     · rw [hc] at h; exact absurd (by simpa using h) (h₃ _ _ _ _)
     · rw [hc] at h; exact absurd (by simpa using h) h₁
     iterate 3 rw [hc] at h; cases h
-    · exact absurd h (hR.single hq _)
+    · exact absurd h ((hR.single hq).1 _)
+    · rw [hc] at h; exact absurd (by simpa using h) h₁
+    · exact absurd h ((hR.single hq).2 _ _)
     · rw [hc] at h; exact absurd (by simpa using h) h₁
 
 /-- `derive_complete` on every plan, by induction on its size. -/
@@ -570,7 +572,8 @@ theorem derived_all (hR : SafeRel P m c rely R) : ∀ (n : Nat) (p : Plan Θ X),
     | op h x a f => exact derived_core hR (sz a (by simp only [Plan.size]; omega)) K Out hO hb hne
     | skip => exact .skip (kept _) ((hO none _).2 ⟨rfl, hne⟩)
     | trap => exact .trap (kept _) fun _ _ _ => trivial
-    | call cl => obtain ⟨q, hq, hc, -⟩ := hp₀; exact absurd hc (hR.single hq _)
+    | call cl => obtain ⟨q, hq, hc, -⟩ := hp₀; exact absurd hc ((hR.single hq).1 _)
+    | launch cl x => obtain ⟨q, hq, hc, -⟩ := hp₀; exact absurd hc ((hR.single hq).2 _ _)
     | seq p q =>
       simp only [Plan.size] at hb sz
       obtain ⟨O₁, hO₁⟩ := exact_exists R ((.seq q, 0) :: K)
@@ -911,7 +914,7 @@ theorem SafeAccepted.of_rel {P : Program Θ X} (hst : P.status = none) (hs : P.S
     (hB : BootOK ((Dom.all (Θ := Θ) rely Duty).at []) P B (AtPos R [] (.run P.entry)) (AtPos R [] (.run .skip))) :
     SafeAccepted (Dom.all rely Duty) E m P := by
   obtain ⟨Out, h₁, h₂, h₃⟩ := derive_complete hR E Duty P.entry h₀
-  exact ⟨hP, hs, nofun, ⟨B, _, _, Out, [], hB, h₁, h₃, h₂, settled_nil _⟩, by rw [hst]; exact nofun, by unfold Program.Channeled; rw [hst]; exact nofun⟩
+  exact ⟨hP, hs, nofun, nofun, ⟨B, _, _, Out, [], hB, h₁, h₃, h₂, settled_nil _⟩, by rw [hst]; exact nofun, by unfold Program.Channeled; rw [hst]; exact nofun⟩
 
 end
 

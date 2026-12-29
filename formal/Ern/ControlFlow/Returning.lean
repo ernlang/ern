@@ -147,7 +147,7 @@ def Places (s : UnitShape) : Head Θ X → Prop
 instance (s : UnitShape) : (h : Head Θ X) → Decidable (Places T s h)
   | .write _ e | .transfer e _ | .install e _ => inferInstanceAs (Decidable (∀ k < s.length, e ≠ T.out k))
   | .value _ _ | .pure _ _ | .readV _ | .follow _ _ | .endV _ | .observe _ _ | .store _ _ _ | .rmw _ _ _ _ | .cas _ _ _ _ _ _ | .join _ | .derive _ _ | .release _ | .split _ _ | .depend _ _ | .pin _ | .unpin _ _
-  | .fin _ | .ext _ _ => inferInstanceAs (Decidable (∀ o ∈ _, ∀ k < s.length, o ≠ T.out k))
+  | .fin _ | .mutex _ | .ext _ _ => inferInstanceAs (Decidable (∀ o ∈ _, ∀ k < s.length, o ≠ T.out k))
 
 /-- What a selection needs of the preparation (B5.1.1–3; B5.2.2). A constructor writes the code of its alternative in the discriminant, and establishes the parts of its payload by its own requests, not by the filling; a result
 that comes from another place is moved whole, and its discriminant is read afterwards, under two names of the body. -/
@@ -195,6 +195,7 @@ inductive Rends (T : ResultSlot Θ) (h : Channel) (s : UnitShape) : (Option Way 
   | exit {A : Option Way → Prop} {w : Way} {o : Option Opd} : w.target ≠ T.ret → A (some w) → Rends T h s A (.exit w o)
   | intro {A : Option Way → Prop} {x : Nat} {o : Opd} : A none → Rends T h s A (.intro x o)
   | call {A : Option Way → Prop} {c : Call} : A none → Rends T h s A (.call c)
+  | launch {A : Option Way → Prop} {c : Call} {x : Option Nat} : A none → Rends T h s A (.launch c x)
   | op {A : Option Way → Prop} {hd : Head Θ X} {x : Option Nat} {p q : Plan Θ X} : (∀ o ∈ hd.opds, ∀ k < s.length, o ≠ T.out k) → (∀ y os, hd ≠ .ext y os) → A none →
       Rends T h s A p → Rends T h s A q → Rends T h s A (.op hd x p q)
   | seq {A : Option Way → Prop} {p q : Plan Θ X} : Rends T h s (outcome True A) p → Rends T h s A q → Rends T h s A (.seq p q)
@@ -231,6 +232,7 @@ theorem Rends.mono {A A' : Option Way → Prop} {q : Plan Θ X} (hq : Rends T h 
   | exit h₁ h₂ => exact .exit h₁ (hA _ h₂)
   | intro h => exact .intro (hA _ h)
   | call h => exact .call (hA _ h)
+  | launch h => exact .launch (hA _ h)
   | op h₁ h₀ h₂ _ _ i₁ i₂ => exact .op h₁ h₀ (hA _ h₂) (i₁ hA) (i₂ hA)
   | seq _ _ i₁ i₂ => exact .seq (i₁ (outcome.mono id hA)) (i₂ hA)
   | cond _ _ i₁ i₂ => exact .cond (i₁ hA) (i₂ hA)
@@ -391,6 +393,7 @@ theorem Rends.rebase {T : ResultSlot Θ} {h : Channel} {s : UnitShape} {A : Opti
   | exit h₁ h₂ => exact .exit h₁ h₂
   | intro h => exact .intro h
   | call h => exact .call h
+  | launch h => exact .launch h
   | @op A hd x p q h₁ h₀ h₂ _ _ i₁ i₂ =>
     refine .op (fun o ho k hk e => ?_) (fun y os e => ?_) h₂ i₁ i₂
     · rw [Head.opds_rebase] at ho

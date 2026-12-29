@@ -108,7 +108,7 @@ theorem hosted_terminal (m : Mach) : ∃ h σ, Run (Step (hosted trying [ask]) (
   obtain ⟨h, σ, hr, -, hst, h₅, h₄, -⟩ := status_error m
   obtain ⟨q, hq, hq'⟩ := Option.map_eq_some_iff.1 hst
   have hp : q.phase = .completed := congrArg Prod.fst hq'
-  obtain ⟨h₁, -, -, h₃⟩ := accepted_status (hosted_accepted m) rfl hr hq (.inr hp)
+  obtain ⟨h₁, -, -, h₃⟩ := accepted_status (hosted_accepted m) rfl hr (accepted_unlaunched (hosted_accepted m) (fun _ => rfl) hr) hq (.inr hp)
   refine ⟨h, σ, hr, h₃ hp, h₁, fun c hc => ?_⟩
   cases hc
   exact ⟨4, h₅, 2, h₄, rfl⟩

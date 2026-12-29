@@ -58,6 +58,7 @@ inductive Item where
   | fin (d : Nat) (e : EndOp)
   | free (d : Nat)
   | call (s : Option Nat) (c : Call)
+  | launch (s : Option Nat) (c : Call)
 
 /-- The operation head of an occurrence, if it is one. -/
 def Item.head? : Item Θ X → Option (Head Θ X)
@@ -128,6 +129,8 @@ inductive Path : Option Nat → Plan Θ X → List (Item Θ X) → List (Action 
       Path s (.register a p) [] [⟨a, vs, p⟩] .normal
   /-- What follows a call comes after it (B4.6.1, step 5). -/
   | call {s : Option Nat} {c : Call} : Path s (.call c) [.call s c] [] .normal
+  /-- What follows a launch comes after the creation (B7.3, step 5). -/
+  | launch {s : Option Nat} {c : Call} {x : Option Nat} : Path s (.launch c x) [.launch s c] [] .normal
   | scopeCut {s : Option Nat} {d : ScopeDecl} {p : Plan Θ X} {is : List (Item Θ X)}
       {R : List (Action Θ X)} : Path (some d.id) p is R .cut →
       Path s (.scope d p) (d.creates ++ is) (d.passed R) .cut
@@ -445,6 +448,7 @@ theorem tauCur_path {env env' : Env} {pay pay' : Option LVal} {cur cur' : Cur Θ
         | closing w v A a t => cases h; exact ⟨[], is, [], .normal, .skip, rfl, .inr ⟨rfl, hp⟩⟩
         | frame I => cases h
     | call c => simp [tauCur] at h
+    | launch c x => simp [tauCur] at h
     | op h' x a f => simp [tauCur] at h
     | seq p q =>
       cases h
@@ -567,12 +571,13 @@ def issued (c : Nat) (h : List (Config (Ctl Θ X) × Act Θ X)) : List (Head Θ 
   h.flatMap (issuedAt c)
 
 /-- The request at the head of a control in user code of depth `n`, as an occurrence of the plan of this activation (B1.1.7;
-B2.8.1; B4.4.2): an operation head, the O14 of an entered activation, an end of rights of a closing, the O13 of a created
-unit, or a call. During a call, and at the end of an invocation, the plan issues no occurrence. -/
+B2.8.1; B4.4.2; B7.3): an operation head, the O14 of an entered activation, an end of rights of a closing, the O13 of a created
+unit, a call or a launch. During a call, and at the end of an invocation, the plan issues no occurrence. -/
 def itemIn (n : Nat) (q : Ctl Θ X) : Option (Item Θ X) :=
   if q.phase.User ∧ q.depth = n then match q.cur with
     | .run (.op h _ _ _) => some (.head (siteOf q.kont) h)
     | .run (.call c) => some (.call (siteOf q.kont) c)
+    | .run (.launch c _) => some (.launch (siteOf q.kont) c)
     | .opening A _ => if A.decl.unit.isSome then some (.create A.decl.id) else none
     | .close _ A (.fin e :: _) => some (.fin A.decl.id e)
     | .close _ A [] => if A.unit.isSome then some (.free A.decl.id) else none
@@ -764,7 +769,7 @@ theorem resume_in {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
     have hfr := resume_frames hu hr hx
     rcases request_user hu hr with ⟨hd, x, alt, fail, hcur, hreq⟩ | ⟨h1, h2, h3, rfl⟩ |
       ⟨A, p, u, d, hcur, hau, hreq, rfl⟩ | ⟨w, A, e, t, d, hcur, hreq, rfl⟩ | ⟨w, A, u, hcur, hau, rfl⟩ |
-      ⟨c', t, hcur, ht, rfl⟩ | ⟨I, k, hcur, hk, rfl⟩
+      ⟨c', t, hcur, ht, rfl⟩ | ⟨I, k, hcur, hk, rfl⟩ | ⟨c', x, t, hcur, ht, rfl⟩ | ⟨hb, hcur, hk, rfl⟩
     · have hh : itemIn n q = some (.head (siteOf q.kont) hd) := by simp [itemIn, hu, hf, hcur]
       have hkt : (resume P q out.w).kont = q.kont := by
         obtain ⟨ph, env, pay, cur, k⟩ := q
@@ -894,6 +899,22 @@ theorem resume_in {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
             show (framesOf k).length < n
             rw [← hf']; exact Nat.lt_succ_self _)).1 hp
       rw [this]; exact CurPath.empty _ _
+    · have hh : itemIn n q = some (.launch (siteOf q.kont) c') := by simp [itemIn, hu, hf, hcur]
+      rw [hh]
+      refine (PathIn.user hu hf).2 ?_
+      rw [outRel_core hout] at hp
+      change PathIn n P (resumeDone P q _ _) is at hp
+      rw [ctl_launch hu hcur, PathIn.user (by exact hu) (by exact hf)] at hp
+      rw [hcur]
+      obtain ⟨i₁, i₂, R, e, hp, rfl, hk⟩ := hp
+      cases hp with
+      | cut => rw [KPath.cut_iff.1 hk]; exact ⟨[_], [], [], .normal, .launch, rfl, KPath.empty _ _ _⟩
+      | skip => exact ⟨[_], i₂, [], .normal, .launch, rfl, hk⟩
+    · have hh : itemIn n q = none := by simp [itemIn, hcur]
+      rw [hh]
+      rw [outRel_core hout] at hp
+      change PathIn n P (resumeDone P q _ _) is at hp
+      rwa [ctl_finish hb hcur hk] at hp
   · have hh : itemIn n q = none := by simp [itemIn, hu]
     rw [hh]
     show PathIn n P q is
@@ -941,6 +962,8 @@ theorem pending_in {n : Nat} (P : Program Θ X) (q : Ctl Θ X) (hb : q.phase.Use
       rw [hc]; exact ⟨[_], [], [], .normal, .op, rfl, KPath.empty _ _ _⟩
     · rename_i c hc
       rw [hc]; exact ⟨[_], [], [], .normal, .call, rfl, KPath.empty _ _ _⟩
+    · rename_i c x hc
+      rw [hc]; exact ⟨[_], [], [], .normal, .launch, rfl, KPath.empty _ _ _⟩
     · rename_i A p hc
       rw [hc]
       split
@@ -991,17 +1014,14 @@ theorem step_user {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
       cases hc
       simp only [Act.ctx] at hq hq'
       rw [hq] at hq₀; cases hq₀
-      have hne : ∀ e q₂, out.fresh = some (e, q₂) → e ≠ d := by
+      have hne : ∀ e q₂, P.brings q σ.st.S out = some (e, q₂) → e ≠ d := by
         rintro e q₂ hf rfl
-        cases r with
-        | core _ => obtain ⟨-, -, -, -, hn, -⟩ := hout; rw [hn] at hf; cases hf
-        | ext x args =>
-          exact lifeOf_ne_none.2 (Nat.lt_of_not_le fun hge => not_live_of_ge hge
-            ((hσ e).1 (by rw [hq]; simp))) (hE.fresh _ _ _ _ _ _ _ _ hout hf)
+        exact lifeOf_ne_none.2 (Nat.lt_of_not_le fun hge => not_live_of_ge hge
+          ((hσ e).1 (by rw [hq]; simp))) (brings_fresh hE hr hout hf)
       have h' : setAt σ.Q d (if out.retire then none else some (resume P q out.w)) d = some q' := by
         rw [← hq']
         unfold Config.next CtlChange.apply
-        cases hf : out.fresh with
+        cases hf : P.brings q σ.st.S out with
         | none => rfl
         | some eq => exact (setAt_ne _ _ (Ne.symm (hne eq.1 eq.2 hf))).symm
       cases hrt : out.retire with
@@ -1081,7 +1101,7 @@ theorem step_in {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
         | entry => trivial
         | body => trivial
       rcases request_user hu hr with ⟨hd, y, alt, fail, hcur, -⟩ | ⟨-, -, -, h⟩ |
-        ⟨_, _, _, _, -, -, -, h⟩ | ⟨_, _, _, _, _, -, -, h⟩ | ⟨_, _, _, -, -, h⟩ | ⟨_, _, -, -, h⟩ | ⟨_, _, -, -, h⟩
+        ⟨_, _, _, _, -, -, -, h⟩ | ⟨_, _, _, _, _, -, -, h⟩ | ⟨_, _, _, -, -, h⟩ | ⟨_, _, -, -, h⟩ | ⟨_, _, -, -, h⟩ | ⟨_, _, _, -, -, h⟩ | ⟨-, -, -, h⟩
       · have hq' : resumeFail q = { q with cur := .run fail } := by unfold resumeFail; rw [hcur]
         rw [hq'] at hp
         cases hf₀ : below n q.kont with
@@ -1105,22 +1125,18 @@ theorem step_in {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
     by_cases hdc : d = c
     · subst hdc
       rw [hq] at hd; cases hd
-      have hi : itemAt n d (σ, Act.op d r o out.lbls (out.fresh.map Prod.fst)) =
+      have hi : itemAt n d (σ, Act.op d r o out.lbls ((P.brings q σ.st.S out).map Prod.fst)) =
           (itemIn n q).toList := by simp [itemAt, hq]
       rw [hi]
-      have hnew : ∀ e q', out.fresh = some (e, q') → e ≠ d := by
+      have hnew : ∀ e q', P.brings q σ.st.S out = some (e, q') → e ≠ d := by
         intro e q' hf he
         subst he
-        cases r with
-        | core d' => obtain ⟨-, -, -, -, hn, -⟩ := hout; simp [hn] at hf
-        | ext x args =>
-          have := hE.fresh _ x args σ.st o out e q' hout hf
-          exact not_live_of_ge (Decidable.byContradiction fun hlt =>
-            lifeOf_ne_none.2 (Nat.lt_of_not_le hlt) this) ((hσ e).1 (by simp [hq]))
-      have hself : (σ.next d ⟨if out.retire then none else some (resume P q out.w), out.fresh⟩
+        exact not_live_of_ge (Decidable.byContradiction fun hlt =>
+          lifeOf_ne_none.2 (Nat.lt_of_not_le hlt) (brings_fresh hE hr hout hf)) ((hσ e).1 (by simp [hq]))
+      have hself : (σ.next d ⟨if out.retire then none else some (resume P q out.w), P.brings q σ.st.S out⟩
           out.st).Q d = if out.retire then none else some (resume P q out.w) := by
         unfold Config.next CtlChange.apply
-        cases hf : out.fresh with
+        cases hf : P.brings q σ.st.S out with
         | none => simp
         | some eq => obtain ⟨e, q'⟩ := eq; simp [Ne.symm (hnew e q' hf)]
       rw [hself]
@@ -1145,12 +1161,8 @@ theorem step_in {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
         simpa using this
     · refine other (d := d) (by simp [itemAt, hdc]) (next_other (Ne.symm hdc) fun e q' hf he => ?_) hdc
       subst he
-      cases r with
-      | core d' => obtain ⟨-, -, -, -, hn, -⟩ := hout; simp [hn] at hf
-      | ext x args =>
-        have := hE.fresh d x args σ.st o out e q' hout hf
-        exact not_live_of_ge (Decidable.byContradiction fun hlt =>
-          lifeOf_ne_none.2 (Nat.lt_of_not_le hlt) this) ((hσ e).1 (by simp [hq]))
+      exact not_live_of_ge (Decidable.byContradiction fun hlt =>
+        lifeOf_ne_none.2 (Nat.lt_of_not_le hlt) (brings_fresh hE hr hout hf)) ((hσ e).1 (by simp [hq]))
 
 /-- `step_in` for the plan where the control has started. -/
 theorem step_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
@@ -1624,7 +1636,7 @@ def Head.kind : Head Θ X → Kind Θ
   | .install _ _ => .op .install
   | .pin _ => .op .pin
   | .unpin _ _ => .op .unpin
-  | .fin _ | .ext _ _ => .other
+  | .fin _ | .mutex _ | .ext _ _ => .other
 
 /-- The operations of the subconstruction at the position `j`, seen from the whole. An occurrence is the path
 that leads to it in the syntax, so that two operations of the same kind stay distinct: the arguments of

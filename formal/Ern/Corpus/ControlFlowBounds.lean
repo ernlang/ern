@@ -242,7 +242,7 @@ theorem attach_unverified (m : Mach) : ¬ Verified { pacts := pacts₄, rely := 
       | core d =>
         have hd : d = .release 5 := by cases d <;> simp only [OptP, hreq] at ha <;> first | exact ha.elim | exact congrArg _ ha
         subst hd
-        exact hn ((accepted_run (tied_accepted rfl hV) hr).2 q _ hq hreq).1.1
+        exact hn ((accepted_run (tied_accepted rfl hV) hr (accepted_unlaunched (tied_accepted rfl hV) (fun _ => rfl) hr)).2 q _ hq hreq).1.1
 
 /-! ## The function without the O5 -/
 
@@ -269,18 +269,18 @@ theorem loose_codes (h₀ : Calm st₀) : Derives (uses pacts₄ (use₄ c a q b
   have hact : ∀ l < st₀.S.P.length, ActsOn pt.st.S (.write st₀.S.A.length st₀.S.P.length [0] : Demand Θc) l → False := fun l hl ha => by have := hp.cell.mem.1 ha; simp only at this; omega
   refine ⟨_, rfl, hp.write rfl rfl hsi.calm hsi.top hf (by decide), hact, nofun, fun o w st' _ hs => ?_⟩
   obtain ⟨rfl, -⟩ := hp.written hsi.calm hs
-  exact ⟨rfl, since_step (wΘ_dd _) h₀.quiet hsi hs trivial hact nofun nofun, fun d hd => hl d ((succ_live hs d).1 hd)⟩
+  exact ⟨rfl, since_step (wΘ_dd _) h₀.quiet hsi hs trivial hact nofun nofun, fun d hd => hl d ((succ_live (by exact trivial) hs d).1 hd)⟩
 
 /-- **The function without the O5 is verified against the contract with the empty bound** (B4.7.2). -/
 theorem loose_verified (m : Mach) : Verified { pacts := pacts₄, rely := fun _ s s' => s' = s } (Ext.empty Θc) m freeing loose := by
   refine ⟨rfl, by decide, .skip, nofun, fun c lam t st had hpre _ hk => ?_⟩
   obtain ⟨a, q, b, x, hT⟩ := hpre
   obtain rfl := hT.args
-  refine ⟨uses pacts₄ (use₄ c a q b x st), N₀ st c a b, one (N₁ st c a b), [], ⟨rfl, rfl⟩, fun _ _ h => h, loose_codes hT.calm, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_,
+  refine ⟨uses pacts₄ (use₄ c a q b x st), N₀ st c a b, one (N₁ st c a b), [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, loose_codes hT.calm, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_,
     fun L h hm hd => hd h hm, fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
   · replace hs : Succ c (.enter [a, b] loose.frame : Demand Θc) st o w st' := hs
     obtain ⟨g₁, g₂, -⟩ := enters (T := fun _ => False) (F := loose) (by decide) (n := 1) rfl rfl (by decide) hT.calm hs
-    exact ⟨⟨_, rfl, Within.snoc .nil fun _ _ ha => ha.elim⟩, ⟨g₁, fun d hd => (succ_live hs d).1 hd⟩, (g₂ 0 (by decide)).1⟩
+    exact ⟨⟨_, rfl, Within.snoc .nil fun _ _ ha => ha.elim⟩, ⟨g₁, fun d hd => (succ_live (by exact trivial) hs d).1 hd⟩, (g₂ 0 (by decide)).1⟩
   · rintro B L pt ⟨⟨h, rfl, hh⟩, -⟩ h' hm
     cases List.mem_singleton.1 hm; exact hh
   · cases hB
@@ -401,7 +401,7 @@ theorem spill_unverified (m : Mach) : ¬ Verified { pacts := pacts₄, rely := f
         have hd : d = .write 8 2 [5] := by cases d <;> simp only [hrq] at hreq <;> first | exact hreq.elim | (obtain ⟨rfl, rfl, rfl⟩ := hreq; rfl)
         subst hd
         have hst := advance_step hrd
-        have hadv : (advance (tiedTo spill) 0 .none σ).1 = .op 0 (.core (.write 8 2 [5])) .none (labels σ.st.S 0 (.write 8 2 [5] : Demand Θc) .none) none := by simp only [advance, hq, ht, hrq]
+        have hadv : (advance (tiedTo spill) 0 .none σ).1 = .op 0 (.core (.write 8 2 [5])) .none (labels σ.st 0 (.write 8 2 [5] : Demand Θc) .none) none := by simp only [advance, hq, ht, hrq, born_none hrq trivial, Option.map_none]
         rw [hadv] at hst
         generalize (advance (tiedTo spill) 0 .none σ).2 = σ' at hst hq'
         cases hqq : σ'.Q 0 with
@@ -409,7 +409,7 @@ theorem spill_unverified (m : Mach) : ¬ Verified { pacts := pacts₄, rely := f
         | some q' =>
           rw [hqq] at hq'
           obtain ⟨hp', hc'⟩ := hq'
-          obtain ⟨h₀, h₁, os, hsplit, hm, -⟩ := accepted_calls (tied_accepted rfl hV) (hr.append (.cons hst (.nil _))) hqq (by rw [hp']; trivial)
+          obtain ⟨h₀, h₁, os, hsplit, hm, -⟩ := accepted_calls (tied_accepted rfl hV) (hr.append (.cons hst (.nil _))) (accepted_unlaunched (tied_accepted rfl hV) (fun _ => rfl) (hr.append (.cons hst (.nil _)))) hqq (by rw [hp']; trivial)
           have hfr := hm.frames
           rw [hc'] at hfr
           match os, hfr, hm with
@@ -436,7 +436,7 @@ theorem spill_unverified (m : Mach) : ¬ Verified { pacts := pacts₄, rely := f
               obtain ⟨e₁, e₂⟩ := List.append_inj' hsplit rfl
               cases e₂
               rw [List.concat_eq_append] at hrs
-              have hmem₀ : r₀ ∈ records (h₂ ++ [(σ, .op 0 (.core (.write 8 2 [5])) .none (labels σ.st.S 0 (.write 8 2 [5] : Demand Θc) .none) none)]) σ'.st := by rw [hrs]; simp
+              have hmem₀ : r₀ ∈ records (h₂ ++ [(σ, .op 0 (.core (.write 8 2 [5])) .none (labels σ.st 0 (.write 8 2 [5] : Demand Θc) .none) none)]) σ'.st := by rw [hrs]; simp
               obtain ⟨y, hy, hpre⟩ := records_pre _ _ _ hmem₀
               have hlen : 2 < st.S.P.length := by
                 have hst' : st = y.1.st := by rw [← hpre, hr₀]; rfl
@@ -447,7 +447,7 @@ theorem spill_unverified (m : Mach) : ¬ Verified { pacts := pacts₄, rely := f
                   exact long k (by omega) _ e hnF
                 · rw [List.mem_singleton.1 hy] at hnF ⊢; exact long 36 (by decide) _ hσ hnF
               rw [records_last] at hrs
-              have hlast : (⟨.op 0 (.core (.write 8 2 [5])) .none (labels σ.st.S 0 (.write 8 2 [5] : Demand Θc) .none) none, σ.st, σ'.st⟩ : Rec Θc Empty) ∈ r₀ :: rs₂ := by
+              have hlast : (⟨.op 0 (.core (.write 8 2 [5])) .none (labels σ.st 0 (.write 8 2 [5] : Demand Θc) .none) none, σ.st, σ'.st⟩ : Rec Θc Empty) ∈ r₀ :: rs₂ := by
                 have := congrArg List.getLast? hrs
                 rw [List.getLast?_append, List.getLast?_append] at this
                 have hne : (r₀ :: rs₂).getLast? = some ((r₀ :: rs₂).getLast nofun) := List.getLast?_eq_some_getLast _

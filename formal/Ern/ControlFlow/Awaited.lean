@@ -23,7 +23,7 @@ theorem SameLeaves.trans {st₀ st₁ st₂ : Shared} {D : Nat} (h : SameLeaves 
   exact ⟨b₁, b₂.trans a₂, fun ho => (b₃ ho).trans (a₃ ho), fun hp => b₄ (a₄ hp)⟩
 
 section
-variable {T : Table Θ Empty} {m : Mach} {c : Nat} {D₀ : Dom Θ Empty} {Out₀ : Outs D₀} {P : Program Θ Empty}
+variable {T : Table Θ Empty} {m : Mach} {c : Nat} {D₀ : Dom Θ Empty} {Out₀ : Outs D₀} {P : Program Θ Empty} {b b' : List (Layer Θ Empty)}
 
 theorem framesOf_callers {X : Type} : ∀ k : List (Kont Θ X), framesOf (callersOf k) = framesOf k
   | [] => rfl
@@ -31,14 +31,14 @@ theorem framesOf_callers {X : Type} : ∀ k : List (Kont Θ X), framesOf (caller
   | .scope _ :: k | .closing _ _ _ _ _ :: k | .seq _ :: k | .loop _ :: k | .block _ _ :: k => framesOf_callers k
 
 /-- The delivery of an invocation is not done as long as it has an open call. -/
-theorem waits_unsent {e : Engaged Θ Empty} {I : Invocation} {k : List (Kont Θ Empty)} {h : Past Θ Empty} {os : List (OpenCall Θ)} (hw : Waits T m c D₀ Out₀ e I k h os) :
+theorem waits_unsent {e : Engaged Θ Empty} {I : Invocation} {k : List (Kont Θ Empty)} {h : Past Θ Empty} {os : List (OpenCall Θ)} (hw : Waits T m c D₀ Out₀ b e I k h os) :
     ∀ J ∈ framesOf k, J.sent = false := by
   induction hw with
-  | entry h₁ => rw [← framesOf_callers, h₁]; exact nofun
+  | entry _ h₁ => rw [← framesOf_callers, h₁]; exact nofun
   | nested _ _ h₃ _ h₅ _ _ _ _ _ _ _ ih => rw [← framesOf_callers, h₃]; exact List.forall_mem_cons.2 ⟨h₅, ih⟩
 
 /-- Only the current invocation can have delivered its result, and then its plan is complete (B4.6.1, steps 3 and 4). -/
-theorem stands_unsent {os : List (OpenCall Θ)} {q : Ctl Θ Empty} {st : Shared} (h : Stands T m c D₀ Out₀ os q st) :
+theorem stands_unsent {os : List (OpenCall Θ)} {q : Ctl Θ Empty} {st : Shared} (h : Stands T m c D₀ Out₀ b os q st) :
     (∀ J ∈ framesOf q.kont, J.sent = false) ∨ ∃ I k, q.cur = .run .skip ∧ q.kont = .frame I :: k ∧ I.sent = true ∧ ∀ J ∈ framesOf k, J.sent = false := by
   cases h with
   | entry h₁ => exact .inl (by rw [← framesOf_callers, h₁]; exact nofun)
@@ -54,17 +54,17 @@ def Awaited (os : List (OpenCall Θ)) (q : Ctl Θ Empty) (st : Shared) : Prop :=
 /-- **A transition of any context keeps the destinations** (B4.6.2–3; B4-O10): of the activation, whose request the judgment has shown disciplined, of its callees, and of the other
 contexts. An O6 gives the result authority to the new activation. -/
 theorem awaited_step (hdd : DDSound Θ.ks.toK) (hv : TableOK D₀.table m P) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} {os os' : List (OpenCall Θ)} {base : List Nat}
-    (hi : Holding D₀.table m c D₀ Out₀ σ os) (hi' : Holding D₀.table m c D₀ Out₀ σ' os') (h : Step P (Ext.empty Θ) m σ a (.running σ'))
+    (hi : Holding D₀.table m c D₀ Out₀ b σ os) (hi' : Holding D₀.table m c D₀ Out₀ b' σ' os') (h : Step P (Ext.empty Θ) m σ a (.running σ'))
     (ht : Turned c ⟨a, σ.st, σ'.st⟩ os os') {q q' : Ctl Θ Empty} (hq : σ.Q c = some q) (hq' : σ'.Q c = some q') (hu : q.phase.User) (hu' : q'.phase.User)
     (hs : σ.st.S.stk c = q.calls ++ base) (hs' : σ'.st.S.stk c = q'.calls ++ base) (hw : Awaited os q σ.st) : Awaited os' q' σ'.st := by
   have hE := Ext.empty_lawful (Θ := Θ) m
-  have hg : Stands D₀.table m c D₀ Out₀ os q σ.st := by
+  have hg : Stands D₀.table m c D₀ Out₀ b os q σ.st := by
     rcases hi.stands q hq with ⟨-, h⟩ | ⟨h | h | h, -⟩
     · exact h
     · rw [h] at hu; exact hu.elim
     · rw [h] at hu; exact hu.elim
     · rw [h] at hu; exact hu.elim
-  have hg' : Stands D₀.table m c D₀ Out₀ os' q' σ'.st := by
+  have hg' : Stands D₀.table m c D₀ Out₀ b' os' q' σ'.st := by
     rcases hi'.stands q' hq' with ⟨-, h⟩ | ⟨h | h | h, -⟩
     · exact h
     · rw [h] at hu'; exact hu'.elim
@@ -130,7 +130,7 @@ theorem awaited_step (hdd : DDSound Θ.ks.toK) (hv : TableOK D₀.table m P) {σ
       subst this
       exact old y hy d hd (mem' y hy) hun fun h => absurd h hc
   | @own dm o _ hrec hturn =>
-    have hac : a = .op c (.core dm) o (labels σ.st.S c dm o) none := congrArg Rec.act hrec
+    have hac : a = .op c (.core dm) o (labels σ.st c dm o) (dm.fresh σ.st.S) := congrArg Rec.act hrec
     obtain ⟨w, hr, hsu, hres⟩ : ∃ w, request P q = some (.core dm) ∧ Succ c dm σ.st o w σ'.st ∧ q' = resumeDone P q w.1 w.2 := by
       cases h with
       | tau => cases hac
@@ -140,10 +140,12 @@ theorem awaited_step (hdd : DDSound Θ.ks.toK) (hv : TableOK D₀.table m P) {σ
         injection hac with h₁ h₂ h₃ h₄ h₅
         subst h₁; subst h₂; subst h₃
         cases Option.some.inj (hq.symm.trans hq₀)
-        obtain ⟨w, hsu, hwd, -, hf, hrt⟩ := hout
+        obtain ⟨w, hsu, hwd, hlb, hf, hrt⟩ := hout
         refine ⟨w, hr, hsu, ?_⟩
-        rw [hf, hrt, hwd] at hq'
-        simpa [Config.next, CtlChange.apply, setAt, resume] using hq'.symm
+        have hq' := (next_core (E := Ext.empty Θ) hr ⟨w, hsu, hwd, hlb, hf, hrt⟩ (st := out.st)).symm.trans hq'
+        split at hq'
+        · cases hq'
+        · rw [hsu.2.2.2.2.2]; exact (Option.some.inj hq').symm
     have hwr : w = result σ.st.S dm o := (succ_effect hsu).2.2.1
     have hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []) := by
       intro hx
@@ -189,7 +191,8 @@ theorem awaited_step (hdd : DDSound Θ.ks.toK) (hv : TableOK D₀.table m P) {σ
       have hf' := mem' _ hy
       by_cases hend : q.cur = .run .skip ∧ q.Ending
       · -- the delivery
-        obtain ⟨hcur, I, k, hk⟩ := hend
+        obtain ⟨hcur, hend⟩ := hend
+        obtain ⟨I, k, hk⟩ := hend.resolve_right fun h => by have := stands_boot hg h.2; subst this; cases hz
         have hback : q' = q.back I k := by rw [hres]; exact ctl_back hu hcur hk
         rcases back_cases (Θ := Θ) q I k with ⟨t, hdue, hsent, hreq, hb⟩ | ⟨-, hreq, -⟩
         · have hkont : q'.kont = .frame { I with sent := true } :: k := by rw [hback, hb]
@@ -210,7 +213,7 @@ theorem awaited_step (hdd : DDSound Θ.ks.toK) (hv : TableOK D₀.table m P) {σ
           · exact hun J (by rw [hkont]; exact .tail _ hJ) hJf
         · have : dm = .exit := by
             rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, -, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨_, _, h, -⟩ |
-              ⟨I', k', -, h, hd⟩
+              ⟨I', k', -, h, hd⟩ | ⟨_, _, _, h, -⟩ | ⟨-, -, h, -⟩
             all_goals first
               | (rw [hcur] at h; cases h; done)
               | (rw [hk] at h; cases h; done)
@@ -219,7 +222,7 @@ theorem awaited_step (hdd : DDSound Θ.ks.toK) (hv : TableOK D₀.table m P) {σ
           exact absurd this hn₂
       · -- a request of the plan
         have hnc : ∀ cl, q.cur ≠ .run (.call cl) := fun cl hcl => by
-          rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨cl', t', h, he, hd⟩ | ⟨_, _, h, -⟩ <;>
+          rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨cl', t', h, he, hd⟩ | ⟨_, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨-, h, -⟩ <;>
             rw [hcl] at h <;> cases h
           cases hd; exact hn₁ _ _ rfl
         have hk' : framesOf q'.kont = framesOf q.kont := by
@@ -228,11 +231,11 @@ theorem awaited_step (hdd : DDSound Θ.ks.toK) (hv : TableOK D₀.table m P) {σ
         -- without call nor end, a completed plan asks for nothing
         by_cases hkn : q.kont = []
         · have := stands_boot hg hkn; subst this; cases hz
-        · rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, -, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨_, _, h, -⟩ | ⟨I, k, h, h', -⟩
+        · rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, -, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨_, _, h, -⟩ | ⟨I, k, h, h', -⟩ | ⟨_, _, _, h, -⟩ | ⟨-, -, h, -⟩
           all_goals first
             | (rw [hsk] at h; cases h; done)
             | exact hkn h
-            | exact hend ⟨h, I, k, h'⟩
+            | exact hend ⟨h, .inl ⟨I, k, h'⟩⟩
     | @closes e h os₁ _ hos hd _ hpost =>
       -- the O7
       subst hd
@@ -254,19 +257,19 @@ theorem awaited_step (hdd : DDSound Θ.ks.toK) (hv : TableOK D₀.table m P) {σ
 result authority alone on the leaves of its destination, which are usable, with the initialization, the content and the absence of pin that they had before its O6. The steps
 of the activation, of its callees and of the other contexts are examined; no isolation is supposed. -/
 theorem modular_awaited (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ Empty} {σ₀ σ : Config (Ctl Θ Empty)} (h₀ : Launched P m c D₀ Out₀ A p σ₀)
-    {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ)) :
-    ∃ os, Holding D₀.table m c D₀ Out₀ σ os ∧ Tracked c (records h σ.st) os ∧ ∀ q, σ.Q c = some q → q.phase.User → σ.st.S.stk c = q.calls ++ σ₀.st.S.stk c ∧ Awaited os q σ.st := by
+    {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ)) (hρ : Enrolled D₀.cast P c h) :
+    ∃ os, Holding D₀.table m c D₀ Out₀ [] σ os ∧ Tracked c (records h σ.st) os ∧ ∀ q, σ.Q c = some q → q.phase.User → σ.st.S.stk c = q.calls ++ σ₀.st.S.stk c ∧ Awaited os q σ.st := by
   have hE := Ext.empty_lawful (Θ := Θ) m
   have key : ∀ {s s' : RunState (Ctl Θ Empty)} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)}, Run (Step P (Ext.empty Θ) m) s h s' → ∀ {σ₁ σ : Config (Ctl Θ Empty)}
-      {rs : List (Rec Θ Empty)} {os : List (OpenCall Θ)}, s = .running σ₁ → s' = .running σ → Holding D₀.table m c D₀ Out₀ σ₁ os → Tracked c rs os →
-      (∀ q, σ₁.Q c = some q → q.phase.User → σ₁.st.S.stk c = q.calls ++ σ₀.st.S.stk c ∧ Awaited os q σ₁.st) → Respects (D₀.at []) c h s' →
-      ∃ os', Holding D₀.table m c D₀ Out₀ σ os' ∧ Tracked c (rs ++ records h σ.st) os' ∧
+      {rs : List (Rec Θ Empty)} {os : List (OpenCall Θ)}, s = .running σ₁ → s' = .running σ → Holding D₀.table m c D₀ Out₀ [] σ₁ os → Tracked c rs os →
+      (∀ q, σ₁.Q c = some q → q.phase.User → σ₁.st.S.stk c = q.calls ++ σ₀.st.S.stk c ∧ Awaited os q σ₁.st) → Respects (D₀.at []) c h s' → Enrolled D₀.cast P c h →
+      ∃ os', Holding D₀.table m c D₀ Out₀ [] σ os' ∧ Tracked c (rs ++ records h σ.st) os' ∧
         ∀ q, σ.Q c = some q → q.phase.User → σ.st.S.stk c = q.calls ++ σ₀.st.S.stk c ∧ Awaited os' q σ.st := by
     intro s s' h hr
     induction hr with
-    | nil => intro σ₁ σ rs os e e' hi ht hw _; cases e; cases e'; exact ⟨os, hi, by simpa [records] using ht, hw⟩
+    | nil => intro σ₁ σ rs os e e' hi ht hw _ _; cases e; cases e'; exact ⟨os, hi, by simpa [records] using ht, hw⟩
     | @cons σ₂ a s₁ s₂ h hst hr ih =>
-      intro σ₁ σ rs os e e' hi ht hw hR
+      intro σ₁ σ rs os e e' hi ht hw hR hρ
       cases e
       cases s₁ with
       | stopped σ₃ => obtain ⟨-, rfl⟩ := hr.stopped; cases e'
@@ -275,7 +278,7 @@ theorem modular_awaited (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ E
           cases hr with
           | nil => exact ⟨fun hc => hR hc _ rfl, trivial⟩
           | cons _ _ => exact hR
-        obtain ⟨os₁, hi₁, ht₁⟩ := modular_step hdd rfl h₀.backed hi hst hrel.1
+        obtain ⟨os₁, hi₁, ht₁⟩ := modular_step hdd rfl h₀.backed hi hst hrel.1 (Enrolled.left (h₁ := [(σ₂, a)]) (h₂ := h) hρ)
         have hw₁ : ∀ q, σ₃.Q c = some q → q.phase.User → σ₃.st.S.stk c = q.calls ++ σ₀.st.S.stk c ∧ Awaited os₁ q σ₃.st := by
           intro q' hq' hu'
           obtain ⟨q, hq⟩ : ∃ q, σ₂.Q c = some q := by
@@ -298,14 +301,14 @@ theorem modular_awaited (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ E
             · cases hk q' hq'
               generalize eventOf q σ₂.st.S a = e at hmv
               cases hmv <;> first | exact hu (by assumption) | exact hu'.elim
-        obtain ⟨os', hi', ht', hw'⟩ := ih rfl e' hi₁ (.snoc ht ht₁) hw₁ hrel.2
+        obtain ⟨os', hi', ht', hw'⟩ := ih rfl e' hi₁ (.snoc ht ht₁) hw₁ hrel.2 (Enrolled.right (h₁ := [(σ₂, a)]) (h₂ := h) hρ)
         refine ⟨os', hi', ?_, hw'⟩
         subst e'
         have := records_cons (σ := σ₂) (a := a) hr
         rw [show sharedAt (RunState.running σ) = σ.st from rfl] at this
         rw [this]
         rwa [List.append_assoc] at ht'
-  refine (key hr rfl rfl h₀.holding .nil (fun q hq _ => ⟨?_, nofun⟩) hR).imp fun os h => ⟨h.1, by simpa using h.2.1, h.2.2⟩
+  refine (key hr rfl rfl h₀.holding .nil (fun q hq _ => ⟨?_, nofun⟩) hR hρ).imp fun os h => ⟨h.1, by simpa using h.2.1, h.2.2⟩
   obtain ⟨q₀, hq₀, -, -, hk, -⟩ := h₀.starts.control
   cases Option.some.inj (hq₀.symm.trans hq)
   unfold Ctl.calls; rw [hk]; rfl

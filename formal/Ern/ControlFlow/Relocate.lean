@@ -66,7 +66,7 @@ theorem Plan.avoids_rebase {x : Nat} : ∀ {q : Plan Θ X}, (q.rebase a p).Avoid
     refine and_congr ⟨fun H e he => ?_, fun H e he => ?_⟩ (and_congr ScopeDecl.avoids_rebase avoids_rebase)
     · exact Opd.avoids_rebase.1 (H _ (List.mem_map_of_mem he))
     · obtain ⟨e', he', rfl⟩ := List.mem_map.1 he; exact Opd.avoids_rebase.2 (H e' he')
-  | .call c => by
+  | .call c | .launch c _ => by
     have : (c.rebase a p).opds = c.opds.map (·.rebase a p) := by
       simp only [Call.opds, Call.rebase, List.map_append, List.map_map, Callee.opd_rebase]
       congr 1
@@ -76,7 +76,7 @@ theorem Plan.avoids_rebase {x : Nat} : ∀ {q : Plan Θ X}, (q.rebase a p).Avoid
     rw [this] at ho; obtain ⟨o', ho', rfl⟩ := List.mem_map.1 ho; exact Opd.avoids_rebase.2 (H o' ho')
 
 theorem Plan.spares_rebase {x : Nat} : ∀ {q : Plan Θ X}, (q.rebase a p).Spares x ↔ q.Spares x
-  | .skip | .trap | .exit _ _ | .call _ | .intro _ _ => Iff.rfl
+  | .skip | .trap | .exit _ _ | .call _ | .launch _ _ | .intro _ _ => Iff.rfl
   | .op _ _ _ _ | .block _ _ _ => by first | exact and_congr Iff.rfl (and_congr spares_rebase spares_rebase) | exact and_congr Iff.rfl spares_rebase
   | .seq _ _ | .cond _ _ _ | .edge _ _ _ => and_congr spares_rebase spares_rebase
   | .loop q => spares_rebase (q := q)
@@ -87,7 +87,7 @@ theorem Plan.spares_rebase {x : Nat} : ∀ {q : Plan Θ X}, (q.rebase a p).Spare
     rw [List.map_map]; exact Iff.rfl
 
 theorem Plan.ways_rebase : ∀ {q : Plan Θ X}, (q.rebase a p).ways = q.ways
-  | .skip | .trap | .exit _ _ | .call _ | .intro _ _ | .register _ _ => rfl
+  | .skip | .trap | .exit _ _ | .call _ | .launch _ _ | .intro _ _ | .register _ _ => rfl
   | .op _ _ _ _ | .seq _ _ | .cond _ _ _ | .edge _ _ _ => by simp only [Plan.rebase, Plan.ways, ways_rebase]
   | .loop q | .scope _ q => ways_rebase (q := q)
   | .block _ _ _ => by simp only [Plan.rebase, Plan.ways, ways_rebase]

@@ -516,7 +516,7 @@ theorem formed_sites : ∀ {p : Plan Θ X} {T : List Nat}, p.Formed T false → 
     · rename_i hr; exact formed_sites (T := T) (by simpa [hr] using h.1)
     · rfl
   | .register _ _, _, h => by cases h.1
-  | .skip, _, _ | .exit _ _, _, _ | .trap, _, _ | .intro _ _, _, _ | .call _, _, _ => rfl
+  | .skip, _, _ | .exit _ _, _, _ | .trap, _, _ | .intro _ _, _, _ | .call _, _, _ | .launch _ _, _, _ => rfl
 
 /-- Every step of a formed control keeps the sites distinct (B2-H13). -/
 theorem move_sites {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e q') (hf : q.Formed)
@@ -566,6 +566,8 @@ theorem move_sites {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e q
     · exact SitesK.mono hs (List.sublist_append_right _ _)
     · exact hs
   | call _ hg => show SitesK _ _; rw [formed_sites (Func.code_formed hg _ _ _)]; exact hs
+  | launch => exact SitesK.mono hs (List.nil_sublist _)
+  | ended => exact hs
   | deliver => exact hs
   | back => exact hs
   | epilogue | status | quit => exact hs

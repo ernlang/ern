@@ -74,6 +74,12 @@ structure Staged (T : ResultSlot Θ) (s : UnitShape) (f : Nat) (S : SC) : Prop w
   lodged : Lodged S f T.auth T.place
   grafted : Grafted S.P T.place s
 
+/-- No mutex value guards the root authority of `P` (S1 §42; S2 C12): it is an original one, which no place stores. -/
+theorem Staged.unguarded {T : ResultSlot Θ} {s : UnitShape} {f : Nat} {S : SC} (h : Staged T s f S) (L : MutexLayout) (v : Nat) : guardOf L S v ≠ some T.auth := fun e => by
+  obtain ⟨l, y, hy, -, yo, -⟩ := guardOf_stored e
+  obtain ⟨z, hz, -, zo, -⟩ := h.lodged.root
+  cases Option.some.inj (hz.symm.trans hy); exact yo zo
+
 /-- What the plans and the contexts can name while `P` is prepared and kept: everything that exists but `P` and its root authority. -/
 abbrev ResultSlot.hide (T : ResultSlot Θ) (s : UnitShape) (S : SC) : IdSet := shown S (· = T.auth) fun q => T.place ≤ q ∧ q < T.place + s.length
 
@@ -154,7 +160,9 @@ theorem Staged.disjoint (h : Staged T s f S) (hw : WF3 S.flat) {q : Nat} (hq : (
 /-- A request that names shown identities acts on shown places. -/
 theorem Demand.Inside.shown_targets {R : IdSet} {d : Demand Θ} (hd : d.Inside R) : ∀ p ∈ d.targets, R.place p := by
   intro p hp
-  cases d <;> simp only [Demand.targets, List.mem_cons, List.not_mem_nil, or_false] at hp <;> first
+  cases d <;> simp only [Demand.targets, List.mem_cons, List.not_mem_nil, or_false] at hp
+  case launch => obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hp; exact (hd.2 v hv).2
+  all_goals first
     | (subst hp; first | exact hd.2 | exact hd | exact hd.1.2 | exact hd.2.2 | exact hd.2.1)
     | (rcases hp with rfl | rfl
        · exact hd.1.2

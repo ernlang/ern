@@ -239,12 +239,12 @@ abbrev glanced : Demand Θ₃ := .readV 3 1
 /-- The boot, then this read with the value `v`. -/
 def glanceAt (v : Nat) : Trace Θ₃ WX :=
   .fin (trace glance glance.init (silent [0, 0, 0]) ++ [(glance₀, .op 0 (.core glanced) (.content [v])
-    (labels glance₀.st.S 0 glanced (.content [v])) none)]) (.running (advance glance 0 (.content [v]) glance₀).2)
+    (labels glance₀.st 0 glanced (.content [v])) none)]) (.running (advance glance 0 (.content [v]) glance₀).2)
 
 theorem glance_progress {m : Mach} {v : Nat} (hv : LeafDom Θ₃ m 1 v) : Progress glance wExt m glance.init (glanceAt v) := by
   have h₁ : Runs glance m glance.init (silent [0, 0, 0]) := by cases m <;> decide
   refine (runs_run h₁).append (.cons ?_ (.nil _))
-  exact step_core (d := glanced) (q := ⟨.entry, glance.entryEnv, none, .run glance.entry, [], 0⟩) rfl rfl
+  exact step_core (d := glanced) (q := ⟨.entry, glance.entryEnv, none, .run glance.entry, [], 0⟩) trivial rfl rfl
     (legal_of_checks rfl (by decide) (by decide)) trivial id
     ⟨(by decide : 1 = (region glance₀.st.S 1).length), fun l hl => by
       obtain rfl : l = 1 := by revert l; decide

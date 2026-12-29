@@ -1116,7 +1116,7 @@ theorem exec_sound (hW : Owes W G r B c) : ∀ (n : Nat) {p : Plan Θf Empty} {R
       obtain ⟨R₁, h₁, e⟩ := Option.map_eq_some_iff.1 h
       cases e
       exact .call (call_sound hW h₁)
-    | loop | trap | intro | register => cases h
+    | loop | trap | intro | register | launch => cases h
 
 end
 

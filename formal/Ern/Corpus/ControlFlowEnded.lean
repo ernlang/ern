@@ -87,10 +87,10 @@ theorem autonomous_part {st : Shared} (h : Autonomous (Θ := Θk) st 3) (hp : pa
 
 /-- A program whose status is not autonomous in the base, after the O7 of its entry, is accepted in no domain of facts. -/
 theorem status_never {P : Program Θk Empty} {m : Mach} {l : List Event} (hs : P.status = some status) (h : Walked P m l fun σ => standing σ = some (.completed, [0], 0) ∧ (partOf σ.st.S.P 5 3 ∧ σ.st.S.flat.Usable 5) ∧
-    ¬ (owed ⟨0, σ.st⟩ (partAt σ.st 5) .exit ∧ σ.st.S.D 5 = [] ∧ ∀ y ∈ σ.st.S.A, y.active = true → y.holder ≠ .place 5)) (D : Dom Θk Empty) : ¬ SafeAccepted D (Ext.empty Θk) m P := fun hS => by
+    ¬ (owed ⟨0, σ.st⟩ (partAt σ.st 5) .exit ∧ σ.st.S.D 5 = [] ∧ ∀ y ∈ σ.st.S.A, y.active = true → y.holder ≠ .place 5)) (D : Dom Θk Empty) (hb : P.Bars false true := by decide) : ¬ SafeAccepted D (Ext.empty Θk) m P := fun hS => by
   obtain ⟨h, σ, hr, -, hst, ⟨hp, hu⟩, hn⟩ := h
   obtain ⟨q, hq, hq'⟩ := Option.map_eq_some_iff.1 hst
-  exact hn (autonomous_part (accepted_status hS hs hr hq (.inr (congrArg Prod.fst hq'))).1 hp hu)
+  exact hn (autonomous_part (accepted_status hS hs hr (hb.unlaunched hr) hq (.inr (congrArg Prod.fst hq'))).1 hp hu)
 
 /-- The first condition that fails is the absence of a due duty, on the payload, which is a part of the status. -/
 theorem owing_never (m : Mach) (D : Dom Θk Empty) : ¬ SafeAccepted D (Ext.empty Θk) m (hosted (failing 99) []) := status_never (l := [.boot 3 [4, 5] .modify, .boot 2 [2] .observe, .enter [4, 5] 5, .write 8 10 [99], .write 8 9 [2], .move 8 8 4 3, .exit]) rfl (by

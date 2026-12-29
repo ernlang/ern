@@ -169,6 +169,7 @@ import Ern.ControlFlow.Reuse
 import Ern.ControlFlow.Safe
 import Ern.ControlFlow.Scope
 import Ern.ControlFlow.Selection
+import Ern.ControlFlow.Sequential
 import Ern.ControlFlow.Shapes
 import Ern.ControlFlow.Site
 import Ern.ControlFlow.Solve

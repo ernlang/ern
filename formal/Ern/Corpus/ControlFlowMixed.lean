@@ -159,7 +159,7 @@ theorem gives_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m fiving g
   obtain rfl := hB.args
   have hG : Given₅ st c r D := ⟨hB, had.result _ rfl, had.check.callerLive⟩
   have hDl := hB.cell.lt
-  refine ⟨uses pacts₃ (use₅ c r D st), F₀ st c r D, one (F₂ st c r D), [], ⟨rfl, rfl⟩, fun _ _ h => h, gives_codes hG, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
+  refine ⟨uses pacts₃ (use₅ c r D st), F₀ st c r D, one (F₂ st c r D), [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, gives_codes hG, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
     fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB' h pt hp => ?_⟩
   · replace hs : Succ c (.enter [r] gives.frame : Demand Θc) st o w st' := hs
     obtain ⟨g₁, g₂, -⟩ := enters (T := Touched ⟨[], [], some (r, D)⟩) (F := gives) (by decide) (n := 2) rfl rfl (by decide) hB.calm hs
@@ -370,7 +370,7 @@ theorem mixes_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m mixing m
   have uX := Lent.usable hG.source.lent hk hS.cells.1
   have uY := Lent.usable hG.place.lent hk hS.cells.2.1
   have uD := (hG.dest.usable hk).1
-  refine ⟨uses pacts₃ (useₘ c x k a X b Y r D st), _, one (Mix st c x k a X b Y r D (some x) (some k) (some k) none (some x)), [], ⟨rfl, rfl⟩, fun _ _ h => h, mixes_codes hG, settled_nil _, fun _ => rfl,
+  refine ⟨uses pacts₃ (useₘ c x k a X b Y r D st), _, one (Mix st c x k a X b Y r D (some x) (some k) (some k) none (some x)), [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, mixes_codes hG, settled_nil _, fun _ => rfl,
     fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm, fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB' h pt hp => ?_⟩
   · replace hs : Succ c (.enter [a, b, r] mixes.frame : Demand Θc) st o w st' := hs
     obtain ⟨g₁, g₂, g₃⟩ := enters (T := Touched ⟨[(0, .desig a X), (1, .data [k]), (2, .desig b Y)], [], some (r, D)⟩) (F := mixes) (by decide) (n := 4) rfl rfl (by decide) hc₀ hs

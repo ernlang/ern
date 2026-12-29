@@ -71,12 +71,12 @@ theorem isDone_iff {q : Ctl (capΘ at4 sat ends) X} : isDone q = true ↔ q.Done
     · cases h
   · rintro ⟨h₁, h₂⟩; simp only at h₁ h₂; subst h₁; subst h₂; rfl
 
-/-- The control evaluates a call, decided. -/
+/-- The control evaluates a call or a launch, decided. -/
 def isCall (q : Ctl (capΘ at4 sat ends) X) : Bool := match q.cur with
-  | .run (.call _) => true
+  | .run (.call _) | .run (.launch _ _) => true
   | _ => false
 
-/-- The control of context 0 is in user code, its plan is not completed, and its head, if it is a request, is no call, is covered
+/-- The control of context 0 is in user code, its plan is not completed, and its head, if it is a request, is no call nor launch, is covered
 and has the only observation `o`. -/
 def Fixed (P : Program (capΘ at4 sat ends) X) (σ : Config (Ctl (capΘ at4 sat ends) X)) (o : Obs) : Prop :=
   match σ.Q 0 with
@@ -170,8 +170,12 @@ theorem rel_of_path {P : Program (capΘ at4 sat ends) X} {σ : Config (Ctl (cap�
     obtain ⟨e₁, e₂, hc, he, ho, hp⟩ := h₁
     have hL : σ'.st.L = ⟨[], []⟩ := by
       rw [show σ'.st.L = ⟨σ'.st.L.reg, σ'.st.L.ar⟩ from rfl, List.isEmpty_iff.1 e₁, List.isEmpty_iff.1 e₂]
+    have hst : r.Stays := by
+      rcases born_cases hr σ'.st.S with ⟨-, h⟩ | ⟨c, x, t, -, hc, -⟩
+      · cases r <;> first | trivial | exact absurd rfl (h _ _ _) | exact hd ⟨(finish_end hr).2.1, (finish_end hr).2.2⟩
+      · have := h₂.2.2.2.2; simp [isCall, hc] at this
     refine ⟨o, h₂.2.2.1, h₂.2.2.2.1, legal_of_checks hL hc.1 hc.2, hp.not_fails, _, h₃, ?_, ?_⟩ <;>
-    · simp only [advance, hq', ht, hr]; rfl
+    · simp only [advance, hq', ht, hr, born_none hr hst, hst.retires]; rfl
   refine ⟨user, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rintro q st st' h rfl; exact h
   · intro q q' st hq ht
@@ -216,18 +220,22 @@ theorem rel_of_path {P : Program (capΘ at4 sat ends) X} {σ : Config (Ctl (cap�
       cases ph <;> first | exact hu.elim | rfl
     obtain ⟨-, -, h, -⟩ := core hq hd hr'
     exact h
-  · intro q st hq cl hc
-    have hd : ¬ q.Done := fun hd => by rw [hd.1] at hc; cases hc
+  · intro q st hq
+    suffices h : isCall q ≠ true from ⟨fun cl hc => h (by simp [isCall, hc]), fun cl x hc => h (by simp [isCall, hc])⟩
+    intro hc
+    have hd : ¬ q.Done := fun hd => by simp [isCall, hd.1] at hc
     obtain ⟨σ', o, hq', -, -, h₂, -⟩ := head hq hd
     have ht : tauStep q = none := by
       cases ht : tauStep q with
       | none => rfl
-      | some q' => obtain ⟨-, ⟨_, _, h, -⟩ | ⟨_, _, _, _, h, -⟩⟩ := tauStep_iff.1 ht <;> rw [hc] at h <;> cases h
+      | some q' =>
+        unfold isCall at hc
+        obtain ⟨-, ⟨_, _, h, -⟩ | ⟨_, _, _, _, h, -⟩⟩ := tauStep_iff.1 ht <;> split at hc <;> first | (cases hc; done) | (rename_i h'; rw [h'] at h; cases h)
     simp only [Fixed, hq', ht] at h₂
     have h₃ := h₂.2.2
     split at h₃
     · contradiction
-    · simp [isCall, hc] at h₃
+    · exact absurd (hc.symm.trans h₃.2.2) nofun
     · exact h₃.elim
 
 /-- The configuration of a firm schedule where the plan is completed is the last one. -/
@@ -246,6 +254,40 @@ theorem firm_done {P : Program (capΘ at4 sat ends) X} : ∀ {ts : List (Nat × 
         exact absurd hd.2 (by simp [hf.2.1])
     · have := firm_done h hm hd
       rw [this]; simp only [after, h₀]
+
+/-- A firm schedule that starts in the user code of the entry stays out of the body of a created context (B1.6; B7.5). -/
+theorem firm_phase {P : Program (capΘ at4 sat ends) X} : ∀ {ts : List (Nat × Obs)} {σ σ' : Config (Ctl (capΘ at4 sat ends) X)}, Firm P σ ts → (∀ q, σ.Q 0 = some q → q.phase ≠ .body) →
+    σ' ∈ along P σ ts → ∀ q, σ'.Q 0 = some q → q.phase ≠ .body
+  | [], σ, σ', _, h₀, hm => by simp only [along, List.mem_singleton] at hm; subst hm; exact h₀
+  | t :: ts, σ, σ', ⟨_, _, hf, h⟩, h₀, hm => by
+    simp only [along, List.mem_cons] at hm
+    rcases hm with rfl | hm
+    · exact h₀
+    refine firm_phase h (fun q' hq' hb => ?_) hm
+    unfold Fixed at hf
+    split at hf
+    · exact hf.elim
+    rename_i q hq
+    obtain ⟨-, hd, hf⟩ := hf
+    cases ht : tauStep q with
+    | some q₁ =>
+      simp only [advance, hq, ht, Config.next, CtlChange.apply, setAt_same, Option.some.injEq] at hq'
+      subst hq'; exact h₀ q hq ((tauStep_phase ht).symm.trans hb)
+    | none =>
+      rw [ht] at hf
+      cases hr : request P q with
+      | none => rw [hr] at hf; exact hf.elim
+      | some r =>
+        cases r with
+        | ext => rw [hr] at hf; exact hf.elim
+        | core d =>
+          rw [hr] at hf
+          have hst : d.Stays := by
+            rcases born_cases hr σ.st.S with ⟨-, h⟩ | ⟨c, x, t, -, hc, -⟩
+            · cases d <;> first | trivial | exact absurd rfl (h _ _ _) | exact absurd (isDone_iff.2 ⟨(finish_end hr).2.1, (finish_end hr).2.2⟩) (by simp [hd])
+            · have := hf.2.2; simp [isCall, hc] at this
+          simp only [advance, hq, ht, hr, born_none hr hst, hst.retires, Config.next, CtlChange.apply, setAt_same] at hq'
+          cases hq'; exact h₀ q hq (resume_body (P := P) (.done _ _) hb)
 
 /-- A program without preparation nor status is accepted (B1.7) when the only path of its user code is complete, from its O6 to its
 O7. This acceptance comes from an execution of the program. It is not a result of the static judgment. -/
@@ -299,9 +341,7 @@ theorem accepted_of_path {P : Program (capΘ at4 sat ends) X} {ts : List (Nat ×
       cases ph <;> first | exact hu.elim | rfl
     cases ph with
     | entry => exact legal h₂ hq ht (by rw [show request P _ = some (.core P.epilogue) from rfl, epilogue_none hst])
-    | body =>
-      simp only [Ready, hq, ht, request] at h₂
-      exact absurd h₂.2 (by simp)
+    | body => exact absurd rfl (firm_phase h (fun q h' => by rw [he.1] at h'; cases h'; nofun) hm _ hq)
     | _ => exact hu.elim
 
 end

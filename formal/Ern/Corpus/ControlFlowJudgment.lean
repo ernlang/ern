@@ -199,6 +199,14 @@ theorem holds_bind {A B : WFact} {env : Env} {pay : Option LVal} {st st' : Share
       exact ⟨v, (hne hx).trans hv⟩
     · exact ⟨v, by simp [ControlFlow.bind]⟩
 
+/-- A request that changes nothing in the shared state (B1.4). -/
+def Still : Demand (wΘ at4) → Prop
+  | .value _ _ | .pure _ _ | .readV _ _ | .observe _ _ _ | .join _ => True
+  | _ => False
+
+theorem still_mem {d : Demand (wΘ at4)} {o : Obs} {st : Shared} {l : List Shared} (h : Still d) : effect 0 d o st ∈ st :: l := by
+  cases d <;> first | exact h.elim | exact .head _
+
 /-- The same for a result `w` that the fact determines. -/
 theorem holds_det {A B : WFact} {env : Env} {pay : Option LVal} {st st' : Shared} {x : Option Nat}
     (w : Option LVal) (h : A.Holds ⟨env, pay, st⟩) (hs : st' ∈ B.sts)
@@ -321,7 +329,7 @@ theorem isZero_ok : CoreOK (wD [1]) m 0 A₈ (.pure .isZero [.var 10]) (some 11)
   refine ⟨.pure .isZero [.data [v]], by simp [Head.request, evalAll, Opd.eval, hv],
     legal_of_check rfl ⟨trivial, rfl, projects_data⟩, fun o _ _ => ⟨A₉, rfl, ?_⟩⟩
   have kn : ∀ p ∈ A₉.known, p ∈ A₈.known ∧ some p.1 ≠ some 11 := by decide
-  refine holds_bind hp (.head _) (fun p hp => .inl (kn p hp)) (fun y hy => ?_) rfl
+  refine holds_bind hp (still_mem trivial) (fun p hp => .inl (kn p hp)) (fun y hy => ?_) rfl
   simp only [A₉, List.mem_cons, List.not_mem_nil, or_false] at hy
   rcases hy with rfl | rfl
   · exact .inl ⟨by decide, by decide⟩
@@ -343,7 +351,7 @@ theorem await_derived : Judge (wD [1]) wExt m 0 A₆ await (only A₁₁) [] := 
       · cases o with
         | val v =>
           have kn : ∀ p ∈ A₈.known, p ∈ A₇.known ∧ some p.1 ≠ some 10 := by decide
-          refine ⟨rfl, holds_bind h (.head _) (fun p hp => .inl (kn p hp)) (fun y hy => ?_) rfl⟩
+          refine ⟨rfl, holds_bind h (still_mem trivial) (fun p hp => .inl (kn p hp)) (fun y hy => ?_) rfl⟩
           obtain rfl : y = 10 := List.mem_singleton.1 hy
           exact .inr ⟨rfl, v, rfl⟩
         | _ => exact ho.1.elim
@@ -450,7 +458,7 @@ theorem attempt_derived : Judge (wD [1]) wExt m 0 A₁₄ attempt (only A₁₆)
       | .normal => some A₁₆ | .casFailure => none) (s₆ (by simp [A₁₅])) trivial (fun _ => ?_) ?_ ?_
     · refine core_one (d := .value (some 1) (.data [0])) rfl (fun _ _ => rfl) rfl (by decide)
         fun env pay o h _ => ⟨rfl, ?_⟩
-      exact holds_det (some (.data [0])) h (.head _) (by decide) (by decide) rfl
+      exact holds_det (some (.data [0])) h (still_mem trivial) (by decide) (by decide) rfl
     · rintro _ ⟨⟩; exact ⟨s₆ (by simp [A₁₆]), rfl⟩
     · rintro _ ⟨⟩
 
@@ -539,10 +547,10 @@ theorem full_derived : Judge (wD [1]) wExt m 0 A₀ fullEntry (only A₁₆) [] 
 def Kids {at4 : List Nat} (σ : Config (Ctl (wΘ at4) WX)) : Prop :=
   ∀ d, d ≠ 0 → ∀ q, σ.Q d = some q → q = childCtl
 
-/-- Whatever the plans of the initial context, a transition of another context is the end of a child. -/
+/-- Whatever the plans of the initial context of a program without functions, a transition of another context is the end of a child. -/
 theorem step_kids {at4 : List Nat} {P : Program (wΘ at4) WX}
     {σ σ' : Config (Ctl (wΘ at4) WX)} {a : Act (wΘ at4) WX}
-    (h : Step P wExt m σ a (.running σ')) (hk : Kids σ) :
+    (hP : P.funs = []) (h : Step P wExt m σ a (.running σ')) (hk : Kids σ) :
     Kids σ' ∧ (a.ctx ≠ 0 → wRely at4 0 σ.st σ'.st) := by
   have other : ∀ {c d : Nat} {ch : CtlChange (Ctl (wΘ at4) WX)} {st : Shared}
       {q : Ctl (wΘ at4) WX}, d ≠ c → ch.fresh = none → (σ.next c ch st).Q d = some q →
@@ -564,9 +572,10 @@ theorem step_kids {at4 : List Nat} {P : Program (wΘ at4) WX}
       cases r with
       | core _ =>
         obtain ⟨-, -, -, -, hf, -⟩ := hout
-        exact hk d hd q' (other hd hf hq')
+        exact hk d hd q' (other hd (by show P.brings q σ.st.S out = none; unfold Program.brings; rw [hf, born_funless hP hr]; rfl) hq')
       | ext x args =>
         obtain ⟨-, -, rfl⟩ := hout
+        rw [brings_ext hr] at hq'
         cases x with
         | term => exact hk d hd q' (other hd rfl hq')
         | spawn =>
@@ -582,6 +591,7 @@ theorem step_kids {at4 : List Nat} {P : Program (wΘ at4) WX}
       have hr' : r = .ext .term [] := by cases hr; rfl
       subst hr'
       obtain ⟨hw, -, rfl⟩ := hout
+      rw [brings_ext hr]
       refine ⟨fun d hd q' hq' => ?_, fun _ => .inr ⟨c, hc, hw, rfl⟩⟩
       by_cases he : d = c
       · subst he; simp [Config.next, CtlChange.apply, setAt, wOut] at hq'
@@ -590,16 +600,16 @@ theorem step_kids {at4 : List Nat} {P : Program (wΘ at4) WX}
 /-- The premise on the other contexts (B1.7), for every execution of a program over the adapter. -/
 theorem kids_respect {at4 : List Nat} {P : Program (wΘ at4) WX}
     {h : List (Config (Ctl (wΘ at4) WX) × Act (wΘ at4) WX)}
-    {s s' : RunState (Ctl (wΘ at4) WX)} (hr : Run (Step P wExt m) s h s') :
+    {s s' : RunState (Ctl (wΘ at4) WX)} (hP : P.funs = []) (hr : Run (Step P wExt m) s h s') :
     ∀ σ, s = .running σ → Kids σ → Respects (wD at4) 0 h s' := by
   induction hr with
   | nil => intros; trivial
   | @cons σ a s₁ s₂ h hst hr ih =>
     rintro _ ⟨⟩ hk
     cases hr with
-    | nil => rintro hc σ' rfl; exact (step_kids hst hk).2 hc
+    | nil => rintro hc σ' rfl; exact (step_kids hP hst hk).2 hc
     | cons hst' hr' =>
-      exact ⟨(step_kids hst hk).2, ih _ rfl (step_kids hst hk).1⟩
+      exact ⟨(step_kids hP hst hk).2, ih _ rfl (step_kids hP hst hk).1⟩
 
 /-! ## The executions of `full` -/
 
@@ -622,18 +632,20 @@ theorem full_secured {h : List (Config (Ctl Θ₃ WX) × Act Θ₃ WX)} {σ : Co
     (hr : Run (Step full wExt m) (.running full₀) h (.running σ)) {q : Ctl Θ₃ WX}
     (hq : σ.Q 0 = some q) (hu : q.phase.User) :
     Secured (wD [1]) wExt full 0 (only A₁₆) σ q :=
-  judge_run (wExt_lawful m) full_entry hr (kids_respect hr _ rfl fun d hd q hq => by
+  judge_run (wExt_lawful m) full_entry hr (kids_respect rfl hr _ rfl fun d hd q hq => by
     match d, hd with
     | n + 1, _ => cases hq) hq hu
 
 /-- `full`: no prefix exposes an illegal request of the initial context, the epilogue included. -/
 theorem full_no_reject {h : List (Config (Ctl Θ₃ WX) × Act Θ₃ WX)} {σ : Config (Ctl Θ₃ WX)}
     (hr : Run (Step full wExt m) (.running full₀) h (.running σ)) : ¬ Pending full wExt σ 0 .reject := by
-  refine judge_no_reject (D := wD [1]) rfl (wExt_lawful m) full_entry ?_
-    (run_local (wExt_lawful m) hr rfl .refl (full_entry (m := m)).live (full_entry (m := m)).registered
-      (kids_respect hr _ rfl fun d hd q hq => by
-        match d, hd with
-        | n + 1, _ => cases hq) _ rfl)
+  have hloc := run_local (D := wD [1]) (wExt_lawful m) hr rfl .refl (full_entry (m := m)).live (full_entry (m := m)).registered
+    (kids_respect rfl hr _ rfl fun d hd q hq => by
+      match d, hd with
+      | n + 1, _ => cases hq) _ rfl
+  refine judge_no_reject (D := wD [1]) rfl (wExt_lawful m) full_entry ?_ (fun q hq hb => by
+    obtain ⟨q₀, hq₀, hb₀⟩ := localRun_body (wExt_lawful m) (full_entry (m := m)).live hloc hq hb
+    cases hq₀; cases hb₀) hloc
   rintro _ ⟨⟩ ⟨env, pay, st⟩ hp
   have hs : st = f₆ ∨ st = f₇ := by simpa [A₁₆] using hp.1
   rcases hs with rfl | rfl
@@ -740,7 +752,7 @@ theorem spin_secured : Judge (wD []) wExt .typed 0 { sts := [g₀] } spin.entry 
       rw [h0]; intro d hd q hq
       match d, hd with
       | n + 1, _ => cases hq
-    | succ n ih => exact (step_kids (hd n) ih).1
+    | succ n ih => exact (step_kids rfl (hd n) ih).1
   have he : Entry (wD []) wExt .typed 0 { sts := [g₀] } spin.entry (fun _ => none) (σ 0) := by
     rw [h0]
     refine ⟨⟨[], hj, fun _ h => by cases h⟩, fun c => ?_, _, rfl, trivial, rfl, rfl, .head _,
@@ -750,7 +762,7 @@ theorem spin_secured : Judge (wD []) wExt .typed 0 { sts := [g₀] } spin.entry 
     | n + 1 => exact ⟨fun h => absurd rfl h, fun h => absurd h (not_live_of_ge (by
         show 1 ≤ n + 1; omega))⟩
   exact ⟨hj, σ, a, hd, fun n q hq hu => judge_diverges (wExt_lawful _) hd he
-    (fun n => (step_kids (hd n) (hkids n)).2) n hq hu⟩
+    (fun n => (step_kids rfl (hd n) (hkids n)).2) n hq hu⟩
 
 /-! ## The second judgment and the third one -/
 

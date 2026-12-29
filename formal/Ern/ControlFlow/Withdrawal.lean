@@ -283,33 +283,85 @@ theorem nested_withdrawal (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Forme
 
 /-! ## From the start of a program (B1.6; B5.5.1–4) -/
 
-/-- An execution of the fragment keeps the administration as it is (S2 C22). -/
-theorem run_library {s s' : RunState (Ctl Θ Empty)} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) s h s') : (sharedAt s').L = (sharedAt s).L := by
-  induction hr with
-  | nil => rfl
-  | @cons σ a s₁ s₂ h hst _ ih =>
-    refine ih.trans ?_
-    cases hst with
-    | tau | complete | trap | exhausted => rfl
-    | failed => exact (by assumption : Empty).elim
-    | @op c q r o out _ _ _ hout =>
-      cases r with
-      | ext x => exact x.elim
-      | core d => obtain ⟨res, hs, -⟩ := hout; exact hs.2.2.2.2.1
+/-- An execution without operation of a mutex keeps the administration as it is (S2 C13, C16–C18, C22). -/
+theorem run_library {s s' : RunState (Ctl Θ Empty)} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) s h s') (hn : ∀ x ∈ h, ¬ x.2.Locks) : (sharedAt s').L = (sharedAt s).L :=
+  (admin_run hr hn).2
 
-/-- The fragment creates no context (B1.6): only the initial one has a control. -/
-theorem run_alone {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {s : RunState (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h s) :
+/-- The history creates no context (B7.3): the domain of the executions of one context. -/
+def Unlaunched {X : Type} (h : List (Config (Ctl Θ X) × Act Θ X)) : Prop := ∀ x ∈ h, ¬ x.2.Launches
+
+theorem Unlaunched.left {X : Type} {h₁ h₂ : List (Config (Ctl Θ X) × Act Θ X)} (h : Unlaunched (h₁ ++ h₂)) : Unlaunched h₁ := fun x hx => h x (List.mem_append_left _ hx)
+theorem Unlaunched.right {X : Type} {h₁ h₂ : List (Config (Ctl Θ X) × Act Θ X)} (h : Unlaunched (h₁ ++ h₂)) : Unlaunched h₂ := fun x hx => h x (List.mem_append_right _ hx)
+
+/-- Without launch, only the initial context has a control (B1.6). -/
+theorem run_alone {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {s : RunState (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h s) (hn : Unlaunched h) :
     ∀ σ, s = .running σ ∨ s = .stopped σ → ∀ d, d ≠ 0 → σ.Q d = none := by
-  have := hr.invariant (Inv := fun σ => ∀ d, d ≠ 0 → σ.Q d = none) (fun σ a σ' hσ h d hd => by
-    rcases h with h | h
-    · have hac : a.ctx = 0 := Decidable.byContradiction fun hne => by
-        have : ∃ q, σ.Q a.ctx = some q := by
-          cases h with
-          | tau h | op h | failed h | complete h => exact ⟨_, h⟩
-        rw [hσ _ hne] at this; obtain ⟨_, h⟩ := this; cases h
-      exact (others_same h d (hac ▸ hd)).trans (hσ d hd)
-    · cases h <;> exact hσ d hd) fun σ₁ h => by rcases h with h | h <;> cases h; exact fun d hd => by simp [Program.init, hd]
-  exact this.2
+  have key : ∀ {s₀ s : RunState (Ctl Θ Empty)} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)}, Run (Step P (Ext.empty Θ) m) s₀ h s → Unlaunched h →
+      (∀ σ, s₀ = .running σ ∨ s₀ = .stopped σ → ∀ d, d ≠ 0 → σ.Q d = none) → ∀ σ, s = .running σ ∨ s = .stopped σ → ∀ d, d ≠ 0 → σ.Q d = none := by
+    intro s₀ s h hr
+    induction hr with
+    | nil => exact fun _ h => h
+    | @cons σ a s₁ s₂ h hst _ ih =>
+      intro hn hσ
+      refine ih (fun x hx => hn x (.tail _ hx)) fun σ₁ h₁ d hd => ?_
+      have hσ := hσ σ (.inl rfl)
+      rcases h₁ with rfl | rfl
+      · have hac : a.ctx = 0 := Decidable.byContradiction fun hne => by
+          have : ∃ q, σ.Q a.ctx = some q := by
+            cases hst with
+            | tau h | op h | failed h | complete h => exact ⟨_, h⟩
+          rw [hσ _ hne] at this; obtain ⟨_, h⟩ := this; cases h
+        exact (others_same hst (hn _ (.head _)) d (hac ▸ hd)).trans (hσ d hd)
+      · cases hst <;> exact hσ d hd
+  exact key hr hn fun σ₁ h => by rcases h with h | h <;> cases h; exact fun d hd => by simp [Program.init, hd]
+
+/-- **The stack of a user control** (B1.6, B2.9.1; B7.5): on every execution, that of its open calls above the initial frame of its context, or above that of the entry and the base. -/
+theorem user_stack (hP : InitContract P) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) {c : Nat} {q : Ctl Θ Empty}
+    (hq : σ.Q c = some q) (hu : q.phase.User) : ∃ f B, σ.st.S.stk c = q.calls ++ f :: B := by
+  have hE := Ext.empty_lawful (Θ := Θ) m
+  by_cases hc : c = 0
+  · subst hc
+    obtain ⟨-, e, h⟩ := entry_stack hP hE Ext.empty_keepsBoot hr hq hu
+    exact ⟨e, [0], h⟩
+  have key : ∀ {s₀ s : RunState (Ctl Θ Empty)} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)}, Run (Step P (Ext.empty Θ) m) s₀ h s → ∀ {σ₀ : Config (Ctl Θ Empty)} {h₀ : List (Config (Ctl Θ Empty) × Act Θ Empty)},
+      s₀ = .running σ₀ → Run (Step P (Ext.empty Θ) m) (.running P.init) h₀ (.running σ₀) → (∀ d q, d ≠ 0 → σ₀.Q d = some q → ∃ f, σ₀.st.S.stk d = q.calls ++ [f]) →
+      ∀ σ, s = .running σ → ∀ d q, d ≠ 0 → σ.Q d = some q → ∃ f, σ.st.S.stk d = q.calls ++ [f] := by
+    intro s₀ s h hr
+    induction hr with
+    | nil => intro σ₀ h₀ e _ hi σ e'; cases e; cases e'; exact hi
+    | @cons σ₁ a s₁ s₂ h hst hr ih =>
+      intro σ₀ h₀ e hr₀ hi σ e'
+      cases e
+      cases s₁ with
+      | stopped σ₂ => obtain ⟨-, rfl⟩ := hr.stopped; cases e'
+      | running σ₂ =>
+        have hr₁ := hr₀.append (.cons hst (.nil _))
+        refine ih rfl hr₁ (fun d q' hd hq' => ?_) σ e'
+        have hb₀ := run_bootInv hP hE Ext.empty_keepsBoot hr₀ σ₁ (.inl rfl)
+        have hb₁ := run_bootInv hP hE Ext.empty_keepsBoot hr₁ σ₂ (.inl rfl)
+        have hu' : q'.phase.User := by rw [hb₁.others d q' hd hq']; trivial
+        cases hq : σ₁.Q d with
+        | none =>
+          -- the context is created by this step
+          have hda : d ≠ a.ctx := fun e => by
+            have : ∃ q, σ₁.Q a.ctx = some q := by
+              cases hst with
+              | tau h | op h | failed h | complete h => exact ⟨_, h⟩
+            rw [← e, hq] at this; obtain ⟨_, h⟩ := this; cases h
+          rcases others_cases hst hda with e | ⟨hl, hdc, _, _, _, t, hqa, hua, hca, ht, -, -, e⟩
+          · rw [e, hq] at hq'; cases hq'
+          · cases Option.some.inj (hq'.symm.trans e)
+            obtain ⟨_, _, _, _, _, hs⟩ := launches_succ hst hl
+            exact ⟨σ₁.st.S.nF, by unfold SC.stk; rw [launch_contexts hs, hdc]; simp [Ctl.calls, Func.launched, framesOf]⟩
+        | some q =>
+          obtain ⟨f, hf⟩ := hi d q hd hq
+          have hu : q.phase.User := by rw [hb₀.others d q hd hq]; trivial
+          rcases step_stack hE Ext.empty_keepsFrames hb₀.live hb₀.kernel hst hq hu hq' hu' with ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩ | ⟨g, h₁, h₂⟩
+          · exact ⟨f, by rw [h₁, h₂]; exact hf⟩
+          · exact ⟨f, by rw [h₁, h₂, hf]; rfl⟩
+          · exact ⟨f, by rw [h₂, hf, h₁]; rfl⟩
+  obtain ⟨f, h⟩ := key hr rfl (.nil _) (fun d q hd hq => by simp [Program.init, hd] at hq) σ rfl c q hc hq
+  exact ⟨f, [], h⟩
 
 /-- **The reservations of a protocol on every execution of a grounded program** (B4.4.3; B5.5.1–3): from any occurrence of a formed protocol, reached from the start of the program, each prefix is one of those of
 `protocol_start` and `Traversed`, for the frame that is current at this occurrence. No verdict, no progress and no success is assumed. -/
@@ -322,22 +374,20 @@ theorem protocol_withdrawn (hP : InitContract P) (hg : P.Grounded) (hG : G.Forme
           EarlyInv G c q.next q.kont f B σ.st.S.A.length σ.st.S.P.length [] G.stages [] q.env σ₁ ∧
           Traversed P m G c q.next q.kont f B σ.st.S.A.length σ.st.S.P.length (.running σ₁) h₂ st) := by
   have hi := init_contentInv hP
-  have hc : c = 0 := Decidable.byContradiction fun hne => by rw [run_alone hr₀ σ (.inl rfl) c hne] at hq; cases hq
-  subst hc
-  obtain ⟨-, e, hstk⟩ := entry_stack hP (Ext.empty_lawful m) Ext.empty_keepsBoot hr₀ hq hu
-  obtain ⟨f, B', hB⟩ : ∃ f B', σ.st.S.stk 0 = f :: B' := by rw [hstk]; cases q.calls <;> exact ⟨_, _, rfl⟩
+  obtain ⟨e, B₀, hstk⟩ := user_stack hP hr₀ hq hu
+  obtain ⟨f, B', hB⟩ : ∃ f B', σ.st.S.stk c = f :: B' := by rw [hstk]; cases q.calls <;> exact ⟨_, _, rfl⟩
   have hk := run_kInvCA (Ext.empty_lawful m) hP.disjoint hr₀ hi.1.kernel
-  obtain ⟨g₁, g₂⟩ := protocol_start (f := f) (B := [e, 0]) hg.funs hP.disjoint hG (controlLive_run (Ext.empty_lawful m) hi.2 hr₀) hk (run_idsBound hP hr₀).2
-    (names_run hg hr₀ fun q' hq' => by cases Option.some.inj (hq.symm.trans hq'); exact hu.begun) hq hu hcur hstk hB hr
-  exact ⟨f, [e, 0], hstk, SC.view_top hB, g₁, g₂⟩
+  obtain ⟨g₁, g₂⟩ := protocol_start (f := f) (B := e :: B₀) hg.funs hP.disjoint hG (controlLive_run (Ext.empty_lawful m) hi.2 hr₀) hk (run_idsBound hP hr₀).2
+    (names_run_at hg hr₀ hq hu.begun) hq hu hcur hstk hB hr
+  exact ⟨f, e :: B₀, hstk, SC.view_top hB, g₁, g₂⟩
 
 /-- **The O3 of a withdrawal is legal when it is due, on every execution of a program** (B5.5.3–4; S1 §62.1–5): the kernel conditions, the encapsulation and the termination contract hold in the state where the
 region asks for it, and the frame that has taken the reservation is the current one, after the exits of the nested calls and a recursive return included. The only premise on the contracts is that they let a
-reservation end (`ReservationsEnd`). -/
-theorem withdrawal_legal (hE : ReservationsEnd Θ) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) {y : Way}
+reservation end (`ReservationsEnd`). Without operation of a mutex, no authority of the library restricts it (S2 C22). -/
+theorem withdrawal_legal (hE : ReservationsEnd Θ) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hn : ∀ x ∈ h, ¬ x.2.Locks) {y : Way}
     {e : Nat × Nat} {rest au : List (Nat × Nat)} {v : Env} (hi : LeavingInv G c i K f B y (e :: rest) au v σ) :
     ∃ q, σ.Q c = some q ∧ (σ.st.S.view c).top = f ∧ Legal c (.release e.2 : Demand Θ) σ.st ∧ ((q.cur = .leave y ∧ request P q = none) ∨ request P q = some (.core (.release e.2))) :=
-  leaving_legal hE (run_library hr) hi
+  leaving_legal hE (run_library hr hn) hi
 
 /-! ## Two withdrawals (B5.5.4) -/
 

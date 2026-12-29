@@ -187,7 +187,7 @@ declares it. -/
 theorem closing_settles {m : Mach} {h : List (Config (Ctl Θf Empty) × Act Θf Empty)} {σ σ' : Config (Ctl Θf Empty)} (hr : Ern.ControlFlow.Run (Step program (Ext.empty Θf) m) (.running program.init) h (.running σ))
     {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step program (Ext.empty Θf) m σ (.op 0 (.core .exit) o ls n) (.running σ')) {q : Ctl Θf Empty} {I : Invocation} {k : List (Kont Θf Empty)} (hq : σ.Q 0 = some q) (hk : q.kont = .frame I :: k) (hf : I.fn = 10) :
     ∃ (lam : finishing.pact.Param) (t : Entering) (st : Shared) (past : Past Θf Empty) (r : Nat) (i : Reply), st.S.nF = I.frame ∧ t.receiver = some r ∧ finishing.sig.Gives t σ'.st i ∧ Relinquished (finishing.pact.bound i lam 0 t st) finishing.sig t r st i past σ'.st :=
-  terminated (C := finishing.callable fields) (closing_accepted m) hr hs hq hk ⟨by rw [hf, closing]; rfl, rfl, rfl⟩
+  terminated (C := finishing.callable fields) (closing_accepted m) hr (accepted_unlaunched (closing_accepted m) (fun _ => rfl) hr) hs hq hk ⟨by rw [hf, closing]; rfl, rfl, rfl⟩
 
 /-! ## The execution -/
 

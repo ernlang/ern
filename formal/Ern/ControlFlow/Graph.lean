@@ -53,7 +53,7 @@ inductive Skel where
   | intro (x : Nat) (o : Opd)
   | register (a : ActDecl) (p : Skel)
   | edge (w : Option Way) (p q : Skel)
-  /-- A call (B4.4.1). The graph does not go through it. -/
+  /-- A call (B4.4.1), or a launch (B7.3). The graph does not go through it: the computed verdict refuses it, and says so (`Skel.called`). -/
   | call
 
 section
@@ -75,7 +75,7 @@ def Head.skel : Head Θ X → SHead
   | .pin d => .pin d
   | .unpin d _ => .unpin d
   | .fin e => .fin e
-  | .follow _ _ | .ext _ _ => .other
+  | .follow _ _ | .mutex _ | .ext _ _ => .other
 
 /-- The skeleton of a plan. -/
 def Plan.skel : Plan Θ X → Skel
@@ -91,7 +91,7 @@ def Plan.skel : Plan Θ X → Skel
   | .intro x o => .intro x o
   | .register a p => .register a p.skel
   | .edge w p q => .edge w p.skel q.skel
-  | .call _ => .call
+  | .call _ | .launch _ _ => .call
 
 end
 
@@ -172,7 +172,7 @@ theorem Plan.callFree_iff {Θ : Contracts} {X : Type} : ∀ {p : Plan Θ X}, p.C
       callFree_iff (p := q)]
   | .loop p | .block _ _ p | .scope _ p | .register _ p => by
     simp only [Plan.CallFree, Plan.skel, Skel.called, Option.map_eq_none_iff, callFree_iff (p := p)]
-  | .call _ => ⟨fun h => h.elim, fun h => by cases h⟩
+  | .call _ | .launch _ _ => ⟨fun h => h.elim, fun h => by cases h⟩
   | .skip | .exit _ _ | .trap | .intro _ _ => ⟨fun _ => rfl, fun _ => trivial⟩
 
 /-- The position of the second part of a plan with two parts, from that of the plan. -/

@@ -123,15 +123,15 @@ theorem call_enters {P : Program Θ X} {q : Ctl Θ X} {cl : Call} {t : Func Θ X
   ⟨_, _, ctl_call hu hc ht, rfl, h.1, h.2.1, rfl⟩
 
 section
-variable {T : Table Θ Empty} {m : Mach} {c : Nat} {D₀ : Dom Θ Empty} {Out₀ : Outs D₀} {P : Program Θ Empty} {os : List (OpenCall Θ)} {q : Ctl Θ Empty} {st : Shared}
+variable {T : Table Θ Empty} {m : Mach} {c : Nat} {D₀ : Dom Θ Empty} {Out₀ : Outs D₀} {P : Program Θ Empty} {b : List (Layer Θ Empty)} {os : List (OpenCall Θ)} {q : Ctl Θ Empty} {st : Shared}
 
 /-- What the selection of a call has given, at the point of its O6 (B6.12.4; B6.14.1): the function of the designation, its contract in the table under the presented signature, its verification, its private association in this state, and the public condition and the precondition on the actual operands. -/
 def Selected (T : Table Θ Empty) (m : Mach) (P : Program Θ Empty) (c : Nat) (q : Ctl Θ Empty) (st : Shared) (cl : Call) : Prop :=
   ∃ (K : Pact Θ Empty) (F : Func Θ Empty) (t : Entering) (lam : K.Param), cl.fn.target q.env = some F.name ∧ P.entering q.env cl = some (F, t) ∧ cl.fn.presents K.sig ∧ T.pacts F.name = some K ∧
     Verified T (Ext.empty Θ) m K F ∧ T.assoc F.name c t st ∧ Admits (Θ := Θ) K.sig c t st ∧ K.pre lam c t st
 
-theorem stands_selects (hT : D₀.pacts = T.pacts ∧ D₀.assoc = T.assoc) (hv : TableOK T m P) (h : Stands T m c D₀ Out₀ os q st) {cl : Call} (hc : q.cur = .run (.call cl)) : Selected T m P c q st cl := by
-  have key : ∀ {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)}, D.pacts = T.pacts ∧ D.assoc = T.assoc → HoldsAt D (Ext.empty Θ) m c fr Out b q st → Selected T m P c q st cl := by
+theorem stands_selects (hT : D₀.Follows T) (hv : TableOK T m P) (h : Stands T m c D₀ Out₀ b os q st) {cl : Call} (hc : q.cur = .run (.call cl)) : Selected T m P c q st cl := by
+  have key : ∀ {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)}, D.Follows T → HoldsAt D (Ext.empty Θ) m c fr Out b q st → Selected T m P c q st cl := by
     intro D fr Out b hT h
     obtain ⟨K, F, t, lam, B, O₁, h₁, h₂, hV, hen, had, hpre, -⟩ := call_point hT hv h hc
     have hs := select_some.1 (entering_some.1 hen).1
@@ -143,19 +143,19 @@ theorem stands_selects (hT : D₀.pacts = T.pacts ∧ D₀.assoc = T.assoc) (hv 
 
 /-- **The selections of a derived control** (B6.12.4; B6.14.1), nested calls included: `modular_run`, at each call that it reaches. -/
 theorem modular_selects (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ Empty} {σ₀ σ : Config (Ctl Θ Empty)} (h₀ : Launched P m c D₀ Out₀ A p σ₀) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)}
-    (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ)) (hq : σ.Q c = some q) (hu : q.phase.User) {cl : Call} (hc : q.cur = .run (.call cl)) :
+    (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ)) (hρ : Enrolled D₀.cast P c h) (hq : σ.Q c = some q) (hu : q.phase.User) {cl : Call} (hc : q.cur = .run (.call cl)) :
     Selected D₀.table m P c q σ.st cl := by
-  obtain ⟨os, hi, -⟩ := modular_run hdd h₀.backed h₀.holding hr hR
-  exact stands_selects ⟨rfl, rfl⟩ h₀.backed (((hi.stands q hq).resolve_right fun h => by rcases h.1 with h | h | h <;> rw [h] at hu <;> exact hu).2) hc
+  obtain ⟨os, hi, -⟩ := modular_run hdd h₀.backed h₀.holding hr hR hρ
+  exact stands_selects D₀.follows h₀.backed (((hi.stands q hq).resolve_right fun h => by rcases h.1 with h | h | h <;> rw [h] at hu <;> exact hu).2) hc
 
 /-- **The selections of an accepted program** (B6.12.4; B6.14.1): each call that a prefix reaches, at any depth, has found its function, with an association that holds at the point of use. -/
 theorem accepted_selects {D : Dom Θ Empty} (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)}
-    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hq : σ.Q 0 = some q) (hu : q.phase.User) {cl : Call} (hc : q.cur = .run (.call cl)) : Selected D.table m P 0 q σ.st cl := by
+    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hone : Unlaunched h) (hq : σ.Q 0 = some q) (hu : q.phase.User) {cl : Call} (hc : q.cur = .run (.call cl)) : Selected D.table m P 0 q σ.st cl := by
   obtain ⟨B, A, C, Out, O, hB, hj, -, -, hO⟩ := hS.checked
-  have halone := alone_run hr fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd
-  rcases accepted_split hS.formed hS.verified hB hj hO hr with ⟨n, st, rfl, hp, hn⟩ | ⟨σ₁, h₀, h₁, rfl, hL, hr₁⟩
+  have halone := alone_run hr hone fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd
+  rcases accepted_split hS.formed ⟨hS.verified, hS.undertaken⟩ hB hj hO hr with ⟨n, st, rfl, hp, hn⟩ | ⟨σ₁, h₀, h₁, rfl, hL, hr₁⟩
   · obtain ⟨-, rfl⟩ := lone_own hq; exact hu.elim
-  · exact modular_selects hS.formed.disjoint hL hr₁ (respects_alone fun x hx => halone.1 x (List.mem_append_right _ hx)) hq hu hc
+  · exact modular_selects hS.formed.disjoint hL hr₁ (respects_alone fun x hx => halone.1 x (List.mem_append_right _ hx)) hone.right.enrolled hq hu hc
 
 /-- **A call whose selection finds nothing has no request** (B6.14.1; B1.2): it is neither a rejection of the kernel nor a failure. -/
 theorem unselected_silent {q : Ctl Θ X} {P : Program Θ X} (hu : q.phase.User) {cl : Call} (hc : q.cur = .run (.call cl)) (hn : P.select q.env cl.fn = none) : request P q = none := by
@@ -165,9 +165,9 @@ theorem unselected_silent {q : Ctl Θ X} {P : Program Θ X} (hu : q.phase.User) 
   cases ph <;> first | exact hu.elim | (simp only [request, this]; rfl)
 
 /-- **No accepted program reaches such a call** (B6.14.1): the prefix before it is an actual one, and the acceptance is refused for the absence of the selection. -/
-theorem unselected_refused {D : Dom Θ Empty} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hq : σ.Q 0 = some q)
+theorem unselected_refused {D : Dom Θ Empty} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hone : Unlaunched h) (hq : σ.Q 0 = some q)
     (hu : q.phase.User) {cl : Call} (hc : q.cur = .run (.call cl)) (hn : P.select q.env cl.fn = none) : ¬ SafeAccepted D (Ext.empty Θ) m P := fun hS => by
-  obtain ⟨_, _, _, _, -, h, -⟩ := accepted_selects hS hr hq hu hc
+  obtain ⟨_, _, _, _, -, h, -⟩ := accepted_selects hS hr hone hq hu hc
   rw [(entering_some.1 h).1] at hn; cases hn
 
 end

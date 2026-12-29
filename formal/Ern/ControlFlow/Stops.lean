@@ -48,7 +48,7 @@ theorem exhaustion_twin (h : Step P E m σ (.exhausted c) s) : ∃ q cl t, σ.Q 
   cases h with
   | @exhausted _ q ps sh hq hr hl =>
     obtain ⟨hu, cl, F, t, hc, he, rfl, rfl⟩ := enter_call hr
-    have := step_core (P := P) (E := E) (m := m) (o := .none) hq hr hl trivial id ⟨rfl, trivial⟩
+    have := step_core (P := P) (E := E) (m := m) (o := .none) (d := .enter _ _) trivial hq hr hl trivial id ⟨rfl, trivial⟩
     rw [ctl_call hu hc he] at this
     exact ⟨q, cl, (F, t), hq, hc, he, _, this⟩
 

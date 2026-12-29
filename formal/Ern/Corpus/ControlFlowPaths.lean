@@ -1,3 +1,4 @@
+import Ern.ControlFlow.Sequential
 import Ern.Corpus.ControlFlowComplete
 import Ern.Corpus.ControlFlowForce
 import Ern.Corpus.ControlFlowClauses
@@ -197,6 +198,7 @@ theorem legal_ends {d : Demand (capΘ at4 sat ends)} {st : Shared} (h : Legal 0 
   | endV p => exact fun q hq => (Classical.em (Ended st.S 0 (.endV p : Demand (capΘ at4 sat ends)) q)).elim (fun he => .inl (h.2.2 q hq he)) .inr
   | free p a => exact fun q hq => (Classical.em (Ended st.S 0 (.free p a : Demand (capΘ at4 sat ends)) q)).elim (fun he => .inl (h.2.2 q hq he)) .inr
   | exit => exact fun q hq => (Classical.em (Ended st.S 0 (.exit : Demand (capΘ at4 sat ends)) q)).elim (fun he => .inl (h.2.2 q hq he)) .inr
+  | finish => exact fun q hq => (Classical.em (Ended st.S 0 (.finish : Demand (capΘ at4 sat ends)) q)).elim (fun he => .inl (h.2.2 q hq he)) .inr
   | bootExit => exact fun q hq => (Classical.em (Ended st.S 0 (.bootExit : Demand (capΘ at4 sat ends)) q)).elim (fun he => .inl (h.2.2 q hq he)) .inr
   | release a => exact h.2.2
   | _ => trivial
@@ -218,11 +220,11 @@ theorem Owes.rejects {P : Program (capΘ at4 sat ends) Empty} {k : Event} {σ : 
     · cases hp
 
 omit [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)] in
-/-- **A program that reaches a refused request is accepted in no domain of facts** (B1.7, B4.8), whatever its contracts are. -/
-theorem never_accepted {P : Program (capΘ at4 sat ends) Empty} {m : Mach} {l : List Event} {k : Event} {x : Calls.At} (h : Walked P m l (Refuses P k x)) (hk : k.listed = true) (D : Dom (capΘ at4 sat ends) Empty) :
+/-- **A program without launch that reaches a refused request is accepted in no domain of facts** (B1.7, B4.8), whatever its contracts are. -/
+theorem never_accepted {P : Program (capΘ at4 sat ends) Empty} {m : Mach} {l : List Event} {k : Event} {x : Calls.At} (h : Walked P m l (Refuses P k x)) (hk : k.listed = true) (D : Dom (capΘ at4 sat ends) Empty) (hb : P.Bars false true := by decide) :
     ¬ SafeAccepted D (Ext.empty _) m P := fun hS => by
   obtain ⟨h, σ, hr, -, hx⟩ := h
-  refine (accepted_run hS hr (c := 0)).1 (hx.rejects fun d hd => ?_)
+  refine (accepted_run hS hr (hb.unlaunched hr) (c := 0)).1 (hx.rejects fun d hd => ?_)
   have := hx.1; rw [hd] at this
   cases Option.some.inj this
   cases d <;> first | trivial | cases hk

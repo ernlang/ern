@@ -191,7 +191,7 @@ def boots (A : Fact Θ) : Nat → Shared → Prop
 theorem accepted_by {pacts : Nat → Option (Pact Θ Empty)} {W : Watching Θ} (hW : ∀ t ∈ P.status, t.r ∈ W.dest) (hP : InitContract P) (hs : P.Sited) (hver : ∀ f K, pacts f = some K → ∃ F, P.resolve f = some F ∧ Verified { pacts := pacts, rely := fun _ s s' => s' = s } (Ext.empty Θ) m K F)
     (hch : P.Channeled) (hentry : Fits (Known pacts) alone P.entry) {n : Nat} (h : boots P (wp (byPact pacts W 0) W m 0 (Known pacts) n (.run P.entry) (finish P)) P.prep.length P.initShared) : SafeAccepted (dom pacts W) (Ext.empty Θ) m P := by
   let A : Fact Θ := wp (byPact pacts W 0) W m 0 (Known pacts) n (.run P.entry) (finish P)
-  refine ⟨hP, hs, hver, ⟨fun n _ pt => pt.env = (fun _ => none) ∧ pt.pay = none ∧ n ≤ P.prep.length ∧ boots P A (P.prep.length - n) pt.st, A, finish P none, outs alone (finish P), [], ⟨?_, ?_, ?_, ?_, ?_⟩,
+  refine ⟨hP, hs, hver, nofun, ⟨fun n _ pt => pt.env = (fun _ => none) ∧ pt.pay = none ∧ n ≤ P.prep.length ∧ boots P A (P.prep.length - n) pt.st, A, finish P none, outs alone (finish P), [], ⟨?_, ?_, ?_, ?_, ?_⟩,
     (wp_derives n).1 _ alone _ hentry, fun C' hC => (outs_some hC).2, fun w => rfl, fun _ h => nomatch h⟩, fun t ht k Rs pt hg => hg t.r (hW t ht), hch⟩
   · exact ⟨rfl, rfl, Nat.zero_le _, h⟩
   · exact fun n pt st' h hr => by have hr : st' = pt.st := hr; subst hr; exact h

@@ -16,7 +16,9 @@ contents with the kept authorities is a requirement checked before the operation
 An O4 moves the entries of `V` with the value (`storedInv_transfer`), under the `HXfer` that its legality
 requires; an O8 establishes the passive representation of the stored authority (`storedInv_install`).
 
-Not covered, see `Obligations`: the C5 transfer phases, `issue`, the other effects without a separately
+The transfers of a C5 move the entries of `V` one after the other, each one as an O4 (`storedInv_transfers`, `storedInv_launch`).
+
+Not covered, see `Obligations`: `issue`, the other effects without a separately
 classified write, and the content of Atomic and Synchronized leaves.
 -/
 
@@ -306,10 +308,24 @@ theorem sourceOf_dst {S : SC} (hw : WF3 S.flat) {src dst l : Nat} (hsh : SameSha
   have hrl := kids_nil_iff.1 (List.eq_nil_of_length_eq_zero hk.symm)
   exact ⟨r, sourceOf_corr hw hd (mem_footprint.2 ⟨List.mem_range.1 hr, hrl, hrs⟩) hc⟩
 
+/-- What the effect of an O4 on the contents needs, apart from the rights that legalize it (S1 §63): it is what an O4 and a transfer phase of C5 have in common (S2 C5.2). -/
+structure Conveys (S : SC) (c src dst : Nat) : Prop where
+  live : S.Live c
+  srcUsable : (S.view c).Usable src
+  dstUsable : (S.view c).Usable dst
+  sameShape : SameShape S.P src dst
+  srcInit : ∀ l ∈ region S src, S.I l = .init
+  dstNotInit : ∀ l ∈ region S dst, S.I l ≠ .init
+  disjoint : ¬ overlap S.P src dst
+  dstUsableAfter : (transferEff (S.view c) src dst).Usable dst
+
+theorem transferPre_conveys {k : K} {S : SC} {c src dst : Nat} (hp : TransferPreC k S c src dst) : Conveys S c src dst :=
+  ⟨SC.live_of_hasRight hp.srcRight, hp.srcUsable, hp.dstUsable, hp.sameShape, hp.srcInit, hp.dstNotInit, hp.disjoint, hp.dstUsableAfter⟩
+
 /-- The effect of an O4 on the leaves, the holders and the usability (S1 §63; S2 C2), in terms of the state of
 all contexts. -/
-theorem transfer_facts {k : K} {S : SC} {c src dst : Nat} (hk : KInvCA S)
-    (hp : TransferPreC k S c src dst) :
+theorem conveyed_facts {S : SC} {c src dst : Nat} (hw : WF3 (S.view c))
+    (hp : Conveys S c src dst) :
     (transferEffC S c src dst).P.length = S.P.length ∧
     (∀ l, isLeaf (transferEffC S c src dst).P l ↔ isLeaf S.P l) ∧
     (∀ q l, l ∈ region (transferEffC S c src dst) q ↔ l ∈ region S q) ∧
@@ -319,8 +335,7 @@ theorem transfer_facts {k : K} {S : SC} {c src dst : Nat} (hk : KInvCA S)
     ∀ a q, HeldBy (transferEffC S c src dst) a q ↔
       (HeldBy S a q ∧ ¬ partOf S.P q src) ∨
         ∃ r, HeldBy S a r ∧ partOf S.P r src ∧ corr S.P src dst r = some q := by
-  have hlive : S.Live c := SC.live_of_hasRight hp.srcRight
-  have hw : WF3 (S.view c) := (PreservationAux.view_facts hk hlive).1
+  have hlive : S.Live c := hp.live
   have hP : ∀ l, isLeaf (transferEffC S c src dst).P l ↔ isLeaf S.P l := fun l => by
     show isLeaf (transferEff (S.view c) src dst).P l ↔ isLeaf (S.view c).P l
     simp only [isLeaf, transfer_len, transfer_parentOf]
@@ -350,7 +365,7 @@ theorem transfer_facts {k : K} {S : SC} {c src dst : Nat} (hk : KInvCA S)
         · have hc := hp.sameShape.1 r (List.mem_range.2 hr.1) hr
           obtain ⟨r', hr'⟩ : ∃ r', corr S.P src dst r = some r' := by
             cases h : corr S.P src dst r with
-            | none => rw [show corr (S.view c).P src dst r = none from h] at hc; exact hc.elim
+            | none => rw [h] at hc; exact hc.elim
             | some r' => exact ⟨r', rfl⟩
           simp only [heldIn, hr, ite_true, mvTo, hr', Option.getD_some, Holder.place.injEq]
           constructor
@@ -365,15 +380,27 @@ theorem transfer_facts {k : K} {S : SC} {c src dst : Nat} (hk : KInvCA S)
             · exact h
             · exact absurd hr₂ hr
 
+theorem transfer_facts {k : K} {S : SC} {c src dst : Nat} (hk : KInvCA S)
+    (hp : TransferPreC k S c src dst) :
+    (transferEffC S c src dst).P.length = S.P.length ∧
+    (∀ l, isLeaf (transferEffC S c src dst).P l ↔ isLeaf S.P l) ∧
+    (∀ q l, l ∈ region (transferEffC S c src dst) q ↔ l ∈ region S q) ∧
+    (∀ q, (transferEffC S c src dst).flat.Usable q ↔ S.flat.Usable q) ∧
+    (∀ l, (transferEffC S c src dst).I l =
+      if l ∈ region S dst then .init else if l ∈ region S src then .moved else S.I l) ∧
+    ∀ a q, HeldBy (transferEffC S c src dst) a q ↔
+      (HeldBy S a q ∧ ¬ partOf S.P q src) ∨
+        ∃ r, HeldBy S a r ∧ partOf S.P r src ∧ corr S.P src dst r = some q :=
+  conveyed_facts (PreservationAux.view_facts hk (SC.live_of_hasRight hp.srcRight)).1 (transferPre_conveys hp)
+
 /-- B3.9.1, row of O4: with `HXfer`, a transfer moves the entries of `V` with the value and keeps the four
 components of `StoredInv`. -/
-theorem storedInv_transfer {k : K} {st st' : Shared} {c src dst : Nat} (hk : KInvCA st.S)
-    (hp : TransferPreC k st.S c src dst) (hx : HXfer Θ st.S.P src dst)
+theorem storedInv_conveyed {st st' : Shared} {c src dst : Nat} (hw : WF3 st.S.flat) (hwv : WF3 (st.S.view c))
+    (hp : Conveys st.S c src dst) (hx : HXfer Θ st.S.P src dst)
     (hS : st'.S = transferEffC st.S c src dst) (hV : st'.V = moveContents st.S src dst st.V)
     (hL : HeldAtLeaf st.S) (h : StoredInv Θ st) : StoredInv Θ st' ∧ HeldAtLeaf st'.S := by
-  have hlive : st.S.Live c := SC.live_of_hasRight hp.srcRight
-  have hw : WF3 st.S.flat := hk.1.1.2
-  obtain ⟨-, fL, fR, fU, fI, fH⟩ := transfer_facts hk hp
+  have hlive : st.S.Live c := hp.live
+  obtain ⟨-, fL, fR, fU, fI, fH⟩ := conveyed_facts hwv hp
   have hd : dst < st.S.P.length := hp.dstUsable.lt
   have hdf : st.S.flat.Usable dst := PreservationAux.view_usable_flat hlive hp.dstUsable
   have hsf : st.S.flat.Usable src := PreservationAux.view_usable_flat hlive hp.srcUsable
@@ -463,6 +490,63 @@ theorem storedInv_transfer {k : K} {st st' : Shared} {c src dst : Nat} (hk : KIn
     · exact hL a q ha
     · exact (mem_footprint.1 (onDst (srcHeld ha hr) hc)).2.1
 
+theorem storedInv_transfer {k : K} {st st' : Shared} {c src dst : Nat} (hk : KInvCA st.S)
+    (hp : TransferPreC k st.S c src dst) (hx : HXfer Θ st.S.P src dst)
+    (hS : st'.S = transferEffC st.S c src dst) (hV : st'.V = moveContents st.S src dst st.V)
+    (hL : HeldAtLeaf st.S) (h : StoredInv Θ st) : StoredInv Θ st' ∧ HeldAtLeaf st'.S :=
+  storedInv_conveyed hk.1.1.2 (PreservationAux.view_facts hk (SC.live_of_hasRight hp.srcRight)).1 (transferPre_conveys hp) hx hS hV hL h
+
+/-! ## The transfers of a creation C5 (B7.5; S2 C5) -/
+
+/-- The correspondence of two places reads the parts only (S1 §40, §63.2). -/
+theorem corr_congr {P P' : List Place} (hl : P'.length = P.length) (hp : parentOf P' = parentOf P) (src dst r : Nat) : corr P' src dst r = corr P src dst r := by
+  have hk : ∀ x, kids P' x = kids P x := fun x => by unfold kids; rw [hl, hp]
+  have key : ∀ n r, corrF P' src dst n r = corrF P src dst n r := by
+    intro n
+    induction n with
+    | zero => exact fun _ => rfl
+    | succ n ih => intro r; simp only [corrF, hp, ih, hk]
+  exact key r r
+
+/-- `HXfer` reads the parts of the places only (S1 §40, §63.2). -/
+theorem HXfer.congr {P P' : List Place} (hl : P'.length = P.length) (hp : parentOf P' = parentOf P) {src dst : Nat} (h : HXfer Θ P src dst) : HXfer Θ P' src dst := by
+  intro l hl'
+  rw [corr_congr hl hp]
+  exact h l ((footprint_congr hl hp src) ▸ hl')
+
+/-- Each transfer phase of a C5 conveys its value, its destination being storage of the new frame (S2 C5, items 1 to 4). -/
+theorem valTransfer_conveys {k : K} {fin : S3} {S : SC} {c src dst : Nat} (hp : ValTransferPre k fin S c src dst) (hown : TransferPreserveAux.FrameOwned S.P dst) : Conveys S c src dst :=
+  ⟨SC.live_of_hasRight hp.srcRight, hp.srcUsable, hp.dstUsable, hp.sameShape, hp.srcInit, hp.dstNotInit, hp.disjoint, TransferPreserveAux.transfer_usable_frameOwned hp.dstUsable hown⟩
+
+/-- What a transfer phase of a C5 leaves is again a state where the next one takes place (S2 C5.2). -/
+theorem valTransfer_base {k : K} {fin : S3} {S : SC} {c src dst : Nat} (hk : TransferPreserveAux.KBase S) (hp : ValTransferPre k fin S c src dst) (hown : TransferPreserveAux.FrameOwned S.P dst) :
+    TransferPreserveAux.KBase (transferEffC S c src dst) :=
+  have hc := valTransfer_conveys hp hown
+  TransferPreserveAux.transfer_base hk hc.live hc.srcUsable hc.dstUsable hp.depsValid hc.sameShape hc.disjoint hc.dstUsableAfter
+
+/-- The transfers of a C5 end no storage and revive none (S2 C5; S1 §63). -/
+theorem transfers_usable {k : K} {fin : S3} {c q : Nat} : ∀ {vs : List (Nat × Nat)} {S : SC}, ValTransfersPre k fin c S vs → TransferPreserveAux.KBase S →
+    (∀ v ∈ vs, TransferPreserveAux.FrameOwned S.P v.2) → ((transfersEff c S vs).flat.Usable q ↔ S.flat.Usable q)
+  | [], _, _, _, _ => Iff.rfl
+  | v :: vs, S, ⟨hp, hrest⟩, hk, hown => by
+    have hc := valTransfer_conveys hp (hown v (.head _))
+    exact (transfers_usable (S := transferEffC S c v.1 v.2) hrest (valTransfer_base hk hp (hown v (.head _))) fun w hw => TransferPreserveAux.transfer_frameOwned (hown w (.tail _ hw))).trans
+      ((conveyed_facts (TransferPreserveAux.view_facts_base hk hc.live).1 hc).2.2.2.1 q)
+
+/-- **The transfers of a C5 keep the contents and the stored authorities coherent** (B1-R02; B3.9.1; B7.5, phase 2), one after the other, each one in the state that the earlier ones have left. -/
+theorem storedInv_transfers {k : K} {fin : S3} {c : Nat} : ∀ {vs : List (Nat × Nat)} {st : Shared}, ValTransfersPre k fin c st.S vs → TransferPreserveAux.KBase st.S →
+    (∀ v ∈ vs, TransferPreserveAux.FrameOwned st.S.P v.2) → (∀ v ∈ vs, HXfer Θ st.S.P v.1 v.2) → HeldAtLeaf st.S → StoredInv Θ st →
+    StoredInv Θ ⟨transfersEff c st.S vs, carryContents c st.S vs st.V, st.L⟩ ∧ HeldAtLeaf (transfersEff c st.S vs)
+  | [], _, _, _, _, _, hL, h => ⟨h, hL⟩
+  | v :: vs, st, ⟨hp, hrest⟩, hk, hown, hx, hL, h => by
+    have hc := valTransfer_conveys hp (hown v (.head _))
+    obtain ⟨h₁, h₂⟩ := storedInv_conveyed (st' := ⟨transferEffC st.S c v.1 v.2, moveContents st.S v.1 v.2 st.V, st.L⟩) hk.2.1 (TransferPreserveAux.view_facts_base hk hc.live).1 hc (hx v (.head _)) rfl rfl hL h
+    have hlen : (transferEffC st.S c v.1 v.2).P.length = st.S.P.length := transfer_len (st.S.view c) v.1 v.2
+    have hpar : parentOf (transferEffC st.S c v.1 v.2).P = parentOf st.S.P := transfer_parentOf (st.S.view c) v.1 v.2
+    exact storedInv_transfers (st := ⟨transferEffC st.S c v.1 v.2, moveContents st.S v.1 v.2 st.V, st.L⟩) hrest
+      (valTransfer_base hk hp (hown v (.head _)))
+      (fun w hw => TransferPreserveAux.transfer_frameOwned (hown w (.tail _ hw))) (fun w hw => (hx w (.tail _ hw)).congr hlen hpar) h₂ h₁
+
 /-! ## The installation O8 (S1 §65; B3.9.1) -/
 
 /-- B3.9.1, row of O8: the installation of the authority `x` in the leaf `p` establishes its passive
@@ -547,7 +631,141 @@ theorem storedInv_install {st st' : Shared} {c x p : Nat} (hk : KInvCA st.S) (hp
     · exact hpl
     · exact hL a q ha
 
+/-- A step that adds the locals of a fresh frame (S1 §72; S2 C4): what it adds has neither content nor stored authority, and what exists is kept. -/
+theorem storedInv_fresh {st st' : Shared} {c : Nat} {ps : List Nat} {ls : LocalShape} (hk : KInvCA st.S) (hlive : st.S.Live c) (hsh : ShapeOK st.S.P.length ls.toShape)
+    (hP : st'.S.P = enterP (st.S.view c) ls) (hI : ∀ l, st'.S.I l = if st.S.P.length ≤ l then .uninit else st.S.I l) (hA : st'.S.A = (enterEff (st.S.view c) ps ls).A)
+    (hU : ∀ q, st'.S.flat.Usable q ↔ (enterEff (st.S.view c) ps ls).Usable q) (hV : st'.V = st.V) (hL : HeldAtLeaf st.S) (hs : StoredInv Θ st) :
+    StoredInv Θ st' ∧ HeldAtLeaf st'.S := by
+  have hw : WF3 st.S.flat := hk.1.1.2
+  have hwv : WF3 (st.S.view c) := (PreservationAux.view_facts hk hlive).1
+  have hlen : st.S.P.length = (st.S.view c).P.length := rfl
+  have hH : ∀ a q, HeldBy st'.S a q → HeldBy st.S a q := by
+    rintro a q ⟨y, hy, ya, ho, hh⟩
+    rw [hA] at hy
+    rcases enter_get (s := st.S.view c) (ps := ps) (ls := ls) hy with
+      ⟨-, y₀, hy₀, rfl⟩ | ⟨-, i, -, rfl⟩
+    · split at hh
+      · cases hh
+      · rename_i hn; simp only [hn, ite_false] at ya ho; exact ⟨y₀, hy₀, ya, ho, hh⟩
+    · cases hh
+  have hold : ∀ a q, HeldBy st.S a q → q < st.S.P.length := by
+    rintro a q ⟨y, hy, ya, -, hh⟩
+    have := hw.holders a y hy ya
+    rw [hh] at this; exact this.lt
+  refine ⟨storedInv_same hV (fun l => ?_) hH (fun a q ha l hl => ?_) hs, fun a q ha => ?_⟩
+  · unfold ContentLeaf
+    rw [hP, hU l, hI l]
+    by_cases hl : st.S.P.length ≤ l
+    · simp only [hl, ite_true]
+      refine ⟨fun h => by simp at h, fun h => ?_⟩
+      have := h.2.1.lt
+      exact absurd this (Nat.not_lt.2 hl)
+    · have hl' : l < (st.S.view c).P.length := Nat.lt_of_not_le hl
+      simp only [hl, ite_false]
+      rw [enter_isLeaf_old hsh hl']
+      have : (enterEff (st.S.view c) ps ls).Usable l ↔ st.S.flat.Usable l :=
+        ⟨fun h => PreservationAux.view_usable_flat hlive (enter_usable_back hwv h hl'),
+          fun h => enter_usable_old ((usable_mem_congr (t := st.S.flat) (F' := (st.S.view c).F)
+            fun _ => SC.mem_view_F hlive).2 h)⟩
+      rw [this]; exact Iff.rfl
+  · rw [hP] at hl
+    have hl₀ := (enter_footprint_old (s := st.S.view c) hsh (hold a q ha) l).1 hl
+    refine ⟨hl₀, fun hi => ?_⟩
+    have := (mem_footprint.1 hl₀).1
+    have hn : ¬ st.S.P.length ≤ l := Nat.not_le.2 this
+    rw [hI l]; simp only [hn, ite_false]; exact hi
+  · have ha₀ := hH a q ha
+    rw [hP]; exact (enter_isLeaf_old (s := st.S.view c) hsh (hold a q ha₀)).2
+      (hL a q ha₀)
+
+/-- A step that ends the frame of a context (S1 §73; S2 C6, C7): the leaves that die lose their entries, the authorities of the frame are released and the others are reanchored. -/
+theorem storedInv_leave {st st' : Shared} {c : Nat} (hP : st'.S.P = st.S.P) (hI : st'.S.I = st.S.I) (hdd : st'.S.dead = st.S.dead) (hA : st'.S.A = (exitEff (st.S.view c)).A)
+    (hF : ∀ f ∈ st'.S.frames, f ∈ st.S.frames) (hV : st'.V = dropContents st.S st'.S [] st.V) (hL : HeldAtLeaf st.S) (hs : StoredInv Θ st) :
+    StoredInv Θ st' ∧ HeldAtLeaf st'.S := by
+  have hH : ∀ a q, HeldBy st'.S a q → HeldBy st.S a q := by
+    rintro a q ⟨y, hy, ya, ho, hh⟩
+    rw [hA] at hy
+    obtain ⟨y₀, hy₀, rfl⟩ := exit_get (s := st.S.view c) hy
+    refine ⟨y₀, hy₀, exitG_active' hy₀ ya, ?_, ?_⟩
+    · refine fun hn => ho ?_
+      rcases exitG_origin (s := st.S.view c) (F₀ := (st.S.view c).F.tail) (a := a) (y := y₀)
+        with e | ⟨-, hne, -⟩
+      · rw [e]; exact hn
+      · exact absurd hn hne
+    · rw [← hh]; exact (exitG_same _ _ _ _).2.2.symm
+  refine ⟨storedInv_drop (ended := []) hV hP (fun q hq => ?_) (fun l => by rw [hI]; rfl) (fun a q ha => ⟨hH a q ha, by simp⟩) hs, fun a q ha => ?_⟩
+  · exact S3.Usable.mono (s' := st'.S.flat) (s := st.S.flat) hP hF (fun q h => (congrFun hdd q).symm.trans h) hq
+  · have := hL a q (hH a q ha); rw [hP]; exact this
+
 /-! ## Preservation (B1.1.5, B1.4.5) -/
+
+/-- The usable places after a C4 (S2 C4; S1 §72): those of the state of the creation, seen from the creator. -/
+theorem spawn_usable {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} (hk : KInvCA S) (hcl : S.stk c ≠ []) (q : Nat) :
+    (spawnEff S c ps ls).flat.Usable q ↔ (enterEff (S.view c) ps ls).Usable q := by
+  refine usable_mem_congr (t := enterEff (S.view c) ps ls) (F' := (spawnEff S c ps ls).frames) fun f => ?_
+  rw [(PreservationAux.spawn_push (ps := ps) (ls := ls) hk.1.1.1 hcl).mem f]
+  show _ ↔ f ∈ S.nF :: (S.view c).F
+  rw [List.mem_cons, SC.mem_view_F (SC.live_of_stk hcl)]
+
+/-- What the phases of a C5 start from (S2 C5.1–2): the state of the creation, and destinations that are storage of the new frame. -/
+theorem launch_base {k : K} {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} {vs : List (Nat × Nat)} (hk : KInvCA S) (hp : SpawnValPre k S c ps ls vs) :
+    TransferPreserveAux.KBase (spawnCreate S c ls) ∧ ∀ v ∈ vs, TransferPreserveAux.FrameOwned (spawnCreate S c ls).P v.2 :=
+  ⟨TransferPreserveAux.spawn_base hk hp.creatorLive (fun _ h => absurd h List.not_mem_nil) hp.localsOK, fun w hw => TransferPreserveAux.spawn_frameOwned (hp.freshDst w hw)⟩
+
+/-- **A launch ends no storage and revives none** (B7.5; S2 C4, C5): the existing places keep their usability. -/
+theorem launch_usable {k : K} {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} {vs : List (Nat × Nat)} (hk : KInvCA S) (hp : LaunchPre k S c ps ls vs) {q : Nat} (hq : q < S.P.length) :
+    (launchEff S c ps ls vs).flat.Usable q ↔ S.flat.Usable q := by
+  have made : ∀ ps, S.stk c ≠ [] → ((spawnEff S c ps ls).flat.Usable q ↔ S.flat.Usable q) := fun ps hcl => by
+    have hl := SC.live_of_stk hcl
+    have view : (S.view c).Usable q ↔ S.flat.Usable q := usable_mem_congr (t := S.flat) (F' := (S.view c).F) fun _ => SC.mem_view_F hl
+    rw [spawn_usable hk hcl, ← view]
+    exact ⟨fun h => enter_usable_back (PreservationAux.view_facts hk hl).1 h hq, enter_usable_old⟩
+  cases vs with
+  | nil => exact made ps hp.creatorLive
+  | cons v vs =>
+    have hp : SpawnValPre k S c ps ls (v :: vs) := hp
+    obtain ⟨h₁, h₂⟩ := launch_base hk hp
+    have hy : (yieldEff (transfersEff c (spawnCreate S c ls) (v :: vs)) ps S.nF).flat.Usable q ↔ (transfersEff c (spawnCreate S c ls) (v :: vs)).flat.Usable q :=
+      S3.Usable.congr (s := (transfersEff c (spawnCreate S c ls) (v :: vs)).flat) (s' := (yieldEff (transfersEff c (spawnCreate S c ls) (v :: vs)) ps S.nF).flat) rfl rfl rfl
+    exact hy.trans ((transfers_usable hp.transfers h₁ h₂).trans (made [] hp.creatorLive))
+
+/-- **The creation of a context keeps the contents coherent** (B1-R02; B7.5; S2 C4, C5): the fresh locals have no content, each transfer moves its entries with the value, the yielded authorities
+change their holder, which was a frame, and no stored authority moves but with its place. -/
+theorem storedInv_launch {st st' : Shared} {c : Nat} {ps : List Nat} {s : UnitShape} {vs : List (Nat × Nat × Nat)} (hk : KInvCA st.S)
+    (hp : LaunchPre Θ.ks.toK st.S c ps (s.at st.S.P.length) (boards st.S vs)) (hx : ∀ v ∈ boards st.S vs, HXfer Θ (spawnCreate st.S c (s.at st.S.P.length)).P v.1 v.2)
+    (hS : st'.S = launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)) (hV : st'.V = carryContents c (spawnCreate st.S c (s.at st.S.P.length)) (boards st.S vs) st.V)
+    (hL : HeldAtLeaf st.S) (hs : StoredInv Θ st) : StoredInv Θ st' ∧ HeldAtLeaf st'.S := by
+  generalize s.at st.S.P.length = ls at hp hx hS hV
+  -- the creation alone
+  have created : ∀ (ps : List Nat) {st₁ : Shared}, st.S.stk c ≠ [] → ShapeOK st.S.P.length ls.toShape → st₁.S = spawnEff st.S c ps ls → st₁.V = st.V → StoredInv Θ st₁ ∧ HeldAtLeaf st₁.S := by
+    intro ps st₁ hcl hsh hS' hV
+    have hlive : st.S.Live c := SC.live_of_stk hcl
+    exact storedInv_fresh (ps := ps) hk hlive hsh (by rw [hS']; rfl) (fun l => by rw [hS']; rfl) (by rw [hS']; rfl) (fun q => by rw [hS']; exact spawn_usable hk hcl q) hV hL hs
+  cases hb : boards st.S vs with
+  | nil => rw [hb] at hp hS hV; exact created ps hp.creatorLive hp.localsOK hS hV
+  | cons v l =>
+    rw [hb] at hp hS hV hx
+    have hp : SpawnValPre Θ.ks.toK st.S c ps ls (v :: l) := hp
+    have hS : st'.S = yieldEff (transfersEff c (spawnCreate st.S c ls) (v :: l)) ps st.S.nF := hS
+    obtain ⟨h₁, h₂⟩ := created [] (st₁ := ⟨spawnCreate st.S c ls, st.V, st.L⟩) hp.creatorLive hp.localsOK rfl rfl
+    obtain ⟨hb₀, hown⟩ := launch_base hk hp
+    obtain ⟨h₃, h₄⟩ := storedInv_transfers (st := ⟨spawnCreate st.S c ls, st.V, st.L⟩) hp.transfers hb₀ hown hx h₂ h₁
+    -- the yield
+    have hH : ∀ a q, HeldBy st'.S a q → HeldBy (transfersEff c (spawnCreate st.S c ls) (v :: l)) a q := by
+      rintro a q ⟨y, hy, ya, ho, hh⟩
+      rw [hS] at hy
+      have hy : (mapI (TransferPreserveAux.yieldF ps st.S.nF) 0 (transfersEff c (spawnCreate st.S c ls) (v :: l)).A)[a]? = some y := hy
+      rw [getElem?_mapI] at hy
+      obtain ⟨y₀, hy₀, rfl⟩ := Option.map_eq_some_iff.1 hy
+      unfold TransferPreserveAux.yieldF at ya ho hh
+      split at hh
+      · cases hh
+      · rename_i hn; simp only [hn, ite_false] at ya ho; exact ⟨y₀, hy₀, ya, ho, hh⟩
+    refine ⟨storedInv_same (hV.trans rfl) (fun q => ?_) hH (fun a q _ l hl => ?_) h₃, fun a q ha => ?_⟩
+    · have hu : st'.S.flat.Usable q ↔ (transfersEff c (spawnCreate st.S c ls) (v :: l)).flat.Usable q := by rw [hS]; exact S3.Usable.congr (s := (transfersEff c (spawnCreate st.S c ls) (v :: l)).flat) (s' := (yieldEff (transfersEff c (spawnCreate st.S c ls) (v :: l)) ps st.S.nF).flat) rfl rfl rfl
+      unfold ContentLeaf; rw [hu, hS]; exact Iff.rfl
+    · rw [hS] at hl ⊢; exact ⟨hl, id⟩
+    · have := h₄ a q (hH a q ha); rw [hS]; exact this
 
 /-- B1.1.5, B1.4.5: every successful transition of a represented operation preserves the four
 components of `StoredInv` and `HeldAtLeaf`. The conclusion is not a premise under another form: the
@@ -605,60 +823,36 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
     · have := hL a q ((hH a q).1 ha); rw [hS']; show isLeaf t.P q; rw [e₁]; exact this
   have entered : ∀ {ps : List Nat} {ls : LocalShape}, EnterPreC st.S c ps ls → st'.S = enterEffC st.S c ps ls → st'.V = st.V →
       StoredInv Θ st' ∧ HeldAtLeaf st'.S := by
-    intro ps ls hpre hS hV
-    have hS' : st'.S = enterEffC st.S c ps ls := hS
+    intro ps ls hpre hS' hV
     have hlive : st.S.Live c := SC.live_of_stk hpre.callerLive
-    have hwv : WF3 (st.S.view c) := (PreservationAux.view_facts hk hlive).1
     have hpush := PreservationAux.enter_push (ps := ps) (ls := ls) hfr hpre.callerLive
-    have hlen : st.S.P.length = (st.S.view c).P.length := rfl
-    have hU : ∀ q, st'.S.flat.Usable q ↔ (enterEff (st.S.view c) ps ls).Usable q := by
-      intro q; rw [hS']
-      refine usable_mem_congr (t := enterEff (st.S.view c) ps ls)
-        (F' := (enterEffC st.S c ps ls).frames) fun f => ?_
-      rw [hpush.mem f]
-      show _ ↔ f ∈ st.S.nF :: (st.S.view c).F
-      rw [List.mem_cons, SC.mem_view_F hlive]
-    have hP : st'.S.P = enterP (st.S.view c) ls := by rw [hS']; rfl
-    have hI : ∀ l, st'.S.I l = if st.S.P.length ≤ l then .uninit else st.S.I l := by
-      intro l; rw [hS']; rfl
-    have hH : ∀ a q, HeldBy st'.S a q → HeldBy st.S a q := by
-      rintro a q ⟨y, hy, ya, ho, hh⟩
-      rw [hS'] at hy
-      rcases enter_get (s := st.S.view c) (ps := ps) (ls := ls) hy with
-        ⟨-, y₀, hy₀, rfl⟩ | ⟨-, i, -, rfl⟩
-      · split at hh
-        · cases hh
-        · rename_i hn; simp only [hn, ite_false] at ya ho; exact ⟨y₀, hy₀, ya, ho, hh⟩
-      · cases hh
-    have hold : ∀ a q, HeldBy st.S a q → q < st.S.P.length := by
-      rintro a q ⟨y, hy, ya, -, hh⟩
-      have := hw.holders a y hy ya
-      rw [hh] at this; exact this.lt
-    refine ⟨storedInv_same hV (fun l => ?_) hH (fun a q ha l hl => ?_) hs, fun a q ha => ?_⟩
-    · unfold ContentLeaf
-      rw [hP, hU l, hI l]
-      by_cases hl : st.S.P.length ≤ l
-      · simp only [hl, ite_true]
-        refine ⟨fun h => by simp at h, fun h => ?_⟩
-        have := h.2.1.lt
-        exact absurd this (Nat.not_lt.2 hl)
-      · have hl' : l < (st.S.view c).P.length := Nat.lt_of_not_le hl
-        simp only [hl, ite_false]
-        rw [enter_isLeaf_old hpre.localsOK hl']
-        have : (enterEff (st.S.view c) ps ls).Usable l ↔ st.S.flat.Usable l :=
-          ⟨fun h => PreservationAux.view_usable_flat hlive (enter_usable_back hwv h hl'),
-            fun h => enter_usable_old ((usable_mem_congr (t := st.S.flat) (F' := (st.S.view c).F)
-              fun _ => SC.mem_view_F hlive).2 h)⟩
-        rw [this]; exact Iff.rfl
-    · rw [hP] at hl
-      have hl₀ := (enter_footprint_old (s := st.S.view c) hpre.localsOK (hold a q ha) l).1 hl
-      refine ⟨hl₀, fun hi => ?_⟩
-      have := (mem_footprint.1 hl₀).1
-      have hn : ¬ st.S.P.length ≤ l := Nat.not_le.2 this
-      rw [hI l]; simp only [hn, ite_false]; exact hi
-    · have ha₀ := hH a q ha
-      rw [hP]; exact (enter_isLeaf_old (s := st.S.view c) hpre.localsOK (hold a q ha₀)).2
-        (hL a q ha₀)
+    refine storedInv_fresh (ps := ps) hk hlive hpre.localsOK (by rw [hS']; rfl) (fun l => by rw [hS']; rfl) (by rw [hS']; rfl) (fun q => ?_) hV hL hs
+    rw [hS']
+    refine usable_mem_congr (t := enterEff (st.S.view c) ps ls) (F' := (enterEffC st.S c ps ls).frames) fun f => ?_
+    rw [hpush.mem f]
+    show _ ↔ f ∈ st.S.nF :: (st.S.view c).F
+    rw [List.mem_cons, SC.mem_view_F hlive]
+  have ended : st'.S = exitEffC st.S c → (st.S.stk c).tail ≠ [] → st'.V = dropContents st.S st'.S [] st.V → StoredInv Θ st' ∧ HeldAtLeaf st'.S := fun hS' hcall hV =>
+    storedInv_leave (c := c) (by rw [hS']; rfl) (by rw [hS']; rfl) (by rw [hS']; rfl) (by rw [hS']; rfl) (fun f hf => exit_frames_sub hfr.nodup hcall (by rw [← hS']; exact hf)) hV hL hs
+  have released : ∀ a : Nat, st'.S = st.S.set (releaseEff (st.S.view c) a) → st'.V = st.V → StoredInv Θ st' ∧ HeldAtLeaf st'.S := by
+    intro a hS' hV
+    cases hx : (st.S.view c).A[a]? with
+    | none => exact unchanged (hS'.trans (by unfold releaseEff; rw [hx]; rfl)) hV
+    | some x =>
+      have hH : ∀ b q, HeldBy st'.S b q → HeldBy st.S b q := by
+        rintro b q ⟨y, hy, ya, ho, hh⟩
+        rw [hS', releaseEff_eq hx] at hy
+        rcases (set_get (lt_of_getElem? hx)).symm.trans hy |> fun e => (by
+          split at e
+          · cases e; cases ya
+          · exact e : (st.S.view c).A[b]? = some y) with hy₀
+        exact ⟨y, hy₀, ya, ho, hh⟩
+      refine ⟨storedInv_same hV (fun l => ?_) hH (fun b q _ l hl => ?_) hs, fun b q hb => ?_⟩
+      · have hu : st'.S.flat.Usable l ↔ st.S.flat.Usable l := by
+          rw [hS', releaseEff_eq hx]; refine S3.Usable.congr ?_ ?_ ?_ <;> rfl
+        unfold ContentLeaf; rw [hu, hS', releaseEff_eq hx]; exact Iff.rfl
+      · rw [hS', releaseEff_eq hx] at hl ⊢; exact ⟨hl, id⟩
+      · have := hL b q (hH b q hb); rw [hS', releaseEff_eq hx]; exact this
   cases r with
   | value τ v => exact unchanged hS hV
   | pure f args => exact unchanged hS hV
@@ -705,23 +899,7 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
     · rw [hS'] at ha ⊢; exact hL a q (endV_held ha).1
   | bootDerive src rg m => exact derived hS hV
   | derive a p m => exact derived hS hV
-  | release a =>
-    have hS' : st'.S = st.S.set (releaseEff (st.S.view c) a) := hS
-    obtain ⟨x, hx, -⟩ := hpre.active
-    have hH : ∀ b q, HeldBy st'.S b q → HeldBy st.S b q := by
-      rintro b q ⟨y, hy, ya, ho, hh⟩
-      rw [hS', releaseEff_eq hx] at hy
-      rcases (set_get (lt_of_getElem? hx)).symm.trans hy |> fun e => (by
-        split at e
-        · cases e; cases ya
-        · exact e : (st.S.view c).A[b]? = some y) with hy₀
-      exact ⟨y, hy₀, ya, ho, hh⟩
-    refine ⟨storedInv_same hV (fun l => ?_) hH (fun b q _ l hl => ?_) hs, fun b q hb => ?_⟩
-    · have hu : st'.S.flat.Usable l ↔ st.S.flat.Usable l := by
-        rw [hS', releaseEff_eq hx]; refine S3.Usable.congr ?_ ?_ ?_ <;> rfl
-      unfold ContentLeaf; rw [hu, hS', releaseEff_eq hx]; exact Iff.rfl
-    · rw [hS', releaseEff_eq hx] at hl ⊢; exact ⟨hl, id⟩
-    · have := hL b q (hH b q hb); rw [hS', releaseEff_eq hx]; exact this
+  | release a => exact released a hS hV
   | split a p rs =>
     have hS' : st'.S = st.S.set (splitEff (st.S.view c) a (splitRegions st.S rs)) := hS
     have hH : ∀ b q, HeldBy st'.S b q → HeldBy st.S b q := by
@@ -805,26 +983,23 @@ theorem storedInv_preserved {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs
     · have := hL b q (hH b q hb); rw [hS']; exact this
   | bootEnter ps ls => exact entered hpre hS hV
   | enter ps s => exact entered hpre hS hV
-  | bootExit | exit =>
-    have hS' : st'.S = exitEffC st.S c := hS
-    have hH : ∀ a q, HeldBy st'.S a q → HeldBy st.S a q := by
-      rintro a q ⟨y, hy, ya, ho, hh⟩
-      rw [hS'] at hy
-      obtain ⟨y₀, hy₀, rfl⟩ := exit_get (s := st.S.view c) hy
-      refine ⟨y₀, hy₀, exitG_active' hy₀ ya, ?_, ?_⟩
-      · refine fun hn => ho ?_
-        rcases exitG_origin (s := st.S.view c) (F₀ := (st.S.view c).F.tail) (a := a) (y := y₀)
-          with e | ⟨-, hne, -⟩
-        · rw [e]; exact hn
-        · exact absurd hn hne
-      · rw [← hh]; exact (exitG_same _ _ _ _).2.2.symm
-    refine ⟨storedInv_drop (ended := []) (by rw [hV, hS]; rfl) (by rw [hS']; rfl)
-      (fun q hq => ?_) (fun l => by rw [hS']; rfl) (fun a q ha => ⟨hH a q ha, by simp⟩) hs,
-      fun a q ha => ?_⟩
-    · rw [hS'] at hq
-      exact S3.Usable.mono (s' := (exitEffC st.S c).flat) (s := st.S.flat) rfl
-        (fun f hf => exit_frames_sub hfr.nodup hpre.hasCaller hf) (fun _ h => h) hq
-    · have := hL a q (hH a q ha); rw [hS']; exact this
+  | bootExit | exit => exact ended hS hpre.hasCaller (by rw [hV, hS]; rfl)
+  | finish =>
+    have hS' : st'.S = termEffC st.S c := hS
+    refine storedInv_leave (c := c) (by rw [hS']; rfl) (by rw [hS']; rfl) (by rw [hS']; rfl) (by rw [hS']; rfl) (fun f hf => ?_) (by rw [hV, hS]; rfl) hL hs
+    rw [hS'] at hf
+    have hpar : st.S.ctxParent c ≠ none := fun e => by have := hpre.hasParent; rw [e] at this; exact this
+    exact (((termEffC_pop hfr.nodup hpre.initialOnly hpar).mem_frames hfr.nodup).1 hf).1
+  | launch ps s vs => exact storedInv_launch hk hpre hc.2.1 hS hV hL hs
+  | mutex op =>
+    cases op with
+    | create m | recover m => exact unchanged hS hV
+    | unlock m g => exact released g.1 hS hV
+    | acquire m sh =>
+      simp only [effS] at hS
+      split at hS
+      · exact derived hS hV
+      · exact unchanged hS hV
 
 /-- O9 (B1.4.2–5, row Read): a successful ordinary read changes no shared component, and its
 result is, on each ordinary leaf of the region, the content of `V` at this transition. -/
@@ -1000,13 +1175,13 @@ theorem succ_quiet {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
 
 variable (Θ) in
 /-- The check of the coverage of a request (B3.9.1; B1 E37): the target of an O8 and every leaf of the source and
-of the destination of an O4 are ordinary. An O4 or an O8 on an observed leaf would give it a content without
+of the destination of an O4, or of a transfer of a C5, are ordinary. An O4 or an O8 on an observed leaf would give it a content without
 an actual write observation, which `V` does not represent. The other represented operations need no check:
-`covered_effect` shows that they give no content to an observed leaf, except by an actual write. The
-creation phases and C5 are outside the represented operations (`Obligations`). -/
+`covered_effect` shows that they give no content to an observed leaf, except by an actual write. -/
 def Covered (S : SC) : Demand Θ → Prop
   | .install _ _ p => Ordinary Θ p
   | .transfer _ src _ dst => ∀ l ∈ region S src ++ region S dst, Ordinary Θ l
+  | .launch _ s vs => ∀ v ∈ boards S vs, ∀ l ∈ footprint (enterP S.flat (s.at S.P.length)) v.1 ++ footprint (enterP S.flat (s.at S.P.length)) v.2, Ordinary Θ l
   | _ => True
 
 instance (S : SC) (r : Demand Θ) : Decidable (Covered Θ S r) := by
@@ -1018,6 +1193,20 @@ judgment on its facts: it is neither a condition of `Legal` nor a filter of tran
 def NoUncoveredAt {X : Type} (m : Mach) (c : Nat) (A : Env → Shared → Prop) (h : Head Θ X) : Prop :=
   ∀ env st, A env st → ∀ r, h.request env = some (.core r) → ∀ o w st', Adm m r st o →
     Succ c r st o w st' → Covered Θ st.S r
+
+/-- The transfers of a C5 change the initialization of their sources and destinations only (S2 C5.2). -/
+theorem transfers_init {c l : Nat} : ∀ {vs : List (Nat × Nat)} {S : SC}, (∀ v ∈ vs, l ∉ region S v.1 ∧ l ∉ region S v.2) → (transfersEff c S vs).I l = S.I l
+  | [], _, _ => rfl
+  | v :: vs, S, h => by
+    obtain ⟨h₁, h₂⟩ := h v (.head _)
+    have hlen : (transferEffC S c v.1 v.2).P.length = S.P.length := transfer_len (S.view c) v.1 v.2
+    have hpar : parentOf (transferEffC S c v.1 v.2).P = parentOf S.P := transfer_parentOf (S.view c) v.1 v.2
+    have ih := transfers_init (c := c) (l := l) (vs := vs) (S := transferEffC S c v.1 v.2) fun w hw => by
+      unfold region; rw [footprint_congr hlen hpar, footprint_congr hlen hpar]; exact h w (.tail _ hw)
+    show (transfersEff c (transferEffC S c v.1 v.2) vs).I l = _
+    rw [ih]
+    show (if l ∈ footprint S.P v.2 then InitSt.init else if l ∈ footprint S.P v.1 then .moved else S.I l) = _
+    simp [show l ∉ footprint S.P v.1 from h₁, show l ∉ footprint S.P v.2 from h₂]
 
 /-- A covered step gives a content to an observed leaf, or moves one away, only by an actual write observation
 on it (B3.9.1): O10, O11 or a successful comparison. An O3, an O9, an O12, an O13 and an O7 establish none. -/
@@ -1071,6 +1260,24 @@ theorem covered_effect {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w 
   | endV p => exact lost (q := l ∈ footprint st.S.P p) (by rw [hS]; rfl)
   | alloc pr ow s => exact lost (q := st.S.P.length ≤ l) (by rw [hS]; rfl)
   | bootEnter ps ls | enter ps s => exact lost (q := st.S.P.length ≤ l) (by rw [hS]; rfl)
+  | launch ps s vs =>
+    refine lost (q := st.S.P.length ≤ l) ?_
+    have hc : ∀ v ∈ boards st.S vs, ∀ l ∈ footprint (enterP st.S.flat (s.at st.S.P.length)) v.1 ++ footprint (enterP st.S.flat (s.at st.S.P.length)) v.2, Ordinary Θ l := hc
+    rw [show st'.S = launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs) from hS]
+    cases hb : boards st.S vs with
+    | nil => rfl
+    | cons v w =>
+      rw [hb] at hc
+      show (transfersEff c (spawnCreate st.S c (s.at st.S.P.length)) (v :: w)).I l = _
+      rw [transfers_init (fun x hx => ⟨fun h => hl (hc x hx l (List.mem_append_left _ h)), fun h => hl (hc x hx l (List.mem_append_right _ h))⟩)]
+      rfl
+  | mutex op =>
+    refine same ?_
+    rw [hS]
+    cases op with
+    | create | recover => rfl
+    | acquire => simp only [effS]; split <;> rfl
+    | unlock m g => show (releaseEff (st.S.view c) g.1).I l = _; unfold releaseEff; split <;> rfl
   | _ => exact same (by rw [hS]; rfl)
 
 /-! ## Along an execution -/

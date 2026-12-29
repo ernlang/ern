@@ -395,10 +395,10 @@ theorem Declared.prov_leaf {S : SC} (h : Opened s S) : isLeaf S.P R.prov ∧ R.p
   exact ⟨by rwa [Nat.zero_add] at this, hlt⟩
 
 theorem Declared.step₁ : Step (framed s env a R.prov v D) (.empty Θ) .typed (framed s env a R.prov v D).init
-    (.op 0 (.core (.bootEnter [] s)) .none (labels (framed s env a R.prov v D).initShared.S 0 (.bootEnter [] s : Demand Θ) .none) none)
+    (.op 0 (.core (.bootEnter [] s)) .none (labels (framed s env a R.prov v D).initShared 0 (.bootEnter [] s : Demand Θ) .none) none)
     (.running (lone ⟨.entry, env, none, .run (framed s env a R.prov v D).entry, [], 0⟩ (framed₁ Θ s))) := by
   have := step_core (P := framed s env a R.prov v D) (E := .empty Θ) (m := .typed) (σ := (framed s env a R.prov v D).init) (c := 0) (q := bootCtl)
-    (d := .bootEnter [] s) (o := .none) rfl rfl hD.enter_legal trivial id ⟨rfl, trivial⟩
+    (d := .bootEnter [] s) (o := .none) trivial rfl rfl hD.enter_legal trivial id ⟨rfl, trivial⟩
   rw [show (framed s env a R.prov v D).init = lone bootCtl (framed s env a R.prov v D).initShared from rfl, lone_next] at this
   exact this
 
@@ -429,7 +429,7 @@ theorem Declared.run (hi : ContentInv Θ (framed₁ Θ s)) : ∃ h, Run (Step (f
     rwa [lone_next] at this
   have hw := step_core (P := framed s env a R.prov v D) (E := .empty Θ) (m := .typed) (c := 0)
     (σ := lone ⟨.entry, env, none, .run (.op (.write (.lit (.desig a R.prov)) (.lit (.data [v]))) none .skip .skip), [.seq D], 0⟩ (framed₁ Θ s))
-    (d := .write a R.prov [v]) (o := .none) rfl rfl (hD.write_legal hi) trivial id ⟨rfl, trivial⟩
+    (d := .write a R.prov [v]) (o := .none) trivial rfl rfl (hD.write_legal hi) trivial id ⟨rfl, trivial⟩
   rw [lone_next] at hw
   exact ⟨_, .cons hD.step₁ (.cons (tau rfl) (.cons hw (.cons (tau rfl) (.nil _))))⟩
 
@@ -512,7 +512,7 @@ theorem Declared.entered (hf : D.Formed [] false) (ht : D.Tidy R) :
   have hi := hD.inv₂ hP
   obtain ⟨h, hr⟩ := hD.run (hD.inv₁ hP)
   refine ⟨⟨controlLive_run (Ext.empty_lawful _) (init_contentInv hP).2 hr, hi.kernel, fun d hd => ite_eq_right hd, rfl, trivial, rfl, rfl, ht, hD.env,
-    fun _ h => (nomatch h), ⟨[0], ho.stk 0⟩, fun x hx => ?_, (hD.init₂ _).trans (ite_eq_left rfl), fun x hx => ?_⟩, hf, _, _, hD.track hi⟩
+    fun _ h => (nomatch h), ⟨[0], ho.stk 0⟩, fun x hx => ?_, (hD.init₂ _).trans (ite_eq_left rfl), fun x hx => ?_⟩, rfl, hf, _, _, hD.track hi⟩
   · obtain ⟨h₁, h₂⟩ := hD.reserved x hx
     obtain ⟨h₃, h₄⟩ := List.mem_filter.1 h₁
     have hlt := List.mem_range.1 h₃

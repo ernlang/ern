@@ -237,7 +237,7 @@ theorem asking_accepted {m : Mach} {F : Func Θa Empty} (hn : F.name = 1) (hV : 
     rw [hf]
     exact ite_eq_left hV.formed
   have hsig : (asking F).sigs 1 = some asks := by unfold Program.sigs; rw [hres]; exact congrArg some hV.sig
-  refine ⟨asking_init F, ⟨?_, fun G hG => ?_⟩, fun f K hK => ?_, ⟨fun n pt => pt = ⟨fun _ => none, none, if n = 0 then s₀ else s₁⟩, M₀, M₆, one M₆, [], ⟨⟨rfl, rfl⟩, fun n pt st' h hr => (by have hr : st' = pt.st := hr; subst hr; exact h), ?_, ?_, ?_⟩,
+  refine ⟨asking_init F, ⟨?_, fun G hG => ?_⟩, fun f K hK => ?_, nofun, ⟨fun n pt => pt = ⟨fun _ => none, none, if n = 0 then s₀ else s₁⟩, M₀, M₆, one M₆, [], ⟨⟨rfl, rfl⟩, fun n pt st' h hr => (by have hr : st' = pt.st := hr; subst hr; exact h), ?_, ?_, ?_⟩,
     asked_derived, fun _ h => by cases h; rfl, fun _ => rfl, settled_nil _⟩, nofun, nofun⟩
   · exact .seq (.site (s := again 10 11) (g := asks) hsig (by decide) (by decide) fun w hw => by rw [List.mem_singleton.1 hw]; exact .skip) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.cond .trap .skip)))
   · rw [List.mem_singleton.1 hG]
@@ -365,7 +365,7 @@ theorem private_apart : probe.sig = direct.sig ∧ probe.frame ≠ direct.frame 
 
 /-- **Substitution** (B4.8; B4-O20): the caller stays accepted when the recursive function is replaced by the other one, without a new derivation of the caller. -/
 theorem direct_accepted (m : Mach) : SafeAccepted top (Ext.empty Θa) m ((asking probe).implementing 1 direct) :=
-  substitution (probe_accepted m) (K := answers) rfl (direct_verified m) rfl
+  substitution (probe_accepted m) (K := answers) rfl (direct_verified m) nofun rfl
 
 /-! ## A violation of the contract -/
 
@@ -407,7 +407,7 @@ theorem three_unverified (m : Mach) : ¬ Verified table (Ext.empty Θa) m answer
       split at hc
       · assumption
       · exact hc.elim
-    obtain ⟨-, -, -, -, -, -, -, -, L, hL⟩ := accepted_stop (asking_accepted rfl hV) hr (.trap hq (by rw [hph]; trivial) hcur)
+    obtain ⟨-, -, -, -, -, -, -, -, L, hL⟩ := accepted_stop (asking_accepted rfl hV) hr (accepted_unlaunched (asking_accepted rfl hV) (fun _ => rfl) hr) (.trap hq (by rw [hph]; trivial) hcur)
     exact hL
 
 /-! ## The computed verdict -/

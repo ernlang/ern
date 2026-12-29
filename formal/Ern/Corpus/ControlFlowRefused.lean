@@ -1,3 +1,4 @@
+import Ern.ControlFlow.Sequential
 import Ern.Corpus.ControlFlowPaths
 import Ern.Corpus.ControlFlowEndings
 
@@ -153,8 +154,8 @@ theorem leaving_run {P : Program (capΘ at4 sat ends) Empty} {f g n : Nat} {a : 
 
 /-- The table of an accepted program gives a contract to each function that its execution has entered (B4.3). -/
 theorem entered_pact {Θ : Contracts} {P : Program Θ Empty} {m : Mach} {D : Dom Θ Empty} (hS : SafeAccepted D (Ext.empty Θ) m P) {hs : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)}
-    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) hs (.running σ)) {q : Ctl Θ Empty} (hq : σ.Q 0 = some q) (hph : q.phase = .entry) {I : Invocation} {ks : List (Kont Θ Empty)} (hk : q.kont = .frame I :: ks) : ∃ K, D.pacts I.fn = some K := by
-  obtain ⟨h₀, h₁, os, -, hm, -⟩ := accepted_calls hS hr hq (by rw [hph]; trivial)
+    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) hs (.running σ)) (hone : Unlaunched hs) {q : Ctl Θ Empty} (hq : σ.Q 0 = some q) (hph : q.phase = .entry) {I : Invocation} {ks : List (Kont Θ Empty)} (hk : q.kont = .frame I :: ks) : ∃ K, D.pacts I.fn = some K := by
+  obtain ⟨h₀, h₁, os, -, hm, -⟩ := accepted_calls hS hr hone hq (by rw [hph]; trivial)
   have hn := hm.contracts
   rw [hk] at hn
   match os, hn with
@@ -174,17 +175,17 @@ def unpaid (due : Shared → Nat → Bool) (x p : Nat) (st : Shared) (l : List (
 /-- **A program that ends a call of an `end self` function whose receiver keeps an undischarged duty is not accepted**, for any contracts and any domain of facts (B5.6.4: "Mutation is not proof of discharge"; B2.3.2). The contracts
 of the resources are fixed for the whole program: neither a contract of the function nor a fact can declare that this operation discharges the duty. -/
 theorem unpaid_refused {P : Program (capΘ at4 sat ends) Empty} {due : Shared → Nat → Bool} (hdue : ∀ st r, Owing (capΘ at4 sat ends) st r ↔ due st r = true) {f g n x p : Nat} {a : List Bool} {F : Func (capΘ at4 sat ends) Empty} {s : UnitShape}
-    (hF : P.resolve f = some F) (hs : F.sig = { params := [⟨.move, s⟩], endSelf := true }) (h : leaving P f g n a [x] (unpaid due x p) = true) (m : Mach) (D : Dom (capΘ at4 sat ends) Empty) :
+    (hF : P.resolve f = some F) (hs : F.sig = { params := [⟨.move, s⟩], endSelf := true }) (h : leaving P f g n a [x] (unpaid due x p) = true) (m : Mach) (D : Dom (capΘ at4 sat ends) Empty) (hbars : P.Bars false true := by decide) :
     ¬ SafeAccepted D (Ext.empty _) m P := by
   intro hS
   obtain ⟨hst, σ, σ', o, ls, fr, q, I, ks, st, l, hr, hex, hq, hph, hk, hfn, hfg, hced, hl, hu⟩ := leaving_run h m
   simp only [unpaid, Bool.and_eq_true, decide_eq_true_eq] at hu
   obtain ⟨⟨⟨hb, hp⟩, hx⟩, hcourse⟩ := hu
-  obtain ⟨K, hK⟩ := entered_pact hS hr hq hph hk
+  obtain ⟨K, hK⟩ := entered_pact hS hr (hbars.unlaunched hr) hq hph hk
   have hsig : K.sig = F.sig := by
     obtain ⟨G, hG, hV⟩ := hS.verified _ _ (hfn ▸ hK)
     cases hF.symm.trans hG; exact hV.sig.symm
-  obtain ⟨lam, t, st₀, past, r, i, hnF, hc, hadm, ⟨G, o₀, st₁, rs, rs', hrs, hpast⟩, hrec, -, -, hR⟩ := accepted_relinquished hS hr hex hq hk hK (by rw [hsig, hs])
+  obtain ⟨lam, t, st₀, past, r, i, hnF, hc, hadm, ⟨G, o₀, st₁, rs, rs', hrs, hpast⟩, hrec, -, -, hR⟩ := accepted_relinquished hS hr (hbars.unlaunched hr) hex hq hk hK (by rw [hsig, hs])
   -- the O6 of the frame `g` is that of this invocation
   rw [hrs] at hl
   obtain ⟨e, rfl⟩ := since_split rs (x := Rec.of 0 (.enter (t.ceded G.sig) G.frame) o₀ st₀ st₁) (decide_eq_true (hnF.trans hfg)) hl
@@ -244,13 +245,13 @@ theorem sameDep_iff {due : Shared → Nat → Bool} (hdue : ∀ st r, Owing (cap
 
 /-- **A program where a place of the caller has a new dependence, although the contract of the function declares none, is not accepted** (B4.7.2, "Each outcome's bound must cover actual dependencies"; B6.9.4; S1 §64, §79). -/
 theorem retained_refused {P : Program (capΘ at4 sat ends) Empty} {due : Shared → Nat → Bool} (hdue : ∀ st r, Owing (capΘ at4 sat ends) st r ↔ due st r = true) {f g n q r : Nat} {xs : List Nat} {a : List Bool} {x : Dependence}
-    (h : leaving P f g n a xs (retained due q r x) = true) (m : Mach) (D : Dom (capΘ at4 sat ends) Empty) (hD : ∀ K ∈ D.pacts f, ∀ i lam c t st s y, ¬ K.bound i lam c t st s y) : ¬ SafeAccepted D (Ext.empty _) m P := by
+    (h : leaving P f g n a xs (retained due q r x) = true) (m : Mach) (D : Dom (capΘ at4 sat ends) Empty) (hD : ∀ K ∈ D.pacts f, ∀ i lam c t st s y, ¬ K.bound i lam c t st s y) (hb : P.Bars false true := by decide) : ¬ SafeAccepted D (Ext.empty _) m P := by
   intro hS
   obtain ⟨hst, σ, σ', o, ls, fr, q₀, I, ks, st, l, hr, hex, hq, hph, hk, hfn, hfg, -, hl, hu⟩ := leaving_run h m
   simp only [retained, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hu
   obtain ⟨⟨h₁, h₂, h₃, h₄⟩, h₅⟩ := hu
-  obtain ⟨K, hK⟩ := entered_pact hS hr hq hph hk
-  obtain ⟨lam, t, st₀, hnF, -, -, ⟨G, o₀, st₁, rs, rs', hrs⟩, i, -, hcov⟩ := accepted_covered hS hr hex hq hk hK
+  obtain ⟨K, hK⟩ := entered_pact hS hr (hb.unlaunched hr) hq hph hk
+  obtain ⟨lam, t, st₀, hnF, -, -, ⟨G, o₀, st₁, rs, rs', hrs⟩, i, -, hcov⟩ := accepted_covered hS hr (hb.unlaunched hr) hex hq hk hK
   rw [hrs] at hl
   obtain ⟨e, -⟩ := since_split rs (x := Rec.of 0 (.enter (t.ceded G.sig) G.frame) o₀ st₀ st₁) (decide_eq_true (hnF.trans hfg)) hl
   obtain rfl : st₀ = st := e

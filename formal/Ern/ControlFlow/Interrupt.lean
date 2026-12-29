@@ -176,7 +176,7 @@ theorem over_calls {O : Own} : ∀ {M : List (Kont Θ Empty)}, framesOf M = [] �
 theorem step_performs {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} {q : Ctl Θ Empty} (h : Step P (Ext.empty Θ) m σ a (.running σ'))
     (hq : σ.Q a.ctx = some q) (hu : q.phase.User) (ht : tauStep q = none) :
     ∃ d o ls n, a = .op a.ctx (.core d) o ls n ∧ request P q = some (.core d) ∧ Succ a.ctx d σ.st o (result σ.st.S d o) σ'.st ∧
-      σ'.Q a.ctx = some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2) := by
+      ((q.cur = .run .skip → q.kont ≠ []) → σ'.Q a.ctx = some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2)) := by
   cases h with
   | tau hq₀ ht₀ => cases Option.some.inj (hq₀.symm.trans hq); rw [ht] at ht₀; cases ht₀
   | failed => exact (by assumption : Empty).elim
@@ -186,11 +186,15 @@ theorem step_performs {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} {q : C
     cases r with
     | ext x => exact x.elim
     | core d' =>
-      obtain ⟨res, hs, hw, -, hf, hrt⟩ := hout
+      have hnext := next_core hr hout (st := out.st)
+      obtain ⟨res, hs, -⟩ := hout
       have hres := hs.2.2.2.2.2
       subst hres
-      refine ⟨d', o, _, _, rfl, hr, hs, ?_⟩
-      simp only [Act.ctx, Config.next, CtlChange.apply, hf, hrt, hw, setAt_same, Bool.false_eq_true, ite_false]; rfl
+      refine ⟨d', o, _, _, rfl, hr, hs, fun hne => hnext.trans (ite_eq_right fun h => ?_)⟩
+      have : d' = .finish := by cases d' <;> first | rfl | cases h
+      subst this
+      obtain ⟨-, h₁, h₂⟩ := finish_end hr
+      exact hne h₁ h₂
 
 /-- What a request disposes of is designated by it (B5.5.2). -/
 theorem disposes_designates {c d : Nat} {r : Demand Θ} {σ : Config (Ctl Θ Empty)} {o : Obs} {ls : List Label} {n : Option Nat} {b : Nat}
@@ -320,7 +324,17 @@ theorem early_step_links (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed
   have hgrown : N ≤ σ'.st.S.A.length ∧ M ≤ σ'.st.S.P.length := ⟨Nat.le_trans hi.grown.1 hc.auths, Nat.le_trans hi.grown.2 hc.places⟩
   have hle : (shownBut σ.st.S au).Le (shownBut σ'.st.S au) := shown_le hc
   have hun : ∀ e ∈ au, ∀ l, ¬ HeldBy σ.st.S e.2 l := fun e he => by obtain ⟨-, p, -, ho⟩ := hi.taken e he; exact ho.unstored
-  have hoth := others_step hP h hA (fun _ h => h.elim) (fun _ => open_but hun) hi.others
+  have hoth := others_step hP h hA (fun _ h => h.elim) (fun _ => open_but hun) hi.others fun hl hac => by
+    obtain ⟨q, hq, -, -, -, hpos⟩ := hi.pos
+    obtain ⟨-, cl, x, hcur⟩ := launches_at h hl (hac ▸ hq)
+    cases hpos with
+    | start hc =>
+      exfalso
+      cases l with
+      | nil => obtain ⟨p, hp⟩ := hG.boundary; rw [hcur, show staging [] G.rest = G.rest from rfl, hp] at hc; cases hc
+      | cons => rw [hcur] at hc; cases hc
+    | inside hin => exact ⟨q, _, _, hq, hin⟩
+    | asking hc | passed hc => rw [hcur] at hc; cases hc
   have hold : (upTo N M).Le (shownBut σ.st.S au) := ⟨fun b hb => ⟨Nat.lt_of_lt_of_le hb hi.grown.1, fun hm => by
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 hm; exact absurd hb (Nat.not_lt.2 (hi.fresh e he))⟩, fun p hp => ⟨Nat.lt_of_lt_of_le hp hi.grown.2, id⟩⟩
   have hhid : ∀ e ∈ au, ¬ (shownBut σ.st.S au).auth e.2 := fun e he h => h.2 (List.mem_map_of_mem he)
@@ -419,8 +433,9 @@ theorem early_step_links (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed
         · cases ph <;> first | exact hu.elim | rfl
         · cases ph <;> first | exact hu.elim | rfl
     | @inside w l _ hin hways =>
-      obtain ⟨⟨q', hq'⟩, heff⟩ := step_effect h hq
+      obtain ⟨hq', heff⟩ := step_effect h hq
       have hkne := (rest hin).1
+      obtain ⟨q', hq'⟩ := hq' fun _ => hkne
       have hph := phase_next hi.live h hq hu hkne hq'
       have hdeep : ∀ k', k = .scope (G.act i) :: k' → k'.map Kont.bare = K.map Kont.bare → cur ≠ .run .skip ∧ ∀ w, cur ≠ .leave w := by
         obtain ⟨M', K', hk, hb, -⟩ := id hin
@@ -586,6 +601,7 @@ theorem early_step_links (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed
         · show (result σ.st.S (.readV _ _ : Demand Θ) o).1 = _; cases o <;> rfl
       generalize hrv : (result σ.st.S d o).2 = rv at hq'
       rw [hnorm, hres] at hq'
+      replace hq' := hq' nofun
       have hstk'' := hstk' _ hq' hu rfl
       have hf : f ∈ σ'.st.S.frames := SC.mem_frames_of (c := a.ctx) (by rw [hstk'']; show f ∈ (framesOf k).map (·.frame) ++ B; rw [hKq hkt]; exact .head _)
       have hbo : ∀ z, z ≠ y → x = some y → bind env x rv z = env z := fun z hz hx => by subst hx; cases rv <;> simp [bind, hz]
@@ -609,7 +625,7 @@ theorem early_step_links (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed
         · have hzy : z ≠ y := fun e => hz (e ▸ hy)
           simp only at hw; rw [hbo z hzy rfl] at hw
           exact (he.1 z hz w hw).mono hle'
-        · rw [others_same h d hd] at hq
+        · rw [others_same h (fun hl => by rw [ha] at hl; exact hl) d hd] at hq
           exact (hi.others d hd q hq).imp_right fun h hu => (h hu).mono hle'
         · rw [List.map_append, List.filterMap_append, hi.names]; rfl
         · rw [List.map_append]
@@ -660,7 +676,7 @@ theorem early_step_links (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed
           · rw [ha]; rfl
         · exact ⟨fun e he' => (hbo _ (hynew _ he') rfl).trans (he.2 _ (hi.taken _ he').1), .inl ⟨rfl, _, rfl⟩⟩
   · -- another context
-    have hq' : σ'.Q c = some q := (others_same h c (Ne.symm hac)).trans hq
+    have hq' : σ'.Q c = some q := others_kept hi.live h (Ne.symm hac) hq
     have hstk' : σ'.st.S.stk c = σ.st.S.stk c := by
       rcases step_stack (Ext.empty_lawful m) Ext.empty_keepsFrames hi.live hi.kernel h hq hu hq' hu with ⟨h, -⟩ | ⟨-, h⟩ | ⟨f, h, -⟩
       · exact h
@@ -694,7 +710,10 @@ theorem leaving_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {y : Way} {rest au
   have hc : Counted σ.st.S σ'.st.S := (run_counted (Ext.empty_lawful m) (.cons h (.nil _))).1
   have hk' : KInvCA σ'.st.S := run_kInvCA (Ext.empty_lawful m) hdd (.cons h (.nil _)) hi.kernel
   have hl' := controlLive_step (Ext.empty_lawful m) hi.live h
-  have hoth := others_step hP h (fun b hb => by obtain ⟨e, he, rfl⟩ := List.mem_map.1 hb; exact hi.bounded e he) (fun _ h => h.elim) (fun _ => open_but hi.unstored) hi.others
+  have hoth := others_step hP h (fun b hb => by obtain ⟨e, he, rfl⟩ := List.mem_map.1 hb; exact hi.bounded e he) (fun _ h => h.elim) (fun _ => open_but hi.unstored) hi.others fun hl hac => by
+    obtain ⟨q, hq, -, -, -, hpos⟩ := hi.pos
+    obtain ⟨-, cl, x, hcur⟩ := launches_at h hl (hac ▸ hq)
+    rcases hpos with ⟨hc, -⟩ | ⟨hc, -⟩ <;> (rw [hcur] at hc; cases hc)
   have hbd : ∀ e ∈ au, e.2 < σ'.st.S.A.length := fun e he => Nat.lt_of_lt_of_le (hi.bounded e he) hc.auths
   obtain ⟨q, hq, hu, hstk, henv, hpos⟩ := hi.pos
   obtain ⟨B', hB⟩ := hi.top
@@ -743,6 +762,7 @@ theorem leaving_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {y : Way} {rest au
         have hres : resumeDone P (⟨ph, env, pay, .close (some y) (G.act i) ((e :: rest).map fun e => .fin (.release (.var e.1))), k, n⟩ : Ctl Θ Empty) .normal none =
             ⟨ph, env, pay, .close (some y) (G.act i) (rest.map fun e => .fin (.release (.var e.1))), k, n⟩ := by cases ph <;> first | exact hu.elim | rfl
         rw [hres] at hq'
+        replace hq' := hq' nofun
         have hstk' : σ'.st.S.stk a.ctx = σ.st.S.stk a.ctx := by
           rcases step_stack (Ext.empty_lawful m) Ext.empty_keepsFrames hi.live hi.kernel h hq hu hq' hu with ⟨h, -⟩ | ⟨-, h⟩ | ⟨f, h, -⟩
           · exact h
@@ -756,7 +776,7 @@ theorem leaving_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {y : Way} {rest au
           have h : e.2 = e'.2 := h
           show e.2 ∈ _; rw [h]; exact List.mem_map_of_mem he')) hf⟩
   · -- another context
-    have hq' : σ'.Q c = some q := (others_same h c (Ne.symm hac)).trans hq
+    have hq' : σ'.Q c = some q := others_kept hi.live h (Ne.symm hac) hq
     have hstk' : σ'.st.S.stk c = σ.st.S.stk c := by
       rcases step_stack (Ext.empty_lawful m) Ext.empty_keepsFrames hi.live hi.kernel h hq hu hq' hu with ⟨h, -⟩ | ⟨-, h⟩ | ⟨f, h, -⟩
       · exact h
@@ -919,6 +939,11 @@ theorem protocol_run (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (h
 /-- Every transition keeps the names of the controls among the identities of the state (B4.5.1). -/
 theorem names_step (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hb : NamesExisting σ) (h : Step P (Ext.empty Θ) m σ a (.running σ')) : NamesExisting σ' := fun d q hq =>
   others_step (c := d + 1) (HA := fun a => a ∈ ([] : List (Nat × Nat)).map (·.2)) (HP := fun _ => False) hP h (fun _ h => (nomatch h)) (fun _ h => h.elim) (fun _ => open_but nofun) (fun d _ q hq => hb d q hq)
+    (fun hl hac => by
+      obtain ⟨q, hq⟩ : ∃ q, σ.Q a.ctx = some q := by
+        cases h with
+        | tau h | op h | failed h | complete h => exact ⟨_, h⟩
+      exact ⟨q, _, _, hac ▸ hq, (hb _ q hq).2 (launches_at h hl hq).1⟩)
     d (Nat.ne_of_lt (Nat.lt_succ_self d)) q hq
 
 /-- The control that enters the protocol (B2.2.2): at its start, or with its region opened. -/
@@ -1012,7 +1037,7 @@ theorem protocol_start (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) 
             obtain ⟨g₁, g₂, -⟩ := inside hn₂ hq' hu
             refine .inr ⟨[(σ₀, a)], h, σ₂, rfl, fun x hx => (by rw [List.mem_singleton.1 hx]; exact .inr (silent hr')), .cons hst (.nil _), hr, rfl, hl₂, hk₂, hb₂, ⟨B', hstk ▸ hB⟩, hg₂,
               ⟨_, hq', hu, by rw [hst', hs₁]; exact hstk, ⟨[], k, rfl, rfl⟩, .start rfl rfl ⟨fun x _ => g₁.1 x List.not_mem_nil, fun _ _ => rfl⟩ g₂⟩, fun d _ q hq => hn₂ d q hq, rfl, .nil, nofun, nofun⟩
-        · have hq₂ : σ₂.Q c = some q₁ := (others_same hst c (Ne.symm hac)).trans hq₁
+        · have hq₂ : σ₂.Q c = some q₁ := others_kept hl₁ hst (Ne.symm hac) hq₁
           refine go (.inl hac) hq₂ he ?_
           rcases step_stack (Ext.empty_lawful m) Ext.empty_keepsFrames hl₁ hk₁ hst hq₁ hu₁ hq₂ hu₁ with ⟨h, -⟩ | ⟨-, h⟩ | ⟨f, h, -⟩
           · exact h.trans hs₁

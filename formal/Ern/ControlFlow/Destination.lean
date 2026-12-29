@@ -42,6 +42,22 @@ theorem Destined.right (hk : KInvCA S) (h : Destined S r f D) (ht : (S.view c).t
   have he : (S.view c).ExercisableAt r .modify := .base hy ya (by rw [ym]; decide) (by rw [yh, ht])
   exact ⟨he, r, List.mem_range.2 (lt_of_getElem? hy), he, fun l hl => by rw [show effective (S.view c) r l = _ from (h.usable hk).2.1 l hl]; decide⟩
 
+/-- The grant that a legal unlock ends is not one that another frame holds (S2 C17.2; S1 §62). -/
+theorem unlock_foreign {v g : Nat × Nat} (hp : KPre c (.mutex (.unlock v g) : Demand Θ) st) {y : Authority} (hy : st.S.A[r]? = some y) (yh : y.holder = .frame f) (ht : (st.S.view c).top ≠ f) : g.1 ≠ r := by
+  rintro rfl
+  simp only [KPre] at hp
+  cases hi : lockAt Θ.L st.S st.L.reg v.2 with
+  | none => rw [hi] at hp; exact hp.elim
+  | some i =>
+    rw [hi] at hp
+    obtain ⟨⟨e, g', he, -, hg', hr, -⟩, hg⟩ := hp
+    rw [he] at hg
+    cases Option.some.inj (hg'.symm.trans hg)
+    have := hr.holderRight
+    rw [show (st.S.view c).A[g.1]? = some y from hy] at this
+    have : HolderRight (st.S.view c) y.holder := this
+    rw [yh] at this; exact ht this.symm
+
 /-- **A legal request of another frame spares an authority that a frame holds** (S1 §60–§75; B4.6.2–3): it neither yields, ends, stores nor derives from it, each of which
 needs the authority to be held by the current frame or exercised by it. -/
 theorem foreign_spares (hp : KPre c d st) {m : Mode} {ls : List Nat} (hh : HeldAuth st.S r f m ls) (ht : (st.S.view c).top ≠ f) : ¬ d.Names r ∧ ¬ d.Derives r := by
@@ -54,7 +70,15 @@ theorem foreign_spares (hp : KPre c d st) {m : Mode} {ls : List Nat} (hh : HeldA
     have := h r hr
     rw [show (st.S.view c).A[r]? = some y from hy] at this
     have := this.2.1; rw [yh] at this; cases this; exact ht rfl
-  cases d <;> constructor <;> first
+  cases d
+  case mutex op =>
+    refine ⟨?_, id⟩
+    cases op with
+    | unlock v g => exact fun e => unlock_foreign hp hy yh ht e
+    | _ => exact id
+  case launch => exact ⟨par (LaunchPre.params hp), id⟩
+  all_goals constructor
+  all_goals first
     | exact id
     | exact fun e => ex (e ▸ hp.exercisable)
     | exact par hp.params
@@ -152,7 +176,7 @@ theorem destined_enter {ps : List Nat} {s : UnitShape} (hk : KInvCA st.S) (hs : 
   obtain ⟨ls, ⟨y, hy, ya, yo, yh, ym, yl⟩, hls⟩ := h.auth
   obtain ⟨y', hy', hy''⟩ := he.yielded r hr
   cases Option.some.inj (hy.symm.trans hy')
-  exact ⟨⟨ls, ⟨_, hy'', ya, yo, rfl, ym, yl⟩, fun l => (hls l).trans (succ_region hk hs h.place l).symm⟩, childless_step hs h.childless id,
+  exact ⟨⟨ls, ⟨_, hy'', ya, yo, rfl, ym, yl⟩, fun l => (hls l).trans (succ_region hk hs h.place l).symm⟩, childless_step hs h.childless id nofun,
     Nat.lt_of_lt_of_le h.place (succ_extends hs).len⟩
 
 end
@@ -192,7 +216,24 @@ theorem stack_before {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hk : K
       split at he
       · rename_i hd; rw [hd]; exact List.mem_of_mem_tail he
       · exact he
-    cases d <;> first | exact same hst | exact enter hst | exact exit hst
+    cases d with
+    | launch ps s vs =>
+      by_cases hd : e = σ.st.S.C.length
+      · -- the frame of a created context is new
+        obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
+        have hC : σ'.st.S.C = σ.st.S.C ++ [⟨[σ.st.S.nF], .live, (σ.st.S.stk a.ctx).head?⟩] := by rw [hS]; exact launchEff_C _ _ _ _ _
+        have : σ'.st.S.stk e = [σ.st.S.nF] := by unfold SC.stk; rw [hC, hd]; simp
+        rw [this, List.mem_singleton] at he; omega
+      · rw [← hst e hd]; exact he
+    | finish =>
+      by_cases hd : e = a.ctx
+      · obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
+        have hpar : σ.st.S.ctxParent a.ctx ≠ none := fun e => by have := hpre.hasParent; rw [e] at this; exact this
+        have := (termEffC_pop hk.1.1.1.nodup hpre.initialOnly hpar).stk e
+        rw [show σ'.st.S.stk e = (termEffC σ.st.S a.ctx).stk e by rw [hS]; rfl, this, ite_eq_left hd] at he
+        rw [hd]; exact List.mem_of_mem_tail he
+      · rw [← hst e hd]; exact he
+    | _ => first | exact same hst | exact enter hst | exact exit hst
 
 /-- The same for the live frames. -/
 theorem frame_before {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hk : KInvCA σ.st.S) (h : Step P (Ext.empty Θ) m σ a (.running σ')) (hf : f ∈ σ'.st.S.frames)

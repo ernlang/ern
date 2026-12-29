@@ -25,11 +25,19 @@ variable {Θ : Contracts} {X : Type}
 
 /-! ## The leaves on which a request acts -/
 
-/-- The request writes, ends, moves, fills or pins the leaf `l` (S1 §63, §65, §67–§70, §74), by the places that it names. -/
+/-- The request writes, ends, moves, fills or pins the leaf `l` (S1 §63, §65, §67–§70, §74), by the places that it names. A creation C5 moves its sources (S2 C5). An operation of a mutex writes
+the controller of the value that it designates, an Atomic leaf outside `V` whose initialization it keeps: this relation, which reads the places and the contents, has no part for it, and
+`mutex_reaches` says what it exercises there. -/
 def ActsOn (S : SC) : Demand Θ → Nat → Prop
   | .write _ p _, l | .store _ p _ _, l | .rmw _ p _ _ _, l | .cas _ p _ _ _ _ _, l | .endV p, l | .pin _ p, l | .install _ _ p, l => l ∈ region S p
   | .transfer _ src _ dst, l => l ∈ region S src ∨ l ∈ region S dst
+  | .launch _ s vs, l => ∃ v ∈ boards S vs, l ∈ region (Placing S (s.at S.P.length)) v.1
   | _, _ => False
+
+/-- The transfers of a C5 change no pin (S1 §63). -/
+theorem transfers_pins (c : Nat) : ∀ (vs : List (Nat × Nat)) (S : SC), (transfersEff c S vs).pins = S.pins
+  | [], _ => rfl
+  | v :: vs, S => (transfers_pins c vs (transferEffC S c v.1 v.2)).trans rfl
 
 /-- **A leaf that a step does not touch, and that is usable after it, is as before** (S1 §60–§75; B1.4.5): its initialization, its content if it is
 ordinary, and the absence of a pin on it. -/
@@ -69,6 +77,29 @@ theorem untouched_step {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w 
     split
     · simp
     · simpa using this
+  | launch ps s vs =>
+    have hd : ∀ v ∈ boards st.S vs, l ∉ region (Placing st.S (s.at st.S.P.length)) v.1 ∧ l ∉ region (Placing st.S (s.at st.S.P.length)) v.2 := fun v hv => by
+      refine ⟨fun h => hn ⟨v, hv, h⟩, fun h => ?_⟩
+      have h₁ := launch_beyond hpre v hv
+      have h₂ : v.2 ≤ l := (mem_footprint.1 h).2.2.2.elim (fun e => Nat.le_of_eq e.symm) fun h => Nat.le_of_lt (chain_lt h)
+      omega
+    have hc : st'.V l = st.V l := by
+      rw [hV]; exact carry_same (S₀ := Placing st.S (s.at st.S.P.length)) (S := spawnCreate st.S c (s.at st.S.P.length)) rfl rfl fun v hv => ⟨launch_fresh hk hpre hlt v hv, (hd v hv).1⟩
+    have made : ∀ ps, (spawnEff st.S c ps (s.at st.S.P.length)).I l = st.S.I l := fun _ => ite_eq_right (Nat.not_le.2 hlt)
+    rw [show effS st.S c (.launch ps s vs : Demand Θ) o = launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs) from rfl] at hS
+    revert hd hS
+    cases boards st.S vs with
+    | nil => exact fun hS hd => ⟨by rw [hS]; exact made ps, fun _ => hc, pins (by rw [hS]; rfl)⟩
+    | cons v w =>
+      refine fun hS hd => ⟨?_, fun _ => hc, pins ?_⟩
+      · rw [hS]; exact (transfers_init (S := spawnCreate st.S c (s.at st.S.P.length)) hd).trans (made [])
+      · rw [hS]; exact transfers_pins c (v :: w) (spawnCreate st.S c (s.at st.S.P.length))
+  | mutex op =>
+    have e : ∀ (s : S3) b, (releaseEff s b).I = s.I ∧ (releaseEff s b).pins = s.pins := fun s b => by unfold releaseEff; split <;> exact ⟨rfl, rfl⟩
+    cases op with
+    | create | recover => exact ⟨by rw [hS]; rfl, fun _ => by rw [hV]; rfl, pins (by rw [hS]; rfl)⟩
+    | acquire m s => refine ⟨?_, fun _ => by rw [hV]; rfl, pins ?_⟩ <;> rw [hS] <;> simp only [effS] <;> split <;> rfl
+    | unlock m g => exact ⟨by rw [hS]; exact congrFun (e _ _).1 l, fun _ => by rw [hV]; rfl, pins (by rw [hS]; exact (e _ _).2)⟩
   | release b =>
     have e : ∀ s : S3, (releaseEff s b).I = s.I ∧ (releaseEff s b).pins = s.pins := fun s => by unfold releaseEff; split <;> exact ⟨rfl, rfl⟩
     exact ⟨by rw [hS]; exact congrFun (e _).1 l, fun _ => by rw [hV]; rfl, pins (by rw [hS]; exact (e _).2)⟩
@@ -104,7 +135,7 @@ theorem untouched_step {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w 
     · rfl
   | endV p => exact ⟨by rw [hS]; exact ite_eq_right hn, fun _ => by rw [hV]; exact dropped hn, pins (by rw [hS]; rfl)⟩
   | free p b => exact ⟨by rw [hS]; rfl, fun _ => by rw [hV]; exact dropped List.not_mem_nil, pins (by rw [hS]; rfl)⟩
-  | bootExit | exit => exact ⟨by rw [hS]; rfl, fun _ => by rw [hV]; exact dropped List.not_mem_nil, pins (by rw [hS]; rfl)⟩
+  | bootExit | exit | finish => exact ⟨by rw [hS]; rfl, fun _ => by rw [hV]; exact dropped List.not_mem_nil, pins (by rw [hS]; rfl)⟩
   | alloc | bootEnter | enter => exact ⟨by rw [hS]; exact ite_eq_right (Nat.not_le.2 hlt), fun _ => by rw [hV]; rfl, pins (by rw [hS]; rfl)⟩
 
 /-! ## At a state -/
@@ -126,11 +157,11 @@ theorem ancs_observe {s : S3} (h2 : I2 s) {a : Nat} {y : Authority} (hy : s.A[a]
       · exact ancs_observe h2 hy hm n o x (by omega) hx ha
     rw [hxm] at hle; cases hz' : z.mode <;> simp_all [Mode.le]
 
-/-- **A reserved leaf is usable, and no authority has the effective mode `Modify` on it** (B4.4.4; S1 §43, §50, §51, §57). -/
-theorem reserved_guards {S : SC} (hk : KInvCA S) {a l : Nat} (h : Reserves S a l) :
+/-- A reserved leaf is usable, and no authority has the effective mode `Modify` on it, in each state between the phases of a creation too (B4.4.4; S1 §43, §50, §51, §57; S2 C5). -/
+theorem reserved_guards_base {S : SC} (hk : TransferPreserveAux.KBase S) {a l : Nat} (h : Reserves S a l) :
     S.flat.Usable l ∧ ∀ b, effective S.flat b l ≠ some .modify := by
   obtain ⟨y, hy, ya, ym, yl⟩ := h
-  obtain ⟨⟨⟨-, hw⟩, ⟨⟨h1, h2, -⟩, -, hnd⟩, -⟩, -⟩ := hk
+  obtain ⟨-, hw, h1, h2, -, hnd, -⟩ := hk
   refine ⟨Decidable.byContradiction fun hu => ?_, fun b hb => ?_⟩
   · obtain ⟨hl, hlf⟩ := hw.footprints a y hy l yl
     exact hnd a y hy ya l hu l (mem_footprint.2 ⟨hl, hlf, hl, .inl rfl⟩) yl
@@ -144,17 +175,66 @@ theorem reserved_guards {S : SC} (hk : KInvCA S) {a l : Nat} (h : Reserves S a l
     · rw [ancs_observe h2 hy ym _ b z (Nat.lt_succ_self b) hz hba'] at zm; cases zm
     · rw [(h1 a b y z l hab hy hz ya za yl zl hba' hba).2] at zm; cases zm
 
-/-- A reserved leaf is outside every place on which a context has an exercisable right to modify (S1 §43). -/
-theorem Reserves.not_modified {S : SC} (hk : KInvCA S) {a l c p : Nat} (h : Reserves S a l) (hp : HasRight (S.view c) .modify p) :
+/-- A reserved leaf is outside every place on which a context has an exercisable right to modify, in each state between the phases of a creation too (S1 §43; S2 C5). -/
+theorem Reserves.not_modified_base {S : SC} (hk : TransferPreserveAux.KBase S) {a l c p : Nat} (h : Reserves S a l) (hp : HasRight (S.view c) .modify p) :
     l ∉ region S p := fun hl => by
   obtain ⟨b, -, -, hb⟩ := hp
   have hb : Ern.MemoryModel.Access.Allows (effective S.flat b l) .modify := hb l hl
-  exact (reserved_guards hk h).2 b (by
+  exact (reserved_guards_base hk h).2 b (by
     unfold Ern.MemoryModel.Access.Allows OptP at hb; split at hb
     · rename_i e he; rw [he]; cases e
       · exact absurd hb (by decide)
       · rfl
     · exact hb.elim)
+
+/-- The invariants of a state are those of the phases of a creation, with the anchor orders (S1 §57; S2 C20). -/
+theorem base_of_inv {S : SC} (hk : KInvCA S) : TransferPreserveAux.KBase S := by
+  obtain ⟨⟨⟨hfr, hw⟩, ⟨⟨h1, h2, h3, -⟩, -, hnd⟩, -⟩, -⟩ := id hk
+  exact ⟨hfr, hw, h1, h2, h3, hnd, hk.2.1, hk.2.2⟩
+
+/-- **A reserved leaf is usable, and no authority has the effective mode `Modify` on it** (B4.4.4; S1 §43, §50, §51, §57). -/
+theorem reserved_guards {S : SC} (hk : KInvCA S) {a l : Nat} (h : Reserves S a l) :
+    S.flat.Usable l ∧ ∀ b, effective S.flat b l ≠ some .modify := reserved_guards_base (base_of_inv hk) h
+
+/-- A reserved leaf is outside every place on which a context has an exercisable right to modify (S1 §43). -/
+theorem Reserves.not_modified {S : SC} (hk : KInvCA S) {a l c p : Nat} (h : Reserves S a l) (hp : HasRight (S.view c) .modify p) :
+    l ∉ region S p := h.not_modified_base (base_of_inv hk) hp
+
+/-- **A reserved leaf is outside every source of a creation** (B4.4.4; B7.5; S2 C5, item 1): the creator exercises `Modify` on it at its phase. -/
+theorem Reserves.not_sent {k : K} {fin : S3} {c a l : Nat} : ∀ {vs : List (Nat × Nat)} {S : SC}, Reserves S a l → ValTransfersPre k fin c S vs → TransferPreserveAux.KBase S →
+    (∀ v ∈ vs, TransferPreserveAux.FrameOwned S.P v.2) → ∀ v ∈ vs, l ∉ region S v.1
+  | v :: vs, S, h, ⟨hp, hrest⟩, hk, hown, w, hw => by
+    rcases List.mem_cons.1 hw with rfl | hw
+    · exact h.not_modified_base hk hp.srcRight
+    · have hlen : (transferEffC S c v.1 v.2).P.length = S.P.length := transfer_len (S.view c) v.1 v.2
+      have hpar : parentOf (transferEffC S c v.1 v.2).P = parentOf S.P := transfer_parentOf (S.view c) v.1 v.2
+      have h' : Reserves (transferEffC S c v.1 v.2) a l := by
+        obtain ⟨y, hy, ya, ym, yl⟩ := h
+        have hA : (transferEffC S c v.1 v.2).A[a]? = some (if heldIn S.P v.1 y.holder then { y with holder := mvTo S.P v.1 v.2 y.holder } else y) := by
+          show (transferEff (S.view c) v.1 v.2).A[a]? = _
+          rw [transfer_A_get, show (S.view c).A[a]? = some y from hy]; rfl
+        refine ⟨_, hA, ?_, ?_, ?_⟩ <;> split <;> assumption
+      have := h'.not_sent hrest (valTransfer_base hk hp (hown v (.head _))) (fun w hw => TransferPreserveAux.transfer_frameOwned (hown w (.tail _ hw))) w hw
+      unfold region at this ⊢
+      rwa [footprint_congr hlen hpar] at this
+
+/-- `Reserves.not_sent` for the sources of a launch (B7.5). -/
+theorem Reserves.not_boarded {k : K} {S : SC} {c a l : Nat} {ps : List Nat} {ls : LocalShape} {vs : List (Nat × Nat)} (hk : KInvCA S) (h : Reserves S a l) (hp : LaunchPre k S c ps ls vs) :
+    ∀ v ∈ vs, l ∉ region (Placing S ls) v.1 := by
+  intro v hv
+  cases vs with
+  | nil => cases hv
+  | cons w vs =>
+    have hp : SpawnValPre k S c ps ls (w :: vs) := hp
+    obtain ⟨hb, hown⟩ := launch_base hk hp
+    refine Reserves.not_sent (a := a) (S := spawnCreate S c ls) ?_ hp.transfers hb hown v hv
+    obtain ⟨y, hy, ya, ym, yl⟩ := h
+    refine ⟨y, ?_, ya, ym, yl⟩
+    show (enterEff (S.view c) [] ls).A[a]? = _
+    have hlt : a < (S.view c).A.length := lt_of_getElem? hy
+    simp only [enterEff]
+    rw [List.getElem?_append_left (by rw [length_mapI]; exact hlt), getElem?_mapI, show (S.view c).A[a]? = some y from hy]
+    simp
 
 /-! ## Along a step -/
 
@@ -202,6 +282,7 @@ theorem reserved_step {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w :
   · -- an O10, an O4, an O8, an O12 and an O15 need a `Modify` that the reservation excludes; the failure of a CAS changes nothing
     have out : ∀ {p}, HasRight (st.S.view c) .modify p → l ∉ region st.S p := fun hp => ha.not_modified hk hp
     cases r with
+    | launch ps s vs => obtain ⟨v, hv, hl⟩ := hx; exact absurd hl (ha.not_boarded hk hpre v hv)
     | write b p vs => exact absurd (hpre.effectiveModify l hx) ((reserved_guards hk ha).2 b)
     | store => exact absurd hx hn
     | rmw => exact absurd hx hn

@@ -71,6 +71,7 @@ theorem u_op {h : Head Θc Empty} {x : Option Nat} {Rs : Routes} (hd : ∀ h, e.
     cases r with
     | transfer a src a' dst => exact fun l _ => ordinary l
     | install x a p => exact ordinary p
+    | launch => exact fun _ _ l _ => ordinary l
     | _ => trivial
   · obtain ⟨d, -, -, -, h₄, -⟩ := H pt hp.2
     exact h₄
@@ -232,6 +233,7 @@ theorem t_op {h : Head Θc Empty} {x : Option Nat} (H : ∀ pt, A pt → ∃ d, 
     cases r with
     | transfer a src a' dst => exact fun l _ => ordinary l
     | install x a p => exact ordinary p
+    | launch => exact fun _ _ l _ => ordinary l
     | _ => trivial
 
 theorem t_call {cl : Call} {K : Pact Θc Empty} (hK : HasPact pacts cl.fn K)

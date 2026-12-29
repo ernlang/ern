@@ -78,7 +78,11 @@ theorem withdrawal_keeps (hP : P.Local) (hdd : DDSound Θ.ks.toK) {σ σ' : Conf
           have := hal _ hac
           cases hst with
           | tau h | op h | failed h | complete h => exact absurd (this.symm.trans h) nofun
-        exact (others_same hst d (fun e => hd (e.trans hac))).trans (hal d hd)
+        have hn : ¬ a.Launches := fun hl => by
+          obtain ⟨q, hq, -, -, -, hpos⟩ := hi.pos
+          obtain ⟨-, cl, x, hcur⟩ := launches_at hst hl (hac ▸ hq)
+          rcases hpos with ⟨hc, -⟩ | ⟨hc, -⟩ <;> (rw [hcur] at hc; cases hc)
+        exact (others_same hst hn d (fun e => hd (e.trans hac))).trans (hal d hd)
       have same : a.req? = none → σ₁.st = σ₀.st := fun hn => by cases hst <;> first | rfl | cases hn
       -- the rest of the run
       have next : ∀ {rest' : List (Nat × Nat)}, SameBut (au.map (·.2)) σ₀.st σ₁.st → LeavingInv G c i K f B y rest' au v σ₁ → (∀ e ∈ rest', e ∈ au) →

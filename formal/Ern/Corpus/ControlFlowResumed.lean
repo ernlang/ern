@@ -54,6 +54,7 @@ instance decWaiting (P : Program Θ₂ WX) : ∀ (σ : Config (Ctl Θ₂ WX)) (n
 theorem succ_enabled {c : Nat} {r : Demand Θ₂} {st st' : Shared} {o : Obs} {w : Edge × Option LVal}
     (h : Succ c r st o w st') : Enabled r st := by
   obtain ⟨-, -, h, -⟩ := h
+  refine Classical.byContradiction fun hn => ?_
   cases r with
   | join d =>
     obtain ⟨S, V, L⟩ := st
@@ -63,8 +64,9 @@ theorem succ_enabled {c : Nat} {r : Demand Θ₂} {st st' : Shared} {o : Obs} {w
       intro o' h e; cases h with
       | ok hl hd => exact hd
       | _ => cases e
-    exact this h rfl
-  | _ => trivial
+    exact hn (this h rfl)
+  | mutex o => exact Classical.byCases (fun hp => (mutex_agrees (o := o)).2.1 hp hn _ h) fun hp => by cases ((mutex_agrees (o := o)).2.2 hp _).1 h
+  | _ => exact hn trivial
 
 section
 variable {P : Program Θ₂ WX}
@@ -185,15 +187,20 @@ theorem rel_of_wait {σ₀ σ₁ : Config (Ctl Θ₂ WX)} {n : Nat} {ts : List (
         · simp [tauCur] at h
       · cases hr'.symm.trans h₁; exact absurd (succ_enabled hs) h₂
     · exact hR.covered hq' hc
-  · rintro q st (h | h) cl hc
-    · obtain ⟨hu, -, ⟨q'', h₁, -⟩ | ⟨-, d, h₁, -, h₂, -⟩⟩ := at_ h
-      · obtain ⟨-, ⟨_, _, h, -⟩ | ⟨_, _, _, _, h, -⟩⟩ := tauStep_iff.1 h₁ <;> rw [hc] at h <;> cases h
+  · rintro q st (h | h)
+    · suffices hs : ∀ p : Plan Θ₂ WX, ((∃ cl, p = .call cl) ∨ ∃ cl x, p = .launch cl x) → q.cur ≠ .run p from
+        ⟨fun cl => hs _ (.inl ⟨cl, rfl⟩), fun cl x => hs _ (.inr ⟨cl, x, rfl⟩)⟩
+      intro p hp hc
+      obtain ⟨hu, -, ⟨q'', h₁, -⟩ | ⟨-, d, h₁, -, h₂, -⟩⟩ := at_ h
+      · obtain ⟨-, ⟨_, _, h, -⟩ | ⟨_, _, _, _, h, -⟩⟩ := tauStep_iff.1 h₁ <;> rw [hc] at h <;> rcases hp with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases h
       · rcases request_user hu h₁ with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ |
-          ⟨_, _, -, -, h⟩ | ⟨_, _, h, -⟩
-        iterate 5 rw [hc] at h; cases h
+          ⟨_, _, -, -, h⟩ | ⟨_, _, h, -⟩ | ⟨_, _, _, -, -, h⟩ | ⟨-, h, -⟩
+        iterate 5 rw [hc] at h; rcases hp with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases h
         · cases h; exact h₂ trivial
-        · rw [hc] at h; cases h
-    · exact hR.single h cl hc
+        · rw [hc] at h; rcases hp with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases h
+        · cases h; exact h₂ trivial
+        · rw [hc] at h; rcases hp with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases h
+    · exact hR.single h
 
 end
 
@@ -237,7 +244,7 @@ theorem resumed_refused (m : Mach) (D : Dom Θ₂ WX) (A : D.Fact) (Out : Outs D
   have hq' := hq
   cases hq
   exact hrej (derive_requests (fun _ => .inr rfl) (wExt_lawful m) h₀
-    (run_local (wExt_lawful m) (runs_run hr) rfl .refl h₀.live h₀.registered hR _ rfl) hq' trivial hreq (by simp)).1
+    (run_local (wExt_lawful m) (runs_run hr) rfl .refl h₀.live h₀.registered hR _ rfl) hq' trivial hreq (by simp) (fun h => by subst h; cases (finish_end hreq).1)).1
 
 /-- **B-07**, contrast. With an initialization after the success of C8, the plan has a derivation from the same point under the
 interference `mayEnd`, with nothing left to discharge. It covers the wait, the end of the child at any moment and the read

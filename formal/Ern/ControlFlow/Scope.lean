@@ -236,6 +236,8 @@ inductive Move : Ctl Θ X → Option (Ev Θ X) → Ctl Θ X → Prop where
       Move ⟨ph, env, pay, .run .skip, .frame I :: k, n⟩ none ⟨ph, env, pay, .run .skip, .frame { I with sent := true } :: k, n⟩
   | back {ph env pay I k n} : Phase.User ph → (I.due = none ∨ I.sent = true) →
       Move ⟨ph, env, pay, .run .skip, .frame I :: k, n⟩ none ⟨ph, I.env, I.pay, .run .skip, k, n⟩
+  | launch {ph env pay c x v k n} : Phase.User ph → Move ⟨ph, env, pay, .run (.launch c x), k, n⟩ none ⟨ph, bind env x v, pay, .run .skip, k, n⟩
+  | ended {env pay n} : Move ⟨.body, env, pay, .run .skip, [], n⟩ none ⟨.body, env, pay, .run .skip, [], n⟩
   | epilogue {env pay n} :
       Move ⟨.entry, env, pay, .run .skip, [], n⟩ none ⟨.returned, env, pay, .run .skip, [], n⟩
   | status {env pay n} :
@@ -322,7 +324,7 @@ theorem op_move {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {
   by_cases hu : q.phase.User
   · rcases request_user hu hr with ⟨hd, x, alt, fail, hcur, hreq⟩ | ⟨h1, h2, h3, rfl⟩ |
       ⟨A, p, u, d, hcur, hau, hreq, rfl⟩ | ⟨w, A, e, t, d, hcur, hreq, rfl⟩ | ⟨w, A, u, hcur, hau, rfl⟩ |
-      ⟨c, t, hcur, ht, rfl⟩ | ⟨I, k, hcur, hk, rfl⟩
+      ⟨c, t, hcur, ht, rfl⟩ | ⟨I, k, hcur, hk, rfl⟩ | ⟨c, x, t, hcur, ht, rfl⟩ | ⟨hph, hcur, hk, rfl⟩
     · have he : opEvent q st.S o r = none := by cases r <;> simp [opEvent, hcur]
       rw [he]
       obtain ⟨ph, env, pay, cur, k, n⟩ := q
@@ -396,6 +398,16 @@ theorem op_move {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {
       rcases back_cases (Θ := Θ) (⟨ph, env, pay, .run .skip, .frame I :: k, n⟩ : Ctl Θ X) I k with ⟨t, h₁, h₂, -, h⟩ | ⟨h₁, -, h⟩ <;> rw [h]
       · exact .deliver hu (by rw [h₁]; rfl) h₂
       · exact .back hu h₁
+    · rw [outRel_core hout, show opEvent q st.S o _ = none by simp [opEvent, hcur]]
+      refine Eq.subst (motive := fun x => Move Θ X q none x) (ctl_launch (P := P) (e := (result st.S (t.1.departs t.2 : Demand Θ) o).1) (res := (result st.S (t.1.departs t.2 : Demand Θ) o).2) hu hcur).symm ?_
+      obtain ⟨ph, env, pay, cur, k, n⟩ := q
+      simp only at hcur; subst hcur
+      exact .launch hu
+    · rw [outRel_core hout, show opEvent q st.S o _ = none by simp [opEvent, hcur]]
+      refine Eq.subst (motive := fun x => Move Θ X q none x) (ctl_finish (P := P) (e := (result st.S (.finish : Demand Θ) o).1) (res := (result st.S (.finish : Demand Θ) o).2) hph hcur hk).symm ?_
+      obtain ⟨ph, env, pay, cur, k, n⟩ := q
+      simp only at hph hcur hk; subst hph; subst hcur; subst hk
+      exact .ended
   · obtain ⟨ph, env, pay, cur, k, n⟩ := q
     cases ph with
     | prep n => exact absurd rfl (hb n)
@@ -413,7 +425,7 @@ theorem fail_move {P : Program Θ X} {q : Ctl Θ X} {x : X} {args : List LVal} (
     (hr : request P q = some (.ext x args)) : Move Θ X q none (resumeFail q) := by
   by_cases hu : q.phase.User
   · rcases request_user hu hr with ⟨hd, y, alt, fail, hcur, -⟩ | ⟨-, -, -, h⟩ |
-      ⟨_, _, _, _, -, -, -, h⟩ | ⟨_, _, _, _, _, -, -, h⟩ | ⟨_, _, _, -, -, h⟩ | ⟨_, _, -, -, h⟩ | ⟨_, _, -, -, h⟩
+      ⟨_, _, _, _, -, -, -, h⟩ | ⟨_, _, _, _, _, -, -, h⟩ | ⟨_, _, _, -, -, h⟩ | ⟨_, _, -, -, h⟩ | ⟨_, _, -, -, h⟩ | ⟨_, _, _, -, -, h⟩ | ⟨-, -, -, h⟩
     · obtain ⟨ph, env, pay, cur, k, n⟩ := q
       simp only at hcur hu; subst hcur
       exact .op hu (fun _ _ => rfl) (.inr (.inr (.inl rfl)))
@@ -458,23 +470,19 @@ theorem step_move {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
     | @op d q₀ r o out hd hr ho hout =>
       rw [show σ.Q d = some q from hq] at hd; cases hd
       refine ⟨_, op_move hE hb hr hout, fun q' h => ?_⟩
-      have hnew : ∀ e q', out.fresh = some (e, q') → e ≠ d := by
+      have hnew : ∀ e q', P.brings q σ.st.S out = some (e, q') → e ≠ d := by
         intro e q' hf he
         subst he
-        cases r with
-        | core d' => obtain ⟨-, -, -, -, hn, -⟩ := hout; simp [hn] at hf
-        | ext x args =>
-          have := hE.fresh _ x args σ.st o out e q' hout hf
-          exact not_live_of_ge (Decidable.byContradiction fun hlt =>
-            lifeOf_ne_none.2 (Nat.lt_of_not_le hlt) this) ((hσ e).1 (by
-              rw [show σ.Q e = some q from hq]; simp))
-      have hself : (σ.next d ⟨if out.retire then none else some (resume P q out.w), out.fresh⟩
+        exact not_live_of_ge (Decidable.byContradiction fun hlt =>
+          lifeOf_ne_none.2 (Nat.lt_of_not_le hlt) (brings_fresh hE hr hout hf)) ((hσ e).1 (by
+            rw [show σ.Q e = some q from hq]; simp))
+      have hself : (σ.next d ⟨if out.retire then none else some (resume P q out.w), P.brings q σ.st.S out⟩
           out.st).Q d = if out.retire then none else some (resume P q out.w) := by
         unfold Config.next CtlChange.apply
-        cases hf : out.fresh with
+        cases hf : P.brings q σ.st.S out with
         | none => simp
         | some eq => obtain ⟨e, q'⟩ := eq; simp [Ne.symm (hnew e q' hf)]
-      rw [show (Act.op d r o out.lbls (out.fresh.map Prod.fst)).ctx = d from rfl, hself] at h
+      rw [show (Act.op d r o out.lbls ((P.brings q σ.st.S out).map Prod.fst)).ctx = d from rfl, hself] at h
       cases hret : out.retire with
       | false => simpa [hret] using h.symm
       | true => simp [hret] at h
@@ -911,7 +919,7 @@ theorem unit_event {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} {S : SC} {o 
   by_cases hu : q.phase.User
   · rcases request_user hu hr with ⟨hd, x, alt, fail, hcur, hreq⟩ | ⟨h1, h2, h3, rfl⟩ |
       ⟨A, p, d, d', hcur, hau, hreq, rfl⟩ | ⟨w, A, e, t, d, hcur, hreq, rfl⟩ | ⟨w, A, u, hcur, hau, rfl⟩ |
-      ⟨c, t, hcur, -, rfl⟩ | ⟨I, k, hcur, -, rfl⟩
+      ⟨c, t, hcur, -, rfl⟩ | ⟨I, k, hcur, -, rfl⟩ | ⟨c, x, t, hcur, -, rfl⟩ | ⟨-, hcur, -, rfl⟩
     · obtain ⟨h₁, h₂⟩ := hhead hreq
       have he : opEvent q S o r = none := by cases r <;> simp [opEvent, hcur]
       rw [he, hcur]
@@ -942,6 +950,8 @@ theorem unit_event {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} {S : SC} {o 
         cases h; rw [hau] at h'; cases h'; rfl
     · simp [opEvent, hcur]
     · rcases back_cases (Θ := Θ) q I k with ⟨t, -, -, h, -⟩ | ⟨-, h, -⟩ <;> rw [h] <;> simp [opEvent, hcur]
+    · simp [opEvent, hcur, Func.departs]
+    · simp [opEvent, hcur]
   · obtain ⟨ph, env, pay, cur, k, n⟩ := q
     cases ph with
     | prep n => exact absurd rfl (hb n)
@@ -994,9 +1004,9 @@ theorem create_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ : Config (C
     have hw := outRel_core hout
     obtain ⟨res, hs, -, -, hf, -⟩ := hout
     obtain ⟨hk, -, hnf, hS⟩ := kout_ok hs.1 hs.2.2.1
-    refine ⟨A, p, d, pr, o, out.lbls, hcur, hid, hd, by rw [hf]; rfl, ⟨hk, hs.2.1⟩, hnf, hroot, hauth, ?_⟩
+    refine ⟨A, p, d, pr, o, out.lbls, hcur, hid, hd, by rw [brings_core hr trivial hf]; rfl, ⟨hk, hs.2.1⟩, hnf, hroot, hauth, ?_⟩
     have hS' : stateAt (.running (σ.next c ⟨if out.retire then none else some (resume P q out.w),
-        out.fresh⟩ out.st)) = σ.st.S.set (allocEff (σ.st.S.view c) u.owner (d.shape.at σ.st.S.P.length)) := hS
+        P.brings q σ.st.S out⟩ out.st)) = σ.st.S.set (allocEff (σ.st.S.view c) u.owner (d.shape.at σ.st.S.P.length)) := hS
     rw [hS', hroot]
     refine ⟨Alloc.root_new hk, fun l hl hlt => ⟨alloc_unit hk l hl hlt, ?_, ?_⟩⟩
     · show (if σ.st.S.P.length ≤ l then InitSt.uninit else _) = _

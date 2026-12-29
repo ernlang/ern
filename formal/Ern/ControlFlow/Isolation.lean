@@ -25,10 +25,10 @@ structure Sole (S : SC) (h f l : Nat) : Prop where
 
 /-- **No other authority has an effective mode on the leaf** (S1 §43, §50, §57): a derivative is excluded, an unrelated one would break I1, and an
 ancestor has lost its mode to `h`. The leaf is usable, and `h` has its own mode there. -/
-theorem sole_guards {S : SC} (hk : KInvCA S) {h f l : Nat} (hs : Sole S h f l) :
+theorem sole_guards_base {S : SC} (hk : TransferPreserveAux.KBase S) {h f l : Nat} (hs : Sole S h f l) :
     S.flat.Usable l ∧ effective S.flat h l = some .modify ∧ ∀ b, b ≠ h → effective S.flat b l = none := by
   obtain ⟨⟨y, hy, ya, ym, -, yl⟩, hc⟩ := hs
-  obtain ⟨⟨⟨-, hw⟩, ⟨⟨h1, -⟩, -, hnd⟩, -⟩, -⟩ := hk
+  obtain ⟨-, hw, h1, -, -, hnd, -⟩ := hk
   refine ⟨Decidable.byContradiction fun hu => ?_, ?_, fun b hb => ?_⟩
   · obtain ⟨hl, hlf⟩ := hw.footprints h y hy l yl
     exact hnd h y hy ya l hu l (mem_footprint.2 ⟨hl, hlf, hl, .inl rfl⟩) yl
@@ -42,16 +42,126 @@ theorem sole_guards {S : SC} (hk : KInvCA S) {h f l : Nat} (hs : Sole S h f l) :
     · have := (h1 h b y z l (Ne.symm hb) hy hz ya za yl zl (hc.not_anc _ b (Nat.lt_succ_self b)) hba).1
       rw [ym] at this; cases this
 
-/-- The right that a context exercises over a place with this leaf is `h` itself, so the frame that holds `h` is its current one. -/
-theorem Sole.exercised {S : SC} (hk : KInvCA S) {h f l c : Nat} (hs : Sole S h f l) {b : Nat} {m : Mode} (he : (S.view c).ExercisableAt b m)
-    (hl : effective S.flat b l ≠ none) : b = h ∧ (S.view c).top = f := by
-  have hb : b = h := Decidable.byContradiction fun hne => hl ((sole_guards hk hs).2.2 b hne)
+theorem sole_guards {S : SC} (hk : KInvCA S) {h f l : Nat} (hs : Sole S h f l) :
+    S.flat.Usable l ∧ effective S.flat h l = some .modify ∧ ∀ b, b ≠ h → effective S.flat b l = none := sole_guards_base (base_of_inv hk) hs
+
+/-- The right that a frame exercises over a place with this leaf is `h` itself, so this frame is the one that holds `h`: in the view of a context, or at a requesting frame (S1 §43; S2 C14). It holds between the phases of a creation too. -/
+theorem Sole.exercised_at {S : SC} (hk : TransferPreserveAux.KBase S) {h f l : Nat} (hs : Sole S h f l) {t : S3} (ht : t.A = S.A) {b : Nat} {m : Mode} (he : t.ExercisableAt b m)
+    (hl : effective S.flat b l ≠ none) : b = h ∧ t.top = f := by
+  have hb : b = h := Decidable.byContradiction fun hne => hl ((sole_guards_base hk hs).2.2 b hne)
   refine ⟨hb, ?_⟩
   obtain ⟨⟨y, hy, -, -, yh, -⟩, -⟩ := hs
   subst hb
   cases he with
-  | base hz _ _ hh => cases Option.some.inj (hz.symm.trans hy); rw [yh] at hh; cases hh; rfl
-  | held hz _ _ hh => cases Option.some.inj (hz.symm.trans hy); rw [yh] at hh; cases hh
+  | base hz _ _ hh => rw [ht] at hz; cases Option.some.inj (hz.symm.trans hy); rw [yh] at hh; cases hh; rfl
+  | held hz _ _ hh => rw [ht] at hz; cases Option.some.inj (hz.symm.trans hy); rw [yh] at hh; cases hh
+
+/-- `Sole.exercised_at` for the right that a context exercises: the frame that holds `h` is its current one. -/
+theorem Sole.exercised {S : SC} (hk : KInvCA S) {h f l c : Nat} (hs : Sole S h f l) {b : Nat} {m : Mode} (he : (S.view c).ExercisableAt b m)
+    (hl : effective S.flat b l ≠ none) : b = h ∧ (S.view c).top = f := hs.exercised_at (base_of_inv hk) (t := S.view c) rfl he hl
+
+/-- **The leaf of an exclusive right is in no source of a creation by another frame** (S1 §43; B7.5; S2 C5, item 1). -/
+theorem Sole.not_sent {k : K} {fin : S3} {c h f l : Nat} : ∀ {vs : List (Nat × Nat)} {S : SC}, Sole S h f l → (S.view c).top ≠ f → ValTransfersPre k fin c S vs → TransferPreserveAux.KBase S →
+    (∀ v ∈ vs, TransferPreserveAux.FrameOwned S.P v.2) → ∀ v ∈ vs, l ∉ region S v.1
+  | v :: vs, S, hs, ht, ⟨hp, hrest⟩, hk, hown, w, hw => by
+    rcases List.mem_cons.1 hw with rfl | hw
+    · exact fun hl => let ⟨b, _, hb, hall⟩ := hp.srcRight; ht (hs.exercised_at hk (t := S.view c) rfl hb (allows_present (hall l hl))).2
+    · have hlen : (transferEffC S c v.1 v.2).P.length = S.P.length := transfer_len (S.view c) v.1 v.2
+      have hpar : parentOf (transferEffC S c v.1 v.2).P = parentOf S.P := transfer_parentOf (S.view c) v.1 v.2
+      have hget : ∀ j, (transferEffC S c v.1 v.2).A[j]? = (S.A[j]?).map fun (y : Authority) => if heldIn S.P v.1 y.holder then { y with holder := mvTo S.P v.1 v.2 y.holder } else y := fun j => transfer_A_get (S.view c) v.1 v.2 j
+      have h' : Sole (transferEffC S c v.1 v.2) h f l := by
+        obtain ⟨⟨y, hy, ya, ym, yh, yl⟩, hc⟩ := hs
+        refine ⟨⟨y, ?_, ya, ym, yh, yl⟩, fun j z hz => ?_⟩
+        · rw [hget, hy, Option.map_some, ite_eq_right (by rw [yh]; exact id)]
+        · rw [hget] at hz
+          obtain ⟨z₀, hz₀, rfl⟩ := Option.map_eq_some_iff.1 hz
+          have := hc j z₀ hz₀
+          split <;> exact this
+      have htop : ((transferEffC S c v.1 v.2).view c).top = (S.view c).top := by
+        obtain ⟨t, r, htr⟩ := List.exists_cons_of_ne_nil (hk.1.nonempty c (SC.live_of_hasRight hp.srcRight))
+        exact (SC.view_top (s := transferEffC S c v.1 v.2) (show (transferEffC S c v.1 v.2).stk c = _ from htr)).trans (SC.view_top htr).symm
+      have := h'.not_sent (htop ▸ ht) hrest (valTransfer_base hk hp (hown v (.head _))) (fun w hw => TransferPreserveAux.transfer_frameOwned (hown w (.tail _ hw))) w hw
+      unfold region at this ⊢
+      rwa [footprint_congr hlen hpar] at this
+
+/-- `Sole.not_sent` for the sources of a launch (B7.5). -/
+theorem Sole.not_boarded {k : K} {S : SC} {c h f l : Nat} {ps : List Nat} {ls : LocalShape} {vs : List (Nat × Nat)} (hk : KInvCA S) (hs : Sole S h f l) (ht : (S.view c).top ≠ f)
+    (hp : LaunchPre k S c ps ls vs) : ∀ v ∈ vs, l ∉ region (Placing S ls) v.1 := by
+  intro v hv
+  cases vs with
+  | nil => cases hv
+  | cons w vs =>
+    have hp : SpawnValPre k S c ps ls (w :: vs) := hp
+    obtain ⟨hb, hown⟩ := launch_base hk hp
+    have hold : ∀ {j z}, (spawnCreate S c ls).A[j]? = some z → (∃ y, S.A[j]? = some y ∧ Upheld y z ∧ Rehoused y.holder z.holder) ∨ S.A.length ≤ j ∧ NewRoot S z := fun h =>
+      (launch_auth (vs := []) h).imp (fun ⟨y, hy, k, h⟩ => ⟨y, hy, k, (h.resolve_left fun h => List.not_mem_nil h.1).2⟩) id
+    have hstk : ((spawnCreate S c ls).view c).top = (S.view c).top := by
+      have hc := hp.creatorLive
+      have hlt : c < S.C.length := Nat.lt_of_not_le fun hge => hc (by unfold SC.stk; rw [List.getElem?_eq_none hge])
+      have e : (spawnCreate S c ls).stk c = S.stk c := by rw [spawnCreate, PreservationAux.spawn_stk, ite_eq_left hlt]
+      obtain ⟨t, r, htr⟩ := List.exists_cons_of_ne_nil hc
+      rw [SC.view_top htr, SC.view_top (e.trans htr)]
+    refine Sole.not_sent (h := h) (f := f) (S := spawnCreate S c ls) ?_ (hstk ▸ ht) hp.transfers hb hown v hv
+    obtain ⟨⟨y, hy, ya, ym, yh, yl⟩, hc⟩ := hs
+    obtain ⟨z, hz, k, hr⟩ := launch_auth_old (c := c) (ps := []) (ls := ls) (vs := []) hy
+    have hr := (hr.resolve_left fun h => List.not_mem_nil h.1).2
+    rw [yh] at hr
+    refine ⟨⟨z, hz, k.active.trans ya, k.mode.trans ym, hr.frame, k.footprint ▸ yl⟩, fun j z' hz' => ?_⟩
+    rcases hold hz' with ⟨y', hy', k', -⟩ | ⟨-, hn⟩
+    · rw [k'.origin]; exact hc j y' hy'
+    · rw [hn.origin]; nofun
+
+/-- The controller of the mutex value that a request designates is the one of the authority that it guards (S2 C12). -/
+theorem controller_of {L : MutexLayout} {S : SC} {v : Nat} {e : SyncEntry} (h : guardOf L S v = some e.guarded) : ControlOf L S e = controllerAt L S v := by
+  obtain ⟨l, hs, hl⟩ := Option.bind_eq_some_iff.1 h
+  have hl : HeldBy S e.guarded l := by have := List.find?_some hl; exact of_decide_eq_true this
+  obtain ⟨y, hy, -, -, yh⟩ := hl
+  have hp : parentOf S.P l = some v := by simpa using (List.mem_filter.1 (List.mem_of_getElem? hs)).2
+  unfold ControlOf controllerAt
+  rw [hy, Option.map_some, yh]
+  dsimp only
+  rw [hp]
+  dsimp only
+  exact ite_eq_left hs
+
+/-- **Every operation of a mutex exercises a right over its controller** (S2 C13.11, C14.3, C17.4, C18.4): of the requesting frame, with a present effective mode there. -/
+theorem mutex_reaches {c : Nat} {st : Shared} {op : MutexOp (Nat × Nat)} (hp : KPre c (.mutex op : Demand Θ) st) {l : Nat} (hl : controllerAt Θ.L st.S op.value.2 = some l) :
+    ∃ (t : S3) (b : Nat) (m : Mode), t.A = st.S.A ∧ t.top = (st.S.view c).top ∧ t.ExercisableAt b m ∧ effective st.S.flat b l ≠ none := by
+  have ctl : ∀ {i e}, lockAt Θ.L st.S st.L.reg op.value.2 = some i → st.L.reg[i]? = some e → CtrlRight Θ.L st.S e (st.S.view c).top → ∃ (t : S3) (b : Nat) (m : Mode), t.A = st.S.A ∧ t.top = (st.S.view c).top ∧ t.ExercisableAt b m ∧ effective st.S.flat b l ≠ none := by
+    intro i e hi he hr
+    obtain ⟨e', he', hg⟩ := lockAt_some hi
+    cases Option.some.inj (he.symm.trans he')
+    unfold CtrlRight at hr
+    rw [controller_of hg, hl] at hr
+    obtain ⟨b, -, hb, hb'⟩ := hr
+    exact ⟨st.S.viewAt (st.S.view c).top, b, .observe, rfl, by simp [SC.viewAt, S3.top], hb, hb'⟩
+  cases op with
+  | create m =>
+    simp only [KPre] at hp
+    cases hg : guardOf Θ.L st.S m.2 with
+    | none => rw [hg] at hp; exact hp.elim
+    | some g =>
+      rw [hg] at hp
+      have hp : NewMutexPre Θ.ks.toK Θ.L st.L.ar st.S st.L.reg c g := hp
+      have := hp.ctlRight
+      rw [controller_of (e := ⟨g, none⟩) hg, show controllerAt Θ.L st.S m.2 = some l from hl] at this
+      obtain ⟨b, -, hb, hb', -⟩ := this
+      exact ⟨st.S.view c, b, .modify, rfl, rfl, hb, by rw [show effective st.S.flat b l = _ from hb']; nofun⟩
+  | acquire m s =>
+    simp only [KPre] at hp
+    cases hi : lockAt Θ.L st.S st.L.reg m.2 with
+    | none => rw [hi] at hp; exact hp.elim
+    | some i => rw [hi] at hp; obtain ⟨e, he, -, hr, -⟩ := hp; exact ctl hi he hr
+  | unlock m g =>
+    simp only [KPre] at hp
+    cases hi : lockAt Θ.L st.S st.L.reg m.2 with
+    | none => rw [hi] at hp; exact hp.elim
+    | some i => rw [hi] at hp; obtain ⟨⟨e, _, he, -, -, -, hr, -⟩, -⟩ := hp; exact ctl hi he hr
+  | recover m =>
+    simp only [KPre] at hp
+    cases hi : lockAt Θ.L st.S st.L.reg m.2 with
+    | none => rw [hi] at hp; exact hp.elim
+    | some i => rw [hi] at hp; obtain ⟨e, he, -, -, -, hr⟩ := hp; exact ctl hi he hr
 
 /-- **A request of another frame touches no leaf of an exclusive right** (S1 §43, §60–§75; B4.6.3), the O11 included, which needs a present mode:
 every right that a touch requires would be `h`. No discipline is asked of this frame. -/
@@ -78,7 +188,14 @@ theorem sole_untouched {S : SC} {st : Shared} (hS : st.S = S) (hk : KInvCA S) {h
   | pin a p => exact right hp.right
   | install x a p => exact right hp.right
   | transfer a src a' dst => exact fun hl => hl.elim (right hp.srcRight) (right hp.dstRight)
+  | launch ps s vs => exact fun ⟨v, hv, hl⟩ => hs.not_boarded hk ht hp v hv hl
   | _ => exact id
+
+/-- **A request of another frame operates on no mutex whose controller is under an exclusive right** (S2 C13.11, C14.3; S1 §43). -/
+theorem sole_controller {st : Shared} (hk : KInvCA st.S) {h f l c : Nat} (hs : Sole st.S h f l) {op : MutexOp (Nat × Nat)} (hp : KPre c (.mutex op : Demand Θ) st)
+    (ht : (st.S.view c).top ≠ f) : controllerAt Θ.L st.S op.value.2 ≠ some l := fun hl => by
+  obtain ⟨t, b, m, hA, htop, hb, hb'⟩ := mutex_reaches hp hl
+  exact ht (htop.symm.trans (hs.exercised_at (base_of_inv hk) hA hb hb').2)
 
 /-! ## A root place of a live frame -/
 
@@ -136,6 +253,18 @@ theorem Local.right (h : Local S f a x) (hk : KInvCA S) {c : Nat} (ht : (S.view 
   have hm : ∀ l ∈ region S x, effective S.flat a l = some .modify := fun l hl => (sole_guards hk (h.sole hl)).2.1
   exact ⟨he, hm, a, List.mem_range.2 (lt_of_getElem? hy), he, fun l hl => by rw [show effective (S.view c) a l = _ from hm l hl]; decide⟩
 
+/-- The grant that a legal unlock ends is a derived authority (S2 C17.2; S1 §62). -/
+theorem unlock_derived {c : Nat} {st : Shared} {v g : Nat × Nat} (hp : KPre c (.mutex (.unlock v g) : Demand Θ) st) : OptP (st.S.A[g.1]?) (fun z => z.origin ≠ none) False := by
+  simp only [KPre] at hp
+  cases hi : lockAt Θ.L st.S st.L.reg v.2 with
+  | none => rw [hi] at hp; exact hp.elim
+  | some i =>
+    rw [hi] at hp
+    obtain ⟨⟨e, g', he, -, hg', hr, -⟩, hg⟩ := hp
+    rw [he] at hg
+    cases Option.some.inj (hg'.symm.trans hg)
+    exact hr.derived
+
 /-- **A root place of a live frame goes through every step** (S1 §60–§75; B4.5.1, B4.5.3), whatever its context: it is owned by the frame, so the end of no other
 storage ends it, and its root authority is neither yielded, nor stored, nor released. -/
 theorem lodged_step {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (hk : KInvCA st.S) (hs : Succ c d st o w st')
@@ -165,6 +294,10 @@ theorem lodged_step {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : E
     · exact hy
     · have := hpre.params a hm
       rw [show (st.S.view c).A[a]? = some y from hy] at this; exact this.2.2 yo
+  have left : ∀ {S' : SC} {p : Nat}, st.S.stk c ≠ [] → ReparentAux.Pop st.S S' c ((st.S.stk c).headD 0) p → st'.S = S' → st'.S.A = (exitEff (st.S.view c)).A → st'.S.A[a]? = some y := fun hl hp e hA => by
+    rw [hA, exit_A_get, show (st.S.view c).A[a]? = some y from hy, Option.map_some]
+    unfold exitG
+    rw [ite_eq_left (leave_survives hk hl hp hy ya yh (e ▸ hf)), yo]
   cases d with
   | value | pure | readV | follow | observe | join | write | store | rmw | depend | pin | unpin =>
     exact mk ⟨pl, by rw [hS]; exact hpl, hpp, hpo⟩ (by rw [hS]; exact hal) (by rw [hS]; exact hy)
@@ -245,18 +378,48 @@ theorem lodged_step {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : E
         · rw [yh] at h'; exact h'
   | bootEnter ps ls₀ => exact entered hpre hS
   | enter ps s => exact entered hpre hS
+  | launch ps s vs =>
+    obtain ⟨h₁, h₂⟩ := launch_owned (c := c) (ps := ps) (ls := s.at st.S.P.length) (vs := boards st.S vs) hpl hpo
+    refine mk ⟨pl, by rw [hS]; exact h₁, hpp, hpo⟩ (by rw [hS]; exact h₂.trans hal) ?_
+    obtain ⟨z, hz, k, hr⟩ := launch_auth_old (c := c) (ps := ps) (ls := s.at st.S.P.length) (vs := boards st.S vs) hy
+    have hr := (hr.resolve_left fun h => by have := LaunchPre.params hpre a h.1; rw [hy] at this; exact this.2.2 yo).2
+    rw [yh] at hr
+    have e₅ := hr.frame
+    have : z = y := by
+      obtain ⟨m₁, o₁, f₁, h₁, a₁⟩ := z
+      obtain ⟨m₂, o₂, f₂, h₂, a₂⟩ := y
+      obtain ⟨e₁, e₂, e₃, e₄⟩ := k
+      simp only at e₁ e₂ e₃ e₄ e₅ yh; subst e₁ e₂ e₃ e₄ e₅ yh; rfl
+    rw [hS]; exact this ▸ hz
+  | mutex op =>
+    cases op with
+    | create | recover => exact mk ⟨pl, by rw [hS]; exact hpl, hpp, hpo⟩ (by rw [hS]; exact hal) (by rw [hS]; exact hy)
+    | acquire m s =>
+      refine mk ⟨pl, ?_, hpp, hpo⟩ ?_ ?_ <;> rw [hS] <;> simp only [effS] <;> split <;> first | exact hpl | exact hal | exact hy | exact (List.getElem?_append_left hlt).trans hy
+    | unlock m g =>
+      have hb : g.1 ≠ a := derived (unlock_derived hpre)
+      have e : (releaseEff (st.S.view c) g.1).P = st.S.P ∧ (releaseEff (st.S.view c) g.1).dead = st.S.dead := by unfold releaseEff; split <;> exact ⟨rfl, rfl⟩
+      refine mk ⟨pl, by rw [hS]; exact (congrArg (·[x]?) e.1).trans hpl, hpp, hpo⟩ (by rw [hS]; exact (congrFun e.2 x).trans hal) ?_
+      rw [hS]; show (releaseEff (st.S.view c) g.1).A[a]? = _
+      unfold releaseEff; split
+      · exact (List.getElem?_set_ne hb).trans hy
+      · exact hy
+  | finish =>
+    have hpar : st.S.ctxParent c ≠ none := fun e => by have := hpre.hasParent; rw [e] at this; exact this
+    refine mk ⟨pl, by rw [hS]; exact hpl, hpp, hpo⟩ (by rw [hS]; exact hal) ?_
+    exact left (fun e => by have := hpre.initialOnly; rw [e] at this; cases this) (termEffC_pop hk.1.1.1.nodup hpre.initialOnly hpar) hS (by rw [hS]; rfl)
   | bootExit | exit =>
     refine mk ⟨pl, by rw [hS]; exact hpl, hpp, hpo⟩ (by rw [hS]; exact hal) ?_
-    rw [hS]; show (exitEff (st.S.view c)).A[a]? = _
-    rw [exit_A_get, show (st.S.view c).A[a]? = some y from hy, Option.map_some]
-    unfold exitG
-    rw [ite_eq_left (exit_survives hk hpre.hasCaller hy ya yh (by rw [hS] at hf; exact hf)), yo]
+    exact left (fun e => hpre.hasCaller (by rw [e]; rfl)) (exitEffC_pop hk.1.1.1.nodup hpre.hasCaller) hS (by rw [hS]; rfl)
 
 /-- The same place, with no derivative of its root authority, unless the step derives one from it. -/
 theorem local_step {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (hk : KInvCA st.S) (hs : Succ c d st o w st')
     (h : Local st.S f a x) (hn : ¬ d.Derives a) (hf : f ∈ st'.S.frames) : Local st'.S f a x :=
   have h' := lodged_step hk hs h.lodged hf
-  ⟨h'.place, h'.alive, h'.root, childless_step hs h.childless hn⟩
+  ⟨h'.place, h'.alive, h'.root, childless_step hs h.childless hn fun _ _ _ hg => by
+    obtain ⟨l, y, hy, -, -, yh⟩ := guardOf_stored hg
+    obtain ⟨z, hz, -, -, -, zh, -⟩ := h.root
+    cases Option.some.inj (hy.symm.trans hz); rw [yh] at zh; cases zh⟩
 
 end
 

@@ -31,7 +31,7 @@ def _root_.Ern.ControlFlow.Rec.bare (x : Rec Θ Empty) : Rec Θ Empty := match x
   | _ => x
 
 /-- The operation of the demand `d`, without its observed values. -/
-def mark (d : Demand Θ) (st st' : Shared) : Rec Θ Empty := ⟨.op 0 (.core d) .none [] none, st, st'⟩
+def mark (d : Demand Θ) (st st' : Shared) : Rec Θ Empty := ⟨.op 0 (.core d) .none [] (d.fresh st.S), st, st'⟩
 
 def bareA (A : Activation Θ Empty) : Activation Θ Empty := { A with id := 0 }
 
@@ -230,7 +230,7 @@ def fitting (S : Nat → Bool) : (Option Way → Bool) → Plan (capΘ at4 sat e
   | A, .op _ _ p _ => A none && fitting S A p
   | A, .seq p q => fitting S (fun | none => true | some w => A (some w)) p && fitting S A q
   | A, .cond _ p q => fitting S A p && fitting S A q
-  | _, .loop _ => false
+  | _, .loop _ | _, .launch _ _ => false
   | A, .block ℓ _ p => A none && fitting S (fun | none => true | some w => decide (w.target = ℓ) || A (some w)) p
   | A, .exit w _ => A (some w)
   | A, .call cl => A none && match cl.fn with | .code f => S f | .held _ _ => false
@@ -251,7 +251,7 @@ theorem fitting_fits {S : Nat → Bool} {S' : Nat → Prop} (hS : ∀ f, S f = t
     simp only [fitting, Bool.and_eq_true] at h
     exact ⟨h.1, fun y _ _ => y.elim, fitting_fits hS p h.2⟩
   | .seq p q, _, h | .cond _ p q, _, h => by simp only [fitting, Bool.and_eq_true] at h; exact ⟨fitting_fits hS p h.1, fitting_fits hS q h.2⟩
-  | .loop _, _, h => by cases h
+  | .loop _, _, h | .launch _ _, _, h => by cases h
   | .block _ _ p, _, h => by simp only [fitting, Bool.and_eq_true] at h; exact ⟨h.1, fitting_fits hS p h.2⟩
   | .call _, _, h => by simp only [fitting, Bool.and_eq_true] at h; exact ⟨h.1, calls_fits hS h.2⟩
   | .edge _ _ q, _, h | .scope _ q, _, h => fitting_fits hS q h
@@ -276,7 +276,7 @@ def chk : Nat → Plan (capΘ at4 sat ends) Empty ⊕ Option Way → (Option Way
   | 0, _, _ => fun _ _ => .leaf false
   | n + 1, .inl p, q => match p with
     | .skip => q none
-    | .trap | .loop _ => fun _ _ => .leaf false
+    | .trap | .loop _ | .launch _ _ => fun _ _ => .leaf false
     | .op h x alt _ => fun L pt => match h.request pt.env with
       | some (.core d) => force d fun d => guard (lawful d pt.st && W.okay (.head h) (W.routes (.head h)) pt && decide (Covered _ pt.st.S d)) <| match d with
         | .cas _ _ _ _ _ e _ => guard x.isNone <| .fork (force (effect 0 d (.cas e true) pt.st) fun st' => q none (extend [mark d pt.st st'] L) ⟨pt.env, pt.pay, st'⟩)
@@ -355,7 +355,7 @@ theorem chk_sound (hκ : ∀ cl k q L, Truth L k q → ∀ pt, (κB cl k (L.map 
     refine ⟨fun p k q L hq pt h => ?_, fun w A t L k q hq pt h => ?_⟩
     · cases p with
       | skip => exact hq none _ _ (.refl _) h
-      | trap | loop _ => cases h
+      | trap | loop _ | launch => cases h
       | op hd x alt fail =>
         simp only [chk] at h
         split at h
@@ -616,7 +616,7 @@ def closing (F : Func (capΘ at4 sat ends) Empty) (t : Entering) (st : Shared) (
 
 /-- The routes of what is asked, from that of each operand: one for each need. -/
 def routed (r : Opd → List Opd) : Ask (capΘ at4 sat ends) Empty → Routes
-  | .head (.value _ _) | .head (.pure _ _) | .head (.join _) | .head (.ext _ _) | .call _ _ _ => []
+  | .head (.value _ _) | .head (.pure _ _) | .head (.join _) | .head (.ext _ _) | .head (.mutex _) | .call _ _ _ | .launch _ _ => []
   | .head (.readV d) | .head (.follow d _) | .head (.observe d _) | .head (.store d _ _) | .head (.rmw d _ _ _) | .head (.cas d _ _ _ _ _) | .head (.write d _) | .head (.endV d) | .head (.fin (.endV d)) | .head (.depend d _) | .head (.install _ d) | .head (.pin d)
   | .head (.unpin d _) | .head (.derive d _) | .head (.release d) | .head (.fin (.release d)) | .head (.split d _) => [r d]
   | .head (.transfer s d) => [r s, r d]

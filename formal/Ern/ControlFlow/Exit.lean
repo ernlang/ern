@@ -41,7 +41,7 @@ theorem Plan.atEdge_sites (v : Option Way) : ∀ {p : Plan Θ X} {T : List Nat} 
     split
     · exact atEdge_sites v h.1
     · exact (atEdge_sites v h.2.1).trans h.2.2.symm
-  | .register _ _, _, _, _ | .skip, _, _, _ | .exit _ _, _, _, _ | .trap, _, _, _ | .intro _ _, _, _, _ | .call _, _, _, _ => rfl
+  | .register _ _, _, _, _ | .skip, _, _, _ | .exit _ _, _, _, _ | .trap, _, _, _ | .intro _ _, _, _, _ | .call _, _, _, _ | .launch _ _, _, _, _ => rfl
 
 /-- A formed body stays formed once placed on an edge (B2.6.1; B2.7.3). -/
 theorem Plan.Formed.atEdge (v : Option Way) : ∀ {p : Plan Θ X} {T : List Nat} {l : Bool},
@@ -55,7 +55,7 @@ theorem Plan.Formed.atEdge (v : Option Way) : ∀ {p : Plan Θ X} {T : List Nat}
     split
     · exact atEdge v h.1
     · exact atEdge v h.2.1
-  | .register _ _, _, _, h | .skip, _, _, h | .exit _ _, _, _, h | .trap, _, _, h | .intro _ _, _, _, h | .call _, _, _, h => h
+  | .register _ _, _, _, h | .skip, _, _, h | .exit _ _, _, _, h | .trap, _, _, h | .intro _ _, _, _, h | .call _, _, _, h | .launch _ _, _, _, h => h
 
 /-- The registration sites of a body do not depend on the frame where it runs (B4.5.1). -/
 theorem Plan.rebase_sites (a b : Nat) : ∀ p : Plan Θ X, (p.rebase a b).sites = p.sites
@@ -65,7 +65,7 @@ theorem Plan.rebase_sites (a b : Nat) : ∀ p : Plan Θ X, (p.rebase a b).sites 
   | .block _ _ p => rebase_sites a b p
   | .edge _ p _ => rebase_sites a b p
   | .scope d p => by simp only [Plan.rebase, Plan.sites, ScopeDecl.rebase, rebase_sites a b p]
-  | .register _ _ | .skip | .exit _ _ | .trap | .intro _ _ | .call _ => rfl
+  | .register _ _ | .skip | .exit _ _ | .trap | .intro _ _ | .call _ | .launch _ _ => rfl
 
 /-- The formation of a body does not depend on the frame where it runs (B2.6.1, B4.5.1). -/
 theorem Plan.Formed.rebase (a b : Nat) : ∀ {p : Plan Θ X} {T : List Nat} {l : Bool},
@@ -76,7 +76,7 @@ theorem Plan.Formed.rebase (a b : Nat) : ∀ {p : Plan Θ X} {T : List Nat} {l :
   | .scope _ p, _, _, h => ⟨rebase (p := p) a b h.1, fun hr => by rw [Plan.rebase_sites]; exact h.2 hr⟩
   | .edge _ p q, _, _, h => ⟨rebase a b h.1, rebase a b h.2.1, by rw [Plan.rebase_sites, Plan.rebase_sites]; exact h.2.2⟩
   | .register _ p, _, _, h => ⟨h.1, rebase (p := p) a b h.2.1, fun hr => by rw [Plan.rebase_sites]; exact h.2.2 hr⟩
-  | .skip, _, _, h | .exit _ _, _, _, h | .trap, _, _, h | .intro _ _, _, _, h | .call _, _, _, h => h
+  | .skip, _, _, h | .exit _ _, _, _, h | .trap, _, _, h | .intro _ _, _, _, h | .call _, _, _, h | .launch _ _, _, _, h => h
 
 /-- What an activation evaluates is formed without any outer target (B2.6.1, B4.5.1): the generated prologue has no transfer,
 and the returns of the body end its own block. -/
@@ -229,6 +229,8 @@ theorem move_formed {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e 
     · exact hq.1.2
     · exact hq.1
   | call _ hg => exact ⟨Func.code_formed hg _ _ _, hq.2⟩
+  | launch => exact ⟨trivial, hq.2⟩
+  | ended => exact hq
   | deliver => exact ⟨trivial, hq.2⟩
   | back => exact ⟨trivial, hq.2⟩
   | epilogue | status | quit => exact hq
@@ -385,7 +387,7 @@ theorem move_above {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e q
   | land hu hn => cases N <;> cases hk <;> first | exact .inr ⟨_, rfl, .land hu hn⟩ | exact hκ.elim
   | bodyEnd hu => cases N <;> cases hk <;> first | exact .inr ⟨_, rfl, .bodyEnd hu⟩ | exact hκ.elim
   | bodyLeft hu => cases N <;> cases hk <;> first | exact .inr ⟨_, rfl, .bodyLeft hu⟩ | exact hκ.elim
-  | epilogue | status | quit => cases N <;> cases hk
+  | epilogue | status | quit | ended => cases N <;> cases hk
   | intro hu ho hl =>
     cases hk
     obtain ⟨-, N', h₁, rfl⟩ := onLexical_above hκ hl
@@ -409,6 +411,7 @@ theorem move_above {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e q
   | retire hu hn => cases hk; exact .inr ⟨N, rfl, .retire hu hn⟩
   | op hu h₁ h₂ => cases hk; exact .inr ⟨N, rfl, .op hu h₁ h₂⟩
   | call hu h₁ h₂ h₃ => cases hk; exact .inr ⟨_ :: N, rfl, .call hu h₁ h₂ h₃⟩
+  | launch hu => cases hk; exact .inr ⟨N, rfl, .launch hu⟩
   | deliver hu h₁ h₂ =>
     cases N with
     | nil => exact .inl ⟨rfl, rfl⟩
@@ -489,7 +492,7 @@ theorem path_move {n₀ : Nat} {w : Option Way} {v : Option LVal} {K : List (Kon
     (h : Move Θ X q e q') :
     ∃ D', D = (removals e.toList).filter (· < n₀) ++ D' ∧ (∀ e', e = some e' → e'.OnWay n₀ w D) ∧
       (OnPath n₀ w v K D' q' ∨ D' = [] ∧ Landed v K q' w ∧ q.phase.User ∧
-        ∀ h x a f, q.cur ≠ .run (.op h x a f)) := by
+        ∀ p, q.cur ≠ .run p) := by
   cases hp with
   | @leave ph env w' J n hw hs hn =>
     subst hw
@@ -541,11 +544,11 @@ theorem path_move {n₀ : Nat} {w : Option Way} {v : Option LVal} {K : List (Kon
         subst hc; exact absurd hi (Nat.not_lt.2 this)
 
 /-- A local position of the exit path is kept by the transition of the machine that makes it: only an
-operation of a user form can end the context of the control (B1.1.3). -/
-theorem step_control {P : Program Θ X} {E : Ext Θ X} {m : Mach}
+operation of a user form, or the C7 at the end of its entry function, can end the context of the control (B1.1.3, B7.11). -/
+theorem step_control {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
     {σ σ' : Config (Ctl Θ X)} {a : Act Θ X} {q q' : Ctl Θ X} (hσ : ControlLive σ)
     (h : Step P E m σ a (.running σ')) (hq : σ.Q a.ctx = some q) (hu : q.phase.User)
-    (hc : ∀ h x b f, q.cur ≠ .run (.op h x b f)) (hk : ∀ q₁, σ'.Q a.ctx = some q₁ → q₁ = q') :
+    (hc : ∀ h x b f, q.cur ≠ .run (.op h x b f)) (hend : q.cur = .run .skip → q.kont ≠ []) (hk : ∀ q₁, σ'.Q a.ctx = some q₁ → q₁ = q') :
     σ'.Q a.ctx = some q' := by
   have hreg : lifeOf σ.st.S a.ctx ≠ none := by rw [live_iff_life.1 ((hσ _).1 (by simp [hq]))]; simp
   have some_of : σ'.Q a.ctx ≠ none → σ'.Q a.ctx = some q' := by
@@ -563,12 +566,16 @@ theorem step_control {P : Program Θ X} {E : Ext Θ X} {m : Mach}
     cases r with
     | ext y args =>
       rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, -, -, h⟩ | ⟨_, _, _, _, -, -, -, h⟩ |
-        ⟨_, _, _, _, _, -, -, h⟩ | ⟨_, _, _, -, -, h⟩ | ⟨_, _, -, -, h⟩ | ⟨_, _, -, -, h⟩
+        ⟨_, _, _, _, _, -, -, h⟩ | ⟨_, _, _, -, -, h⟩ | ⟨_, _, -, -, h⟩ | ⟨_, _, -, -, h⟩ | ⟨_, _, _, -, -, h⟩ | ⟨-, -, -, h⟩
       · exact absurd h (hc _ _ _ _)
       all_goals cases h
     | core d' =>
-      obtain ⟨-, -, -, -, hf, hret⟩ := hout
-      simp [Config.next, CtlChange.apply, Act.ctx, hf, hret]
+      have hret : out.retire = false := by
+        obtain ⟨-, -, -, -, -, hret⟩ := id hout
+        rw [hret]
+        cases d' <;> first | rfl | exact absurd (finish_end hr).2.2 (hend (finish_end hr).2.1)
+      show Config.Q (σ.next d ⟨if out.retire then none else some (resume P q out.w), P.brings q σ.st.S out⟩ out.st) d ≠ none
+      rw [next_self hE hσ (show σ.Q d = some q from hq) hr hout, hret]; simp
 
 /-- A context whose control has been removed at its termination has no later event (B1.1.3, B1.6). -/
 theorem gone_trail {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {c : Nat}
@@ -694,7 +701,7 @@ theorem run_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) 
                 List.forall_mem_cons.2 ⟨⟨q, D, hq, hp⟩, h₅⟩, ?_, join h₇⟩
               rw [cat, h₆]; exact hD'.symm
         · subst hd
-          refine .inr ⟨[(σ, a)], h, σ₂, q₂, rfl, .cons hs (.nil _), hr', step_control hσ hs hq hu hcur hk,
+          refine .inr ⟨[(σ, a)], h, σ₂, q₂, rfl, .cons hs (.nil _), hr', step_control hE hσ hs hq hu (fun _ _ _ _ => hcur _) (fun h => absurd h (hcur _)) hk,
             hland, by simpa using ⟨q, hq, D, hp⟩, ?_, join (by simp [trail])⟩
           rw [cat]; simpa [trail, removals] using hD'.symm
 
@@ -1023,7 +1030,7 @@ theorem free_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ : Config (Ctl
     · obtain ⟨w, A, hcur, hid, hu, rfl⟩ := (h₂ i u).1 he
       obtain ⟨res, hs, -, -, hf, -⟩ := hout
       obtain ⟨hk, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
-      refine ⟨w, A, o, out.lbls, hcur, hid, hu, by rw [hf]; rfl, ⟨hk, hs.2.1⟩, fun p hp => ?_⟩
+      refine ⟨w, A, o, out.lbls, hcur, hid, hu, by rw [brings_core hr trivial hf]; rfl, ⟨hk, hs.2.1⟩, fun p hp => ?_⟩
       show out.st.S.dead p = true
       rw [hS]
       exact (free_unit_dead (Guarded.ok_iff.2 ⟨hk, rfl⟩) hp).1
@@ -1057,7 +1064,7 @@ theorem epilogue_units {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawf
   have hlive : q'.live = [] := by
     by_cases hu : q'.phase.User
     · rcases request_user hu ho with ⟨hd, _, _, _, -, h⟩ | ⟨-, h₁, h₂, -⟩ | ⟨A, _, u, d, -, -, h, hd⟩ |
-        ⟨_, _, e, _, d, -, h, hd⟩ | ⟨_, _, _, -, -, h⟩ | ⟨_, _, -, -, h⟩ | ⟨I, k, -, -, h⟩
+        ⟨_, _, e, _, d, -, h, hd⟩ | ⟨_, _, _, -, -, h⟩ | ⟨_, _, -, -, h⟩ | ⟨I, k, -, -, h⟩ | ⟨_, _, _, -, -, h⟩ | ⟨-, -, -, h⟩
       · cases hd <;> simp [Head.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h
         rename_i e
         cases e <;> simp [EndOp.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h
@@ -1069,6 +1076,8 @@ theorem epilogue_units {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawf
       · cases h
       · cases h
       · rcases back_cases (Θ := Θ) q' I k with ⟨t, -, -, he, -⟩ | ⟨-, he, -⟩ <;> rw [he] at h <;> cases h
+      · cases h
+      · cases h
     · obtain ⟨ph, env, pay, cur, k, n⟩ := q'
       cases ph with
       | prep n => exact absurd rfl (hb n)

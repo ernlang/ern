@@ -19,28 +19,28 @@ variable {D : Dom Θ Empty} {m : Mach} {P : Program Θ Empty}
 
 /-- **The dependences of a result at a resumption** (B6.9.4; B6.10.1; B4.7.2), for the actual outcome, in the state after the O7: `modular_exposed`, from the initial configuration of an accepted program. -/
 theorem accepted_exposed (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)}
-    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op 0 (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty}
+    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hone : Unlaunched h) {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op 0 (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty}
     {I : Invocation} {k : List (Kont Θ Empty)} (hq : σ.Q 0 = some q) (hk : q.kont = .frame I :: k) {K : Pact Θ Empty} (hK : D.pacts I.fn = some K) :
     ∃ (lam : K.Param) (t : Entering) (st : Shared), st.S.nF = I.frame ∧ t.ceded K.sig = I.ceded ∧
       ∃ i, K.sig.Gives t σ'.st i ∧ ∀ s, Exposed K.sig t st σ'.st s → (∀ q, s = .place q → σ'.st.S.flat.Usable q) → ∀ x, Actual Θ σ'.st s x →
         Actual Θ st s x ∨ K.bound i lam 0 t st s x ∨ (∃ q, s = .place q ∧ (K.bound i lam 0 t st).Within σ'.st.S q x) ∨
           ∃ q r x₀ x₁, s = .place q ∧ x = .anchor x₁ ∧ Belongs st.S q r ∧ x₀ ∈ st.S.D r ∧ x₀ ≠ x₁ ∧ Renewed st σ'.st x₀ x₁ := by
   obtain ⟨B, A, C, Out, O, hB, hj, -, -, hO⟩ := hS.checked
-  rcases accepted_split hS.formed hS.verified hB hj hO hr with ⟨n, st, rfl, -, -⟩ | ⟨σ₁, h₀, h₁, rfl, hL, hr₁⟩
+  rcases accepted_split hS.formed ⟨hS.verified, hS.undertaken⟩ hB hj hO hr with ⟨n, st, rfl, -, -⟩ | ⟨σ₁, h₀, h₁, rfl, hL, hr₁⟩
   · obtain ⟨-, rfl⟩ := lone_own hq
     cases hk
-  · have ha := (alone_run hr fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd).1
-    obtain ⟨lam, t, st, g₁, g₂, -, g₃⟩ := modular_exposed hS.formed.disjoint hL hr₁ (respects_alone fun x hx => ha x (List.mem_append_right _ hx)) hs hq hk hK
+  · have ha := (alone_run hr hone fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd).1
+    obtain ⟨lam, t, st, g₁, g₂, -, g₃⟩ := modular_exposed hS.formed.disjoint hL hr₁ (respects_alone fun x hx => ha x (List.mem_append_right _ hx)) hone.right.enrolled hs hq hk hK
     exact ⟨lam, t, st, g₁, g₂, g₃⟩
 
 /-- **Without a permission nothing is retained** (B6.9.4; B4.7.2; S1 §64): if the contract declares no dependence for the actual outcome, each dependence of each surviving place, read on the part or on the storage that bears it, was borne there before the call, up to the renewal of an anchor. The coverage reads
 the state after the O7: an access that was moved through one local or through two, one that a nested call has stored, and a dependence that was attached and then moved with its value are in it; one that has ended is not. -/
 theorem accepted_retains_nothing (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)}
-    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op 0 (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty}
+    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hone : Unlaunched h) {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op 0 (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty}
     {I : Invocation} {k : List (Kont Θ Empty)} (hq : σ.Q 0 = some q) (hk : q.kont = .frame I :: k) {K : Pact Θ Empty} (hK : D.pacts I.fn = some K) (hB : ∀ i lam t st s x, K.sig.Gives t σ'.st i → ¬ K.bound i lam 0 t st s x) :
     ∃ (t : Entering) (st : Shared), st.S.nF = I.frame ∧ t.ceded K.sig = I.ceded ∧ (∀ q r x, Outlives st σ'.st (.place q) → Belongs σ'.st.S q r → OwnDep Θ σ'.st r x → Belongs st.S q r ∧ SameDep Θ st σ'.st r x) ∧
       ∀ d x, Outlives st σ'.st (.context d) → Actual Θ σ'.st (.context d) x → Actual Θ st (.context d) x := by
-  obtain ⟨lam, t, st, g₁, g₂, -, -, i, hi, hc⟩ := accepted_covered hS hr hs hq hk hK
+  obtain ⟨lam, t, st, g₁, g₂, -, -, i, hi, hc⟩ := accepted_covered hS hr hone hs hq hk hK
   refine ⟨t, st, g₁, g₂, fun q r x h₁ h₂ h₃ => (hc.place q r x h₁ h₂ h₃).resolve_right ?_, fun d x h₁ h₂ => (hc.context d x h₁ h₂).resolve_right (hB i lam t st _ _ hi)⟩
   rintro ⟨u, -, -, x', -, h⟩
   exact hB i lam t st _ _ hi h

@@ -259,7 +259,7 @@ def Struct (D : FactDom Θ X) (E : Ext Θ X) (m : Mach) (c : Nat) (A : D.Fact) (
       ∀ pt, D.γ A c pt → ∃ v, (∀ o, e = some o → o.eval pt.env = v ∧ v ≠ none) ∧
         (e = none → v = none) ∧ D.γ B c ⟨pt.env, v, pt.st⟩
   | .trap => True
-  | .edge _ _ _ | .scope _ _ | .intro _ _ | .register _ _ | .call _ => False
+  | .edge _ _ _ | .scope _ _ | .intro _ _ | .register _ _ | .call _ | .launch _ _ => False
 
 /-- Inversion of the second judgment: up to the consequence rule, a derivation ends with the rule of the
 construct, at a stable fact. No other rule can be the last one. -/
@@ -295,7 +295,7 @@ theorem Judge.inv {A : D.Fact} {p : Plan Θ X} {Out : Exits D} {O : List D.Ob}
 def Plan.Ruled : Plan Θ X → Prop
   | .op h _ _ _ => h.Basic
   | .exit w _ => w = (w.target : Way)
-  | .edge _ _ _ | .scope _ _ | .intro _ _ | .register _ _ | .call _ => False
+  | .edge _ _ _ | .scope _ _ | .intro _ _ | .register _ _ | .call _ | .launch _ _ => False
   | _ => True
 
 /-- A construct without a rule has no derivation, whatever the facts and the obligations (B1.7): a scope, an
@@ -459,7 +459,7 @@ theorem good_tau {Out : Exits D} {q q' : Ctl Θ X} {st : Shared} (h : Good D E m
     cases p with
     | op => cases ht
     | trap => cases ht
-    | edge | scope | intro | register | call => exact hst.elim
+    | edge | scope | intro | register | call | launch => exact hst.elim
     | skip =>
       cases k with
       | nil => cases ht
@@ -529,7 +529,7 @@ theorem good_head {P : Program Θ X} {Out : Exits D} {q : Ctl Θ X} {st : Shared
     (hc : q.cur ≠ .run .skip) : ∃ hd x a f, q.cur = .run (.op hd x a f) := by
   unfold Good at h
   rcases request_user hu hr with ⟨hd, x, a, f, h', -⟩ | ⟨-, h', -⟩ | ⟨_, _, _, _, h', -⟩ |
-    ⟨_, _, _, _, _, h', -⟩ | ⟨_, _, _, h', -⟩ | ⟨_, _, h', -⟩ | ⟨_, _, h', -⟩
+    ⟨_, _, _, _, _, h', -⟩ | ⟨_, _, _, h', -⟩ | ⟨_, _, h', -⟩ | ⟨_, _, h', -⟩ | ⟨_, _, _, h', -⟩ | ⟨-, h', -⟩
   · exact ⟨hd, x, a, f, h'⟩
   · exact absurd h' hc
   iterate 3 rw [h'] at h; exact h.elim
@@ -538,12 +538,17 @@ theorem good_head {P : Program Θ X} {Out : Exits D} {q : Ctl Θ X} {st : Shared
     obtain ⟨_, _, _, -, -, -, -, -, hst⟩ := hj.inv
     exact hst.elim
   · exact absurd h' hc
+  · rw [h'] at h
+    obtain ⟨_, _, _, hj, -⟩ := h
+    obtain ⟨_, _, _, -, -, -, -, -, hst⟩ := hj.inv
+    exact hst.elim
+  · exact absurd h' hc
 
-/-- A derived plan has no open invocation, since a call has no rule here: its control is at the end of none (B4.6.1). -/
+/-- A derived plan has no open invocation, since a call has no rule here: its control is at the end of none (B4.6.1), and it is complete only where the C7 of a created context comes (B7.11). -/
 theorem good_running {Out : Exits D} {q : Ctl Θ X} {st : Shared} (h : Good D E m c Out q st)
-    (hc : q.cur = .run .skip → q.Ending) : q.cur ≠ .run .skip := by
+    (hc : q.cur = .run .skip → q.Ending) (hn : ¬ (q.phase = .body ∧ q.cur = .run .skip ∧ q.kont = [])) : q.cur ≠ .run .skip := by
   intro h'
-  obtain ⟨I, k, hk⟩ := hc h'
+  obtain ⟨I, k, hk⟩ := (hc h').resolve_right fun h => hn ⟨h.1, h', h.2⟩
   unfold Good at h; rw [h'] at h
   obtain ⟨_, _, _, -, -, -, h⟩ := h
   rw [hk] at h; exact h.elim
@@ -745,7 +750,9 @@ theorem localRun_good {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Pla
         · rw [hn] at hu; exact hu.elim
         · cases h
         · cases h
-        · obtain ⟨hd, x', alt, fail, hc⟩ := good_head hg hu hr (good_running hg hc)
+        · obtain ⟨hd, x', alt, fail, hc⟩ := good_head hg hu hr (good_running hg hc fun ⟨h₁, h₂, h₃⟩ => by
+            obtain ⟨ph, env, pay, cur, k⟩ := q
+            simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃; cases hr)
           have hr' : hd.request q.env = some (.ext x args) := by
             obtain ⟨ph, env, pay, cur, k⟩ := q
             simp only at hc; subst hc
@@ -762,22 +769,10 @@ theorem localRun_good {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Pla
     | @op d q r o out hq hr ho hout =>
       cases hctx
       have hself : out.retire = false ∧ q' = resume P q out.w := by
-        have hne : ∀ e q₂, out.fresh = some (e, q₂) → e ≠ d := by
-          rintro e q₂ hf rfl
-          cases r with
-          | core _ => obtain ⟨-, -, -, -, hn, -⟩ := hout; rw [hn] at hf; cases hf
-          | ext x args =>
-            exact lifeOf_ne_none.2 (Nat.lt_of_not_le fun hge => not_live_of_ge hge
-              ((hl e).1 (by rw [hq]; simp))) (hE.fresh _ _ _ _ _ _ _ _ hout hf)
-        have h' : setAt σ₁.Q d (if out.retire then none else some (resume P q out.w)) d = some q' := by
-          rw [← hq']
-          unfold Config.next CtlChange.apply
-          cases hf : out.fresh with
-          | none => rfl
-          | some eq => exact (setAt_ne _ _ (Ne.symm (hne eq.1 eq.2 hf))).symm
+        have h' := (next_self hE hl hq hr hout (st := out.st)).symm.trans hq'
         cases hrt : out.retire with
-        | false => rw [hrt] at h'; simp [setAt] at h'; exact ⟨rfl, h'.symm⟩
-        | true => rw [hrt] at h'; simp [setAt] at h'
+        | false => rw [hrt] at h'; exact ⟨rfl, (Option.some.inj h').symm⟩
+        | true => rw [hrt] at h'; cases h'
       obtain ⟨hnr, rfl⟩ := hself
       rcases ih q hq with ⟨hu, hg⟩ | h | h | ⟨h, -⟩
       · rcases request_position hr with ⟨n, hn, -⟩ | ⟨hpe, hc, hk, rfl⟩ | ⟨hn, -⟩ |
@@ -788,7 +783,13 @@ theorem localRun_good {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Pla
           | none => exact .inr (.inl (by rw [hw]; simp [resume, resumeDone, hpe, hc, hk, hs]))
           | some t => exact .inr (.inr (.inr ⟨by rw [hw]; simp [resume, resumeDone, hpe, hc, hk, hs], nofun⟩))
         · rw [hn] at hu; exact hu.elim
-        · obtain ⟨hd, x', alt, fail, hc⟩ := good_head hg hu hr (good_running hg hc)
+        · obtain ⟨hd, x', alt, fail, hc⟩ := good_head hg hu hr (good_running hg hc fun ⟨h₁, h₂, h₃⟩ => by
+            have : r = .core .finish := by
+              obtain ⟨ph, env, pay, cur, k⟩ := q
+              simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃; cases hr; rfl
+            subst this
+            obtain ⟨-, -, -, -, -, hrt⟩ := hout
+            rw [hrt] at hnr; cases hnr)
           have hr' : hd.request q.env = some r := by
             obtain ⟨ph, env, pay, cur, k⟩ := q
             simp only at hc; subst hc
@@ -811,8 +812,8 @@ structure Secured (D : FactDom Θ X) (E : Ext Θ X) (P : Program Θ X) (c : Nat)
   formed : ∀ h x alt fail, q.cur = .run (.op h x alt fail) → ∃ r, request P q = some r ∧
     (reqIface E).Legal c r σ.st
   /-- No illegal request is pending, unless it is that of the epilogue of the entry, which the boot
-  control issues after the plan. -/
-  noReject : Pending P E σ c .reject → q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
+  control issues after the plan, or the C7 of a created context after its plan (B7.11). -/
+  noReject : Pending P E σ c .reject → (q.phase = .entry ∨ q.phase = .body) ∧ q.cur = .run .skip ∧ q.kont = []
   /-- The control is not stuck on a local head: without a local step it is at an operation, at a stop,
   or at an exit of the whole plan. -/
   local_ : tauStep q = none → (∃ h x alt fail, q.cur = .run (.op h x alt fail)) ∨ q.cur = .run .trap ∨
@@ -841,9 +842,10 @@ theorem good_secured {P : Program Θ X} {Out : Exits D} {σ : Config (Ctl Θ X)}
     rw [hq] at hq'; cases hq'
     rcases request_position hr with ⟨n, hn, -⟩ | ⟨h₁, h₂, h₃, -⟩ | ⟨hn, -⟩ | ⟨-, hc, -⟩
     · rw [hn] at hu; exact hu.elim
-    · exact ⟨h₁, h₂, h₃⟩
+    · exact ⟨.inl h₁, h₂, h₃⟩
     · rw [hn] at hu; exact hu.elim
-    · obtain ⟨hd, x, alt, fail, hc⟩ := good_head hg hu hr (good_running hg hc)
+    · refine Classical.byContradiction fun hx => ?_
+      obtain ⟨hd, x, alt, fail, hc⟩ := good_head hg hu hr (good_running hg hc fun h => hx ⟨.inr h.1, h.2⟩)
       obtain ⟨r', hr', hl⟩ := hform _ _ _ _ hc
       rw [hr] at hr'; cases hr'; exact absurd hl hrej
   · obtain ⟨ph, env, pay, cur, k⟩ := q
@@ -866,7 +868,7 @@ theorem good_secured {P : Program Θ X} {Out : Exits D} {σ : Config (Ctl Θ X)}
       cases p with
       | op h x alt fail => exact .inl ⟨h, x, alt, fail, rfl⟩
       | trap => exact .inr (.inl rfl)
-      | edge | scope | intro | register | call =>
+      | edge | scope | intro | register | call | launch =>
         obtain ⟨_, _, _, hj, -⟩ := hg
         obtain ⟨_, _, _, -, -, -, -, -, hst⟩ := hj.inv
         exact hst.elim
@@ -929,11 +931,12 @@ theorem judge_sound {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan 
   · rw [h] at hu; exact hu.elim
 
 /-- With the epilogue of the entry (B1.6, B1.7): when the fact of the normal exit makes the request
-of the epilogue legal, no `PendingReject` of context `c` is reached at all. The program declares no status: for one with a status, see
+of the epilogue legal, no `PendingReject` of context `c` is reached at all. For a created context, this fact makes its C7 legal (B7.11). The program declares no status: for one with a status, see
 `accepted_run`. -/
 theorem judge_no_reject {P : Program Θ X} (hst : P.status = none) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X}
     {Out : Exits D} {σ₀ σ : Config (Ctl Θ X)} (h₀ : Entry D E m c A p Out σ₀)
     (hx : ∀ B, Out .normal = some B → ∀ pt, D.γ B c pt → Legal c (.bootExit : Demand Θ) pt.st)
+    (hy : ∀ q, σ.Q c = some q → q.phase = .body → ∀ B, Out .normal = some B → ∀ pt, D.γ B c pt → Legal c (.finish : Demand Θ) pt.st)
     (hr : LocalRun D E m c P σ₀ σ) : ¬ Pending P E σ c .reject := by
   intro hp
   obtain ⟨q, r, hq, hreq, hrej⟩ := id hp
@@ -941,12 +944,20 @@ theorem judge_no_reject {P : Program Θ X} (hst : P.status = none) (hE : E.Lawfu
   · have hs := good_secured (P := P) hq hu hg
     obtain ⟨h₁, h₂, h₃⟩ := hs.noReject hp
     obtain ⟨B, hB, hpt⟩ := hs.normal h₂ h₃
-    have : r = .core .bootExit := by
-      obtain ⟨ph, env, pay, cur, k⟩ := q
-      simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
-      cases hreq; rw [epilogue_none hst]
-    subst this
-    exact hrej (hx B hB _ hpt)
+    rcases h₁ with h₁ | h₁
+    · have : r = .core .bootExit := by
+        obtain ⟨ph, env, pay, cur, k⟩ := q
+        simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
+        cases hreq; rw [epilogue_none hst]
+      subst this
+      exact hrej (hx B hB _ hpt)
+    · have hy := hy q hq h₁ B hB _ hpt
+      have : r = .core .finish := by
+        obtain ⟨ph, env, pay, cur, k⟩ := q
+        simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
+        cases hreq; rfl
+      subst this
+      exact hrej hy
   · simp [request, h] at hreq
   · simp [request, h] at hreq
   · exact absurd hst h
@@ -965,7 +976,9 @@ theorem judge_duty {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan �
   · cases h
   · cases h
   · rcases (localRun_good hE h₀ hr).2 q hq with ⟨-, hg⟩ | h | h | ⟨h, -⟩
-    · obtain ⟨hd, x, alt, fail, hc⟩ := good_head hg hu hreq (good_running hg hc)
+    · obtain ⟨hd, x, alt, fail, hc⟩ := good_head hg hu hreq (good_running hg hc fun ⟨h₁, h₂, h₃⟩ => by
+        obtain ⟨ph, env, pay, cur, k⟩ := q
+        simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃; cases hreq)
       have hr' : hd.request q.env = some (.ext y vs) := by
         obtain ⟨ph, env, pay, cur, k⟩ := q
         simp only at hc; subst hc
@@ -992,6 +1005,59 @@ theorem judge_wait {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan �
   rintro rfl; exact hk hleg
 
 /-! ## Local correctness on the executions of a program -/
+
+/-- No transition of a context puts its control in the body of a created context (B1.6; B7.5): its creation does. -/
+theorem step_body {P : Program Θ X} (hE : E.Lawful m) {σ σ' : Config (Ctl Θ X)} {a : Act Θ X} (hl : ControlLive σ) (h : Step P E m σ a (.running σ')) {q' : Ctl Θ X} (hq' : σ'.Q a.ctx = some q') (hb : q'.phase = .body) :
+    ∃ q, σ.Q a.ctx = some q ∧ q.phase = .body := by
+  cases h with
+  | @tau d q q₁ hq ht =>
+    have : q' = q₁ := by simpa [Config.next, CtlChange.apply, setAt, Act.ctx] using hq'.symm
+    subst this
+    exact ⟨q, hq, (tauStep_phase ht).symm.trans hb⟩
+  | @complete q hq _ =>
+    have : q' = { q with phase := .completed } := by simpa [Config.next, CtlChange.apply, setAt, Act.ctx] using hq'.symm
+    subst this; cases hb
+  | @failed d q x args lbls st' hq hr hf =>
+    have : q' = resumeFail q := by simpa [Config.next, CtlChange.apply, setAt, Act.ctx] using hq'.symm
+    subst this
+    exact ⟨q, hq, resumeFail_body hb⟩
+  | @op d q r o out hq hr ho hout =>
+    have h' := (next_self hE hl hq hr hout (st := out.st)).symm.trans hq'
+    split at h'
+    · cases h'
+    · cases Option.some.inj h'
+      exact ⟨q, hq, resume_body _ hb⟩
+
+/-- A context that is not in the body of a created context at the start never is (B1.6; B7.5). -/
+theorem localRun_body {P : Program Θ X} (hE : E.Lawful m) {σ₀ σ : Config (Ctl Θ X)} (hl₀ : ControlLive σ₀) (hr : LocalRun D E m c P σ₀ σ)
+    {q : Ctl Θ X} (hq : σ.Q c = some q) (hb : q.phase = .body) : ∃ q₀, σ₀.Q c = some q₀ ∧ q₀.phase = .body := by
+  have key : ControlLive σ ∧ ∀ q, σ.Q c = some q → q.phase = .body → ∃ q₀, σ₀.Q c = some q₀ ∧ q₀.phase = .body := by
+    clear hq hb
+    induction hr with
+    | refl => exact ⟨hl₀, fun q hq hb => ⟨q, hq, hb⟩⟩
+    | env _ hq _ hl ih => exact ⟨hl, fun q h => ih.2 q (hq ▸ h)⟩
+    | own _ hst hctx ih =>
+      subst hctx
+      refine ⟨controlLive_step hE ih.1 hst, fun q' hq' hb => ?_⟩
+      obtain ⟨q, hq, hb⟩ := step_body hE ih.1 hst hq' hb
+      exact ih.2 q hq hb
+  exact key.2 q hq hb
+
+/-- The same along the transitions of this context alone. -/
+theorem run_body {P : Program Θ X} (hE : E.Lawful m) {h : List (Config (Ctl Θ X) × Act Θ X)} {s s' : RunState (Ctl Θ X)} (hr : Run (Step P E m) s h s') (hown : ∀ x ∈ h, x.2.ctx = c) :
+    ∀ {σ₀ σ : Config (Ctl Θ X)}, s = .running σ₀ → s' = .running σ → ControlLive σ₀ → ∀ {q : Ctl Θ X}, σ.Q c = some q → q.phase = .body → ∃ q₀, σ₀.Q c = some q₀ ∧ q₀.phase = .body := by
+  induction hr with
+  | nil => rintro _ _ rfl h; cases h; exact fun _ q hq hb => ⟨q, hq, hb⟩
+  | @cons σ₁ a s₁ s₂ h hst hr ih =>
+    rintro _ σ h rfl hl; cases h
+    intro q hq hb
+    cases s₁ with
+    | stopped => cases hr.stopped.2
+    | running σ₂ =>
+      obtain ⟨q₁, hq₁, hb₁⟩ := ih (fun x hx => hown x (.tail _ hx)) rfl rfl (controlLive_step hE hl hst) hq hb
+      have hc : a.ctx = c := hown _ (.head _)
+      subst hc
+      exact step_body hE hl hst hq₁ hb₁
 
 variable (D c) in
 /-- The other contexts respect the rely of `c` along a history that ends in `s` (B1.7; `B1-R06`). It is a premise on

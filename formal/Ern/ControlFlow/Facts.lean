@@ -592,7 +592,7 @@ def headEff (i : Nat) (h : Head Θ X) (x : Option Nat) : Eff :=
   | .unpin _ t => { keep := fun f => match f with
       | .pinned j _ => .not (onOblig t j)
       | _ => .tt }
-  | .join _ | .follow _ _ | .ext _ _ => {}
+  | .join _ | .follow _ _ | .mutex _ | .ext _ _ => {}
 
 /-- The announced effect of the O14 of the unit `u` of the position `i` (S1 §71). -/
 def creating (i : Nat) (u : UnitDecl) : Eff :=
@@ -919,7 +919,7 @@ def demands (i : Nat) (h : Head Θ X) : List Obl :=
       [(.pin, ex (pinners P) (onOblig t)),
        (.pin, all (pinners P) fun j => .imp (onOblig t j)
          (.and (.when (G.ended j = true)) (forPlace Γ P d fun p => .fact (.pinned j p))))]
-  | .join _ | .follow _ _ | .ext _ _ => [(.unsupported, .ff)]
+  | .join _ | .follow _ _ | .mutex _ | .ext _ _ => [(.unsupported, .ff)]
 
 /-- The number of places of the units that are due at a node (B2.1.4): a fact of the control (B3.6.1, row Provider). -/
 def dueAt : List SKont → Nat

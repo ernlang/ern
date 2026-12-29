@@ -276,9 +276,10 @@ def Head.opds : Head Θ X → List Opd
   | .transfer s d => [s, d]
   | .depend d x | .install x d => [d, x]
   | .unpin d t => [d, t]
+  | .mutex o => o.opds
   | .fin (.release d) | .fin (.endV d) => [d]
 
-/-- The operands of a call. -/
+/-- The operands of a call, or of a launch. -/
 def Call.opds (c : Call) : List Opd := c.fn.opd?.toList ++ (c.args.map (·.2) ++ (c.implicit ++ c.dest.toList))
 
 /-- The plan reads the name `x` nowhere, its registered actions and its closings included: what `x` designates is out of the reach of
@@ -293,7 +294,7 @@ def Plan.Avoids (x : Nat) : Plan Θ X → Prop
   | .scope d p => d.Avoids x ∧ p.Avoids x
   | .intro _ o => o.Avoids x
   | .register a p => (∀ e ∈ a.prep, e.2.Avoids x) ∧ a.region.Avoids x ∧ p.Avoids x
-  | .call c => ∀ o ∈ c.opds, o.Avoids x
+  | .call c | .launch c _ => ∀ o ∈ c.opds, o.Avoids x
 
 instance Plan.decAvoids (x : Nat) : (p : Plan Θ X) → Decidable (p.Avoids x)
   | .skip | .trap => isTrue trivial
@@ -306,7 +307,7 @@ instance Plan.decAvoids (x : Nat) : (p : Plan Θ X) → Decidable (p.Avoids x)
   | .scope _ p => haveI := Plan.decAvoids x p; inferInstanceAs (Decidable (_ ∧ _))
   | .intro _ o => inferInstanceAs (Decidable (o.Avoids x))
   | .register a p => haveI := Plan.decAvoids x p; inferInstanceAs (Decidable ((∀ e ∈ a.prep, e.2.Avoids x) ∧ _ ∧ _))
-  | .call c => inferInstanceAs (Decidable (∀ o ∈ c.opds, o.Avoids x))
+  | .call c | .launch c _ => inferInstanceAs (Decidable (∀ o ∈ c.opds, o.Avoids x))
 
 /-- The name that an operand reads, if any. -/
 def Opd.name? : Opd → Option Nat
@@ -801,22 +802,24 @@ def Act.req? : Act Θ X → Option (Req Θ X)
   | .failed _ r _ => some r
   | _ => none
 
-/-- A control that evaluates neither an operation, nor a call, nor an entry or a closing, and that is not at the end of an evaluation,
+/-- A control that evaluates neither an operation, nor a call, nor a launch, nor an entry or a closing, and that is not at the end of an evaluation,
 performs no request. -/
 theorem silent_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : Config (Ctl Θ X)} {a : Act Θ X} {q : Ctl Θ X}
     (h : Step P E m σ a (.running σ')) (hq : σ.Q a.ctx = some q) (hu : q.phase.User) (h₁ : ∀ h x p r, q.cur ≠ .run (.op h x p r))
     (h₂ : ∀ A p, q.cur ≠ .opening A p) (h₃ : ∀ w A t, q.cur ≠ .close w A t) (h₄ : ∀ c, q.cur ≠ .run (.call c))
-    (h₅ : q.cur = .run .skip → ¬ q.Ending ∧ q.kont ≠ []) : a.req? = none := by
+    (h₅ : q.cur = .run .skip → ¬ q.Ending ∧ q.kont ≠ []) (h₆ : ∀ c x, q.cur ≠ .run (.launch c x)) : a.req? = none := by
   have key : ∀ {r}, request P q = some r → False := fun hr => by
     rcases request_user hu hr with ⟨_, _, _, _, hc, -⟩ | ⟨-, hc, hk, -⟩ | ⟨_, _, _, _, hc, -⟩ | ⟨_, _, _, _, _, hc, -⟩ | ⟨_, _, _, hc, -⟩ |
-      ⟨_, _, hc, -⟩ | ⟨I, k, hc, hk, -⟩
+      ⟨_, _, hc, -⟩ | ⟨I, k, hc, hk, -⟩ | ⟨_, _, _, hc, -⟩ | ⟨-, hc, hk, -⟩
     · exact h₁ _ _ _ _ hc
     · exact (h₅ hc).2 hk
     · exact h₂ _ _ hc
     · exact h₃ _ _ _ hc
     · exact h₃ _ _ _ hc
     · exact h₄ _ hc
-    · exact (h₅ hc).1 ⟨I, k, hk⟩
+    · exact (h₅ hc).1 (.inl ⟨I, k, hk⟩)
+    · exact h₆ _ _ hc
+    · exact (h₅ hc).2 hk
   cases h with
   | tau | complete => rfl
   | failed hq₀ hr => cases Option.some.inj (hq₀.symm.trans hq); exact (key hr).elim
@@ -842,7 +845,7 @@ theorem site_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
       replace hc : q.cur = .run (.seq t.plan (staging l C)) := hc
       have hr : a.req? = none := silent_step h hq hu (fun _ _ _ _ e => by rw [hc] at e; cases e)
         (fun _ _ e => by rw [hc] at e; cases e) (fun _ _ _ e => by rw [hc] at e; cases e) (fun _ e => by rw [hc] at e; cases e)
-        (fun e => by rw [hc] at e; cases e)
+        (fun e => by rw [hc] at e; cases e) (fun _ _ e => by rw [hc] at e; cases e)
       rw [hr]
       obtain ⟨ph, env, pay, cur, k, n⟩ := q
       simp only at hc hk hu; subst hc
@@ -901,9 +904,9 @@ theorem site_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
       cases ph <;> first | rfl | exact hu.elim
     have hreq : request P (⟨ph, env, pay, .run (.op h₀ x .skip .skip), k, n⟩ : Ctl Θ X) = h₀.request env := by
       cases ph <;> first | rfl | exact hu.elim
-    have core : ∀ {r}, h₀.request env = some r → ∃ d, r = .core d := fun {r} hr => by
+    have core : ∀ {r}, h₀.request env = some r → ∃ d, r = .core d ∧ d.Stays := fun {r} hr => by
       cases r with
-      | core d => exact ⟨d, rfl⟩
+      | core d => exact ⟨d, rfl, head_stays hr⟩
       | ext y os =>
         cases h₀ with
         | ext y' os' => exact absurd rfl (hx _ _)
@@ -913,14 +916,15 @@ theorem site_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
     | complete hq₀ hp => cases Option.some.inj (hq₀.symm.trans hq); simp only at hp; subst hp; exact hu.elim
     | failed hq₀ hr =>
       cases Option.some.inj (hq₀.symm.trans hq)
-      rw [hreq] at hr; obtain ⟨d, h⟩ := core hr; cases h
+      rw [hreq] at hr; obtain ⟨d, h, -⟩ := core hr; cases h
     | @op c q₀ r o out hq₀ hr _ hout =>
       cases Option.some.inj (hq₀.symm.trans hq)
+      have hr₀ := hr
       rw [hreq] at hr
-      obtain ⟨d, rfl⟩ := core hr
+      obtain ⟨d, rfl, hst⟩ := core hr
       have hw := outRel_core hout
       obtain ⟨-, -, -, -, hf, hrt⟩ := hout
-      simp only [Act.ctx, Config.next, CtlChange.apply, hf, hrt, hw, setAt_same, Option.some.injEq, Bool.false_eq_true, ite_false] at hq'
+      simp only [Act.ctx, Config.next, CtlChange.apply, brings_core hr₀ hst hf, hrt, hst.retires, hw, setAt_same, Option.some.injEq, Bool.false_eq_true, ite_false] at hq'
       have hres : ∀ e v, resume P (⟨ph, env, pay, .run (.op h₀ x .skip .skip), k, n⟩ : Ctl Θ X) (.done e v) =
           ⟨ph, bind env x v, pay, .run .skip, k, n⟩ := by
         intro e v; cases ph <;> first | exact hu.elim | (cases e <;> rfl)
@@ -929,7 +933,8 @@ theorem site_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
   | passed hu hc hk =>
     have hr : a.req? = none := silent_step h hq hu (fun _ _ _ _ e => by rw [hc] at e; cases e)
       (fun _ _ e => by rw [hc] at e; cases e) (fun _ _ _ e => by rw [hc] at e; cases e) (fun _ e => by rw [hc] at e; cases e)
-      (fun _ => ⟨fun ⟨I, k, h⟩ => (by rw [h] at hk; cases hk), fun h => (by rw [h] at hk; cases hk)⟩)
+      (fun _ => ⟨fun h => h.elim (fun ⟨I, k, h⟩ => (by rw [h] at hk; cases hk)) fun ⟨_, h⟩ => (by rw [h] at hk; cases hk), fun h => (by rw [h] at hk; cases hk)⟩)
+      (fun _ _ e => by rw [hc] at e; cases e)
     rw [hr]
     obtain ⟨ph, env, pay, cur, k, n⟩ := q
     simp only at hc hk hu; subst hc

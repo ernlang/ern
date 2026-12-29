@@ -150,7 +150,7 @@ theorem global_verified {F : Func Θc Empty} (hsig : F.sig = global) (hF : F.For
     exact ⟨hO, ⟨hg.lent, hO.cell, hO.leaf⟩, had.check.callerLive⟩
   have hced : (⟨[], [(b, G)], none⟩ : Entering).ceded F.sig = [b] := by rw [hsig]; rfl
   have hdel : ∀ a p, F.delivery a p ⟨[], [(b, G)], none⟩ = none := fun a p => by unfold Func.delivery; rw [hsig]; rfl
-  refine ⟨uses pacts₂ (use₂ c b G st), G₀ st c b G u, one (G₃ st c b G), [], ⟨rfl, rfl⟩, fun _ _ h => h, H hG, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
+  refine ⟨uses pacts₂ (use₂ c b G st), G₀ st c b G u, one (G₃ st c b G), [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, H hG, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
     fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
   · replace hs : Succ c (.enter [b] F.frame : Demand Θc) st o w st' := by unfold Engaged.enter at hs; rw [← hced]; exact hs
     obtain ⟨g₁, g₂, g₃⟩ := enters (T := (· = G)) hF (n := 1) (by rw [hfr]; rfl) hlen (fun k hk => by

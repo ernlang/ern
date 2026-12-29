@@ -33,23 +33,31 @@ def Demand.Designates (h : Nat) : Demand Θ → Prop
   | .depend a _ x => a = h ∨ x = h
   | .transfer a _ a' _ => a = h ∨ a' = h
   | .enter ps _ | .bootEnter ps _ => h ∈ ps
-  | .value _ _ | .pure _ _ | .endV _ | .alloc _ _ _ | .free _ _ | .join _ | .exit | .bootExit => False
+  | .launch ps _ vs => h ∈ ps ∨ ∃ v ∈ vs, v.1 = h
+  | .mutex o => ∃ d ∈ o.opds, d.1 = h
+  | .value _ _ | .pure _ _ | .endV _ | .alloc _ _ _ | .free _ _ | .join _ | .exit | .bootExit | .finish => False
 
 /-- The request gives another role to the authority `h` (B5.5.2): it derives from it, ends it, stores it, yields it, or anchors a place on it. An exercise is not one. -/
 def Demand.Engages (h : Nat) : Demand Θ → Prop
   | .derive a _ _ | .split a _ _ | .release a | .install a _ _ | .bootDerive a _ _ => a = h
   | .depend _ _ x => x = h
-  | .enter ps _ | .bootEnter ps _ => h ∈ ps
+  | .enter ps _ | .bootEnter ps _ | .launch ps _ _ => h ∈ ps
+  | .mutex (.unlock _ g) => g.1 = h
   | _ => False
 
 theorem Demand.Engages.of_names {h : Nat} {d : Demand Θ} (hn : ¬ d.Engages h) : ¬ d.Names h ∧ ¬ d.Derives h := by
-  cases d <;> constructor <;> first
+  cases d
+  case mutex op => exact ⟨by cases op <;> exact hn, id⟩
+  all_goals constructor
+  all_goals first
     | exact id
     | exact hn
 
 /-- To engage an authority is to designate it. -/
 theorem Demand.Engages.designates {h : Nat} {d : Demand Θ} (hd : d.Engages h) : d.Designates h := by
-  cases d <;> first
+  cases d
+  case mutex op => cases op <;> first | exact hd.elim | exact ⟨_, .tail _ (.head _), hd⟩
+  all_goals first
     | exact hd.elim
     | exact hd
     | exact .inl hd
@@ -57,7 +65,10 @@ theorem Demand.Engages.designates {h : Nat} {d : Demand Θ} (hd : d.Engages h) :
 
 /-- A request that names shown identities only designates no hidden authority (B4.1; B5.5.2). -/
 theorem Demand.Inside.not_designates {R : IdSet} {d : Demand Θ} (hd : d.Inside R) {h : Nat} (hh : ¬ R.auth h) : ¬ d.Designates h := by
-  cases d <;> first
+  cases d
+  case launch => exact fun e => e.elim (fun e => hh (hd.1 _ e)) fun ⟨v, hv, e⟩ => hh (e ▸ (hd.2 v hv).1)
+  case mutex op => exact fun ⟨d, hd', e⟩ => hh (e ▸ (hd d hd').1)
+  all_goals first
     | exact id
     | exact fun e => hh (e ▸ hd.1)
     | exact fun e => hh (e ▸ hd)
@@ -90,7 +101,7 @@ theorem unanchored_step (hs : Succ c d st o w st') {h : Nat} (hu : Unanchored st
     · exact hu q hx
   have entered : ∀ {ps : List Nat} {ls : LocalShape}, st'.S = enterEffC st.S c ps ls → Unanchored st'.S h := fun e =>
     part (P := fun q => st.S.P.length ≤ q) (by rw [e]; rfl)
-  have left : st'.S = exitEffC st.S c → Unanchored st'.S h := fun e q hx => by
+  have left : st'.S.D = (exitEffC st.S c).D → Unanchored st'.S h := fun e q hx => by
     rw [e] at hx
     replace hx : h ∈ (st.S.D q).map fun x => (firstSurv (st.S.view c) (st.S.view c).F.tail (x :: (st.S.view c).ancs x)).getD x := hx
     obtain ⟨x, hx, e⟩ := List.mem_map.1 hx
@@ -161,8 +172,28 @@ theorem unanchored_step (hs : Succ c d st o w st') {h : Nat} (hu : Unanchored st
   | endV p => exact part (P := fun q => partOf st.S.P q p) (by rw [hS]; rfl)
   | bootEnter => exact entered hS
   | enter => exact entered hS
-  | bootExit => exact left hS
-  | exit => exact left hS
+  | launch ps s vs =>
+    intro q hx
+    rw [show st'.S = launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs) from hS] at hx
+    obtain ⟨q', h'⟩ := (launch_deps _ _ _ _ _).2 q h hx
+    exact hu q' h'
+  | mutex op =>
+    cases op with
+    | acquire m s => exact same (by rw [hS]; show (match guardOf Θ.L st.S m.2 with | some g => deriveSyncEff st.S c g | none => st.S).D = _; split <;> rfl)
+    | unlock m g =>
+      intro q hx
+      replace hx : h ∈ (releaseEff (st.S.view c) g.1).D q := by rw [show st'.S = prospectiveUnlock st.S c g.1 from hS] at hx; exact hx
+      cases hg : (st.S.view c).A[g.1]? with
+      | none => unfold releaseEff at hx; rw [hg] at hx; exact hu q hx
+      | some x₀ =>
+        rw [releaseEff_eq hg] at hx
+        replace hx : h ∈ if x₀.holder = .place q then (st.S.D q).filter (· != g.1) else st.S.D q := hx
+        split at hx
+        · exact hu q (List.mem_filter.1 hx).1
+        · exact hu q hx
+    | _ => rw [hS]; exact hu
+  | bootExit | exit => exact left (by rw [hS]; rfl)
+  | finish => exact left (by rw [hS]; rfl)
 
 /-! ## The reservation -/
 

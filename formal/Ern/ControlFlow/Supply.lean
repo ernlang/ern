@@ -142,6 +142,39 @@ theorem units_spared {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : 
   | install =>
     exact same (by rw [hS]; show (storeEff _ _ _).P = _; unfold storeEff; split <;> rfl) fun _ _ _ _ _ _ => by
       rw [hS]; show (storeEff _ _ _).dead _ = _; unfold storeEff; split <;> rfl
+  | launch ps s vs =>
+    have hS : st'.S = launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs) := hS
+    have hb := (launch_beyond_all hk hpre).2.1
+    have kept : ∀ {x o' : Nat} {pl : Place}, st.S.P[x]? = some pl → o' ∈ R.slots → pl.owner = .place o' → st'.S.P[x]? = some pl ∧ st'.S.dead x = st.S.dead x := by
+      intro x o' pl h₁ h₂ h₃
+      rw [hS]
+      refine launch_owner h₁ fun v hv h => ?_
+      rw [h₃] at h
+      obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv
+      have hlt := (hs _ h₂).place.elim fun _ h => lt_of_getElem? h.1
+      have hp : partOf st.S.P o' w.2.1 := by
+        have h : partOf (enterP (st.S.view c) (s.at st.S.P.length)) o' w.2.1 := h
+        refine ⟨hlt, h.2.imp id fun h => ?_⟩
+        rwa [chain_congr (org' := parentOf st.S.P) fun j hj => by
+          show ((enterP (st.S.view c) (s.at st.S.P.length))[j]?).bind (·.parent) = _
+          rw [enterP_lt (s := st.S.view c) (Nat.lt_of_le_of_lt hj hlt)]; rfl] at h
+      exact (hs _ h₂).not_part (fun e => ht w.2.1 (List.mem_map.2 ⟨w, hw, rfl⟩) (by rw [← e]; exact h₂)) hp
+    refine h.through hf hf' hs hs' hext (fun o' ho x => ⟨fun ⟨pl, h₁, h₂⟩ => ?_, fun ⟨pl, h₁, h₂⟩ => ⟨pl, (kept h₁ ho h₂).1, h₂⟩⟩) fun x pl o' h₁ h₂ h₃ => (kept h₁ h₂ h₃).2
+    rw [hS] at h₁
+    exact (hb x pl o' h₁ h₂).resolve_right (Nat.not_le.2 ((hs _ ho).place.elim fun _ h => lt_of_getElem? h.1))
+  | mutex op =>
+    have hm : st'.S.P = st.S.P ∧ st'.S.dead = st.S.dead := by
+      rw [hS]
+      cases op with
+      | acquire m s =>
+        show (match guardOf Θ.L st.S m.2 with | some g => deriveSyncEff st.S c g | none => st.S).P = _ ∧ (match guardOf Θ.L st.S m.2 with | some g => deriveSyncEff st.S c g | none => st.S).dead = _
+        split <;> exact ⟨rfl, rfl⟩
+      | unlock v g =>
+        show (prospectiveUnlock st.S c g.1).P = _ ∧ (prospectiveUnlock st.S c g.1).dead = _
+        show (releaseEff _ _).P = _ ∧ (releaseEff _ _).dead = _
+        unfold releaseEff; split <;> exact ⟨rfl, rfl⟩
+      | _ => exact ⟨rfl, rfl⟩
+    exact same hm.1 fun _ _ _ _ _ _ => by rw [hm.2]
   | _ => exact same (by rw [hS]; rfl) fun _ _ _ _ _ _ => by rw [hS]; rfl
 
 end
@@ -204,11 +237,16 @@ theorem dues_step (h : Step P (Ext.empty Θ) m σ a (.running σ')) {q q' : Ctl 
     | core d' =>
       have hout' := hout
       obtain ⟨res, hs, hw, -, hf, hrt⟩ := hout
-      simp only [Act.ctx, Config.next, CtlChange.apply, hf, hrt, hw, setAt_same, Option.some.injEq, Bool.false_eq_true, ite_false] at hq'
+      have hq' : (if d'.retires then none else some (resume P q out.w)) = some q' := by
+        have h := (next_core hr hout' (st := out.st)).symm.trans hq'
+        rw [hw, hs.2.2.2.2.2]; exact h
+      split at hq'
+      · cases hq'
+      simp only [Option.some.injEq] at hq'
       by_cases hb : q.phase.Begun
       · refine move (e := opEvent q σ.st.S o (.core d')) ?_ fun i u he => ?_
         · have := op_move (Ext.empty_lawful m) (P := P) hb hr hout'
-          rwa [hw, hq'] at this
+          rwa [hq'] at this
         · obtain ⟨A, p, d₁, pr, -, -, -, h, hroot, -⟩ := ((unit_event hb hr).1 i u).1 he
           cases h
           obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
@@ -220,6 +258,7 @@ theorem dues_step (h : Step P (Ext.empty Θ) m σ a (.running σ')) {q q' : Ctl 
           exact Nat.lt_add_of_pos_right (Alloc.len_pos hpre)
       · obtain ⟨n, hn'⟩ : ∃ n, q.phase = .prep n := Classical.byContradiction fun h => hb fun n hn' => h ⟨n, hn'⟩
         subst hq'
+        rw [hw]
         show ((resumeDone P q _ _).dues.Sublist _ ∨ _) ∧ ∀ A p, (resumeDone P q _ _).cur = _ → _
         unfold resumeDone; rw [hn']
         simp only
@@ -233,41 +272,51 @@ theorem unitsApart_step (h : Step P (Ext.empty Θ) m σ a (.running σ')) (hi : 
   obtain ⟨q₀, hq₀⟩ : ∃ q, σ.Q a.ctx = some q := by
     cases h with
     | tau h | op h | failed h | complete h => exact ⟨_, h⟩
-  obtain ⟨q₁, hq₁⟩ := (step_effect h hq₀).1
-  obtain ⟨hd, ho⟩ := dues_step h hq₀ hq₁ fun A p => hi.opening _ _ A p hq₀
-  have old : ∀ {d q}, d ≠ a.ctx → σ'.Q d = some q → σ.Q d = some q := fun hd hq => (others_same h _ hd).symm.trans hq
+  -- an existing control of another context is the same, and that of a created context has no unit
+  have old : ∀ {d q}, d ≠ a.ctx → σ'.Q d = some q → σ.Q d = some q ∨ q.dues = [] ∧ ∀ A p, q.cur ≠ .opening A p := fun hd hq => by
+    rcases others_cases h hd with e | ⟨-, -, _, _, _, t, -, -, -, -, -, -, e⟩
+    · exact .inl (e.symm.trans hq)
+    · cases Option.some.inj (hq.symm.trans e); exact .inr ⟨rfl, nofun⟩
   obtain ⟨hn₀, hl₀⟩ := hi.own _ _ hq₀
-  have mine : ∀ t ∈ q₁.dues, t ∈ q₀.dues ∨ t.1.root = σ.st.S.P.length := fun t ht => by
-    rcases hd with hd | ⟨-, u, n, hu, hd⟩
+  have mine : ∀ {q₁}, σ'.Q a.ctx = some q₁ → ∀ t ∈ q₁.dues, t ∈ q₀.dues ∨ t.1.root = σ.st.S.P.length := fun hq₁ t ht => by
+    rcases (dues_step h hq₀ hq₁ fun A p => hi.opening _ _ A p hq₀).1 with hd | ⟨-, u, n, hu, hd⟩
     · exact .inl (hd.subset ht)
     · rw [hd] at ht; rcases List.mem_cons.1 ht with rfl | ht
       · exact .inr hu
       · exact .inl ht
-  have foreign : ∀ {d q}, d ≠ a.ctx → σ'.Q d = some q → ∀ t ∈ q₁.dues, ∀ t' ∈ q.dues, t.1.root ≠ t'.1.root := fun hd hq t ht t' ht' => by
-    have hl := (hi.own _ _ (old hd hq)).2 t' ht'
-    rcases mine t ht with h | h
-    · exact hi.apart _ _ _ _ (Ne.symm hd) hq₀ (old hd hq) t h t' ht'
-    · omega
+  have foreign : ∀ {d q q₁}, d ≠ a.ctx → σ'.Q a.ctx = some q₁ → σ'.Q d = some q → ∀ t ∈ q₁.dues, ∀ t' ∈ q.dues, t.1.root ≠ t'.1.root := fun hd hq₁ hq t ht t' ht' => by
+    rcases old hd hq with hq | ⟨h, -⟩
+    · have hl := (hi.own _ _ hq).2 t' ht'
+      rcases mine hq₁ t ht with h | h
+      · exact hi.apart _ _ _ _ (Ne.symm hd) hq₀ hq t h t' ht'
+      · omega
+    · rw [h] at ht'; cases ht'
   refine ⟨fun d q hq => ?_, fun d d' q q' hne hq hq' t ht t' ht' => ?_, fun d q A p hq hcur => ?_⟩
   · by_cases hda : d = a.ctx
-    · subst hda; cases Option.some.inj (hq₁.symm.trans hq)
-      rcases hd with hd | ⟨hlt, u, n, hu, hd⟩
+    · subst hda
+      rcases (dues_step h hq₀ hq fun A p => hi.opening _ _ A p hq₀).1 with hd | ⟨hlt, u, n, hu, hd⟩
       · exact ⟨hn₀.sublist (hd.map _), fun t ht => Nat.lt_of_lt_of_le (hl₀ t (hd.subset ht)) hc.places⟩
       · rw [hd]
         refine ⟨List.nodup_cons.2 ⟨fun hm => ?_, hn₀⟩, List.forall_mem_cons.2 ⟨by simp only; omega, fun t ht => Nat.lt_of_lt_of_le (hl₀ t ht) hc.places⟩⟩
         obtain ⟨t, ht, e⟩ := List.mem_map.1 hm
         have := hl₀ t ht; simp only at e; omega
-    · exact (hi.own _ _ (old hda hq)).imp_right fun h t ht => Nat.lt_of_lt_of_le (h t ht) hc.places
+    · rcases old hda hq with hq | ⟨h, -⟩
+      · exact (hi.own _ _ hq).imp_right fun h t ht => Nat.lt_of_lt_of_le (h t ht) hc.places
+      · rw [h]; exact ⟨.nil, nofun⟩
   · by_cases hda : d = a.ctx
-    · subst hda; cases Option.some.inj (hq₁.symm.trans hq)
-      exact foreign (Ne.symm hne) hq' t ht t' ht'
+    · subst hda; exact foreign (Ne.symm hne) hq hq' t ht t' ht'
     · by_cases hda' : d' = a.ctx
-      · subst hda'; cases Option.some.inj (hq₁.symm.trans hq')
-        exact Ne.symm (foreign hda hq t' ht' t ht)
-      · exact hi.apart _ _ _ _ hne (old hda hq) (old hda' hq') t ht t' ht'
+      · subst hda'; exact Ne.symm (foreign hda hq' hq t' ht' t ht)
+      · rcases old hda hq with hq | ⟨h, -⟩
+        · rcases old hda' hq' with hq' | ⟨h, -⟩
+          · exact hi.apart _ _ _ _ hne hq hq' t ht t' ht'
+          · rw [h] at ht'; cases ht'
+        · rw [h] at ht; cases ht
   · by_cases hda : d = a.ctx
-    · subst hda; cases Option.some.inj (hq₁.symm.trans hq); exact ho A p hcur
-    · exact hi.opening _ _ A p (old hda hq) hcur
+    · subst hda; exact (dues_step h hq₀ hq fun A p => hi.opening _ _ A p hq₀).2 A p hcur
+    · rcases old hda hq with hq | ⟨-, h⟩
+      · exact hi.opening _ _ A p hq hcur
+      · exact absurd hcur (h A p)
 
 /-- The units are apart on every execution from the start of the program (B1.6, B2.1.4). -/
 theorem unitsApart_run {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) : UnitsApart σ := by
@@ -419,6 +468,7 @@ theorem inside_targets {S : SC} {HA HP : Nat → Prop} {d : Demand Θ} (hd : d.I
   case alloc => subst hp; exact hd.2.2
   case rmw => subst hp; exact hd.1.2.2
   case depend => subst hp; exact hd.1.2.2
+  case launch => obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hp; exact (hd.2 v hv).2.2
   case install => subst hp; exact hd.2.2.2
   case endV => subst hp; exact hd.2
   all_goals (subst hp; exact hd.2.2)
@@ -485,7 +535,12 @@ theorem supplier_move (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hK : K = [] ∨ 
   by_cases hac : a.ctx = c
   · subst hac
     cases Option.some.inj (hq₀.symm.trans hq)
-    obtain ⟨q', hq'⟩ := (step_effect h hq₀).1
+    obtain ⟨q', hq'⟩ : (∃ q', σ'.Q a.ctx = some q') ∨ (q.cur = .run .skip ∧ q.kont = []) := by
+      by_cases he : q.cur = .run .skip ∧ q.kont = []
+      · exact .inr he
+      · exact .inl ((step_effect h hq₀).1 fun h₁ h₂ => he ⟨h₁, h₂⟩)
+    rotate_left
+    · rename_i he; exact .inr ⟨rfl, q, hq, by rw [he.2] at hN ⊢; exact (List.append_eq_nil_iff.1 hN.symm).2.symm, he.1⟩
     rcases step_move (Ext.empty_lawful m) hi.live h hq hu.begun with ⟨h', -⟩ | ⟨-, q₂, hm, h'⟩
     · exact absurd rfl h'
     cases h' q' hq'
@@ -508,7 +563,7 @@ theorem supplier_move (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hK : K = [] ∨ 
     have hstk := stack_part hi.live hi.kernel h hq hu hq' hu' hN hN' hB
     have hf' : f ∈ σ'.st.S.frames := SC.mem_frames_of (c := a.ctx) (by rw [hstk]; simp)
     have hnames : AllIn (shown σ'.st.S (fun b => ∃ x, R.Has x ∧ b = au x) R.Has) a.ctx ⟨[], fun _ => none, (·.Uses R), fun _ => False⟩ K σ' := by
-      rcases allIn_step hP h hHA hHP (fun _ => hi.masked) hi.names with h | ⟨-, q₁, hq₁, hne, hbare, hc⟩
+      rcases allIn_step hP h hHA hHP (fun _ => hi.masked) hi.names (hi.live.known hq) with h | ⟨-, q₁, hq₁, hne, hbare, hc⟩
       · exact h
       · exfalso
         cases Option.some.inj (hq.symm.trans hq₁)
@@ -559,7 +614,7 @@ theorem supplier_move (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hK : K = [] ∨ 
           simp only at hcl; subst hcl; cases ph <;> rfl
         obtain ⟨d, o, hr, hs, -⟩ := step_request h hq hu ht
         have hd : ∃ ps s, d = .enter ps s := by
-          rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨_, t, -, -, h⟩ | ⟨_, _, h, -⟩
+          rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨_, t, -, -, h⟩ | ⟨_, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨-, h, -⟩
           any_goals (rw [hcl] at h; cases h)
           cases h; exact ⟨_, _, rfl⟩
         obtain ⟨ps, s, rfl⟩ := hd
@@ -710,10 +765,10 @@ theorem supplier_move (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hK : K = [] ∨ 
           exact .inl ⟨⟨hl', hk', hap', hnames, this.1, this.2.1, q', N', v', hq', hu', hN', h₁, h₂, by rw [h₃]; exact this.2.2, B, hstk⟩,
             .inl (by rw [this.2.2.load_eq, hU.load_eq])⟩
   · -- another context
-    have hq' : σ'.Q c = some q := (others_same h c (Ne.symm hac)).trans hq
+    have hq' : σ'.Q c = some q := others_kept hi.live h (Ne.symm hac) hq
     have hstk := stack_part hi.live hi.kernel h hq hu hq' hu hN hN hB
     have hf' : f ∈ σ'.st.S.frames := SC.mem_frames_of (c := c) (by rw [hstk]; simp)
-    have hnames := (allIn_step hP h hHA hHP (fun _ => hi.masked) hi.names).resolve_right fun h => hac h.1
+    have hnames := (allIn_step hP h hHA hHP (fun _ => hi.masked) hi.names (hi.live.known hq)).resolve_right fun h => hac h.1
     rcases (step_effect h hq₀).2 with e | ⟨d, o, hr, hs⟩
     · exact .inl ⟨⟨hl', hk', hap', hnames, by rw [e]; exact hi.places, by rw [e]; exact hi.init, q, N, v, hq', hu, hN, hv, hroom, by rw [e]; exact hU, B, hstk⟩,
         .inl (by rw [e])⟩
@@ -805,7 +860,7 @@ theorem supplier_alloc (hi : Supplier R au M c f K σ) {cap : Nat} (hcap : Capac
   obtain ⟨A, p, u, hcur, hau, hreq⟩ : ∃ A p u, q.cur = .opening A p ∧ A.decl.unit = some u ∧ u.request q.env = some (.alloc R.prov ow s : Demand Θ) := by
     obtain ⟨i, u, he⟩ := (unit_event (S := σ.st.S) (o := .none) hu.begun hr).2.2.1 _ _ _ rfl
     rcases request_user hu hr with ⟨hd, _, _, _, h, h'⟩ | ⟨-, -, -, h⟩ | ⟨A, p, u, d, h, h', h'', h₃⟩ | ⟨_, _, e, _, d, _, h', h₃⟩ | ⟨_, _, _, _, _, h⟩ | ⟨_, _, _, _, h⟩ |
-      ⟨I, _, _, _, h⟩
+      ⟨I, _, _, _, h⟩ | ⟨_, _, _, _, _, h⟩ | ⟨-, -, -, h⟩
     · exfalso
       obtain ⟨_, _, _, _, hc', -⟩ := ((unit_event (S := σ.st.S) (o := .none) hu.begun hr).1 i u).1 he
       rw [h] at hc'; cases hc'
@@ -815,6 +870,8 @@ theorem supplier_alloc (hi : Supplier R au M c f K σ) {cap : Nat} (hcap : Capac
     · cases h
     · cases h
     · unfold Invocation.request at h; split at h <;> cases h
+    · cases h
+    · cases h
   obtain ⟨t, ht, hreq⟩ := Option.bind_eq_some_iff.1 hreq
   obtain ⟨t', ht', hd⟩ := Option.map_eq_some_iff.1 hreq
   obtain ⟨e₁, rfl, rfl⟩ : t.2 = R.prov ∧ t'.2 = ow ∧ u.shape = s := by
@@ -886,7 +943,7 @@ theorem supplier_if02 (hi : Supplier R au M c f K σ) {cap : Nat} (hcap : Capaci
     cases d with
     | alloc pr ow s => cases hown _ _ _ rfl; exact (supplier_alloc hi hcap hM hq hr).2.2.2
     | _ => exact id
-  exact ⟨_, _, rfl, step_core hq hr hl he hf ho⟩
+  exact ⟨_, _, rfl, step_native hq hr hl he hf ho⟩
 
 end
 
@@ -957,7 +1014,7 @@ theorem Func.place_ge (hF : F.Formed) : ∀ k, k ≤ F.parts.length → k ≤ F.
     simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]; omega
 
 theorem Plan.rebase_bounds (a p : Nat) : ∀ q : Plan Θ Empty, (q.rebase a p).bounds = q.bounds
-  | .skip | .trap | .exit _ _ | .intro _ _ | .call _ => rfl
+  | .skip | .trap | .exit _ _ | .intro _ _ | .call _ | .launch _ _ => rfl
   | .op _ _ q r | .seq q r | .cond _ q r | .edge _ q r => by simp only [Plan.rebase, Plan.bounds, rebase_bounds a p q, rebase_bounds a p r]
   | .loop q | .block _ _ q => rebase_bounds a p q
   | .scope d q => by
@@ -1088,7 +1145,7 @@ that act, either the prologue is not over, or it has left the provider installed
 theorem site_supplies {g : Sig} {s : Site Θ Empty} {K : List (Kont Θ Empty)} {B : List Nat} {N M : Nat} {au : List (Nat × Nat)} {v : Env}
     {q : Ctl Θ Empty} {t : Entering} {a : Act Θ Empty} {σ' : Config (Ctl Θ Empty)} (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hs : s.Formed g)
     (hi : SiteInv g s c K f B N M (s.stages g) [] au v σ) (hq : σ.Q c = some q) (hcur : q.cur = .run (.call (s.call g)))
-    (hent : P.entering q.env (s.call g) = some (F, t)) (hsig : F.sig = g) (hL : σ.st.L = ⟨[], []⟩) (h : Step P (Ext.empty Θ) m σ a (.running σ')) (hac : a.ctx = c)
+    (hent : P.entering q.env (s.call g) = some (F, t)) (hsig : F.sig = g) (h : Step P (Ext.empty Θ) m σ a (.running σ')) (hac : a.ctx = c)
     (hop : OperandsReady Θ σ.st.S F.sig t) (hrep : Represented σ'.st σ.st.S.A.length σ.st.S.P.length F t) (ht : F.Tidy) (hap : UnitsApart σ) :
     ∃ I : Invocation, I.frame = σ.st.S.nF ∧ ∀ {s : RunState (Ctl Θ Empty)} {h₀ : List (Config (Ctl Θ Empty) × Act Θ Empty)},
       Run (Step P (Ext.empty Θ) m) (.running σ') h₀ s →
@@ -1100,7 +1157,7 @@ theorem site_supplies {g : Sig} {s : Site Θ Empty} {K : List (Kont Θ Empty)} {
         (∀ x ∈ h₁, ∃ done l, PrologueInv c σ.st.S.nF (afterPrologue F σ.st.S.A.length σ.st.S.P.length I q.kont) σ'.st (F.env σ.st.S.A.length σ.st.S.P.length t)
           (F.lodging σ.st.S.A.length σ.st.S.P.length) done l x.1) ∧
         Supplier (F.reserve σ.st.S.P.length) (fun x => σ.st.S.A.length + (x - σ.st.S.P.length)) F.body.peak c σ.st.S.nF (.frame I :: q.kont) σ₁ := by
-  obtain ⟨I, hI, hpro⟩ := site_installs hdd hs hi hq hcur hent hsig hL h hac hop hrep
+  obtain ⟨I, hI, hpro⟩ := site_installs hdd hs hi hq hcur hent hsig h hac hop hrep
   refine ⟨I, hI, fun {s h₀} hr => ?_⟩
   subst hsig
   obtain ⟨hres, hbd, hfit⟩ := entering_some.1 hent
@@ -1142,7 +1199,7 @@ theorem site_supplies {g : Sig} {s : Site Θ Empty} {K : List (Kont Θ Empty)} {
     obtain ⟨d, o, hr, hsucc, -⟩ := step_request h hq hu ht
     have hreq : d = .enter (t.ceded F.sig) F.frame := by
       rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ |
-        ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨cl', t', h, hent', hd⟩ | ⟨_, _, h, -⟩
+        ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨cl', t', h, hent', hd⟩ | ⟨_, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨-, h, -⟩
       any_goals (rw [hcur] at h; cases h)
       rw [hent] at hent'; cases hent'; cases hd; rfl
     subst hreq
@@ -1173,17 +1230,17 @@ calls, nor the units of the other activations, are in it. -/
 theorem site_never_fails {g : Sig} {s : Site Θ Empty} {K : List (Kont Θ Empty)} {B : List Nat} {N M : Nat} {au : List (Nat × Nat)} {v : Env}
     {q : Ctl Θ Empty} {t : Entering} {a : Act Θ Empty} {σ' : Config (Ctl Θ Empty)} (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hs : s.Formed g)
     (hi : SiteInv g s c K f B N M (s.stages g) [] au v σ) (hq : σ.Q c = some q) (hcur : q.cur = .run (.call (s.call g)))
-    (hent : P.entering q.env (s.call g) = some (F, t)) (hsig : F.sig = g) (hL : σ.st.L = ⟨[], []⟩) (h : Step P (Ext.empty Θ) m σ a (.running σ')) (hac : a.ctx = c)
+    (hent : P.entering q.env (s.call g) = some (F, t)) (hsig : F.sig = g) (h : Step P (Ext.empty Θ) m σ a (.running σ')) (hac : a.ctx = c)
     (hop : OperandsReady Θ σ.st.S F.sig t) (hrep : Represented σ'.st σ.st.S.A.length σ.st.S.P.length F t) (ht : F.Tidy) (hap : UnitsApart σ)
     {cap : Nat} (hcap : Capacity Θ.ks.toK (F.reserve σ.st.S.P.length) cap) (hbound : F.body.peak ≤ cap) {r : RunState (Ctl Θ Empty)}
     {h₀ : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ') h₀ r) : ∃ h₁ h₂, h₀ = h₁ ++ h₂ ∧
       (∀ x ∈ h₁, ∀ q₁ ow sh, x.1.Q c = some q₁ → request P q₁ = some (.core (.alloc σ.st.S.P.length ow sh)) → ¬ Fails c (.alloc σ.st.S.P.length ow sh : Demand Θ) x.1.st) ∧
       (h₂ ≠ [] → ∃ σ₁ q₁, Run (Step P (Ext.empty Θ) m) (.running σ') h₁ (.running σ₁) ∧ σ₁.Q c = some q₁ ∧ q₁.cur = .run .skip ∧ q₁.kont.length = q.kont.length + 1) := by
-  obtain ⟨I, -, hall⟩ := site_supplies hP hdd hs hi hq hcur hent hsig hL h hac hop hrep ht hap
+  obtain ⟨I, -, hall⟩ := site_supplies hP hdd hs hi hq hcur hent hsig h hac hop hrep ht hap
   have pro : ∀ {done l σ₁}, PrologueInv c σ.st.S.nF (afterPrologue F σ.st.S.A.length σ.st.S.P.length I q.kont) σ'.st (F.env σ.st.S.A.length σ.st.S.P.length t)
       (F.lodging σ.st.S.A.length σ.st.S.P.length) done l σ₁ → ∀ q₁ ow sh, σ₁.Q c = some q₁ → request P q₁ = some (.core (.alloc σ.st.S.P.length ow sh)) →
       ¬ Fails c (.alloc σ.st.S.P.length ow sh : Demand Θ) σ₁.st := fun hi q₁ ow sh hq₁ hr₁ => by
-    obtain ⟨_, _, d, _, e, -, h⟩ := prologue_legal hi ⟨_, _, rfl⟩ hq₁ hr₁
+    obtain ⟨_, _, d, _, e, -, h⟩ := prologue_asks hi ⟨_, _, rfl⟩ hq₁ hr₁
     cases e; exact h
   rcases hall hr with ⟨h₁, -⟩ | ⟨h₁, h₂, σ₁, rfl, hr₁, hr₂, hbef, hsup⟩
   · exact ⟨h₀, [], (List.append_nil _).symm, fun x hx => let ⟨_, _, h⟩ := h₁ x hx; pro h, fun h => absurd rfl h⟩

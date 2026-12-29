@@ -355,14 +355,14 @@ end
 /-! ## The verification of a function (B4.3) -/
 
 /-- **A function whose code has a derivation from each state that its O6 gives implements this use of its contract** (B4.3), its prefixes included. -/
-theorem implements_of_path {W : Owing Θ} {T : Table Θ Empty} {m : Mach} {F : Func Θ Empty} {e : Engaged Θ Empty} {P Q : At Θ} (hT : T.pacts = W.pacts ∧ T.assoc = W.assoc ∧ ∀ c s s', T.rely c s s' → s' = s) (hd : ∀ d ∈ e.args.dest, d.1 ∈ W.dest)
+theorem implements_of_path {W : Owing Θ} {T : Table Θ Empty} {m : Mach} {F : Func Θ Empty} {e : Engaged Θ Empty} {P Q : At Θ} (hT : T.pacts = W.pacts ∧ T.assoc = W.assoc ∧ ∀ c s s', T.rely c s s' → s' = s) (hN : T.tasks = (fun _ => none) ∧ T.cast = fun _ => none) (hd : ∀ d ∈ e.args.dest, d.1 ∈ W.dest)
     (hdur : ∀ h, W.owed h → e.During h) (hf : Frag W (fun w => w.isNone) (F.code e.auth e.place e.args)) (hw : Tri W m e.ctx true [] P (F.code e.auth e.place e.args) none Q)
     (hs : ∀ o w st, Adm m (e.enter F) e.st o → Succ e.ctx (e.enter F) e.st o w st → W.owed [Rec.of e.ctx (e.enter F) o e.st st] ∧ P [Rec.of e.ctx (e.enter F) o e.st st] ⟨F.env e.auth e.place e.args, none, st⟩)
     (hq : ∀ h pt, Q h pt → match F.delivery e.auth e.place e.args with
       | none => e.Leaves h pt.st
       | some v => Legal e.ctx (v.demand : Demand Θ) pt.st ∧ ∀ o w st', Adm m (v.demand : Demand Θ) pt.st o → Succ e.ctx (v.demand : Demand Θ) pt.st o w st' → W.owed (h ++ [Rec.of e.ctx v.demand o pt.st st']) ∧ e.Leaves (h ++ [Rec.of e.ctx v.demand o pt.st st']) st') :
     ∃ D A Out O, Implements T (Ext.empty Θ) m F e D A Out O := by
-  refine ⟨owing W, _, _, [], ⟨hT.1.symm, hT.2.1.symm⟩, fun s s' h => hT.2.2 _ s s' h, hw _ hf, nofun, fun _ => rfl, fun o w st ho hs' => ⟨_, rfl, hs o w st ho hs'⟩, fun B L pt h => B.2 L pt h, fun L h hm hD => hdur h (hD h hm), (fun _ _ _ h => h.elim),
+  refine ⟨owing W, _, _, [], ⟨hT.1.symm, hT.2.1.symm, hN.1.symm, hN.2.symm⟩, fun s s' h => hT.2.2 _ s s' h, hw _ hf, nofun, fun _ => rfl, fun o w st ho hs' => ⟨_, rfl, hs o w st ho hs'⟩, fun B L pt h => B.2 L pt h, fun L h hm hD => hdur h (hD h hm), (fun _ _ _ h => h.elim),
     fun d hd' k Rs pt h => h d.1 (hd d hd'), fun B hB h pt hp => ?_⟩
   obtain ⟨-, rfl⟩ := out_some hB
   rw [ite_eq_left rfl] at hp

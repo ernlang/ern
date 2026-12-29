@@ -228,7 +228,7 @@ abbrev Constructing (L : Literal Θ Empty) (T : ResultSlot Θ) (C : Plan Θ Empt
 
 On each prefix the engagement goes on, or it has been completed, with every field established. No success is assumed: a request without successor ends the prefix. -/
 theorem literal_constructed (hP : InitContract P) (hL : L.Formed) {h₀ h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {i N M : Nat} {B : List Nat} {au : List (Nat × Nat)} {v : Env}
-    {σ : Config (Ctl Θ Empty)} {st : RunState (Ctl Θ Empty)} {K' : List (Kont Θ Empty)} (hr₀ : Run (Step P (Ext.empty Θ) m) (.running P.init) h₀ (.running σ)) (hn : (L.guarded C).Names (upTo N M))
+    {σ : Config (Ctl Θ Empty)} {st : RunState (Ctl Θ Empty)} {K' : List (Kont Θ Empty)} (hr₀ : Run (Step P (Ext.empty Θ) m) (.running P.init) h₀ (.running σ)) (hone : Unlaunched h₀) (hlk : ∀ x ∈ h₀, ¬ x.2.Locks) (hn : (L.guarded C).Names (upTo N M))
     (hi : EarlyInv (L.guarded C) c i K' f B N M (L.guarded C).stages [] au v σ) {q : Ctl Θ Empty} (hq : σ.Q c = some q) (hcur : q.cur = .run (L.guarded C).rest)
     (hk : q.kont.map Kont.bare = (Kont.scope ((L.guarded C).act i) :: K').map Kont.bare) (hp : L.Prepared T f σ.st q.env) (hroom : L.Room T σ.st.S) (hr : Run (Step P (Ext.empty Θ) m) (.running σ) h st) :
     let Inside := Constructing L T C (.scope ((L.guarded C).act i) :: K') c f σ.st.V σ.st.S.A.length q.env
@@ -239,7 +239,7 @@ theorem literal_constructed (hP : InitContract P) (hL : L.Formed) {h₀ h : List
       (((∀ x ∈ h, Inside x.1) ∧ ∀ σ', st = .running σ' ∨ st = .stopped σ' → Inside σ') ∨
         ∃ h₁ h₂ σ₁ q₁, h = h₁ ++ h₂ ∧ Run (Step P (Ext.empty Θ) m) (.running σ) h₁ (.running σ₁) ∧ Run (Step P (Ext.empty Θ) m) (.running σ₁) h₂ st ∧ (∀ x ∈ h₁, Inside x.1) ∧ Inside σ₁ ∧
           σ₁.Q c = some q₁ ∧ q₁.phase.User ∧ q₁.cur = .run C ∧ q₁.kont.map Kont.bare = (Kont.scope ((L.guarded C).act i) :: K').map Kont.bare ∧ Setting L T f σ.st.V σ₁.st q₁.env L.fields [] none) := by
-  have hal := run_alone hr₀ σ (.inl rfl)
+  have hal := run_alone hr₀ hone σ (.inl rfl)
   have hc : c = 0 := Classical.byContradiction fun hc => by rw [hal c hc] at hq; cases hq
   have hal' : ∀ d, d ≠ c → σ.Q d = none := fun d hd => hal d (hc ▸ hd)
   have hsole : ∀ d, d ≠ c → σ.st.S.stk d = [] := fun d hd => by
@@ -249,7 +249,7 @@ theorem literal_constructed (hP : InitContract P) (hL : L.Formed) {h₀ h : List
     rcases List.mem_append.1 hh with hh | hh <;> obtain ⟨_, -, rfl⟩ := List.mem_map.1 hh <;> nofun, hroom.vacant⟩
   have hfaith : Faithful L q.env σ.st q.env L.engagement := ⟨List.suffix_refl _, fun _ _ => rfl, fun v hv => .inl (by
     rw [Literal.engagement_moves]; exact List.mem_append_right _ (List.mem_append_left _ (List.mem_map_of_mem (f := fun v => ((.derive v.src .modify, some v.taken) : Head Θ Empty × Option Nat)) hv)))⟩
-  obtain ⟨hR, he⟩ := engaged_start_with (J := fun st env l => Roomed L T c st env l ∧ Faithful L q.env st env l) hL hn hi hq hcur hk (run_library hr₀) hal' hp ⟨hroomed, hfaith⟩
+  obtain ⟨hR, he⟩ := engaged_start_with (J := fun st env l => Roomed L T c st env l ∧ Faithful L q.env st env l) hL hn hi hq hcur hk (run_library hr₀ hlk) hal' hp ⟨hroomed, hfaith⟩
   refine ⟨fun σ' h' q' hq' hC d hr' => ?_, engaged_run_with hP.disjoint hL hR (Lasting.and (roomed_kept hL hR) (faithful_kept hL)) hr rfl he⟩
   obtain ⟨h₁, l, g₁, g₂, g₃, g₄⟩ := h'.asking hq' hr' hC
   refine ⟨faithful_request hL hR g₄ g₁, ?_⟩

@@ -98,6 +98,7 @@ theorem lined_step {l : List (Head Θ Empty × Option Nat)} {σ σ' : Config (Ct
              | (obtain ⟨_, _, _, _, rfl⟩ := hr; cases o <;> rfl))
     have hres : resumeDone P (⟨ph, env, pay, .run (.op hd'.1 hd'.2 .skip .skip), k, n⟩ : Ctl Θ Empty) .normal (result σ.st.S d o).2 = ⟨ph, bind env hd'.2 (result σ.st.S d o).2, pay, .run .skip, k, n⟩ := by
       cases ph <;> first | exact hu.elim | rfl
+    replace hq' := hq' (by intro h; cases h)
     rw [hn, hres] at hq'
     exact .inr (.inr ⟨hd', l, d, o, ls, fr, _, rfl, ha, hr, hsucc, hq', rfl, rfl, rfl, .passed rfl hk⟩)
 
@@ -225,7 +226,7 @@ theorem Receives.right (hk : KInvCA st.S) (h : Receives T s f st.S) (ht : (st.S.
     exact usable_up hk.1.1.2 (mem_footprint.1 hl).2.2 (sole_guards hk (h.local.sole hl')).1
 
 theorem receives_step (hk : KInvCA st.S) (hs : Succ c d st o w st') (h : Receives T s f st.S) (hn : ¬ d.Derives T.auth) (hf : f ∈ st'.S.frames) : Receives T s f st'.S :=
-  ⟨staged_step hk hs h.staged hf, childless_step hs h.childless hn⟩
+  ⟨staged_step hk hs h.staged hf, childless_step hs h.childless hn fun _ _ _ => h.staged.unguarded _ _⟩
 
 /-- An exclusive right of the frame, other than the root authority of the destination, shares no leaf with it. -/
 theorem Receives.apart {S : SC} (hk : KInvCA S) (h : Receives T s f S) {a p : Nat} (ha : a ≠ T.auth) (hs : Sway S f a p) {k : Nat} (hk₁ : k < s.length) : ¬ overlap S.P (T.place + k) p := by
@@ -551,8 +552,9 @@ theorem Feeding.right_of {env : Env} {a p : Nat} : ∀ {t : Feeding} {o : Opd}, 
 section
 variable {L : Literal Θ Empty} {T : ResultSlot Θ} {st st' : Shared} {c f : Nat} {V₀ : Content} {env : Env} {d : Demand Θ} {o : Obs} {w : Edge × Option LVal}
 
-private theorem acts_targets {S : SC} {d : Demand Θ} {l : Nat} (h : ActsOn S d l) : ∃ t ∈ d.targets, l ∈ region S t := by
+private theorem acts_targets {S : SC} {d : Demand Θ} {l : Nat} (hd : d.Engagement) (h : ActsOn S d l) : ∃ t ∈ d.targets, l ∈ region S t := by
   cases d <;> first
+    | exact hd.elim
     | exact h.elim
     | exact ⟨_, .head _, h⟩
     | exact h.elim (⟨_, .head _, ·⟩) (⟨_, .tail _ (.head _), ·⟩)
@@ -624,7 +626,7 @@ theorem setting_step (hL : L.Formed) (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hf
           Setting L T f V₀ st' env (done ++ [x]) pend half' := by
         intro hE hen hdv htg hb half' hh₁ hh₂
         have hq : ∀ z, z ∈ done ∨ z ∈ pend → z.part < L.shape.length → ∀ l ∈ region st.S (T.place + z.part), ¬ ActsOn st.S d l := fun z hz hzp l hl ha => by
-          obtain ⟨t, ht, hlt'⟩ := acts_targets ha
+          obtain ⟨t, ht, hlt'⟩ := acts_targets hE ha
           rcases htg t ht with rfl | ⟨a, -, h₂, h₃⟩
           · obtain ⟨i, hi₁, rfl⟩ := (staged_region hi.dest.staged hw hzp).1 hl
             obtain ⟨j, hj, e⟩ := (staged_region hi.dest.staged hw hx.part).1 hlt'
@@ -1222,11 +1224,11 @@ theorem engaged_step_with {J : Shared → Env → List (Head Θ Empty × Option 
     | tau h | op h | failed h | complete h => exact absurd (this.symm.trans h) nofun
   subst hac
   have hk' : KInvCA σ'.st.S := run_kInvCA (Ext.empty_lawful m) hdd (.cons h (.nil _)) hi.kernel
-  have hal : ∀ d, d ≠ a.ctx → σ'.Q d = none := fun d hd => (others_same h d hd).trans (hi.alone d hd)
+  have hal : ¬ a.Launches → ∀ d, d ≠ a.ctx → σ'.Q d = none := fun hn d hd => (others_same h hn d hd).trans (hi.alone d hd)
   obtain ⟨B, hB⟩ := hi.stack
-  rcases lined_step h hq hu he.direct hl with ⟨rfl, hcur, hk⟩ | ⟨-, hst, q', hq', hph, henv, -, hl'⟩ | ⟨hd, l', d, o, ls, n, q', rfl, -, hr, hs, hq', hph, henv, -, hl'⟩
+  rcases lined_step h hq hu he.direct hl with ⟨rfl, hcur, hk⟩ | ⟨hreq, hst, q', hq', hph, henv, -, hl'⟩ | ⟨hd, l', d, o, ls, n, q', rfl, ha, hr, hs, hq', hph, henv, -, hl'⟩
   · exact .inr ⟨q, hq, hu, hcur, hk, engaging_over hL hR he⟩
-  · exact .inl ⟨hk', by rw [hst]; exact hi.lib, ⟨B, by rw [hst]; exact hB⟩, hal, q', l, hq', hph ▸ hu, hl', by rw [hst, henv]; exact he, by rw [hst, henv]; exact hj⟩
+  · exact .inl ⟨hk', by rw [hst]; exact hi.lib, ⟨B, by rw [hst]; exact hB⟩, hal (by cases h <;> first | exact id | cases hreq), q', l, hq', hph ▸ hu, hl', by rw [hst, henv]; exact he, by rw [hst, henv]; exact hj⟩
   · have hE : d.Engagement := by
       have := he.direct hd (.head _)
       obtain ⟨hd, x⟩ := hd
@@ -1237,8 +1239,8 @@ theorem engaged_step_with {J : Shared → Env → List (Head Θ Empty × Option 
              | (obtain ⟨_, _, rfl⟩ := hr; trivial)
              | (obtain ⟨_, _, _, _, rfl⟩ := hr; trivial))
     have hB' : σ'.st.S.stk a.ctx = f :: B := by rw [engagement_stack hs hE]; exact hB
-    refine .inl ⟨hk', ?_, ⟨B, hB'⟩, hal, q', l', hq', hph ▸ hu, hl', ?_, by rw [henv]; exact hJ hi.kernel htop.1 htop.2 he hr hE hs hj⟩
-    · rw [hs.2.2.2.2.1]; exact hi.lib
+    refine .inl ⟨hk', ?_, ⟨B, hB'⟩, hal (fun hl => by rw [ha] at hl; cases d <;> first | exact hl | exact hE), q', l', hq', hph ▸ hu, hl', ?_, by rw [henv]; exact hJ hi.kernel htop.1 htop.2 he hr hE hs hj⟩
+    · rw [hs.2.2.2.2.1]; cases d <;> first | exact hi.lib | exact hE.elim
     · rw [henv]; exact (engaging_step hL hR hi.kernel hk' htop.1 (SC.mem_frames_of (c := a.ctx) (by rw [hB']; exact .head _)) he hr hs).2
 
 /-- The same without a condition on what remains. -/
@@ -1416,7 +1418,7 @@ theorem engaged_start {i N₀ M : Nat} {B : List Nat} {au : List (Nat × Nat)} {
 /-- **The engagement of a literal in an execution of a program** (B5.4.1; B8.2.1; S1 §63), from the boundary that `Traversed` gives, under the conditions of the preparation: at each state each O4 that it asks for is legal; and on each prefix it goes on, or
 it has been completed, with every field established. No success is assumed: the O1, O3, O8 and O10 of the prefix are the actual ones, and a request without successor ends the prefix. -/
 theorem literal_engagement (hP : InitContract P) (hL : L.Formed) {h₀ h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {i N M : Nat} {B : List Nat} {au : List (Nat × Nat)} {v : Env} {σ : Config (Ctl Θ Empty)}
-    {st : RunState (Ctl Θ Empty)} {K' : List (Kont Θ Empty)} (hr₀ : Run (Step P (Ext.empty Θ) m) (.running P.init) h₀ (.running σ)) (hn : (L.guarded C).Names (upTo N M))
+    {st : RunState (Ctl Θ Empty)} {K' : List (Kont Θ Empty)} (hr₀ : Run (Step P (Ext.empty Θ) m) (.running P.init) h₀ (.running σ)) (hone : Unlaunched h₀) (hlk : ∀ x ∈ h₀, ¬ x.2.Locks) (hn : (L.guarded C).Names (upTo N M))
     (hi : EarlyInv (L.guarded C) c i K' f B N M (L.guarded C).stages [] au v σ) {q : Ctl Θ Empty} (hq : σ.Q c = some q) (hcur : q.cur = .run (L.guarded C).rest)
     (hk : q.kont.map Kont.bare = (Kont.scope ((L.guarded C).act i) :: K').map Kont.bare) (hp : L.Prepared T f σ.st q.env) (hr : Run (Step P (Ext.empty Θ) m) (.running σ) h st) :
     let Inside := EngagedAt L T C (.scope ((L.guarded C).act i) :: K') c f σ.st.V σ.st.S.A.length q.env
@@ -1424,9 +1426,9 @@ theorem literal_engagement (hP : InitContract P) (hL : L.Formed) {h₀ h : List 
       (((∀ x ∈ h, Inside x.1) ∧ ∀ σ', st = .running σ' ∨ st = .stopped σ' → Inside σ') ∨
         ∃ h₁ h₂ σ₁ q₁, h = h₁ ++ h₂ ∧ Run (Step P (Ext.empty Θ) m) (.running σ) h₁ (.running σ₁) ∧ Run (Step P (Ext.empty Θ) m) (.running σ₁) h₂ st ∧ (∀ x ∈ h₁, Inside x.1) ∧ Inside σ₁ ∧
           σ₁.Q c = some q₁ ∧ q₁.phase.User ∧ q₁.cur = .run C ∧ q₁.kont.map Kont.bare = (Kont.scope ((L.guarded C).act i) :: K').map Kont.bare ∧ Setting L T f σ.st.V σ₁.st q₁.env L.fields [] none) := by
-  have hal := run_alone hr₀ σ (.inl rfl)
+  have hal := run_alone hr₀ hone σ (.inl rfl)
   have hc : c = 0 := Classical.byContradiction fun hc => by rw [hal c hc] at hq; cases hq
-  obtain ⟨hR, he⟩ := engaged_start hL hn hi hq hcur hk (run_library hr₀) (fun d hd => hal d (hc ▸ hd)) hp
+  obtain ⟨hR, he⟩ := engaged_start hL hn hi hq hcur hk (run_library hr₀ hlk) (fun d hd => hal d (hc ▸ hd)) hp
   exact ⟨fun σ' h' q' hq' hC a p b r hr' => engaged_legal hL hR h' hq' hr' hC, engaged_run hP.disjoint hL hR hr rfl he⟩
 
 /-! ## What a completed literal has established (B5.4.1; B8.2.1) -/

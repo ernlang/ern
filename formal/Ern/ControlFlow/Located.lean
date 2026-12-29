@@ -32,7 +32,7 @@ theorem Plan.sub_skel : ∀ (p : Plan Θ X) (i : Nat), p.skel.sub i = (p.sub i).
     · exact q.sub_skel _
   | .loop p, i + 1 | .block _ _ p, i + 1 | .scope _ p, i + 1 | .register _ p, i + 1 => by
     simp only [Plan.skel, Skel.sub, Plan.sub]; exact p.sub_skel i
-  | .skip, _ + 1 | .exit _ _, _ + 1 | .trap, _ + 1 | .intro _ _, _ + 1 | .call _, _ + 1 => rfl
+  | .skip, _ + 1 | .exit _ _, _ + 1 | .trap, _ + 1 | .intro _ _, _ + 1 | .call _, _ + 1 | .launch _ _, _ + 1 => rfl
 
 theorem Plan.sub_zero (p : Plan Θ X) : p.sub 0 = some p := by cases p <;> rfl
 
@@ -90,7 +90,7 @@ theorem Plan.hop_sub (D : Plan Θ X) (v : Option (Option Way)) : ∀ {p : Plan �
           exact h₁
         · rw [← h₃]; simp only [placed, atEdge, hw, ite_false]
   | .skip, i, h | .op _ _ _ _, i, h | .seq _ _, i, h | .cond _ _ _, i, h | .loop _, i, h | .block _ _ _, i, h
-  | .exit _ _, i, h | .trap, i, h | .scope _ _, i, h | .intro _ _, i, h | .register _ _, i, h | .call _, i, h =>
+  | .exit _ _, i, h | .trap, i, h | .scope _ _, i, h | .intro _ _, i, h | .register _ _, i, h | .call _, i, h | .launch _ _, i, h =>
     ⟨_, h, fun _ _ _ _ => nofun, rfl⟩
 
 section
@@ -302,6 +302,7 @@ theorem Plan.placed_inv {v : Option (Option Way)} {p₀ p : Plan Θ X} (hr : p�
     | .intro x o => p₀ = .intro x o
     | .register a b => p₀ = .register a b
     | .call c => p₀ = .call c
+    | .launch c x => p₀ = .launch c x
     | .edge w a b => v = none ∧ p₀ = .edge w a b := by
   cases v with
   | none => simp only [placed] at h; subst h; cases p <;> simp [placed]
@@ -350,7 +351,7 @@ theorem At.tau {n : Node} {q q' : Ctl Θ X} (h : At D n q) (ht : tauStep q = som
   simp only at hc hk
   generalize tauEvent q = ev at hm
   cases hm with
-  | op | created | fin | epilogue | status | quit | complete | free | call | deliver | back =>
+  | op | created | fin | epilogue | status | quit | complete | free | call | launch | ended | deliver | back =>
     obtain ⟨hu, ⟨d, p, hc, -⟩ | ⟨_, _, _, _, h', -⟩⟩ := tauStep_iff.1 ht
     · first | (cases hc; done) | exact hu.elim
     · first | (cases h'; done) | exact hu.elim | simp [tauCur, *] at h'
@@ -504,12 +505,13 @@ theorem At.tau {n : Node} {q q' : Ctl Θ X} (h : At D n q) (ht : tauStep q = som
     | some w => exact .leave w
 
 /-- **An operation follows an edge** of the graph (B3.5.2, B3.6.4): that of its actual issue, the failure of a CAS having its
-own. The epilogue of the entry is the only request at the end of the plan (B1.6). The node is no call: the graph does not
+own. The epilogue of the entry and the C7 of a created context are the only requests at the end of the plan (B1.6, B7.11). The node is no call: the graph does not
 go through one. -/
 theorem At.done {P : Program Θ X} {n : Node} {q : Ctl Θ X} {d : Demand Θ} {S : SC} {o : Obs} (h : At D n q)
     (hf : ∀ i, n.cur = .run i → D.skel.sub i ≠ some .call) (hu : q.phase.User) (hr : request P q = some (.core d)) :
     (q.phase = .entry ∧ d = P.epilogue ∧ n = ⟨.done, []⟩ ∧
       (resumeDone P q (result S d o).1 (result S d o).2).phase = if P.status.isSome then .delivered else .returned) ∨
+    (q.phase = .body ∧ d = .finish ∧ n = ⟨.done, []⟩) ∨
     ∃ e ∈ D.skel.succ n, At D e.2 (resumeDone P q (result S d o).1 (result S d o).2) ∧
       (resumeDone P q (result S d o).1 (result S d o).2).phase = q.phase ∧
       e.1 = match (result S d o).1 with | .normal => .ok | .casFailure => .alt := by
@@ -527,7 +529,9 @@ theorem At.done {P : Program Θ X} {n : Node} {q : Ctl Θ X} {d : Demand Θ} {S 
       | entry => cases hk with
         | nil => cases hr; exact .inl ⟨rfl, rfl, rfl, rfl⟩
         | _ => cases hr
-      | body => cases hk <;> cases hr
+      | body => cases hk with
+        | nil => cases hr; exact .inr (.inl ⟨rfl, rfl, rfl⟩)
+        | _ => cases hr
       | _ => exact hu.elim
     | op g x alt fail =>
       obtain ⟨i, p₀, rfl, hi, hi', hres, hp⟩ := hc.run nofun
@@ -536,7 +540,7 @@ theorem At.done {P : Program Θ X} {n : Node} {q : Ctl Θ X} {d : Demand Θ} {S 
         cases ph with
         | entry | body => exact hr
         | _ => exact hu.elim
-      right
+      right; right
       cases he : (result S d o).1 with
       | normal =>
         refine ⟨(.ok, ⟨.done, ks⟩), by simp only [Skel.succ, hi', Plan.skel]; exact List.mem_cons_self, ⟨?_, ?_⟩, ?_, rfl⟩
@@ -566,6 +570,10 @@ theorem At.done {P : Program Θ X} {n : Node} {q : Ctl Θ X} {d : Demand Θ} {S 
       obtain ⟨i, p₀, rfl, hi, hi', hres, hp⟩ := hc.run nofun
       cases Plan.placed_inv hres hp
       exact absurd hi' (hf i rfl)
+    | launch c x =>
+      obtain ⟨i, p₀, rfl, hi, hi', hres, hp⟩ := hc.run nofun
+      cases Plan.placed_inv hres hp
+      exact absurd hi' (hf i rfl)
     | _ => cases ph <;> first | exact hu.elim | cases hr
   | @opening i A p hF hi =>
     have hreq : (A.decl.unit.bind (·.request env)) = some d := by
@@ -576,7 +584,7 @@ theorem At.done {P : Program Θ X} {n : Node} {q : Ctl Θ X} {d : Demand Θ} {S 
       | _ => exact hu.elim
     obtain ⟨u, hu', hd⟩ := Option.bind_eq_some_iff.1 hreq
     obtain ⟨pr, ow, rfl, hcr⟩ := Activation.created_eq (S := S) (o := o) hu' hd
-    refine .inr ⟨_, by simp only [Skel.succ, hF.decl]; exact List.mem_singleton_self _, ?_⟩
+    refine .inr (.inr ⟨_, by simp only [Skel.succ, hF.decl]; exact List.mem_singleton_self _, ?_⟩)
     cases ph with
     | entry | body =>
       simp only [resumeDone, hcr]
@@ -592,7 +600,7 @@ theorem At.done {P : Program Θ X} {n : Node} {q : Ctl Θ X} {d : Demand Θ} {S 
           cases e; exact ⟨u, h, rfl⟩
         | _ => exact hu.elim
       obtain ⟨u, hA, rfl⟩ := hreq
-      refine .inr ⟨_, by simp only [Skel.succ, hF.made, hA]; exact List.mem_singleton_self _, ?_⟩
+      refine .inr (.inr ⟨_, by simp only [Skel.succ, hF.made, hA]; exact List.mem_singleton_self _, ?_⟩)
       cases ph with
       | entry | body => exact ⟨⟨.close ⟨hF.decl, hF.acts, hF.binds, rfl⟩ .nil, hk⟩, rfl, rfl⟩
       | _ => exact hu.elim
@@ -607,7 +615,7 @@ theorem At.done {P : Program Θ X} {n : Node} {q : Ctl Θ X} {d : Demand Θ} {S 
           | _ => exact hu.elim
         have he : (result S d o).1 = .normal := by
           cases e <;> (obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.1 hreq; rfl)
-        refine .inr ⟨_, by unfold Skel.succ; exact List.mem_singleton_self _, ?_⟩
+        refine .inr (.inr ⟨_, by unfold Skel.succ; exact List.mem_singleton_self _, ?_⟩)
         cases ph with
         | entry | body => exact ⟨⟨.close hF ht, hk⟩, rfl, by rw [he]⟩
         | _ => exact hu.elim
@@ -619,7 +627,7 @@ def Plan.Reaches (D : Plan Θ X) (n : Node) : Prop := Reach (fun v => (D.skel.su
 
 /-- **The control of an execution stays on the graph of its plan** (B3.5.2, B3.6.4): on every prefix of a formed plan, on both
 machines and whatever the interleaving, the control of the user code is at a reached node, or the entry has returned, or has delivered its
-status if it declares one (B5.9.1). The plan
+status if it declares one (B5.9.1); the control of a created context is removed by its C7 (B7.11). The plan
 has no call: the control of a callee is not on this graph.
 No successor of an execution is thus missing in the graph. The plan starts anywhere in the user code, without enclosing
 continuation. -/
@@ -628,81 +636,112 @@ theorem located {P : Program Θ Empty} {m : Mach} {c : Nat} {D : Plan Θ Empty}
     {σ σ' : Config (Ctl Θ Empty)} {q : Ctl Θ Empty} (hr : Run (Step P (.empty Θ) m) (.running σ) h (.running σ'))
     (hσ : ControlLive σ) (hq : σ.Q c = some q) (hu : q.phase.User) (hc : q.cur = .run D) (hk : q.kont = [])
     (hf : D.Formed [] false) (hfree : D.CallFree) :
-    ∃ q', σ'.Q c = some q' ∧
+    (q.phase = .body ∧ σ'.Q c = none) ∨ ∃ q', σ'.Q c = some q' ∧
       ((q'.phase.User ∧ ∃ n, D.Reaches n ∧ At D n q') ∨ q'.phase = .returned ∨ q'.phase = .completed ∨ (q'.phase = .delivered ∧ P.status ≠ none)) := by
-  let Inv : Config (Ctl Θ Empty) → Prop := fun σ => ControlLive σ ∧ ∃ q, σ.Q c = some q ∧
-    ((q.phase.User ∧ q.Formed ∧ SitesC q.kont q.cur ∧ ∃ n, D.Reaches n ∧ At D n q) ∨
-      q.phase = .returned ∨ q.phase = .completed ∨ (q.phase = .delivered ∧ P.status ≠ none))
+  generalize hph₀ : q.phase = ph₀ at hu
+  let Inv : Config (Ctl Θ Empty) → Prop := fun σ => ControlLive σ ∧ lifeOf σ.st.S c ≠ none ∧ ((ph₀ = .body ∧ σ.Q c = none) ∨ ∃ q, σ.Q c = some q ∧
+    ((q.phase.User ∧ q.phase = ph₀ ∧ q.Formed ∧ SitesC q.kont q.cur ∧ ∃ n, D.Reaches n ∧ At D n q) ∨
+      q.phase = .returned ∨ q.phase = .completed ∨ (q.phase = .delivered ∧ P.status ≠ none)))
   have hE := Ext.empty_lawful (Θ := Θ) m
   have key : ∀ σ a σ', Inv σ → (Step P (.empty Θ) m σ a (.running σ') ∨ Step P (.empty Θ) m σ a (.stopped σ')) →
       Inv σ' := by
-    rintro σ a σ' ⟨hl, q, hq, hi⟩ (hs | hs)
-    · refine ⟨controlLive_step hE hl hs, ?_⟩
-      have hb : q.phase.Begun := by
-        rcases hi with ⟨hu, -⟩ | h | h | ⟨h, -⟩
-        · exact hu.begun
-        all_goals intro n hn; rw [h] at hn; cases hn
-      rcases step_move hE hl hs hq hb with ⟨-, h⟩ | ⟨hd, q', hmv, hq'⟩
-      · exact ⟨q, h, hi⟩
-      · subst hd
+    rintro σ a σ' ⟨hl, hreg, hi⟩ (hs | hs)
+    rotate_left
+    · cases hs <;> exact ⟨hl, hreg, hi⟩
+    refine ⟨controlLive_step hE hl hs, step_registered hE hs hreg, ?_⟩
+    rcases hi with ⟨hb, hgone⟩ | ⟨q, hq, hi⟩
+    · refine .inl ⟨hb, ?_⟩
+      have hac : a.ctx ≠ c := fun e => by
+        subst e
         cases hs with
-        | @tau c q₀ q₁ hc ht =>
-          rw [show σ.Q c = some q from hq] at hc; cases hc
-          have hσ' : (σ.next c ⟨some q₁, none⟩ σ.st).Q c = some q₁ := by simp [Config.next, CtlChange.apply]
-          cases hq' q₁ hσ'
-          have hu : q.phase.User := (tauStep_iff.1 ht).1
-          rcases hi with ⟨-, hform, hsit, n, hn, hat⟩ | h | h | ⟨h, -⟩
-          · obtain ⟨e, he, hat', -⟩ := hat.tau ht hsit
-            refine ⟨q', hσ', .inl ⟨?_, move_formed hmv hform, move_sites hmv hform hsit, _, hn.step
-              (List.mem_map.2 ⟨e, he, rfl⟩), hat'⟩⟩
-            obtain ⟨-, ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩⟩ := tauStep_iff.1 ht <;> exact hu
-          all_goals rw [h] at hu; exact hu.elim
-        | @op c q₀ r o out hc hreq ho hsu =>
-          rw [show σ.Q c = some q from hq] at hc; cases hc
-          cases r with
-          | ext x => exact x.elim
-          | core d =>
-            obtain ⟨res, hs', hw, -, hfr, hrt⟩ := hsu
-            have hres : res = result σ.st.S d o := hs'.2.2.2.2.2
-            have hσ' : (σ.next c ⟨if out.retire then none else some (resume P q out.w), out.fresh⟩ out.st).Q c =
-                some (resumeDone P q res.1 res.2) := by
-              simp [Config.next, CtlChange.apply, hfr, hrt, hw, resume]
+        | tau h | op h | failed h | complete h => exact absurd (hgone.symm.trans h) nofun
+      rw [step_keeps hE hs hac hreg]; exact hgone
+    have hb : q.phase.Begun := by
+      rcases hi with ⟨hu, -⟩ | h | h | ⟨h, -⟩
+      · exact hu.begun
+      all_goals intro n hn; rw [h] at hn; cases hn
+    rcases step_move hE hl hs hq hb with ⟨-, h⟩ | ⟨hd, q', hmv, hq'⟩
+    · exact .inr ⟨q, h, hi⟩
+    subst hd
+    cases hs with
+    | @tau c q₀ q₁ hc ht =>
+      rw [show σ.Q c = some q from hq] at hc; cases hc
+      have hσ' : (σ.next c ⟨some q₁, none⟩ σ.st).Q c = some q₁ := by simp [Config.next, CtlChange.apply]
+      cases hq' q₁ hσ'
+      have hu : q.phase.User := (tauStep_iff.1 ht).1
+      rcases hi with ⟨-, hph, hform, hsit, n, hn, hat⟩ | h | h | ⟨h, -⟩
+      · obtain ⟨e, he, hat', -⟩ := hat.tau ht hsit
+        have hph' := tauStep_phase ht
+        exact .inr ⟨q', hσ', .inl ⟨hph' ▸ hu, hph'.trans hph, move_formed hmv hform, move_sites hmv hform hsit, _, hn.step
+          (List.mem_map.2 ⟨e, he, rfl⟩), hat'⟩⟩
+      all_goals rw [h] at hu; exact hu.elim
+    | @op c q₀ r o out hc hreq ho hsu =>
+      rw [show σ.Q c = some q from hq] at hc; cases hc
+      have hself := next_self hE hl hq hreq hsu (st := out.st)
+      cases r with
+      | ext x => exact x.elim
+      | core d =>
+        obtain ⟨res, hs', hw, -, -, hrt⟩ := hsu
+        have hres : res = result σ.st.S d o := hs'.2.2.2.2.2
+        rw [hrt, hw] at hself
+        have goes : d.retires = false → (σ.next c ⟨if out.retire then none else some (resume P q out.w), P.brings q σ.st.S out⟩ out.st).Q c = some (resumeDone P q res.1 res.2) := fun h => by
+          rw [hrt, hw]; refine Eq.trans hself ?_; rw [h]; rfl
+        have plain : d ≠ .finish → d.retires = false := fun h => by cases d <;> first | rfl | exact absurd rfl h
+        rcases hi with ⟨hu, hph, hform, hsit, n, hn, hat⟩ | h | h | ⟨h, -⟩
+        · rcases hat.done (P := P) (S := σ.st.S) (o := o)
+            (fun i _ => D.skel.called_spec.2 (Plan.callFree_iff.1 hfree) i) hu hreq with ⟨-, hd, -, h⟩ | ⟨hb, hd, -⟩ | ⟨e, he, hat', hph', -⟩
+          · have hσ' := goes (by rw [hd]; exact (epilogue_stays P).retires)
+            refine .inr ⟨_, hσ', ?_⟩
+            rw [hres]
+            cases hs : P.status with
+            | none => rw [hs] at h; exact .inr (.inl h)
+            | some t => rw [hs] at h; exact .inr (.inr (.inr ⟨h, nofun⟩))
+          · subst hd
+            exact .inl ⟨hph.symm.trans hb, by rw [hrt, hw]; exact hself⟩
+          · by_cases hd : d = .finish
+            · subst hd
+              exact .inl ⟨hph.symm.trans (finish_end hreq).1, by rw [hrt, hw]; exact hself⟩
+            have hσ' := goes (plain hd)
             cases hq' _ hσ'
-            refine ⟨_, hσ', ?_⟩
-            rcases hi with ⟨hu, hform, hsit, n, hn, hat⟩ | h | h | ⟨h, -⟩
-            · rcases hat.done (P := P) (S := σ.st.S) (o := o)
-                (fun i _ => D.skel.called_spec.2 (Plan.callFree_iff.1 hfree) i) hu hreq with ⟨-, -, -, h⟩ | ⟨e, he, hat', hph, -⟩
-              · rw [hres]
-                cases hs : P.status with
-                | none => rw [hs] at h; exact .inr (.inl h)
-                | some t => rw [hs] at h; exact .inr (.inr (.inr ⟨h, nofun⟩))
-              · rw [← hres] at hat' hph
-                exact .inl ⟨by rw [hph]; exact hu, move_formed hmv hform, move_sites hmv hform hsit, _,
-                  hn.step (List.mem_map.2 ⟨e, he, rfl⟩), hat'⟩
-            iterate 2
-              obtain ⟨ph, env, pay, cur, K, nx⟩ := q
-              cases h; cases hreq
-            · rcases request_position hreq with ⟨n, hn, -⟩ | ⟨hn, -⟩ | ⟨-, hc, -, e⟩ | ⟨hu, -⟩
-              · rw [hn] at h; cases h
-              · rw [hn] at h; cases h
-              · obtain ⟨ph, env, pay, cur, K, nx⟩ := q
-                simp only at h hc; subst h; subst hc
-                exact .inr (.inl rfl)
-              · rw [h] at hu; exact hu.elim
-        | @failed _ _ x => exact x.elim
-        | @complete q₀ hc hph =>
-          rw [show σ.Q 0 = some q from hq] at hc; cases hc
-          exact ⟨_, by simp [Config.next, CtlChange.apply, Act.ctx]; rfl, .inr (.inr (.inl rfl))⟩
-    · cases hs <;> exact ⟨hl, q, hq, hi⟩
+            refine .inr ⟨_, hσ', ?_⟩
+            rw [← hres] at hat' hph'
+            exact .inl ⟨by rw [hph']; exact hu, hph'.trans hph, move_formed hmv hform, move_sites hmv hform hsit, _,
+              hn.step (List.mem_map.2 ⟨e, he, rfl⟩), hat'⟩
+        iterate 2
+          obtain ⟨ph, env, pay, cur, K, nx⟩ := q
+          cases h; cases hreq
+        · rcases request_position hreq with ⟨n, hn, -⟩ | ⟨hn, -⟩ | ⟨-, hc, -, e⟩ | ⟨hu, -⟩
+          · rw [hn] at h; cases h
+          · rw [hn] at h; cases h
+          · cases e
+            obtain ⟨ph, env, pay, cur, K, nx⟩ := q
+            simp only at h hc; subst h; subst hc
+            exact .inr ⟨_, goes rfl, .inr (.inl rfl)⟩
+          · rw [h] at hu; exact hu.elim
+    | @failed _ _ x => exact x.elim
+    | @complete q₀ hc hph =>
+      rw [show σ.Q 0 = some q from hq] at hc; cases hc
+      exact .inr ⟨_, by simp [Config.next, CtlChange.apply, Act.ctx]; rfl, .inr (.inr (.inl rfl))⟩
   obtain ⟨-, h⟩ := hr.invariant (Inv := Inv) key fun σ₁ h₁ => by
     have : σ₁ = σ := by rcases h₁ with h | h <;> cases h; rfl
     subst this
-    refine ⟨hσ, q, hq, .inl ⟨hu, formed_start hc hk hf, ?_, _, .start, ?_⟩⟩
+    refine ⟨hσ, by rw [live_iff_life.1 ((hσ c).1 (by simp [hq]))]; simp, .inr ⟨q, hq, .inl ⟨hph₀ ▸ hu, hph₀, formed_start hc hk hf, ?_, _, .start, ?_⟩⟩⟩
     · exact sites_start (by simp [Ctl.live, hc, hk, Cur.live, liveK])
     · obtain ⟨ph, env, pay, cur, K, nx⟩ := q
       cases hc; cases hk; exact first_at
-  obtain ⟨-, q', hq', hi⟩ := h σ' (.inl rfl)
-  exact ⟨q', hq', hi.imp (fun h => ⟨h.1, h.2.2.2⟩) id⟩
+  obtain ⟨-, -, hi | ⟨q', hq', hi⟩⟩ := h σ' (.inl rfl)
+  · exact .inl hi
+  · exact .inr ⟨q', hq', hi.imp (fun h => ⟨h.1, h.2.2.2.2⟩) id⟩
+
+/-- `located` for the control of the entry (B1.6): it is never removed. -/
+theorem located_entry {P : Program Θ Empty} {m : Mach} {c : Nat} {D : Plan Θ Empty}
+    {h : List (Config (Ctl Θ Empty) × Act Θ Empty)}
+    {σ σ' : Config (Ctl Θ Empty)} {q : Ctl Θ Empty} (hr : Run (Step P (.empty Θ) m) (.running σ) h (.running σ'))
+    (hσ : ControlLive σ) (hq : σ.Q c = some q) (hu : q.phase = .entry) (hc : q.cur = .run D) (hk : q.kont = [])
+    (hf : D.Formed [] false) (hfree : D.CallFree) :
+    ∃ q', σ'.Q c = some q' ∧
+      ((q'.phase.User ∧ ∃ n, D.Reaches n ∧ At D n q') ∨ q'.phase = .returned ∨ q'.phase = .completed ∨ (q'.phase = .delivered ∧ P.status ≠ none)) :=
+  (located hr hσ hq (by rw [hu]; trivial) hc hk hf hfree).resolve_left fun h => by rw [hu] at h; cases h.1
 
 /-- Each reached node has a vertex in the flow of the designation, and conversely (B3.5.2): the resolution of the names and
 of the roles removes no path. -/
@@ -730,7 +769,8 @@ theorem located_flow {P : Program Θ Empty} {m : Mach} {c : Nat} {D : Plan Θ Em
     (hr : Run (Step P (.empty Θ) m) (.running σ) h (.running σ')) (hσ : ControlLive σ) (hq : σ.Q c = some q)
     (hu : q.phase.User) (hc : q.cur = .run D) (hk : q.kont = []) (hf : D.Formed [] false) (hfree : D.CallFree) (Γ : Decls)
     (hq' : σ'.Q c = some q') (hu' : q'.phase.User) : ∃ n s, Γ.Reached D.skel (n, s) ∧ At D n q' := by
-  obtain ⟨q₁, h₁, ⟨-, n, hn, hat⟩ | h | h | ⟨h, -⟩⟩ := located hr hσ hq hu hc hk hf hfree
+  obtain ⟨-, h₁⟩ | ⟨q₁, h₁, ⟨-, n, hn, hat⟩ | h | h | ⟨h, -⟩⟩ := located hr hσ hq hu hc hk hf hfree
+  · rw [hq'] at h₁; cases h₁
   · rw [hq'] at h₁; cases h₁
     obtain ⟨s, hs⟩ := flow_covers.1 hn
     exact ⟨n, s, hs, hat⟩
@@ -742,7 +782,7 @@ theorem designated_located {P : Program Θ Empty} {m : Mach} {c : Nat} {Γ : Dec
     {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)} {q : Ctl Θ Empty}
     (hd : Designated Γ b D) (hb : b.Formed [] false) (hr : Run (Step P (.empty Θ) m) (.running σ) h (.running σ'))
     (hσ : ControlLive σ) (hq : σ.Q c = some q) (hu : q.phase.User) (hc : q.cur = .run D) (hk : q.kont = []) :
-    ∃ q', σ'.Q c = some q' ∧
+    (q.phase = .body ∧ σ'.Q c = none) ∨ ∃ q', σ'.Q c = some q' ∧
       ((q'.phase.User ∧ ∃ n, D.Reaches n ∧ At D n q') ∨ q'.phase = .returned ∨ q'.phase = .completed ∨ (q'.phase = .delivered ∧ P.status ≠ none)) :=
   located hr hσ hq hu hc hk (designated_formed hd hb) (designated_callFree hd).2
 
@@ -750,11 +790,12 @@ theorem designated_located {P : Program Θ Empty} {m : Mach} {c : Nat} {Γ : Dec
 theorem located_plain {P : Program Θ Empty} {m : Mach} {c : Nat} {D : Plan Θ Empty} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)} {q : Ctl Θ Empty}
     (hst : P.status = none) (hr : Run (Step P (.empty Θ) m) (.running σ) h (.running σ')) (hσ : ControlLive σ) (hq : σ.Q c = some q) (hu : q.phase.User) (hc : q.cur = .run D) (hk : q.kont = [])
     (hf : D.Formed [] false) (hfree : D.CallFree) :
-    ∃ q', σ'.Q c = some q' ∧ ((q'.phase.User ∧ ∃ n, D.Reaches n ∧ At D n q') ∨ q'.phase = .returned ∨ q'.phase = .completed) := by
-  obtain ⟨q', h₁, h | h | h | ⟨-, h⟩⟩ := located hr hσ hq hu hc hk hf hfree
-  · exact ⟨q', h₁, .inl h⟩
-  · exact ⟨q', h₁, .inr (.inl h)⟩
-  · exact ⟨q', h₁, .inr (.inr h)⟩
+    (q.phase = .body ∧ σ'.Q c = none) ∨ ∃ q', σ'.Q c = some q' ∧ ((q'.phase.User ∧ ∃ n, D.Reaches n ∧ At D n q') ∨ q'.phase = .returned ∨ q'.phase = .completed) := by
+  obtain h | ⟨q', h₁, h | h | h | ⟨-, h⟩⟩ := located hr hσ hq hu hc hk hf hfree
+  · exact .inl h
+  · exact .inr ⟨q', h₁, .inl h⟩
+  · exact .inr ⟨q', h₁, .inr (.inl h)⟩
+  · exact .inr ⟨q', h₁, .inr (.inr h)⟩
   · exact absurd hst h
 
 end Ern.ControlFlow

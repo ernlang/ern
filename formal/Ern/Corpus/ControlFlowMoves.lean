@@ -152,9 +152,9 @@ theorem Here.above {p : Pat} {α π : Nat → Nat} {st : Shared} {c : Nat} (h : 
   have ⟨_, hB⟩ := live_stack h.live h.alone
   topmost_alone h.kernel hB h.alone
 
-/-- The operations that open and close no frame. -/
+/-- The operations that open and close no frame, create and end no context, and read no mutex. -/
 def Inward : Demand Θf → Prop
-  | .bootEnter _ _ | .enter _ _ | .bootExit | .exit | .cas _ _ _ _ _ _ _ | .bootDerive _ _ _ | .pin _ _ | .unpin _ _ _ | .depend _ _ _ | .split _ _ _ | .endV _ => False
+  | .bootEnter _ _ | .enter _ _ | .bootExit | .exit | .cas _ _ _ _ _ _ _ | .bootDerive _ _ _ | .pin _ _ | .unpin _ _ _ | .depend _ _ _ | .split _ _ _ | .endV _ | .launch _ _ _ | .finish | .mutex _ => False
   | _ => True
 
 section
@@ -178,7 +178,7 @@ theorem Here.next (h : Here p α π st c) {d : Demand Θf} (hs : Succ c d st o w
   have htop : (st'.S.view c).top = (st.S.view c).top := by rw [hS]; exact view_top_kept hlv
   have hfr : st'.S.frames = st.S.frames := by rw [hS]; rfl
   obtain ⟨h₁, h₂⟩ := h.stored
-  refine ⟨hk', hs.2.2.2.2.1.trans h.lib, htop, hfr, by rw [htop, hfr]; exact h.live, fun d hd' => by rw [hS]; exact h.alone d hd', storedInv_preserved h.kernel h₂ h₁ hs, ?_⟩
+  refine ⟨hk', hs.2.2.2.2.1.trans (by cases d <;> first | exact hd.elim | exact h.lib), htop, hfr, by rw [htop, hfr]; exact h.live, fun d hd' => by rw [hS]; exact h.alone d hd', storedInv_preserved h.kernel h₂ h₁ hs, ?_⟩
   have hl := (succ_extends hs).len
   obtain ⟨hpre, -, -, hS'⟩ := kout_ok hs.1 hs.2.2.1
   have hpn : st'.S.pins = st.S.pins := by

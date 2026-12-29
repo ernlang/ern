@@ -75,7 +75,7 @@ theorem serves_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
       | op hq₀ hr' _ hout =>
         cases Option.some.inj (hq₀.symm.trans hq); rw [hr] at hr'; cases hr'
         obtain ⟨-, -, -, -, hf, -⟩ := hout
-        exact ⟨_, _, by rw [hf]; rfl⟩
+        exact ⟨_, _, by rw [brings_core hr trivial hf]; rfl⟩
   · exact .inl ⟨hu', N', b, hk'⟩
 
 /-- **A caller is suspended as it was at the call** (B4.6.1), on every prefix of every execution, from any point where a context
@@ -145,37 +145,18 @@ theorem entry_ends {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hP : InitContra
       rw [hq] at hq₀; cases hq₀
       rcases request_position hr' with ⟨n, hn, -⟩ | ⟨-, hcur, -, rfl⟩ | ⟨hn, -⟩ | ⟨-, hc, -⟩
       · rw [hph] at hn; cases hn
-      · obtain ⟨-, -, -, -, hf, -⟩ := hout; exact ⟨⟨o, _, by rw [hf]; rfl⟩, hcur⟩
+      · obtain ⟨-, -, -, -, hf, -⟩ := hout; exact ⟨⟨o, _, by rw [brings_core hr' (epilogue_stays P) hf]; rfl⟩, hcur⟩
       · rw [hph] at hn; cases hn
       · exfalso
         have hret : out.retire = false := by
           cases hrt : out.retire with
           | false => rfl
           | true =>
-            exfalso
-            have hne : ∀ e q₂, out.fresh = some (e, q₂) → e ≠ 0 := by
-              rintro e q₂ hf rfl
-              cases r with
-              | core _ => obtain ⟨-, -, -, -, hn, -⟩ := hout; rw [hn] at hf; cases hf
-              | ext x args =>
-                exact lifeOf_ne_none.2 (Nat.lt_of_not_le fun hge => not_live_of_ge hge
-                  ((hi.live 0).1 (by rw [hq]; simp))) (hE.fresh _ _ _ _ _ _ _ _ hout hf)
-            unfold Config.next CtlChange.apply at hq'
-            cases hf : out.fresh with
-            | none => rw [hf] at hq'; simp [hrt] at hq'
-            | some eq => obtain ⟨d, q₂⟩ := eq; rw [hf] at hq'; simp [hrt, Ne.symm (hne d q₂ hf)] at hq'
+            have := (next_self hE hi.live hq hr' hout (st := out.st)).symm.trans hq'
+            rw [hrt] at this; cases this
         have hq'' : q' = resume P q out.w := by
-          have hne : ∀ e q₂, out.fresh = some (e, q₂) → e ≠ 0 := by
-            rintro e q₂ hf rfl
-            cases r with
-            | core _ => obtain ⟨-, -, -, -, hn, -⟩ := hout; rw [hn] at hf; cases hf
-            | ext x args =>
-              exact lifeOf_ne_none.2 (Nat.lt_of_not_le fun hge => not_live_of_ge hge
-                ((hi.live 0).1 (by rw [hq]; simp))) (hE.fresh _ _ _ _ _ _ _ _ hout hf)
-          unfold Config.next CtlChange.apply at hq'
-          cases hf : out.fresh with
-          | none => rw [hf] at hq'; simpa [hret] using hq'.symm
-          | some eq => obtain ⟨d, q₂⟩ := eq; rw [hf] at hq'; simpa [hret, Ne.symm (hne d q₂ hf)] using hq'.symm
+          have := (next_self hE hi.live hq hr' hout (st := out.st)).symm.trans hq'
+          rw [hret] at this; exact (Option.some.inj this).symm
         rw [hq'', (resume_phase hu hc out.w).1] at hu'; exact hu' hu
   obtain ⟨⟨o, ls, ha⟩, hcur⟩ := ha
   have hc : q.calls = [] := by simp [Ctl.calls, hk, framesOf]
@@ -187,11 +168,11 @@ theorem entry_ends {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hP : InitContra
     obtain ⟨rfl, rfl, -⟩ := ha
     rw [hq] at hq₀; cases hq₀
     have hf : out.fresh = none := by obtain ⟨-, -, -, -, hf, -⟩ := hout; exact hf
-    refine ⟨⟨o', out.lbls, by rw [hf]; rfl⟩, hcur, hk, e, he, ?_⟩
+    refine ⟨⟨o', out.lbls, by rw [brings_core hr' (epilogue_stays P) hf]; rfl⟩, hcur, hk, e, he, ?_⟩
     have hw := outRel_core hout
     obtain ⟨res, hsucc, -, -, hf', hrt⟩ := hout
     have hph' : q'.phase = if P.status.isSome then .delivered else .returned := by
-      simp only [Config.next, CtlChange.apply, hf', hrt, hw, setAt_same, Option.some.injEq, Bool.false_eq_true, ite_false] at hq'
+      simp only [Config.next, CtlChange.apply, brings_core hr' (epilogue_stays P) hf', hrt, (epilogue_stays P).retires, hw, setAt_same, Option.some.injEq, Bool.false_eq_true, ite_false] at hq'
       rw [← hq']
       obtain ⟨ph, env, pay, cur, k, n⟩ := q
       simp only at hph hcur hk; subst hph; subst hcur; subst hk

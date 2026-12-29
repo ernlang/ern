@@ -1,3 +1,4 @@
+import Ern.ControlFlow.Sequential
 import Ern.Corpus.ControlFlowClauses
 import Ern.ControlFlow.Supply
 
@@ -372,7 +373,7 @@ theorem facts_open {m : Mach} {σ : Config (Ctl Θc Empty)} (hf : EntryFacts σ)
     cases h : σ.st.L with
     | mk r a => rw [h] at hreg har; obtain rfl := List.isEmpty_iff.1 hreg; obtain rfl := List.isEmpty_iff.1 har; rfl
   have hent : siteCall.entering q.env (outer.call blend.sig) = some (blend, operands) := entering_some.2 ⟨select_code.trans blend_resolved, hb, by decide⟩
-  obtain ⟨I, -, h⟩ := site_installs (m := m) (wΘ_dd _) outer_formed hi hq hcur hent rfl hL (advance_step (by cases m; exact h₂; exact h₁)) (advance_ctx ..)
+  obtain ⟨I, -, h⟩ := site_installs (m := m) (wΘ_dd _) outer_formed hi hq hcur hent rfl (advance_step (by cases m; exact h₂; exact h₁)) (advance_ctx ..)
     (operands_of_check hsrc) (by rw [hA, hP]; exact represented_of_check hrep)
   rw [hA, hP] at h
   exact ⟨_, _, _, _, _, h⟩
@@ -381,13 +382,21 @@ theorem facts_open {m : Mach} {σ : Config (Ctl Θc Empty)} (hf : EntryFacts σ)
 theorem facts_install {m : Mach} {σ : Config (Ctl Θc Empty)} (hf : EntryFacts σ) {q : Ctl Θc Empty} {K : List (Kont Θc Empty)} {f : Nat} {B : List Nat} {N M : Nat}
     {au : List (Nat × Nat)} {v : Env} (hq : σ.Q 0 = some q) (hcur : q.cur = .run (.call (outer.call blend.sig)))
     (hi : SiteInv blend.sig outer 0 K f B N M (outer.stages blend.sig) [] au v σ) {s : RunState (Ctl Θc Empty)} {h : List (Config (Ctl Θc Empty) × Act Θc Empty)}
-    (hr : Run (Step siteCall (Ext.empty Θc) m) (.running (advance siteCall 0 (seeing siteCall σ) σ).2) h s) : ∃ h₁ h₂, h = h₁ ++ h₂ ∧
+    (hr : Run (Step siteCall (Ext.empty Θc) m) (.running (advance siteCall 0 (seeing siteCall σ) σ).2) h s) (hlk : ∀ x ∈ h, ¬ x.2.Locks) : ∃ h₁ h₂, h = h₁ ++ h₂ ∧
       (∀ x ∈ h₁, ∀ q r, x.1.Q 0 = some q → request siteCall q = some r → ∃ d, r = .core d ∧ Legal 0 d x.1.st ∧ ¬ Fails 0 d x.1.st) ∧
       (h₂ ≠ [] → ∃ σ₁, Run (Step siteCall (Ext.empty Θc) m) (.running (advance siteCall 0 (seeing siteCall σ) σ).2) h₁ (.running σ₁) ∧
         Run (Step siteCall (Ext.empty Θc) m) (.running σ₁) h₂ s ∧ σ₁.st.S.I 8 = .init ∧ σ₁.st.V 8 = some 5) := by
+  have hL : (advance siteCall 0 (seeing siteCall σ) σ).2.st.L = ⟨[], []⟩ := by
+    obtain ⟨⟨-, h₁, h₂⟩, hreg, har, -⟩ := id hf
+    have hst := advance_step (m := m) (by cases m; exact h₂; exact h₁)
+    refine (admin_step hst fun hl => ?_).trans ?_
+    · obtain ⟨_, _, _, _, e⟩ := locks_at hst hl ((congrArg σ.Q (advance_ctx ..)).trans hq)
+      rw [hcur] at e; cases e
+    · cases h : σ.st.L with
+      | mk r a => rw [h] at hreg har; obtain rfl := List.isEmpty_iff.1 hreg; obtain rfl := List.isEmpty_iff.1 har; rfl
   obtain ⟨g, C, k, e, R, hi⟩ := facts_open (m := m) hf hq hcur hi
   obtain ⟨h₁, h₂, he, hleg, hend⟩ := prologue_requests siteCall_grounded.funs (wΘ_dd _) hi hr
-  refine ⟨h₁, h₂, he, hleg, fun hne => ?_⟩
+  refine ⟨h₁, h₂, he, fun x hx => hleg x hx (((admin_run hr hlk).1 x (he ▸ List.mem_append_left _ hx)).trans hL), fun hne => ?_⟩
   obtain ⟨σ₁, hr₁, hr₂, hi'⟩ := hend hne
   obtain ⟨⟨hlt, -⟩, hloc, -, hin, hv⟩ := hi'.done (.move 12 2 16 8) (by decide)
   obtain ⟨-, -, -, -, -, -, hV, hreg, hreg'⟩ := hf
@@ -406,6 +415,11 @@ theorem siteCall_installs (m : Mach) {s : RunState (Ctl Θc Empty)} {h : List (C
         σ₁.st.S.I 8 = .init ∧ σ₁.st.V 8 = some 5) := by
   obtain ⟨q, K, au, v, hq, hcur, hi⟩ := siteCall_called m
   rw [reach_succ siteCall 74] at hr ⊢
-  exact facts_install siteCall_facts hq hcur hi hr
+  refine facts_install siteCall_facts hq hcur hi hr fun x hx => ?_
+  have hp : siteCall.Bars true true := by decide +kernel
+  have h₀ : Run (Step siteCall (Ext.empty Θc) m) (.running siteCall.init) (trace siteCall siteCall.init (alone siteCall 75 siteCall.init)) (.running (reach siteCall (74 + 1))) :=
+    runs_run (runs_play (by cases m <;> decide +kernel))
+  rw [reach_succ siteCall 74] at h₀
+  exact hp.unlocked (h₀.append hr) x (List.mem_append_right _ hx)
 
 end Ern.Corpus.ControlFlow.Calls

@@ -118,12 +118,12 @@ variable {D : Dom Θ Empty} {m : Mach} {P : Program Θ Empty}
 
 /-- **Each actual return of a non-consuming invocation gives a whole environment that satisfies the use contract** (B6.7.1), on every outcome. Nothing is supposed of the body: its verification establishes it, and the entry conditions are those of the actual O6. -/
 theorem modular_restores (hdd : DDSound Θ.ks.toK) {c : Nat} {Out₀ : Outs D} {A : D.Fact} {p : Plan Θ Empty} {σ₀ σ σ' : Config (Ctl Θ Empty)} (h₀ : Launched P m c D Out₀ A p σ₀)
-    {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D.at []) c h (.running σ))
+    {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D.at []) c h (.running σ)) (hρ : Enrolled D.cast P c h)
     {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op c (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty} {I : Invocation}
     {k : List (Kont Θ Empty)} (hq : σ.Q c = some q) (hk : q.kont = .frame I :: k) {C : Callable Θ Empty} (hK : D.pacts I.fn = some C.contract) (hcs : C.sig.consumes = false) :
     ∃ (t : Entering) (st : Shared) (e : Nat) (i : Reply), st.S.nF = I.frame ∧ t.ceded C.sig = I.ceded ∧ Admits (Θ := Θ) C.sig c t st ∧ t.receiver = some e ∧ C.sig.Gives t σ'.st i ∧
       C.env.Whole Θ σ'.st e ∧ C.ContractUse σ'.st e := by
-  obtain ⟨e, h', os, q₁, q', I₁, k₁, hq₁, -, hm, hk₁, hf, hp, -, ⟨i, hgives, hpost⟩, -⟩ := modular_resumes hdd h₀ hr hR hs
+  obtain ⟨e, h', os, q₁, q', I₁, k₁, hq₁, -, hm, hk₁, hf, hp, -, ⟨i, hgives, hpost⟩, -⟩ := modular_resumes hdd h₀ hr hR hρ hs
   cases Option.some.inj (hq.symm.trans hq₁)
   rw [hk] at hk₁; cases hk₁
   have hn := hm.contracts
@@ -139,16 +139,16 @@ theorem modular_restores (hdd : DDSound Θ.ks.toK) {c : Nat} {Out₀ : Outs D} {
 
 /-- **The repetition in an accepted program** (B6.7.1): `modular_restores`, from its initial configuration, at each O7 of a non-consuming invocation. -/
 theorem accepted_restores (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)}
-    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op 0 (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty}
+    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hone : Unlaunched h) {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op 0 (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty}
     {I : Invocation} {k : List (Kont Θ Empty)} (hq : σ.Q 0 = some q) (hk : q.kont = .frame I :: k) {C : Callable Θ Empty} (hK : D.pacts I.fn = some C.contract) (hcs : C.sig.consumes = false) :
     ∃ (t : Entering) (st : Shared) (e : Nat) (i : Reply), st.S.nF = I.frame ∧ t.ceded C.sig = I.ceded ∧ Admits (Θ := Θ) C.sig 0 t st ∧ t.receiver = some e ∧ C.sig.Gives t σ'.st i ∧
       C.env.Whole Θ σ'.st e ∧ C.ContractUse σ'.st e := by
   obtain ⟨B, A, C', Out, O, hB, hj, -, -, hO⟩ := hS.checked
-  rcases accepted_split hS.formed hS.verified hB hj hO hr with ⟨n, st, rfl, -, -⟩ | ⟨σ₁, h₀, h₁, rfl, hL, hr₁⟩
+  rcases accepted_split hS.formed ⟨hS.verified, hS.undertaken⟩ hB hj hO hr with ⟨n, st, rfl, -, -⟩ | ⟨σ₁, h₀, h₁, rfl, hL, hr₁⟩
   · obtain ⟨-, rfl⟩ := lone_own hq
     cases hk
-  · have ha := (alone_run hr fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd).1
-    exact modular_restores hS.formed.disjoint hL hr₁ (respects_alone fun x hx => ha x (List.mem_append_right _ hx)) hs hq hk hK hcs
+  · have ha := (alone_run hr hone fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd).1
+    exact modular_restores hS.formed.disjoint hL hr₁ (respects_alone fun x hx => ha x (List.mem_append_right _ hx)) hone.right.enrolled hs hq hk hK hcs
 
 end
 
@@ -171,7 +171,7 @@ theorem CanInvoke.enters {C : Callable Θ Empty} {cl : Call} {K : List (Kont Θ 
     ∃ (h : List (Config (Ctl Θ Empty) × Act Θ Empty)) (σ' : Config (Ctl Θ Empty)) (F : Func Θ Empty) (t : Entering), Run (Step P (Ext.empty Θ) m) (.running σ) h (.running σ') ∧
       Verified T (Ext.empty Θ) m C.contract F ∧ Legal c (.enter (t.ceded F.sig) F.frame : Demand Θ) σ'.st := by
   obtain ⟨h, σ', q, F, t, e, lam, hr, -, -, -, -, -, hen, -, hV, had, -⟩ := h
-  obtain ⟨G, hG, hVG⟩ := hv _ _ hV.pact
+  obtain ⟨G, hG, hVG⟩ := hv.1 _ _ hV.pact
   obtain rfl := Option.some.inj ((select_some.1 (entering_some.1 hen).1).2.1.symm.trans hG)
   exact ⟨h, σ', F, t, hr, hVG, admits_legal (K := C.contract) (run_kInvCA (E := Ext.empty Θ) (Ext.empty_lawful m) hdd hr hk) hVG.sig hVG.formed had⟩
 
@@ -185,13 +185,13 @@ theorem blocked {C : Callable Θ Empty} {cl : Call} {K : List (Kont Θ Empty)} {
 /-- **Each invocation of an accepted program is checked again in its own states** (B6.7.3): from any configuration that it reaches, if the context goes to a call of this callable, the successive requests are legal and the entry is admissible there, for this receiver and these operands. It is so for a second invocation as for the first one: nothing is taken from
 an earlier one. -/
 theorem accepted_invokes {D : Dom Θ Empty} (hS : SafeAccepted D (Ext.empty Θ) m P) {h₀ h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)} (hr₀ : Run (Step P (Ext.empty Θ) m) (.running P.init) h₀ (.running σ))
-    (hr : Run (Step P (Ext.empty Θ) m) (.running σ) h (.running σ')) {q : Ctl Θ Empty} (hq : σ'.Q 0 = some q) (hu : q.phase.User) {cl : Call} (hc : q.cur = .run (.call cl)) {K : List (Kont Θ Empty)} (hl : Level K q) {C : Callable Θ Empty}
+    (hr : Run (Step P (Ext.empty Θ) m) (.running σ) h (.running σ')) (hone : Unlaunched (h₀ ++ h)) {q : Ctl Θ Empty} (hq : σ'.Q 0 = some q) (hu : q.phase.User) {cl : Call} (hc : q.cur = .run (.call cl)) {K : List (Kont Θ Empty)} (hl : Level K q) {C : Callable Θ Empty}
     (hK : ∀ f, cl.fn.target q.env = some f → D.pacts f = some C.contract) : CanInvoke D.table m P 0 C cl K σ := by
   have hrun := hr₀.append hr
-  obtain ⟨K', F, t, lam, hf, hen, -, hp, -, ha, had, hpre⟩ := accepted_selects hS hrun hq hu hc
+  obtain ⟨K', F, t, lam, hf, hen, -, hp, -, ha, had, hpre⟩ := accepted_selects hS hrun hone hq hu hc
   cases (hK _ hf).symm.trans hp
   obtain ⟨e, h₁, h₂, h₃⟩ := id hpre.1
-  exact ⟨h, σ', q, F, t, e, lam, hr, fun x hx => (alone_run hrun fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd).1 x (List.mem_append_right _ hx), hq, hu, hc, hl, hen, h₁, ⟨hp, ha, h₂, _, h₃⟩, had, hpre⟩
+  exact ⟨h, σ', q, F, t, e, lam, hr, fun x hx => (alone_run hrun hone fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd).1 x (List.mem_append_right _ hx), hq, hu, hc, hl, hen, h₁, ⟨hp, ha, h₂, _, h₃⟩, had, hpre⟩
 
 end
 
@@ -298,10 +298,10 @@ theorem unterminated {T : Table Θ X} {E : Environment} (hb : E.Burdened Θ) (hn
 
 /-- **The terminator discharges each duty of the environment that it receives** (B6.8.2–3; B5.6.4), at each of its actual returns in an accepted program: T1 on the actual operations of the invocation, for the actual outcome. A prefix that does not return gives nothing. -/
 theorem terminated {D : Dom Θ Empty} {m : Mach} {P : Program Θ Empty} (hS : SafeAccepted D (Ext.empty Θ) m P) {E : Environment} {C : Callable Θ Empty} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)}
-    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op 0 (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty}
+    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hone : Unlaunched h) {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op 0 (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty}
     {I : Invocation} {k : List (Kont Θ Empty)} (hq : σ.Q 0 = some q) (hk : q.kont = .frame I :: k) (ht : Terminator D.table E I.fn C) :
     ∃ (lam : C.Param) (t : Entering) (st : Shared) (past : Past Θ Empty) (r : Nat) (i : Reply), st.S.nF = I.frame ∧ t.receiver = some r ∧ C.sig.Gives t σ'.st i ∧ Relinquished (C.bound i lam 0 t st) C.sig t r st i past σ'.st := by
-  obtain ⟨lam, t, st, past, r, i, h₁, -, -, -, h₂, h₃, -, h₄⟩ := accepted_relinquished hS hr hs hq hk (K := C.contract) ht.pact ht.ends
+  obtain ⟨lam, t, st, past, r, i, h₁, -, -, -, h₂, h₃, -, h₄⟩ := accepted_relinquished hS hr hone hs hq hk (K := C.contract) ht.pact ht.ends
   exact ⟨lam, t, st, _, r, i, h₁, h₂, h₃, h₄⟩
 
 /-! ### The passive ends (B6.8.4) -/
@@ -319,15 +319,15 @@ def EvenEnds : Prop := ∀ (c c' : Nat) (st : Shared) (r : Nat) (k k' : Boundary
 def Demand.boundary : Demand Θ → Option Boundary
   | .endV p => some (.endV p)
   | .free p _ => some (.free p)
-  | .bootExit | .exit => some .exit
+  | .bootExit | .exit | .finish => some .exit
   | _ => none
 
 /-- **No passive end abandons a duty** (B6.8.4; B2.3.2), at each O12, O13 and O7 that an accepted program asks: each affected part, a part of a partial aggregate, a part of physical size zero and a storage that it owns without content included, admits its end at this boundary. If the termination contracts are even, nothing is due there. A replacement ends the
 previous value by its O12, and is one of these. A program that never reaches the end of a value has no conclusion on it. -/
-theorem accepted_ends_nothing_due {D : Dom Θ Empty} {m : Mach} {P : Program Θ Empty} (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) {c : Nat}
+theorem accepted_ends_nothing_due {D : Dom Θ Empty} {m : Mach} {P : Program Θ Empty} (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hone : Unlaunched h) {c : Nat}
     {q : Ctl Θ Empty} (hq : σ.Q c = some q) {d : Demand Θ} (hd : request P q = some (.core d)) {k : Boundary} (hk : d.boundary = some k) {r : Nat} (hl : r < σ.st.S.P.length) (he : Ended σ.st.S c d r) :
     Θ.EndAdmissible ⟨c, σ.st⟩ (partAt σ.st r) k ∧ (EvenEnds Θ → ¬ Owing Θ σ.st r) := by
-  have h := accepted_ends hS hr hq hd
+  have h := accepted_ends hS hr hone hq hd
   have key : Θ.EndAdmissible ⟨c, σ.st⟩ (partAt σ.st r) k := by
     cases d <;> cases hk <;> exact h r (List.mem_range.2 hl) he
   exact ⟨key, fun hev ⟨_, c', k', hn⟩ => hn (hev _ _ _ _ _ _ (by cases d <;> cases hk <;> trivial) key)⟩

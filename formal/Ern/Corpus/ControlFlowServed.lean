@@ -359,6 +359,7 @@ structure Tabled (T : Table Θf Empty) (terms : Nat → Option Terms) (ties : Na
   pacts : ∀ f K, terms f = some K → T.pacts f = some K.pact
   assoc : ∀ (r : Sense) (f c : Nat) (t : Entering) (p : Pat) (V : List (Option Nat)) (α : Nat → Nat) (st : Shared), Reads r.v → ties f t p V = true → Here p α r.q st c → Contents p r.q r.v V st → T.assoc f c (t.on ⟨α, r.q, r.v⟩) st
   rely : ∀ c s s', T.rely c s s' → s' = s
+  alone : T.tasks = (fun _ => none) ∧ T.cast = fun _ => none
 
 /-- The interpretation of the roles in the frame that the O6 opens. -/
 def Case.sense (C : Case) (r : Sense) (st : Shared) : Sense := ⟨onto r.a C.q.A.length st.S.A.length, onto r.q C.q.P.length st.S.P.length, r.v⟩
@@ -735,7 +736,7 @@ theorem Terms.implements {T' : Terms} (hT : Tabled T terms ties) {m : Mach} (hf 
     | none =>
       have hTri := exec_sound (mc := m) (c := c) (b := true) (ds := []) hW _ hex
       rw [hcode] at hTri
-      refine implements_of_path (W := C.owing T r t st₀) ⟨rfl, rfl, hT.rely⟩ (fun d hd => ?_) (fun h hh C' hC' => ?_) ?_ hTri (fun o w st _ hs => ?_) fun h pt hat => ?_
+      refine implements_of_path (W := C.owing T r t st₀) ⟨rfl, rfl, hT.rely⟩ hT.alone (fun d hd => ?_) (fun h hh C' hC' => ?_) ?_ hTri (fun o w st _ hs => ?_) fun h pt hat => ?_
       · show t.dest.map (·.1) = some d.1
         rw [Option.mem_def.1 hd]; rfl
       · cases (show T'.cases[k₀]? = some C' from hC').symm.trans hC; exact hh

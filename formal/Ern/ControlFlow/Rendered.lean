@@ -420,7 +420,9 @@ theorem renders_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) 
   have hA : ∀ b, b = T.auth → b < σ.st.S.A.length := fun b hb => by
     obtain ⟨y, hy, -⟩ := hi.staged.lodged.root; exact hb ▸ lt_of_getElem? hy
   have hPl : ∀ p, (T.place ≤ p ∧ p < T.place + s.length) → p < σ.st.S.P.length := fun p hp => by have := hi.staged.grafted.fits; omega
-  have hoth := others_step hP hstep hA hPl (fun _ => hi.masked) hi.others
+  have hoth := others_step hP hstep hA hPl (fun _ => hi.masked) hi.others fun _ _ => by
+    obtain ⟨q, hq, -, -, -, ⟨v, hin⟩, -⟩ := hi.pos
+    exact ⟨q, _, _, hq, hin⟩
   obtain ⟨q, hq, hu, hstk, ⟨N, hN⟩, ⟨v, hin⟩, hstand⟩ := hi.pos
   have hKne : (Kont.frame I :: K) ≠ [] := nofun
   have hfr : I.frame ∈ q.calls := by
@@ -452,8 +454,10 @@ theorem renders_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) 
         · rcases h₂ with h₂ | ⟨w, h₂⟩
           · exact g₁ h₂
           · exact g₂ w h₂
-      obtain ⟨⟨q', hq'⟩, heff⟩ := step_effect hstep hq
+      obtain ⟨hnext, heff⟩ := step_effect hstep hq
       have hkne : q.kont ≠ [] := by rw [hN]; simp
+      obtain ⟨q', hq'⟩ := hnext fun _ => hkne
+      clear hnext
       have hph := phase_next hi.live hstep hq hu hkne hq'
       have hu' : q'.phase.User := hph ▸ hu
       obtain ⟨hmv, hin'⟩ : (∃ e, Move Θ Empty q e q') ∧ q'.Inside (T.hide s σ'.st.S) (T.own s v) (.frame I :: K) := by
@@ -481,7 +485,7 @@ theorem renders_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) 
       have hchild : Childless σ'.st.S T.auth := by
         rcases heff with e | ⟨d, o, hr, hs⟩
         · rw [e]; exact hi.childless
-        · exact childless_step hs hi.childless (hin.not_derives hu hr rfl)
+        · exact childless_step hs hi.childless (hin.not_derives hu hr rfl) fun _ _ _ => hi.staged.unguarded _ _
       have finish : ∀ {n'} {δ₀ : Option Way} (δ'), Standing T h s ((Kont.frame I :: K).map Kont.bare) σ'.st n' δ' q' → (∀ w, δ₀ = some w → δ' = some w ∧ SameStage T s σ.st σ'.st) →
           ∃ δ', Renders T h s P a.ctx I K B n' δ' σ' ∧ ∀ w, δ₀ = some w → δ' = some w ∧ SameStage T s σ.st σ'.st := fun δ' hst hδ =>
         ⟨δ', ⟨hl', hk', hstaged, hchild, ⟨q', hq', hu', hstk', ⟨N', hN'⟩, ⟨v, hin'⟩, hst⟩, hoth, hi.status⟩, hδ⟩
@@ -579,6 +583,7 @@ theorem renders_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) 
           have hkn' := known_step (ls := ls) (k := k') hr hf hord hi.kernel hk' hi.staged hframe he hcin.1 hkn hr₀ hs had σ
           rw [← ha] at hkn'
           have hres : q' = ⟨ph, bind env a₀.2 (result σ.st.S d o).2, pay, .run .skip, k, nx⟩ := by
+            replace hq₁ := hq₁ (by intro h; cases h)
             rw [hq'] at hq₁
             rw [Option.some.inj hq₁]
             cases ph <;> first | exact hu.elim | (unfold resumeDone; cases (result σ.st.S d o).1 <;> rfl)
@@ -641,7 +646,7 @@ theorem renders_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) 
       · exact est hr hJ hpos hkn
   · -- another context
     left
-    have hq' : σ'.Q c = some q := (others_same hstep c (Ne.symm hac)).trans hq
+    have hq' : σ'.Q c = some q := others_kept hi.live hstep (Ne.symm hac) hq
     have hstk' : σ'.st.S.stk c = σ.st.S.stk c := by
       rcases step_stack (Ext.empty_lawful m) Ext.empty_keepsFrames hi.live hi.kernel hstep hq hu hq' hu with ⟨h, -⟩ | ⟨-, h⟩ | ⟨f, h, -⟩
       · exact h
@@ -665,7 +670,7 @@ theorem renders_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hf : h.Formed s) 
     have hchild : Childless σ'.st.S T.auth := by
       rcases (step_effect hstep hq₀).2 with e | ⟨d, o, hr, hs⟩
       · rw [e]; exact hi.childless
-      · refine childless_step hs hi.childless ?_
+      · refine childless_step hs hi.childless ?_ fun _ _ _ => hi.staged.unguarded _ _
         by_cases hu₀ : q₀.phase.User
         · exact ((hi.others _ hac _ hq₀).2 hu₀).not_derives hu₀ hr rfl
         · rcases request_position hr with ⟨n, hn, -⟩ | ⟨-, -, -, h⟩ | ⟨-, -, -, h⟩ | ⟨h, -⟩

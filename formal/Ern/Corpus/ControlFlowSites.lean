@@ -102,7 +102,7 @@ instance honest {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Bo
   | .pure _ _ => isTrue trivial
   | .ext x _ => x.elim
   | .value _ _ | .readV _ | .follow _ _ | .write _ _ | .endV _ | .observe _ _ | .store _ _ _ | .cas _ _ _ _ _ _ | .join _ | .derive _ _ | .release _
-  | .split _ _ | .transfer _ _ | .depend _ _ | .install _ _ | .pin _ | .unpin _ _ | .fin _ => isTrue trivial
+  | .split _ _ | .transfer _ _ | .depend _ _ | .install _ _ | .pin _ | .unpin _ _ | .fin _ | .mutex _ => isTrue trivial
 
 instance (g : FuncC) : Decidable g.Local := inferInstanceAs (Decidable (g.body.Inside (upTo g.parts.length g.frame.length) .none))
 

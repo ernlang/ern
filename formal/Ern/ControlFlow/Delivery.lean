@@ -27,7 +27,7 @@ variable {P : Program Θ Empty} {m : Mach} {c : Nat} {σ σ' : Config (Ctl Θ Em
 
 /-- When the body of an invocation is complete, the next local step is the request of its protocol: the delivery if it is due and not done, the O7 otherwise. -/
 theorem ending_step (h : Step P (Ext.empty Θ) m σ a (.running σ')) (hac : a.ctx = c) (hq : σ.Q c = some q) (hu : q.phase.User) (hcur : q.cur = .run .skip)
-    (hk : q.kont = .frame I :: k) : ∃ o, a = .op c (.core I.request) o (labels σ.st.S c (I.request : Demand Θ) o) none ∧
+    (hk : q.kont = .frame I :: k) : ∃ o, a = .op c (.core I.request) o (labels σ.st c (I.request : Demand Θ) o) none ∧
       Succ c (I.request : Demand Θ) σ.st o (result σ.st.S (I.request : Demand Θ) o) σ'.st ∧ σ'.Q c = some (q.back I k) := by
   subst hac
   have ht : tauStep q = none := by
@@ -43,13 +43,18 @@ theorem ending_step (h : Step P (Ext.empty Θ) m σ a (.running σ')) (hac : a.c
   | @op d q₀ r o out hq₀ hr₀ _ hout =>
     cases Option.some.inj (hq₀.symm.trans hq)
     cases Option.some.inj (hr.symm.trans hr₀)
+    have hself := next_core (E := Ext.empty Θ) hr₀ hout (st := out.st)
     obtain ⟨res, hs, hw, hl, hf, hrt⟩ := hout
+    have hown : (I.request : Demand Θ) = .exit ∨ ∃ t : Delivery, (I.request : Demand Θ) = .transfer t.a t.p t.r t.d := by
+      unfold Invocation.request; split
+      · exact .inr ⟨_, rfl⟩
+      · exact .inl rfl
     refine ⟨o, ?_, ?_, ?_⟩
-    · show Act.op d _ o out.lbls (out.fresh.map Prod.fst) = _
-      simp only [hl, hf]; rfl
+    · show Act.op d _ o out.lbls ((P.brings q σ.st.S out).map Prod.fst) = _
+      rw [hl, brings_recorded hr₀ hf]
+      rcases hown with h | ⟨t, h⟩ <;> rw [h] <;> rfl
     · have := hs.2.2.2.2.2; rw [this] at hs; exact hs
-    · simp only [Act.ctx, Config.next, CtlChange.apply, hf, hrt, hw, setAt_same, Option.some.injEq, Bool.false_eq_true, ite_false]
-      show resumeDone P q _ _ = _
+    · refine hself.trans ((ite_eq_right (by rcases hown with h | ⟨t, h⟩ <;> rw [h] <;> nofun)).trans (congrArg some ?_))
       obtain ⟨ph, env, pay, cur, kt, n⟩ := q
       simp only at hcur hk; subst hcur; subst hk; cases ph <;> first | exact hu.elim | rfl
 
@@ -63,7 +68,9 @@ theorem unsent_step (hl : ControlLive σ) (h : Step P (Ext.empty Θ) m σ a (.ru
     (∃ q', σ'.Q c = some q' ∧ Unsent I k q') ∨ (q.cur = .run .skip ∧ q.kont = .frame { I with sent := false } :: k) := by
   obtain ⟨hu, N, hk⟩ := hi
   subst hac
-  obtain ⟨q', hq'⟩ := (step_effect h hq).1
+  by_cases he : q.cur = .run .skip ∧ q.kont = []
+  · rw [he.2] at hk; exact absurd (congrArg List.length hk) (by simp)
+  obtain ⟨q', hq'⟩ := (step_effect h hq).1 fun h₁ h₂ => he ⟨h₁, h₂⟩
   rcases step_move (Ext.empty_lawful m) hl h hq hu.begun with ⟨h', -⟩ | ⟨-, q₂, hm, h'⟩
   · exact absurd rfl h'
   · cases h' q' hq'
@@ -81,23 +88,23 @@ theorem delivers_once {t : Delivery} (hdue : I.due = some t) {s₀ s : RunState 
     ((∀ x ∈ h, ∃ q', x.1.Q c = some q' ∧ Unsent I k q') ∧ ∀ σ', s = .running σ' ∨ s = .stopped σ' → ∃ q', σ'.Q c = some q' ∧ Unsent I k q') ∨
     ∃ h₁ σ₁ a₁ h₂ q₁ o₁, h = h₁ ++ (σ₁, a₁) :: h₂ ∧ (∀ x ∈ h₁, ∃ q', x.1.Q c = some q' ∧ Unsent I k q') ∧
       σ₁.Q c = some q₁ ∧ Unsent I k q₁ ∧ q₁.cur = .run .skip ∧ q₁.kont = .frame { I with sent := false } :: k ∧
-      a₁ = .op c (.core (.transfer t.a t.p t.r t.d)) o₁ (labels σ₁.st.S c (.transfer t.a t.p t.r t.d : Demand Θ) o₁) none ∧
+      a₁ = .op c (.core (.transfer t.a t.p t.r t.d)) o₁ (labels σ₁.st c (.transfer t.a t.p t.r t.d : Demand Θ) o₁) none ∧
       ((∀ x ∈ h₂, x.2.ctx ≠ c ∧ ∃ q', x.1.Q c = some q' ∧ Sent I k q') ∧ (∀ σ', s = .running σ' ∨ s = .stopped σ' → ∃ q', σ'.Q c = some q' ∧ Sent I k q') ∨
         ∃ h₃ σ₂ a₂ h₄ o₂ σ₃ q₃, h₂ = h₃ ++ (σ₂, a₂) :: h₄ ∧ (∀ x ∈ h₃, x.2.ctx ≠ c ∧ ∃ q', x.1.Q c = some q' ∧ Sent I k q') ∧
-          a₂ = .op c (.core .exit) o₂ (labels σ₂.st.S c (.exit : Demand Θ) o₂) none ∧ Step P (Ext.empty Θ) m σ₂ a₂ (.running σ₃) ∧ σ₃.Q c = some q₃ ∧ BackTo I k q₃) := by
+          a₂ = .op c (.core .exit) o₂ (labels σ₂.st c (.exit : Demand Θ) o₂) none ∧ Step P (Ext.empty Θ) m σ₂ a₂ (.running σ₃) ∧ σ₃.Q c = some q₃ ∧ BackTo I k q₃) := by
   -- from the delivery on
   have after : ∀ {s₀ s : RunState (Ctl Θ Empty)} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)}, Run (Step P (Ext.empty Θ) m) s₀ h s →
-      ∀ {σ : Config (Ctl Θ Empty)} {q : Ctl Θ Empty}, s₀ = .running σ → σ.Q c = some q → Sent I k q →
+      ∀ {σ : Config (Ctl Θ Empty)} {q : Ctl Θ Empty}, s₀ = .running σ → ControlLive σ → σ.Q c = some q → Sent I k q →
       ((∀ x ∈ h, x.2.ctx ≠ c ∧ ∃ q', x.1.Q c = some q' ∧ Sent I k q') ∧ (∀ σ', s = .running σ' ∨ s = .stopped σ' → ∃ q', σ'.Q c = some q' ∧ Sent I k q') ∨
         ∃ h₃ σ₂ a₂ h₄ o₂ σ₃ q₃, h = h₃ ++ (σ₂, a₂) :: h₄ ∧ (∀ x ∈ h₃, x.2.ctx ≠ c ∧ ∃ q', x.1.Q c = some q' ∧ Sent I k q') ∧
-          a₂ = .op c (.core .exit) o₂ (labels σ₂.st.S c (.exit : Demand Θ) o₂) none ∧ Step P (Ext.empty Θ) m σ₂ a₂ (.running σ₃) ∧ σ₃.Q c = some q₃ ∧ BackTo I k q₃) := by
+          a₂ = .op c (.core .exit) o₂ (labels σ₂.st c (.exit : Demand Θ) o₂) none ∧ Step P (Ext.empty Θ) m σ₂ a₂ (.running σ₃) ∧ σ₃.Q c = some q₃ ∧ BackTo I k q₃) := by
     intro s₀ s h hr
     induction hr with
     | nil =>
-      intro σ q e hq hi; subst e
+      intro σ q e _ hq hi; subst e
       exact .inl ⟨nofun, fun σ' h => by rcases h with h | h <;> cases h; exact ⟨q, hq, hi⟩⟩
     | @cons σ₀ a s₁ s₂ h hst hr ih =>
-      intro σ q e hq hi
+      intro σ q e hl hq hi
       cases e
       obtain ⟨hu, hcur, hk⟩ := id hi
       cases s₁ with
@@ -120,8 +127,8 @@ theorem delivers_once {t : Delivery} (hdue : I.due = some t) {s₀ s : RunState 
           unfold Ctl.back
           rw [ite_eq_right (by simp)]
           exact ⟨hu, rfl, rfl, hcur, rfl⟩
-        · have hq₁ : σ₁.Q c = some q := (others_same hst c (Ne.symm hac)).trans hq
-          rcases ih rfl hq₁ hi with ⟨h₁, h₂⟩ | ⟨h₃, σ₂, a₂, h₄, o₂, σ₃, q₃, rfl, h₅, h₆⟩
+        · have hq₁ : σ₁.Q c = some q := others_kept hl hst (Ne.symm hac) hq
+          rcases ih rfl (controlLive_step (Ext.empty_lawful m) hl hst) hq₁ hi with ⟨h₁, h₂⟩ | ⟨h₃, σ₂, a₂, h₄, o₂, σ₃, q₃, rfl, h₅, h₆⟩
           · exact .inl ⟨List.forall_mem_cons.2 ⟨⟨hac, q, hq, hi⟩, h₁⟩, h₂⟩
           · exact .inr ⟨(σ₀, a) :: h₃, σ₂, a₂, h₄, o₂, σ₃, q₃, rfl, List.forall_mem_cons.2 ⟨⟨hac, q, hq, hi⟩, h₅⟩, h₆⟩
   induction hr with
@@ -149,8 +156,8 @@ theorem delivers_once {t : Delivery} (hdue : I.due = some t) {s₀ s : RunState 
             unfold Ctl.back
             rw [ite_eq_left (by simp [hdue])]
             exact ⟨hi.1, hcur, rfl⟩
-          exact .inr ⟨[], σ₀, a, h, q, o, rfl, nofun, hq, hi, hcur, hk, ha, after hr rfl hq₁ hsent⟩
-      · rcases ih rfl hl₁ ((others_same hst c (Ne.symm hac)).trans hq) hi with ⟨h₁, h₂⟩ | ⟨h₁, σ₂, a₂, h₂, q₂, o₂, rfl, h₃, h₄⟩
+          exact .inr ⟨[], σ₀, a, h, q, o, rfl, nofun, hq, hi, hcur, hk, ha, after hr rfl hl₁ hq₁ hsent⟩
+      · rcases ih rfl hl₁ (others_kept hl hst (Ne.symm hac) hq) hi with ⟨h₁, h₂⟩ | ⟨h₁, σ₂, a₂, h₂, q₂, o₂, rfl, h₃, h₄⟩
         · exact .inl ⟨List.forall_mem_cons.2 ⟨⟨q, hq, hi⟩, h₁⟩, h₂⟩
         · exact .inr ⟨(σ₀, a) :: h₁, σ₂, a₂, h₂, q₂, o₂, rfl, List.forall_mem_cons.2 ⟨⟨q, hq, hi⟩, h₃⟩, h₄⟩
 

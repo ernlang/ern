@@ -30,11 +30,11 @@ variable {Θ : Contracts} {X : Type}
 /-- The storage identities that a successful step ends, read on its operands and on the state before it
 (B3.9.2): the storage owned, directly or transitively, by the value of an O12 (S1 §69); the freed root, its
 parts and the storage that they own transitively for an O13 (S1 §70); the places of the popped frame, owned
-storage included, for the exit of the entry or of a call (S1 §73). No other represented operation ends one. -/
+storage included, for the exit of the entry or of a call (S1 §73), and for the end of a context (S2 C7). No other represented operation ends one. -/
 def Dies (S : SC) (c : Nat) : Demand Θ → Nat → Prop
   | .endV p, q => OwnedIn S.P p q
   | .free p _, q => FreedPlace S.P p q
-  | .bootExit, q | .exit, q => FrameOf S.flat q ((S.stk c).headD 0)
+  | .bootExit, q | .exit, q | .finish, q => FrameOf S.flat q ((S.stk c).headD 0)
   | _, _ => False
 
 private theorem usable_frames {s : S3} {F' : Frames} {q f : Nat} (h : s.Usable q) (hf : FrameOf s q f)
@@ -79,6 +79,22 @@ theorem succ_usable {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : E
       rw [List.mem_cons, SC.mem_view_F hl]
     rw [this, ← view hl]
     exact ⟨fun h => enter_usable_back hwv h hq, enter_usable_old⟩
+  have left : ∀ {S' : SC} {p : Nat}, st'.S = S' → ReparentAux.Pop st.S S' c ((st.S.stk c).headD 0) p → S'.P = st.S.P → S'.dead = st.S.dead →
+      (st'.S.flat.Usable q ↔ st.S.flat.Usable q ∧ ¬ FrameOf st.S.flat q ((st.S.stk c).headD 0)) := by
+    intro S' p e hp hP hd
+    have hf := fun f => hp.mem_frames hk.1.1.1.nodup (y := f)
+    rw [e]
+    constructor
+    · intro h
+      have hu : st.S.flat.Usable q := S3.Usable.mono (s' := S'.flat) (s := st.S.flat) hP (fun f h => ((hf f).1 h).1) (fun _ h => (congrFun hd _).symm.trans h) h
+      refine ⟨hu, fun hd => ?_⟩
+      obtain ⟨f, hff, hm⟩ := h.frameOf
+      have : FrameOf st.S.flat q f := (FrameOf.congr (s := st.S.flat) (s' := S'.flat) hP).1 hff
+      exact ((hf f).1 hm).2 (this.det hd)
+    · rintro ⟨hu, hn⟩
+      obtain ⟨f, hff, hm⟩ := hu.frameOf
+      have := usable_frames (F' := S'.frames) hu hff ((hf f).2 ⟨hm, fun e => hn (show FrameOf _ _ _ from e ▸ hff)⟩)
+      exact (S3.Usable.congr (s := { st.S.flat with F := S'.frames }) (s' := S'.flat) hP rfl hd).2 this
   cases r with
   | value | pure | readV | follow | observe | join => exact none (by rw [hS]; exact Iff.rfl) id
   | write | store | rmw | bootDerive | derive | split | depend | pin | unpin =>
@@ -119,43 +135,21 @@ theorem succ_usable {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : E
     have hl : st.S.Live c := SC.live_of_hasRight hpre.right
     have hS' : st'.S = st.S.set (freeEff (st.S.view c) p) := hS
     rw [hS', free_usable hl, view hl]; exact Iff.rfl
-  | bootExit | exit =>
-    have hS' : st'.S = exitEffC st.S c := hS
-    have hnd := hk.1.1.1.nodup
-    have hp := exitEffC_pop hnd hpre.hasCaller
-    have hf : ∀ f, f ∈ (exitEffC st.S c).frames ↔ f ∈ st.S.frames ∧ f ≠ (st.S.stk c).headD 0 := by
-      intro f
-      have hc := hp.stk_c
-      have hcn : (st.S.stk c).Nodup := SC.stk_nodup hnd c
-      refine ⟨fun h => ⟨exit_frames_sub hnd hpre.hasCaller h, fun e => ?_⟩, fun ⟨h, hne⟩ => ?_⟩
-      · obtain ⟨d, hd⟩ := SC.mem_frames.1 h
-        rw [hp.stk d] at hd
-        split at hd
-        · rw [hc] at hcn; exact (List.nodup_cons.1 hcn).1 (e ▸ hd)
-        · rename_i hdc
-          have h₁ : f ∈ st.S.stk c := by rw [hc, e]; exact List.mem_cons_self ..
-          exact hdc (ReparentAux.stk_unique hnd hd h₁)
-      · obtain ⟨d, hd⟩ := SC.mem_frames.1 h
-        refine SC.mem_frames.2 ⟨d, ?_⟩
-        rw [hp.stk d]; split
-        · rename_i hdc; subst hdc; rw [hc] at hd
-          exact (List.mem_cons.1 hd).resolve_left hne
-        · exact hd
-    rw [hS']
-    constructor
-    · intro h
-      have hu : st.S.flat.Usable q := S3.Usable.mono (s' := (exitEffC st.S c).flat) (s := st.S.flat) rfl
-        (fun f h => ((hf f).1 h).1) (fun _ h => h) h
-      refine ⟨hu, fun hd => ?_⟩
-      obtain ⟨f, hff, hm⟩ := h.frameOf
-      have : FrameOf st.S.flat q f := (FrameOf.congr (s := st.S.flat) (s' := (exitEffC st.S c).flat) rfl).1 hff
-      exact ((hf f).1 hm).2 (this.det hd)
-    · rintro ⟨hu, hn⟩
-      obtain ⟨f, hff, hm⟩ := hu.frameOf
-      have := usable_frames (F' := (exitEffC st.S c).frames) hu hff
-        ((hf f).2 ⟨hm, fun e => hn (show FrameOf _ _ _ from e ▸ hff)⟩)
-      exact (S3.Usable.congr (s := { st.S.flat with F := (exitEffC st.S c).frames })
-        (s' := (exitEffC st.S c).flat) rfl rfl rfl).2 this
+  | launch ps s vs => exact none (by rw [hS]; exact launch_usable hk hpre hq) id
+  | mutex op =>
+    refine none ?_ id
+    cases op with
+    | create | recover => rw [hS]; exact Iff.rfl
+    | acquire m sh =>
+      simp only [effS] at hS
+      split at hS
+      · exact same hS rfl rfl
+      · rw [hS]
+    | unlock m g => refine same (t := releaseEff (st.S.view c) g.1) hS ?_ ?_ <;> (unfold releaseEff; split <;> rfl)
+  | finish =>
+    have hpar : st.S.ctxParent c ≠ .none := fun e => by have := hpre.hasParent; rw [e] at this; exact this
+    exact left (S' := termEffC st.S c) hS (termEffC_pop hk.1.1.1.nodup hpre.initialOnly hpar) rfl rfl
+  | bootExit | exit => exact left (S' := exitEffC st.S c) hS (exitEffC_pop hk.1.1.1.nodup hpre.hasCaller) rfl rfl
 
 /-- An O12 does not end the validity of the place that it designates, nor of its parts (B3.9.2; S1 §69): its
 leaves become `Uninit` and stay usable. -/
@@ -191,6 +185,366 @@ structure IdsBound (S : SC) : Prop where
 theorem idsBound_of_deps {S : SC} (hk : KInvCA S) (h : ∀ q, ∀ x ∈ S.D q, x < S.A.length) : IdsBound S :=
   ⟨fun b y a hy ho => Nat.lt_trans (hk.1.1.2.origins b y a hy ho) (lt_of_getElem? hy), h⟩
 
+/-- The transfers of a C5 keep the authorities, and give no anchor that no place had (S2 C5; S1 §63.8). -/
+theorem transfers_deps (c : Nat) : ∀ (vs : List (Nat × Nat)) (S : SC), (transfersEff c S vs).A.length = S.A.length ∧ ∀ q, ∀ x ∈ (transfersEff c S vs).D q, ∃ q', x ∈ S.D q'
+  | [], _ => ⟨rfl, fun q _ h => ⟨q, h⟩⟩
+  | v :: vs, S => by
+    obtain ⟨h₁, h₂⟩ := transfers_deps c vs (transferEffC S c v.1 v.2)
+    refine ⟨h₁.trans (by simp [transferEffC, SC.set, SC.view, SC.flat, transferEff]), fun q x hx => ?_⟩
+    obtain ⟨q', hx⟩ := h₂ q x hx
+    replace hx : x ∈ if partOf S.P q' v.1 then [] else S.D q' ++ movedTo (S.view c) v.1 v.2 q' := hx
+    split at hx
+    · cases hx
+    · rcases List.mem_append.1 hx with hx | hx
+      · exact ⟨q', hx⟩
+      · obtain ⟨r, -, hr⟩ := List.mem_flatMap.1 hx; exact ⟨r, hr⟩
+
+/-- A launch keeps the existing authorities, adds the roots of the locals of the new frame, and gives no anchor that no place had (B7.5; S2 C4, C5). -/
+theorem launch_deps (S : SC) (c : Nat) (ps : List Nat) (ls : LocalShape) (vs : List (Nat × Nat)) :
+    (launchEff S c ps ls vs).A.length = (enterEff (S.view c) ps ls).A.length ∧ ∀ q, ∀ x ∈ (launchEff S c ps ls vs).D q, ∃ q', x ∈ S.D q' := by
+  have made : ∀ ps q, ∀ x ∈ (spawnEff S c ps ls).D q, ∃ q', x ∈ S.D q' := fun ps q x hx => by
+    replace hx : x ∈ if S.P.length ≤ q then [] else S.D q := hx
+    split at hx
+    · cases hx
+    · exact ⟨q, hx⟩
+  cases vs with
+  | nil => exact ⟨rfl, made ps⟩
+  | cons v vs =>
+    obtain ⟨h₁, h₂⟩ := transfers_deps c (v :: vs) (spawnCreate S c ls)
+    refine ⟨?_, fun q x hx => ?_⟩
+    · show (mapI _ 0 (transfersEff c (spawnCreate S c ls) (v :: vs)).A).length = _
+      rw [length_mapI, h₁]
+      simp [spawnCreate, spawnEff, SC.set, SC.view, SC.flat, enterEff, length_mapI]
+    · obtain ⟨q', h⟩ := h₂ q x hx; exact made [] q' x h
+
+/-- The transfers of a C5 change neither the number of places nor their parts (S1 §40, §63). -/
+theorem transfers_parents (c : Nat) : ∀ (vs : List (Nat × Nat)) (T : SC), (transfersEff c T vs).P.length = T.P.length ∧ parentOf (transfersEff c T vs).P = parentOf T.P
+  | [], _ => ⟨rfl, rfl⟩
+  | v :: vs, T =>
+    have h := transfers_parents c vs (transferEffC T c v.1 v.2)
+    ⟨h.1.trans (transfer_len (T.view c) v.1 v.2), h.2.trans (transfer_parentOf (T.view c) v.1 v.2)⟩
+
+/-- The parts of the places after a launch are those that the creation gives (S2 C4, C5). -/
+theorem launch_parents (S : SC) (c : Nat) (ps : List Nat) (ls : LocalShape) (vs : List (Nat × Nat)) :
+    (launchEff S c ps ls vs).P.length = (enterP (S.view c) ls).length ∧ parentOf (launchEff S c ps ls vs).P = parentOf (enterP (S.view c) ls) := by
+  cases vs with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons v vs => exact transfers_parents c (v :: vs) (spawnCreate S c ls)
+
+/-- The places after a launch: the existing ones, then those of the initial frame of the new context (B7.5; S2 C4, C5). -/
+theorem launch_places (S : SC) (c : Nat) (ps : List Nat) (ls : LocalShape) (vs : List (Nat × Nat)) : (launchEff S c ps ls vs).P.length = S.P.length + ls.length := by
+  have made : ∀ ps, (spawnEff S c ps ls).P.length = S.P.length + ls.length := fun ps => by
+    show (enterP (S.view c) ls).length = _
+    simp [enterP, shapeP, SC.view, SC.flat, LocalShape.toShape]
+  have sent : ∀ (vs : List (Nat × Nat)) (T : SC), (transfersEff c T vs).P.length = T.P.length := by
+    intro vs
+    induction vs with
+    | nil => exact fun _ => rfl
+    | cons v vs ih => exact fun T => (ih _).trans (transfer_len (T.view c) v.1 v.2)
+  cases vs with
+  | nil => exact made ps
+  | cons v vs => exact (sent (v :: vs) (spawnCreate S c ls)).trans (made [])
+
+/-- The destinations of the transfers of a launch are places of the new frame (S2 C5, item 2). -/
+theorem launch_beyond {k : K} {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} {vs : List (Nat × Nat)} (hp : LaunchPre k S c ps ls vs) : ∀ v ∈ vs, S.P.length ≤ v.2 := by
+  intro v hv
+  cases vs with
+  | nil => cases hv
+  | cons w vs => obtain ⟨i, -, hd⟩ := SpawnValPre.freshDst hp v hv; omega
+
+/-- What a launch yields (S2 C4.3, C5.3): active derived authorities that the current frame of the creator holds. -/
+theorem LaunchPre.params {k : K} {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} : ∀ {vs : List (Nat × Nat)}, LaunchPre k S c ps ls vs →
+    ∀ a ∈ ps, OptP (S.A[a]?) (fun y => y.active = true ∧ y.holder = .frame (S.view c).top ∧ y.origin ≠ none) False
+  | [], h => SpawnPre.params h
+  | _ :: _, h => SpawnValPre.params h
+
+theorem LaunchPre.shaped {k : K} {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} : ∀ {vs : List (Nat × Nat)}, LaunchPre k S c ps ls vs → ShapeOK S.P.length ls.toShape
+  | [], h => SpawnPre.localsOK h
+  | _ :: _, h => SpawnValPre.localsOK h
+
+theorem LaunchPre.creator {k : K} {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} : ∀ {vs : List (Nat × Nat)}, LaunchPre k S c ps ls vs → S.stk c ≠ []
+  | [], h => SpawnPre.creatorLive h
+  | _ :: _, h => SpawnValPre.creatorLive h
+
+/-- A place that a frame owns is not changed by a launch (S1 §40, §63; S2 C4, C5): the transfers move the storage that a value owns only. -/
+theorem launch_owned {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} {vs : List (Nat × Nat)} {x f : Nat} {pl : Place} (h : S.P[x]? = some pl) (ho : pl.owner = .frame f) :
+    (launchEff S c ps ls vs).P[x]? = some pl ∧ (launchEff S c ps ls vs).dead x = S.dead x := by
+  have hlt := lt_of_getElem? h
+  have made : ∀ ps, (spawnEff S c ps ls).P[x]? = some pl ∧ (spawnEff S c ps ls).dead x = S.dead x := fun ps =>
+    ⟨(enterP_lt (s := S.view c) hlt).trans h, ite_eq_right (Nat.not_le.2 hlt)⟩
+  have sent : ∀ (vs : List (Nat × Nat)) (T : SC), T.P[x]? = some pl → (transfersEff c T vs).P[x]? = some pl ∧ (transfersEff c T vs).dead x = T.dead x := by
+    intro vs
+    induction vs with
+    | nil => exact fun _ h => ⟨h, rfl⟩
+    | cons v vs ih =>
+      intro T hT
+      obtain ⟨h₁, h₂⟩ := ih (transferEffC T c v.1 v.2) (by
+        show (transferEff (T.view c) v.1 v.2).P[x]? = _
+        rw [transfer_P_get, show (T.view c).P[x]? = some pl from hT, Option.map_some, ite_eq_right (by rw [ho]; exact id)])
+      exact ⟨h₁, h₂.trans rfl⟩
+  cases vs with
+  | nil => exact made ps
+  | cons v vs =>
+    obtain ⟨h₁, h₂⟩ := sent (v :: vs) (spawnCreate S c ls) (made []).1
+    exact ⟨h₁, h₂.trans (made []).2⟩
+
+/-- A storage whose owner is a part of no source of a launch keeps its owner, and an existing place its death marker (S1 §63; S2 C4, C5). -/
+theorem launch_owner {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} {vs : List (Nat × Nat)} {x : Nat} {pl : Place} (h : S.P[x]? = some pl)
+    (hn : ∀ v ∈ vs, ¬ heldIn (enterP (S.view c) ls) v.1 pl.owner) : (launchEff S c ps ls vs).P[x]? = some pl ∧ (launchEff S c ps ls vs).dead x = S.dead x := by
+  have hlt := lt_of_getElem? h
+  have made : ∀ ps, (spawnEff S c ps ls).P[x]? = some pl ∧ (spawnEff S c ps ls).dead x = S.dead x := fun ps =>
+    ⟨(enterP_lt (s := S.view c) hlt).trans h, ite_eq_right (Nat.not_le.2 hlt)⟩
+  have sent : ∀ (vs : List (Nat × Nat)) (T : SC), T.P[x]? = some pl → (∀ v ∈ vs, ¬ heldIn T.P v.1 pl.owner) → (transfersEff c T vs).P[x]? = some pl ∧ (transfersEff c T vs).dead x = T.dead x := by
+    intro vs
+    induction vs with
+    | nil => exact fun _ h _ => ⟨h, rfl⟩
+    | cons v vs ih =>
+      intro T hT hn
+      obtain ⟨h₁, h₂⟩ := ih (transferEffC T c v.1 v.2) (by
+        show (transferEff (T.view c) v.1 v.2).P[x]? = _
+        rw [transfer_P_get, show (T.view c).P[x]? = some pl from hT, Option.map_some]
+        exact congrArg some (ite_eq_right (hn v (.head _)))) fun w hw => by
+          have := hn w (.tail _ hw)
+          unfold heldIn at this ⊢
+          cases ho : pl.owner with
+          | frame => exact id
+          | place r => rw [ho] at this; exact fun h => this ((transfer_partOf (T.view c) v.1 v.2 r w.1).1 h)
+      exact ⟨h₁, h₂.trans rfl⟩
+  cases vs with
+  | nil => exact made ps
+  | cons v vs =>
+    obtain ⟨h₁, h₂⟩ := sent (v :: vs) (spawnCreate S c ls) (made []).1 hn
+    exact ⟨h₁, h₂.trans (made []).2⟩
+
+/-- The death marker of an existing place is not changed by a launch (S2 C4, C5). -/
+theorem launch_dead {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} {vs : List (Nat × Nat)} {x : Nat} (h : x < S.P.length) : (launchEff S c ps ls vs).dead x = S.dead x := by
+  have made : ∀ ps, (spawnEff S c ps ls).dead x = S.dead x := fun ps => ite_eq_right (Nat.not_le.2 h)
+  have sent : ∀ (vs : List (Nat × Nat)) (T : SC), (transfersEff c T vs).dead x = T.dead x := by
+    intro vs
+    induction vs with
+    | nil => exact fun _ => rfl
+    | cons v vs ih => exact fun T => (ih _).trans rfl
+  cases vs with
+  | nil => exact made ps
+  | cons v vs => exact (sent (v :: vs) (spawnCreate S c ls)).trans (made [])
+
+/-- The parts of an existing place are the same after a launch (S1 §40; S2 C4, C5). -/
+theorem launch_region {k : K} {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} {vs : List (Nat × Nat)} (hp : LaunchPre k S c ps ls vs) {p : Nat} (h : p < S.P.length) (l : Nat) :
+    l ∈ region (launchEff S c ps ls vs) p ↔ l ∈ region S p := by
+  have made : ∀ ps, ShapeOK S.P.length ls.toShape → (l ∈ region (spawnEff S c ps ls) p ↔ l ∈ region S p) := fun ps hsh => enter_footprint_old (s := S.view c) hsh h l
+  have sent : ∀ (vs : List (Nat × Nat)) (T : SC), region (transfersEff c T vs) p = region T p := by
+    intro vs
+    induction vs with
+    | nil => exact fun _ => rfl
+    | cons v vs ih =>
+      exact fun T => (ih _).trans (footprint_congr (transfer_len (T.view c) v.1 v.2) (transfer_parentOf (T.view c) v.1 v.2) p)
+  cases vs with
+  | nil => exact made ps hp.localsOK
+  | cons v vs =>
+    show l ∈ region (transfersEff c (spawnCreate S c ls) (v :: vs)) p ↔ _
+    rw [sent]; exact made [] (SpawnValPre.localsOK hp)
+
+/-- The authorities after a launch: the existing ones, then the roots of the locals of the new frame. -/
+theorem launch_auths (S : SC) (c : Nat) (ps : List Nat) (ls : LocalShape) (vs : List (Nat × Nat)) : (launchEff S c ps ls vs).A.length = S.A.length + (rootIdx ls.toShape).length := by
+  rw [(launch_deps S c ps ls vs).1]; simp [enterEff, length_mapI, SC.view, SC.flat]
+
+/-- What a launch keeps of an existing authority (S2 C4, C5; S1 §63, §72): all but its holder, and a place that holds it stays a place. -/
+structure Upheld (y z : Authority) : Prop where
+  active : z.active = y.active
+  origin : z.origin = y.origin
+  mode : z.mode = y.mode
+  footprint : z.footprint = y.footprint
+
+/-- The holder of an authority after the transfers of a C5: the same one, or a place if it was a place. -/
+def Rehoused (h h' : Holder) : Prop := h' = h ∨ ∃ r r', h = .place r ∧ h' = .place r'
+
+/-- An authority that a frame holds is still held by it. -/
+theorem Rehoused.frame {f : Nat} {h : Holder} (hr : Rehoused (.frame f) h) : h = .frame f := by
+  rcases hr with h | ⟨_, _, h, -⟩
+  · exact h
+  · cases h
+
+theorem Upheld.trans {x y z : Authority} (h : Upheld x y) (h' : Upheld y z) : Upheld x z :=
+  ⟨h'.1.trans h.1, h'.2.trans h.2, h'.3.trans h.3, h'.4.trans h.4⟩
+
+theorem Rehoused.trans {h h' h'' : Holder} (r : Rehoused h h') (r' : Rehoused h' h'') : Rehoused h h'' := by
+  rcases r with rfl | ⟨a, b, ha, rfl⟩
+  · exact r'
+  · rcases r' with rfl | ⟨a', b', -, h'⟩
+    · exact .inr ⟨_, _, ha, rfl⟩
+    · exact .inr ⟨_, _, ha, h'⟩
+
+/-- The transfers of a C5 keep the authorities, and rehouse those that a transferred place holds (S2 C5; S1 §63). -/
+theorem transfers_auth (c : Nat) : ∀ (vs : List (Nat × Nat)) (S : SC) (j : Nat) (z : Authority), (transfersEff c S vs).A[j]? = some z →
+    ∃ y, S.A[j]? = some y ∧ Upheld y z ∧ Rehoused y.holder z.holder
+  | [], _, _, z, h => ⟨z, h, ⟨rfl, rfl, rfl, rfl⟩, .inl rfl⟩
+  | v :: vs, S, j, z, h => by
+    obtain ⟨x, hx, k, r⟩ := transfers_auth c vs (transferEffC S c v.1 v.2) j z h
+    have hx : (transferEff (S.view c) v.1 v.2).A[j]? = some x := hx
+    rw [transfer_A_get] at hx
+    obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 hx
+    refine ⟨y, hy, Upheld.trans ?_ k, Rehoused.trans ?_ r⟩
+    · split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+    · split
+      · cases y.holder with
+        | frame f => exact .inl rfl
+        | place r => exact .inr ⟨_, _, rfl, rfl⟩
+      · exact .inl rfl
+
+/-- A root authority of a local of the new frame (S2 C4; S1 §72): it is active, without origin, in mode `Modify`, held by the frame, and covers new leaves only. -/
+structure NewRoot (S : SC) (z : Authority) : Prop where
+  origin : z.origin = none
+  active : z.active = true
+  mode : z.mode = .modify
+  holder : z.holder = .frame S.nF
+  footprint : ∀ l ∈ z.footprint, S.P.length ≤ l
+
+/-- **The authorities after a launch** (B7.5; S2 C4, C5): an existing one has the frame of the new context as its holder if it is yielded, and it moves with its place otherwise;
+the others are the roots of the locals of this frame. -/
+theorem launch_auth {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} {vs : List (Nat × Nat)} {j : Nat} {z : Authority} (h : (launchEff S c ps ls vs).A[j]? = some z) :
+    (∃ y, S.A[j]? = some y ∧ Upheld y z ∧ (j ∈ ps ∧ z.holder = .frame S.nF ∨ j ∉ ps ∧ Rehoused y.holder z.holder)) ∨ S.A.length ≤ j ∧ NewRoot S z := by
+  have made : ∀ {ps j z}, (spawnEff S c ps ls).A[j]? = some z → (∃ y, S.A[j]? = some y ∧ z = if j ∈ ps then { y with holder := .frame S.nF } else y) ∨ S.A.length ≤ j ∧ NewRoot S z :=
+    fun {ps j z} h => by
+      have h : (mapI (fun i y => if i ∈ ps then { y with holder := .frame S.nF } else y) 0 S.A ++ (rootIdx ls.toShape).map fun i =>
+        ⟨.modify, none, footprint (enterP (S.view c) ls) (S.P.length + i), shapeOwner ls.toShape (.frame S.nF) i, true⟩)[j]? = some z := h
+      rcases Nat.lt_or_ge j S.A.length with hj | hj
+      · rw [List.getElem?_append_left (by rw [length_mapI]; exact hj), getElem?_mapI] at h
+        obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 h
+        exact .inl ⟨y, hy, by simp⟩
+      · rw [List.getElem?_append_right (by rw [length_mapI]; exact hj)] at h
+        obtain ⟨i, -, rfl⟩ := List.mem_map.1 (List.mem_of_getElem? h)
+        refine .inr ⟨hj, rfl, rfl, rfl, ?_, fun l hl => ?_⟩
+        · simp only [shapeOwner, LocalShape.toShape, List.getElem?_map]; cases ls[i]? <;> rfl
+        · have : S.P.length + i ≤ l := (mem_footprint.1 hl).2.2.2.elim (fun e => Nat.le_of_eq e.symm) fun h => Nat.le_of_lt (chain_lt h)
+          omega
+  cases vs with
+  | nil =>
+    refine (made h).imp (fun ⟨y, hy, e⟩ => ⟨y, hy, ?_⟩) id
+    subst e
+    split
+    · rename_i hp; exact ⟨⟨rfl, rfl, rfl, rfl⟩, .inl ⟨hp, rfl⟩⟩
+    · rename_i hp; exact ⟨⟨rfl, rfl, rfl, rfl⟩, .inr ⟨hp, .inl rfl⟩⟩
+  | cons v vs =>
+    have h : (mapI (fun i y => if i ∈ ps then { y with holder := Holder.frame S.nF } else y) 0 (transfersEff c (spawnCreate S c ls) (v :: vs)).A)[j]? = some z := h
+    rw [getElem?_mapI] at h
+    obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
+    obtain ⟨y, hy, k, r⟩ := transfers_auth c _ _ j x hx
+    have hk : Upheld x (if 0 + j ∈ ps then { x with holder := .frame S.nF } else x) := by split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+    rcases made hy with ⟨y', hy', e⟩ | ⟨h₁, hn⟩
+    · simp only [List.not_mem_nil, ite_false] at e; subst e
+      refine .inl ⟨y, hy', k.trans hk, ?_⟩
+      simp only [Nat.zero_add]
+      split
+      · rename_i hp; exact .inl ⟨hp, rfl⟩
+      · rename_i hp; exact .inr ⟨hp, r⟩
+    · have hk := k.trans hk
+      refine .inr ⟨h₁, hk.origin.trans hn.origin, hk.active.trans hn.active, hk.mode.trans hn.mode, ?_, fun l hl => hn.footprint l (hk.footprint ▸ hl)⟩
+      split
+      · rfl
+      · rw [hn.holder] at r; exact r.frame
+
+/-- `launch_auth`, from an existing authority. -/
+theorem launch_auth_old {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} {vs : List (Nat × Nat)} {j : Nat} {y : Authority} (h : S.A[j]? = some y) :
+    ∃ z, (launchEff S c ps ls vs).A[j]? = some z ∧ Upheld y z ∧ (j ∈ ps ∧ z.holder = .frame S.nF ∨ j ∉ ps ∧ Rehoused y.holder z.holder) := by
+  have hlt : j < (launchEff S c ps ls vs).A.length := by
+    rw [(launch_deps S c ps ls vs).1]
+    simp only [enterEff, List.length_append, length_mapI]
+    exact Nat.lt_of_lt_of_le (lt_of_getElem? h) (Nat.le_add_right ..)
+  obtain ⟨z, hz⟩ : ∃ z, (launchEff S c ps ls vs).A[j]? = some z := ⟨_, List.getElem?_eq_getElem hlt⟩
+  rcases launch_auth hz with ⟨y', hy', k, r⟩ | ⟨h', -⟩
+  · cases Option.some.inj (h.symm.trans hy'); exact ⟨z, hz, k, r⟩
+  · exact absurd (lt_of_getElem? h) (Nat.not_lt.2 h')
+
+/-- Where a transfer to `dst` puts what a part of its source holds or owns: a part of `dst` (S1 §63.2). -/
+theorem mvTo_beyond {T : SC} {src dst r r' : Nat} (hw : WF3 T.flat) (hd : dst < T.P.length) (h : mvTo T.P src dst (.place r) = .place r') : dst ≤ r' := by
+  cases hc : corr T.P src dst r with
+  | none => simp only [mvTo, hc, Option.getD_none, Holder.place.injEq] at h; exact Nat.le_of_eq h
+  | some x =>
+    simp only [mvTo, hc, Option.getD_some, Holder.place.injEq] at h; subst h
+    exact (corr_partOf (s := T.flat) hw hd _ _ _ (Nat.lt_succ_self _) hc).2.elim (fun e => Nat.le_of_eq e.symm) fun h => Nat.le_of_lt (chain_lt h)
+
+/-- **What the transfers of a C5 move goes to their destinations** (S1 §63; S2 C5): beyond `N`, if they are. Each authority, each owned storage and each anchor is where it was, or there. -/
+theorem transfers_beyond {k : K} {fin : S3} {c N : Nat} : ∀ {vs : List (Nat × Nat)} {T : SC}, ValTransfersPre k fin c T vs → TransferPreserveAux.KBase T → (∀ v ∈ vs, TransferPreserveAux.FrameOwned T.P v.2) →
+    (∀ v ∈ vs, N ≤ v.2) →
+    (∀ (j : Nat) (z : Authority) (r : Nat), (transfersEff c T vs).A[j]? = some z → z.holder = .place r → (∃ y, T.A[j]? = some y ∧ y.holder = .place r) ∨ N ≤ r) ∧
+    (∀ (q : Nat) (pl : Place) (r : Nat), (transfersEff c T vs).P[q]? = some pl → pl.owner = .place r → (∃ pl₀, T.P[q]? = some pl₀ ∧ pl₀.owner = .place r) ∨ N ≤ r) ∧
+    ∀ r < N, T.D r = [] → (transfersEff c T vs).D r = []
+  | [], T, _, _, _, _ => ⟨fun _ z _ hz h => .inl ⟨z, hz, h⟩, fun _ pl _ hz h => .inl ⟨pl, hz, h⟩, fun _ _ h => h⟩
+  | v :: vs, T, ⟨hp, hrest⟩, hk, hown, hN => by
+    obtain ⟨h₁, h₂, h₃⟩ := transfers_beyond (N := N) (T := transferEffC T c v.1 v.2) hrest (valTransfer_base hk hp (hown v (.head _)))
+      (fun w hw => TransferPreserveAux.transfer_frameOwned (hown w (.tail _ hw))) fun w hw => hN w (.tail _ hw)
+    have hdl : v.2 < T.P.length := hp.dstUsable.lt
+    have hNv := hN v (.head _)
+    have goes : ∀ {h : Holder} {r : Nat}, mvTo T.P v.1 v.2 h = .place r → N ≤ r := fun {h r} e => by
+      cases h with
+      | frame f => cases e
+      | place p => exact Nat.le_trans hNv (mvTo_beyond hk.2.1 hdl e)
+    refine ⟨fun j z r hz hr => ?_, fun q pl r hz hr => ?_, fun r hr hd => h₃ r hr ?_⟩
+    · rcases h₁ j z r hz hr with ⟨y, hy, hh⟩ | h
+      · have hy : (transferEff (T.view c) v.1 v.2).A[j]? = some y := hy
+        rw [transfer_A_get] at hy
+        obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hy
+        split at hh
+        · exact .inr (goes hh)
+        · exact .inl ⟨x, hx, hh⟩
+      · exact .inr h
+    · rcases h₂ q pl r hz hr with ⟨y, hy, hh⟩ | h
+      · have hy : (transferEff (T.view c) v.1 v.2).P[q]? = some y := hy
+        rw [transfer_P_get] at hy
+        obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hy
+        split at hh
+        · exact .inr (goes hh)
+        · exact .inl ⟨x, hx, hh⟩
+      · exact .inr h
+    · show (if partOf T.P r v.1 then [] else T.D r ++ movedTo (T.view c) v.1 v.2 r) = []
+      split
+      · rfl
+      · rw [hd, List.nil_append]
+        refine List.eq_nil_iff_forall_not_mem.2 fun b hb => ?_
+        obtain ⟨r₀, hr₀, -⟩ := List.mem_flatMap.1 hb
+        have hc : corr T.P v.1 v.2 r₀ = some r := (of_decide_eq_true (List.mem_filter.1 hr₀).2).2
+        have := (corr_partOf (s := T.flat) hk.2.1 hdl _ _ _ (Nat.lt_succ_self _) hc).2.elim (fun e => Nat.le_of_eq e.symm) fun h => Nat.le_of_lt (chain_lt h)
+        omega
+
+/-- **What a launch puts in a place is in the new frame** (B7.5; S2 C4, C5): an existing place holds the authorities that it held, owns the storage that it owned and has the anchors that it had, or fewer. -/
+theorem launch_beyond_all {k : K} {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} {vs : List (Nat × Nat)} (hk : KInvCA S) (hp : LaunchPre k S c ps ls vs) :
+    (∀ (j : Nat) (z : Authority) (r : Nat), (launchEff S c ps ls vs).A[j]? = some z → z.holder = .place r → (∃ y, S.A[j]? = some y ∧ y.holder = .place r) ∨ S.P.length ≤ r) ∧
+    (∀ (q : Nat) (pl : Place) (r : Nat), (launchEff S c ps ls vs).P[q]? = some pl → pl.owner = .place r → (∃ pl₀, S.P[q]? = some pl₀ ∧ pl₀.owner = .place r) ∨ S.P.length ≤ r) ∧
+    ∀ r < S.P.length, S.D r = [] → (launchEff S c ps ls vs).D r = [] := by
+  have made : ∀ ps, (∀ (j : Nat) (z : Authority) (r : Nat), (spawnEff S c ps ls).A[j]? = some z → z.holder = .place r → ∃ y, S.A[j]? = some y ∧ y.holder = .place r) ∧
+      (∀ (q : Nat) (pl : Place) (r : Nat), (spawnEff S c ps ls).P[q]? = some pl → pl.owner = .place r → ∃ pl₀, S.P[q]? = some pl₀ ∧ pl₀.owner = .place r) ∧
+      ∀ r, S.D r = [] → (spawnEff S c ps ls).D r = [] := fun ps => by
+    refine ⟨fun j z r hz hr => ?_, fun q pl r hz hr => ?_, fun r hd => ?_⟩
+    · rcases launch_auth (vs := []) hz with ⟨y, hy, -, ⟨-, h⟩ | ⟨-, h | ⟨a, b, h, h'⟩⟩⟩ | ⟨-, h⟩
+      · rw [h] at hr; cases hr
+      · exact ⟨y, hy, h.symm.trans hr⟩
+      · have hz : (mapI (fun i y => if i ∈ ps then { y with holder := .frame S.nF } else y) 0 S.A ++ (rootIdx ls.toShape).map fun i =>
+          ⟨.modify, none, footprint (enterP (S.view c) ls) (S.P.length + i), shapeOwner ls.toShape (.frame S.nF) i, true⟩)[j]? = some z := hz
+        rw [List.getElem?_append_left (by rw [length_mapI]; exact lt_of_getElem? hy), getElem?_mapI, hy] at hz
+        cases hz
+        refine ⟨y, hy, ?_⟩
+        split at hr
+        · cases hr
+        · exact hr
+      · rw [h.holder] at hr; cases hr
+    · rcases enterP_get (s := S.view c) hz with ⟨hq, -⟩ | ⟨-, i, -, -, rfl⟩
+      · exact ⟨pl, (enterP_lt (s := S.view c) (ls := ls) hq).symm.trans hz, hr⟩
+      · cases hr
+    · show (if S.P.length ≤ r then [] else S.D r) = []; rw [hd]; split <;> rfl
+  cases vs with
+  | nil => exact ⟨fun j z r h h' => .inl ((made ps).1 j z r h h'), fun q pl r h h' => .inl ((made ps).2.1 q pl r h h'), fun r _ h => (made ps).2.2 r h⟩
+  | cons v vs =>
+    obtain ⟨hb, hown⟩ := launch_base hk (show SpawnValPre k S c ps ls (v :: vs) from hp)
+    obtain ⟨h₁, h₂, h₃⟩ := transfers_beyond (N := S.P.length) (SpawnValPre.transfers hp) hb hown (launch_beyond hp)
+    refine ⟨fun j z r hz hr => ?_, fun q pl r hz hr => ?_, fun r hr hd => h₃ r hr ((made []).2.2 r hd)⟩
+    · have hz : (mapI (fun i y => if i ∈ ps then { y with holder := Holder.frame S.nF } else y) 0 (transfersEff c (spawnCreate S c ls) (v :: vs)).A)[j]? = some z := hz
+      rw [getElem?_mapI] at hz
+      obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hz
+      split at hr
+      · cases hr
+      · exact (h₁ j x r hx hr).imp (fun ⟨y, hy, h⟩ => (made []).1 j y r hy h) id
+    · exact (h₂ q pl r hz hr).imp (fun ⟨y, hy, h⟩ => (made []).2.1 q y r hy h) id
+
 /-- A successful operation keeps the bounds (B3.9.2; S1 §§60–75): O1, O2, O6 and O14 append authorities, O4
 moves the anchors with the value, O5 and O8 add an existing one, and the exit replaces an anchor by an origin
 of its chain. -/
@@ -217,8 +571,46 @@ theorem succ_idsBound (hdd : DDSound Θ.ks.toK) {c : Nat} {r : Demand Θ} {st st
     split at hx
     · cases hx
     · exact hx
+  have released : ∀ a, st'.S = st.S.set (releaseEff (st.S.view c) a) → ∀ q, ∀ x ∈ st'.S.D q, x < st'.S.A.length := by
+    intro a hS'
+    cases hx₀ : (st.S.view c).A[a]? with
+    | none => rw [show releaseEff (st.S.view c) a = st.S.view c by unfold releaseEff; rw [hx₀]] at hS'; rw [hS']; exact hb.deps
+    | some x₀ =>
+      rw [releaseEff_eq hx₀] at hS'
+      refine keep (by rw [hS']; simp [SC.set, SC.view, SC.flat]) fun q x hx => .inl ⟨q, ?_⟩
+      rw [hS'] at hx
+      replace hx : x ∈ if x₀.holder = .place q then (st.S.D q).filter (· != a) else st.S.D q := hx
+      split at hx
+      · exact (List.mem_filter.1 hx).1
+      · exact hx
+  have ended : st'.S.A = (exitEff (st.S.view c)).A → st'.S.D = (exitEff (st.S.view c)).D → ∀ q, ∀ x ∈ st'.S.D q, x < st'.S.A.length := by
+    intro hA hD
+    refine keep (by rw [hA]; simp [SC.view, SC.flat, exitEff, length_mapI]) fun q x hx => ?_
+    rw [hD] at hx
+    obtain ⟨z, hz, rfl⟩ := List.mem_map.1 (show x ∈ (st.S.D q).map fun x =>
+      (firstSurv (st.S.view c) (st.S.view c).F.tail (x :: (st.S.view c).ancs x)).getD x from hx)
+    cases e : firstSurv (st.S.view c) (st.S.view c).F.tail (z :: (st.S.view c).ancs z) with
+    | none => exact .inl ⟨q, hz⟩
+    | some y =>
+      rcases List.mem_cons.1 (List.mem_of_find?_eq_some e) with rfl | hy
+      · exact .inl ⟨q, hz⟩
+      · exact .inr (Nat.lt_trans (chain_lt hy) (hb.deps q z hz))
   cases r with
   | value | pure | readV | follow | observe | join => rw [hS]; exact hb.deps
+  | finish => exact ended (by rw [hS]; rfl) (by rw [hS]; rfl)
+  | bootExit | exit => exact ended (by rw [hS]; rfl) (by rw [hS]; rfl)
+  | launch ps s vs =>
+    obtain ⟨h₁, h₂⟩ := launch_deps st.S c ps (s.at st.S.P.length) (boards st.S vs)
+    exact keep (by rw [hS]; exact Nat.le_trans (by simp [SC.view, SC.flat, enterEff, length_mapI]) (Nat.le_of_eq h₁.symm)) fun q x hx => .inl (h₂ q x (by rw [hS] at hx; exact hx))
+  | mutex op =>
+    cases op with
+    | create | recover => rw [hS]; exact hb.deps
+    | unlock m g => exact released g.1 hS
+    | acquire m sh =>
+      simp only [effS] at hS
+      split at hS
+      · exact quiet hS (by simp [deriveEff, S3.addAuth, SC.view, SC.flat]) rfl
+      · rw [hS]; exact hb.deps
   | write | store | rmw | pin | unpin => exact quiet hS (Nat.le_refl _) rfl
   | bootDerive | derive | split =>
     exact quiet hS (by simp [deriveEff, S3.addAuth, splitEff, SC.view, SC.flat]) rfl
@@ -228,16 +620,7 @@ theorem succ_idsBound (hdd : DDSound Θ.ks.toK) {c : Nat} {r : Demand Θ} {st st
       | false => rw [hS]; exact hb.deps
       | true => exact quiet hS (Nat.le_refl _) rfl
     | _ => exact hsh.elim
-  | release a =>
-    obtain ⟨x₀, hx₀, -⟩ := hpre.active
-    have hS' : st'.S = st.S.set (releaseEff (st.S.view c) a) := hS
-    rw [releaseEff_eq hx₀] at hS'
-    refine keep (by rw [hS']; simp [SC.set, SC.view, SC.flat]) fun q x hx => .inl ⟨q, ?_⟩
-    rw [hS'] at hx
-    replace hx : x ∈ if x₀.holder = .place q then (st.S.D q).filter (· != a) else st.S.D q := hx
-    split at hx
-    · exact (List.mem_filter.1 hx).1
-    · exact hx
+  | release a => exact released a hS
   | install z a p =>
     have hdh := hpre.derivedHeld
     obtain ⟨y, hy⟩ : ∃ y, (st.S.view c).A[z]? = some y := by
@@ -296,18 +679,6 @@ theorem succ_idsBound (hdd : DDSound Θ.ks.toK) {c : Nat} {r : Demand Θ} {st st
     · exact hx
   | free p a =>
     exact quiet (t := freeEff (st.S.view c) p) hS (by simp [SC.view, SC.flat, freeEff, freeS, cleanup]) rfl
-  | bootExit | exit =>
-    have hS' : st'.S = exitEffC st.S c := hS
-    refine keep (by rw [hS']; simp [exitEffC, SC.set, SC.view, SC.flat, exitEff, length_mapI]) fun q x hx => ?_
-    rw [hS'] at hx
-    obtain ⟨z, hz, rfl⟩ := List.mem_map.1 (show x ∈ (st.S.D q).map fun x =>
-      (firstSurv (st.S.view c) (st.S.view c).F.tail (x :: (st.S.view c).ancs x)).getD x from hx)
-    cases e : firstSurv (st.S.view c) (st.S.view c).F.tail (z :: (st.S.view c).ancs z) with
-    | none => exact .inl ⟨q, hz⟩
-    | some y =>
-      rcases List.mem_cons.1 (List.mem_of_find?_eq_some e) with rfl | hy
-      · exact .inl ⟨q, hz⟩
-      · exact .inr (Nat.lt_trans (chain_lt hy) (hb.deps q z hz))
 
 /-- The bounds hold in every initial state (S1 §47; B1.6): no dependency is declared there. -/
 theorem init_idsBound {P : Program Θ X} (hP : InitContract P) : IdsBound P.initShared.S :=
@@ -323,18 +694,129 @@ def establishes (S : SC) : Demand Θ → Nat → Option Nat
   | .install x _ p, l => if l = p then some (Θ.repr x) else none
   | _, _ => none
 
+/-- The places of the state that a creation of the locals `ls` gives (S2 C4, C5; S1 §72), where its transfers take place. -/
+def Placing (S : SC) (ls : LocalShape) : SC := { S with P := enterP S.flat ls }
+
+/-- The leaf whose content the transfers `vs`, one after the other, put on the leaf `l`, if any (S2 C5; S1 §63.2). -/
+def carriedFrom (S : SC) : List (Nat × Nat) → Nat → Option Nat
+  | [], _ => none
+  | v :: vs, l => match carriedFrom S vs l with
+    | some l₁ => some ((sourceOf S v.1 v.2 l₁).getD l₁)
+    | none => sourceOf S v.1 v.2 l
+
 /-- The leaf whose content the step transports to the leaf `l`, if any: the corresponding source leaf of an
-O4 (S1 §63.2; B3.9.1). -/
+O4 (S1 §63.2; B3.9.1), or of the transfers of a creation C5 (B7.5; S2 C5). -/
 def movedFrom (S : SC) : Demand Θ → Nat → Option Nat
   | .transfer _ src _ dst, l => sourceOf S src dst l
+  | .launch _ s vs, l => carriedFrom (Placing S (s.at S.P.length)) (boards S vs) l
   | _, _ => none
 
 /-- The leaves that a step leaves without content while their storage lives (B3.9.2): those of the place of an
-O12 and those of the source of an O4. -/
+O12, those of the source of an O4 and those of the sources of a creation C5. -/
 def Empties (S : SC) : Demand Θ → Nat → Prop
   | .endV p, l => l ∈ region S p
   | .transfer _ src _ _, l => l ∈ region S src
+  | .launch _ s vs, l => ∃ v ∈ boards S vs, l ∈ region (Placing S (s.at S.P.length)) v.1
   | _, _ => False
+
+theorem sourceOf_congr {S S' : SC} (hl : S'.P.length = S.P.length) (hp : parentOf S'.P = parentOf S.P) (src dst l : Nat) : sourceOf S' src dst l = sourceOf S src dst l := by
+  unfold sourceOf region; rw [footprint_congr hl hp]; congr 1; funext x; rw [corr_congr hl hp]
+
+/-- What the transfers of a C5 give to a leaf (B1.4.5; B3.9.1): the content of the leaf that they carry there, else its own. -/
+theorem carry_content {c : Nat} {S₀ : SC} : ∀ {vs : List (Nat × Nat)} {S : SC} {V : Content} {l : Nat}, S.P.length = S₀.P.length → parentOf S.P = parentOf S₀.P → carryContents c S vs V l ≠ none →
+    carryContents c S vs V l = match carriedFrom S₀ vs l with
+      | some l₀ => V l₀
+      | none => V l
+  | [], _, _, _, _, _, _ => rfl
+  | v :: vs, S, V, l, hl, hp, hne => by
+    have move : ∀ {x}, moveContents S v.1 v.2 V x ≠ none → moveContents S v.1 v.2 V x = V ((sourceOf S₀ v.1 v.2 x).getD x) := fun {x} h => by
+      unfold moveContents at h ⊢
+      rw [sourceOf_congr hl hp] at h ⊢
+      cases e : sourceOf S₀ v.1 v.2 x with
+      | some l₀ => rfl
+      | none => rw [e] at h; dsimp only at h ⊢; split at h <;> simp_all
+    have hlen : (transferEffC S c v.1 v.2).P.length = S₀.P.length := (transfer_len (S.view c) v.1 v.2).trans hl
+    have hpar : parentOf (transferEffC S c v.1 v.2).P = parentOf S₀.P := (transfer_parentOf (S.view c) v.1 v.2).trans hp
+    have hne : carryContents c (transferEffC S c v.1 v.2) vs (moveContents S v.1 v.2 V) l ≠ none := hne
+    have ih := carry_content (S₀ := S₀) hlen hpar hne
+    show carryContents c (transferEffC S c v.1 v.2) vs (moveContents S v.1 v.2 V) l = _
+    rw [ih] at hne ⊢
+    rw [carriedFrom]
+    cases e : carriedFrom S₀ vs l with
+    | some l₁ => rw [e] at hne; exact move hne
+    | none =>
+      rw [e] at hne
+      refine (move hne).trans ?_
+      dsimp only
+      cases sourceOf S₀ v.1 v.2 l <;> rfl
+
+/-- The transfers of a C5 carry something only to a leaf of one of their destinations. -/
+theorem carriedFrom_dst {S₀ : SC} {l : Nat} : ∀ {vs : List (Nat × Nat)}, carriedFrom S₀ vs l ≠ none → ∃ v ∈ vs, sourceOf S₀ v.1 v.2 l ≠ none
+  | [], h => absurd rfl h
+  | v :: vs, h => by
+    by_cases e : carriedFrom S₀ vs l = none
+    · exact ⟨v, .head _, by unfold carriedFrom at h; rw [e] at h; exact h⟩
+    · obtain ⟨w, hw, h⟩ := carriedFrom_dst e; exact ⟨w, .tail _ hw, h⟩
+
+/-- A leaf that no transfer of a C5 reaches keeps its content (B1.4.5). -/
+theorem carry_same {c : Nat} {S₀ : SC} {l : Nat} : ∀ {vs : List (Nat × Nat)} {S : SC} {V : Content}, S.P.length = S₀.P.length → parentOf S.P = parentOf S₀.P →
+    (∀ v ∈ vs, sourceOf S₀ v.1 v.2 l = none ∧ l ∉ region S₀ v.1) → carryContents c S vs V l = V l
+  | [], _, _, _, _, _ => rfl
+  | v :: vs, S, V, hl, hp, hn => by
+    have hlen : (transferEffC S c v.1 v.2).P.length = S₀.P.length := (transfer_len (S.view c) v.1 v.2).trans hl
+    have hpar : parentOf (transferEffC S c v.1 v.2).P = parentOf S₀.P := (transfer_parentOf (S.view c) v.1 v.2).trans hp
+    refine (carry_same (S₀ := S₀) hlen hpar fun w hw => hn w (.tail _ hw)).trans ?_
+    unfold moveContents region
+    rw [sourceOf_congr hl hp, (hn v (.head _)).1, footprint_congr hl hp]
+    exact ite_eq_right (hn v (.head _)).2
+
+/-- What a leaf where the transfers of a C5 put nothing keeps (B1.4.5): its content, unless it is one of their sources. -/
+theorem carry_kept {c : Nat} {S₀ : SC} {l : Nat} : ∀ {vs : List (Nat × Nat)} {S : SC} {V : Content}, S.P.length = S₀.P.length → parentOf S.P = parentOf S₀.P →
+    (∀ v ∈ vs, sourceOf S₀ v.1 v.2 l = none) → V l ≠ none → (carryContents c S vs V l = none ↔ ∃ v ∈ vs, l ∈ region S₀ v.1)
+  | [], _, _, _, _, _, hv => by simp [carryContents, hv]
+  | v :: vs, S, V, hl, hp, hn, hv => by
+    have hlen : (transferEffC S c v.1 v.2).P.length = S₀.P.length := (transfer_len (S.view c) v.1 v.2).trans hl
+    have hpar : parentOf (transferEffC S c v.1 v.2).P = parentOf S₀.P := (transfer_parentOf (S.view c) v.1 v.2).trans hp
+    have hm : moveContents S v.1 v.2 V l = if l ∈ region S₀ v.1 then none else V l := by
+      unfold moveContents region
+      rw [sourceOf_congr hl hp, hn v (.head _), footprint_congr hl hp]
+    show carryContents c (transferEffC S c v.1 v.2) vs (moveContents S v.1 v.2 V) l = none ↔ _
+    by_cases hr : l ∈ region S₀ v.1
+    · refine ⟨fun _ => ⟨v, .head _, hr⟩, fun _ => ?_⟩
+      refine Classical.byContradiction fun hne => ?_
+      have := carry_content (S₀ := S₀) hlen hpar hne
+      have hc : carriedFrom S₀ vs l = none := Classical.byContradiction fun e => by
+        obtain ⟨w, hw, h⟩ := carriedFrom_dst e
+        exact h (hn w (.tail _ hw))
+      rw [hc] at this
+      exact hne (this.trans (by rw [hm]; simp [hr]))
+    · rw [carry_kept (S₀ := S₀) hlen hpar (fun w hw => hn w (.tail _ hw)) (by rw [hm]; simpa [hr] using hv)]
+      simp [hr]
+
+/-- A launch carries nothing to an existing leaf: its destinations are storage of the new frame (S2 C5, item 2). -/
+theorem launch_fresh {k : K} {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} {vs : List (Nat × Nat)} (hk : KInvCA S) (hp : LaunchPre k S c ps ls vs) {l : Nat} (hl : l < S.P.length) :
+    ∀ v ∈ vs, sourceOf (Placing S ls) v.1 v.2 l = none := by
+  intro v hv
+  cases vs with
+  | nil => cases hv
+  | cons w vs =>
+    have hp : SpawnValPre k S c ps ls (w :: vs) := hp
+    obtain ⟨hb, -⟩ := launch_base hk hp
+    cases e : sourceOf (Placing S ls) v.1 v.2 l with
+    | none => rfl
+    | some l₀ =>
+      obtain ⟨i, hi, hd⟩ := hp.freshDst v hv
+      obtain ⟨-, h₂⟩ := sourceOf_some e
+      have hw : WF3 (spawnCreate S c ls).flat := hb.2.1
+      have hdl : v.2 < (spawnCreate S c ls).P.length := by
+        have := (List.mem_range.1 (List.mem_filter.1 hi).1)
+        rw [hd]
+        show S.P.length + i < (enterP (S.view c) ls).length
+        rw [show (enterP (S.view c) ls).length = S.P.length + ls.toShape.length by simp [enterP, shapeP, SC.view, SC.flat]]
+        exact Nat.add_lt_add_left this _
+      have hpo : partOf (spawnCreate S c ls).P l v.2 := corr_partOf (s := (spawnCreate S c ls).flat) hw hdl _ _ _ (Nat.lt_succ_self _) h₂
+      have : v.2 ≤ l := hpo.2.elim (fun e => Nat.le_of_eq e.symm) fun h => Nat.le_of_lt (chain_lt h)
+      omega
 
 /-- The content of an eligible leaf after a step (B3.9.1): the one that the step establishes, else the one that
 it transports, else the one that the leaf had. No content is made from an authority identity, except the
@@ -374,7 +856,8 @@ theorem succ_content {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : 
     | none => rw [e] at hne; dsimp only at hne ⊢; split at hne <;> simp_all
   | endV p => exact drop hne
   | free p a => exact drop hne
-  | bootExit | exit => exact drop hne
+  | bootExit | exit | finish => exact drop hne
+  | launch ps s vs => exact carry_content (S₀ := Placing st.S (s.at st.S.P.length)) rfl rfl hne
   | _ => rfl
 
 /-- The eligible leaves after a step (B3.9.2): a leaf enters the content domain only by a content that the step
@@ -436,6 +919,8 @@ theorem succ_loses {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
   | free p a => rw [show Empties st.S (.free p a : Demand Θ) l = (l ∈ ([] : List Nat)) by simp [Empties]]; exact dying _
   | bootExit => rw [show Empties st.S (.bootExit : Demand Θ) l = (l ∈ ([] : List Nat)) by simp [Empties]]; exact dying _
   | exit => rw [show Empties st.S (.exit : Demand Θ) l = (l ∈ ([] : List Nat)) by simp [Empties]]; exact dying _
+  | finish => rw [show Empties st.S (.finish : Demand Θ) l = (l ∈ ([] : List Nat)) by simp [Empties]]; exact dying _
+  | launch ps s vs => exact (carry_kept (c := c) (S₀ := Placing st.S (s.at st.S.P.length)) (S := spawnCreate st.S c (s.at st.S.P.length)) rfl rfl (launch_fresh hk hpre hlt) hv).trans (false_or _).symm.to_iff
   | _ => exact kept hv
 
 /-! ## Records of a history (B3.9.2) -/
@@ -614,6 +1099,12 @@ theorem step_touches (hdd : DDSound Θ.ks.toK) (hE : E.Lawful m) (hI : E.KeepsId
           · exact hf.elim
           · exact absurd rfl hf
           · cases hf; exact view (SC.live_of_hasRight hpre.right) hpre.usable
+        | launch ps s vs =>
+          rcases hf with hf | hf | hf
+          · exact hf.elim
+          · obtain ⟨v, hv, h⟩ := carriedFrom_dst hf
+            exact absurd (launch_fresh hk hpre hl v hv) h
+          · exact hf.elim
         | _ =>
           rcases hf with hf | hf | hf
           · first | exact hf.elim | (unfold Writes at hf; split at hf <;> simp_all)
@@ -793,9 +1284,9 @@ theorem occOK_step {σ : Config (Ctl Θ Empty)} {a : Act Θ Empty}
     | core d =>
       obtain ⟨res, hs, -⟩ := hout
       obtain ⟨hs', -⟩ := storedInv_preserved hi.kernel hi.heldAtLeaf hi.stored hs
-      show OccOK Θ st₀ (rs ++ [⟨.op c (.core d) o out.lbls (out.fresh.map Prod.fst), σ.st, out.st⟩])
-        (occStep Θ rs.length ⟨.op c (.core d) o out.lbls (out.fresh.map Prod.fst), σ.st, out.st⟩ f) out.st
-      generalize hr : (⟨.op c (.core d) o out.lbls (out.fresh.map Prod.fst), σ.st, out.st⟩ : Rec Θ Empty) = r
+      show OccOK Θ st₀ (rs ++ [⟨.op c (.core d) o out.lbls ((P.brings q σ.st.S out).map Prod.fst), σ.st, out.st⟩])
+        (occStep Θ rs.length ⟨.op c (.core d) o out.lbls ((P.brings q σ.st.S out).map Prod.fst), σ.st, out.st⟩ f) out.st
+      generalize hr : (⟨.op c (.core d) o out.lbls ((P.brings q σ.st.S out).map Prod.fst), σ.st, out.st⟩ : Rec Θ Empty) = r
       have hd : r.demand = some (d, o) := by rw [← hr]; rfl
       have hpre : r.pre = σ.st := by rw [← hr]
       have hpost : r.post = out.st := by rw [← hr]

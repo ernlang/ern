@@ -116,15 +116,7 @@ theorem open_but {S : SC} {au : List (Nat × Nat)} (hu : ∀ e ∈ au, ∀ l, ¬
 
 /-- A request that names shown identities only names no authority of the protocol. -/
 theorem Demand.Inside.not_names {S : SC} {au : List (Nat × Nat)} {d : Demand Θ} (hd : d.Inside (shownBut S au)) {e : Nat × Nat} (he : e ∈ au) :
-    ¬ d.Names e.2 ∧ ¬ d.Derives e.2 := by
-  have hm : e.2 ∈ au.map (·.2) := List.mem_map_of_mem he
-  cases d <;> constructor <;> first
-    | exact id
-    | exact fun h => hd.elim
-    | exact fun h => hd.1.1.2 (h ▸ hm)
-    | exact fun h => hd.1.2 (h ▸ hm)
-    | exact fun h => hd.2 (h ▸ hm)
-    | exact fun h => (hd _ h).2 hm
+    ¬ d.Names e.2 ∧ ¬ d.Derives e.2 := hd.not_named fun h => h.2 (List.mem_map_of_mem he)
 
 /-- A request that names shown identities only stores no authority of the protocol. -/
 theorem Demand.Inside.not_install {S : SC} {au : List (Nat × Nat)} {d : Demand Θ} (hd : d.Inside (shownBut S au)) {e : Nat × Nat} (he : e ∈ au) : ∀ a p, d ≠ .install e.2 a p :=
@@ -133,7 +125,7 @@ theorem Demand.Inside.not_install {S : SC} {au : List (Nat × Nat)} {d : Demand 
 /-- **The authorities taken by a site stay as they are through a request that neither names them nor derives from them** (B4.4.3): of another
 context, of a nested call, or of the evaluation of an operand. -/
 theorem taken_kept {c' f N : Nat} {done : List (SiteStage Θ Empty)} {au : List (Nat × Nat)} {v : Env} {d : Demand Θ} {st st' : Shared}
-    {o : Obs} {w : Edge × Option LVal} (hk : KInvCA st.S) (hs : Succ c' d st o w st') (hd : ∀ e ∈ au, ¬ d.Names e.2 ∧ ¬ d.Derives e.2) (hf : f ∈ st'.S.frames)
+    {o : Obs} {w : Edge × Option LVal} (hk : KInvCA st.S) (hs : Succ c' d st o w st') (hd : ∀ e ∈ au, ¬ d.Names e.2 ∧ ¬ d.Derives e.2) (hus : ∀ e ∈ au, ∀ l, ¬ HeldBy st.S e.2 l) (hf : f ∈ st'.S.frames)
     (hfree : (st.S.view c').top = f → ∀ p a, d = .free p a → ∀ t ∈ done, ∀ x o md, Takes t x o md → md = .observe)
     (h : ∀ e ∈ au, N ≤ e.2 ∧ e.2 < st.S.A.length ∧ Childless st.S e.2 ∧ ∃ t ∈ done, ∃ o md p, Takes t e.1 o md ∧
       v e.1 = some (.desig e.2 p) ∧ p < st.S.P.length ∧
@@ -145,7 +137,7 @@ theorem taken_kept {c' f N : Nat} {done : List (SiteStage Θ Empty)} {au : List 
   obtain ⟨h₁, h₂, h₃, t, ht, o', md, p, h₄, h₅, h₆, h₇⟩ := h e he
   have hc : Counted st.S st'.S := (lrun_counted (succ_trace hs).restricted.run).1
   have hn := hd e he
-  refine ⟨h₁, Nat.lt_of_lt_of_le h₂ hc.auths, childless_step hs h₃ hn.2, t, ht, o', md, p, h₄, h₅, Nat.lt_of_lt_of_le h₆ hc.places, fun hne => ?_⟩
+  refine ⟨h₁, Nat.lt_of_lt_of_le h₂ hc.auths, childless_step hs h₃ hn.2 (fun _ _ _ hg => let ⟨l, h⟩ := guardOf_stored hg; hus e he l h), t, ht, o', md, p, h₄, h₅, Nat.lt_of_lt_of_le h₆ hc.places, fun hne => ?_⟩
   obtain ⟨ls, hh, hl⟩ := h₇ hne
   refine ⟨ls, (keeps_auth hk hs hh h₃ hn.1 (fun p' a hd' hm htop => ?_) hf).1, fun l => (hl l).trans (succ_region hk hs h₆ l).symm⟩
   have := hfree htop p' a hd' t ht _ _ _ h₄
@@ -153,7 +145,7 @@ theorem taken_kept {c' f N : Nat} {done : List (SiteStage Θ Empty)} {au : List 
 
 /-- The same for a request that names shown identities only. -/
 theorem taken_step {c' f N : Nat} {done : List (SiteStage Θ Empty)} {au : List (Nat × Nat)} {v : Env} {d : Demand Θ} {st st' : Shared}
-    {o : Obs} {w : Edge × Option LVal} (hk : KInvCA st.S) (hs : Succ c' d st o w st') (hd : d.Inside (shownBut st.S au)) (hf : f ∈ st'.S.frames)
+    {o : Obs} {w : Edge × Option LVal} (hk : KInvCA st.S) (hs : Succ c' d st o w st') (hd : d.Inside (shownBut st.S au)) (hus : ∀ e ∈ au, ∀ l, ¬ HeldBy st.S e.2 l) (hf : f ∈ st'.S.frames)
     (hfree : (st.S.view c').top = f → ∀ p a, d = .free p a → ∀ t ∈ done, ∀ x o md, Takes t x o md → md = .observe)
     (h : ∀ e ∈ au, N ≤ e.2 ∧ e.2 < st.S.A.length ∧ Childless st.S e.2 ∧ ∃ t ∈ done, ∃ o md p, Takes t e.1 o md ∧
       v e.1 = some (.desig e.2 p) ∧ p < st.S.P.length ∧
@@ -161,7 +153,7 @@ theorem taken_step {c' f N : Nat} {done : List (SiteStage Θ Empty)} {au : List 
     ∀ e ∈ au, N ≤ e.2 ∧ e.2 < st'.S.A.length ∧ Childless st'.S e.2 ∧ ∃ t ∈ done, ∃ o md p, Takes t e.1 o md ∧
       v e.1 = some (.desig e.2 p) ∧ p < st'.S.P.length ∧
       ((∀ t ∈ done, ¬ EndsName t e.1) → ∃ ls, HeldAuth st'.S e.2 f md ls ∧ ∀ l, l ∈ ls ↔ l ∈ region st'.S p) :=
-  taken_kept hk hs (fun _ he => hd.not_names he) hf hfree h
+  taken_kept hk hs (fun _ he => hd.not_names he) hus hf hfree h
 
 /-- What a site needs of its operands (B4.4.1–2; B3.2.1): the evaluations, the preparation of the entry and the designations name identities that exist when it starts,
 and the evaluations forge no designation. -/
@@ -210,6 +202,7 @@ private theorem inside_owned {X : Type} {R : IdSet} {p : Plan Θ X} : ∀ {O : O
     exact fun hp hn => ⟨fun e he => ⟨fun hy => (hn _ hy).2.1.1 (List.mem_map_of_mem he), (hp.1 e he).2.owned fun x hx => (hn x hx).1.1 e he⟩,
       scope hp.2.1 fun x hx => ⟨(hn x hx).1.2.1, (hn x hx).2.1.2⟩, iq hp.2.2 fun x hx => ⟨(hn x hx).1.2.2, (hn x hx).2.2⟩⟩
   | call cl => exact fun hp hn o ho => (hp o ho).owned fun x hx => (hn x hx).1 o ho
+  | launch cl x => exact fun hp hn => ⟨fun y hy => (hn y hy).2, fun o ho => (hp.2 o ho).owned fun x hx => (hn x hx).1 o ho⟩
 
 /-- A plan that neither reads nor binds the owned names is in the same set for their owner. -/
 theorem Plan.Inside.owned {X : Type} {R : IdSet} {O : Own} : ∀ {p : Plan Θ X}, p.Inside R .none →
@@ -227,11 +220,11 @@ theorem step_local {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} {q : Ctl 
   | failed => exact (by assumption : Empty).elim
   | complete hq₀ hp => cases Option.some.inj (hq₀.symm.trans hq); rw [hp] at hu; exact hu.elim
 
-/-- A transition of a control at an operation, or at another request, performs it. -/
+/-- A transition of a control at an operation, or at another request, performs it. The control resumes, unless its evaluation is complete: a created context is then over (B7.11). -/
 theorem step_request {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} {q : Ctl Θ Empty} (h : Step P (Ext.empty Θ) m σ a (.running σ'))
     (hq : σ.Q a.ctx = some q) (hu : q.phase.User) (ht : tauStep q = none) :
     ∃ d o, request P q = some (.core d) ∧ Succ a.ctx d σ.st o (result σ.st.S d o) σ'.st ∧
-      σ'.Q a.ctx = some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2) := by
+      ((q.cur = .run .skip → q.kont ≠ []) → σ'.Q a.ctx = some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2)) := by
   cases h with
   | tau hq₀ ht₀ => cases Option.some.inj (hq₀.symm.trans hq); rw [ht] at ht₀; cases ht₀
   | failed => exact (by assumption : Empty).elim
@@ -241,29 +234,36 @@ theorem step_request {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} {q : Ct
     cases r with
     | ext x => exact x.elim
     | core d' =>
-      obtain ⟨res, hs, hw, -, hf, hrt⟩ := hout
+      have hnext := next_core hr hout (st := out.st)
+      obtain ⟨res, hs, -⟩ := hout
       have hres := hs.2.2.2.2.2
       subst hres
-      refine ⟨d', o, hr, hs, ?_⟩
-      simp only [Act.ctx, Config.next, CtlChange.apply, hf, hrt, hw, setAt_same, Bool.false_eq_true, ite_false]; rfl
+      refine ⟨d', o, hr, hs, fun hne => hnext.trans (ite_eq_right fun h => ?_)⟩
+      have : d' = .finish := by cases d' <;> first | rfl | cases h
+      subst this
+      exact hne (finish_end hr).2.1 (finish_end hr).2.2
 
-/-- A transition keeps the shared components, or performs the request of its control. -/
+/-- A transition keeps the shared components, or performs the request of its control, which goes on unless its evaluation is complete. -/
 theorem step_effect {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} {q : Ctl Θ Empty} (h : Step P (Ext.empty Θ) m σ a (.running σ'))
-    (hq : σ.Q a.ctx = some q) : (∃ q', σ'.Q a.ctx = some q') ∧
+    (hq : σ.Q a.ctx = some q) : ((q.cur = .run .skip → q.kont ≠ []) → ∃ q', σ'.Q a.ctx = some q') ∧
       (σ'.st = σ.st ∨ ∃ d o, request P q = some (.core d) ∧ Succ a.ctx d σ.st o (result σ.st.S d o) σ'.st) := by
   cases h with
-  | tau => exact ⟨⟨_, setAt_same ..⟩, .inl rfl⟩
-  | complete => exact ⟨⟨_, setAt_same σ.Q 0 _⟩, .inl rfl⟩
+  | tau => exact ⟨fun _ => ⟨_, setAt_same ..⟩, .inl rfl⟩
+  | complete => exact ⟨fun _ => ⟨_, setAt_same σ.Q 0 _⟩, .inl rfl⟩
   | failed => exact (by assumption : Empty).elim
   | @op d q₀ r o out hq₀ hr _ hout =>
     cases Option.some.inj (hq₀.symm.trans hq)
     cases r with
     | ext x => exact x.elim
     | core d' =>
-      obtain ⟨res, hs, hw, -, hf, hrt⟩ := hout
+      have hnext := next_core hr hout (st := out.st)
+      obtain ⟨res, hs, -⟩ := hout
       have hres := hs.2.2.2.2.2
       subst hres
-      exact ⟨⟨_, by simp only [Act.ctx, Config.next, CtlChange.apply, hf, hrt, setAt_same, Bool.false_eq_true, ite_false]; rfl⟩, .inr ⟨d', o, hr, hs⟩⟩
+      refine ⟨fun hne => ⟨_, hnext.trans (ite_eq_right fun h => ?_)⟩, .inr ⟨d', o, hr, hs⟩⟩
+      have : d' = .finish := by cases d' <;> first | rfl | cases h
+      subst this
+      exact hne (finish_end hr).2.1 (finish_end hr).2.2
 
 /-- User code whose continuations are not empty stays in its phase. -/
 theorem phase_next {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} {q q' : Ctl Θ Empty} (hσ : ControlLive σ)
@@ -487,7 +487,18 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 hb; exact (hi.taken e he).2.1
   have hgrown : N ≤ σ'.st.S.A.length ∧ M ≤ σ'.st.S.P.length := ⟨Nat.le_trans hi.grown.1 hc.auths, Nat.le_trans hi.grown.2 hc.places⟩
   have hle : (shownBut σ.st.S au).Le (shownBut σ'.st.S au) := shown_le hc
-  have hoth := others_step hP h hA (fun _ h => h.elim) (fun _ => open_but hi.unstored) hi.others
+  have hoth := others_step hP h hA (fun _ h => h.elim) (fun _ => open_but hi.unstored) hi.others fun hl hac => by
+    obtain ⟨q, hq, -, -, hpos⟩ := hi.pos
+    obtain ⟨-, cl, x, hcur⟩ := launches_at h hl (hac ▸ hq)
+    cases hpos with
+    | inside hin => exact ⟨q, _, _, hq, hin⟩
+    | start hc =>
+      rw [hcur] at hc
+      cases l with
+      | nil => cases hc
+      | cons => cases hc
+    | asking hc => rw [hcur] at hc; cases hc
+    | passed hc => rw [hcur] at hc; cases hc
   have hold : (upTo N M).Le (shownBut σ.st.S au) := ⟨fun b hb => ⟨Nat.lt_of_lt_of_le hb hi.grown.1, fun hm => by
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 hm; exact absurd hb (Nat.not_lt.2 (hi.taken e he).1)⟩, fun p hp => ⟨Nat.lt_of_lt_of_le hp hi.grown.2, id⟩⟩
   obtain ⟨q, hq, hu, hstk, hpos⟩ := hi.pos
@@ -573,8 +584,9 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
         · cases ph <;> first | exact hu.elim | rfl
         · cases ph <;> first | exact hu.elim | rfl
     | @inside w l _ hin =>
-      obtain ⟨⟨q', hq'⟩, heff⟩ := step_effect h hq
       have hkne := (rest (hin.mono hle)).1
+      obtain ⟨hgo, heff⟩ := step_effect h hq
+      obtain ⟨q', hq'⟩ := hgo fun _ => hkne
       have hph := phase_next hi.live h hq hu hkne hq'
       rcases ctl_step hP h hA (fun _ h => h.elim) hq hq' hu.begun hu (fun _ => open_but hi.unstored) hin with ⟨-, hin'⟩ | ⟨-, hkt, hcur⟩
       · have hstk' : σ'.st.S.stk a.ctx = q'.calls ++ B := by
@@ -588,7 +600,7 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
           rcases heff with e | ⟨d, o, hr, hsucc⟩
           · rw [e]; exact ⟨hi.taken, hi.unstored⟩
           have hd : d.Inside (shownBut σ.st.S au) := ?_
-          · exact ⟨taken_step hi.kernel hsucc hd hf (fun _ p b _ t ht x o md htk => early_observes hi.stages (htk ▸ ht)) hi.taken,
+          · exact ⟨taken_step hi.kernel hsucc hd hi.unstored hf (fun _ p b _ t ht x o md htk => early_observes hi.stages (htk ▸ ht)) hi.taken,
               fun e he => unstored_step hsucc (hi.taken e he).2.1 (hi.unstored e he) (hd.not_install he)⟩
           rcases hin.request hu hr with ⟨d', hd, h | ⟨_, _, _, -, -, h, -⟩ | h⟩ | ⟨hx, I, k', hk'', -⟩ | ⟨t, ht, -⟩
           · cases hd; exact h
@@ -629,7 +641,8 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
         cases ph <;> first | exact hu.elim | rfl
       have hreq : request P (⟨ph, env, pay, .run (.op hd x .skip .skip), k, n⟩ : Ctl Θ Empty) = hd.request env := by
         cases ph <;> first | exact hu.elim | rfl
-      obtain ⟨d, o, hr, hsucc, hq'⟩ := step_request h hq hu ht
+      obtain ⟨d, o, hr, hsucc, hgo⟩ := step_request h hq hu ht
+      have hq' := hgo nofun
       rw [hreq] at hr
       obtain ⟨-, -, -, hS⟩ := kout_ok hsucc.1 hsucc.2.2.1
       have hmem : (.ask hd x : SiteStage Θ Empty) ∈ s.stages g := by rw [hi.stages]; simp
@@ -693,7 +706,7 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
         · have hzy : z ≠ y := fun e => hz (e ▸ hy)
           simp only at hw; rw [hbo z hzy] at hw
           exact (he.1 z hz w hw).mono hle'
-        · rw [others_same h d hd] at hq
+        · rw [others_same h (fun hl => by obtain ⟨-, _, _, e⟩ := launches_at h hl ‹_›; cases e) d hd] at hq
           exact (hi.others d hd q hq).imp_right fun h hu => (h hu).mono hle'
         · rw [List.map_append, List.filterMap_append, hi.names]; rfl
         · rw [List.map_append]
@@ -703,7 +716,7 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
           rcases List.mem_append.1 he' with he' | he'
           · obtain ⟨h₁, h₂, h₃, t, ht, o', md', p', h₄, h₅, h₆, h₇⟩ := hi.taken e he'
             have hne : e.1 ≠ y := fun hey => hynew (hey ▸ List.mem_map_of_mem he')
-            refine ⟨h₁, Nat.lt_of_lt_of_le h₂ hc.auths, childless_step hsucc h₃ fun e' => ?_, t, List.mem_append_left _ ht, o', md', p', h₄, ?_,
+            refine ⟨h₁, Nat.lt_of_lt_of_le h₂ hc.auths, childless_step hsucc h₃ (fun e' => ?_) nofun, t, List.mem_append_left _ ht, o', md', p', h₄, ?_,
               Nat.lt_of_lt_of_le h₆ hc.places, fun hno => ?_⟩
             · exact hap.1.2 (by rw [show a₀ = e.2 from e']; exact List.mem_map_of_mem he')
             · rw [hbo _ hne]
@@ -757,7 +770,7 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
           fun e he' => unstored_step hsucc (hA _ (List.mem_map_of_mem he')) (hi.unstored e he') nofun⟩
         · rw [List.filterMap_append, ← hi.names]; simp [SiteStage.makes]
         · obtain ⟨h₁, h₂, h₃, t, ht, o', md', p', h₄, h₅, h₆, h₇⟩ := hi.taken e he'
-          refine ⟨h₁, Nat.lt_of_lt_of_le h₂ hc.auths, childless_step hsucc h₃ id, t, List.mem_append_left _ ht, o', md', p', h₄, h₅,
+          refine ⟨h₁, Nat.lt_of_lt_of_le h₂ hc.auths, childless_step hsucc h₃ id nofun, t, List.mem_append_left _ ht, o', md', p', h₄, h₅,
             Nat.lt_of_lt_of_le h₆ hc.places, fun hno => ?_⟩
           have hne : a₀ ≠ e.2 := fun e' => hno _ (List.mem_append_right _ (List.mem_singleton_self _)) (by
             have : e₀ = e := nodup_inj hi.distinct he₀ he' (ha₀.symm.trans e')
@@ -765,7 +778,7 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
           obtain ⟨ls, hh, hls⟩ := h₇ fun t ht => hno t (List.mem_append_left _ ht)
           exact ⟨ls, (keeps_auth hi.kernel hsucc hh h₃ hne (fun _ _ h => (nomatch h)) hf).1, fun l => (hls l).trans (succ_region hi.kernel hsucc h₆ l).symm⟩
   · -- another context
-    have hq' : σ'.Q c = some q := (others_same h c (Ne.symm hac)).trans hq
+    have hq' : σ'.Q c = some q := others_kept hi.live h (Ne.symm hac) hq
     have hstk' : σ'.st.S.stk c = σ.st.S.stk c := by
       rcases step_stack (Ext.empty_lawful m) Ext.empty_keepsFrames hi.live hi.kernel h hq hu hq' hu with ⟨h, -⟩ | ⟨-, h⟩ | ⟨f, h, -⟩
       · exact h
@@ -782,7 +795,7 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
         | tau h | op h | failed h | complete h => exact ⟨_, h⟩
       rcases (step_effect h hq₀).2 with e | ⟨d, o, hr, hsucc⟩
       · rw [e]; exact hi.taken
-      · refine taken_kept hi.kernel hsucc (fun e he => ?_) (SC.mem_frames_of (hstk' ▸ hfc)) (fun htop p b hd t ht x o md htk => ?_) hi.taken
+      · refine taken_kept hi.kernel hsucc (fun e he => ?_) hi.unstored (SC.mem_frames_of (hstk' ▸ hfc)) (fun htop p b hd t ht x o md htk => ?_) hi.taken
         · rcases hi.others.asks hac hq₀ hr with h | ⟨t, rfl⟩
           · exact h.not_names he
           · exact ⟨id, id⟩
@@ -1213,17 +1226,13 @@ structure Program.Grounded (P : Program Θ Empty) : Prop where
   entry : P.entry.Inside P.scope .none
   env : ∀ x v, P.entryEnv x = some v → v.Inside P.scope
 
-/-- **On every execution from the start, each control names identities of the state only** (B1.6, B2.1.4, B4.5.1), once the declared user code
-has started. -/
-theorem names_run (hg : P.Grounded) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)}
-    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hb : ∀ q, σ.Q 0 = some q → q.phase.Begun) : NamesExisting σ := by
+/-- Before the entry, only the boot control exists; after it, the names of the controls exist (B1.6, B4.5.1). -/
+theorem names_boot (hg : P.Grounded) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)}
+    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) : NamesExisting σ ∨ (∀ d, d ≠ 0 → σ.Q d = none) ∧ ∃ q n, σ.Q 0 = some q ∧ q.phase = .prep n := by
   let J : Config (Ctl Θ Empty) → Prop := fun σ => NamesExisting σ ∨
     (∀ d, d ≠ 0 → σ.Q d = none) ∧ ∃ q n, σ.Q 0 = some q ∧ q.phase = .prep n ∧ n ≤ P.prep.length ∧
       (S3.init P.statics).A.length + n ≤ σ.st.S.A.length ∧ (S3.init P.statics).P.length ≤ σ.st.S.P.length
-  suffices J σ by
-    rcases this with h | ⟨-, q, n, hq, hp, -⟩
-    · exact h
-    · exact absurd hp (hb q hq n)
+  suffices J σ from this.imp_right fun ⟨h, q, n, hq, hp, _⟩ => ⟨h, q, n, hq, hp⟩
   have h0 : J P.init := .inr ⟨fun d hd => by simp [Program.init, hd], bootCtl, 0, by simp [Program.init], rfl, Nat.zero_le _, Nat.le_refl _, Nat.le_refl _⟩
   refine (hr.invariant (Inv := J) (fun σ a σ' hσ h => ?_) (fun σ₁ h => by rcases h with h | h <;> cases h; exact h0)).2 σ (.inl rfl)
   rcases h with h | h
@@ -1231,6 +1240,11 @@ theorem names_run (hg : P.Grounded) {h : List (Config (Ctl Θ Empty) × Act Θ E
     · refine .inl fun d q hq => ?_
       have := others_step (c := d + 1) (HA := fun a => a ∈ ([] : List (Nat × Nat)).map (·.2)) (HP := fun _ => False) hg.funs h
         (fun _ h => (nomatch h)) (fun _ h => h.elim) (fun _ => open_but nofun) (fun d _ q hq => hb d q hq)
+        (fun hl hac => by
+          obtain ⟨q, hq⟩ : ∃ q, σ.Q a.ctx = some q := by
+            cases h with
+            | tau h | op h | failed h | complete h => exact ⟨_, h⟩
+          exact ⟨q, _, _, hac ▸ hq, (hb _ q hq).2 (launches_at h hl hq).1⟩)
       exact this d (Nat.ne_of_lt (Nat.lt_succ_self d)) q hq
     · -- the boot control
       have hac : a.ctx = 0 := Decidable.byContradiction fun hne => by
@@ -1238,7 +1252,7 @@ theorem names_run (hg : P.Grounded) {h : List (Config (Ctl Θ Empty) × Act Θ E
           cases h with
           | tau h | op h | failed h | complete h => exact ⟨_, h⟩
         rw [hd _ hne] at this; obtain ⟨_, h⟩ := this; cases h
-      have hd' : ∀ d, d ≠ 0 → σ'.Q d = none := fun d hne => (others_same h d (hac ▸ hne)).trans (hd d hne)
+      have hd' : ∀ d, d ≠ 0 → σ'.Q d = none := fun d hne => (others_same h (fun hl => by have := (launches_at h hl (hac ▸ hq)).1; rw [hph] at this; exact this) d (hac ▸ hne)).trans (hd d hne)
       have hc : Counted σ.st.S σ'.st.S := (run_counted (Ext.empty_lawful m) (.cons h (.nil _))).1
       cases h with
       | tau hq₀ ht =>
@@ -1253,10 +1267,16 @@ theorem names_run (hg : P.Grounded) {h : List (Config (Ctl Θ Empty) × Act Θ E
         cases r with
         | ext x => exact x.elim
         | core d' =>
-          obtain ⟨res, hs, hw, -, hf, hrt⟩ := hout
+          have hself := next_core hr hout (st := out.st)
+          obtain ⟨res, hs, -⟩ := hout
           obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
-          have hq' : (σ.next 0 ⟨if out.retire then none else some (resume P q out.w), out.fresh⟩ out.st).Q 0 = some (resumeDone P q res.1 res.2) := by
-            simp only [Config.next, CtlChange.apply, hf, hrt, hw, setAt_same, Bool.false_eq_true, ite_false]; rfl
+          have hq' : (σ.next 0 ⟨if out.retire then none else some (resume P q out.w), P.brings q σ.st.S out⟩ out.st).Q 0 = some (resumeDone P q res.1 res.2) := by
+            have hre := hs.2.2.2.2.2
+            subst hre
+            refine hself.trans (ite_eq_right fun h => ?_)
+            have : d' = .finish := by cases d' <;> first | rfl | cases h
+            subst this
+            have := (finish_end hr).1; rw [hph] at this; cases this
           have hdone : resumeDone P q res.1 res.2 = if n < P.prep.length then { q with phase := .prep (n + 1) }
               else { phase := .entry, env := P.entryEnv, cur := .run P.entry } := by
             unfold resumeDone; rw [hph]
@@ -1293,6 +1313,20 @@ theorem names_run (hg : P.Grounded) {h : List (Config (Ctl Θ Empty) × Act Θ E
                 hg.entry.mono hle, trivial⟩⟩
             · rw [hd' d hne] at hq; cases hq
   · cases h <;> exact hσ
+
+/-- **On every execution from the start, each control names identities of the state only** (B1.6, B2.1.4, B4.5.1), once the declared user code
+has started. -/
+theorem names_run (hg : P.Grounded) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)}
+    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hb : ∀ q, σ.Q 0 = some q → q.phase.Begun) : NamesExisting σ :=
+  (names_boot hg hr).resolve_right fun ⟨_, q, n, hq, hp⟩ => hb q hq n hp
+
+/-- The same as soon as a control has begun, that of a created context included. -/
+theorem names_run_at (hg : P.Grounded) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)}
+    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) {c : Nat} {q : Ctl Θ Empty} (hq : σ.Q c = some q) (hb : q.phase.Begun) : NamesExisting σ :=
+  (names_boot hg hr).resolve_right fun ⟨h, q₀, n, hq₀, hp⟩ => by
+    by_cases hc : c = 0
+    · subst hc; cases Option.some.inj (hq.symm.trans hq₀); exact hb n hp
+    · rw [h c hc] at hq; cases hq
 
 end
 

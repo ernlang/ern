@@ -207,6 +207,16 @@ theorem succ_extends {Θ : Contracts} {c : Nat} {d : Demand Θ} {st st' : Shared
   | alloc pr ow s => rw [hS]; exact shape (s := st.S.view c) (hd := .place ow) hpre.shapeOK
   | bootEnter ps ls => rw [hS]; exact shape (s := st.S.view c) (hd := .frame st.S.nF) hpre.localsOK
   | enter ps s => rw [hS]; exact shape (s := st.S.view c) (hd := .frame st.S.nF) hpre.localsOK
+  | launch ps s vs =>
+    have h := shape (s := st.S.view c) (hd := .frame st.S.nF) hpre.shaped
+    obtain ⟨h₁, h₂⟩ := launch_parents st.S c ps (s.at st.S.P.length) (boards st.S vs)
+    rw [hS]
+    exact ⟨by rw [show (effS st.S c (.launch ps s vs : Demand Θ) o).P.length = _ from h₁]; exact h.len, fun q hq => (congrFun h₂ q).trans (h.parent q hq), fun q r hq hp => h.fresh q r hq ((congrFun h₂ q).symm.trans hp)⟩
+  | mutex op =>
+    cases op with
+    | acquire => exact same (by rw [hS]; simp only [effS]; split <;> rfl)
+    | unlock m g => exact same (by rw [hS]; show (releaseEff _ _).P = _; unfold releaseEff; split <;> rfl)
+    | _ => exact same (by rw [hS]; rfl)
   | _ => exact same (by rw [hS]; rfl)
 
 /-! ## A static shape placed in a state -/

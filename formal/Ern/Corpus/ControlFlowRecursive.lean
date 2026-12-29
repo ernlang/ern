@@ -556,7 +556,7 @@ theorem verified_of {m : Mach} {F : Func Θa Empty} (hsig : F.sig = asks) (hF : 
     rw [yl]; exact (hls x).2 (hA.observed.mem.2 rfl)
   obtain ⟨A, hj, hst⟩ := H hG
   have hced : (⟨[(0, .desig b x)], [], some (r, D)⟩ : Entering).ceded F.sig = [b, r] := by rw [hsig]; rfl
-  refine ⟨dom (use c b x r D st), A, one (P₅ st c b r D), [], ⟨rfl, rfl⟩, fun _ _ h => h, hj, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
+  refine ⟨dom (use c b x r D st), A, one (P₅ st c b r D), [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, hj, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
     fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
   · refine ⟨⟨_, rfl, (during_iff _).2 fun t _ rc hrc => ?_⟩, hst o w st' (by unfold Engaged.enter at hs; rw [← hced]; exact hs)⟩
     rw [List.mem_singleton.1 hrc]

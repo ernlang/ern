@@ -105,7 +105,7 @@ variable {T : ResultSlot Θ} {h : Channel} {s : UnitShape} {A : Option Way → P
 
 /-- What a derivation says of a plan, by its form. -/
 def RendsView (T : ResultSlot Θ) (h : Channel) (s : UnitShape) (A : Option Way → Prop) : Plan Θ X → Prop
-  | .skip | .intro _ _ | .call _ | .register _ _ => A none
+  | .skip | .intro _ _ | .call _ | .launch _ _ | .register _ _ => A none
   | .trap => True
   | .exit w _ => w.target ≠ T.ret ∧ A (some w)
   | .op hd _ p q => (∀ o ∈ hd.opds, ∀ k < s.length, o ≠ T.out k) ∧ (∀ y os, hd ≠ .ext y os) ∧ A none ∧ Rends T h s A p ∧ Rends T h s A q
@@ -119,7 +119,7 @@ def RendsView (T : ResultSlot Θ) (h : Channel) (s : UnitShape) (A : Option Way 
 theorem Rends.view {q : Plan Θ X} (H : Rends T h s A q) : RendsView T h s A q := by
   cases H with
   | ret hr he => exact .inr ⟨_, rfl, rfl, hr, he⟩
-  | skip h | intro h | call h | register h => exact h
+  | skip h | intro h | call h | launch h | register h => exact h
   | trap => trivial
   | exit h₁ h₂ => exact ⟨h₁, h₂⟩
   | op h₁ h₂ h₃ h₄ h₅ => exact ⟨h₁, h₂, h₃, h₄, h₅⟩
@@ -360,7 +360,8 @@ theorem body_step {Kb : List (Kont Θ X)} {q q' : Ctl Θ X} {e : Option (Ev Θ X
       · exact hc.2.2.2.2
       · exact absurd hx (hc.2.1 _ _)
     | call => exact .inl (.away (N := []) (κ := Kont.bare (.frame _)) (by show _ :: _ = _; rw [hk]; rfl) ht hM hc.view)
-    | epilogue | status | quit =>
+    | launch => exact same rfl (skips hc.view)
+    | epilogue | status | quit | ended =>
       exfalso
       have := (List.append_eq_nil_iff.1 hk.symm).2
       exact ht.ne this
@@ -439,7 +440,7 @@ theorem installing_step {Kb : List (Kont Θ X)} {q q' : Ctl Θ X} {e : Option (E
     · exact hp.2.2.1
     · exact hp.2.2.2
     · exact absurd hx (hp.2.1 _ _)
-  | cond | edge | loop | block | exit | intro | register | enter | call => exact hp.elim
+  | cond | edge | loop | block | exit | intro | register | enter | call | launch => exact hp.elim
   | again | blockEnd | bodyEnd | finish | deliver | back =>
     exfalso
     cases M with
@@ -448,7 +449,7 @@ theorem installing_step {Kb : List (Kont Θ X)} {q q' : Ctl Θ X} {e : Option (E
       rw [List.map_cons, List.cons_append, List.cons.injEq] at hk
       obtain ⟨p, h₁, -⟩ := hM κ (.head _)
       cases hk.1.trans h₁
-  | epilogue | status | quit => cases M <;> cases hk
+  | epilogue | status | quit | ended => cases M <;> cases hk
   | complete => exact hu.elim
 
 end

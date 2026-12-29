@@ -83,6 +83,72 @@ def assoc : List Nat → List Nat → Nat → Option Nat
   | l' :: ls, v :: vs, l => if l = l' then some v else assoc ls vs l
   | _, _, _ => none
 
+/-! ### The reference mutex on the value that a request designates (B7.19–21; S2 C12) -/
+
+/-- The slot of `guarded` in the mutex value `m`, at its declared position (S2 C12). -/
+def slotAt (L : MutexLayout) (S : SC) (m : Nat) : Option Nat := (kids S.P m)[L.guardedField]?
+
+/-- The controller of the mutex value `m`, at its declared position (S2 C12). -/
+def controllerAt (L : MutexLayout) (S : SC) (m : Nat) : Option Nat := (kids S.P m)[L.controlField]?
+
+/-- The authority that the slot of the mutex value `m` stores (S2 C12, C13.1), if there is one. -/
+def guardOf (L : MutexLayout) (S : SC) (m : Nat) : Option Nat := (slotAt L S m).bind (stored S)
+
+/-- The entry of the mutex value `m` (S2 C12): the first one whose `guarded` is the authority that the slot of `m` stores. This authority is active, so the entry is live. The
+association is positional: it follows `m` through a transfer of the whole value. -/
+def lockAt (L : MutexLayout) (S : SC) (reg : SyncReg) (m : Nat) : Option Nat := (guardOf L S m).bind fun g =>
+  (List.range reg.length).find? fun i => decide (OptP (reg[i]?) (fun e => e.guarded = g) False)
+
+theorem lockAt_some {L : MutexLayout} {S : SC} {reg : SyncReg} {m i : Nat} (h : lockAt L S reg m = some i) :
+    ∃ e, reg[i]? = some e ∧ guardOf L S m = some e.guarded := by
+  obtain ⟨g, hg, h⟩ := Option.bind_eq_some_iff.1 h
+  have hc : OptP (reg[i]?) (fun e => e.guarded = g) False := by simpa using List.find?_some h
+  cases he : reg[i]? with
+  | none => rw [he] at hc; exact hc.elim
+  | some e => rw [he] at hc; exact ⟨e, rfl, by rw [hg, show e.guarded = g from hc]⟩
+
+/-- The registry where the entry `i` records the grant `g` (S2 C16–C18, effects). -/
+def SyncReg.grants (reg : SyncReg) (i : Option Nat) (g : Option Nat) : SyncReg :=
+  match i.bind fun i => (reg[i]?).map fun e => (i, e) with
+  | some (i, e) => reg.set i { e with grant := g }
+  | none => reg
+
+theorem SyncReg.grants_eq {reg : SyncReg} {i : Nat} {e : SyncEntry} (h : reg[i]? = some e) (g : Option Nat) :
+    SyncReg.grants reg (some i) g = reg.set i { e with grant := g } := by
+  unfold SyncReg.grants; simp [h]
+
+/-! ### The creation of a context (B7.5; S2 C4, C5) -/
+
+/-- The transfers of a creation, each destination being placed in the locals of the new frame (S2 C5, item 2). -/
+def boards (S : SC) (vs : List (Nat × Nat × Nat)) : List (Nat × Nat) := vs.map fun v => (v.2.1, S.P.length + v.2.2)
+
+/-- The preconditions of C4 without transfer, and those of C5 otherwise (S2 C4, C5). -/
+def LaunchPre (k : K) (S : SC) (c : Nat) (ps : List Nat) (ls : LocalShape) : List (Nat × Nat) → Prop
+  | [] => SpawnPre S c ps ls
+  | v :: vs => SpawnValPre k S c ps ls (v :: vs)
+
+instance (k : K) [DecidablePred k.Pinned] (S : SC) (c : Nat) (ps : List Nat) (ls : LocalShape) (vs : List (Nat × Nat)) :
+    Decidable (LaunchPre k S c ps ls vs) := by cases vs <;> unfold LaunchPre <;> infer_instance
+
+/-- The effect of C4 or of C5 (S2 C4, C5). -/
+def launchEff (S : SC) (c : Nat) (ps : List Nat) (ls : LocalShape) : List (Nat × Nat) → SC
+  | [] => spawnEff S c ps ls
+  | v :: vs => spawnValEff S c ps ls (v :: vs)
+
+/-- The inherited step of a creation (S2 C4, C5). -/
+def LaunchStep (k : K) (S : SC) (c : Nat) (ps : List Nat) (ls : LocalShape) : List (Nat × Nat) → Outcome3 SC → Prop
+  | [] => SpawnStep S c ps ls
+  | v :: vs => SpawnValStep k S c ps ls (v :: vs)
+
+theorem launchStep_guarded {k : K} {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} (vs : List (Nat × Nat)) (out : Outcome3 SC) :
+    LaunchStep k S c ps ls vs out ↔ Guarded (LaunchPre k S c ps ls vs) (launchEff S c ps ls vs) out := by
+  cases vs <;> exact Iff.rfl
+
+/-- The label of a creation: that of C4 without transfer, that of C5 otherwise (B7.5). -/
+def launchLabel (c : Nat) (ps : List Nat) (ls : LocalShape) : List (Nat × Nat) → Label
+  | [] => .spawn c ps ls
+  | v :: vs => .spawnVal c ps ls (v :: vs)
+
 variable (Θ : Contracts)
 
 /-- The contents after the establishment of `vs` on the leaves `ls` (B1.4.2–5, B1.4.5): only the
@@ -106,6 +172,11 @@ these leaves and of the leaves whose storage dies with the step (S2 C22.4, `Dyin
 def dropContents (S S' : SC) (ended : List Nat) (V : Content) : Content := fun l =>
   if l ∈ ended ∨ Dying S S' l then none else V l
 
+/-- The contents after the transfers `vs` of a C5, in their order (B7.5, phase 2; B1.4.5): each one moves its entries as an O4, in the state that the earlier ones have left. -/
+def carryContents (c : Nat) : SC → List (Nat × Nat) → Content → Content
+  | _, [], V => V
+  | S, v :: vs, V => carryContents c (transferEffC S c v.1 v.2) vs (moveContents S v.1 v.2 V)
+
 /-- Coherence of written contents with the authorities that the written leaves keep (B1.4.2–5, row
 ordinary or shared write; B1.1.5): on an ordinary leaf that holds a stored authority, the
 value written is its passive representation. -/
@@ -119,37 +190,43 @@ variable {Θ}
 
 /-- The public labels of a successful request (B1.1.8–9): the inherited transition it projects to; none
 for the forms `value` and `local`. -/
-def labels (S : SC) (c : Nat) : Demand Θ → Obs → List Label
+def labels (st : Shared) (c : Nat) : Demand Θ → Obs → List Label
   | .value _ _, _ | .pure _ _, _ => []
-  | .readV a p, _ | .follow a p _, _ => [.kernel c (.read a (region S p))]
-  | .write a p _, _ => [.kernel c (.write a (region S p))]
+  | .readV a p, _ | .follow a p _, _ => [.kernel c (.read a (region st.S p))]
+  | .write a p _, _ => [.kernel c (.write a (region st.S p))]
   | .endV p, _ => [.kernel c (.endUse p)]
   | .observe a p ord, .val v =>
-      (unitOf (region S p)).toList.map fun l => .readShared c a l ord v
-  | .store a p ord _, _ => [.writeShared c a (region S p) ord .store]
-  | .rmw a p ord _ _, .val v => [.writeShared c a (region S p) (some ord) (.rmw v)]
-  | .cas a p sc fl _ _ _, .cas v b => (unitOf (region S p)).toList.map fun l =>
+      (unitOf (region st.S p)).toList.map fun l => .readShared c a l ord v
+  | .store a p ord _, _ => [.writeShared c a (region st.S p) ord .store]
+  | .rmw a p ord _ _, .val v => [.writeShared c a (region st.S p) (some ord) (.rmw v)]
+  | .cas a p sc fl _ _ _, .cas v b => (unitOf (region st.S p)).toList.map fun l =>
       .cas c a l sc fl (if b then .success v else .failure v)
   | .join d, _ => [.join c d]
-  | .derive a p m, _ => [.kernel c (.derive a (region S p) m)]
+  | .derive a p m, _ => [.kernel c (.derive a (region st.S p) m)]
   | .release a, _ => [.kernel c (.release a)]
-  | .split a _ rs, _ => [.kernel c (.split a (splitRegions S rs))]
+  | .split a _ rs, _ => [.kernel c (.split a (splitRegions st.S rs))]
   | .transfer _ src _ dst, _ => [.kernel c (.transfer src dst)]
   | .depend _ q x, _ => [.kernel c (.depend q x)]
   | .install x _ p, _ => [.kernel c (.store x p)]
   | .pin _ p, _ => [.kernel c (.pin p)]
   | .unpin _ _ o, _ => [.kernel c (.unpin o)]
-  | .alloc pr ow s, _ => [.kernel c (.alloc pr ow (s.at S.P.length))]
+  | .alloc pr ow s, _ => [.kernel c (.alloc pr ow (s.at st.S.P.length))]
   | .free p a, _ => [.kernel c (.free p a)]
   | .bootDerive src rg m, _ => [.kernel c (.derive src rg m)]
   | .bootEnter ps ls, _ => [.kernel c (.enter ps ls)]
   | .bootExit, _ => [.kernel c .exit]
-  | .enter ps s, _ => [.kernel c (.enter ps (s.at S.P.length))]
+  | .enter ps s, _ => [.kernel c (.enter ps (s.at st.S.P.length))]
   | .exit, _ => [.kernel c .exit]
+  | .launch ps s vs, _ => [launchLabel c ps (s.at st.S.P.length) (boards st.S vs)]
+  | .finish, _ => [.terminate c]
+  | .mutex (.create m), _ => (guardOf Θ.L st.S m.2).toList.map (.newMutex c ·)
+  | .mutex (.acquire m _), _ => (lockAt Θ.L st.S st.L.reg m.2).toList.map (.acquire c ·)
+  | .mutex (.unlock m _), _ => (lockAt Θ.L st.S st.L.reg m.2).toList.map (.unlock c ·)
+  | .mutex (.recover m), _ => (lockAt Θ.L st.S st.L.reg m.2).toList.map (.resetLock c ·)
   | _, _ => []
 
 /-- The effect of a successful request on the authority state (B1.4.2–8, B2.1.4–5; the effects of S1 §60–§65,
-§67–§75 and S2 C6, C39). -/
+§67–§75 and S2 C4–C7, C16, C17, C39). -/
 def effS (S : SC) (c : Nat) : Demand Θ → Obs → SC
   | .write _ p _, _ => S.set (write3Eff (S.view c) (region S p))
   | .endV p, _ => S.set (endUseEff (S.view c) p)
@@ -170,14 +247,30 @@ def effS (S : SC) (c : Nat) : Demand Θ → Obs → SC
   | .bootExit, _ => exitEffC S c
   | .enter ps s, _ => enterEffC S c ps (s.at S.P.length)
   | .exit, _ => exitEffC S c
+  | .launch ps s vs, _ => launchEff S c ps (s.at S.P.length) (boards S vs)
+  | .finish, _ => termEffC S c
+  | .mutex (.acquire m _), _ => match guardOf Θ.L S m.2 with
+    | some g => deriveSyncEff S c g
+    | none => S
+  | .mutex (.unlock _ g), _ => prospectiveUnlock S c g.1
   | _, _ => S
+
+/-- The effect of a successful request on the administration (B1.1.1–3; B7.19–21; S2 C13, C16–C18): only the operations of a mutex change it. -/
+def effL (st : Shared) : Demand Θ → Admin
+  | .mutex (.create m) => match guardOf Θ.L st.S m.2 with
+    | some g => ⟨st.L.reg ++ [⟨g, none⟩], st.L.ar⟩
+    | none => st.L
+  | .mutex (.acquire m _) => ⟨SyncReg.grants st.L.reg (lockAt Θ.L st.S st.L.reg m.2) (some st.S.A.length), st.L.ar⟩
+  | .mutex (.unlock m _) | .mutex (.recover m) => ⟨SyncReg.grants st.L.reg (lockAt Θ.L st.S st.L.reg m.2) none, st.L.ar⟩
+  | _ => st.L
 
 /-- The effect of a successful request on the contents (B1.4.2–5, B1.4.5): the written leaves receive
 the established contents; `endV` removes the leaves it ends and those that die with it; O13 and the frame
 exit, of the entry or of a call, remove the leaves that die. O4 moves the entries with the value, and O8 establishes the passive
 representation of the authority on its target, if that is an ordinary leaf (B3.9.1). O3 keeps the passive
 content (B1.1.5), and the leaves of a new unit or of a new frame have none (S1 §71, §72); O2, O5, O15 and O16 change no content.
-A single RMW or CAS writes one Atomic unit, outside `V`. -/
+A single RMW or CAS writes one Atomic unit, outside `V`, and so does each operation of a mutex on its controller. A C5 moves the entries of each of its
+sources to their positions in the new frame, and a C7 removes those of the leaves that die, as an O7. -/
 def effV (S : SC) (c : Nat) (V : Content) : Demand Θ → Obs → Content
   | .write _ p vs, _ | .store _ p _ vs, _ => setContents Θ V (region S p) vs
   | .endV p, o => dropContents S (effS S c (.endV p : Demand Θ) o) (region S p) V
@@ -186,6 +279,8 @@ def effV (S : SC) (c : Nat) (V : Content) : Demand Θ → Obs → Content
   | .free p a, o => dropContents S (effS S c (.free p a : Demand Θ) o) [] V
   | .bootExit, o => dropContents S (effS S c (.bootExit : Demand Θ) o) [] V
   | .exit, o => dropContents S (effS S c (.exit : Demand Θ) o) [] V
+  | .launch _ s vs, _ => carryContents c (spawnCreate S c (s.at S.P.length)) (boards S vs) V
+  | .finish, o => dropContents S (effS S c (.finish : Demand Θ) o) [] V
   | _, _ => V
 
 /-- The result edge and the result of a successful request in the state `S`, from the actual observation of
@@ -193,7 +288,8 @@ the transition (B1.2, B1.4.1, B1.4.6–8). O1 returns the designation of its reg
 authority, O2 one for each region, and O14 that of the new root through its root authority (S1 §60, §61, §71;
 B2.1.4). O15 returns the identity of its obligation (S1 §74). The O6 of a call returns the identities of the new frame,
 of its first root authority and of its first place (S1 §72): the control installs them in the callee, and no name of
-the source receives them. The operations without a value complete without a result. -/
+the source receives them. A creation returns the identity of the new context, as data (B7.1), and the acquisition of a mutex the designation of the protected storage
+through the fresh grant (S2 C16). The operations without a value complete without a result. -/
 def result (S : SC) : Demand Θ → Obs → Edge × Option LVal
   | .value _ v, _ => (.normal, some v)
   | .pure f args, _ => (.normal, some (Θ.pureFn f args))
@@ -207,6 +303,8 @@ def result (S : SC) : Demand Θ → Obs → Edge × Option LVal
   | .pin _ _, _ => (.normal, some (.data [S.pins.length]))
   | .alloc _ _ _, _ => (.normal, some (.desig S.A.length S.P.length))
   | .enter _ _, _ => (.normal, some (.data [S.nF, S.A.length, S.P.length]))
+  | .launch _ _ _, _ => (.normal, some (.data [S.C.length]))
+  | .mutex (.acquire m s), _ => (.normal, ((guardOf Θ.L S m.2).bind (pointee S s)).map (.desig S.A.length ·))
   | _, _ => (.normal, none)
 
 /-! ## Observations (B1.4.6–8, B1.8) -/
@@ -249,8 +347,8 @@ def Adm (m : Mach) (r : Demand Θ) (st : Shared) (o : Obs) : Prop :=
 
 /-- The inherited kernel preconditions of a request (B1.1.6). For an RMW the condition is required
 whatever the observed value; for a CAS it is that of the C37 observation of the failure branch,
-which `cas_branches` shows equal to that of the success branch. The enablement of `join` and the
-availability of the provider of O14 are not part of it (B1.3). -/
+which `cas_branches` shows equal to that of the success branch. The enablement of `join` and of an acquisition and the
+availability of the provider of O14 are not part of it (B1.3; S2 C16): an illegal acquisition is one whatever the grant. -/
 def KPre (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   match r with
   | .value _ _ | .pure _ _ => True
@@ -278,12 +376,27 @@ def KPre (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   | .bootEnter ps ls => EnterPreC st.S c ps ls
   | .bootExit | .exit => ExitPreC Θ.ks.toK st.S c
   | .enter ps s => EnterPreC st.S c ps (s.at st.S.P.length)
+  | .launch ps s vs => LaunchPre Θ.ks.toK st.S c ps (s.at st.S.P.length) (boards st.S vs)
+  | .finish => TermPre Θ.ks.toK st.S c
+  | .mutex (.create m) => OptP (guardOf Θ.L st.S m.2) (fun g => NewMutexPre Θ.ks.toK Θ.L st.L.ar st.S st.L.reg c g) False
+  | .mutex (.acquire m _) => OptP (lockAt Θ.L st.S st.L.reg m.2) (fun i => AcquireLegal Θ.L st.S st.L.reg c i) False
+  | .mutex (.unlock m g) => OptP (lockAt Θ.L st.S st.L.reg m.2) (fun i => UnlockPre Θ.L st.S st.L.reg c i ∧
+      (st.L.reg[i]?).bind (·.grant) = some g.1) False
+  | .mutex (.recover m) => OptP (lockAt Θ.L st.S st.L.reg m.2) (fun i => ResetLockPre Θ.L st.S st.L.reg c i) False
+
+/-- The enablement of a request (B1.2, B1.3; B7.14; S2 C8, C16): `join` waits for the completion of its target, and an acquisition for an entry without recorded grant, active or
+not. -/
+def Enabled (r : Demand Θ) (st : Shared) : Prop :=
+  match r with
+  | .join d => JoinEnabled st.S d
+  | .mutex (.acquire m _) => OptP ((lockAt Θ.L st.S st.L.reg m.2).bind (st.L.reg[·]?)) (fun e => e.grant = none) False
+  | _ => True
 
 /-- S2 C22 for a request (B1.1.6): every inherited transition it may project to, whatever its
-observation, is a step of the safe abstraction. -/
+observation, is a step of the safe abstraction. A request that waits projects to none, and what its access needs of S2 C22.6 is asked apart (`Contract`). -/
 def Encap (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
-  ∀ o, Shape st.S r o → ∀ lbl ∈ labels st.S c r o,
-    EncapStep Θ.pm Θ.ks Θ.L st.kern lbl (effS st.S c r o, st.L.reg, st.L.ar)
+  Enabled r st → ∀ o, Shape st.S r o → ∀ lbl ∈ labels st c r o,
+    EncapStep Θ.pm Θ.ks Θ.L st.kern lbl (effS st.S c r o, (effL st r).reg, (effL st r).ar)
 
 /-- The accesses to the Synchronized leaves of a region rely on an established named protocol
 (B1.4.6–8). -/
@@ -347,7 +460,8 @@ for each form, the revalidation of the designated place at its use, and the type
 classification, representation, comparison and termination contracts. The release of an authority
 is an end for the responsibility of its carrier (B3.7.3). An O4 requires `HXfer`, and an O8 on an ordinary
 leaf a representation that its type admits (B3.9.1); an O5 requires the real dependency (S1 §64.2); an O16
-designates the place of its obligation (S1 §75). -/
+designates the place of its obligation (S1 §75). A creation requires `HXfer` for each of its transfers (B7.5; B3.9.1); a mutex has an Atomic controller of nonzero size
+(S2 C48), and an acquisition, even one that waits, reaches it without a live `guarded` (S2 C22.6) and designates a place of the declared shape. -/
 def Contract (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   Encap c r st ∧ match r with
   | .value τ v => Θ.LocalOK τ v
@@ -359,7 +473,7 @@ def Contract (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
       WriteOK (Θ := Θ) st.S (region st.S p) vs
   | .endV p => EndsOK c r st (.endV p)
   | .free p _ => EndsOK c r st (.free p)
-  | .bootExit | .exit => EndsOK c r st .exit
+  | .bootExit | .exit | .finish => EndsOK c r st .exit
   | .derive _ p _ => st.S.flat.Usable p
   | .observe _ p _ => st.S.flat.Usable p
   | .store a p _ vs => st.S.flat.Usable p ∧ ProtocolOK (Θ := Θ) st c a (region st.S p) ∧
@@ -374,16 +488,15 @@ def Contract (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   | .depend _ q x => Θ.Depends c st q x
   | .install x a p => ProtocolOK (Θ := Θ) st c a (region st.S p) ∧ (Ordinary Θ p → Θ.Valid p (Θ.repr x))
   | .unpin _ p o => OptP (st.S.pins[o]?) (fun ob => ob.place = p) False
-  | .pin _ _ | .join _ | .alloc _ _ _ | .bootDerive _ _ _ | .bootEnter _ _ | .enter _ _ => True
+  | .launch _ s vs => (∀ v ∈ boards st.S vs, HXfer Θ (spawnCreate st.S c (s.at st.S.P.length)).P v.1 v.2) ∧
+      ∀ v ∈ vs, ProtocolOK (Θ := Θ) st c v.1 (region st.S v.2.1)
+  | .mutex (.create m) => OptP (controllerAt Θ.L st.S m.2) (fun l => AtomicLeaf Θ.ks l ∧ ¬ ZeroAtomic Θ.ks l) False
+  | .mutex (.acquire m s) => OptP ((lockAt Θ.L st.S st.L.reg m.2).bind (st.L.reg[·]?)) (fun e => CtrlRightFree Θ.L (st.S, st.L.reg) e c) False ∧
+      ((guardOf Θ.L st.S m.2).bind (pointee st.S s)).isSome
+  | .pin _ _ | .join _ | .alloc _ _ _ | .bootDerive _ _ _ | .bootEnter _ _ | .enter _ _ | .mutex (.unlock _ _) | .mutex (.recover _) => True
 
 /-- The independent legality of a request (B1.1.6, B1.2). -/
 def Legal (c : Nat) (r : Demand Θ) (st : Shared) : Prop := KPre c r st ∧ Contract c r st
-
-/-- The enablement of a request (B1.2, B1.3): only `join` waits. -/
-def Enabled (r : Demand Θ) (st : Shared) : Prop :=
-  match r with
-  | .join d => JoinEnabled st.S d
-  | _ => True
 
 /-- The declared failure of a request at the current availability (B1.2, row `fail`; B1.3): only the O14 of an
 automatic unit has one, when its provider cannot satisfy the shape (B2.1.4; S1 §71). -/
@@ -393,10 +506,11 @@ def Fails (c : Nat) (r : Demand Θ) (st : Shared) : Prop :=
   | _ => False
 
 /-- The demands of the forms of B1.4 and of the boot control (B1.6): all but the authority operations O1–O5, O8,
-O15 and O16 in user code, the read of a pointer field, whose result depends on the stored authority, the O14 and O13 of the automatic units, and the O6 and O7 of the calls. -/
+O15 and O16 in user code, the read of a pointer field, whose result depends on the stored authority, the O14 and O13 of the automatic units, the O6 and O7 of the calls, the creation and the end
+of a context, and the operations of a mutex. -/
 def Demand.Basic : Demand Θ → Prop
   | .follow _ _ _ | .derive _ _ _ | .release _ | .alloc _ _ _ | .free _ _ | .split _ _ _ | .transfer _ _ _ _
-  | .depend _ _ _ | .install _ _ _ | .pin _ _ | .unpin _ _ _ | .enter _ _ | .exit => False
+  | .depend _ _ _ | .install _ _ _ | .pin _ _ | .unpin _ _ _ | .enter _ _ | .exit | .launch _ _ _ | .finish | .mutex _ => False
   | _ => True
 
 /-- No demand but O14 has a declared failure (B1.3). -/
@@ -412,45 +526,58 @@ theorem Demand.Basic.result_eq {r : Demand Θ} (h : r.Basic) (S S' : SC) (o : Ob
 
 /-- The inherited step relation to which a request projects, for an actual observation (B1.1.6). The
 forms `value` and `local` have no kernel request. A region that is not one unit is rejected for the
-C37 observation and the CAS (S2 C37, C38). -/
-def KOut (c : Nat) (r : Demand Θ) (S : SC) (o : Obs) : Outcome3 SC → Prop :=
+C37 observation and the CAS (S2 C37, C38). An operation of a mutex on a value without entry, or with a designation that is not its recorded grant, is rejected (S2 C16.1, C17). -/
+def KOut (c : Nat) (r : Demand Θ) (st : Shared) (o : Obs) : Outcome3 SC → Prop :=
   match r, o with
-  | .value _ _, _ | .pure _ _, _ => fun out => out = .ok S
-  | .readV a p, _ | .follow a p _, _ => opStepC Θ.ks.toK (.read a (region S p)) c S
-  | .write a p _, _ => opStepC Θ.ks.toK (.write a (region S p)) c S
-  | .endV p, _ => opStepC Θ.ks.toK (.endUse p) c S
-  | .observe a p ord, _ => match unitOf (region S p) with
-    | some l => ReadSharedStep Θ.ks S c a l ord
+  | .value _ _, _ | .pure _ _, _ => fun out => out = .ok st.S
+  | .readV a p, _ | .follow a p _, _ => opStepC Θ.ks.toK (.read a (region st.S p)) c st.S
+  | .write a p _, _ => opStepC Θ.ks.toK (.write a (region st.S p)) c st.S
+  | .endV p, _ => opStepC Θ.ks.toK (.endUse p) c st.S
+  | .observe a p ord, _ => match unitOf (region st.S p) with
+    | some l => ReadSharedStep Θ.ks st.S c a l ord
     | none => fun out => out = .reject
-  | .store a p ord _, _ => WriteSharedCStep Θ.ks S c a (region S p) ord .store
-  | .rmw a p ord _ _, .val v => WriteSharedCStep Θ.ks S c a (region S p) (some ord) (.rmw v)
-  | .cas a p sc fl _ _ _, .cas v b => match unitOf (region S p) with
-    | some l => CasStep Θ.ks S c a l sc fl (if b then .success v else .failure v)
+  | .store a p ord _, _ => WriteSharedCStep Θ.ks st.S c a (region st.S p) ord .store
+  | .rmw a p ord _ _, .val v => WriteSharedCStep Θ.ks st.S c a (region st.S p) (some ord) (.rmw v)
+  | .cas a p sc fl _ _ _, .cas v b => match unitOf (region st.S p) with
+    | some l => CasStep Θ.ks st.S c a l sc fl (if b then .success v else .failure v)
     | none => fun out => out = .reject
-  | .join d, _ => JoinStep S c d
-  | .derive a p m, _ => opStepC Θ.ks.toK (.derive a (region S p) m) c S
-  | .release a, _ => opStepC Θ.ks.toK (.release a) c S
-  | .split a _ rs, _ => opStepC Θ.ks.toK (.split a (splitRegions S rs)) c S
-  | .transfer _ src _ dst, _ => opStepC Θ.ks.toK (.transfer src dst) c S
-  | .depend _ q x, _ => opStepC Θ.ks.toK (.depend q x) c S
-  | .install x _ p, _ => opStepC Θ.ks.toK (.store x p) c S
-  | .pin _ p, _ => opStepC Θ.ks.toK (.pin p) c S
-  | .unpin _ _ o, _ => opStepC Θ.ks.toK (.unpin o) c S
-  | .alloc pr ow s, _ => opStepC Θ.ks.toK (.alloc pr ow (s.at S.P.length)) c S
-  | .free p a, _ => opStepC Θ.ks.toK (.free p a) c S
-  | .bootDerive src rg m, _ => opStepC Θ.ks.toK (.derive src rg m) c S
-  | .bootEnter ps ls, _ => opStepC Θ.ks.toK (.enter ps ls) c S
-  | .bootExit, _ | .exit, _ => opStepC Θ.ks.toK .exit c S
-  | .enter ps s, _ => opStepC Θ.ks.toK (.enter ps (s.at S.P.length)) c S
+  | .join d, _ => JoinStep st.S c d
+  | .derive a p m, _ => opStepC Θ.ks.toK (.derive a (region st.S p) m) c st.S
+  | .release a, _ => opStepC Θ.ks.toK (.release a) c st.S
+  | .split a _ rs, _ => opStepC Θ.ks.toK (.split a (splitRegions st.S rs)) c st.S
+  | .transfer _ src _ dst, _ => opStepC Θ.ks.toK (.transfer src dst) c st.S
+  | .depend _ q x, _ => opStepC Θ.ks.toK (.depend q x) c st.S
+  | .install x _ p, _ => opStepC Θ.ks.toK (.store x p) c st.S
+  | .pin _ p, _ => opStepC Θ.ks.toK (.pin p) c st.S
+  | .unpin _ _ o, _ => opStepC Θ.ks.toK (.unpin o) c st.S
+  | .alloc pr ow s, _ => opStepC Θ.ks.toK (.alloc pr ow (s.at st.S.P.length)) c st.S
+  | .free p a, _ => opStepC Θ.ks.toK (.free p a) c st.S
+  | .bootDerive src rg m, _ => opStepC Θ.ks.toK (.derive src rg m) c st.S
+  | .bootEnter ps ls, _ => opStepC Θ.ks.toK (.enter ps ls) c st.S
+  | .bootExit, _ | .exit, _ => opStepC Θ.ks.toK .exit c st.S
+  | .enter ps s, _ => opStepC Θ.ks.toK (.enter ps (s.at st.S.P.length)) c st.S
+  | .launch ps s vs, _ => LaunchStep Θ.ks.toK st.S c ps (s.at st.S.P.length) (boards st.S vs)
+  | .finish, _ => TermStep Θ.ks.toK st.S c
+  | .mutex (.create m), _ => match guardOf Θ.L st.S m.2 with
+    | some g => fun out => ∃ o, NewMutexOutcome Θ.ks.toK Θ.L st.L.ar st.S st.L.reg c g o ∧ out = omap Prod.fst o
+    | none => fun out => out = .reject
+  | .mutex (.acquire m _), _ => match lockAt Θ.L st.S st.L.reg m.2 with
+    | some i => fun out => ∃ o, AcquireOutcome Θ.ks Θ.L st.S st.L.reg c i o ∧ out = omap Prod.fst o
+    | none => fun out => out = .reject
+  | .mutex (.unlock m g), _ => match lockAt Θ.L st.S st.L.reg m.2 with
+    | some i => fun out => if (st.L.reg[i]?).bind (·.grant) = some g.1 then ∃ o, UnlockOutcome Θ.L st.S st.L.reg c i o ∧ out = omap Prod.fst o else out = .reject
+    | none => fun out => out = .reject
+  | .mutex (.recover m), _ => match lockAt Θ.L st.S st.L.reg m.2 with
+    | some i => fun out => ∃ o, ResetLockOutcome Θ.L st.S st.L.reg c i o ∧ out = omap Prod.fst o
+    | none => fun out => out = .reject
   | _, _ => fun _ => False
 
 /-- The declared success relation of the represented operations (B1.1.6, B1.4): the requirements of the
-interface hold, the inherited relation succeeds, the contents change by the actual effect, the
-administration is unchanged, and the result is that of the observation of this transition. -/
+interface hold, the inherited relation succeeds, the contents and the administration change by the actual effect, and the result is that of the observation of this transition. -/
 def Succ (c : Nat) (r : Demand Θ) (st : Shared) (o : Obs) (w : Edge × Option LVal) (st' : Shared) :
     Prop :=
-  Shape st.S r o ∧ Contract c r st ∧ KOut c r st.S o (.ok st'.S) ∧
-    st'.V = effV st.S c st.V r o ∧ st'.L = st.L ∧ w = result st.S r o
+  Shape st.S r o ∧ Contract c r st ∧ KOut c r st o (.ok st'.S) ∧
+    st'.V = effV st.S c st.V r o ∧ st'.L = effL st r ∧ w = result st.S r o
 
 /-! ## Agreement with the inherited outcomes (B1.2) -/
 
@@ -518,14 +645,163 @@ theorem alloc_agrees {k : K} {pr ow c : Nat} {ls : LocalShape} {S : SC} :
     | fail h₁ h₂ => first | rfl | exact absurd hk h₂ | exact absurd h₁ hs
     | reject h₁ => first | rfl | exact absurd hs h₁
 
+theorem omap_fst_ok {T : SC} {o : Outcome3 (SC × SyncReg)} : Outcome3.ok T = omap Prod.fst o ↔ ∃ r, o = .ok (T, r) := by
+  cases o with
+  | ok st => exact ⟨fun h => by cases h; exact ⟨st.2, rfl⟩, fun ⟨r, h⟩ => by cases h; rfl⟩
+  | _ => exact ⟨nofun, nofun⟩
+
+/-- A relation with a legal outcome that is unique, seen on the authority state alone. -/
+theorem lib_agrees {P : Prop} {T : SC × SyncReg} {R : Outcome3 (SC × SyncReg) → Prop} (h₁ : P → ∀ o, R o ↔ o = .ok T) (h₂ : ¬ P → ∀ o, R o ↔ o = .reject) :
+    (P → ∀ out, (∃ o, R o ∧ out = omap Prod.fst o) ↔ out = .ok T.1) ∧ (¬ P → ∀ out, (∃ o, R o ∧ out = omap Prod.fst o) ↔ out = .reject) :=
+  ⟨fun hp out => ⟨fun ⟨o, h, e⟩ => by rw [e, (h₁ hp o).1 h]; rfl, fun e => ⟨_, (h₁ hp _).2 rfl, e⟩⟩, fun hp out => ⟨fun ⟨o, h, e⟩ => by rw [e, (h₂ hp o).1 h]; rfl, fun e => ⟨_, (h₂ hp _).2 rfl, e⟩⟩⟩
+
+/-- **The operations of a mutex** (B7.19–21; S2 C13, C16–C18): legal and enabled, the only outcome is the success with the declared effect; legal and not enabled, there is none; illegal, the only
+outcome is `reject`, whatever the grant (S2 C16, precedence of the illegality). -/
+theorem mutex_agrees {c : Nat} {o : MutexOp (Nat × Nat)} {st : Shared} {ob : Obs} :
+    (KPre c (.mutex o : Demand Θ) st → Enabled (.mutex o : Demand Θ) st → ∀ out, KOut c (.mutex o : Demand Θ) st ob out ↔ out = .ok (effS st.S c (.mutex o : Demand Θ) ob)) ∧
+    (KPre c (.mutex o : Demand Θ) st → ¬ Enabled (.mutex o : Demand Θ) st → ∀ out, ¬ KOut c (.mutex o : Demand Θ) st ob out) ∧
+    (¬ KPre c (.mutex o : Demand Θ) st → ∀ out, KOut c (.mutex o : Demand Θ) st ob out ↔ out = .reject) := by
+  cases o with
+  | create m =>
+    simp only [KPre, KOut, effS]
+    cases hg : guardOf Θ.L st.S m.2 with
+    | none => exact ⟨nofun, nofun, fun _ _ => Iff.rfl⟩
+    | some g =>
+      obtain ⟨h₁, h₂⟩ := lib_agrees (P := NewMutexPre Θ.ks.toK Θ.L st.L.ar st.S st.L.reg c g) (T := (st.S, st.L.reg ++ [⟨g, none⟩])) (R := NewMutexOutcome Θ.ks.toK Θ.L st.L.ar st.S st.L.reg c g)
+        (fun hp o => ⟨fun h => by cases h with | ok h => rw [h.2] | reject h => exact absurd hp h, fun h => h ▸ .ok ⟨hp, rfl⟩⟩)
+        (fun hp o => ⟨fun h => by cases h with | ok h => exact absurd h.1 hp | reject => rfl, fun h => h ▸ .reject hp⟩)
+      exact ⟨fun hp _ => h₁ hp, fun _ he => absurd trivial he, h₂⟩
+  | acquire m s =>
+    simp only [KPre, KOut, Enabled]
+    cases hi : lockAt Θ.L st.S st.L.reg m.2 with
+    | none => exact ⟨nofun, nofun, fun _ _ => Iff.rfl⟩
+    | some i =>
+      obtain ⟨e, he, hg⟩ := lockAt_some hi
+      have hE : effS st.S c (.mutex (.acquire m s) : Demand Θ) ob = deriveSyncEff st.S c e.guarded := by simp only [effS, hg]
+      simp only [Option.bind_some, he, OptP]
+      have hcl := acquire_classes (ks := Θ.ks) (L := Θ.L) (s := st.S) (reg := st.L.reg) (ar := st.L.ar) (c := c) (i := i)
+      have hrej : ¬ AcquireLegal Θ.L st.S st.L.reg c i → AcquireReject Θ.L st.S st.L.reg c i := fun hn => by
+        rcases hcl.1 with ⟨h, -⟩ | ⟨-, h, -⟩ | ⟨-, -, h⟩
+        · exact h
+        · exact absurd h.1 hn
+        · exact absurd h.1 hn
+      have hnr : AcquireLegal Θ.L st.S st.L.reg c i → ¬ AcquireReject Θ.L st.S st.L.reg c i := fun hl hr => by
+        rcases hcl.1 with ⟨-, h₁, h₂⟩ | ⟨h, -⟩ | ⟨h, -⟩
+        · by_cases h : e.grant = none
+          · exact h₂ ⟨hl, e, he, h⟩
+          · exact h₁ ⟨hl, e, he, h⟩
+        · exact h hr
+        · exact h hr
+      refine ⟨fun hl hn out => ⟨?_, fun h => ?_⟩, fun hl hn out => ?_, fun hl out => ⟨?_, fun h => ⟨_, .reject (hrej hl), h⟩⟩⟩
+      · rintro ⟨o, h, rfl⟩
+        cases h with
+        | ok h =>
+          obtain ⟨-, e', he', rfl⟩ := acquireOk_iff.1 h
+          rw [he] at he'; cases he'; rw [hE]; rfl
+        | reject h => exact absurd h (hnr hl)
+      · exact ⟨_, .ok (acquireOk_iff.2 ⟨⟨hl, e, he, hn⟩, e, he, rfl⟩), by rw [h, hE]; rfl⟩
+      · rintro ⟨o, h, -⟩; exact (hcl.2.2.1 ⟨hl, e, he, hn⟩).1 o h
+      · rintro ⟨o, h, rfl⟩
+        cases h with
+        | ok h => exact absurd (acquireOk_iff.1 h).1.1 hl
+        | reject => rfl
+  | unlock m g =>
+    simp only [KPre, KOut, effS]
+    cases hi : lockAt Θ.L st.S st.L.reg m.2 with
+    | none => exact ⟨nofun, nofun, fun _ _ => Iff.rfl⟩
+    | some i =>
+      obtain ⟨e, he, -⟩ := lockAt_some hi
+      simp only [OptP]
+      by_cases hgr : (st.L.reg[i]?).bind (·.grant) = some g.1
+      · simp only [hgr, and_true, ite_true]
+        have hge : e.grant = some g.1 := by rw [he] at hgr; exact hgr
+        have uniq : ∀ {st'}, UnlockOk Θ.L st.S st.L.reg c i st' → st' = (prospectiveUnlock st.S c g.1, st.L.reg.set i { e with grant := none }) := by
+          rintro st' ⟨e', g', h₁, -, h₂, -, -, -, rfl⟩
+          rw [he] at h₁; cases h₁; rw [hge] at h₂; cases h₂; rfl
+        obtain ⟨h₁, h₂⟩ := lib_agrees (P := UnlockPre Θ.L st.S st.L.reg c i) (T := (prospectiveUnlock st.S c g.1, st.L.reg.set i { e with grant := none })) (R := UnlockOutcome Θ.L st.S st.L.reg c i)
+          (fun hp o => ⟨fun h => by cases h with | ok h => rw [uniq h] | reject h => exact absurd hp h, fun h => by
+            obtain ⟨st', h'⟩ := unlock_outcomes.1.1 hp
+            rw [h, ← uniq h']; exact .ok h'⟩)
+          (fun hp o => ⟨fun h => by cases h with | ok h => exact absurd (unlock_outcomes.1.2 ⟨_, h⟩) hp | reject => rfl, fun h => h ▸ .reject hp⟩)
+        exact ⟨fun hp _ => h₁ hp, fun _ he => absurd trivial he, h₂⟩
+      · simp only [hgr, and_false, ite_false]
+        exact ⟨nofun, nofun, fun _ _ => by simp⟩
+  | recover m =>
+    simp only [KPre, KOut, effS]
+    cases hi : lockAt Θ.L st.S st.L.reg m.2 with
+    | none => exact ⟨nofun, nofun, fun _ _ => Iff.rfl⟩
+    | some i =>
+      obtain ⟨e, he, -⟩ := lockAt_some hi
+      have uniq : ∀ {st'}, ResetLockOk Θ.L st.S st.L.reg c i st' → st' = (st.S, st.L.reg.set i { e with grant := none }) := by
+        rintro st' ⟨e', h₁, -, -, -, -, rfl⟩
+        rw [he] at h₁; cases h₁; rfl
+      obtain ⟨h₁, h₂⟩ := lib_agrees (P := ResetLockPre Θ.L st.S st.L.reg c i) (T := (st.S, st.L.reg.set i { e with grant := none })) (R := ResetLockOutcome Θ.L st.S st.L.reg c i)
+        (fun hp o => ⟨fun h => by cases h with | ok h => rw [uniq h] | reject h => exact absurd hp h, fun h => by
+          obtain ⟨st', h'⟩ := resetLock_outcomes.1.1 hp
+          rw [h, ← uniq h']; exact .ok h'⟩)
+        (fun hp o => ⟨fun h => by cases h with | ok h => exact absurd (resetLock_outcomes.1.2 ⟨_, h⟩) hp | reject => rfl, fun h => h ▸ .reject hp⟩)
+      exact ⟨fun hp _ => h₁ hp, fun _ he => absurd trivial he, h₂⟩
+
+/-- A legal and enabled operation of a mutex is one step of the library, with its label and the declared effects on both components (S2 C13, C16–C18). -/
+theorem mutex_step {c : Nat} {o : MutexOp (Nat × Nat)} {st : Shared} {ob : Obs} (hk : KPre c (.mutex o : Demand Θ) st) (he : Enabled (.mutex o : Demand Θ) st) :
+    ∃ lbl, labels st c (.mutex o : Demand Θ) ob = [lbl] ∧ LStep Θ.ks Θ.L lbl st.kern (effS st.S c (.mutex o : Demand Θ) ob, (effL st (.mutex o : Demand Θ)).reg, (effL st (.mutex o : Demand Θ)).ar) := by
+  cases o with
+  | create m =>
+    simp only [KPre] at hk
+    cases hg : guardOf Θ.L st.S m.2 with
+    | none => rw [hg] at hk; exact hk.elim
+    | some g =>
+      rw [hg] at hk
+      refine ⟨.newMutex c g, by simp [labels, hg], ?_⟩
+      simp only [effS, effL, hg]
+      exact .newMutex (st' := (st.S, st.L.reg ++ [⟨g, none⟩])) ⟨hk, rfl⟩
+  | acquire m s =>
+    simp only [KPre] at hk
+    simp only [Enabled] at he
+    cases hi : lockAt Θ.L st.S st.L.reg m.2 with
+    | none => rw [hi] at hk; exact hk.elim
+    | some i =>
+      obtain ⟨e, hei, hg⟩ := lockAt_some hi
+      rw [hi] at hk he
+      simp only [Option.bind_some, hei, OptP] at he
+      refine ⟨.acquire c i, by simp [labels, hi], ?_⟩
+      simp only [effS, effL, hg, hi, SyncReg.grants_eq hei]
+      exact .acquire (st' := (deriveSyncEff st.S c e.guarded, st.L.reg.set i { e with grant := some st.S.A.length })) (acquireOk_iff.2 ⟨⟨hk, e, hei, he⟩, e, hei, rfl⟩)
+  | unlock m g =>
+    simp only [KPre] at hk
+    cases hi : lockAt Θ.L st.S st.L.reg m.2 with
+    | none => rw [hi] at hk; exact hk.elim
+    | some i =>
+      obtain ⟨e, hei, -⟩ := lockAt_some hi
+      rw [hi] at hk
+      obtain ⟨⟨e', g', h₁, h₂, h₃, h₄, h₅, h₆⟩, h₇⟩ := hk
+      rw [h₁] at hei; cases hei
+      have : g' = g.1 := by rw [h₁] at h₇; exact Option.some.inj (h₃.symm.trans h₇)
+      subst this
+      refine ⟨.unlock c i, by simp [labels, hi], ?_⟩
+      simp only [effS, effL, hi, SyncReg.grants_eq h₁]
+      exact .unlock (st' := (prospectiveUnlock st.S c g.1, st.L.reg.set i { e with grant := none })) ⟨e, g.1, h₁, h₂, h₃, h₄, h₅, h₆, rfl⟩
+  | recover m =>
+    simp only [KPre] at hk
+    cases hi : lockAt Θ.L st.S st.L.reg m.2 with
+    | none => rw [hi] at hk; exact hk.elim
+    | some i =>
+      obtain ⟨e, hei, -⟩ := lockAt_some hi
+      rw [hi] at hk
+      obtain ⟨e', h₁, h₂, h₃, h₄, h₅⟩ := hk
+      rw [h₁] at hei; cases hei
+      refine ⟨.resetLock c i, by simp [labels, hi], ?_⟩
+      simp only [effS, effL, hi, SyncReg.grants_eq h₁]
+      exact .resetLock (st' := (st.S, st.L.reg.set i { e with grant := none })) ⟨e, h₁, h₂, h₃, h₄, h₅, rfl⟩
+
 /-- B1.2: the inherited relation of an enabled request with an observation of its shape. When the
 kernel preconditions hold its only outcome is success, with the effect `effS`, or `fail` when the
 request is in its declared failure; otherwise its only outcome is `reject`. -/
 theorem kout_agrees {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} (ho : Shape st.S r o)
     (he : Enabled r st) :
-    (KPre c r st → ¬ Fails c r st → ∀ out, KOut c r st.S o out ↔ out = .ok (effS st.S c r o)) ∧
-    (KPre c r st → Fails c r st → ∀ out, KOut c r st.S o out ↔ out = .fail) ∧
-    (¬ KPre c r st → ∀ out, KOut c r st.S o out ↔ out = .reject) := by
+    (KPre c r st → ¬ Fails c r st → ∀ out, KOut c r st o out ↔ out = .ok (effS st.S c r o)) ∧
+    (KPre c r st → Fails c r st → ∀ out, KOut c r st o out ↔ out = .fail) ∧
+    (¬ KPre c r st → ∀ out, KOut c r st o out ↔ out = .reject) := by
   by_cases hal : ∃ pr ow s, r = .alloc pr ow s
   · obtain ⟨pr, ow, s, rfl⟩ := hal
     obtain ⟨h₁, h₂, h₃⟩ := alloc_agrees (k := Θ.ks.toK) (pr := pr) (ow := ow) (c := c)
@@ -535,8 +811,8 @@ theorem kout_agrees {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} (ho : Shap
     cases r with
     | alloc pr ow s => exact absurd ⟨pr, ow, s, rfl⟩ hal
     | _ => exact id
-  suffices h : (KPre c r st → ∀ out, KOut c r st.S o out ↔ out = .ok (effS st.S c r o)) ∧
-      (¬ KPre c r st → ∀ out, KOut c r st.S o out ↔ out = .reject) from
+  suffices h : (KPre c r st → ∀ out, KOut c r st o out ↔ out = .ok (effS st.S c r o)) ∧
+      (¬ KPre c r st → ∀ out, KOut c r st o out ↔ out = .reject) from
     ⟨fun hk _ => h.1 hk, fun _ hf => absurd hf hnf, h.2⟩
   clear hnf
   cases r with
@@ -612,18 +888,20 @@ theorem kout_agrees {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} (ho : Shap
       · exact .unknown hd
   | bootDerive src rg m => exact guarded_agrees (viewStep_guarded fun _ => Iff.rfl)
   | bootEnter ps ls | enter ps s => exact guarded_agrees fun _ => Iff.rfl
-  | bootExit | exit => exact guarded_agrees fun _ => Iff.rfl
+  | bootExit | exit | finish => exact guarded_agrees fun _ => Iff.rfl
+  | launch ps s vs => exact guarded_agrees fun _ => launchStep_guarded _ _
+  | mutex op => exact ⟨fun h => mutex_agrees.1 h he, mutex_agrees.2.2⟩
 
 /-- `kout_agrees` for the demands of B1.4 and of the boot control: `ok` or `reject` (B1.2, B1.3). -/
 theorem kout_agrees_basic {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} (hb : r.Basic)
     (ho : Shape st.S r o) (he : Enabled r st) :
-    (KPre c r st → ∀ out, KOut c r st.S o out ↔ out = .ok (effS st.S c r o)) ∧
-    (¬ KPre c r st → ∀ out, KOut c r st.S o out ↔ out = .reject) :=
+    (KPre c r st → ∀ out, KOut c r st o out ↔ out = .ok (effS st.S c r o)) ∧
+    (¬ KPre c r st → ∀ out, KOut c r st o out ↔ out = .reject) :=
   ⟨fun hk => (kout_agrees ho he).1 hk hb.not_fails, (kout_agrees ho he).2.2⟩
 
 /-- A waiting request has no inherited outcome (B1.2, last row; B1.3). -/
 theorem kout_waiting {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} (hl : KPre c r st)
-    (he : ¬ Enabled r st) (out : Outcome3 SC) : ¬ KOut c r st.S o out := by
+    (he : ¬ Enabled r st) (out : Outcome3 SC) : ¬ KOut c r st o out := by
   cases r with
   | join d =>
     intro h
@@ -631,16 +909,22 @@ theorem kout_waiting {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} (hl : KPr
     | ok _ hd => exact he hd
     | deadRequester hd => exact hd hl.1
     | unknown hn => exact hl.2 hn
+  | mutex op => exact mutex_agrees.2.1 hl he out
   | _ => exact (he trivial).elim
 
 /-- An inherited success requires the kernel preconditions, the enablement and the availability (B1.2). -/
 theorem kout_ok {c : Nat} {r : Demand Θ} {st : Shared} {o : Obs} {S' : SC} (ho : Shape st.S r o)
-    (h : KOut c r st.S o (.ok S')) :
+    (h : KOut c r st o (.ok S')) :
     KPre c r st ∧ Enabled r st ∧ ¬ Fails c r st ∧ S' = effS st.S c r o := by
   have he : Enabled r st := by
     cases r with
     | join d => cases h with
       | ok _ hd => exact hd
+    | mutex op =>
+      refine Classical.byContradiction fun hn => ?_
+      by_cases hk : KPre c (.mutex op : Demand Θ) st
+      · exact mutex_agrees.2.1 hk hn _ h
+      · cases (mutex_agrees.2.2 hk _).1 h
     | _ => trivial
   have hk : KPre c r st := Classical.byContradiction fun hn => by
     have := ((kout_agrees ho he).2.2 hn _).1 h
@@ -662,7 +946,7 @@ def coreIface : Iface (Demand Θ) where
   Fails := Fails
   Adm m _ := Adm m
   Succ c r st o w st' := ∃ res, Succ c r st o res st' ∧ w = .done res.1 res.2
-  FailTo c r st st' := Contract c r st ∧ KOut c r st.S .none .fail ∧ st' = st
+  FailTo c r st st' := Contract c r st ∧ KOut c r st .none .fail ∧ st' = st
 
 /-- B1.2: the class of a request, read on the conditions of the interface, agrees with the
 inherited outcomes, for every observation of its shape: an `ok` request has only the success with
@@ -673,17 +957,17 @@ control has neither this class nor this outcome. The illegality is read first: i
 on the enablement nor on the availability. -/
 theorem class_outcomes (c : Nat) (r : Demand Θ) (st : Shared) :
     ((coreIface Θ).HasClass c r st .ok → ∀ o, Shape st.S r o →
-      ∀ out, KOut c r st.S o out ↔ out = .ok (effS st.S c r o)) ∧
-    ((coreIface Θ).HasClass c r st .waiting → ∀ o out, ¬ KOut c r st.S o out) ∧
+      ∀ out, KOut c r st o out ↔ out = .ok (effS st.S c r o)) ∧
+    ((coreIface Θ).HasClass c r st .waiting → ∀ o out, ¬ KOut c r st o out) ∧
     ((coreIface Θ).HasClass c r st .reject ↔ ¬ KPre c r st ∨ ¬ Contract c r st) ∧
-    (¬ KPre c r st → ∀ o, Shape st.S r o → KOut c r st.S o .reject) ∧
+    (¬ KPre c r st → ∀ o, Shape st.S r o → KOut c r st o .reject) ∧
     ((coreIface Θ).HasClass c r st .reject → ∀ o w st', ¬ Succ c r st o w st') ∧
     ((coreIface Θ).HasClass c r st .fail → (∃ pr ow s, r = .alloc pr ow s) ∧
-      (∀ o, Shape st.S r o → ∀ out, KOut c r st.S o out ↔ out = .fail) ∧
+      (∀ o, Shape st.S r o → ∀ out, KOut c r st o out ↔ out = .fail) ∧
       ∀ o w st', ¬ Succ c r st o w st') ∧
     (r.Basic → ¬ (coreIface Θ).HasClass c r st .fail ∧
-      ∀ o, Shape st.S r o → ¬ KOut c r st.S o .fail) := by
-  have hrej : ¬ KPre c r st → ∀ o, Shape st.S r o → KOut c r st.S o .reject := by
+      ∀ o, Shape st.S r o → ¬ KOut c r st o .fail) := by
+  have hrej : ¬ KPre c r st → ∀ o, Shape st.S r o → KOut c r st o .reject := by
     intro hn o ho
     by_cases he : Enabled r st
     · exact ((kout_agrees ho he).2.2 hn _).2 rfl
@@ -692,6 +976,7 @@ theorem class_outcomes (c : Nat) (r : Demand Θ) (st : Shared) :
         rcases Classical.not_not.1 (fun h' => hn (joinLegal_iff.2 h')) with hd | hd
         · exact .deadRequester hd
         · exact .unknown hd
+      | mutex op => exact (mutex_agrees.2.2 hn _).2 rfl
       | _ => exact (he trivial).elim
   refine ⟨fun h o ho => (kout_agrees ho h.2.1).1 h.1.1 h.2.2, fun h o out => kout_waiting h.1.1 h.2 out,
     Classical.not_and_iff_not_or_not, hrej, fun h o w st' hs => h ⟨(kout_ok hs.1 hs.2.2.1).1, hs.2.1⟩,
@@ -709,6 +994,7 @@ theorem class_outcomes (c : Nat) (r : Demand Θ) (st : Shared) :
       · exact kout_waiting hk he _ hf
       · cases r with
         | join d => cases hf
+        | mutex op => exact hb.elim
         | _ => exact (he trivial).elim
 
 /-- The leaves outside the ordinary class have an admissible value for the machine `m` (B1.1.6,
@@ -743,7 +1029,7 @@ theorem coreIface_laws (m : Mach) :
     let ⟨hk, he, hf, _⟩ := kout_ok h.1 h.2.2.1
     ⟨⟨hk, h.2.1⟩, he, hf⟩
   have h2 : (coreIface Θ).IF02 m := fun c r st o hl he hf ho =>
-    ⟨_, ⟨effS st.S c r o, effV st.S c st.V r o, st.L⟩, _,
+    ⟨_, ⟨effS st.S c r o, effV st.S c st.V r o, effL st r⟩, _,
       ⟨ho.1, hl.2, ((kout_agrees ho.1 he).1 hl.1 hf _).2 rfl, rfl, rfl, rfl⟩, rfl⟩
   have hfail : (coreIface Θ).FailContract := by
     refine ⟨fun c r st st' ⟨hc, hk, _⟩ => ?_, fun c r st h => ⟨st, h.1.2, ?_, rfl⟩⟩
@@ -753,7 +1039,14 @@ theorem coreIface_laws (m : Mach) :
         | value | pure => cases hk
         | readV | follow | write | endV | derive | release | free | bootDerive | split | pin | unpin =>
           obtain ⟨o, hg, ho⟩ := hk; cases hg <;> cases ho
-        | store | transfer | depend | install | bootEnter | bootExit | enter | exit => cases hk
+        | store | transfer | depend | install | bootEnter | bootExit | enter | exit | finish => cases hk
+        | launch ps s vs => cases (launchStep_guarded _ _).1 hk
+        | mutex op =>
+          by_cases hp : KPre c (.mutex op : Demand Θ) st
+          · by_cases he : Enabled (.mutex op : Demand Θ) st
+            · cases (mutex_agrees.1 hp he _).1 hk
+            · exact (mutex_agrees.2.1 hp he _ hk).elim
+          · cases (mutex_agrees.2.2 hp _).1 hk
         | observe a p ord =>
           simp only [KOut] at hk
           cases hu : unitOf (region st.S p) with
@@ -835,21 +1128,28 @@ of the safe abstraction (S2 C22), with the labels it exposes; a form without a k
 projects to none. -/
 theorem succ_trace {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal}
     (h : Succ c r st o w st') :
-    EncapsulatedTrace Θ.pm Θ.ks Θ.L st.kern (labels st.S c r o) st'.kern := by
+    EncapsulatedTrace Θ.pm Θ.ks Θ.L st.kern (labels st c r o) st'.kern := by
   obtain ⟨S', V', L'⟩ := st'
   obtain ⟨S, V, reg, ar⟩ := st
   obtain ⟨hsh, hc, hk, -, rfl, -⟩ := h
-  obtain ⟨-, -, -, he⟩ := kout_ok (st := ⟨S, V, reg, ar⟩) hsh hk
+  obtain ⟨hpre, hen, -, he⟩ := kout_ok (st := ⟨S, V, reg, ar⟩) hsh hk
   simp only at he hk
-  have henc := hc.1 o hsh
-  have one : ∀ lbl, labels S c r o = [lbl] → LStep Θ.ks Θ.L lbl (S, reg, ar) (S', reg, ar) →
-      EncapsulatedTrace Θ.pm Θ.ks Θ.L (S, reg, ar) (labels S c r o) (S', reg, ar) := by
+  have henc := hc.1 hen o hsh
+  have one' : ∀ lbl, labels ⟨S, V, reg, ar⟩ c r o = [lbl] → LStep Θ.ks Θ.L lbl (S, reg, ar) (S', (effL ⟨S, V, reg, ar⟩ r).reg, (effL ⟨S, V, reg, ar⟩ r).ar) →
+      EncapsulatedTrace Θ.pm Θ.ks Θ.L (S, reg, ar) (labels ⟨S, V, reg, ar⟩ c r o) (S', (effL ⟨S, V, reg, ar⟩ r).reg, (effL ⟨S, V, reg, ar⟩ r).ar) := by
     intro lbl hl hst
     have := henc lbl (by simp [hl])
     rw [hl]
     simp only [Shared.kern, ← he] at this
     exact .cons this hst .nil
-  show EncapsulatedTrace Θ.pm Θ.ks Θ.L (S, reg, ar) (labels S c r o) (S', reg, ar)
+  show EncapsulatedTrace Θ.pm Θ.ks Θ.L (S, reg, ar) (labels ⟨S, V, reg, ar⟩ c r o) (S', (effL ⟨S, V, reg, ar⟩ r).reg, (effL ⟨S, V, reg, ar⟩ r).ar)
+  by_cases hm : ∃ op, r = .mutex op
+  · obtain ⟨op, rfl⟩ := hm
+    obtain ⟨lbl, hl, hst⟩ := mutex_step (ob := o) hpre hen
+    exact one' lbl hl (he ▸ hst)
+  have hL : effL ⟨S, V, reg, ar⟩ r = ⟨reg, ar⟩ := by cases r <;> first | rfl | exact absurd ⟨_, rfl⟩ hm
+  have one := one'
+  rw [hL] at one ⊢
   cases r with
   | value τ v => cases hk; exact .nil
   | pure f args => cases hk; exact .nil
@@ -897,8 +1197,30 @@ theorem succ_trace {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
   | bootDerive src rg m => exact one _ rfl (.kernel hk)
   | bootEnter ps ls | enter ps s => exact one _ rfl (.kernel hk)
   | bootExit | exit => exact one _ rfl (.kernel hk)
+  | finish => exact one _ rfl (.terminate hk)
+  | launch ps s vs =>
+    refine one _ rfl ?_
+    have hk : LaunchStep Θ.ks.toK S c ps (s.at S.P.length) (boards S vs) (.ok S') := hk
+    show LStep _ _ (launchLabel c ps (s.at S.P.length) (boards S vs)) _ _
+    cases hb : boards S vs with
+    | nil => rw [hb] at hk; exact .spawn hk
+    | cons v l => rw [hb] at hk; exact .spawnVal hk
+  | mutex op => exact absurd ⟨_, rfl⟩ hm
 
 /-! ## Encapsulation without library entries (B1.1.6; S2 C22) -/
+
+/-- With an empty registry, the transfers of a C5 read no right through a `guarded` (S2 C5.2, C22.6). -/
+theorem valRights_of_no_entry {k : K} {fin : S3} {c : Nat} : ∀ {vs : List (Nat × Nat)} {S : SC}, ValTransfersPre k fin c S vs → ValRightsFree [] c S vs
+  | [], _, _ => trivial
+  | _ :: _, S, ⟨h, h'⟩ => by
+    have free : ∀ {a : Nat} {m : Mode}, (S.view c).ExercisableAt a m → ExerFree S [] c a m := exerFree_of_exercisable (fun _ he => by cases he)
+    obtain ⟨a, ha, hx, hall⟩ := h.srcRight
+    obtain ⟨g, hg, ⟨h₁, h₂, h₃⟩, hout⟩ := h.noOutsideDerived
+    exact ⟨⟨⟨a, ha, free hx, hall⟩, g, hg, ⟨h₁, free h₂, h₃⟩, hout⟩, valRights_of_no_entry h'⟩
+
+theorem encapVals_nil {L : MutexLayout} {c : Nat} : ∀ {vs : List (Nat × Nat)} {S : SC}, EncapVals L [] c S vs
+  | [], _ => trivial
+  | _ :: _, _ => ⟨nofun, encapVals_nil⟩
 
 /-- With empty registries, the requirements of S2 C22 on the represented operations follow from their kernel preconditions: no
 `guarded` authority nor controller exists. -/
@@ -913,9 +1235,40 @@ theorem encap_of_no_entry {Θ : Contracts} {c : Nat} {r : Demand Θ} {st : Share
     fun ⟨a, ha, hx, hall⟩ => ⟨a, ha, free hx, hall⟩
   have ctl : ∀ lbl st', ControllerRestriction Θ.pm Θ.L (S, [], []) lbl st' :=
     fun _ _ _ hi => by simp at hi
-  intro o _ lbl hl
+  intro _ o _ lbl hl
+  by_cases hm : ∃ op, r = .mutex op
+  · obtain ⟨op, rfl⟩ := hm
+    have none : ∀ m, lockAt Θ.L S [] m = none := fun m => by unfold lockAt; cases guardOf Θ.L S m <;> rfl
+    cases op with
+    | create m =>
+      simp only [KPre] at hk
+      cases hg : guardOf Θ.L S m.2 with
+      | none => simp [labels, hg] at hl
+      | some g =>
+        rw [hg] at hk
+        have hk : NewMutexPre Θ.ks.toK Θ.L [] S [] c g := hk
+        obtain rfl : lbl = .newMutex c g := by simpa [labels, hg] using hl
+        refine ⟨trivial, ctl _ _, free hk.exercisable, ?_⟩
+        have := hk.ctlRight
+        show OptP (ControlOf Θ.L S ⟨g, .none⟩) _ False
+        cases hc : ControlOf Θ.L S ⟨g, .none⟩ with
+        | none => rw [hc] at this; exact this
+        | some l => rw [hc] at this; obtain ⟨a, h₁, h₂, h₃⟩ := this; exact ⟨a, h₁, free h₂, h₃⟩
+    | acquire m s | unlock m g | recover m => simp [labels, none] at hl
+  by_cases hla : ∃ ps s vs, r = .launch ps s vs
+  · obtain ⟨ps, s, vs, rfl⟩ := hla
+    obtain rfl : lbl = launchLabel c ps (s.at S.P.length) (boards S vs) := by simpa [labels] using hl
+    have hk : LaunchPre Θ.ks.toK S c ps (s.at S.P.length) (boards S vs) := hk
+    refine ⟨?_, ctl _ _, ?_⟩
+    · cases hb : boards S vs with
+      | nil => trivial
+      | cons v l => exact encapVals_nil
+    · cases hb : boards S vs with
+      | nil => trivial
+      | cons v l => rw [hb] at hk; exact valRights_of_no_entry hk.transfers
   refine ⟨?_, ctl _ _, ?_⟩
-  · cases r <;> cases o <;> simp only [labels, List.mem_singleton, List.not_mem_nil, List.mem_map] at hl
+  · cases r <;> first | exact absurd ⟨_, rfl⟩ hm | exact absurd ⟨_, _, _, rfl⟩ hla | skip
+    all_goals cases o <;> simp only [labels, List.mem_singleton, List.not_mem_nil, List.mem_map] at hl
     all_goals first
       | exact hl.elim
       | (subst hl; first | trivial | (intro e he; cases he))
@@ -997,6 +1350,8 @@ theorem encap_of_no_entry {Θ : Contracts} {c : Nat} {r : Demand Θ} {st : Share
     | bootDerive src rg m =>
       simp only [labels, List.mem_singleton] at hl; subst hl; exact free hk.exercisable
     | bootEnter ps ls | enter ps s => simp only [labels, List.mem_singleton] at hl; subst hl; trivial
-    | bootExit | exit => simp only [labels, List.mem_singleton] at hl; subst hl; trivial
+    | bootExit | exit | finish => simp only [labels, List.mem_singleton] at hl; subst hl; trivial
+    | launch ps s vs => exact absurd ⟨_, _, _, rfl⟩ hla
+    | mutex op => exact absurd ⟨_, rfl⟩ hm
 
 end Ern.ControlFlow

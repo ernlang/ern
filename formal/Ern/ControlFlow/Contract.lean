@@ -37,8 +37,21 @@ abbrev Past := List (Rec Θ X)
 
 variable {Θ X}
 
+/-- The identity of the context that a request creates (B7.3, B7.5; S2 C4, C5): the first new one for a launch, none otherwise. -/
+def Demand.fresh (S : SC) : Demand Θ → Option Nat
+  | .launch _ _ _ => some S.C.length
+  | _ => none
+
+/-- The context that a represented transition records as created is that of its request. -/
+theorem brings_recorded {P : Program Θ X} {q : Ctl Θ X} {d : Demand Θ} (hr : request P q = some (.core d)) {S : SC} {out : Out Θ X} (hf : out.fresh = none) :
+    (P.brings q S out).map Prod.fst = d.fresh S := by
+  unfold Program.brings; rw [hf]
+  rcases born_cases hr S with ⟨h, hn⟩ | ⟨_, _, t, -, -, -, h, h'⟩
+  · rw [h]; cases d <;> first | rfl | exact absurd rfl (hn _ _ _)
+  · rw [h']; cases h; rfl
+
 /-- The record of the operation `d` of context `c`. -/
-def Rec.of (c : Nat) (d : Demand Θ) (o : Obs) (st st' : Shared) : Rec Θ X := ⟨.op c (.core d) o (labels st.S c d o) none, st, st'⟩
+def Rec.of (c : Nat) (d : Demand Θ) (o : Obs) (st st' : Shared) : Rec Θ X := ⟨.op c (.core d) o (labels st c d o) (d.fresh st.S), st, st'⟩
 
 /-- The stops of the represented fragment (B1-D01, B4.3): a defined global stop, that of a `trap` that a plan executes, or the exhaustion of the stack before the O6 of a call
 (B5.7.1). A contract classifies the first one only: no interface can refuse the second one (`Engaged.Halts`). -/
@@ -184,6 +197,36 @@ structure Admits (g : Sig) (c : Nat) (t : Entering) (st : Shared) : Prop where
   check : EnterCheck st.S c (t.ceded g)
   encap : ∀ s : UnitShape, KPre c (.enter (t.ceded g) s : Demand Θ) st → Encap c (.enter (t.ceded g) s : Demand Θ) st
 
+/-! ## The contract of a task (B7.1; B6.15.2) -/
+
+/-- What fixes the use of the contract of a created context (B7.1; B7.3): the function that it serves, its creator, the operands of the launch and the state before its creation. Its identity
+is the first new one of this state (S2 C4). It is read on the actual creation, and nothing of it is predicted. -/
+structure TaskUse where
+  fn : Nat
+  creator : Nat
+  args : Entering
+  before : Shared
+
+/-- The identity of the context that the creation gives. -/
+def TaskUse.ctx (u : TaskUse) : Nat := u.before.S.C.length
+
+variable (Θ X) in
+/-- **The public contract of a function that a launch starts** (B7.1; B6.15.2). Its relations on the signature, the entry, the prefixes, the stops, the end and the bound are those of `pact`, read with the
+creator, the operands and the state before the creation: the precondition is that of the launch, and the outcome is `Reply.returned`, at the C7. The logical parameters are a function of the same data. The rest says
+what a neighbour can rely on:
+
+* `gives`: the guarantee of each step of the task, between its states;
+* `takes`: the interference that it tolerates;
+* `needs`: its entry needs, a leaf and a mode, up to the first synchronization that is relevant for each of them (B7.2.2);
+* `returns`: the parameters whose O3 is promised before the C7 (B7.2.3). -/
+structure Task where
+  pact : Pact Θ X
+  param : Nat → Entering → Shared → pact.Param
+  gives : pact.Param → Nat → Entering → Shared → Shared → Shared → Prop := fun _ _ _ _ _ _ => True
+  takes : pact.Param → Nat → Entering → Shared → Shared → Shared → Prop := fun _ _ _ _ _ _ => True
+  needs : pact.Param → Nat → Entering → Shared → List (Nat × Mode) := fun _ _ _ _ => []
+  returns : List Nat := []
+
 variable (Θ X) in
 /-- The resolved contracts of a program, by the name of the function, and the interference that the judgment allows around a context (B4.3, B1.7). -/
 structure Table where
@@ -191,5 +234,9 @@ structure Table where
   rely : Nat → Shared → Shared → Prop
   /-- The private association of a function with the operands and the state of its entry (B6.1.1; B6.12.4): what its code relies on beyond the public condition. It is checked where the function is selected, and it is no part of the interface. -/
   assoc : Nat → Nat → Entering → Shared → Prop := fun _ _ _ _ => True
+  /-- The contracts of the functions that a launch can start (B7.1; B6.15.2). -/
+  tasks : Nat → Option (Task Θ X) := fun _ => none
+  /-- The created contexts, each with the use of its contract (B7.1): a logical parameter of the judgment, for which every value is admitted. On an execution it is read on the actual creations. -/
+  cast : Nat → Option TaskUse := fun _ => none
 
 end Ern.ControlFlow

@@ -81,44 +81,68 @@ def EndedBy (S : SC) (c r a : Nat) : Prop :=
 
 /-! ## The places that a represented operation keeps (S1 §§60–73) -/
 
-/-- The boundary at which a represented request ends values (B2.3.2): O12, O13 and O7. -/
+/-- The boundary at which a represented request ends values (B2.3.2): O12, O13, O7 and C7. -/
 def Demand.boundary? : Demand Θ → Option Boundary
   | .endV p => some (.endV p)
   | .free p _ => some (.free p)
-  | .bootExit | .exit => some .exit
+  | .bootExit | .exit | .finish => some .exit
   | _ => none
 
 /-- A represented request without boundary spares every place (S1 §§60–68, §71, §72), an O4 those whose owner is
-not a part of its source (S1 §63). -/
-theorem labels_spare {S : SC} {c : Nat} {d : Demand Θ} {o : Obs} (hd : d.boundary? = none) (q : Nat)
-    (ht : ∀ a src a' dst, d = .transfer a src a' dst → ∀ pl, S.P[q]? = some pl → ¬ heldIn S.P src pl.owner) :
-    ∀ lbl ∈ labels S c d o, Spares S.P q lbl := by
+not a part of its source (S1 §63), and a creation C5 those whose owner is a part of none of its sources. -/
+theorem labels_spare {st : Shared} {c : Nat} {d : Demand Θ} {o : Obs} (hd : d.boundary? = none) (q : Nat)
+    (ht : ∀ a src a' dst, d = .transfer a src a' dst → ∀ pl, st.S.P[q]? = some pl → ¬ heldIn st.S.P src pl.owner)
+    (hv : ∀ ps s vs, d = .launch ps s vs → ∀ v ∈ vs, ∀ pl, st.S.P[q]? = some pl → ¬ heldIn st.S.P v.2.1 pl.owner) :
+    ∀ lbl ∈ labels st c d o, Spares st.S.P q lbl := by
   intro lbl hl
-  cases d <;> cases o <;> simp only [labels, Demand.boundary?, List.mem_singleton, List.not_mem_nil,
-    List.mem_map, reduceCtorEq] at hl hd <;> first
-    | exact hl.elim
-    | (subst hl; exact ht _ _ _ _ rfl)
-    | (subst hl; trivial)
-    | (obtain ⟨_, -, rfl⟩ := hl; trivial)
+  cases d with
+  | launch ps s vs =>
+    cases List.mem_singleton.1 hl
+    have : ∀ v ∈ boards st.S vs, ∀ pl, st.S.P[q]? = some pl → ¬ heldIn st.S.P v.1 pl.owner := fun v h => by
+      obtain ⟨w, hw, rfl⟩ := List.mem_map.1 h; exact hv ps s vs rfl w hw
+    unfold launchLabel
+    split
+    · trivial
+    · rename_i e; rw [e] at this; exact this
+  | mutex op =>
+    cases op <;> simp only [labels, List.mem_map] at hl <;> obtain ⟨_, -, rfl⟩ := hl <;> trivial
+  | finish => cases hd
+  | _ =>
+    cases o <;> simp only [labels, Demand.boundary?, List.mem_singleton, List.not_mem_nil,
+      List.mem_map, reduceCtorEq] at hl hd <;> first
+      | exact hl.elim
+      | (subst hl; exact ht _ _ _ _ rfl)
+      | (subst hl; trivial)
+      | (obtain ⟨_, -, rfl⟩ := hl; trivial)
 
-/-- Without O4 the owner has no part in it (S1 §§60–62, §§64–68, §71, §72). -/
-theorem labels_spare_plain {S : SC} {c : Nat} {d : Demand Θ} {o : Obs} (hd : d.boundary? = none)
-    (hn : ∀ a src a' dst, d ≠ .transfer a src a' dst) (q : Nat) : ∀ lbl ∈ labels S c d o, Spares S.P q lbl :=
-  labels_spare hd q fun _ _ _ _ e => absurd e (hn _ _ _ _)
+/-- Without O4, and without transfer in a creation, the owner has no part in it (S1 §§60–62, §§64–68, §71, §72; S2 C4). -/
+theorem labels_spare_plain {st : Shared} {c : Nat} {d : Demand Θ} {o : Obs} (hd : d.boundary? = none)
+    (hn : ∀ a src a' dst, d ≠ .transfer a src a' dst) (hl : ∀ ps s vs, d = .launch ps s vs → vs = []) (q : Nat) : ∀ lbl ∈ labels st c d o, Spares st.S.P q lbl :=
+  labels_spare hd q (fun _ _ _ _ e => absurd e (hn _ _ _ _)) fun _ _ _ e v h => by rw [hl _ _ _ e] at h; cases h
 
 /-- A represented request ends the use of a place only at one of its boundaries (B2.3.2; S1 §69, §70, §73). For an
-O4, which moves the owned storage, this rests on its preconditions (S1 §63.9). -/
+O4, which moves the owned storage, this rests on its preconditions (S1 §63.9), and likewise for a creation (S2 C4, C5). -/
 theorem effS_usable {S : SC} {c : Nat} {d : Demand Θ} (o : Obs) (hd : d.boundary? = none) {q : Nat}
     (ht : ∀ a src a' dst, d = .transfer a src a' dst → KInvCA S ∧ TransferPreC Θ.ks.toK S c src dst)
+    (hl : ∀ ps s vs, d = .launch ps s vs → KInvCA S ∧ LaunchPre Θ.ks.toK S c ps (s.at S.P.length) (boards S vs))
     (hu : S.flat.Usable q) : (effS S c d o).flat.Usable q := by
   by_cases hx : ∃ a src a' dst, d = .transfer a src a' dst
   · obtain ⟨a, src, a', dst, rfl⟩ := hx
     obtain ⟨hk, hp⟩ := ht _ _ _ _ rfl
     exact ((transfer_facts hk hp).2.2.2.1 q).2 hu
+  by_cases hy : ∃ ps s vs, d = .launch ps s vs
+  · obtain ⟨ps, s, vs, rfl⟩ := hy
+    obtain ⟨hk, hp⟩ := hl _ _ _ rfl
+    exact (launch_usable hk hp hu.lt).2 hu
   have hstay : ∀ q < S.P.length, Stays S (effS S c d o) q := by
     intro q hq
     cases d with
-    | endV | free | bootExit | exit => cases hd
+    | endV | free | bootExit | exit | finish => cases hd
+    | launch ps s vs => exact absurd ⟨_, _, _, rfl⟩ hy
+    | mutex op => cases op with
+      | acquire => unfold effS; dsimp only; split <;> exact ⟨rfl, rfl⟩
+      | unlock => unfold effS prospectiveUnlock releaseEff; dsimp only; split <;> exact ⟨rfl, rfl⟩
+      | _ => exact ⟨rfl, rfl⟩
     | alloc | bootEnter | enter =>
       exact ⟨(stays_shape (s := S.view c) hq).1, (stays_shape (s := S.view c) (h := .frame 0) (ls := []) hq).2⟩
     | release a => unfold effS releaseEff; dsimp only; split <;> exact ⟨rfl, rfl⟩
@@ -131,7 +155,12 @@ theorem effS_usable {S : SC} {c : Nat} {d : Demand Θ} (o : Obs) (hd : d.boundar
   have hfr : ∀ f, f ∈ S.frames → f ∈ (effS S c d o).frames := by
     intro f hf
     cases d with
-    | endV | free | bootExit | exit => cases hd
+    | endV | free | bootExit | exit | finish => cases hd
+    | launch ps s vs => exact absurd ⟨_, _, _, rfl⟩ hy
+    | mutex op => cases op with
+      | acquire => unfold effS; dsimp only; split <;> exact hf
+      | unlock => unfold effS prospectiveUnlock releaseEff; dsimp only; split <;> exact hf
+      | _ => exact hf
     | bootEnter ps ls | enter ps ls =>
       obtain ⟨e, he⟩ := SC.mem_frames.1 hf
       refine SC.mem_frames.2 ⟨e, ?_⟩
@@ -161,11 +190,11 @@ theorem effS_usable {S : SC} {c : Nat} {d : Demand Θ} (o : Obs) (hd : d.boundar
 
 /-! ## The first landing (B2.6.1–2, B2.8.1, step 5) -/
 
-/-- Without O4 no precondition has a part in it (B2.3.2; S1 §69, §70, §73). -/
+/-- Without O4 nor creation no precondition has a part in it (B2.3.2; S1 §69, §70, §73). -/
 theorem effS_usable_plain {S : SC} {c : Nat} {d : Demand Θ} (o : Obs) (hd : d.boundary? = none)
-    (hn : ∀ a src a' dst, d ≠ .transfer a src a' dst) {q : Nat} (hu : S.flat.Usable q) :
+    (hn : ∀ a src a' dst, d ≠ .transfer a src a' dst) (hl : ∀ ps s vs, d ≠ .launch ps s vs) {q : Nat} (hu : S.flat.Usable q) :
     (effS S c d o).flat.Usable q :=
-  effS_usable o hd (fun _ _ _ _ e => absurd e (hn _ _ _ _)) hu
+  effS_usable o hd (fun _ _ _ _ e => absurd e (hn _ _ _ _)) (fun _ _ _ e => absurd e (hl _ _ _)) hu
 
 /-- The closing by `w` that a control performs, with the activations `D` that it leaves, the innermost first,
 and the continuations `K` that it keeps (B2.8.1, `ExitPath`): a transfer, or the normal end of one
@@ -643,7 +672,7 @@ theorem names_removed {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawfu
     · rw [hev] at hmv
       cases hmv with
       | @retire ph env pay w A k n hu hn =>
-        have hq₂ := step_control hσa hs hqa hu (by simp) hk
+        have hq₂ := step_control hE hσa hs hqa hu (by simp) (by simp) hk
         refine ⟨ha, σa, a, _, hb', _, w, A, rfl, hqa, rfl, rfl, hn, hs, ⟨_, hq₂, rfl⟩, fun x hx => ?_⟩
         refine unbound_or_rebinds hE h₂ (fun σ' h' => ?_) hq₂ hu.begun ?_ hq₁
         · cases h'; exact controlLive_step hE hσa hs
@@ -668,11 +697,12 @@ theorem actions_resolved {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.La
     rw [hsel] at this; cases this
 
 /-- Every represented operation of a history has had the check of its boundary (B2.3.2). The premise bears on the
-O4 of the history alone; the inherited invariant gives it. -/
+O4 and the creations of the history alone; the inherited invariant gives it. -/
 theorem obligations_checked {P : Program Θ X} {E : Ext Θ X} {m : Mach}
     {h : List (Config (Ctl Θ X) × Act Θ X)} {s s' : RunState (Ctl Θ X)}
     (hr : Run (Step P E m) s h s')
-    (ht : ∀ σa c a src a' dst o ls n, (σa, .op c (.core (.transfer a src a' dst)) o ls n) ∈ h → KInvCA σa.st.S) :
+    (ht : ∀ σa c a src a' dst o ls n, (σa, .op c (.core (.transfer a src a' dst)) o ls n) ∈ h → KInvCA σa.st.S)
+    (hv : ∀ σa c ps s vs o ls n, (σa, .op c (.core (.launch ps s vs)) o ls n) ∈ h → KInvCA σa.st.S) :
     ObligationsChecked h := by
   intro σa c d o ls n hm q he
   obtain ⟨s₁, hs⟩ := hr.step_of hm
@@ -691,17 +721,19 @@ theorem obligations_checked {P : Program Θ X} {E : Ext Θ X} {m : Mach}
     exfalso
     rcases he with he | he
     · cases d <;> first | exact he | cases hd
-    · refine he.2 (effS_usable .none hd (fun a src a' dst e => ?_) he.1)
-      subst e; exact ⟨ht _ _ _ _ _ _ _ _ _ hm, hleg.1⟩
+    · refine he.2 (effS_usable .none hd (fun a src a' dst e => ?_) (fun ps s vs e => ?_) he.1)
+      · subst e; exact ⟨ht _ _ _ _ _ _ _ _ _ hm, hleg.1⟩
+      · subst e; exact ⟨hv _ _ _ _ _ _ _ _ hm, hleg.1⟩
   | some k =>
     refine ⟨k, rfl, ?_⟩
     cases d <;> cases hd <;> exact hleg.2.2 q hlt he
 
-/-- For a history without O4 the invariant has no part in it (B2.3.2). -/
+/-- For a history without O4 nor creation the invariant has no part in it (B2.3.2). -/
 theorem obligations_checked_plain {P : Program Θ X} {E : Ext Θ X} {m : Mach}
     {h : List (Config (Ctl Θ X) × Act Θ X)} {s s' : RunState (Ctl Θ X)} (hr : Run (Step P E m) s h s')
-    (hn : ∀ σa c a src a' dst o ls n, (σa, .op c (.core (.transfer a src a' dst)) o ls n) ∉ h) : ObligationsChecked h :=
-  obligations_checked hr fun _ _ _ _ _ _ _ _ _ hm => absurd hm (hn _ _ _ _ _ _ _ _ _)
+    (hn : ∀ σa c a src a' dst o ls n, (σa, .op c (.core (.transfer a src a' dst)) o ls n) ∉ h)
+    (hv : ∀ σa c ps s vs o ls n, (σa, .op c (.core (.launch ps s vs)) o ls n) ∉ h) : ObligationsChecked h :=
+  obligations_checked hr (fun _ _ _ _ _ _ _ _ _ hm => absurd hm (hn _ _ _ _ _ _ _ _ _)) fun _ _ _ _ _ _ _ _ hm => absurd hm (hv _ _ _ _ _ _ _ _)
 
 /-- B2.8.3, B8.1: at the first landing of a closing, whatever the interleaving, the six components hold on the
 landing state. The premises are those of the entry: a well-formed start of the user code, the inherited invariant
@@ -758,7 +790,7 @@ theorem closed_at_landing {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.L
     obtain ⟨s₁, h₁, -, -⟩ := (he ▸ hrun).at
     exact run_kInvCA hE hdd h₁ hk
   refine ⟨fun i hi => storage_ended hE hrun hσ hq₀ h0 (hret' i hi), hkI, fun i hi u hu => ?_,
-    obligations_checked hrun fun _ _ _ _ _ _ _ _ _ hm => hkA hm, fun i hi => ?_, hkept,
+    obligations_checked hrun (fun _ _ _ _ _ _ _ _ _ hm => hkA hm) fun _ _ _ _ _ _ _ _ hm => hkA hm, fun i hi => ?_, hkept,
     fun i hi => names_removed hE hl.run hσ' hq hbeg (hret i hi) hl.control,
     fun i hi => ⟨hnotK i hi, fun h' s hr' => ?_⟩, hland.resumed, ?_⟩
   · obtain ⟨-, hdead⟩ := storage_ended hE hrun hσ hq₀ h0 (hret' i hi)
@@ -852,21 +884,11 @@ theorem step_stack {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m
     | @op d q₀ r o out hq₀ hr ho hout =>
       simp only [Act.ctx] at hq hq' hreg ⊢
       rw [hq] at hq₀; cases hq₀
-      have hne : ∀ e q₂, out.fresh = some (e, q₂) → e ≠ d := by
-        rintro e q₂ hf rfl
-        cases r with
-        | core _ => obtain ⟨-, -, -, -, hn, -⟩ := hout; rw [hn] at hf; cases hf
-        | ext x args => exact hreg (hE.fresh _ _ _ _ _ _ _ _ hout hf)
-      have h' : setAt σ.Q d (if out.retire then none else some (resume P q out.w)) d = some q' := by
-        rw [← hq']
-        unfold Config.next CtlChange.apply
-        cases hf : out.fresh with
-        | none => rfl
-        | some eq => exact (setAt_ne _ _ (Ne.symm (hne eq.1 eq.2 hf))).symm
+      have h' := (next_self hE hσ hq hr hout (st := out.st)).symm.trans hq'
       have hret : out.retire = false ∧ q' = resume P q out.w := by
         cases hrt : out.retire with
-        | false => rw [hrt] at h'; simp [setAt] at h'; exact ⟨rfl, h'.symm⟩
-        | true => rw [hrt] at h'; simp [setAt] at h'
+        | false => rw [hrt] at h'; exact ⟨rfl, (Option.some.inj h').symm⟩
+        | true => rw [hrt] at h'; cases h'
       obtain ⟨hret, rfl⟩ := hret
       by_cases hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
       · exfalso
@@ -884,7 +906,7 @@ theorem step_stack {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m
         | ext x args => exact .inl ⟨hF.stack _ _ _ _ _ _ hout d hreg fun _ => hret, (hfr.2 _ _ rfl).1 _⟩
         | core d' =>
           have hw := outRel_core hout
-          obtain ⟨res, hsucc, -⟩ := hout
+          obtain ⟨res, hsucc, -, -, -, hrt⟩ := hout
           have hst := succ_stk hk hsucc
           have hfr := hfr.1 d' rfl σ.st.S o
           show (out.st.S.stk d = _ ∧ _) ∨ (out.st.S.stk d = _ ∧ _) ∨ ∃ f, _ ∧ out.st.S.stk d = _
@@ -902,6 +924,8 @@ theorem step_stack {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m
             refine .inr (.inr ⟨I.frame, ?_, by simpa using hst.2 d⟩)
             show (framesOf q.kont).map (·.frame) = _
             rw [hk']; rfl
+          | launch ps s vs => exact .inl ⟨hst d (Nat.ne_of_lt (lifeOf_ne_none.1 hreg)), hfr⟩
+          | finish => rw [hrt] at hret; cases hret
           | _ => exact .inl ⟨hst d, hfr⟩
   · rw [step_keeps hE hs hc hreg, hq] at hq'; cases hq'
     refine .inl ⟨?_, rfl⟩
@@ -917,7 +941,7 @@ theorem step_stack {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m
         obtain ⟨res, hsucc, -⟩ := hout
         have hst := succ_stk hk hsucc
         show out.st.S.stk c = _
-        cases d' <;> first | exact hst c | exact (hst.2 c).trans (ite_eq_right hcd)
+        cases d' <;> first | exact hst c | exact (hst.2 c).trans (ite_eq_right hcd) | exact hst c hcd | exact hst c (Nat.ne_of_lt (lifeOf_ne_none.1 hreg))
 
 /-- **The stack of a context and its open invocations** (B2.9.1, B4.6.1; S2 C2, C6), on every prefix of every execution, from
 any point of the user code of the context, inside a call or not: the activation stack is made of the frames of the open

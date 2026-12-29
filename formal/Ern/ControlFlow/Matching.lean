@@ -103,7 +103,7 @@ theorem valued_step {done l : List (SiteStage Θ Empty)} {au : List (Nat × Nat)
       · rw [List.map_cons] at h₁
         obtain ⟨h₁, -⟩ := List.cons.inj h₁
         rw [h₃] at h₁; cases h₁
-  · cases Option.some.inj ((hq'.symm.trans (others_same h c (Ne.symm hac))).trans hq); exact hs
+  · cases Option.some.inj (hq'.symm.trans (others_kept hi.live h (Ne.symm hac) hq)); exact hs
 
 /-- **The acquisition of a reservation in the history** (B5.4.1; B6.3.4, points 1 to 5): the activation of the protocol, at the stage that writes the operand `o` and the name `y`, has performed the O1 `Observe` on the authority `b` and the place `p` that `o` designates there; its fresh identity is `e`,
 bound to `y`, held by the frame `f`; and `o` still designates them for the protocol. -/

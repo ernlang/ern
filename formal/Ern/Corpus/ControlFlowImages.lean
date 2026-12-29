@@ -77,6 +77,7 @@ def onHead (φ : LVal → LVal) : Head Θ X → Head Θ X
   | .pin d => .pin (onOpd φ d)
   | .unpin d t => .unpin (onOpd φ d) (onOpd φ t)
   | .fin e => .fin (onEnd φ e)
+  | .mutex o => .mutex (o.map (onOpd φ))
   | .ext x args => .ext x (args.map (onOpd φ))
 
 /-- The plan with its literals changed by `φ`. -/
@@ -94,6 +95,7 @@ def onPlan (φ : LVal → LVal) : Plan Θ X → Plan Θ X
   | .register d q => .register (onAct φ d) (onPlan φ q)
   | .edge w q r => .edge w (onPlan φ q) (onPlan φ r)
   | .call c => .call (onCall φ c)
+  | .launch c x => .launch (onCall φ c) x
 
 theorem rebase_opd {a p : Nat} (o : Opd) : o.rebase a p = onOpd (LVal.rebase a p) o := by cases o <;> rfl
 theorem rebase_end {a p : Nat} (e : EndOp) : e.rebase a p = onEnd (LVal.rebase a p) e := by cases e <;> simp [EndOp.rebase, onEnd, rebase_opd]
@@ -101,12 +103,15 @@ theorem rebase_scope {a p : Nat} (d : ScopeDecl) : d.rebase a p = onScope (LVal.
 theorem rebase_act {a p : Nat} (d : ActDecl) : d.rebase a p = onAct (LVal.rebase a p) d := by simp [ActDecl.rebase, onAct, rebase_opd, rebase_scope]
 theorem rebase_callee {a p : Nat} (f : Callee) : f.rebase a p = onCallee (LVal.rebase a p) f := by cases f <;> simp [Callee.rebase, onCallee, rebase_opd]
 theorem rebase_call {a p : Nat} (c : Call) : c.rebase a p = onCall (LVal.rebase a p) c := by simp [Call.rebase, onCall, rebase_opd, rebase_callee]
-theorem rebase_head {a p : Nat} (h : Head Θ X) : h.rebase a p = onHead (LVal.rebase a p) h := by cases h <;> simp [Head.rebase, onHead, rebase_opd, rebase_end]
+theorem rebase_head {a p : Nat} (h : Head Θ X) : h.rebase a p = onHead (LVal.rebase a p) h := by
+  cases h with
+  | mutex o => cases o <;> simp [Head.rebase, onHead, MutexOp.map, rebase_opd]
+  | _ => simp [Head.rebase, onHead, rebase_opd, rebase_end]
 theorem rebase_plan {a p : Nat} : ∀ q : Plan Θ X, q.rebase a p = onPlan (LVal.rebase a p) q
   | .skip | .trap => rfl
   | .op _ _ q r | .seq q r | .cond _ q r | .edge _ q r => by simp [Plan.rebase, onPlan, rebase_plan q, rebase_plan r, rebase_head, rebase_opd]
   | .loop q | .block _ _ q | .scope _ q | .register _ q => by simp [Plan.rebase, onPlan, rebase_plan q, rebase_scope, rebase_act]
-  | .exit _ _ | .intro _ _ | .call _ => by simp [Plan.rebase, onPlan, rebase_opd, rebase_call]
+  | .exit _ _ | .intro _ _ | .call _ | .launch _ _ => by simp [Plan.rebase, onPlan, rebase_opd, rebase_call]
 
 /-! ## Two changes of the literals that agree -/
 
@@ -135,7 +140,7 @@ def planAll (P : LVal → Bool) : Plan Θ X → Bool
   | .scope d q => scopeAll P d && planAll P q
   | .intro _ o => Opd.All P o
   | .register _ _ => false
-  | .call c => callAll P c
+  | .call c | .launch c _ => callAll P c
 
 section
 variable {φ ψ : LVal → LVal} {P : LVal → Bool} (h : ∀ v, P v = true → φ v = ψ v)
@@ -163,6 +168,10 @@ theorem head_agree {hd : Head Θ X} (hh : headAll P hd = true) : onHead φ hd = 
     simp only [onHead]; rw [one (.head _)]
     exact congrArg _ (List.map_congr_left fun r hr => List.map_congr_left fun o ho => one (.tail _ (List.mem_flatten.2 ⟨r, hr, ho⟩)))
   | fin e => cases e <;> (simp only [onHead, onEnd]; rw [one (.head _)])
+  | mutex o =>
+    cases o with
+    | unlock m g => simp only [onHead, MutexOp.map]; rw [one (.head _), one (.tail _ (.head _))]
+    | _ => simp only [onHead, MutexOp.map]; rw [one (.head _)]
 
 theorem scope_agree {d : ScopeDecl} (hd : scopeAll P d = true) : onScope φ d = onScope ψ d := by
   unfold scopeAll at hd
@@ -203,7 +212,7 @@ theorem plan_agree : ∀ q : Plan Θ X, planAll P q = true → onPlan φ q = onP
   | .exit _ o, hq => by simp only [onPlan]; rw [opt_agree h hq]
   | .scope d q, hq => by simp only [planAll, Bool.and_eq_true] at hq; simp only [onPlan]; rw [scope_agree h hq.1, plan_agree q hq.2]
   | .intro _ o, hq => by simp only [onPlan]; rw [opd_agree h hq]
-  | .call c, hq => by simp only [onPlan]; rw [call_agree h hq]
+  | .call c, hq | .launch c _, hq => by simp only [onPlan]; rw [call_agree h hq]
 end
 
 /-! ## Two changes, one after the other -/
@@ -218,12 +227,15 @@ theorem call_twice {φ ψ : LVal → LVal} (c : Call) : onCall φ (onCall ψ c) 
   have : onCallee φ (onCallee ψ c.fn) = onCallee (φ ∘ ψ) c.fn := by cases c.fn <;> simp [onCallee, opd_twice]
   have : c.args.map (fun e => (e.1, onOpd φ (onOpd ψ e.2))) = c.args.map fun e => (e.1, onOpd (φ ∘ ψ) e.2) := List.map_congr_left fun e _ => by rw [opd_twice]
   simp_all [onCall, Function.comp_def, opd_twice]
-theorem head_twice {φ ψ : LVal → LVal} (h : Head Θ X) : onHead φ (onHead ψ h) = onHead (φ ∘ ψ) h := by cases h <;> simp [onHead, opd_twice, end_twice]
+theorem head_twice {φ ψ : LVal → LVal} (h : Head Θ X) : onHead φ (onHead ψ h) = onHead (φ ∘ ψ) h := by
+  cases h with
+  | mutex o => cases o <;> simp [onHead, MutexOp.map, opd_twice]
+  | _ => simp [onHead, opd_twice, end_twice]
 theorem plan_twice {φ ψ : LVal → LVal} : ∀ q : Plan Θ X, onPlan φ (onPlan ψ q) = onPlan (φ ∘ ψ) q
   | .skip | .trap => rfl
   | .op _ _ q r | .seq q r | .cond _ q r | .edge _ q r => by simp [onPlan, plan_twice q, plan_twice r, head_twice, opd_twice]
   | .loop q | .block _ _ q | .scope _ q | .register _ q => by simp [onPlan, plan_twice q, scope_twice, act_twice]
-  | .exit _ _ | .intro _ _ | .call _ => by simp only [onPlan, opt_twice, opd_twice, call_twice]
+  | .exit _ _ | .intro _ _ | .call _ | .launch _ _ => by simp only [onPlan, opt_twice, opd_twice, call_twice]
 
 /-! ## The code of a function in its frame (B4.5.1) -/
 

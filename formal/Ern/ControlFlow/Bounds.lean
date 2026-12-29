@@ -84,13 +84,13 @@ variable {m : Mach} {c : Nat} {D₀ : Dom Θ Empty} {Out₀ : Outs D₀} {P : Pr
 new dependences of every survivor in the state where the caller resumes. No bound is a premise: a contract without one permits no retention. The state `st` before the call is the actual one: the history has the record of the O6 of this invocation, from `st`, which creates its frame and yields the
 authorities of `t`. The operands `t` are related to those of the site by these authorities, whose places satisfied the public condition of the O6. -/
 theorem modular_covered (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ Empty} {σ₀ σ σ' : Config (Ctl Θ Empty)} (h₀ : Launched P m c D₀ Out₀ A p σ₀)
-    {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ))
+    {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ)) (hρ : Enrolled D₀.cast P c h)
     {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op c (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty} {I : Invocation}
     {k : List (Kont Θ Empty)} (hq : σ.Q c = some q) (hk : q.kont = .frame I :: k) {K : Pact Θ Empty}
     (hK : D₀.pacts I.fn = some K) : ∃ (lam : K.Param) (t : Entering) (st : Shared), st.S.nF = I.frame ∧ t.ceded K.sig = I.ceded ∧ Admits (Θ := Θ) K.sig c t st ∧
       (∃ (F : Func Θ Empty) (o : Obs) (st₁ : Shared) (rs rs' : List (Rec Θ Empty)), records h σ.st = rs ++ Rec.of c (.enter (t.ceded F.sig) F.frame) o st st₁ :: rs') ∧
       ∃ i, K.sig.Gives t σ'.st i ∧ Covers Θ (K.bound i lam c t st) st σ'.st := by
-  obtain ⟨e, h', os, q₁, q', I₁, k₁, hq₁, -, hm, hk₁, hf, hp, -, ⟨i, hgives, hpost⟩, -⟩ := modular_resumes hdd h₀ hr hR hs
+  obtain ⟨e, h', os, q₁, q', I₁, k₁, hq₁, -, hm, hk₁, hf, hp, -, ⟨i, hgives, hpost⟩, -⟩ := modular_resumes hdd h₀ hr hR hρ hs
   cases Option.some.inj (hq.symm.trans hq₁)
   rw [hk] at hk₁; cases hk₁
   have hn := hm.contracts
@@ -123,7 +123,7 @@ theorem records_before (hdd : DDSound Θ.ks.toK) : ∀ {h : List (Config (Ctl Θ
 
 /-- **The coverage of the destination and of the places that the operands designate** (B4.7.2), which `modular_covered` contains: each dependence of such a survivor was there before the call, or is declared, or is an anchor that an O7 has put in the place of one that did not survive it (`covers_exposed`). -/
 theorem modular_exposed (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ Empty} {σ₀ σ σ' : Config (Ctl Θ Empty)} (h₀ : Launched P m c D₀ Out₀ A p σ₀)
-    {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ))
+    {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ)) (hρ : Enrolled D₀.cast P c h)
     {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op c (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty} {I : Invocation}
     {k : List (Kont Θ Empty)} (hq : σ.Q c = some q) (hk : q.kont = .frame I :: k) {K : Pact Θ Empty}
     (hK : D₀.pacts I.fn = some K) : ∃ (lam : K.Param) (t : Entering) (st : Shared), st.S.nF = I.frame ∧ t.ceded K.sig = I.ceded ∧
@@ -131,7 +131,7 @@ theorem modular_exposed (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ E
       ∃ i, K.sig.Gives t σ'.st i ∧ ∀ s, Exposed K.sig t st σ'.st s → (∀ q, s = .place q → σ'.st.S.flat.Usable q) → ∀ x, Actual Θ σ'.st s x →
         Actual Θ st s x ∨ K.bound i lam c t st s x ∨ (∃ q, s = .place q ∧ (K.bound i lam c t st).Within σ'.st.S q x) ∨
           ∃ q r x₀ x₁, s = .place q ∧ x = .anchor x₁ ∧ Belongs st.S q r ∧ x₀ ∈ st.S.D r ∧ x₀ ≠ x₁ ∧ Renewed st σ'.st x₀ x₁ := by
-  obtain ⟨lam, t, st, g₁, g₂, ga, g₃, i, hi, hc⟩ := modular_covered hdd h₀ hr hR hs hq hk hK
+  obtain ⟨lam, t, st, g₁, g₂, ga, g₃, i, hi, hc⟩ := modular_covered hdd h₀ hr hR hρ hs hq hk hK
   refine ⟨lam, t, st, g₁, g₂, g₃, i, hi, fun s hsv hu x hx => ?_⟩
   obtain ⟨F, o₀, st₁, rs, rs', hrs⟩ := g₃
   obtain ⟨hk₀, he⟩ := (records_before hdd hr h₀.kernel).2 (Rec.of c (.enter (t.ceded F.sig) F.frame) o₀ st st₁) (by rw [hrs]; simp)
@@ -143,13 +143,13 @@ theorem modular_exposed (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ E
 
 /-- The same coverage for a callee without channel (B4.3): its only outcome is the return. -/
 theorem modular_covered_plain (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ Empty} {σ₀ σ σ' : Config (Ctl Θ Empty)} (h₀ : Launched P m c D₀ Out₀ A p σ₀)
-    {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ))
+    {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ)) (hρ : Enrolled D₀.cast P c h)
     {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op c (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty} {I : Invocation}
     {k : List (Kont Θ Empty)} (hq : σ.Q c = some q) (hk : q.kont = .frame I :: k) {K : Pact Θ Empty}
     (hK : D₀.pacts I.fn = some K) (hch : K.sig.channel = none) : ∃ (lam : K.Param) (t : Entering) (st : Shared), st.S.nF = I.frame ∧ t.ceded K.sig = I.ceded ∧ Admits (Θ := Θ) K.sig c t st ∧
       (∃ (F : Func Θ Empty) (o : Obs) (st₁ : Shared) (rs rs' : List (Rec Θ Empty)), records h σ.st = rs ++ Rec.of c (.enter (t.ceded F.sig) F.frame) o st st₁ :: rs') ∧
       Covers Θ (K.bound .returned lam c t st) st σ'.st := by
-  obtain ⟨lam, t, st, g₁, g₂, ga, g₃, i, hi, hc⟩ := modular_covered hdd h₀ hr hR hs hq hk hK
+  obtain ⟨lam, t, st, g₁, g₂, ga, g₃, i, hi, hc⟩ := modular_covered hdd h₀ hr hR hρ hs hq hk hK
   cases (Sig.gives_plain hch).1 hi
   exact ⟨lam, t, st, g₁, g₂, ga, g₃, hc⟩
 

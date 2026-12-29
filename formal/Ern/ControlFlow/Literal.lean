@@ -113,7 +113,7 @@ theorem path_ways {z : Option Nat} {p : Plan Θ X} {is : List (Item Θ X)} {R : 
     (opMore := fun _ ih w h => ih w h) (seqLeft := fun _ _ ih w h => List.mem_append_left _ (ih w h)) (seqRight := fun _ _ _ ih w h => List.mem_append_right _ (ih w h))
     (condTrue := fun _ ih w h => List.mem_append_left _ (ih w h)) (condFalse := fun _ ih w h => List.mem_append_right _ (ih w h)) (edge := fun _ ih w h => List.mem_append_right _ (ih w h))
     (loopLeave := fun _ _ ih w h => ih w h) (loopNext := fun _ _ _ ih w h => ih w h) (block := fun _ hn ih w h => List.mem_filter.2 ⟨ih w h, decide_eq_true (hn w h)⟩)
-    (blockTarget := fun _ _ _ _ h => nomatch h) (exit := fun w h => by cases h; exact .head _) (intro := fun _ h => nomatch h) (register := fun _ h => nomatch h) (call := fun _ h => nomatch h)
+    (blockTarget := fun _ _ _ _ h => nomatch h) (exit := fun w h => by cases h; exact .head _) (intro := fun _ h => nomatch h) (register := fun _ h => nomatch h) (call := fun _ h => nomatch h) (launch := fun _ h => nomatch h)
     (scopeCut := fun _ _ _ h => nomatch h) (scope := fun {_ _ _ _ _ _ w' b} _ _ ih _ w h => ih w (by cases b with | true => exact h | false => cases h))
     (fun _ _ _ _ => trivial) trivial trivial (fun _ _ => trivial) (fun _ _ _ _ => trivial) (fun _ _ => trivial) h
   exact H w he.symm

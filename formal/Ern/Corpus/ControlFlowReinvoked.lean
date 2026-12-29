@@ -74,7 +74,7 @@ theorem refused_uninvocable {P : Program Θk Empty} {m : Mach} {l : List Event} 
     cases hr' : request P q with
     | none => rw [hr'] at h₁; cases h₁
     | some r =>
-      rcases request_user hu hr' with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨cl'', t', h, he, rfl⟩ | ⟨_, _, h, -⟩ <;> rw [hc] at h <;> cases h
+      rcases request_user hu hr' with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨cl'', t', h, he, rfl⟩ | ⟨_, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨-, h, -⟩ <;> rw [hc] at h <;> cases h
       rw [hr'] at h₁
       exact hne _ _ (Option.some.inj h₁).symm
 

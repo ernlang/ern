@@ -39,7 +39,7 @@ variable {Γ : Decls} {K : Skel} {Θ : Contracts} {G : Rules} {N : NKey → Prop
 
 /-- A demand of the user code inside one invocation: its context keeps its frames (B1.6, B4.6.1). -/
 def Demand.Inner : Demand Θ → Prop
-  | .bootDerive _ _ _ | .bootEnter _ _ | .bootExit | .enter _ _ | .exit | .join _ => False
+  | .bootDerive _ _ _ | .bootEnter _ _ | .bootExit | .enter _ _ | .exit | .join _ | .launch _ _ _ | .finish | .mutex _ => False
   | _ => True
 
 include hG hp in
@@ -56,7 +56,7 @@ theorem Rep.next {r : Demand Θ} {o : Obs} {w : Edge × Option LVal} (hs : Succ 
   have hi : ContentInv Θ st' := ⟨lrun_kInvCA hG.disjoint (succ_trace hs).restricted.run hp.inv.kernel, h₂, h₁⟩
   refine ⟨htr.names, htr.roles, hk, ⟨?_, by rw [hstk]; exact hp.solo.short, fun d hd => by rw [hstk]; exact hp.solo.alone d hd⟩, hi, ?_, hv, hd⟩
   · exact SC.live_of_stk (by rw [hstk]; exact hp.framesC.nonempty 0 hp.solo.live)
-  · obtain ⟨-, -, -, -, h, -⟩ := hs; rw [h]; exact hp.lib
+  · obtain ⟨-, -, -, -, h, -⟩ := hs; rw [h]; cases r <;> first | exact hp.lib | exact hr.elim
 
 /-- The state after a successful demand (B1.1.6): the declared effects on the kernel state and the contents. -/
 theorem succ_parts {r : Demand Θ} {o : Obs} {w : Edge × Option LVal} (hs : Succ 0 r st o w st') :

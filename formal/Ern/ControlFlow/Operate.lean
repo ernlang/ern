@@ -114,6 +114,7 @@ theorem Rep.head {i : Nat} {h : Head Θ Empty} {x : Option Nat} {a f : Plan Θ E
   | ext y => exact y.elim
   | join d => exact absurd (ho (.unsupported, .ff) (by simp [demands])) Query.true_ff
   | follow d s => exact absurd (ho (.unsupported, .ff) (by simp [demands])) Query.true_ff
+  | mutex op => exact absurd (ho (.unsupported, .ff) (by simp [demands])) Query.true_ff
   | value τ v =>
     have hdm : G.domain i = true := Query.true_when.1 (ho (.contract, _) (by simp only [demands]; exact List.mem_singleton_self _))
     refine ⟨.value τ v, rfl, ⟨trivial, encap_of_no_entry hp.lib trivial, hf.value τ v rfl hdm⟩, id, noUncovered rfl trivial, fun ob w st' _ hs' => ⟨ρ, ?_, .refl⟩⟩
@@ -361,6 +362,10 @@ theorem Track.still (hT : Track Γ G D ρ val n q st t) (ho : ∀ c ∈ D.obls �
       obtain ⟨i, p₀, rfl, hi, hi', hr, hp⟩ := hc.run nofun
       cases Plan.placed_inv hr hp
       exact absurd (hsh _ (by simp only [shaped, hi', Plan.skel]; exact List.mem_singleton_self _)) Query.true_ff
+    | launch cl x =>
+      obtain ⟨i, p₀, rfl, hi, hi', hr, hp⟩ := hc.run nofun
+      cases Plan.placed_inv hr hp
+      exact absurd (hsh _ (by simp only [shaped, hi', Plan.skel]; exact List.mem_singleton_self _)) Query.true_ff
     | trap => exact .inr (.inl rfl)
     | op h x a f =>
       obtain ⟨i, p₀, rfl, hi, hi', hr, hp⟩ := hc.run nofun
@@ -533,7 +538,7 @@ theorem head_caller {K : Skel} {i : Nat} {h : Head Θ Empty} {x : Option Nat} {w
     | fin e => cases e with
       | endV => exact ending_caller
       | release => exact fun _ h => nomatch h
-    | release | follow => exact fun _ h => nomatch h
+    | release | follow | mutex => exact fun _ h => nomatch h
     | derive d m =>
       refine also (giving_caller (fun k e he => ?_) newRight_caller)
       simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_map] at he
@@ -627,12 +632,22 @@ theorem Track.request {P : Program Θ Empty} (hT : Track Γ G D ρ val n q st t)
         | _ => simp [Head.request, Option.bind_eq_some_iff] at h₁
       have hnb := head_not_boot h₁
       have hnc := head_not_call h₁
+      have hns := head_stays h₁
+      have hnm : ∀ op, d ≠ .mutex op := by
+        rintro op rfl
+        cases h with
+        | mutex => exact absurd (ho (.unsupported, .ff) (mem_obls (by rw [hn]; simp only; rw [hhd]; simp [demands]))) Query.true_ff
+        | fin e =>
+          cases e <;>
+            (simp only [Head.request, EndOp.request, Option.map_map, Option.map_eq_some_iff] at h₁; obtain ⟨_, -, h⟩ := h₁; cases h)
+        | _ => simp [Head.request, Option.bind_eq_some_iff] at h₁
       cases d <;> first
-        | trivial | exact absurd rfl (hnj _) | exact absurd trivial hnb | exact absurd rfl (hnc.1 _ _) | exact absurd rfl hnc.2
+        | trivial | exact absurd rfl (hnj _) | exact absurd rfl (hnm _) | exact absurd trivial hnb | exact absurd rfl (hnc.1 _ _) | exact absurd rfl hnc.2 | exact absurd hns id
     refine ⟨d, hreq, h₂, h₃, fun ob w st' had hs' => ?_⟩
     obtain ⟨ρ', h₅, h₆⟩ := h₄ ob w st' had hs'
     have hw := (succ_parts hs').2.2.1
-    rcases hT.at_.done (P := P) (S := st.S) (o := ob) (obls_no_call ho) hu hreq with ⟨-, -, hnn, -⟩ | ⟨e, he, hat, -, hiss⟩
+    rcases hT.at_.done (P := P) (S := st.S) (o := ob) (obls_no_call ho) hu hreq with ⟨-, -, hnn, -⟩ | ⟨-, -, hnn⟩ | ⟨e, he, hat, -, hiss⟩
+    · rw [hnn] at hn; cases hn
     · rw [hnn] at hn; cases hn
     rw [← hw] at hat hiss
     refine ⟨e, he, ρ', bound val x w.2, ?_⟩
@@ -675,7 +690,8 @@ theorem Track.request {P : Program Θ Empty} (hT : Track Γ G D ρ val n q st t)
     obtain ⟨g₁, g₂⟩ := hS.room _ _ _ hreq
     refine ⟨_, hreq, ⟨g₁, encap_of_no_entry hT.rep.lib g₁, trivial⟩, g₂, fun ob w st' _ hs' => ?_⟩
     have hw : w = (.normal, some (.desig st.S.A.length st.S.P.length)) := (succ_parts hs').2.2.1
-    rcases hT.at_.done (P := P) (S := st.S) (o := ob) (obls_no_call ho) hu hreq with ⟨-, -, hnn, -⟩ | ⟨e, he, hat, -, -⟩
+    rcases hT.at_.done (P := P) (S := st.S) (o := ob) (obls_no_call ho) hu hreq with ⟨-, -, hnn, -⟩ | ⟨-, -, hnn⟩ | ⟨e, he, hat, -, -⟩
+    · rw [hnn] at hn; cases hn
     · rw [hnn] at hn; cases hn
     rw [← (succ_parts hs').2.2.1] at hat
     obtain ⟨hv₁, hv₂, -⟩ := vacant_true h₆
@@ -733,7 +749,8 @@ theorem Track.request {P : Program Θ Empty} (hT : Track Γ G D ρ val n q st t)
       cases ph <;> first | exact hu.elim | (show (e.request env).map Req.core = _; rw [h₁]; rfl)
     refine ⟨d, hreq, h₂, h₃, fun ob w st' _ hs' => ?_⟩
     have hw : w = (.normal, none) := (succ_parts hs').2.2.1.trans (h₄ _ _)
-    rcases hT.at_.done (P := P) (S := st.S) (o := ob) (obls_no_call ho) hu hreq with ⟨-, -, hnn, -⟩ | ⟨e', he, hat, -, -⟩
+    rcases hT.at_.done (P := P) (S := st.S) (o := ob) (obls_no_call ho) hu hreq with ⟨-, -, hnn, -⟩ | ⟨-, -, hnn⟩ | ⟨e', he, hat, -, -⟩
+    · rw [hnn] at hn; cases hn
     · rw [hnn] at hn; cases hn
     rw [← (succ_parts hs').2.2.1] at hat
     refine ⟨e', he, ρ, val, ?_⟩
@@ -761,7 +778,8 @@ theorem Track.request {P : Program Θ Empty} (hT : Track Γ G D ρ val n q st t)
       cases ph <;> first | exact hu.elim | (show A.unit.map _ = _; rw [hAu]; rfl)
     refine ⟨_, hreq, hl, id, fun ob w st' _ hs' => ?_⟩
     obtain ⟨h₁, h₂, h₃, -, -⟩ := succ_parts hs'
-    rcases hT.at_.done (P := P) (S := st.S) (o := ob) (obls_no_call ho) hu hreq with ⟨-, -, hnn, -⟩ | ⟨e, he, hat, -, -⟩
+    rcases hT.at_.done (P := P) (S := st.S) (o := ob) (obls_no_call ho) hu hreq with ⟨-, -, hnn, -⟩ | ⟨-, -, hnn⟩ | ⟨e, he, hat, -, -⟩
+    · rw [hnn] at hn; cases hn
     · rw [hnn] at hn; cases hn
     rw [← h₃] at hat
     have h₁ : st'.S = st.S.set (freeEff (st.S.view 0) u.root) := h₁

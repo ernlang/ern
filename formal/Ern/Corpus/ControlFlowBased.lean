@@ -118,7 +118,7 @@ theorem based_accepted {m : Mach} {pacts : Nat → Option (Pact Θc Empty)} {W :
     (hent : Legal 0 (.bootEnter [1] (List.replicate (n + 1) (none, 0)) : Demand Θc) (b₁ v)) (hA : A ⟨env, none, b₂ v n⟩)
     (hj : Derives (domOf pacts (· = []) (fun _ => True) W fun _ _ _ _ => True) (Ext.empty Θc) m 0 A (.run p) (one C) []) (hC : ∀ pt, C pt → ∃ T, Since Θc (b₁ v) 0 [1] T pt.st) :
     SafeAccepted (domOf pacts (· = []) (fun _ => True) W fun _ _ _ _ => True) (Ext.empty Θc) m (based v n env p fs) := by
-  refine ⟨based_init hv, hsi, hver, ⟨fun k pt => pt = ⟨fun _ => none, none, if k = 0 then b₀ v else b₁ v⟩, A, C, one C, [],
+  refine ⟨based_init hv, hsi, hver, nofun, ⟨fun k pt => pt = ⟨fun _ => none, none, if k = 0 then b₀ v else b₁ v⟩, A, C, one C, [],
     ⟨⟨rfl, rfl⟩, fun n pt st' h hr => (by have hr : st' = pt.st := hr; subst hr; exact h), ?_, ?_, ?_⟩, hj, fun _ h => by cases h; rfl, fun _ => rfl, settled_nil _⟩, nofun, nofun⟩
   · rintro k src rg md hn pt ⟨-, rfl⟩
     cases k with

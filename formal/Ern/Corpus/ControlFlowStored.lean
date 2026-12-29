@@ -1,3 +1,4 @@
+import Ern.ControlFlow.Sequential
 import Ern.Corpus.ControlFlowDug
 import Ern.Corpus.ControlFlowEndings
 import Ern.ControlFlow.Safe
@@ -179,7 +180,7 @@ theorem cellar_codes : Derives spot (Ext.empty (Θd 1)) m 0 (Out_ 1) (.run ((cel
 theorem cellar_verified : Verified spot.table (Ext.empty (Θd 1)) m once (cellar 1) := by
   refine ⟨rfl, by decide, .scope (.op .skip .skip), nofun, fun c lam t st had hpre _ hk => ?_⟩
   obtain ⟨rfl, rfl, rfl⟩ := hpre
-  refine ⟨spot, Out_ 1, only (Out_ 5), [], ⟨rfl, rfl⟩, fun _ _ h => h, cellar_codes, (fun _ h => nomatch h), fun _ => rfl, fun o w st' _ hs => ?_, fun _ _ _ _ => trivial, fun _ _ _ _ => trivial, (fun _ _ _ h => h.elim), nofun, fun B hB h pt hp => ?_⟩
+  refine ⟨spot, Out_ 1, only (Out_ 5), [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, cellar_codes, (fun _ h => nomatch h), fun _ => rfl, fun o w st' _ hs => ?_, fun _ _ _ _ => trivial, fun _ _ _ _ => trivial, (fun _ _ _ h => h.elim), nofun, fun B hB h pt hp => ?_⟩
   · obtain ⟨-, -, h₃⟩ := op_step (n := 0) (d := .enter [] (cellar 1).frame) rfl (by decide +kernel) trivial rfl
     exact ⟨⟨_, rfl⟩, (h₃ o w st' hs hs.1).2⟩
   · cases hB
@@ -206,7 +207,7 @@ theorem store_accepted (m : Mach) : SafeAccepted spot (Ext.empty (Θd 1)) m (sto
     exact ite_eq_left (by decide)
   have s₁ : (store 1).sigs 1 = some {} := by show Option.map _ ((store 1).resolve 1) = _; rw [r₁]; rfl
   have enter : Legal 0 (.bootEnter [] [] : Demand (Θd 1)) (store 1).initShared := legal_of_check rfl (by decide +kernel)
-  refine ⟨store_init 1, ⟨.site (s := cellSite 1) (g := {}) s₁ (by decide) (by decide) nofun, fun G hG => ?_⟩, fun f K hK => ?_, ⟨fun _ _ pt => pt = ⟨fun _ => none, none, (store 1).initShared⟩, Top_ 0, Top_ 6, only (Top_ 6), [],
+  refine ⟨store_init 1, ⟨.site (s := cellSite 1) (g := {}) s₁ (by decide) (by decide) nofun, fun G hG => ?_⟩, fun f K hK => ?_, nofun, ⟨fun _ _ pt => pt = ⟨fun _ => none, none, (store 1).initShared⟩, Top_ 0, Top_ 6, only (Top_ 6), [],
     ⟨rfl, fun n pt st' h hr => ?_, fun n _ _ _ h => ?_, ?_, ?_⟩, ?_, fun _ h => by cases h; rfl, fun _ => rfl, fun _ h => (nomatch h)⟩, nofun, nofun⟩
   · rw [List.mem_singleton.1 hG]; exact .scope (.op .skip .skip)
   · unfold spot pacts₆ at hK
@@ -269,13 +270,13 @@ theorem store_safe (m : Mach) : ∃ h q ow, Run (Step (store 1) (Ext.empty (Θd 
   obtain ⟨q, ow, hq, hreq⟩ := asks_alloc (show Asks14 1 (stored 1 11) by decide +kernel)
   have hd : ((stored 1 11).Q 0).map (·.depth) = some 1 := by decide +kernel
   rw [hq] at hd
-  exact ⟨_, q, ow, hr, hq, Option.some.inj hd, hreq, (accepted_run (store_accepted m) hr).2 q _ hq hreq⟩
+  exact ⟨_, q, ow, hr, hq, Option.some.inj hd, hreq, (accepted_run (store_accepted m) hr (accepted_unlaunched (store_accepted m) (fun _ => rfl) hr)).2 q _ hq hreq⟩
 
 /-- **Without capacity the same program is accepted in no domain of facts** (B2.1.4, B4.5.3): its O14 is reached and has the class `fail`. -/
 theorem store_short (m : Mach) (D : Dom (Θd 0) Empty) : ¬ SafeAccepted D (Ext.empty (Θd 0)) m (store 0) := fun hS => by
   have hr : Run (Step (store 0) (Ext.empty _) m) (.running (store 0).init) _ (.running (stored 0 11)) := runs_run (show Runs (store 0) m _ (List.replicate 11 (0, .none)) by cases m <;> decide +kernel)
   obtain ⟨q, ow, hq, hreq⟩ := asks_alloc (show Asks14 0 (stored 0 11) by decide +kernel)
-  refine ((accepted_run hS hr).2 q _ hq hreq).2 ?_
+  refine ((accepted_run hS hr ((show (store 0).Bars false true by decide).unlaunched hr)).2 q _ hq hreq).2 ?_
   show ¬ each 0 _ _ _
   decide +kernel
 

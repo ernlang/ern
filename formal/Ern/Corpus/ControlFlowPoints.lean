@@ -69,6 +69,7 @@ def Fits : (Option Way → Bool) → Plan Θ Empty → Prop
   | A, .block ℓ _ p => A none = true ∧ Fits (fun | none => true | some w => decide (w.target = ℓ) || A (some w)) p
   | A, .exit w _ => A (some w) = true
   | A, .call cl => A none = true ∧ Calls₀ S cl.fn
+  | _, .launch _ _ => False
   | A, .edge _ _ q => Fits A q
   | A, .scope _ p => Fits A p
 
@@ -77,7 +78,7 @@ def wp (S : Nat → Prop) : Nat → Code Θ Empty → (Option Way → Fact Θ) �
   | 0, _, _ => fun _ _ => False
   | n + 1, .run p, q => match p with
     | .skip => q none
-    | .trap | .loop _ => fun _ _ => False
+    | .trap | .loop _ | .launch _ _ => fun _ _ => False
     | .op h x alt _ => fun L pt => ∃ d, h.request pt.env = some (.core d) ∧ Legal c d pt.st ∧ W.ok c (.head h) (W.routes (.head h)) pt ∧
         ∀ o w st', Adm m d pt.st o → Succ c d pt.st o w st' → Covered Θ pt.st.S d ∧ match w.1 with
           | .normal => q none (extend [Rec.of c d o pt.st st'] L) ⟨bind pt.env x w.2, pt.pay, st'⟩
@@ -194,7 +195,7 @@ theorem wp_derives : ∀ n, (∀ (p : Plan Θ Empty) (A : Option Way → Bool) (
     · cases p with
       | skip => exact .skip (kept _) (outs_of hf)
       | trap => exact false_derives _ A q hf
-      | loop => exact hf.elim
+      | loop | launch => exact hf.elim
       | op h x alt fail =>
         refine .core (O := []) (O' := []) (post := fun | .normal => some (q none) | .casFailure => some (wp (byPact pacts W c) W m c (Known pacts) n (.run alt) q)) (kept _) (fun _ => ⟨?_, ?_, W.routes (.head h), ?_⟩)
           (fun B hB => by cases hB; exact ⟨kept _, outs_of hf.1⟩) fun B hB => by cases hB; exact ihr alt A q hf.2.2
@@ -307,7 +308,7 @@ theorem implements_of_wp {pacts : Nat → Option (Pact Θ Empty)} {W : Watching 
     (hw : ∀ o w st, Adm m (e.enter F) e.st o → Succ e.ctx (e.enter F) e.st o w st →
       wp (byPact pacts W e.ctx) W m e.ctx (Known pacts) n (.run (F.code e.auth e.place e.args)) (ends F e m) [.entered [Rec.of e.ctx (e.enter F) o e.st st]] ⟨F.env e.auth e.place e.args, none, st⟩) :
     ∃ D A Out O, Implements { pacts := pacts, rely := fun _ s s' => s' = s } (Ext.empty Θ) m F e D A Out O := by
-  refine ⟨dom pacts W, _, _, [], ⟨rfl, rfl⟩, fun _ _ h => h, (wp_derives n).1 _ alone (ends F e m) hf, (fun _ h => nomatch h), fun _ => rfl, hw, fun _ _ _ _ => trivial, fun _ h _ _ => hdur h, (fun _ _ _ h => h.elim),
+  refine ⟨dom pacts W, _, _, [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, (wp_derives n).1 _ alone (ends F e m) hf, (fun _ h => nomatch h), fun _ => rfl, hw, fun _ _ _ _ => trivial, fun _ h _ _ => hdur h, (fun _ _ _ h => h.elim),
     fun d hd' k Rs pt h => h d.1 (hd d hd'), fun B hB h pt hp => ?_⟩
   obtain ⟨-, rfl⟩ := outs_some hB
   obtain ⟨h', hL, hp⟩ := hp
@@ -345,7 +346,7 @@ theorem wp_joins (hκ : Joins κ₀ κ₁ κ) : ∀ (n : Nat) (k : J → Nat) (c
     | run p =>
       cases p with
       | skip => exact hq none L pt h h'
-      | trap | loop => exact h.elim
+      | trap | loop | launch => exact h.elim
       | op hd x alt fail =>
         obtain ⟨d, h₁, h₂, h₃, h₄⟩ := h
         refine ⟨d, h₁, h₂, h₃, fun o w st' ho hs => ⟨(h₄ o w st' ho hs).1, ?_⟩⟩

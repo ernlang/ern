@@ -106,7 +106,7 @@ def Head.Mute : Head Θ X → Prop
 instance : ∀ h : Head Θ X, Decidable h.Mute
   | .write _ _ | .transfer _ _ | .install _ _ | .readV _ | .endV _ => isTrue trivial
   | .value _ _ | .pure _ _ | .follow _ _ | .observe _ _ | .store _ _ _ | .rmw _ _ _ _ | .cas _ _ _ _ _ _ | .join _ | .derive _ _ | .release _ | .split _ _ | .depend _ _ | .pin _ | .unpin _ _
-  | .fin _ | .ext _ _ => isFalse id
+  | .fin _ | .mutex _ | .ext _ _ => isFalse id
 
 /-- The head is one of those of a preparation (B4.6.1): it is mute, and each of its operands is in `R`, or is one that the activation owns. -/
 def Head.Owned (R : IdSet) (O : Own) (h : Head Θ X) : Prop := h.Mute ∧ ∀ o ∈ h.opds, o.Inside R O ∨ O.op o
@@ -138,6 +138,7 @@ def Plan.Inside (R : IdSet) (O : Own) : Plan Θ X → Prop
   | .intro x o => x ∉ O.names ∧ o.Inside R O
   | .register a p => (∀ e ∈ a.prep, e.1 ∉ O.names ∧ e.2.Inside R O) ∧ a.region.Inside R O ∧ p.Inside R O.strict
   | .call c => ∀ o ∈ c.opds, o.Inside R O
+  | .launch c x => (∀ y ∈ O.names, x ≠ some y) ∧ ∀ o ∈ c.opds, o.Inside R O
 
 /-! ## Controls -/
 
@@ -235,6 +236,7 @@ instance Plan.decInside [∀ h : Head Θ X, Decidable h.Honest] : (O : Own) → 
   | _, _, _, .intro _ _ => inferInstanceAs (Decidable (_ ∧ _))
   | O, _, _, .register _ p => haveI := Plan.decInside O.strict p; inferInstanceAs (Decidable (_ ∧ _ ∧ _))
   | _, _, _, .call c => inferInstanceAs (Decidable (∀ o ∈ c.opds, _))
+  | _, _, _, .launch c _ => inferInstanceAs (Decidable (_ ∧ ∀ o ∈ c.opds, _))
 
 end
 
@@ -290,6 +292,7 @@ theorem Plan.Inside.mono (h : R.Le R') : ∀ {O : Own} {p : Plan Θ X}, p.Inside
   | _, .intro _ _, hp => ⟨hp.1, hp.2.mono h⟩
   | _, .register _ _, hp => ⟨fun e he => ⟨(hp.1 e he).1, (hp.1 e he).2.mono h⟩, hp.2.1.mono h, mono h hp.2.2⟩
   | _, .call _, hp => fun o ho => (hp o ho).mono h
+  | _, .launch _ _, hp => ⟨hp.1, fun o ho => (hp.2 o ho).mono h⟩
 
 theorem Action.Inside.mono (h : R.Le R') {a : Action Θ X} (ha : a.Inside R O) : a.Inside R' O :=
   ⟨ha.region.mono h, fun p hp => ⟨(ha.vals p hp).1, (ha.vals p hp).2.mono h⟩, ha.body.mono h⟩
@@ -424,7 +427,7 @@ theorem Plan.Inside.atEdge (v : Option Way) : ∀ {p : Plan Θ X}, p.Inside R O 
     split
     · exact atEdge v h.1
     · exact atEdge v h.2
-  | .register _ _, h | .skip, h | .exit _ _, h | .trap, h | .intro _ _, h | .call _, h => h
+  | .register _ _, h | .skip, h | .exit _ _, h | .trap, h | .intro _ _, h | .call _, h | .launch _ _, h => h
 
 theorem over_bare : ∀ {k k' : List (Kont Θ X)}, k.map Kont.bare = k'.map Kont.bare → O.over k = O.over k'
   | [], [], _ => rfl
@@ -614,7 +617,9 @@ def Demand.Inside (R : IdSet) : Demand Θ → Prop
   | .install x a p => R.auth x ∧ R.auth a ∧ R.place p
   | .alloc pr ow _ => R.place pr ∧ R.place ow
   | .enter ps _ => ∀ a ∈ ps, R.auth a
-  | .join _ | .exit | .bootExit => True
+  | .launch ps _ vs => (∀ a ∈ ps, R.auth a) ∧ ∀ v ∈ vs, R.auth v.1 ∧ R.place v.2.1
+  | .mutex o => ∀ d ∈ o.opds, R.auth d.1 ∧ R.place d.2
+  | .join _ | .exit | .bootExit | .finish => True
   | .bootDerive _ _ _ | .bootEnter _ _ => False
 
 theorem Demand.Inside.mono (h : R.Le R') {d : Demand Θ} (hd : d.Inside R) : d.Inside R' := by
@@ -632,6 +637,8 @@ theorem Demand.Inside.mono (h : R.Le R') {d : Demand Θ} (hd : d.Inside R) : d.I
     | exact h.place _ hd
     | exact h.auth _ hd
     | exact fun a ha => h.auth _ (hd a ha)
+    | exact ⟨fun a ha => h.auth _ (hd.1 a ha), fun v hv => both (hd.2 v hv)⟩
+    | exact fun d hd' => both (hd d hd')
     | exact hd
 
 theorem EndOp.Inside.request {env : Env} (he : EnvIn R O env) {e : EndOp} (h : e.Inside R O) {d : Demand Θ} (hr : e.request env = some d) :
@@ -650,6 +657,11 @@ theorem Head.Inside.request {env : Env} (he : EnvIn R O env) {h : Head Θ X} (hh
     exact ⟨_, rfl, evalAll_in he ho h⟩
   | ext => exact hn.elim
   | join t => obtain ⟨v, h, rfl⟩ := Option.map_eq_some_iff.1 hr; exact ⟨_, rfl, trivial⟩
+  | mutex o =>
+    obtain ⟨o', h, rfl⟩ := Option.map_eq_some_iff.1 hr
+    refine ⟨_, rfl, fun d hd => ?_⟩
+    obtain ⟨e, he', hd⟩ := MutexOp.bound_opds h d hd
+    exact Opd.Inside.desig he (ho e he') hd
   | split d rs =>
     obtain ⟨t, h, hr⟩ := Option.bind_eq_some_iff.1 hr
     obtain ⟨ps, hp, rfl⟩ := Option.map_eq_some_iff.1 hr
@@ -733,6 +745,29 @@ theorem Entering.Inside.ceded {t : Entering} (h : t.Inside R) (g : Sig) : ∀ a 
   · exact (h.implicit i hi).1
   · exact (h.dest d (by simpa using hd)).1
 
+/-- What a prepared launch yields and moves names identities of `R` only (B7.3). -/
+theorem Entering.Inside.departs {t : Entering} (h : t.Inside R) (g : Func Θ X) : (g.departs t : Demand Θ).Inside R := by
+  have desig : ∀ {v : Nat × LVal} {d : Nat × Nat}, v ∈ t.args → v.2.desig? = some d → R.auth d.1 ∧ R.place d.2 := fun {v d} hv hd => by
+    have := h.args v hv
+    cases hv' : v.2 with
+    | desig a p => rw [hv'] at hd this; cases hd; exact this
+    | data | desigs => rw [hv'] at hd; cases hd
+  constructor
+  · intro a ha
+    rcases List.mem_append.1 ha with ha | ha
+    · obtain ⟨v, hv, ha⟩ := List.mem_filterMap.1 ha
+      obtain ⟨q, -, ha⟩ := Option.bind_eq_some_iff.1 ha
+      split at ha
+      · cases ha
+      · obtain ⟨d, hd, rfl⟩ := Option.map_eq_some_iff.1 ha; exact (desig hv hd).1
+    · obtain ⟨i, hi, rfl⟩ := List.mem_map.1 ha; exact (h.implicit i hi).1
+  · intro w hw
+    obtain ⟨v, hv, hw⟩ := List.mem_filterMap.1 hw
+    obtain ⟨q, -, hw⟩ := Option.bind_eq_some_iff.1 hw
+    split at hw
+    · obtain ⟨d, hd, rfl⟩ := Option.map_eq_some_iff.1 hw; exact desig hv hd
+    · cases hw
+
 /-- The O14 of a unit that the activation at the end of the considered part owns (B2.1.4). -/
 def Ctl.OwnUnit (O : Own) (q : Ctl Θ X) (d : Demand Θ) : Prop :=
   ∃ A p u, q.cur = .opening A p ∧ A.decl.unit = some u ∧ O.unit u ∧ u.request q.env = some d
@@ -774,7 +809,7 @@ theorem Ctl.Inside.request {P : Program Θ X} {K : List (Kont Θ X)} {q : Ctl Θ
       ∃ t, q.Reports P t ∧ r = .core (.transfer t.a t.p t.r t.d) := by
   obtain ⟨M, K', hkt, hK, he, hp, hc, hk⟩ := hq
   rcases request_user hu hr with ⟨hd, x, alt, fail, hcur, hreq⟩ | ⟨hx₁, hx₂, hx₃, rfl⟩ | ⟨A, p, u, d, hcur, hau, hreq, rfl⟩ |
-    ⟨w, A, e, t, d, hcur, hreq, rfl⟩ | ⟨w, A, u, hcur, hau, rfl⟩ | ⟨c, t, hcur, hent, rfl⟩ | ⟨I, k, hcur, hkk, rfl⟩
+    ⟨w, A, e, t, d, hcur, hreq, rfl⟩ | ⟨w, A, u, hcur, hau, rfl⟩ | ⟨c, t, hcur, hent, rfl⟩ | ⟨I, k, hcur, hkk, rfl⟩ | ⟨c, x, t, hcur, hent, rfl⟩ | ⟨-, -, -, rfl⟩
   · rw [hcur] at hc
     have inside : hd.Inside R (O.over M) → ∃ d, r = .core d ∧ (d.Inside R ∨ q.OwnUnit O d ∨ q.OwnOp R O K d) := fun h => by
       obtain ⟨d, h₁, h₂⟩ := Head.Inside.request he h hreq
@@ -828,12 +863,19 @@ theorem Ctl.Inside.request {P : Program Θ X} {K : List (Kont Θ X)} {q : Ctl Θ
         have := hk.1.2.2 t ht
         exact ⟨⟨this.1, this.2.1⟩, this.2.2⟩
       · trivial
+  · rw [hcur] at hc
+    exact .inl ⟨_, rfl, .inl ((Call.bound_in he hc.2 (launching_some.1 hent).2.1).departs _)⟩
+  · exact .inl ⟨_, rfl, .inl trivial⟩
 
-/-- What a request can designate without naming it. By the read of a pointer field (B6.3.5): each authority stored in a place, and the place that it designates at an ordered shape, are in `R`. By a projection (B1.4.2–5): each structural part of a place of `R`
+/-- What a request can designate without naming it. By the read of a pointer field (B6.3.5), and by the acquisition of a mutex (S2 C16): each authority stored in a place, and the place that it designates at an ordered shape, are in `R`. By a projection (B1.4.2–5): each structural part of a place of `R`
 is in `R`. -/
 structure Open (S : SC) (R : IdSet) : Prop where
   stored : ∀ x l, HeldBy S x l → R.auth x ∧ ∀ s q, pointee S s x = some q → R.place q
   parts : ∀ p q, R.place p → partOf S.P q p → R.place q
+
+/-- More shown authorities, on the same places, show no more by the storage (B6.3.5). -/
+theorem Open.grow {S : SC} (h : Open S R) (ha : ∀ a, R.auth a → R'.auth a) (hp : ∀ p, R.place p ↔ R'.place p) : Open S R' :=
+  ⟨fun x l hx => ⟨ha _ (h.stored x l hx).1, fun s q hq => (hp q).1 ((h.stored x l hx).2 s q hq)⟩, fun p q h₁ h₂ => (hp q).1 (h.parts p q ((hp p).2 h₁) h₂)⟩
 
 theorem LVal.inside_iff {v : LVal} : v.Inside R ↔ ∀ t ∈ v.designs, R.auth t.1 ∧ R.place t.2 := by
   cases v with
@@ -865,11 +907,11 @@ theorem followed_in {S : SC} (h : Open S R) {p : Nat} {s : UnitShape} {vs : List
 next ones of the state, what an authority stored in the state designates, and what its pure value designates. -/
 theorem result_in {c : Nat} {st : Shared} {d : Demand Θ} (hd : d.Inside R ∨ ∃ pr ow s, d = .alloc pr ow s) (hk : KPre c d st) (o : Obs)
     (ha : ∀ a, st.S.A.length ≤ a → a < (effS st.S c d o).A.length → R.auth a)
-    (hp : ∀ p, st.S.P.length ≤ p → p < (effS st.S c d o).P.length → R.place p) (hS : (∃ a p s, d = .follow a p s) → Open st.S R)
+    (hp : ∀ p, st.S.P.length ≤ p → p < (effS st.S c d o).P.length → R.place p) (hS : (∃ a p s, d = .follow a p s) ∨ (∃ m s, d = .mutex (.acquire m s)) → Open st.S R)
     (hf : ∀ f vs, d = .pure f vs → (Θ.pureFn f vs).Inside R) : PayIn R (result st.S d o).2 := by
   intro v hv
   cases d with
-  | follow => cases o <;> first | (cases hv; done) | (cases hv; exact followed_in (hS ⟨_, _, _, rfl⟩))
+  | follow => cases o <;> first | (cases hv; done) | (cases hv; exact followed_in (hS (.inl ⟨_, _, _, rfl⟩)))
   | value => rcases hd with hd | ⟨_, _, _, h⟩ <;> cases hv; exact hd; cases h
   | pure => cases hv; exact hf _ _ rfl
   | rmw =>
@@ -912,6 +954,20 @@ theorem result_in {c : Nat} {st : Shared} {d : Demand Θ} (hd : d.Inside R ∨ �
       simp only [List.length_map, LocalShape.toShape]
       exact Nat.lt_add_of_pos_right this
   | enter => cases hv; trivial
+  | launch => cases hv; trivial
+  | mutex op =>
+    cases op with
+    | acquire m s =>
+      obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.1 hv
+      obtain ⟨g, hg, hq⟩ := Option.bind_eq_some_iff.1 hq
+      obtain ⟨l, -, hl⟩ := Option.bind_eq_some_iff.1 hg
+      have hl : HeldBy st.S g l := by have := List.find?_some hl; exact of_decide_eq_true this
+      refine ⟨ha _ (Nat.le_refl _) ?_, ((hS (.inr ⟨m, s, rfl⟩)).stored g l hl).2 s q hq⟩
+      show _ < (effS st.S c (.mutex (.acquire m s) : Demand Θ) o).A.length
+      simp only [effS, hg]
+      show _ < (st.S.A ++ [_]).length
+      rw [List.length_append]; exact Nat.lt_succ_self _
+    | _ => cases hv
   | _ => cases o <;> first | (cases hv; done) | (cases hv; trivial)
 
 /-! ## The frame of a callee (B4.5.1) -/
@@ -1024,6 +1080,7 @@ theorem Head.opds_rebase : ∀ h : Head Θ X, (h.rebase a p).opds = h.opds.map (
   | .store _ _ _ | .rmw _ _ _ _ | .cas _ _ _ _ _ _ | .transfer _ _ | .depend _ _ | .install _ _ | .unpin _ _
   | .fin (.release _) | .fin (.endV _) => rfl
   | .split d rs => by simp [Head.rebase, Head.opds, List.map_flatten]
+  | .mutex o => by cases o <;> rfl
 
 theorem Own.At.strict {O : Own} (hO : O₀.At O a p) : O₀.strict.At O.strict a p := ⟨hO.1, hO.2.1, fun _ h => h.elim⟩
 
@@ -1053,6 +1110,19 @@ private theorem inside_rebase (ha : ∀ i, R₀.auth i → R.auth (a + i)) (hp :
     · have := h.spares x (hO.1 ▸ hx)
       refine ⟨this.1, fun u hu => ?_⟩
       obtain ⟨u', hu', rfl⟩ := Option.map_eq_some_iff.1 hu; exact this.2 u' hu'
+  have call : ∀ {O₀ O : Own}, O₀.At O a p → ∀ {c : Call}, (∀ o ∈ c.opds, o.Inside R₀ O₀) → ∀ o ∈ (c.rebase a p).opds, o.Inside R O := by
+    intro _ _ hO c hq o ho
+    simp only [Call.opds, Call.rebase, List.mem_append, List.mem_map, List.map_map, Function.comp_apply, Option.mem_toList,
+      Option.map_eq_some_iff] at ho
+    rcases ho with ho | ⟨e, he, rfl⟩ | ⟨e, he, rfl⟩ | ⟨e, he, rfl⟩
+    · have : ∃ e, c.fn.opd? = some e ∧ o = e.rebase a p := by
+        cases hf : c.fn <;> rw [hf] at ho <;> cases ho
+        exact ⟨_, rfl, rfl⟩
+      obtain ⟨e, he, rfl⟩ := this
+      exact opd hO (hq e (List.mem_append_left _ (by simpa using he)))
+    · exact opd hO (hq e.2 (List.mem_append_right _ (List.mem_append_left _ (List.mem_map_of_mem he))))
+    · exact opd hO (hq e (List.mem_append_right _ (List.mem_append_right _ (List.mem_append_left _ he))))
+    · exact opd hO (hq e (List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _ (by simpa using he)))))
   induction q with
   | skip | trap => exact fun _ _ => trivial
   | op h x q r iq ir => exact fun hO hq => ⟨hq.1.imp (head hO) (owned hO), hO.1 ▸ hq.2.1, iq hO hq.2.2.1, ir hO hq.2.2.2⟩
@@ -1069,19 +1139,8 @@ private theorem inside_rebase (ha : ∀ i, R₀.auth i → R.auth (a + i)) (hp :
     refine ⟨fun e he => ?_, scope hO hq.2.1, iq hO.strict hq.2.2⟩
     obtain ⟨e', he', rfl⟩ := List.mem_map.1 he
     exact ⟨hO.1 ▸ (hq.1 e' he').1, opd hO (hq.1 e' he').2⟩
-  | call c =>
-    intro _ _ hO hq o ho
-    simp only [Call.opds, Call.rebase, List.mem_append, List.mem_map, List.map_map, Function.comp_apply, Option.mem_toList,
-      Option.map_eq_some_iff] at ho
-    rcases ho with ho | ⟨e, he, rfl⟩ | ⟨e, he, rfl⟩ | ⟨e, he, rfl⟩
-    · have : ∃ e, c.fn.opd? = some e ∧ o = e.rebase a p := by
-        cases hf : c.fn <;> rw [hf] at ho <;> cases ho
-        exact ⟨_, rfl, rfl⟩
-      obtain ⟨e, he, rfl⟩ := this
-      exact opd hO (hq e (List.mem_append_left _ (by simpa using he)))
-    · exact opd hO (hq e.2 (List.mem_append_right _ (List.mem_append_left _ (List.mem_map_of_mem he))))
-    · exact opd hO (hq e (List.mem_append_right _ (List.mem_append_right _ (List.mem_append_left _ he))))
-    · exact opd hO (hq e (List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _ (by simpa using he)))))
+  | call c => exact fun hO hq => call hO hq
+  | launch c x => exact fun hO hq => ⟨hO.1 ▸ hq.1, call hO hq.2⟩
 
 theorem Plan.Inside.rebase (ha : ∀ i, R₀.auth i → R.auth (a + i)) (hp : ∀ j, R₀.place j → R.place (p + j)) (hO : O₀.At O a p) :
     ∀ {q : Plan Θ X}, q.Inside R₀ O₀ → (q.rebase a p).Inside R O := fun hq => inside_rebase ha hp hO hq
@@ -1127,6 +1186,11 @@ theorem Func.code_in {g : Func Θ X} (hg : g.Formed) (hl : g.Local) {a p : Nat} 
       · trivial
   · exact Plan.Inside.rebase (fun i hi => h.auth i hi) (fun j hj => h.place j hj) ⟨rfl, fun _ h => h, fun _ h => False.elim h⟩ hl
 
+/-- **The control that a launch installs names identities of its frame, and those that its creator has given** (B7.3, B7.5; B4.5.1–3): it has the bindings of a callee, and nothing below it. -/
+theorem Func.launched_in {g : Func Θ X} (hg : g.Formed) (hl : g.Local) {a p : Nat} (h : g.Placed R a p) {t : Entering} (ht : t.Inside R) :
+    (g.launched a p t).Inside R .none [] :=
+  ⟨[], [], rfl, rfl, Func.env_in (fun _ _ hk => h.designate hg hk) ht, nofun, Func.code_in hg hl h ⟨nofun, nofun, nofun⟩, trivial⟩
+
 /-! ## The control after an operation -/
 
 /-- User code goes on after an operation, or its entry has returned (B1.6). -/
@@ -1146,6 +1210,7 @@ theorem resumeDone_begun {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) (
     · exact back _ _
     · exact hb
   · split <;> exact hb
+  · exact hb
   · exact hb
   · split <;> exact hb
   all_goals exact hb
@@ -1201,6 +1266,8 @@ theorem done_in {P : Program Θ X} {K : List (Kont Θ X)} {q : Ctl Θ X} (hu : q
       exact .inl ⟨.frame _ :: M, K', rfl, hK, Func.env_in (fun k _ hk => hpl.designate hg hk) hin, nofun, Func.code_in hg hl hpl hin,
         ⟨he, hp, Func.delivery_in hg hpl hin⟩, hk⟩
     · exact .inl same
+  · rename_i h _ _; simp only at h; subst h
+    exact .inl (keep (bind_in he hc.1 hres) hp trivial)
   · rename_i h _ _; simp only at h; subst h
     refine .inl (keep (bind_in he hc.2.1 hres) hp ?_)
     cases e

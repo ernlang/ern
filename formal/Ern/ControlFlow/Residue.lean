@@ -215,12 +215,13 @@ def Demand.written (S : SC) : Demand Θ → Obs → List (Nat × Nat)
 
 /-- **An actual operation in the vocabulary of the types** (B2.3.2; B5.6.4): its public labels, and what it writes, with its actual observation. Nothing of a local form, of a stop nor of a failure is in it. -/
 def Rec.performed (x : Rec Θ X) : Performed := match x.act with
-  | .op c (.core d) o _ _ => ⟨labels x.pre.S c d o, d.written x.pre.S o⟩
+  | .op c (.core d) o _ _ => ⟨labels x.pre c d o, d.written x.pre.S o⟩
   | _ => {}
 
-/-- The operation moves the value at `r` (S1 §63): an O4 of a place that contains it. -/
+/-- The operation moves the value at `r` (S1 §63): an O4 of a place that contains it, or a launch that transfers one (B7.3; S2 C5). -/
 def Rec.Moves (x : Rec Θ X) (r : Nat) : Prop := match x.act with
   | .op _ (.core (.transfer _ src _ _)) _ _ _ => partOf x.pre.S.P r src
+  | .op _ (.core (.launch _ _ vs)) _ _ _ => ∃ v ∈ vs, partOf x.pre.S.P r v.2.1
   | _ => False
 
 /-- **The operation discharges the duty of the value at `r`** (B2.3.2; B5.6.4; B6.8.3), by the declaration of its resource, which reads the actual operation and both states: nothing is due there after it, and the operation is not an O4 of this value, which transports the duty. -/

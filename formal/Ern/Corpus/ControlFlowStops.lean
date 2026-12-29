@@ -64,7 +64,7 @@ theorem quits_codes (h₀ : Calm st₀) : Derives (uses (pacts₅ true) (use₅'
 theorem quits_verified (m : Mach) : Verified (table₅ true) (Ext.empty Θc) m (quitting true) quits := by
   refine ⟨rfl, by decide, .trap, nofun, fun c lam t st had hpre _ hk => ?_⟩
   obtain ⟨rfl, hcalm⟩ := hpre
-  refine ⟨uses (pacts₅ true) (use₅' true c st), T₀ st c, one fun _ => False, [], ⟨rfl, rfl⟩, fun _ _ h => h, quits_codes hcalm, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_,
+  refine ⟨uses (pacts₅ true) (use₅' true c st), T₀ st c, one fun _ => False, [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, quits_codes hcalm, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_,
     fun L h hm hd => hd h hm, fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
   · replace hs : Succ c (.enter [] quits.frame : Demand Θc) st o w st' := hs
     obtain ⟨g₁, g₂, -⟩ := enters (T := fun _ => False) (F := quits) (by decide) (n := 1) rfl rfl (by decide) hcalm hs
@@ -142,7 +142,7 @@ which permits this stop on the actual history, and the entry permits it too. The
 theorem quit_stops (m : Mach) : ∃ h σ, Run (Step quit (Ext.empty Θc) m) (.running quit.init) h (.running σ) ∧ Step quit (Ext.empty Θc) m σ (.trap 0) (.stopped σ) ∧
     ∃ (x : OpenCall Θc) (os : List (OpenCall Θc)) (h₁ : _) (q : _), Modular (table₅ true) quit 0 (records h₁ σ.st) σ q (x :: os) ∧ x.1.pact = quitting true ∧ x.1.Halts x.2 .trap ∧ (stopping true).stops [] .trap := by
   obtain ⟨h, σ, q, hr, hq, hc, hs⟩ := quit_reaches m
-  obtain ⟨h₀, h₁, q', os, -, hq', hm, hx, -⟩ := accepted_stop (quit_accepted m true rfl (quits_verified m)) hr hs
+  obtain ⟨h₀, h₁, q', os, -, hq', hm, hx, -⟩ := accepted_stop (quit_accepted m true rfl (quits_verified m)) hr (accepted_unlaunched (quit_accepted m true rfl (quits_verified m)) (fun _ => rfl) hr) hs
   cases Option.some.inj (hq.symm.trans hq')
   have hfr := hm.frames
   rw [hc] at hfr
@@ -161,7 +161,7 @@ theorem quit_stops (m : Mach) : ∃ h σ, Run (Step quit (Ext.empty Θc) m) (.ru
 /-- **The classification is not empty of content** (B4.3): against the contract that permits no stop, the same function has no verification. -/
 theorem quit_refused (m : Mach) : ¬ Verified (table₅ false) (Ext.empty Θc) m (quitting false) quits := fun hV => by
   obtain ⟨h, σ, q, hr, -, -, hs⟩ := quit_reaches m
-  obtain ⟨-, -, -, -, -, -, -, -, L, hL⟩ := accepted_stop (quit_accepted m false rfl hV) hr hs
+  obtain ⟨-, -, -, -, -, -, -, -, L, hL⟩ := accepted_stop (quit_accepted m false rfl hV) hr (accepted_unlaunched (quit_accepted m false rfl hV) (fun _ => rfl) hr) hs
   cases hL
 
 end Ern.Corpus.ControlFlow.Items

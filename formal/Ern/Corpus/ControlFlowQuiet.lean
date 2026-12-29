@@ -53,7 +53,7 @@ theorem succ_kernel (hdd : DDSound Θ.ks.toK) {c : Nat} {d : Demand Θ} {st st' 
 theorem calm_step (hdd : DDSound Θ.ks.toK) {c : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (h : Calm st) (hs : Succ c d st o w st') (ht : Tame d) :
     Calm st' := by
   refine ⟨succ_kernel hdd h.kernel hs, ?_, ?_⟩
-  · obtain ⟨-, -, -, rfl⟩ := succ_effect hs; exact h.lib
+  · obtain ⟨-, -, -, rfl⟩ := succ_effect hs; cases d <;> first | exact h.lib | exact ht.elim
   obtain ⟨-, -, -, rfl⟩ := succ_effect hs
   obtain ⟨h₁, h₂, h₃, h₄⟩ := h.quiet
   have enter : ∀ (ps : List Nat) (ls : LocalShape), Quiet (enterEffC st.S c ps ls) := by

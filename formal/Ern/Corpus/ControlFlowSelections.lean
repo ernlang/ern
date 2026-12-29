@@ -145,7 +145,7 @@ def uncalled (P : Program Θk Empty) (σ : Config (Ctl Θk Empty)) : Bool := mat
     | _ => false
   | none => false
 
-theorem uncalled_refused {P : Program Θk Empty} {n : Nat} (h : (walk P .typed n [] P.init []).map (fun t => uncalled P t.2) = some true) (m : Mach) (D : Dom Θk Empty) : ¬ SafeAccepted D (Ext.empty Θk) m P := by
+theorem uncalled_refused {P : Program Θk Empty} {n : Nat} (h : (walk P .typed n [] P.init []).map (fun t => uncalled P t.2) = some true) (m : Mach) (D : Dom Θk Empty) (hb : P.Bars false true := by decide) : ¬ SafeAccepted D (Ext.empty Θk) m P := by
   obtain ⟨t, h₁, h₂⟩ := Option.map_eq_some_iff.1 h
   obtain ⟨hs, σ, hr, -, hu⟩ : Walked P m t.1.reverse fun σ => uncalled P σ = true := walked n [] (by rw [h₁, Option.map_some, h₂]; rfl)
   unfold uncalled at hu
@@ -156,7 +156,7 @@ theorem uncalled_refused {P : Program Θk Empty} {n : Nat} (h : (walk P .typed n
     split at hu
     · rename_i cl hc
       simp only [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] at hu
-      exact unselected_refused hr hq (by rw [hu.1]; trivial) hc hu.2
+      exact unselected_refused hr (hb.unlaunched hr) hq (by rw [hu.1]; trivial) hc hu.2
     · cases hu
 
 /-- **No table of contracts and no domain of facts makes such a program acceptable** (B6.14.1), although no request of its execution is refused. -/
@@ -200,7 +200,7 @@ theorem mismatched_refused (m : Mach) {D : Dom Θk Empty} (hA : ∀ c t st r, D.
     split at hu
     · rename_i cl hc
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hu
-      obtain ⟨K, F, t, lam, -, hen, -, -, -, has, -⟩ := accepted_selects hS hr hq (by rw [hu.1]; trivial) hc
+      obtain ⟨K, F, t, lam, -, hen, -, -, -, has, -⟩ := accepted_selects hS hr ((show (matched 62 4).Bars false true by decide).unlaunched hr) hq (by rw [hu.1]; trivial) hc
       rw [hen] at hu
       simp only [Option.any_some, Bool.and_eq_true, decide_eq_true_eq] at hu
       obtain ⟨-, hn, hv⟩ := hu

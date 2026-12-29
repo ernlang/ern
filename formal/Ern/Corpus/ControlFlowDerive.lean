@@ -34,7 +34,10 @@ theorem underivable {k : Nat} (hk : k ∈ [2, 3, 4, 5, 6]) {p : Plan Θ₂ WX} {
   obtain ⟨q, hq, hh⟩ := Option.bind_eq_some_iff.1 hm.2.2
   refine not_derives (P := frame k p) (σ₀ := start k p) (σ := halt k p os)
     (fun _ => .inr rfl) (wExt_lawful _) (start_inv k hk _ m).1 (frame_start _ m k hk).2 trivial rfl rfl hp
-    (runs_run (hm.2.1 m)) hown hq (hu q hq) (fun h => ?_) (.inl hr)
+    (runs_run (hm.2.1 m)) hown hq (hu q hq) (fun h => ?_) (fun h => ?_) (.inl hr)
+  rotate_left
+  · obtain ⟨q₀, h₁, h₂⟩ := run_body (wExt_lawful m) (runs_run (hm.2.1 m)) hown rfl rfl (start_inv k hk _ m).1 hq (finish_end h).1
+    cases Option.some.inj ((frame_start _ m k hk).2.symm.trans h₁); cases h₂
   obtain ⟨ph, env, pay, cur, κ, nx⟩ := q
   obtain ⟨h₁, h₂, h₃⟩ := h
   simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃

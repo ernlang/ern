@@ -65,6 +65,6 @@ theorem unblocked_never (m : Mach) (D : Dom Θf Empty) : ¬ SafeAccepted D (Ext.
 
 /-- What holds of the accepted program on every execution: no request is refused, and no O14 fails (`accepted_run`). -/
 theorem file_safe (m : Mach) {h : List (Config (Ctl Θf Empty) × Act Θf Empty)} {σ : Config (Ctl Θf Empty)} (hr : Run (Step (program true) (Ext.empty Θf) m) (.running (program true).init) h (.running σ)) : ¬ Pending (program true) (Ext.empty Θf) σ 0 .reject :=
-  (accepted_run (file_accepted m) hr).1
+  (accepted_run (file_accepted m) hr (accepted_unlaunched (file_accepted m) (fun _ => rfl) hr)).1
 
 end Ern.Corpus.ControlFlow.File

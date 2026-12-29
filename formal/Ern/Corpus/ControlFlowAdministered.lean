@@ -21,18 +21,31 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
 /-- The state without the registry of the arenas. -/
 def aside (st : Shared) : Shared := ⟨st.S, st.V, ⟨st.L.reg, []⟩⟩
 
+/-- The demand is one of a context alone, and no operation of a mutex: neither a creation, nor an end of context (B7.3, B7.11, B7.19–21). -/
+def Lone : Demand Θk → Prop
+  | .launch _ _ _ | .finish | .mutex _ => False
+  | _ => True
+
+instance (d : Demand Θk) : Decidable (Lone d) := by cases d <;> unfold Lone <;> infer_instance
+
+theorem Lone.stays {d : Demand Θk} (h : Lone d) : d.Stays := by cases d <;> first | exact h.elim | trivial
+
 /-- **The administrations change no condition of a represented operation** (S1 §46; B1.1.6): the kernel and the safe interface do not read the registry of the arenas. What an administration forbids comes from its authority. -/
-theorem beside {c : Nat} {d : Demand Θk} {st : Shared} (hL : st.L.reg = []) (h : Legal c d (aside st)) : Legal c d st := by
+theorem beside {c : Nat} {d : Demand Θk} {st : Shared} (hd : Lone d) (hL : st.L.reg = []) (h : Legal c d (aside st)) : Legal c d st := by
   obtain ⟨S, V, reg, ar⟩ := st
   simp only at hL; subst hL
-  have he : Encap c d (⟨S, V, ⟨[], ar⟩⟩ : Shared) := fun o hs lbl hl => by
-    obtain ⟨h₁, -, h₃⟩ := h.2.1 o hs lbl hl
-    refine ⟨?_, fun _ hi => absurd (List.mem_range.1 hi) (Nat.not_lt_zero _), ?_⟩
-    · cases d <;> cases o <;> simp only [labels, List.mem_singleton, List.not_mem_nil, List.mem_map] at hl <;>
-        first | exact hl.elim | (subst hl; exact h₁) | (obtain ⟨_, -, rfl⟩ := hl; exact h₁)
-    · cases d <;> cases o <;> simp only [labels, List.mem_singleton, List.not_mem_nil, List.mem_map] at hl <;>
-        first | exact hl.elim | (subst hl; exact h₃) | (obtain ⟨_, -, rfl⟩ := hl; exact h₃)
-  refine ⟨h.1, he, ?_⟩
+  have hen : Enabled d (⟨S, V, ⟨[], ar⟩⟩ : Shared) → Enabled d (aside ⟨S, V, ⟨[], ar⟩⟩) := by cases d <;> first | exact id | exact hd.elim
+  have he : Encap c d (⟨S, V, ⟨[], ar⟩⟩ : Shared) := fun hn o hs lbl hl => by
+    cases d <;> first | exact hd.elim | skip
+    all_goals
+      obtain ⟨h₁, -, h₃⟩ := h.2.1 (hen hn) o hs lbl hl
+      refine ⟨?_, fun _ hi => absurd (List.mem_range.1 hi) (Nat.not_lt_zero _), ?_⟩
+      · cases o <;> simp only [labels, List.mem_singleton, List.not_mem_nil, List.mem_map] at hl <;>
+          first | exact hl.elim | (subst hl; exact h₁) | (obtain ⟨_, -, rfl⟩ := hl; exact h₁)
+      · cases o <;> simp only [labels, List.mem_singleton, List.not_mem_nil, List.mem_map] at hl <;>
+          first | exact hl.elim | (subst hl; exact h₃) | (obtain ⟨_, -, rfl⟩ := hl; exact h₃)
+  have hk : KPre c d (⟨S, V, ⟨[], ar⟩⟩ : Shared) := by cases d <;> first | exact h.1 | exact hd.elim
+  refine ⟨hk, he, ?_⟩
   have hr := h.2.2
   cases d with
   | readV | follow => exact ⟨hr.1, no_protocol, hr.2.2⟩
@@ -40,6 +53,7 @@ theorem beside {c : Nat} {d : Demand Θk} {st : Shared} (hL : st.L.reg = []) (h 
   | transfer => exact ⟨hr.1, no_protocol, no_protocol⟩
   | install => exact ⟨no_protocol, hr.2⟩
   | release a => exact hr
+  | launch | finish | mutex => exact hd.elim
   | _ => exact hr
 
 /-! ## One transition -/
@@ -50,8 +64,8 @@ def move (P : Program Θk AX) (o : Obs) (σ : Config (Ctl Θk AX)) : Option (Act
   | some q => match tauStep q with
     | some q' => some (.tau 0, σ.next 0 ⟨some q', none⟩ σ.st)
     | none => match request P q with
-      | some (.core d) => if σ.st.L.reg.isEmpty = true ∧ (Check 0 d σ.st.S σ.st.V ∧ EndsMet 0 d (aside σ.st)) ∧ Enabled d σ.st ∧ AdmCheck .typed d σ.st.S σ.st.V o ∧ Provided 0 d σ.st.S then
-          some (.op 0 (.core d) o (labels σ.st.S 0 d o) none, σ.next 0 ⟨some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2), none⟩ (effect 0 d o σ.st)) else none
+      | some (.core d) => if Lone d ∧ σ.st.L.reg.isEmpty = true ∧ (Check 0 d σ.st.S σ.st.V ∧ EndsMet 0 d (aside σ.st)) ∧ Enabled d σ.st ∧ AdmCheck .typed d σ.st.S σ.st.V o ∧ Provided 0 d σ.st.S then
+          some (.op 0 (.core d) o (labels σ.st 0 d o) none, σ.next 0 ⟨some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2), none⟩ (effect 0 d o σ.st)) else none
       | some (.ext x args) => match denotes 0 x args σ.st.S with
         | none => none
         | some lbl => if σ.st.L.reg.isEmpty = true ∧ Suits σ.st lbl ∧ Can σ.st lbl then
@@ -84,10 +98,10 @@ theorem move_step {P : Program Θk AX} {m : Mach} {o : Obs} {σ σ' : Config (Ct
         split at h
         · rename_i hc
           cases h
-          obtain ⟨h₁, ⟨h₂, h₃⟩, h₄, h₅, h₆⟩ := hc
+          obtain ⟨h₀, h₁, ⟨h₂, h₃⟩, h₄, h₅, h₆⟩ := hc
           have hL : σ.st.L.reg = [] := List.isEmpty_iff.1 h₁
           have hl : Legal 0 d (aside σ.st) := legal_of_checks (by show Admin.mk σ.st.L.reg [] = _; rw [hL]) h₂ h₃
-          exact step_core hq hr (beside hL hl) h₄ h₆.not_fails (adm_of_check (adm_any h₅))
+          exact step_core h₀.stays hq hr (beside h₀ hL hl) h₄ h₆.not_fails (adm_of_check (adm_any h₅))
         · cases h
       · rename_i x args hr
         split at h
@@ -98,7 +112,8 @@ theorem move_step {P : Program Θk AX} {m : Mach} {o : Obs} {σ σ' : Config (Ct
             cases h
             obtain ⟨h₁, h₂, h₃⟩ := hc
             have ha := administers_can h₃
-            exact .op (out := outOf σ.st lbl (gives σ.st lbl)) hq hr rfl ⟨rfl, lbl, _, hd, h₂, ⟨ha, encapsulated (List.isEmpty_iff.1 h₁) ha⟩, rfl⟩
+            have := Step.op (P := P) (E := arenas) (m := m) (o := .none) (out := outOf σ.st lbl (gives σ.st lbl)) hq hr rfl ⟨rfl, lbl, _, hd, h₂, ⟨ha, encapsulated (List.isEmpty_iff.1 h₁) ha⟩, rfl⟩
+            rwa [brings_ext hr] at this
           · split at h
             · rename_i hc
               cases h

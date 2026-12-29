@@ -83,11 +83,11 @@ theorem client_transport {D : Dom Θ X} {E : Ext Θ X} {m : Mach} {c : Nat} {P :
     Derives D E m c A (.run P.entry) Out O ↔ Derives D E m c A (.run (P.implementing f F).entry) Out O := .rfl
 
 /-- **Substitution** (B4.3, DS-B4-1; B4.8; B4-O20): the acceptance of a program is kept when the function of a contract is replaced by any other one that is verified against the same
-contract and the same table, under the same public hypotheses. The entry keeps its derivation, and each other function its verification. The obligations of the
+contract and the same table, under the same public hypotheses, and against its contract of task if a launch can start it (B7.1). The entry keeps its derivation, and each other function its verification. The obligations of the
 installation in the new private frame are those of the verification of the new function, for every state that the public condition admits: nothing is asked of the private
 schemas, whose identities and costs can differ, nor of the traces. -/
 theorem substitution {D : Dom Θ X} {E : Ext Θ X} {m : Mach} {P : Program Θ X} (hS : SafeAccepted D E m P) {f : Nat} {K : Pact Θ X} (hK : D.pacts f = some K) {F' : Func Θ X}
-    (hV : Verified D.table E m K F') (hn : F'.name = f) : SafeAccepted D E m (P.implementing f F') := by
+    (hV : Verified D.table E m K F') (hT : ∀ K, D.tasks f = some K → Undertaken D.table E m K F') (hn : F'.name = f) : SafeAccepted D E m (P.implementing f F') := by
   obtain ⟨F, hF, hVF⟩ := hS.verified f K hK
   have hres := resolve_implementing hF hn hV.formed
   have hsigs : (P.implementing f F').sigs = P.sigs := by
@@ -104,8 +104,14 @@ theorem substitution {D : Dom Θ X} {E : Ext Θ X} {m : Mach} {P : Program Θ X}
     · subst hg; rw [hK] at hK'; cases hK'
       exact ⟨F', ite_eq_left rfl, hV⟩
     · rw [ite_eq_right hg]; exact hS.verified g K' hK'
+  have htask : ∀ g K, D.tasks g = some K → ∃ F, (P.implementing f F').resolve g = some F ∧ Undertaken D.table E m K F := by
+    intro g K' hK'
+    rw [hres]
+    by_cases hg : g = f
+    · subst hg; exact ⟨F', ite_eq_left rfl, hT K' hK'⟩
+    · rw [ite_eq_right hg]; exact hS.undertaken g K' hK'
   have hi := hS.formed
-  refine ⟨⟨hi.disjoint, hi.statics, hi.sources, hi.valid, hi.holders⟩, ⟨by rw [hsigs]; exact hS.sited.1, ?_⟩, hver, ?_, hS.reports, hS.channeled⟩
+  refine ⟨⟨hi.disjoint, hi.statics, hi.sources, hi.valid, hi.holders⟩, ⟨by rw [hsigs]; exact hS.sited.1, ?_⟩, hver, htask, ?_, hS.reports, hS.channeled⟩
   · intro G hG
     rw [hsigs]
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hG

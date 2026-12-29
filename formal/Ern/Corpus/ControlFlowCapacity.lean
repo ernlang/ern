@@ -243,7 +243,11 @@ theorem nest_short :
     show ¬ ¬ roomFor 5 _ _ _
     decide +kernel
   have ha : ∀ cap m, Adm m (lastUnit cap) (before cap).st .none := fun _ _ => ⟨rfl, trivial⟩
-  refine ⟨?_, by decide +kernel, ⟨by decide +kernel, rfl⟩, fun cap hc => ⟨?_, ?_, hl cap hc, trivial, ha cap, ?_⟩,
+  have hL : ∀ cap ∈ [4, 5], (before cap).st.L = ⟨[], []⟩ := by
+    intro cap hc
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl <;> rfl
+  refine ⟨?_, by decide +kernel, ⟨by decide +kernel, (hL 4 (by decide)).trans (hL 5 (by decide)).symm⟩, fun cap hc => ⟨?_, ?_, hl cap hc, trivial, ha cap, ?_⟩,
     ⟨⟨hl 5 (by decide), trivial, hok⟩,
       (coreIface_laws .typed).2.2.1 0 (lastUnit 5) _ .none (hl 5 (by decide)) trivial hok (ha 5 .typed)⟩,
     ⟨hl 4 (by decide), trivial, hf⟩, fun st' h => h.2.2, fun m a s hs => ?_⟩

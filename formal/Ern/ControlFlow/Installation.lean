@@ -227,18 +227,32 @@ end
 
 /-! ## What a step leaves alone -/
 
-/-- The places on which the request acts by the rights that it exercises (S1 §63–§71, §74). -/
+/-- The places on which the request acts by the rights that it exercises (S1 §63–§71, §74; S2 C5). The operations of a mutex are left out, as in `ActsOn`. -/
 def Demand.targets : Demand Θ → List Nat
   | .write _ p _ | .store _ p _ _ | .rmw _ p _ _ _ | .cas _ p _ _ _ _ _ | .endV p | .pin _ p | .install _ _ p | .depend _ p _ | .free p _ => [p]
   | .alloc _ ow _ => [ow]
   | .transfer _ src _ dst => [src, dst]
+  | .launch _ _ vs => vs.map (·.2.1)
   | _ => []
+
+/-- A leaf of an existing place is a leaf of a source of a creation only as a leaf of this source before it (S1 §40; S2 C5). -/
+theorem placing_region {S : SC} {ls : LocalShape} {p l : Nat} (hlt : l < S.P.length) (hlf : isLeaf S.P l) (h : l ∈ region (Placing S ls) p) : l ∈ region S p := by
+  refine mem_footprint.2 ⟨hlt, hlf, hlt, ?_⟩
+  have hp := (mem_footprint.1 h).2.2.2
+  rwa [chain_congr (org' := parentOf S.P) fun j hj => by
+    show ((enterP S.flat ls)[j]?).bind (·.parent) = _
+    rw [enterP_lt (s := S.flat) (Nat.lt_of_le_of_lt hj hlt)]; rfl] at hp
 
 theorem targets_acts {S : SC} {d : Demand Θ} {x l : Nat} (h : ∀ p ∈ d.targets, ¬ overlap S.P p x) (hl : l ∈ region S x) : ¬ ActsOn S d l := by
   have one : ∀ {p}, p ∈ d.targets → l ∉ region S p := fun hp h' => h _ hp ⟨l, h', hl⟩
   cases d with
   | transfer => exact fun h' => h'.elim (one (.head _)) (one (.tail _ (.head _)))
   | write | store | rmw | cas | endV | pin | install => exact one (.head _)
+  | launch ps s vs =>
+    rintro ⟨v, hv, hl'⟩
+    obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv
+    obtain ⟨hlt, hlf, -⟩ := mem_footprint.1 hl
+    exact h w.2.1 (List.mem_map_of_mem hw) ⟨l, placing_region hlt hlf hl', hl⟩
   | _ => exact id
 
 /-- A step of another frame acts on no place that shares a leaf with an exclusive right (S1 §43; B4.6.3). -/
@@ -253,6 +267,13 @@ theorem sole_apart {st : Shared} (hk : KInvCA st.S) {h f c x : Nat} (hs : ∀ l 
   case alloc => subst hpt; exact right hp.ownerRight ⟨l, hl, hl'⟩
   case free => subst hpt; exact right hp.right ⟨l, hl, hl'⟩
   case transfer => exact acts (hpt.imp (fun e => by rw [← e]; exact hl) fun e => by rw [← e]; exact hl)
+  case launch ps s vs =>
+    obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hpt
+    refine acts ⟨_, List.mem_map_of_mem hv, ?_⟩
+    have hlt : v.2.1 < st.S.P.length := Nat.lt_of_not_le fun hge => by
+      have := (mem_footprint.1 hl).2.2.2.elim (fun e => Nat.le_of_eq e.symm) fun h => Nat.le_of_lt (chain_lt h)
+      exact absurd (mem_footprint.1 hl).1 (Nat.not_lt.2 (Nat.le_trans hge this))
+    exact (enter_footprint_old (s := st.S.view c) (LaunchPre.shaped hp) hlt l).2 hl
   all_goals subst hpt; exact acts hl
 
 /-- **A step that acts on no place overlapping a plain value keeps it plain** (S1 §60–§75): it puts there no authority, no storage and no anchor. -/
@@ -350,7 +371,33 @@ theorem plain_step {c x : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : 
       exact h.holds j y (EndFree.free_active (s := st.S.view c) hy ya).1 ya q hh hq
     | bootEnter ps ls => exact entered hpre hS
     | enter ps s => exact entered hpre hS
-    | bootExit | exit =>
+    | launch ps s vs =>
+      rw [hS] at hy
+      rcases (launch_beyond_all hk hpre).1 j y q hy hh with ⟨z, hz, hz'⟩ | h'
+      · rcases launch_auth hy with ⟨z', hz₁, k, -⟩ | ⟨h₁, -⟩
+        · cases Option.some.inj (hz.symm.trans hz₁)
+          exact h.holds j z hz (k.active.symm.trans ya) q hz' hq
+        · exact absurd (lt_of_getElem? hz) (Nat.not_lt.2 h₁)
+      · exact absurd hq.1 (Nat.not_lt.2 h')
+    | mutex op =>
+      cases op with
+      | create | recover => exact same (by rw [hS]; rfl)
+      | acquire m s =>
+        cases hg : guardOf Θ.L st.S m.2 with
+        | none => exact same (by rw [hS]; simp only [effS, hg])
+        | some g => exact appended [_] (by rw [hS]; simp only [effS, hg]; rfl) fun z hz e => by rw [List.mem_singleton.1 hz] at e; cases e
+      | unlock m g =>
+        have hy : (releaseEff (st.S.view c) g.1).A[j]? = some y := by rw [hS] at hy; exact hy
+        cases hz : (st.S.view c).A[g.1]? with
+        | none => unfold releaseEff at hy; rw [hz] at hy; exact h.holds j y hy ya q hh hq
+        | some z =>
+          rw [releaseEff_eq hz] at hy
+          by_cases hj : g.1 = j
+          · subst hj
+            rw [show ({ st.S.view c with A := _, D := _ } : S3).A = (st.S.view c).A.set g.1 { z with active := false } from rfl, List.getElem?_set_self (lt_of_getElem? hz)] at hy
+            cases hy; cases ya
+          · exact h.holds j y ((List.getElem?_set_ne hj).symm.trans hy) ya q hh hq
+    | bootExit | exit | finish =>
       rw [hS] at hy
       obtain ⟨z, hz, rfl⟩ := exit_get (s := st.S.view c) hy
       exact h.holds j z hz (exitG_active' hz ya) q ((exitG_same _ _ _ _).2.2.symm.trans hh) hq
@@ -398,6 +445,17 @@ theorem plain_step {c x : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : 
         cases hp; cases ho; exact over hr (self hr) (.head _)
     | bootEnter ps ls => exact entered hS
     | enter ps s => exact entered hS
+    | launch ps s vs =>
+      rw [hS] at hp
+      rcases (launch_beyond_all hk hpre).2.1 q pl r hp ho with ⟨pl₀, hp₀, ho₀⟩ | h'
+      · have hq := lt_of_getElem? hp₀
+        exact h.owns q ((succ_usable hk hs hq).1 hu).1 pl₀ r hp₀ ho₀ hr
+      · exact absurd hr.1 (Nat.not_lt.2 h')
+    | mutex op =>
+      cases op with
+      | acquire => exact same (by rw [hS]; simp only [effS]; split <;> rfl)
+      | unlock m g => exact same (by rw [hS]; show (releaseEff _ _).P = _; unfold releaseEff; split <;> rfl)
+      | _ => exact same (by rw [hS]; rfl)
     | _ => exact same (by rw [hS]; rfl)
   · -- no anchor is attached there
     intro r hr
@@ -437,7 +495,17 @@ theorem plain_step {c x : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : 
     | alloc => rw [hS]; show (if st.S.P.length ≤ r then [] else st.S.D r) = []; rw [hd]; split <;> rfl
     | bootEnter ps ls => exact entered hS
     | enter ps s => exact entered hS
-    | bootExit | exit => rw [hS]; show (st.S.D r).map _ = []; rw [hd]; rfl
+    | bootExit | exit | finish => rw [hS]; show (st.S.D r).map _ = []; rw [hd]; rfl
+    | launch ps s vs => rw [hS]; exact (launch_beyond_all hk hpre).2.2 r hr.1 hd
+    | mutex op =>
+      cases op with
+      | acquire => exact same (by rw [hS]; simp only [effS]; split <;> rfl)
+      | unlock m g =>
+        rw [hS]; show (releaseEff (st.S.view c) g.1).D r = []
+        unfold releaseEff; split
+        · show (if _ then (st.S.D r).filter _ else st.S.D r) = []; rw [hd]; split <;> rfl
+        · exact hd
+      | _ => exact same (by rw [hS]; rfl)
     | _ => exact same (by rw [hS]; rfl)
 
 end Ern.ControlFlow

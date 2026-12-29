@@ -251,6 +251,10 @@ def Check (c : Nat) (r : Demand (capΘ at4 sat ends)) (S : SC) (V : Content) : P
   | .bootEnter ps ls => EnterPreC S c ps ls
   | .bootExit | .exit => ExitPreC (capΘ at4 sat ends).ks.toK S c
   | .enter ps s => EnterPreC S c ps (s.at S.P.length)
+  | .launch ps s vs => LaunchPre (capΘ at4 sat ends).ks.toK S c ps (s.at S.P.length) (boards S vs) ∧
+      ∀ v ∈ boards S vs, HXfer (capΘ at4 sat ends) (spawnCreate S c (s.at S.P.length)).P v.1 v.2
+  | .finish => TermPre (capΘ at4 sat ends).ks.toK S c
+  | .mutex _ => False
 
 instance (args : List LVal) :
     Decidable (match args with | [.data [_]] => True | _ => False) := by split <;> infer_instance
@@ -336,8 +340,8 @@ theorem onlyInit_of_check {c a p : Nat} {st : Shared} (hL : st.L = ⟨[], []⟩)
     no_protocol, ha, hu⟩
   obtain ⟨S, V, L⟩ := st
   simp only at hL; subst hL
-  intro o _ lbl hm
-  simp only [labels, List.mem_singleton] at hm; subst hm
+  intro _ o _ lbl hm
+  obtain rfl : lbl = Label.kernel c (.read a (region S p)) := List.mem_singleton.1 hm
   have hng : ∀ e ∈ ([] : SyncReg), ¬ e.Live S := by simp
   have ctl : ControllerRestriction (capΘ at4 sat ends).pm (capΘ at4 sat ends).L (S, [], [])
       (.kernel c (.read a (region S p))) (S, [], []) := fun _ hi => by simp at hi
@@ -355,7 +359,7 @@ def EndsMet (c : Nat) (r : Demand (capΘ at4 sat ends)) (st : Shared) : Prop :=
   match r with
   | .endV p => ∀ q ∈ List.range st.S.P.length, ends ⟨c, st⟩ (partAt st q) (.endV p) ∨ ¬ Ended st.S c r q
   | .free p _ => ∀ q ∈ List.range st.S.P.length, ends ⟨c, st⟩ (partAt st q) (.free p) ∨ ¬ Ended st.S c r q
-  | .bootExit | .exit => ∀ q ∈ List.range st.S.P.length, ends ⟨c, st⟩ (partAt st q) .exit ∨ ¬ Ended st.S c r q
+  | .bootExit | .exit | .finish => ∀ q ∈ List.range st.S.P.length, ends ⟨c, st⟩ (partAt st q) .exit ∨ ¬ Ended st.S c r q
   | .release a => ends ⟨c, st⟩ (carrier st a) (.release a)
   | _ => True
 
@@ -426,14 +430,16 @@ theorem legal_of_checks {c : Nat} {r : Demand (capΘ at4 sat ends)} {st : Shared
   | free p a => exact mk h fun hk => ⟨encap_empty hL hk, fun q hq he => (hd q hq).resolve_right (· he)⟩
   | bootDerive src rg m => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
   | bootEnter ps ls | enter ps s => exact mk h fun hk => ⟨encap_empty hL hk, trivial⟩
-  | bootExit | exit => exact mk h fun hk => ⟨encap_empty hL hk, fun q hq he => (hd q hq).resolve_right (· he)⟩
+  | bootExit | exit | finish => exact mk h fun hk => ⟨encap_empty hL hk, fun q hq he => (hd q hq).resolve_right (· he)⟩
+  | launch ps s vs => exact mk h.1 fun hk => ⟨encap_empty hL hk, h.2, fun _ _ => no_protocol⟩
+  | mutex => exact h.elim
 
 /-- `Check` alone, under the contract that admits every end. -/
 theorem legal_of_check {c : Nat} {r : Demand (capΘ at4 sat)} {st : Shared} (hL : st.L = ⟨[], []⟩)
     (h : Check c r st.S st.V) : Legal c r st := by
   refine legal_of_checks hL h ?_
   cases r with
-  | endV | free | bootExit | exit => exact fun _ _ => .inl trivial
+  | endV | free | bootExit | exit | finish => exact fun _ _ => .inl trivial
   | release a => simp only [EndsMet, endByPlace]
   | _ => trivial
 
@@ -497,12 +503,12 @@ def advance (P : Program (capΘ at4 sat ends) X) (c : Nat) (o : Obs) (σ : Confi
   | some q => match tauStep q with
     | some q' => (.tau c, σ.next c ⟨some q', none⟩ σ.st)
     | none => match request P q with
-      | some (.core d) => (.op c (.core d) o (labels σ.st.S c d o) none, σ.next c
-          ⟨some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2), none⟩ (effect c d o σ.st))
+      | some (.core d) => (.op c (.core d) o (labels σ.st c d o) ((P.born q σ.st.S).map Prod.fst), σ.next c
+          ⟨if d.retires then none else some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2), P.born q σ.st.S⟩ (effect c d o σ.st))
       | some (.ext x args) =>
         let out := A.out c x args σ.st
-        (.op c (.ext x args) .none out.lbls (out.fresh.map Prod.fst), σ.next c
-          ⟨if out.retire then none else some (resume P q out.w), out.fresh⟩ out.st)
+        (.op c (.ext x args) .none out.lbls ((P.brings q σ.st.S out).map Prod.fst), σ.next c
+          ⟨if out.retire then none else some (resume P q out.w), P.brings q σ.st.S out⟩ out.st)
       | none => if c = 0 ∧ q.phase = .returned then
             (.complete, σ.next 0 ⟨some { q with phase := .completed }, none⟩ σ.st)
           else (.tau c, σ)
@@ -552,17 +558,17 @@ theorem advance_step {P : Program (capΘ at4 sat ends) X} {m : Mach} {c : Nat}
         have hL : σ.st.L = ⟨[], []⟩ := by
           rw [show σ.st.L = ⟨σ.st.L.reg, σ.st.L.ar⟩ from rfl, List.isEmpty_iff.1 h1,
             List.isEmpty_iff.1 h2]
-        have : advance P c o σ = (.op c (.core d) o (labels σ.st.S c d o) none, σ.next c
-            ⟨some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2), none⟩ (effect c d o σ.st)) := by
+        have : advance P c o σ = (.op c (.core d) o (labels σ.st c d o) ((P.born q σ.st.S).map Prod.fst), σ.next c
+            ⟨if d.retires then none else some (resumeDone P q (result σ.st.S d o).1 (result σ.st.S d o).2), P.born q σ.st.S⟩ (effect c d o σ.st)) := by
           simp [advance, hq, ht, hr]
-        rw [this]; exact step_core hq hr (legal_of_checks hL hc.1 hc.2) he hp.not_fails (adm_of_check ho)
+        rw [this]; exact step_native hq hr (legal_of_checks hL hc.1 hc.2) he hp.not_fails (adm_of_check ho)
       · rename_i x args hr
         obtain ⟨rfl, hc⟩ := h
         obtain ⟨ha, hs⟩ := A.sound (m := m) hc
         have : advance P c .none σ = (.op c (.ext x args) .none (A.out c x args σ.st).lbls
-            ((A.out c x args σ.st).fresh.map Prod.fst), σ.next c
+            ((P.brings q σ.st.S (A.out c x args σ.st)).map Prod.fst), σ.next c
               ⟨if (A.out c x args σ.st).retire then none else some (resume P q (A.out c x args σ.st).w),
-                (A.out c x args σ.st).fresh⟩ (A.out c x args σ.st).st) := by
+                P.brings q σ.st.S (A.out c x args σ.st)⟩ (A.out c x args σ.st).st) := by
           simp [advance, hq, ht, hr]
         rw [this]; exact .op (out := A.out c x args σ.st) hq hr ha hs
       · rename_i hr
