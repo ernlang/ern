@@ -84,6 +84,7 @@ import Ern.ControlFlow.Awaited
 import Ern.ControlFlow.Bindings
 import Ern.ControlFlow.Boot
 import Ern.ControlFlow.Bounds
+import Ern.ControlFlow.Callable
 import Ern.ControlFlow.Capacity
 import Ern.ControlFlow.Channel
 import Ern.ControlFlow.Closed
@@ -96,6 +97,7 @@ import Ern.ControlFlow.Defer
 import Ern.ControlFlow.Delivery
 import Ern.ControlFlow.Demand
 import Ern.ControlFlow.Departure
+import Ern.ControlFlow.Description
 import Ern.ControlFlow.Derive
 import Ern.ControlFlow.Designate
 import Ern.ControlFlow.Designated
@@ -113,6 +115,7 @@ import Ern.ControlFlow.Owned
 import Ern.ControlFlow.Movement
 import Ern.ControlFlow.Entrance
 import Ern.ControlFlow.Epilogue
+import Ern.ControlFlow.Escape
 import Ern.ControlFlow.Eval
 import Ern.ControlFlow.Exercise
 import Ern.ControlFlow.Exit
@@ -165,6 +168,7 @@ import Ern.ControlFlow.Returning
 import Ern.ControlFlow.Reuse
 import Ern.ControlFlow.Safe
 import Ern.ControlFlow.Scope
+import Ern.ControlFlow.Selection
 import Ern.ControlFlow.Shapes
 import Ern.ControlFlow.Site
 import Ern.ControlFlow.Solve
