@@ -331,6 +331,7 @@ import Ern.Corpus.ControlFlowTurns
 import Ern.Corpus.ControlFlowTwice
 import Ern.Corpus.ControlFlowUses
 import Ern.Corpus.ControlFlowVerdict
+import Ern.Corpus.ControlFlowViewing
 import Ern.Corpus.DataStack
 import Ern.Corpus.Lib
 import Ern.Corpus.LibRunner
