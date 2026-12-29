@@ -88,6 +88,7 @@ import Ern.ControlFlow.Capacity
 import Ern.ControlFlow.Channel
 import Ern.ControlFlow.Closed
 import Ern.ControlFlow.Complete
+import Ern.ControlFlow.Conserved
 import Ern.ControlFlow.Content
 import Ern.ControlFlow.Contract
 import Ern.ControlFlow.Covered
