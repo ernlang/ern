@@ -110,6 +110,7 @@ import Ern.ControlFlow.Correspondence
 import Ern.ControlFlow.Capture
 import Ern.ControlFlow.Persistence
 import Ern.ControlFlow.Owned
+import Ern.ControlFlow.Movement
 import Ern.ControlFlow.Entrance
 import Ern.ControlFlow.Epilogue
 import Ern.ControlFlow.Eval
@@ -259,6 +260,7 @@ import Ern.Corpus.ControlFlowPlaced
 import Ern.Corpus.ControlFlowPlay
 import Ern.Corpus.ControlFlowPointers
 import Ern.Corpus.ControlFlowEnvironments
+import Ern.Corpus.ControlFlowMovements
 import Ern.Corpus.ControlFlowCaptures
 import Ern.Corpus.ControlFlowPoints
 import Ern.Corpus.ControlFlowPrefixes
