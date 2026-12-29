@@ -7,7 +7,7 @@ import Ern.Corpus.ControlFlowScenes
 `let f = { move file, &mut log }; let r = finish(end f, 1); f = move r.charge; finish(end f, 0); log`, with a public contract that is fixed before the body. The outcome is chosen by the second operand.
 
 * `finishing`: the contract, with one case for each outcome: a success closes the file and writes the log; an error gives back the same file, with its duty, and the same link, in its charge;
-* `closing`, `file_terminable`: the callable whose environment has a duty, and its terminator (B6.8.2);
+* `closing`, `file_terminable`: the callable whose environment has a duty, and its terminator (B6.8.2); `file_unterminated`: the same environment without one;
 * `finish_conforms`: the function satisfies its contract for each instance of the parameters;
 * `closing_accepted`, `closing_grounded`: the program is accepted against this contract, on both machines;
 * `closing_settles`: T1 at each return, on both outcomes (B5.6.4; B6.8.3); `closing_entries`: distinct entries; `closing_runs`: the execution, whose charge is consumed in its turn.
@@ -168,6 +168,11 @@ theorem closing_entries (m : Mach) : Entered program m finishing (fun st => st.V
 theorem file_terminable (m : Mach) : fields.schema.Burdened Θf ∧ Terminable (Straight.owing (entryOwing offers fun _ _ _ _ => True)).table fields.schema := by
   obtain ⟨_, _, _, _, _, hp, _⟩ := (closing_entries m).1
   exact ⟨Terms.burdened (T := finishing) (by decide +kernel) nofun hp, fun _ => ⟨10, finishing.callable fields, by rw [closing]; rfl, rfl, rfl⟩⟩
+
+/-- **Without a function that takes it by `end self`, the closure is not terminable** (B6.8.2): a table whose functions only receive this environment without consuming it does not supply its end. The last part is such a table. -/
+theorem file_unterminated : (∀ T : Table Θf Empty, (∀ f (C : Callable Θf Empty), T.pacts f = some C.contract → C.env = fields.schema → C.sig.endSelf = false) → ¬ Terminable T fields.schema) ∧
+    ¬ Terminable ({ pacts := fun _ => none, rely := fun _ s s' => s' = s } : Table Θf Empty) fields.schema :=
+  ⟨fun _ hn => unterminated (file_terminable .typed).1 hn, unterminated (file_terminable .typed).1 nofun⟩
 
 /-- **T1 at each return of `finish`, on both outcomes** (B5.6.4; B6.8.3), in every execution of the program: nothing is due any more in the consumed environment; the duty of the file is discharged by its declared operation, or it is due, for the same file, in the charge of the error, where the bound of the contract
 declares it. -/

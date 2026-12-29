@@ -10,7 +10,7 @@ import Ern.Corpus.ControlFlowScenes
 * `adding`: the contract of the function that the adapter calls;
 * `direct`, `adapted`: two bodies; each one needs the environment that has been built for it (`Offer.keys`; B6.1.1–2; B6.12.4), which the public contract does not show;
 * `stepping_conforms`: the substitution property: every function that has this contract in the table conforms to it, for each instance of the parameters and with its association;
-* `table_accepted`, `table_grounded`, `table_restores`, `table_selects`, `table_runs`: the acceptance, the integrity at each return, both selections, and the execution.
+* `table_accepted`, `twin_accepted`, `swapped_unbound`, `table_grounded`, `table_restores`, `table_selects`, `table_runs`: the acceptance, that of a table with the same code twice, the check that a wrong environment fails, the integrity at each return, both selections, and the execution.
 
 This is a test module: no model module imports it.
 -/
@@ -115,18 +115,25 @@ def names : Names := [(1, .desig 0 0), (2, .desig 1 1), (3, .desig 2 2), (4, .de
 /-- The accesses end in the reverse order: those of the table, then those of the environments. -/
 def withdrawing : List (Plan Θf Empty) := [once (.follow (.var 15) pair) (some 40), once (.release (.var 40)), once (.follow (.var 14) pair) (some 41), once (.release (.var 41)), once (.follow (.var 13) leaf) (some 42), once (.release (.var 42)), once (.follow (.var 12) leaf) (some 43), once (.release (.var 43))]
 
-def stmts : List (Plan Θf Empty) := [once (.write (.var 1) (datum 5)), once (.write (.var 2) (datum 20)), once (.write (.var 3) (datum 3)), once (.write (.var 4) (datum 0)), once (.write (.var 5) (datum 1)), once (.write (.var 6) (datum 0)), once (.write (.var 7) (datum 31)), once (.write (.var 8) (datum 32)),
+/-- The second entry has the designation `code` and an environment whose private part is `key`. -/
+def stmtsOf (code key : Nat) : List (Plan Θf Empty) := [once (.write (.var 1) (datum 5)), once (.write (.var 2) (datum 20)), once (.write (.var 3) (datum 3)), once (.write (.var 4) (datum 0)), once (.write (.var 5) (datum 1)), once (.write (.var 6) (datum key)), once (.write (.var 7) (datum 31)), once (.write (.var 8) (datum code)),
   first.plan, second.plan, filling.plan, selecting 1, once (.write (.var 4) (datum 1)), selecting 2] ++ (withdrawing ++ [once (.readV (.var 1)) (some 44), once (.readV (.var 2)) (some 45)])
 
 def shapes : UnitShape := List.replicate 6 (none, 0) ++ [(none, 0), (some 6, 0), (some 6, 0), (none, 0), (some 9, 0), (some 9, 0), (none, 0), (some 12, 0), (some 13, 0), (some 13, 0), (some 12, 0), (some 16, 0), (some 16, 0), (none, 0), (none, 0)]
 
-def program : Program Θf Empty where
+def tableOf (code key : Nat) : Program Θf Empty where
   statics := []
   initV := fun _ => none
   locals := shapes
   entryEnv := Roles.look names
-  entry := chained stmts
+  entry := chained (stmtsOf code key)
   funs := [add, direct, adapted]
+
+/-- The table with both functions. -/
+abbrev program : Program Θf Empty := tableOf 32 0
+
+/-- The table whose entries have the same code, and distinct instances. -/
+abbrev twin : Program Θf Empty := tableOf 31 1
 
 /-- Both sites are in the only case of the public contract, whatever they select. -/
 def front : Front where
@@ -151,19 +158,19 @@ theorem agreed : Agreed offers (tied offers) where
     rcases ho with rfl | rfl | rfl <;> cases hh
   serves := by decide +kernel
 
-theorem program_formed : InitContract program := init_of rfl fun _ => rfl
+theorem program_formed (code key : Nat) : InitContract (tableOf code key) := init_of rfl fun _ => rfl
 
-theorem program_sited : program.Sited := by
-  have ha : program.sigs 30 = some add.sig := congrArg (Option.map Func.sig) (resolves (P := program) (F := add) rfl (by decide +kernel))
-  have ops : ∀ {h : Head Θf Empty} {x : Option Nat}, Sited program.sigs (once h x) := .op .skip .skip
-  have lits : ∀ {L : Literal Θf Empty}, L.Formed → (∀ f ∈ L.fields.map (·.eval), Sited program.sigs f) → Sited program.sigs L.plan := fun h₁ h₂ => .literal h₁ (fun f hf => h₂ _ (List.mem_map_of_mem hf)) .skip
-  have sel : ∀ n ∈ [1, 2], Sited program.sigs (selecting n) := fun n hn => by
-    have call : Sited program.sigs ((invoking n).plan stepping.sig) := by
+theorem program_sited (code key : Nat) : (tableOf code key).Sited := by
+  have ha : (tableOf code key).sigs 30 = some add.sig := congrArg (Option.map Func.sig) (resolves (P := tableOf code key) (F := add) rfl (by decide +kernel))
+  have ops : ∀ {h : Head Θf Empty} {x : Option Nat}, Sited (tableOf code key).sigs (once h x) := .op .skip .skip
+  have lits : ∀ {L : Literal Θf Empty}, L.Formed → (∀ f ∈ L.fields.map (·.eval), Sited (tableOf code key).sigs f) → Sited (tableOf code key).sigs L.plan := fun h₁ h₂ => .literal h₁ (fun f hf => h₂ _ (List.mem_map_of_mem hf)) .skip
+  have sel : ∀ n ∈ [1, 2], Sited (tableOf code key).sigs (selecting n) := fun n hn => by
+    have call : Sited (tableOf code key).sigs ((invoking n).plan stepping.sig) := by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hn
       rcases hn with rfl | rfl <;> exact .site rfl (by decide) (by decide) (silent_sited rfl)
     exact .seq ops (.seq ops (.cond (.seq ops (.seq ops (.seq ops (.seq ops (.seq ops call))))) .skip))
   refine ⟨chained_sited fun p hp => ?_, fun g hg => ?_⟩
-  · simp only [stmts, withdrawing, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hp
+  · simp only [stmtsOf, withdrawing, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first
       | exact ops
       | exact sel 1 (.head _)
@@ -171,22 +178,29 @@ theorem program_sited : program.Sited := by
       | exact lits (by decide) fun f hf => by
           simp only [first, second, filling, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, or_self] at hf
           subst hf; exact .skip
-  · simp only [program, List.mem_cons, List.not_mem_nil, or_false] at hg
+  · simp only [tableOf, List.mem_cons, List.not_mem_nil, or_false] at hg
     rcases hg with rfl | rfl | rfl
     · exact .seq ops (.seq ops (.seq ops ops))
     · exact .seq ops (.seq ops (.seq ops (.seq ops (.seq ops (.seq ops (.seq ops ops))))))
     · exact .seq ops (.seq ops (.seq ops (.seq ops (.seq (.cond .skip (.site ha (by decide) (by decide) (silent_sited rfl))) ops))))
 
-theorem table_grounded : program.Grounded :=
-  front_grounded (names := names) (fun _ => rfl) (by decide) (n := 11) (m := 21) ⟨fun _ h => h, fun _ h => h⟩ (by decide) (by decide)
+theorem table_grounded : program.Grounded ∧ twin.Grounded :=
+  ⟨front_grounded (names := names) (fun _ => rfl) (by decide) (n := 11) (m := 21) ⟨fun _ h => h, fun _ h => h⟩ (by decide) (by decide), front_grounded (names := names) (fun _ => rfl) (by decide) (n := 11) (m := 21) ⟨fun _ h => h, fun _ h => h⟩ (by decide) (by decide)⟩
 
 /-! ## The acceptance -/
 
-theorem entry_passes : front.Passes program (offered offers) (tied offers) := by decide +kernel
+theorem entry_passes : front.Passes program (offered offers) (tied offers) ∧ front.Passes twin (offered offers) (tied offers) := by decide +kernel
 
 /-- **The program is accepted against one public contract for both targets** (B1.7; B4.3; B6.12; B6.14.1), on both machines: each site checks the private association of the function that it selects with the environment that it takes in the entry. -/
 theorem table_accepted (m : Mach) : SafeAccepted (Straight.owing (entryOwing offers (bonds offers))) (Ext.empty Θf) m program :=
-  accepted_by_terms (E := front) agreed keyed_bound program_formed program_sited rfl ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ entry_passes
+  accepted_by_terms (E := front) agreed keyed_bound (program_formed _ _) (program_sited _ _) rfl ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ entry_passes.1
+
+/-- **The same code with two instances** (B6.1.1–2): the table whose entries both designate `direct`, each with its own environment and its own counter, is accepted too. -/
+theorem twin_accepted (m : Mach) : SafeAccepted (Straight.owing (entryOwing offers (bonds offers))) (Ext.empty Θf) m twin :=
+  accepted_by_terms (E := front) agreed keyed_bound (program_formed _ _) (program_sited _ _) rfl ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ entry_passes.2
+
+/-- **The association is not the code** (B6.12.4): with the environment of `adapted`, `direct` does not pass the check of its site, although the interface and the shape are the same. -/
+theorem swapped_unbound : ¬ front.Passes (tableOf 31 0) (offered offers) (tied offers) := by decide +kernel
 
 /-- The functions of the program that have the public contract are the two targets. -/
 theorem targets : ∀ o ∈ offers, o.T = stepping → o.F.name = 31 ∨ o.F.name = 32 := by
