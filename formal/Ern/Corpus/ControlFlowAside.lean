@@ -490,17 +490,17 @@ def Pat.lodges (p : Pat) (m : Nat) : Holder → Prop
   | .frame (n + 2) => n < m
   | .place k => p.s.pframe k = some 1
 
-instance (p : Pat) (m : Nat) (h : Holder) : Decidable (p.lodges m h) := by unfold Pat.lodges; split <;> infer_instance
+instance decAsideLodges (p : Pat) (m : Nat) (h : Holder) : Decidable (p.lodges m h) := by unfold Pat.lodges; split <;> infer_instance
 
 /-- The current frame covers the leaf by an authority that it exercises. -/
 def Pat.guards (p : Pat) (l : Nat) : Prop := ∃ i < p.A.length, p.ext ≤ i ∧ p.s.ExercisableAt i .observe ∧ effective p.s i l ≠ none
 
-instance (p : Pat) (l : Nat) : Decidable (p.guards l) := by unfold Pat.guards; infer_instance
+instance decAsideGuards (p : Pat) (l : Nat) : Decidable (p.guards l) := by unfold Pat.guards; infer_instance
 
 /-- The role is active, and it is of the current frame or of a place of it. -/
 def Pat.near (p : Pat) (j : Nat) : Prop := OptP (p.A[j]?) (fun y => y.active = true ∧ p.lodges 0 y.holder) False
 
-instance (p : Pat) (j : Nat) : Decidable (p.near j) := by unfold Pat.near; infer_instance
+instance decAsideNear (p : Pat) (j : Nat) : Decidable (p.near j) := by unfold Pat.near; infer_instance
 
 theorem Pat.near.row {p : Pat} {j : Nat} (h : p.near j) : ∃ y, p.A[j]? = some y ∧ y.active = true ∧ p.lodges 0 y.holder := by
   unfold Pat.near at h
@@ -512,7 +512,7 @@ theorem Pat.near.row {p : Pat} {j : Nat} (h : p.near j) : ∃ y, p.A[j]? = some 
 def Pat.settled (p : Pat) (m : Nat) : Prop := p.solo = false ∧ (∀ i < p.A.length, p.ext ≤ i → ∀ y ∈ p.A[i]?, y.active = true → p.lodges m y.holder) ∧ (∀ k < p.P.length, p.s.pframe k ≠ some 1 → (∀ l ∈ footprint p.P k, p.guards l) ∧ ∀ j ∈ p.s.D k, j < p.ext ∨ p.near j) ∧ (∀ b < p.A.length, p.s.ExercisableAt b .observe → p.ext ≤ b) ∧
   ∀ o < p.ext, ∃ i < p.A.length, p.ext ≤ i ∧ p.near i ∧ p.s.org i = some o
 
-instance (p : Pat) (m : Nat) : Decidable (p.settled m) := by unfold Pat.settled; infer_instance
+instance decAsideSettled (p : Pat) (m : Nat) : Decidable (p.settled m) := by unfold Pat.settled; infer_instance
 
 /-- The state contains the pattern for the context `c`, where `κ` gives the identities of the created contexts: each one holds what has been yielded to it; the places that are not of the current frame are of another one; and the external roles are the oldest. -/
 structure Among (p : Pat) (α π κ : Nat → Nat) (s : Shared) (c : Nat) : Prop where
@@ -686,22 +686,22 @@ def Pat.lodgesIn (p : Pat) : Holder → Prop
   | .frame n => n = 1
   | .place k => k < p.P.length ∧ p.s.pframe k = some 1 ∧ HasRight p.s .modify k
 
-instance (p : Pat) (h : Holder) : Decidable (p.lodgesIn h) := by unfold Pat.lodgesIn; split <;> infer_instance
+instance decAsideLodgesIn (p : Pat) (h : Holder) : Decidable (p.lodgesIn h) := by unfold Pat.lodgesIn; split <;> infer_instance
 
 /-- The role `y'` that `y` has become is given to nothing but what the frame can give to. -/
 def Pat.moves (p : Pat) (y y' : Authority) : Prop := y'.active = true → y'.holder = y.holder ∨ p.lodgesIn y'.holder
 
-instance (p : Pat) (y y' : Authority) : Decidable (p.moves y y') := by unfold Pat.moves; infer_instance
+instance decAsideMoves (p : Pat) (y y' : Authority) : Decidable (p.moves y y') := by unfold Pat.moves; infer_instance
 
 /-- The new role `y'` derives from a role of the frame. -/
 def Pat.brings (p : Pat) (y' : Authority) : Prop := y'.active = true → (∀ t ∈ y'.origin, t < p.A.length ∧ p.ext ≤ t ∧ p.near t) ∧ p.lodgesIn y'.holder
 
-instance (p : Pat) (y' : Authority) : Decidable (p.brings y') := by unfold Pat.brings; infer_instance
+instance decAsideBrings (p : Pat) (y' : Authority) : Decidable (p.brings y') := by unfold Pat.brings; infer_instance
 
 /-- The place `k`, which is not of the frame, is as before, but for its content if it is one of `L`. -/
 def Pat.leavesFar (p p' : Pat) (V' : List (Option Nat)) (ch L : List Nat) (k : Nat) : Prop := p'.s.dead k = p.s.dead k ∧ ((∀ x ∈ p'.s.D k, x ∈ p.s.D k) ∧ ∀ x ∈ p.s.D k, x ∈ p'.s.D k) ∧ p'.s.I k = p.s.I k ∧ (k ∈ ch → k ∈ L ∧ V'.getD k none ≠ some 49)
 
-instance (p p' : Pat) (V' : List (Option Nat)) (ch L : List Nat) (k : Nat) : Decidable (p.leavesFar p' V' ch L k) := by unfold Pat.leavesFar; infer_instance
+instance decAsideLeavesFar (p p' : Pat) (V' : List (Option Nat)) (ch L : List Nat) (k : Nat) : Decidable (p.leavesFar p' V' ch L k) := by unfold Pat.leavesFar; infer_instance
 
 /-- **The change of the pattern `p` to `p'`, with the contents of `ch`, touches the own things of the frame only**, with the contents of `L`, and keeps the roles `Y`. -/
 def Pat.touches (p p' : Pat) (V' : List (Option Nat)) (ch L Y : List Nat) : Prop := (p'.P = p.P ∧ p'.ext = p.ext ∧ p.A.length ≤ p'.A.length) ∧
@@ -709,7 +709,7 @@ def Pat.touches (p p' : Pat) (V' : List (Option Nat)) (ch L Y : List Nat) : Prop
   (∀ k < p.P.length, p.s.pframe k ≠ some 1 → p.leavesFar p' V' ch L k) ∧ (∀ k < p.P.length, ∀ j ∈ p'.s.D k, j ∈ p.s.D k ∨ p.A.length ≤ j ∨ (p.ext ≤ j ∧ p.near j)) ∧
   (∀ b < p.A.length, p.s.ExercisableAt b .modify → p.ext ≤ b) ∧ (∀ i ∈ Y, p.Inner i ∧ p'.A[i]? = p.A[i]?) ∧ ∀ k ∈ L, k < p.P.length ∧ HasRight p.s .modify k
 
-instance (p p' : Pat) (V' : List (Option Nat)) (ch L Y : List Nat) : Decidable (p.touches p' V' ch L Y) := by unfold Pat.touches; infer_instance
+instance decAsideTouches (p p' : Pat) (V' : List (Option Nat)) (ch L Y : List Nat) : Decidable (p.touches p' V' ch L Y) := by unfold Pat.touches; infer_instance
 
 section
 variable {p p' : Pat} {α α' π κ ν : Nat → Nat} {s s' : Shared} {c m : Nat} {d : Demand Θf} {o : Obs} {w : Edge × Option LVal} {V' : List (Option Nat)} {ch L Y : List Nat}
