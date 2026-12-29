@@ -219,6 +219,7 @@ import Ern.Corpus.ControlFlowCommon
 import Ern.Corpus.ControlFlowComplete
 import Ern.Corpus.ControlFlowConservative
 import Ern.Corpus.ControlFlowContent
+import Ern.Corpus.ControlFlowContracted
 import Ern.Corpus.ControlFlowContrasts
 import Ern.Corpus.ControlFlowCrossed
 import Ern.Corpus.ControlFlowDefer
