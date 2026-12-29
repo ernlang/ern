@@ -1,11 +1,12 @@
 import Ern.Corpus.ControlFlowResumed
+import Ern.Corpus.ControlFlowFreed
 
 /-!
 # Control flow corpus: the state of a callee on roles (test module)
 
 `Within` relates each state of a callee to the state before its O6: its pattern extends the one that its contract gives, with new identities only; what is no role of the contract is the same; and each new authority that is active is a role.
 
-* `Within.start`: after the O6; `Within.step`: after an operation or a nested call that has the property;
+* `Within.start`: after the O6; `Within.step`: after an operation or a nested call that has the property; `Within.grow`, `Within.shrink`: after the O14 and the O13 of a storage that the callee owns;
 * `Here.leaves`: at the O7, the public outcome `Left` of the contract.
 
 This is a test module: no model module imports it.
@@ -78,7 +79,7 @@ structure Within (q : Pat) (α₀ π₀ : Nat → Nat) (c : Nat) (st₀ : Shared
   sizes : p.ext = q.ext ∧ q.A.length ≤ p.A.length ∧ q.P.length ≤ p.P.length
   spares : Spares q α₀ π₀ st₀ st
   only : ∀ b, st₀.S.A.length ≤ b → st.S.flat.Active b → ∃ j, p.Inner j ∧ b = α j
-  lodged : ∀ r z, st₀.S.P.length ≤ r → st.S.P[r]? = some z → (∃ g, z.owner = .frame g ∧ st₀.S.nF ≤ g) ∧ (st.S.D r = [] ∨ ∃ k < p.P.length, r = π k)
+  lodged : ∀ r z, st₀.S.P.length ≤ r → st.S.P[r]? = some z → Newer st₀ z.owner ∧ (st.S.D r = [] ∨ ∃ k < p.P.length, r = π k)
   grown : Extends st₀.S.P st.S.P ∧ st₀.S.A.length ≤ st.S.A.length ∧ st₀.S.nF < st.S.nF
   stacks : ∀ d, st.S.stk d = if d = c then st₀.S.nF :: st₀.S.stk c else st₀.S.stk d
 
@@ -97,7 +98,7 @@ theorem Within.widens (h : Within q α₀ π₀ c st₀ p α π st) : Widens q �
 
 /-- An operation of the callee, or a call that it does, whose new authorities are roles, keeps the property. -/
 theorem Within.step (h : Within q α₀ π₀ c st₀ p α π st) (hs : Spares p α π st st') (hi : p'.ext = p.ext ∧ p.A.length ≤ p'.A.length ∧ p'.P.length = p.P.length) (ha : (∀ i < p.A.length, α' i = α i) ∧ ∀ i < p'.A.length, p.A.length ≤ i → st.S.A.length ≤ α' i)
-    (hn : ∀ b, st.S.A.length ≤ b → st'.S.flat.Active b → ∃ j, p'.Inner j ∧ b = α' j) (hl : ∀ r z, st.S.P.length ≤ r → st'.S.P[r]? = some z → (∃ g, z.owner = .frame g ∧ st₀.S.nF ≤ g) ∧ st'.S.D r = [])
+    (hn : ∀ b, st.S.A.length ≤ b → st'.S.flat.Active b → ∃ j, p'.Inner j ∧ b = α' j) (hl : ∀ r z, st.S.P.length ≤ r → st'.S.P[r]? = some z → Newer st₀ z.owner ∧ st'.S.D r = [])
     (hg : Extends st.S.P st'.S.P ∧ st.S.A.length ≤ st'.S.A.length ∧ st.S.nF ≤ st'.S.nF) (hk : ∀ d, st'.S.stk d = st.S.stk d) : Within q α₀ π₀ c st₀ p' α' π st' where
   old := ⟨fun i h' => (ha.1 i (Nat.lt_of_lt_of_le h' h.sizes.2.1)).trans (h.old.1 i h'), h.old.2⟩
   known := h.known
@@ -173,7 +174,56 @@ theorem Within.start {ps : List Nat} {s : UnitShape} (hs : Succ c (.enter ps s :
     obtain ⟨i, rfl⟩ := Nat.exists_eq_add_of_le hr
     rw [hP, grafts_new] at hz
     obtain ⟨e, -, rfl⟩ := Option.map_eq_some_iff.1 hz
-    exact ⟨⟨_, rfl, Nat.le_refl _⟩, .inr ⟨q.P.length + i, by rw [lP]; omega, onto_new.symm⟩⟩
+    exact ⟨Nat.le_refl _, .inr ⟨q.P.length + i, by rw [lP]; omega, onto_new.symm⟩⟩
+
+/-- After an O14 for an owner that the callee has created (S1 §71), the pattern has the storage. -/
+theorem Within.grow (h : Within q α₀ π₀ c st₀ p α π st) {pr ow : Nat} {s : UnitShape} (hs : Succ c (.alloc pr (π ow) s : Demand Θf) st o w st') (hx : p.ext ≤ p.A.length) (hol : ow < p.P.length) (hon : q.P.length ≤ ow) :
+    Within q α₀ π₀ c st₀ (p.extend (.place ow) s) (onto α p.A.length st.S.A.length) (onto π p.P.length st.S.P.length) st' := by
+  obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
+  have hS : st'.S = st.S.set (allocEff (st.S.view c) (π ow) (s.at st.S.P.length)) := hS
+  have hP : st'.S.P = grafts st.S.P (.place (π ow)) s := by rw [hS]; exact shapeP_grafts _ _ _
+  obtain ⟨f, hA⟩ : ∃ f : Nat → Authority, st'.S.A = st.S.A ++ (tops s).map f := by
+    rw [hS, ← rootIdx_tops (n := st.S.P.length)]; exact ⟨_, rfl⟩
+  have lA : (p.extend (.place ow) s).A.length = p.A.length + (tops s).length := by simp [Pat.extend]
+  have lP : (p.extend (.place ow) s).P.length = p.P.length + s.length := grafts_len
+  have hsp : Spares p α π st st' := alloc_spares hs
+  refine ⟨⟨fun i hi => (onto_old (Nat.lt_of_lt_of_le hi h.sizes.2.1)).trans (h.old.1 i hi), fun k hk => (onto_old (Nat.lt_of_lt_of_le hk h.sizes.2.2)).trans (h.old.2 k hk)⟩, h.known, ⟨fun i hi hq => ?_, fun k hk hq => ?_⟩, ⟨h.sizes.1, by rw [lA]; have := h.sizes.2.1; omega, by rw [lP]; have := h.sizes.2.2; omega⟩,
+    h.spares.trans hsp h.widens h.grown.1.len, fun b hb hab => ?_, fun r z hr hz => ?_, ⟨h.grown.1.trans (succ_extends hs), Nat.le_trans h.grown.2.1 (by rw [hA]; simp), by rw [hS]; exact h.grown.2.2⟩, fun d => by rw [hS]; exact h.stacks d⟩
+  · rcases Nat.lt_or_ge i p.A.length with h' | h'
+    · rw [onto_old h']; exact h.new.1 i h' hq
+    · obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le h'; rw [onto_new]; have := h.grown.2.1; omega
+  · rcases Nat.lt_or_ge k p.P.length with h' | h'
+    · rw [onto_old h']; exact h.new.2 k h' hq
+    · obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le h'; rw [onto_new]; have := h.grown.1.len; omega
+  · obtain ⟨y, hy, ya⟩ := hab
+    have hy : st'.S.A[b]? = some y := hy
+    rw [hA] at hy
+    rcases Nat.lt_or_ge b st.S.A.length with hlt | hge
+    · rw [List.getElem?_append_left hlt] at hy
+      obtain ⟨j, hj, rfl⟩ := h.only b hb ⟨y, hy, ya⟩
+      exact ⟨j, ⟨hj.1, by rw [lA]; have := hj.2; omega⟩, (onto_old hj.2).symm⟩
+    · have := lt_of_getElem? hy
+      rw [List.length_append, List.length_map] at this
+      exact ⟨p.A.length + (b - st.S.A.length), ⟨Nat.le_trans hx (Nat.le_add_right ..), by rw [lA]; omega⟩, by rw [onto_new]; omega⟩
+  · rcases Nat.lt_or_ge r st.S.P.length with hlt | hge
+    · rw [hsp.spots r hlt] at hz
+      obtain ⟨h₁, h₂⟩ := h.lodged r z hr hz
+      refine ⟨h₁, ?_⟩
+      rcases h₂ with h₂ | ⟨k, hk, e⟩
+      · by_cases hin : ∃ k < p.P.length, r = π k
+        · obtain ⟨k, hk, e⟩ := hin; exact .inr ⟨k, by rw [lP]; omega, by rw [onto_old hk]; exact e⟩
+        · exact .inl ((hsp.cells r hlt fun k hk e => hin ⟨k, hk, e⟩).1.trans h₂)
+      · exact .inr ⟨k, by rw [lP]; omega, by rw [onto_old hk]; exact e⟩
+    · have := lt_of_getElem? hz
+      rw [hP, grafts_len] at this
+      obtain ⟨i, rfl⟩ := Nat.exists_eq_add_of_le hge
+      rw [hP, grafts_new] at hz
+      obtain ⟨e, -, rfl⟩ := Option.map_eq_some_iff.1 hz
+      exact ⟨h.new.2 ow hol hon, .inr ⟨p.P.length + i, by rw [lP]; omega, onto_new.symm⟩⟩
+
+/-- After an O13 (S1 §70), the pattern has the storage dead. -/
+theorem Within.shrink (h : Within q α₀ π₀ c st₀ p α π st) {u r : Nat} (hs : Succ c (.free (π u) (α r) : Demand Θf) st o w st') (hsp : Spares p α π st st') (hl : st'.S.P = st.S.P ∧ st'.S.A.length = st.S.A.length) : Within q α₀ π₀ c st₀ (p.free u r) α π st' :=
+  h.op_same hs trivial hsp (by unfold Pat.free; split <;> simp) (by rw [hl.1]) hl.2
 
 /-- **At the O7 the callee leaves the public outcome of its contract** (B4.3; S1 §73). -/
 theorem Here.leaves (h : Here p α π st c) (hw : Within q α₀ π₀ c st₀ p α π st) (hc : Calm c st₀) (hlive : (st₀.S.view c).top ∈ st₀.S.frames) (hs : Succ c (.exit : Demand Θf) st o w st') {ia : List Nat} (hp : p.departs q' ia)

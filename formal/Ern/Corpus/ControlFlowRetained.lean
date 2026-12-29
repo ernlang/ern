@@ -130,13 +130,20 @@ theorem Left.belongs (hl : Left q q' α π α' c st st') (hk : KInvCA st.S) {u r
         · rw [e]; exact .head _
         · exact .tail _ h₄
   have own : ∀ {r}, OwnedIn st'.S.P u r → OwnedIn st.S.P u r ∧ r < st.S.P.length := fun {r} h => by
-    have old : ∀ {r o' : Nat} {z : Place}, st'.S.P[r]? = some z → z.owner = .place o' → r < st.S.P.length ∧ st.S.P[r]? = some z ∧ o' < st.S.P.length := fun {r o' z} hz ho => by
-      have hr : r < st.S.P.length := Nat.lt_of_not_le fun hge => by obtain ⟨⟨g, e, -⟩, -⟩ := hl.lodged r z hge hz; rw [ho] at e; cases e
+    -- what an old place owns is old
+    have old : ∀ {r o' : Nat} {z : Place}, st'.S.P[r]? = some z → z.owner = .place o' → o' < st.S.P.length → r < st.S.P.length ∧ st.S.P[r]? = some z := fun {r o' z} hz ho ho' => by
+      have hr : r < st.S.P.length := Nat.lt_of_not_le fun hge => by
+        have e := (hl.lodged r z hge hz).1
+        rw [ho] at e
+        have e : st.S.P.length ≤ o' := e
+        omega
       rw [hl.spares.spots r hr] at hz
-      exact ⟨hr, hz, hw.owners.2.1 r z o' hz ho⟩
+      exact ⟨hr, hz⟩
     induction h with
-    | direct h₁ h₂ h₃ => obtain ⟨n₁, n₂, n₃⟩ := old h₁ h₂; exact ⟨.direct n₂ h₂ (parts _ _ u (Nat.lt_succ_self _) hu h₃).1, n₁⟩
-    | step h₁ h₂ _ ih => obtain ⟨n₁, n₂, n₃⟩ := old h₁ h₂; exact ⟨.step n₂ h₂ ih.1, n₁⟩
+    | direct h₁ h₂ h₃ =>
+      obtain ⟨m₁, m₂⟩ := parts _ _ u (Nat.lt_succ_self _) hu h₃
+      obtain ⟨n₁, n₂⟩ := old h₁ h₂ m₂; exact ⟨.direct n₂ h₂ m₁, n₁⟩
+    | step h₁ h₂ _ ih => obtain ⟨n₁, n₂⟩ := old h₁ h₂ ih.2; exact ⟨.step n₂ h₂ ih.1, n₁⟩
   rcases h with h | h
   · obtain ⟨h₁, h₂⟩ := parts _ r u (Nat.lt_succ_self _) hu h; exact ⟨.inl h₁, h₂⟩
   · obtain ⟨h₁, h₂⟩ := own h; exact ⟨.inr h₁, h₂⟩
@@ -388,7 +395,11 @@ theorem Left.covers (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : s
         exact .inr (decl (hself _) ⟨R, hR, by rw [g₁], t, g₄ t ht ht', rfl⟩)
   | owns v =>
     obtain ⟨⟨pl, hpl, ho⟩, hv⟩ := hx
-    have hv' : v < st.S.P.length := Nat.lt_of_not_le fun hge => by obtain ⟨⟨g, e, -⟩, -⟩ := hl.lodged v pl hge hpl; rw [ho] at e; cases e
+    have hv' : v < st.S.P.length := Nat.lt_of_not_le fun hge => by
+      have e := (hl.lodged v pl hge hpl).1
+      rw [ho] at e
+      have e : st.S.P.length ≤ r := e
+      omega
     exact .inl ⟨hb₀, ⟨pl, (hl.spares.spots v hv').symm.trans hpl, ho⟩, usable hv hv'⟩
   | anchor a =>
     have hx : a ∈ st'.S.D r := hx

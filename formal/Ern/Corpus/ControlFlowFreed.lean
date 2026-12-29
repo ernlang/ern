@@ -1,4 +1,4 @@
-import Ern.Corpus.ControlFlowEntered
+import Ern.Corpus.ControlFlowSpared
 
 /-!
 # Control flow corpus: the O13 on a pattern of roles (test module)
@@ -103,9 +103,19 @@ theorem Fit.owned_role (h : Fit p α π st.S c) (hk : KInvCA st.S) {u : Nat} (hu
     · exact .step hr hro (ih o'' ho'' rfl)
     · exact used hq hus (.step h₁ h₂ h₃)
 
-/-- **An O13 on roles** (S1 §70): it is legal if no content of the unit owes its end, and the state after it contains the pattern where the unit is dead. -/
+/-- What a role owns, transitively, is a role, usable or not (S1 §40). -/
+theorem Fit.owned_in (h : Fit p α π st.S c) (hk : KInvCA st.S) {u : Nat} (hu : u < p.P.length) {x : Nat} (hx : OwnedIn st.S.P (π u) x) : ∃ q < p.P.length, x = π q := by
+  induction hx with
+  | @direct x o z h₁ h₂ h₃ =>
+    obtain ⟨t, rfl, ht⟩ := (h.part hk hu).1 h₃
+    exact Classical.byContradiction fun hn => (h.apart x z h₁ fun q hq e => hn ⟨q, hq, e⟩).2.1 t ht.1 h₂
+  | @step x o z h₁ h₂ _ ih =>
+    obtain ⟨t, ht, rfl⟩ := ih
+    exact Classical.byContradiction fun hn => (h.apart x z h₁ fun q hq e => hn ⟨q, hq, e⟩).2.1 t ht h₂
+
+/-- **An O13 on roles** (S1 §70): it is legal if no content of the unit owes its end, and the state after it contains the pattern where the unit is dead; nothing else changes, and no content is new. -/
 theorem Here.free (h : Here p α π st c) {u r : Nat} (hp : p.releasesUnit u r) (hd : ∀ k < p.P.length, p.unit u k → isLeaf p.P k → st.V (π k) ≠ some 49) : Legal c (.free (π u) (α r) : Demand Θf) st ∧
-    ∀ o w st', Succ c (.free (π u) (α r) : Demand Θf) st o w st' → Here (p.free u r) α π st' c ∧ ∀ k < p.P.length, ¬ p.unit u k → st'.V (π k) = st.V (π k) := by
+    ∀ o w st', Succ c (.free (π u) (α r) : Demand Θf) st o w st' → Here (p.free u r) α π st' c ∧ (∀ k < p.P.length, ¬ p.unit u k → st'.V (π k) = st.V (π k)) ∧ Spares p α π st st' ∧ (st'.S.P = st.S.P ∧ st'.S.A.length = st.S.A.length) ∧ ∀ l, st'.V l = none ∨ st'.V l = st.V l := by
   obtain ⟨⟨hr, hu, huu, hor, hn⟩, hg, hm, hoth, hdep, hin⟩ := hp
   have hf := h.fit
   have hk := h.kernel
@@ -318,7 +328,28 @@ theorem Here.free (h : Here p α π st c) {u r : Nat} (hp : p.releasesUnit u r) 
           exact hdep t ht (hf.injA k ((hf.deps t ht).2 k hk') r hr.2 e' ▸ hk')
         · exact (hf.apart q _ (List.getElem?_eq_getElem (show q < st.S.P.length from by rw [hP] at hq; exact hq)) fun t ht e => hin' ⟨t, ht, e⟩).2.2 _ hx r hr rfl
       exact ⟨y', by rw [hS]; exact eff x y' hy' ya' hne, ya'⟩
-    refine ⟨⟨?_, hk', hL', hlv, hab, hst.1, hst.2.1, cl⟩, fun k hk₁ hn => ?_⟩
+    have away : ∀ {r'}, (∀ k < p.P.length, r' ≠ π k) → ¬ FreedPlace st.S.P (π u) r' := fun hn hfr => by
+      rcases hfr with hx | hx
+      · obtain ⟨t, e, ht⟩ := (hf.part hk hu).1 hx; exact hn t ht.1 e
+      · obtain ⟨t, ht, e⟩ := hf.owned_in hk hu hx; exact hn t ht e
+    have hV : ∀ l, ¬ FreedPlace st.S.P (π u) l → st'.V l = st.V l := fun l hn => by
+      rw [hs.2.2.2.1]
+      refine ite_eq_right fun hx => ?_
+      rcases hx with hx | ⟨-, h₁, h₂⟩
+      · cases hx
+      · exact hn (Classical.byContradiction fun hn' => h₂ (hus.2 ⟨huv.2 h₁, hn'⟩))
+    refine ⟨⟨?_, hk', hL', hlv, hab, hst.1, hst.2.1, cl⟩, fun k hk₁ hn => ?_, ⟨fun b x hx ho => ?_, fun _ _ => by rw [hP], fun r' hr' hn => ⟨by rw [hD], ?_, by rw [hI], hV r' (away hn)⟩, by rw [hS]; rfl⟩, ⟨hP, hlS⟩, fun l => ?_⟩
+    rotate_left 2
+    · by_cases xa : x.active = true
+      · exact ⟨x, by rw [hS]; exact eff b x hx xa (ho r hr), rfl, fun _ => rfl⟩
+      · obtain ⟨x', h₁, h₂⟩ := dead b x hx xa
+        exact ⟨x', by rw [hS]; exact h₁, by simp_all, fun e => absurd e xa⟩
+    · rw [hS]
+      show (st.S.dead r' || decide (FreedPlace st.S.P (π u) r')) = _
+      rw [decide_eq_false (away hn), Bool.or_false]
+    · rw [hs.2.2.2.1]
+      show (if _ then none else st.V l) = none ∨ (if _ then none else st.V l) = _
+      split <;> simp
     · exact {
         down := ⟨fun i x hx => hf.down.1 i x (by
             by_cases e : i = r
@@ -406,12 +437,10 @@ theorem Here.free (h : Here p α π st c) {u r : Nat} (hp : p.releasesUnit u r) 
           rw [hP] at hz'; rw [hPP] at hn' ⊢; rw [htop, hD]
           obtain ⟨m₁, m₂, m₃⟩ := hf.apart q z' hz' hn'
           exact ⟨m₁, m₂, fun x hx i hi => m₃ x hx i (inn.1 hi)⟩ }
-    · rw [hs.2.2.2.1]
-      refine ite_eq_right fun hx => ?_
-      rcases hx with hx | ⟨-, h₁, h₂⟩
-      · cases hx
-      · obtain ⟨t, ht, e, hut'⟩ := (hf.unit hk hu h₁).1 (Classical.byContradiction fun hn' => h₂ (hus.2 ⟨huv.2 h₁, hn'⟩))
-        exact hn (hf.injP k hk₁ t ht e ▸ hut')
+    · refine hV _ fun hfr => hn ?_
+      rcases hfr with hx | hx
+      · obtain ⟨t, e, ht⟩ := (hf.part hk hu).1 hx; exact .inl (hf.injP k hk₁ t ht.1 e ▸ ht)
+      · exact .inr (hf.owned_role hk hu hx k hk₁ rfl)
 
 end
 

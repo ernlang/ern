@@ -6,7 +6,7 @@ import Ern.Corpus.ControlFlowPoints
 A tool for the functions whose path is known in each case of their contract: `Tri` says that the judgment derives a plan from a fact, with one exit that has a fact. The other exits and the alternatives that are not taken have the empty fact. A fact reads the history of the operations and the point.
 
 * `owing`: the domain, with what each prefix owes (`Pact.during`) and the discipline of the result authority;
-* `Tri.op`, `Tri.seq`, `Tri.cond`, `Tri.block`, `Tri.exit`, `Tri.call`, `Tri.scope`: the forms of a plan;
+* `Tri.op`, `Tri.seq`, `Tri.cond`, `Tri.block`, `Tri.exit`, `Tri.call`, `Tri.scope`, `Tri.unit`: the forms of a plan;
 * `implements_of_path`: a function whose code has such a derivation at each state that its O6 gives implements the use of its contract, its prefixes included.
 
 This is a test module: no model module imports it.
@@ -45,16 +45,19 @@ abbrev owing (W : Owing Θ) : Dom Θ Empty where
 /-- A fact on the history and the point. -/
 abbrev At (Θ : Contracts) := Past Θ Empty → Point → Prop
 
-/-- The layers of the open scopes `ds`, above the invocation (`b`), or above none, with the history `h`. -/
-def Above (b : Bool) : List ScopeDecl → Past Θ Empty → List (Layer Θ Empty) → Prop
-  | [], h, L => L = if b then [.entered h] else []
-  | d :: ds, h, L => ∃ i L', L = .opened ⟨i, d, none, [], []⟩ :: L' ∧ Above b ds h L'
+/-- An open scope, with its unit if it has one. -/
+abbrev Opened := ScopeDecl × Option UnitRef
 
-theorem Above.extend {b : Bool} {r : Past Θ Empty} : ∀ {ds : List ScopeDecl} {h : Past Θ Empty} {L : List (Layer Θ Empty)}, Above b ds h L → Above b ds (h ++ r) (extend r L)
+/-- The layers of the open scopes `ds`, above the invocation (`b`), or above none, with the history `h`. -/
+def Above (b : Bool) : List Opened → Past Θ Empty → List (Layer Θ Empty) → Prop
+  | [], h, L => L = if b then [.entered h] else []
+  | d :: ds, h, L => ∃ i L', L = .opened ⟨i, d.1, d.2, [], []⟩ :: L' ∧ Above b ds h L'
+
+theorem Above.extend {b : Bool} {r : Past Θ Empty} : ∀ {ds : List Opened} {h : Past Θ Empty} {L : List (Layer Θ Empty)}, Above b ds h L → Above b ds (h ++ r) (extend r L)
   | [], h, L, e => by cases b <;> (cases e; rfl)
   | d :: ds, h, L, ⟨i, L', e, hL⟩ => by subst e; exact ⟨i, _, rfl, hL.extend⟩
 
-theorem Above.entered {b : Bool} : ∀ {ds : List ScopeDecl} {h h' : Past Θ Empty} {L : List (Layer Θ Empty)}, Above b ds h L → .entered h' ∈ L → h' = h
+theorem Above.entered {b : Bool} : ∀ {ds : List Opened} {h h' : Past Θ Empty} {L : List (Layer Θ Empty)}, Above b ds h L → .entered h' ∈ L → h' = h
   | [], h, h', L, e, hm => by
     cases b
     · cases e; cases hm
@@ -62,14 +65,14 @@ theorem Above.entered {b : Bool} : ∀ {ds : List ScopeDecl} {h h' : Past Θ Emp
   | d :: ds, h, h', L, ⟨i, L', e, hL⟩, hm => by subst e; exact hL.entered ((List.mem_cons.1 hm).resolve_left nofun)
 
 /-- The fact `P` under the scopes `ds`. -/
-def under (W : Owing Θ) (b : Bool) (ds : List ScopeDecl) (P : At Θ) : (owing W).Fact := ⟨fun L pt => ∃ h, Above b ds h L ∧ W.owed h ∧ P h pt, fun _ _ ⟨_, hL, ho, _⟩ _ hm => by rw [hL.entered hm]; exact ho⟩
+def under (W : Owing Θ) (b : Bool) (ds : List Opened) (P : At Θ) : (owing W).Fact := ⟨fun L pt => ∃ h, Above b ds h L ∧ W.owed h ∧ P h pt, fun _ _ ⟨_, hL, ho, _⟩ _ hm => by rw [hL.entered hm]; exact ho⟩
 
 /-- The call presents a contract: the function that it names has one, or it presents a signature. -/
 def known (W : Owing Θ) : Callee → Prop
   | .code f => ∃ K, W.pacts f = some K
   | .held _ _ => True
 
-/-- The plan is one of those of this tool, with its exits among `A`: no repetition, no failure to handle, no deferred action, no unit and no payload. -/
+/-- The plan is one of those of this tool, with its exits among `A`: no repetition, no failure to handle, no deferred action and no payload. -/
 def Frag (W : Owing Θ) : (Option Way → Bool) → Plan Θ Empty → Prop
   | A, .skip => A none = true
   | A, .op _ _ p q => A none = true ∧ p = .skip ∧ q = .skip
@@ -78,12 +81,12 @@ def Frag (W : Owing Θ) : (Option Way → Bool) → Plan Θ Empty → Prop
   | A, .block ℓ _ p => A none = true ∧ Frag W (fun | none => true | some w => decide (w.target = ℓ) || A (some w)) p
   | A, .exit w o => o = none ∧ A (some w) = true
   | A, .edge _ _ q => Frag W A q
-  | A, .scope d p => d.unit = none ∧ Frag W A p
+  | A, .scope _ p => Frag W A p
   | A, .call cl => A none = true ∧ known W cl.fn
   | _, _ => False
 
 section
-variable {W : Owing Θ} {m : Mach} {c : Nat} {b : Bool} {ds : List ScopeDecl}
+variable {W : Owing Θ} {m : Mach} {c : Nat} {b : Bool} {ds : List Opened}
 
 theorem kept (B : (owing W).Fact) : Kept (owing W) c B := fun _ _ st' h hr => by
   have hr : st' = _ := hr
@@ -139,12 +142,12 @@ private theorem never_run : ∀ (p : Plan Θ Empty) (A : Option Way → Bool), F
     exact .call (B := never) (O := []) (K := K) (kept _) (kept _) hK (none_of hf.1) fun _ => ⟨fun _ _ h => h.elim, fun _ => ⟨[], fun _ _ h => h.elim⟩⟩
   | .edge _ _ q, A, hf => .edge (kept _) (never_run q A hf)
   | .scope d p, A, hf => .scope (B := never) (O := []) (o₁ := []) (o₂ := []) (G := fun _ _ => never) (kept _) (fun _ => ⟨fun _ _ => ⟨[], fun _ _ h => h.elim⟩, fun _ _ h => h.elim⟩)
-      (never_run p A hf.2) (fun w F hF => by obtain ⟨-, rfl⟩ := none_some hF; exact fun _ _ _ _ h => h.elim)
+      (never_run p A hf) (fun w F hF => by obtain ⟨-, rfl⟩ := none_some hF; exact fun _ _ _ _ h => h.elim)
       fun w F T hF hT => by obtain ⟨-, rfl⟩ := none_some hF; obtain ⟨_, _, _, _, h, _⟩ := hT; exact h.elim
 
 variable (W m c b) in
 /-- **The judgment derives the plan `p` from the fact `P`, under the scopes `ds`, with the exit `w` and the fact `Q` there.** -/
-def Tri (ds : List ScopeDecl) (P : At Θ) (p : Plan Θ Empty) (w : Option Way) (Q : At Θ) : Prop :=
+def Tri (ds : List Opened) (P : At Θ) (p : Plan Θ Empty) (w : Option Way) (Q : At Θ) : Prop :=
   ∀ A, Frag W A p → Derives (owing W) (Ext.empty Θ) m c (under W b ds P) (.run p) (out A w (under W b ds Q)) []
 
 theorem never_derives {p : Plan Θ Empty} {A : Option Way → Bool} {w : Option Way} {Q : (owing W).Fact} (h : Frag W A p) : Derives (owing W) (Ext.empty Θ) m c never (.run p) (out A w Q) [] :=
@@ -254,25 +257,54 @@ def Ending (W : Owing Θ) (m : Mach) (c : Nat) : List EndOp → At Θ → At Θ 
   | e :: es, P, Q => ∃ R : At Θ, ((∀ l pt, P l pt → ∃ r : Demand Θ, e.request pt.env = some r ∧ Legal c r pt.st ∧ ∀ o w st', Adm m r pt.st o → Succ c r pt.st o w st' → W.owed (l ++ [Rec.of c r o pt.st st']) ∧ R (l ++ [Rec.of c r o pt.st st']) ⟨pt.env, pt.pay, st'⟩) ∧
       ∃ Rs, ∀ l pt, P l pt → ∀ r ∈ W.dest, Disciplined r (pt.st.S.view c) pt.env (.head (.fin e) : Ask Θ Empty) Rs) ∧ Ending W m c es R Q
 
-private abbrev shut (b : Bool) (ds : List ScopeDecl) (d : ScopeDecl) (es : List EndOp) (P : At Θ) : (owing W).Fact := ⟨fun L pt => ∃ i l L', L = .shut none ⟨i, d, none, [], []⟩ (es.map .fin) :: L' ∧ Above b ds l L' ∧ W.owed l ∧ P l pt,
+private abbrev shut (b : Bool) (ds : List Opened) (d : Opened) (es : List EndOp) (P : At Θ) : (owing W).Fact := ⟨fun L pt => ∃ i l L', L = .shut none ⟨i, d.1, d.2, [], []⟩ (es.map .fin) :: L' ∧ Above b ds l L' ∧ W.owed l ∧ P l pt,
   fun _ _ ⟨_, _, _, e, hL, ho, _⟩ _ hm => by subst e; rw [hL.entered ((List.mem_cons.1 hm).resolve_left nofun)]; exact ho⟩
 
-private theorem closes {d : ScopeDecl} {A : Option Way → Bool} (hw : A w = true) : ∀ {es : List EndOp} {P : At Θ}, Ending W m c es P Q →
-    Derives (owing W) (Ext.empty Θ) m c (shut b ds d es P) (.close w d (es.map .fin)) (out A w (under W b ds fun l pt => ∃ env, Q l ⟨env, pt.pay, pt.st⟩ ∧ pt.env = unbind env d.names)) []
-  | [], P, H => .done (M := never) (O := []) (kept _) (kept _) (kept _) (out_at hw) (fun _ => ⟨⟨[], fun L A' pt u _ hu ⟨_, _, _, e, _⟩ => by cases e; cases hu⟩, fun L A' pt u _ hu ⟨_, _, _, e, _⟩ => by cases e; cases hu⟩)
-      (fun L A' pt _ _ ⟨i, l, L', e, hL, ho, hp⟩ => by cases e; exact ⟨l, hL, ho, pt.env, H l pt hp, rfl⟩) fun _ _ _ _ _ h => h.elim
-  | e :: es, P, ⟨R, ⟨H, Rs, hR⟩, H'⟩ => .fin (B := shut b ds d es R) (O := []) (o := []) (kept _) (fun _ => ⟨⟨Rs, fun L pt ⟨_, l, _, _, _, _, hp⟩ => hR l pt hp⟩, fun L A' t pt _ _ ⟨i, l, L', e', hL, _, hp⟩ => by
+/-- The O14 of the unit `u`, which gives the unit `a` and the bindings of its parts, leads from `P` to `Q` (B2.1.4; B2.2.1). -/
+def Opening (W : Owing Θ) (m : Mach) (c : Nat) (P : At Θ) (d : ScopeDecl) (u : UnitDecl) (a : UnitRef) (Q : At Θ) : Prop :=
+  (∃ Rs, ∀ l pt, P l pt → ∀ r ∈ W.dest, Disciplined r (pt.st.S.view c) pt.env (.unit u : Ask Θ Empty) Rs) ∧
+    ∀ l pt, P l pt → ∃ r : Demand Θ, u.request pt.env = some r ∧ Legal c r pt.st ∧ ¬ Fails c r pt.st ∧ ∀ o w st', Adm m r pt.st o → Succ c r pt.st o w st' →
+      ∃ env, (⟨0, d, none, [], []⟩ : Activation Θ Empty).created pt.env w.2 = some (env, a) ∧ W.owed (l ++ [Rec.of c r o pt.st st']) ∧ Q (l ++ [Rec.of c r o pt.st st']) ⟨env, pt.pay, st'⟩
+
+/-- The O13 of the unit `a` leads from `P` to `Q` (B2.1.5; B2.8.1). -/
+def Freeing (W : Owing Θ) (c : Nat) (a : UnitRef) (P Q : At Θ) : Prop :=
+  (∃ Rs, ∀ l pt, P l pt → ∀ r ∈ W.dest, Disciplined r (pt.st.S.view c) pt.env (.free a : Ask Θ Empty) Rs) ∧
+    ∀ l pt, P l pt → Legal c (.free a.root a.auth : Demand Θ) pt.st ∧ ∀ o w st', Succ c (.free a.root a.auth : Demand Θ) pt.st o w st' →
+      W.owed (l ++ [Rec.of c (.free a.root a.auth) o pt.st st']) ∧ Q (l ++ [Rec.of c (.free a.root a.auth) o pt.st st']) ⟨pt.env, pt.pay, st'⟩
+
+/-- The end of the unit of a closing, if it has one. -/
+def Releasing (W : Owing Θ) (c : Nat) : Option UnitRef → At Θ → At Θ → Prop
+  | none, P, Q => ∀ l pt, P l pt → Q l pt
+  | some a, P, Q => Freeing W c a P Q
+
+private theorem closes {d : ScopeDecl} {u : Option UnitRef} {A : Option Way → Bool} (hw : A w = true) (hu : Releasing W c u Q R) : ∀ {es : List EndOp} {P : At Θ}, Ending W m c es P Q →
+    Derives (owing W) (Ext.empty Θ) m c (shut b ds (d, u) es P) (.close w d (es.map .fin)) (out A w (under W b ds fun l pt => ∃ env, R l ⟨env, pt.pay, pt.st⟩ ∧ pt.env = unbind env d.names)) []
+  | [], P, H => by
+    cases u with
+    | none =>
+      exact .done (M := never) (O := []) (kept _) (kept _) (kept _) (out_at hw) (fun _ => ⟨⟨[], fun L A' pt u _ hu ⟨_, _, _, e, _⟩ => by cases e; cases hu⟩, fun L A' pt u _ hu ⟨_, _, _, e, _⟩ => by cases e; cases hu⟩)
+        (fun L A' pt _ _ ⟨i, l, L', e, hL, ho, hp⟩ => by cases e; exact ⟨l, hL, ho, pt.env, hu l pt (H l pt hp), rfl⟩) fun _ _ _ _ _ h => h.elim
+    | some a =>
+      obtain ⟨⟨Rs, hR⟩, hF⟩ := hu
+      exact .done (M := shut b ds (d, none) [] R) (O := []) (kept _) (kept _) (kept _) (out_at hw) (fun _ => ⟨⟨Rs, fun L A' pt u _ hu ⟨_, l, _, e, _, _, hp⟩ => by cases e; cases hu; exact hR l pt (H l pt hp)⟩, fun L A' pt u _ hu ⟨i, l, L', e, hL, ho, hp⟩ => by
+          cases e; cases hu
+          obtain ⟨h₁, h₂⟩ := hF l pt (H l pt hp)
+          exact ⟨h₁, fun o w st' hs => ⟨i, _, _, rfl, hL.extend, h₂ o w st' hs⟩⟩⟩)
+        (fun L A' pt _ hn ⟨i, l, L', e, hL, ho, hp⟩ => by cases e; cases hn) fun L A' pt _ _ ⟨i, l, L', e, hL, ho, hp⟩ => by cases e; exact ⟨l, hL, ho, pt.env, hp, rfl⟩
+  | e :: es, P, ⟨S, ⟨H, Rs, hR⟩, H'⟩ => .fin (B := shut b ds (d, u) es S) (O := []) (o := []) (kept _) (fun _ => ⟨⟨Rs, fun L pt ⟨_, l, _, _, _, _, hp⟩ => hR l pt hp⟩, fun L A' t pt _ _ ⟨i, l, L', e', hL, _, hp⟩ => by
       cases e'
       obtain ⟨r, h₁, h₂, h₃⟩ := H l pt hp
-      exact ⟨r, h₁, h₂, fun o w st' ho hs => ⟨i, _, _, rfl, hL.extend, h₃ o w st' ho hs⟩⟩⟩) (closes hw H')
+      exact ⟨r, h₁, h₂, fun o w st' ho hs => ⟨i, _, _, rfl, hL.extend, h₃ o w st' ho hs⟩⟩⟩) (closes hw hu H')
 
-/-- **A scope without unit nor action** (B2.2.1–2; B2.8.1): its body, then the ends that it designates on the way that is taken, and its names are gone. -/
-theorem Tri.scope {d : ScopeDecl} (h : Tri W m c b (d :: ds) P p w R) (H : Ending W m c (d.endsAt w .start ++ d.endsAt w .last) R Q) :
-    Tri W m c b ds P (.scope d p) w fun l pt => ∃ env, Q l ⟨env, pt.pay, pt.st⟩ ∧ pt.env = unbind env d.names := fun A hf => by
-  have hag : ∀ (i : Nat) (w' : Option Way), (⟨i, d, none, [], []⟩ : Activation Θ Empty).agenda w' = (d.endsAt w' .start ++ d.endsAt w' .last).map .fin := fun i w' => by simp [Activation.agenda, ScopeDecl.toClose]
+/-- The ends that a closing designates without an action, before the O13 of a created unit (B2.8.1). -/
+def closing (d : ScopeDecl) (u : Option UnitRef) (w : Option Way) : List EndOp := d.endsAt w .start ++ d.endsAt w .last ++ if u.isSome then d.endsAt w .free else []
+
+private theorem crossed {d : ScopeDecl} {u : Option UnitRef} {S : At Θ} (he : Enters (owing W) m c d (under W b ds P) (under W b ((d, u) :: ds) S)) (h : Tri W m c b ((d, u) :: ds) S p w R) (H : Ending W m c (closing d u w) R Q) {Q' : At Θ} (hu : Releasing W c u Q Q') :
+    Tri W m c b ds P (.scope d p) w fun l pt => ∃ env, Q' l ⟨env, pt.pay, pt.st⟩ ∧ pt.env = unbind env d.names := fun A hf => by
+  have hag : ∀ (i : Nat) (w' : Option Way), (⟨i, d, u, [], []⟩ : Activation Θ Empty).agenda w' = (closing d u w').map .fin := fun i w' => by
+    unfold closing Activation.agenda ScopeDecl.toClose; cases u <;> simp
   have hst : ∀ es : List EndOp, (es.map (Todo.fin (Θ := Θ) (X := Empty))).map Todo.static = es.map (Todo.fin (Θ := Θ) (X := Empty)) := fun es => by rw [List.map_map]; rfl
-  refine .scope (B := under W b (d :: ds) P) (O := []) (o₁ := []) (o₂ := []) (G := fun w' _ => if w' = w then shut b ds d (d.endsAt w .start ++ d.endsAt w .last) R else never) (kept _) (fun _ => ⟨fun u hu => (by rw [hf.1] at hu; cases hu), fun L pt ⟨l, hL, ho, hp⟩ => ?_⟩) (h A hf.2) (fun w' F hF => ?_) fun w' F T hF hT => ?_
-  · rw [hf.1]; exact fun i => ⟨l, ⟨i, L, rfl, hL⟩, ho, hp⟩
+  refine .scope (B := under W b ((d, u) :: ds) S) (O := []) (o₁ := []) (o₂ := []) (G := fun w' _ => if w' = w then shut b ds (d, u) (closing d u w) R else never) (kept _) (fun _ => he) (h A hf) (fun w' F hF => ?_) fun w' F T hF hT => ?_
   · obtain ⟨-, rfl⟩ := out_some hF
     by_cases e : w' = w
     · subst e
@@ -289,8 +321,26 @@ theorem Tri.scope {d : ScopeDecl} (h : Tri W m c b (d :: ds) P p w R) (H : Endin
       obtain ⟨l, ⟨i, L', e, hL⟩, -, hp⟩ := hp
       cases e
       rw [hag, hst]
-      exact closes hA H
+      exact closes hA hu H
     · rw [ite_eq_right e] at hp; exact hp.elim
+
+/-- **A scope without unit nor action** (B2.2.1–2; B2.8.1): its body, then the ends that it designates on the way that is taken, and its names are gone. -/
+theorem Tri.scope {d : ScopeDecl} (hu : d.unit = none) (h : Tri W m c b ((d, none) :: ds) P p w R) (H : Ending W m c (closing d none w) R Q) :
+    Tri W m c b ds P (.scope d p) w fun l pt => ∃ env, Q l ⟨env, pt.pay, pt.st⟩ ∧ pt.env = unbind env d.names :=
+  crossed (u := none) ⟨fun u hu' => (by rw [hu] at hu'; cases hu'), fun L pt ⟨l, hL, ho, hp⟩ => (by rw [hu]; exact fun i => ⟨l, ⟨i, L, rfl, hL⟩, ho, hp⟩)⟩ h H fun _ _ h => h
+
+/-- **A scope with a unit** (B2.1.4–5; B2.2.1–2; B2.8.1): the O14 of its unit, its body, the ends that it designates on the way that is taken, and the O13. -/
+theorem Tri.unit {d : ScopeDecl} {u : UnitDecl} {a : UnitRef} {S Q' : At Θ} (hu : d.unit = some u) (ho : Opening W m c P d u a S) (h : Tri W m c b ((d, some a) :: ds) S p w R) (H : Ending W m c (closing d (some a) w) R Q) (H' : Freeing W c a Q Q') :
+    Tri W m c b ds P (.scope d p) w fun l pt => ∃ env, Q' l ⟨env, pt.pay, pt.st⟩ ∧ pt.env = unbind env d.names := by
+  obtain ⟨⟨Rs, hR⟩, ho⟩ := ho
+  refine crossed (u := some a) ⟨fun u' hu' => ?_, fun L pt ⟨l, hL, _, hp⟩ => ?_⟩ h H H'
+  · cases hu.symm.trans hu'; exact ⟨Rs, fun L pt ⟨l, _, _, hp⟩ => hR l pt hp⟩
+  · rw [hu]
+    obtain ⟨r, h₁, h₂, h₃, h₄⟩ := ho l pt hp
+    refine ⟨r, h₁, h₂, h₃, fun o w st' g₁ g₂ i env a' hc => ?_⟩
+    obtain ⟨env', k₁, k₂, k₃⟩ := h₄ o w st' g₁ g₂
+    cases k₁.symm.trans hc
+    exact ⟨_, ⟨i, _, rfl, hL.extend⟩, k₂, k₃⟩
 
 theorem Tri.mono {P' Q' : At Θ} (h : Tri W m c b ds P p w Q) (hp : ∀ l pt, P' l pt → P l pt) (hq : ∀ l pt, Q l pt → Q' l pt) : Tri W m c b ds P' p w Q' := fun A hf =>
   .conseq (A' := under W b ds P) (fun L pt ⟨l, hL, ho, h⟩ => ⟨l, hL, ho, hp l pt h⟩) (h A hf) (fun w' B hB => by

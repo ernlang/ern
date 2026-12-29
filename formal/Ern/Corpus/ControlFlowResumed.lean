@@ -22,14 +22,23 @@ structure Calm (c : Nat) (st : Shared) : Prop where
   stored : StoredInv Θf st ∧ HeldAtLeaf st.S
   pinned : (∀ x ∈ st.S.pins, ∀ l ∈ x.leaves, l < st.S.P.length) ∧ ∀ r < st.S.P.length, ∀ x ∈ st.S.D r, st.S.flat.Active x
 
-/-- **What a call leaves** (B4.3; B4.7.2; S1 §79), for the roles of `q`: the pattern `q'`, whose first authorities are those of `q`; its other ones are new, and there is no other new one; what is no role is the same; and the storages of the frames that have ended are dead, without dependence. -/
+/-- The frame or the place has been created since the state `st`. -/
+def Newer (st : Shared) : Holder → Prop
+  | .frame g => st.S.nF ≤ g
+  | .place o => st.S.P.length ≤ o
+
+theorem Newer.mono {st₀ st : Shared} (hF : st₀.S.nF ≤ st.S.nF) (hP : st₀.S.P.length ≤ st.S.P.length) : ∀ {h : Holder}, Newer st h → Newer st₀ h
+  | .frame _, h => Nat.le_trans hF h
+  | .place _, h => Nat.le_trans hP h
+
+/-- **What a call leaves** (B4.3; B4.7.2; S1 §79), for the roles of `q`: the pattern `q'`, whose first authorities are those of `q`; its other ones are new, and there is no other new one; what is no role is the same; and the storages of the frames that have ended, and those that they owned, are dead, without dependence. -/
 structure Left (q q' : Pat) (α π α' : Nat → Nat) (c : Nat) (st st' : Shared) : Prop where
   fit : Fit q' α' π (entry st'.S c []) c
   same : ∀ j < q.A.length, α' j = α j
   new : ∀ j < q'.A.length, q.A.length ≤ j → st.S.A.length ≤ α' j
   spares : Spares q α π st st'
   only : ∀ b, st.S.A.length ≤ b → st'.S.flat.Active b → ∃ j, q'.Inner j ∧ b = α' j
-  lodged : ∀ r z, st.S.P.length ≤ r → st'.S.P[r]? = some z → (∃ g, z.owner = .frame g ∧ st.S.nF ≤ g) ∧ st'.S.D r = []
+  lodged : ∀ r z, st.S.P.length ≤ r → st'.S.P[r]? = some z → Newer st z.owner ∧ st'.S.D r = []
   grown : Extends st.S.P st'.S.P ∧ st.S.A.length ≤ st'.S.A.length ∧ st.S.nF ≤ st'.S.nF
   stacks : ∀ d, st'.S.stk d = st.S.stk d
   calm : Calm c st'
@@ -363,13 +372,17 @@ theorem Here.resume (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes 
           have := lt_of_getElem? hy; have := hnew g₁ g₂
           have : x < st.S.A.length := lt_of_getElem? hy
           omega
-      · obtain ⟨⟨g, e₁, e₂⟩, e₃⟩ := hl.lodged r z hr hz
-        refine ⟨fun e => ?_, fun k _ e => (by rw [e₁] at e; cases e), by rw [e₃]; nofun⟩
-        rw [e₁, htop] at e
-        have := hw.frames.2.2 _ h.live
-        have e := Holder.frame.inj e
-        have : (st.S.view c).top < st.S.nF := this
-        omega }
+      · obtain ⟨e₁, e₃⟩ := hl.lodged r z hr hz
+        refine ⟨fun e => ?_, fun k hk e => ?_, by rw [e₃]; nofun⟩
+        · rw [e, htop] at e₁
+          have := hw.frames.2.2 _ h.live
+          have : (st.S.view c).top < st.S.nF := this
+          have e₁ : st.S.nF ≤ (st.S.view c).top := e₁
+          omega
+        · rw [e] at e₁
+          have e₁ : st.S.P.length ≤ π k := e₁
+          have := hf.lenP k hk
+          omega }
 
 end
 

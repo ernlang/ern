@@ -235,7 +235,7 @@ theorem front_at (hP : InitContract P) (h₀ : P.statics = [] ∧ P.params = [] 
   let r : Sense := entrySense P
   obtain ⟨hra, hrq⟩ : (∀ i, r.a i = i) ∧ ∀ i, r.q i = i := entrySense_same hst
   have hzero : P.initShared.S.P.length = 0 := by rw [hPl]; rfl
-  refine ⟨rfl, r.a, fun _ _ => rfl, by simp [Front.start, Pat.extend, alone₀], hh, fun k hk hlf => ?_, fun x => ?_, fun e he => ?_, nofun, fun b hb => ?_⟩
+  refine ⟨rfl, r.a, fun _ _ => rfl, by simp [Front.start, Pat.extend, alone₀], hh, fun k hk hlf => ?_, fun x => ?_, fun e he => ?_, nofun, fun b hb => ?_, nofun, nofun⟩
   · have hk' : k < E.shape.length := by simpa [Front.start, Pat.extend, alone₀, grafts] using hk
     have hVk : E.start.V.getD k none = none := by show (List.replicate _ none).getD k none = none; rw [List.getD_eq_getElem?_getD, List.getElem?_replicate, ite_eq_left hk']; rfl
     rw [hVk]
@@ -312,7 +312,7 @@ theorem accepted_by_terms (ha : Agreed os ties) (hshow : Shows ties assoc) (hP :
       exact ⟨⟨hpre, encap_of_no_entry rfl hpre, trivial⟩, fun o w st' hx => ⟨[], rfl, trivial, front_at hP h₀ hu hl hn hx⟩⟩
     · rw [hstat]
       rintro pt ⟨l, -, -, hat⟩
-      obtain ⟨-, α, -, -, hh, hV, -, -, -, hserv⟩ := hat
+      obtain ⟨-, α, -, -, hh, hV, -, -, -, hserv, -⟩ := hat
       have hw := (hserv _ rfl).within
       have hstk : pt.st.S.stk 0 = P.initShared.S.nF :: 0 :: [] := by
         have := hw.stacks 0

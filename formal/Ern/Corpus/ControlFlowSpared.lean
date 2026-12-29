@@ -72,6 +72,15 @@ theorem derive_spares {a q : Nat} {m : Mode} (hs : Succ c (.derive a q m : Deman
   refine ⟨fun b y hy _ => ⟨y, ?_, rfl, fun _ => rfl⟩, fun r _ => by rw [hS]; rfl, fun r _ _ => ⟨by rw [hS]; rfl, by rw [hS]; rfl, by rw [hS]; rfl, congrFun hs.2.2.2.1 r⟩, by rw [hS]; rfl⟩
   rw [hS]; show (st.S.A ++ _)[b]? = _; rw [List.getElem?_append_left (lt_of_getElem? hy)]; exact hy
 
+/-- An O14 changes nothing of what exists (S1 §71). -/
+theorem alloc_spares {pr ow : Nat} {s : UnitShape} (hs : Succ c (.alloc pr ow s : Demand Θf) st o w st') : Spares p α π st st' := by
+  obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
+  have hS : st'.S = st.S.set (allocEff (st.S.view c) ow (s.at st.S.P.length)) := hS
+  have hP : st'.S.P = grafts st.S.P (.place ow) s := by rw [hS]; exact shapeP_grafts _ _ _
+  refine ⟨fun b y hy _ => ⟨y, ?_, rfl, fun _ => rfl⟩, fun r hr => by rw [hP]; exact grafts_old hr, fun r hr _ => ⟨?_, ?_, ?_, congrFun hs.2.2.2.1 r⟩, by rw [hS]; rfl⟩
+  · rw [hS]; show (st.S.A ++ _)[b]? = _; rw [List.getElem?_append_left (lt_of_getElem? hy)]; exact hy
+  all_goals rw [hS]; exact ite_eq_right (show ¬ st.S.P.length ≤ r by omega)
+
 theorem Here.release_spares (h : Here p α π st c) {i : Nat} (hi : p.Inner i) (ha : p.s.Active i) (hs : Succ c (.release (α i) : Demand Θf) st o w st') : Spares p α π st st' := by
   obtain ⟨y, hy, ya⟩ := ha
   obtain ⟨z, hz, hza, hr⟩ := h.fit.row i y hi.1 hy

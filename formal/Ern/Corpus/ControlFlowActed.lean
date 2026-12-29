@@ -7,7 +7,8 @@ import Ern.Corpus.ControlFlowTerms
 
 * `Stage`: what is fixed for an activation: the interpretation of the roles that its code names, its result authority, the declared routes, the contracts and the cases of its sites;
 * `Run`: what changes: the pattern, the contents, the bindings, and the course of the duties of a receiver;
-* `At`: the states and the points that a `Run` stands for.
+* `At`: the states and the points that a `Run` stands for;
+* `Stage.opens`, `Stage.shuts`: the O14 and the O13 of the unit of a scope, whose identities are known as long as the activation has made no call before the O14.
 
 This is a test module: no model module imports it.
 -/
@@ -51,6 +52,10 @@ structure Run where
   env : Names
   last : Option Nat := none
   duties : List (Nat × Option Nat) := []
+  /-- No call has been made: the roles follow one another, as the identities do. -/
+  solid : Bool := false
+  /-- The root authorities of the units, which are created in such a state. -/
+  units : List Nat := []
 
 /-- The value is one of the pattern with `n` authorities. -/
 def inside (n : Nat) : LVal → Bool
@@ -65,10 +70,33 @@ structure Serving (B : Base) (R : Run) (c : Nat) (α π : Nat → Nat) (h : Past
   prefixes : Unchanged B.C B.r B.st h
   course : ∀ d ∈ R.duties, Course (B.r.q d.1) h (d.2.map π)
 
+/-- The identities of the roles that are known in advance (S1 §71): those of all the roles as long as no call has been made, and those of the units. -/
+def Firm (r : Sense) (R : Run) (α : Nat → Nat) (st : Shared) : Prop :=
+  (R.solid = true → (∀ i < R.p.A.length, α i = r.a i) ∧ (∀ j, r.a (R.p.A.length + j) = st.S.A.length + j) ∧ ∀ j, r.q (R.p.P.length + j) = st.S.P.length + j) ∧ ∀ i ∈ R.units, i < R.p.A.length ∧ α i = r.a i
+
 /-- **What a `Run` stands for**, for the interpretation `r` of the roles that the code names. -/
 def At (r : Sense) (c : Nat) (n : Nat) (B : Option Base) (R : Run) (h : Past Θf Empty) (pt : Point) : Prop :=
   pt.pay = none ∧ ∃ α : Nat → Nat, (∀ i < n, α i = r.a i) ∧ n ≤ R.p.A.length ∧ Here R.p α r.q pt.st c ∧ Contents R.p r.q r.v R.V pt.st ∧ (∀ x, pt.env x = (look R.env x).map (LVal.on ⟨α, r.q, r.v⟩)) ∧ (∀ t ∈ R.env, inside R.p.A.length t.2 = true) ∧
-    (∀ i ∈ R.last, i < R.p.A.length ∧ α i + 1 = pt.st.S.A.length) ∧ ∀ b ∈ B, Serving b R c α r.q h pt.st
+    (∀ i ∈ R.last, i < R.p.A.length ∧ α i + 1 = pt.st.S.A.length) ∧ (∀ b ∈ B, Serving b R c α r.q h pt.st) ∧ Firm r R α pt.st
+
+theorem Firm.act {r : Sense} {R R' : Run} {α α' : Nat → Nat} {st st' : Shared} {g : Bool} (h : Firm r R α st) (hα : ∀ i < R.p.A.length, α' i = α i) (hg : if g then α' R.p.A.length + 1 = st'.S.A.length else st'.S.A.length = st.S.A.length)
+    (z₁ : R'.p.P.length = R.p.P.length) (z₂ : R'.p.A.length = R.p.A.length + if g then 1 else 0) (z₃ : st'.S.P.length = st.S.P.length) (z₄ : st'.S.A.length = st.S.A.length + if g then 1 else 0) (e₁ : R'.solid = R.solid := by rfl) (e₂ : R'.units = R.units := by rfl) : Firm r R' α' st' := by
+  refine ⟨fun hs => ?_, fun i hi => ?_⟩
+  · obtain ⟨h₁, h₂, h₃⟩ := h.1 (e₁ ▸ hs)
+    refine ⟨fun i hi => ?_, fun j => ?_, fun j => by rw [z₁, z₃]; exact h₃ j⟩
+    · rcases Nat.lt_or_ge i R.p.A.length with h' | h'
+      · exact (hα i h').trans (h₁ i h')
+      · cases g with
+        | false => simp at z₂; omega
+        | true =>
+          simp at z₂ z₄ hg
+          obtain rfl : i = R.p.A.length := by omega
+          have := h₂ 0
+          rw [Nat.add_zero] at this; omega
+    · rw [z₂, z₄, Nat.add_assoc, h₂]; omega
+  · rw [e₂] at hi
+    obtain ⟨g₁, g₂⟩ := h.2 i hi
+    exact ⟨by rw [z₂]; exact Nat.lt_of_lt_of_le g₁ (Nat.le_add_right ..), (hα i g₁).trans g₂⟩
 
 section
 variable {r : Sense} {α π ν : Nat → Nat} {n : Nat}
@@ -149,14 +177,14 @@ def carryAll (R : Run) (p' : Pat) (V' : List (Option Nat)) (d : Demand Θf) : Op
   | none => some (x.1, none)
   | some k => (if k < R.p.P.length then carry R.p d k else none).bind fun o => match o with
     | none => if (k < p'.P.length ∧ footprint p'.P k = [k]) ∧ V'.getD k none ≠ some 49 then some (x.1, none) else none
-    | some k' => if Run.owes ⟨p', V', [], none, []⟩ k' then some (x.1, some k') else none) R.duties
+    | some k' => if Run.owes ⟨p', V', [], none, [], false, []⟩ k' then some (x.1, some k') else none) R.duties
 
 /-- **A request of the plan on roles.** -/
 def Stage.act (G : Stage) (R : Run) (h : Head Θf Empty) (x : Option Nat) : Option Run :=
   if headAll (inside G.n) h = true ∧ plainHead h = true ∧ (∀ d ∈ G.dest, R.p.spares R.env h (G.routes h) d) ∧ ((G.routes h).all (·.all (Opd.All (inside G.n)))) = true then
     match h.request (look R.env) with
     | some (.core d) => (next G.K R.p R.V d).bind fun M => (carryAll R M.p M.V d).bind fun du =>
-        if (∀ k ∈ M.ch, k < G.m → k ∈ G.eff) ∧ (∀ v ∈ M.v, inside M.p.A.length v = true) then some ⟨M.p, M.V, bindOn R.env x M.v, if d.grows then some R.p.A.length else R.last, du⟩ else none
+        if (∀ k ∈ M.ch, k < G.m → k ∈ G.eff) ∧ (∀ v ∈ M.v, inside M.p.A.length v = true) then some ⟨M.p, M.V, bindOn R.env x M.v, if d.grows then some R.p.A.length else R.last, du, R.solid, R.units⟩ else none
     | _ => none
   else none
 
@@ -255,14 +283,14 @@ theorem act_sound (hW : Owes W G r B c) {R R' : Run} {h : Head Θf Empty} {x : O
       · rename_i hch
         cases ha
         refine ⟨fun l pt hat => ?_, routesOn r (G.routes h), fun l pt hat => ?_⟩
-        · obtain ⟨hpay, α, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈⟩ := hat
+        · obtain ⟨hpay, α, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉⟩ := hat
           have he : onHead (LVal.on r) h = onHead (LVal.on ⟨α, r.q, r.v⟩) h := (head_agree (P := inside G.n) (fun v hv => (on_agree h₁ hv).symm) hlit)
           have hreq := request_on h₅ hpl hd
           obtain ⟨g₁, g₂, g₃⟩ := next_sound h₃ h₄ hW.known hM fun b hb => hW.out b hb R l α pt.st h₃ h₈
           refine ⟨d.on ⟨α, r.q, r.v⟩, by rw [he]; exact hreq, g₁, g₂, fun o w st' ho hs => ?_⟩
           obtain ⟨α', k₁, k₂, k₃, k₄, k₅, k₆, k₇, k₈⟩ := g₃ mc o w st' ho hs
           have hin : ∀ {v : LVal}, inside R.p.A.length v = true → LVal.on ⟨α, r.q, r.v⟩ v = LVal.on ⟨α', r.q, r.v⟩ v := fun hv => (on_agree (r := ⟨α, r.q, r.v⟩) k₁ hv).symm
-          have hat : ∀ b ∈ B, Serving b ⟨M.p, M.V, bindOn R.env x M.v, if d.grows then some R.p.A.length else R.last, du⟩ c α' r.q (l ++ [Rec.of c (d.on ⟨α, r.q, r.v⟩) o pt.st st']) st' := fun b hb => by
+          have hat : ∀ b ∈ B, Serving b ⟨M.p, M.V, bindOn R.env x M.v, if d.grows then some R.p.A.length else R.last, du, R.solid, R.units⟩ c α' r.q (l ++ [Rec.of c (d.on ⟨α, r.q, r.v⟩) o pt.st st']) st' := fun b hb => by
             obtain ⟨s₁, s₂, s₃, s₄⟩ := h₈ b hb
             obtain ⟨b₁, b₂⟩ := hW.base b hb
             have w' := k₇ s₁
@@ -312,9 +340,13 @@ theorem act_sound (hW : Owes W G r B c) {R R' : Run} {h : Head Θf Empty} {x : O
                   split at hf
                   · rename_i hq
                     cases hf
-                    exact carried h₃ hk₀ hnx (fun k'' e => by cases e; exact hq.owing (R := ⟨M.p, M.V, [], none, []⟩) k₄ k₅ hW.known.reads) nofun hW.known.reads hw₀ ht₀ hcr
+                    exact carried h₃ hk₀ hnx (fun k'' e => by cases e; exact hq.owing (R := ⟨M.p, M.V, [], none, [], false, []⟩) k₄ k₅ hW.known.reads) nofun hW.known.reads hw₀ ht₀ hcr
                   · cases hf
-          refine ⟨by rw [k₃], (hW.owed _).2 fun b hb => (hat b hb).prefixes, hpay, α', fun i hi => (k₁ i (Nat.lt_of_lt_of_le hi h₂)).trans (h₁ i hi), Nat.le_trans h₂ k₂, k₄, k₅, fun y => ?_, fun t ht => ?_, fun i hi => ?_, hat⟩
+          refine ⟨by rw [k₃], (hW.owed _).2 fun b hb => (hat b hb).prefixes, hpay, α', fun i hi => (k₁ i (Nat.lt_of_lt_of_le hi h₂)).trans (h₁ i hi), Nat.le_trans h₂ k₂, k₄, k₅, fun y => ?_, fun t ht => ?_, fun i hi => ?_, hat, ?_⟩
+          rotate_left 3
+          · obtain ⟨z₁, z₂⟩ := next_sizes hM
+            obtain ⟨z₃, z₄⟩ := succ_sizes hM hs
+            exact h₉.act k₁ k₈ z₁ z₂ z₃ z₄
           · show ControlFlow.bind pt.env x w.2 y = _
             rw [look_bind, k₃]
             cases x with
@@ -432,6 +464,7 @@ def Run.after (R : Run) (H : Hint) (C : Case) : Run where
     | some k => (C.V'.getD k none).map H.code
     | none => R.V.getD r none
   env := R.env
+  units := R.units
 
 /-- **A call of the plan on roles**, by the public contract of its function only. -/
 def Stage.call (G : Stage) (R : Run) (cl : Call) : Option Run :=
@@ -507,7 +540,7 @@ theorem call_sound (hW : Owes W G r B c) {R R' : Run} {cl : Call} (ha : G.call R
           have e : α a = α d' := by rw [h₁ d' (hW.low d' hd')]; exact e
           exact hspare d' hd' (h₃.fit.injA a hal d' (Nat.lt_of_lt_of_le (hW.low d' hd') h₂) e ▸ ha)
         · exact hm
-      · obtain ⟨hpay, α, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈⟩ := hat
+      · obtain ⟨hpay, α, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉⟩ := hat
         have hv := hW.known.reads
         have hcl : onCall (LVal.on r) cl = onCall (LVal.on ⟨α, r.q, r.v⟩) cl := call_agree (P := inside G.n) (fun v hv => (on_agree h₁ hv).symm) hlit
         let r' : Sense := ⟨fun j => α (H.ia.getD j 0), fun k => r.q (H.iq.getD k 0), fun v => r.v (H.code v)⟩
@@ -622,8 +655,8 @@ theorem call_sound (hW : Owes W G r B c) {R R' : Run} {cl : Call} (ha : G.call R
                 refine ⟨R.p.A.length + (j - C.q.A.length), ⟨Nat.le_trans hx (Nat.le_add_right ..), ?_⟩, (joint_new hjl).symm⟩
                 show _ < (R.p.resume C.q C.q' H.ia H.iq).A.length
                 rw [hlen]; have := hj.2; omega
-              · obtain ⟨⟨g, e₁, e₂⟩, e₃⟩ := hL.lodged x z hx hz
-                exact ⟨⟨g, e₁, Nat.le_trans (Nat.le_of_lt hs.within.grown.2.2) e₂⟩, e₃⟩
+              · obtain ⟨e₁, e₃⟩ := hL.lodged x z hx hz
+                exact ⟨e₁.mono (Nat.le_of_lt hs.within.grown.2.2) hs.within.grown.1.len, e₃⟩
             · rw [← hs.kept k hk hn, ← hs.within.old.2 k hk]
               have hkR : k < R.p.P.length := Nat.lt_of_lt_of_le hk hs.within.sizes.2.2
               by_cases hin' : ∃ j < C.q.P.length, H.iq.getD j 0 = k
@@ -632,7 +665,7 @@ theorem call_sound (hW : Owes W G r B c) {R R' : Run} {cl : Call} (ha : G.call R
               · exact away hkR fun j hj e => hin' ⟨j, hj, e⟩
             · show ∀ d ∈ [], _
               nofun
-          refine ⟨(hW.owed _).2 fun b hb => (hat b hb).prefixes, hpay, _, fun i hi => (joint_old (Nat.lt_of_lt_of_le hi h₂)).trans (h₁ i hi), Nat.le_trans h₂ hlenA, hnew, fun x hx hl => ?_, fun y => ?_, fun e he => inside_mono hlenA (h₆ e he), nofun, hat⟩
+          refine ⟨(hW.owed _).2 fun b hb => (hat b hb).prefixes, hpay, _, fun i hi => (joint_old (Nat.lt_of_lt_of_le hi h₂)).trans (h₁ i hi), Nat.le_trans h₂ hlenA, hnew, fun x hx hl => ?_, fun y => ?_, fun e he => inside_mono hlenA (h₆ e he), nofun, hat, nofun, fun i hi => have ⟨g₁, g₂⟩ := h₉.2 i hi; ⟨Nat.lt_of_lt_of_le g₁ hlenA, (joint_old g₁).trans g₂⟩⟩
           · have hx : x < R.p.P.length := hx
             have hl : isLeaf R.p.P x := hl
             have hVx : (R.after H C).V.getD x none = _ := getD_range hx
@@ -659,6 +692,254 @@ theorem call_sound (hW : Owes W G r B c) {R R' : Run} {cl : Call} (ha : G.call R
             | none => rfl
             | some v => exact congrArg some (hin (look_inside h₆ hl))
     · cases ha
+  · cases ha
+
+/-! ## The unit of a scope (B2.1.4–5) -/
+
+/-- The witnesses `us` spare the role `d`, and agree with the pattern (B4.6.2). -/
+def Pat.witnesses (p : Pat) (us : List Use) (d : Nat) : Prop := d < p.A.length ∧ ∀ u ∈ us, u.Agrees p.s ∧ u.inside p ∧ d ∉ u.need.auth :: u.route
+
+instance (p : Pat) (us : List Use) (d : Nat) : Decidable (p.witnesses us d) := by unfold Pat.witnesses; infer_instance
+
+theorem Fit.witnesses {p : Pat} {α π ν : Nat → Nat} {S : SC} (h : Fit p α π S c) (hk : KInvCA S) {us : List Use} {d : Nat} (hd : p.witnesses us d) : ∀ u ∈ us.map (Use.on ⟨α, π, ν⟩), u.Agrees (S.view c) ∧ α d ∉ u.need.auth :: u.route := fun u' hu' => by
+  obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hu'
+  obtain ⟨h₁, h₂, h₃⟩ := hd.2 u hu
+  refine ⟨h.agrees hk h₁ h₂, fun hm => ?_⟩
+  have e : (Use.on ⟨α, π, ν⟩ u).need.auth :: (Use.on ⟨α, π, ν⟩ u).route = (u.need.auth :: u.route).map α := by obtain ⟨n, R⟩ := u; cases n <;> rfl
+  rw [e] at hm
+  obtain ⟨x, hx, e⟩ := List.mem_map.1 hm
+  exact h₃ (h.injA x (h₂.1 x hx).2 d hd.1 e ▸ hx)
+
+/-- The witnesses of the provider and of the owner of a unit, held by the frame. -/
+def provided (t o : Nat × Nat) : List Use := [⟨.access t.1 [t.2] .modify, []⟩, ⟨.access o.1 [o.2] .modify, []⟩]
+
+/-- **The O14 of a unit on roles** (B2.1.4; B2.2.1): its owner is a place that the activation has created, and no call has been made. -/
+def Stage.opens (G : Stage) (R : Run) (u : UnitDecl) : Option (Run × Nat) :=
+  if (Opd.All (inside G.n) u.prov = true ∧ Opd.All (inside G.n) u.owner = true) ∧ R.solid = true ∧ R.duties = [] then
+    ((u.prov.eval (look R.env)).bind LVal.desig?).bind fun t => ((u.owner.eval (look R.env)).bind LVal.desig?).bind fun o =>
+      if (R.p.allots t.2 o.2 u.shape ∧ R.V.length = R.p.P.length) ∧ G.m ≤ o.2 ∧ (∀ d ∈ G.dest, R.p.witnesses (provided t o) d) ∧ ∀ x ∈ u.parts, x.2 < u.shape.length then
+        some ({ p := R.p.extend (.place o.2) u.shape
+                V := R.V ++ List.replicate u.shape.length none
+                env := (u.parts.map fun x => (x.1, .desig R.p.A.length (R.p.P.length + x.2))).reverse ++ R.env
+                solid := true
+                units := R.p.A.length :: R.units }, o.2)
+      else none
+  else none
+
+/-- **The O13 of the unit** whose root is the role `k` and whose root authority is the role `i` (B2.1.5): it owes no end. -/
+def Stage.shuts (G : Stage) (R : Run) (k i : Nat) : Option Run :=
+  if (R.p.releasesUnit k i ∧ R.duties = []) ∧ i ∈ R.units ∧ (∀ x < R.p.P.length, R.p.unit k x → G.m ≤ x ∧ (isLeaf R.p.P x → R.V.getD x none ≠ some 49)) ∧ ∀ d ∈ G.dest, R.p.witnesses [⟨.access i [k] .modify, []⟩] d then
+    some { R with p := R.p.free k i, V := (List.range R.p.P.length).map fun x => if R.p.unit k x then none else R.V.getD x none, last := none }
+  else none
+
+theorem look_append {e : Names} : ∀ (l : List (Nat × LVal)) (y : Nat), look (l.reverse ++ e) y = install (look e) l y
+  | [], _ => rfl
+  | x :: l, y => by
+    have : look (x :: e) = bind (look e) (some x.1) (some x.2) := funext fun y => look_bind (e := e) (x := some x.1) (v := some x.2) y
+    rw [List.reverse_cons, List.append_assoc]
+    exact (look_append (e := x :: e) l y).trans (by rw [this]; rfl)
+
+/-- The bindings of values that stand for roles. -/
+theorem install_on {φ : LVal → LVal} : ∀ {l : List (Nat × LVal)} {env env' : Env}, (∀ y, env y = (env' y).map φ) → ∀ y, install env (l.map fun x => (x.1, φ x.2)) y = (install env' l y).map φ
+  | [], _, _, h, y => h y
+  | x :: l, env, env', h, y => install_on (l := l) (env := bind env (some x.1) (some (φ x.2))) (env' := bind env' (some x.1) (some x.2)) (fun y => by
+      show (if y = x.1 then some (φ x.2) else env y) = (if y = x.1 then some x.2 else env' y).map φ
+      split
+      · rfl
+      · exact h y) y
+
+/-- The unit that `opens` creates, for the interpretation `r`. -/
+def unitOf (r : Sense) (R : Run) (o : Nat) : UnitRef := ⟨r.q R.p.P.length, r.a R.p.A.length, r.q o⟩
+
+theorem opens_sound (hW : Owes W G r B c) {R R' : Run} {u : UnitDecl} {d : ScopeDecl} {o : Nat} (hu : d.unit = some u) (ha : G.opens R u = some (R', o)) :
+    Opening W mc c (At r c G.n B R) (onScope (LVal.on r) d) { u with prov := onOpd (LVal.on r) u.prov, owner := onOpd (LVal.on r) u.owner } (unitOf r R o) (At r c G.n B R') := by
+  unfold Stage.opens at ha
+  split at ha
+  · rename_i hc
+    obtain ⟨⟨hl₁, hl₂⟩, hso, hdu⟩ := hc
+    obtain ⟨t, ht, ha⟩ := Option.bind_eq_some_iff.1 ha
+    obtain ⟨o', ho, ha⟩ := Option.bind_eq_some_iff.1 ha
+    split at ha
+    · rename_i hc
+      cases ha
+      obtain ⟨⟨hal, hVl⟩, hm, hdis, hparts⟩ := hc
+      have ev : ∀ {v : Opd} {x : Nat × Nat} {α : Nat → Nat} {env : Env}, (∀ i < G.n, α i = r.a i) → (∀ x, env x = (look R.env x).map (LVal.on ⟨α, r.q, r.v⟩)) → Opd.All (inside G.n) v = true → (v.eval (look R.env)).bind LVal.desig? = some x →
+          ((onOpd (LVal.on r) v).eval env).bind LVal.desig? = some (α x.1, r.q x.2) := fun {v x α env} h₁ h₅ hl hx => by
+        rw [opd_agree (φ := LVal.on r) (ψ := LVal.on ⟨α, r.q, r.v⟩) (P := inside G.n) (fun v hv => (on_agree h₁ hv).symm) hl, desig_on h₅, hx]; rfl
+      refine ⟨⟨[[], []], fun l pt hat => ?_⟩, fun l pt hat => ?_⟩
+      · obtain ⟨-, α, h₁, h₂, h₃, -, h₅, -⟩ := hat
+        intro e he
+        rw [hW.dest] at he
+        obtain ⟨d', hd', rfl⟩ := Option.map_eq_some_iff.1 he
+        have hw := h₃.fit.witnesses (ν := r.v) h₃.kernel (hdis d' hd')
+        rw [h₁ d' (hW.low d' hd')] at hw
+        refine ⟨(provided t o').map (Use.on ⟨α, r.q, r.v⟩), ?_, fun q hq => ⟨fun u hu => (hw u hu).1, fun u hu => (hw u hu).2, ?_⟩⟩
+        · show ((((onOpd (LVal.on r) u.prov).eval pt.env).bind LVal.desig?).bind fun t => (((onOpd (LVal.on r) u.owner).eval pt.env).bind LVal.desig?).map _).bind _ = _
+          rw [ev h₁ h₅ hl₁ ht, ev h₁ h₅ hl₂ ho]; rfl
+        · have hq : ((((onOpd (LVal.on r) u.prov).eval pt.env).bind LVal.desig?).bind fun t => (((onOpd (LVal.on r) u.owner).eval pt.env).bind LVal.desig?).map fun o => (Demand.alloc t.2 o.2 u.shape : Demand Θf)).map Req.core = some (.core q) := hq
+          rw [ev h₁ h₅ hl₁ ht, ev h₁ h₅ hl₂ ho] at hq
+          cases hq; exact fun h => h.elim id id
+      · obtain ⟨hpay, α, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉⟩ := hat
+        obtain ⟨g₁, g₂, g₃⟩ := h₃.alloc hal
+        refine ⟨.alloc (r.q t.2) (r.q o'.2) u.shape, ?_, g₁, g₂, fun ob w st' hob hs => ?_⟩
+        · show (((onOpd (LVal.on r) u.prov).eval pt.env).bind LVal.desig?).bind (fun t => (((onOpd (LVal.on r) u.owner).eval pt.env).bind LVal.desig?).map _) = _
+          rw [ev h₁ h₅ hl₁ ht, ev h₁ h₅ hl₂ ho]; rfl
+        · obtain ⟨rfl, k₁, k₂⟩ := g₃ ob w st' hs
+          obtain ⟨f₁, f₂, f₃⟩ := h₉.1 hso
+          have hq : onto r.q R.p.P.length pt.st.S.P.length = r.q := funext fun k => by
+            rcases Nat.lt_or_ge k R.p.P.length with h' | h'
+            · exact onto_old h'
+            · obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le h'; rw [onto_new, f₃]
+          rw [hq] at k₁
+          have hx : R.p.ext ≤ R.p.A.length := Nat.le_of_not_lt fun e => Nat.lt_irrefl _ (h₃.fit.extern _ e).1
+          have hA₀ : r.a R.p.A.length = pt.st.S.A.length := f₂ 0
+          have hP₀ : r.q R.p.P.length = pt.st.S.P.length := f₃ 0
+          have lA : (R.p.extend (.place o'.2) u.shape).A.length = R.p.A.length + 1 := by simp [Pat.extend, hal.2.2.2.2.2.1]
+          have lP : (R.p.extend (.place o'.2) u.shape).P.length = R.p.P.length + u.shape.length := grafts_len
+          obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
+          have hS : st'.S = pt.st.S.set (allocEff (pt.st.S.view c) (r.q o'.2) (u.shape.at pt.st.S.P.length)) := hS
+          have sP : st'.S.P.length = pt.st.S.P.length + u.shape.length := by
+            rw [hS]; exact (congrArg List.length (shapeP_grafts _ _ _)).trans grafts_len
+          have sA : st'.S.A.length = pt.st.S.A.length + 1 := by
+            rw [hS]; show (pt.st.S.A ++ (rootIdx (u.shape.at pt.st.S.P.length).toShape).map _).length = _
+            rw [rootIdx_tops, List.length_append, List.length_map, hal.2.2.2.2.2.1]
+          have hαA : onto α R.p.A.length pt.st.S.A.length R.p.A.length = r.a R.p.A.length := by rw [hA₀]; exact onto_new (i := 0)
+          have hat : ∀ b ∈ B, Serving b ⟨R.p.extend (.place o'.2) u.shape, R.V ++ List.replicate u.shape.length none, (u.parts.map fun x => (x.1, LVal.desig R.p.A.length (R.p.P.length + x.2))).reverse ++ R.env, none, [], true, R.p.A.length :: R.units⟩ c
+              (onto α R.p.A.length pt.st.S.A.length) r.q (l ++ [Rec.of c (.alloc (r.q t.2) (r.q o'.2) u.shape) ob pt.st st']) st' := fun b hb => by
+            obtain ⟨s₁, s₂, s₃, -⟩ := h₈ b hb
+            obtain ⟨b₁, -⟩ := hW.base b hb
+            have w' := s₁.grow hs hx hal.1.2.1 (b₁ ▸ hm)
+            rw [hq] at w'
+            refine ⟨w', fun k hk hn => by rw [k₂]; exact s₂ k hk hn, fun y hy t' ht' hn => ?_, nofun⟩
+            rcases List.mem_append.1 hy with hy | hy
+            · exact s₃ y hy t' ht' hn
+            · cases List.mem_singleton.1 hy
+              show st'.V t' = b.st.V t'
+              rw [k₂]; exact (h₈ b hb).still ht' hn
+          refine ⟨u.designate pt.env pt.st.S.A.length pt.st.S.P.length, ?_, (hW.owed _).2 fun b hb => (hat b hb).prefixes, hpay, _, fun i hi => (onto_old (Nat.lt_of_lt_of_le hi h₂)).trans (h₁ i hi), by rw [lA]; omega, k₁, fun k hk hl => ?_, fun y => ?_, fun e he => ?_, nofun, hat, fun _ => ⟨fun i hi => ?_, fun j => ?_, fun j => ?_⟩, fun i hi => ?_⟩
+          · unfold Activation.created
+            show ((d.unit.map _).bind _) = _
+            rw [hu]
+            show ((((onOpd (LVal.on r) u.owner).eval pt.env).bind LVal.desig?).bind _) = _
+            rw [ev h₁ h₅ hl₂ ho]
+            unfold unitOf
+            rw [hP₀, hA₀]; rfl
+          · rw [k₂]
+            have hk : k < (R.p.extend (.place o'.2) u.shape).P.length := hk
+            rcases Nat.lt_or_ge k R.p.P.length with h' | h'
+            · have hV : (R.V ++ List.replicate u.shape.length (none : Option Nat)).getD k none = R.V.getD k none := by
+                rw [List.getD_eq_getElem?_getD, List.getElem?_append_left (by omega), ← List.getD_eq_getElem?_getD]
+              dsimp only
+              rw [hV]
+              exact h₄ k h' fun x hx e => hl x (by rw [lP]; omega) ((grafts_parent_old hx).trans e)
+            · have hV : (R.V ++ List.replicate u.shape.length (none : Option Nat)).getD k none = none := by
+                rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), List.getElem?_replicate]; split <;> rfl
+              dsimp only
+              rw [hV]
+              have hun : st'.S.I (r.q k) = .uninit := (k₁.fit.init k hk hl).trans (by
+                show (R.p.I ++ List.replicate u.shape.length InitSt.uninit).getD k .uninit = _
+                rw [getD_grown hal.2.2.2.2.2.2.1.1, ite_eq_right (Nat.not_lt.2 h')])
+              intro e
+              have := (k₁.stored.1.vInvO (r.q k)).1 (by rw [k₂, e]; nofun)
+              have := hun.symm.trans this.2.2.1; cases this
+          · have hold : ∀ y, pt.env y = (look R.env y).map (LVal.on ⟨onto α R.p.A.length pt.st.S.A.length, r.q, r.v⟩) := fun y => by
+              rw [h₅ y]
+              cases hl : look R.env y with
+              | none => rfl
+              | some v => exact congrArg some (on_agree (r := ⟨α, r.q, r.v⟩) (fun i hi => onto_old hi) (look_inside h₆ hl)).symm
+            have := install_on (l := u.parts.map fun x => (x.1, LVal.desig R.p.A.length (R.p.P.length + x.2))) hold y
+            rw [List.map_map] at this
+            show install pt.env (u.parts.map _) y = (look (_ ++ R.env) y).map _
+            rw [look_append, ← this]
+            refine congrArg (fun l => install pt.env l y) (List.map_congr_left fun x _ => ?_)
+            show (x.1, LVal.desig _ _) = (x.1, LVal.desig _ _)
+            rw [show (⟨onto α R.p.A.length pt.st.S.A.length, r.q, r.v⟩ : Sense).a R.p.A.length = pt.st.S.A.length from hαA.trans hA₀, show (⟨onto α R.p.A.length pt.st.S.A.length, r.q, r.v⟩ : Sense).q (R.p.P.length + x.2) = pt.st.S.P.length + x.2 from f₃ x.2]
+          · rcases List.mem_append.1 he with he | he
+            · obtain ⟨x, -, rfl⟩ := List.mem_map.1 (List.mem_reverse.1 he)
+              exact decide_eq_true (by show _ < (R.p.extend _ _).A.length; rw [lA]; omega)
+            · exact inside_mono (by show _ ≤ (R.p.extend _ _).A.length; rw [lA]; omega) (h₆ e he)
+          · have hi : i < (R.p.extend (.place o'.2) u.shape).A.length := hi
+            rcases Nat.lt_or_ge i R.p.A.length with h' | h'
+            · exact (onto_old h').trans (f₁ i h')
+            · obtain rfl : i = R.p.A.length := by omega
+              exact hαA
+          · show r.a ((R.p.extend (.place o'.2) u.shape).A.length + j) = _
+            rw [lA, sA, Nat.add_assoc, f₂, Nat.add_assoc]
+          · show r.q ((R.p.extend (.place o'.2) u.shape).P.length + j) = _
+            rw [lP, sP, Nat.add_assoc, f₃, Nat.add_assoc]
+          · show i < (R.p.extend (.place o'.2) u.shape).A.length ∧ _
+            rcases List.mem_cons.1 hi with rfl | hi
+            · exact ⟨by rw [lA]; omega, hαA⟩
+            · obtain ⟨g₁, g₂⟩ := h₉.2 i hi
+              exact ⟨by rw [lA]; omega, (onto_old g₁).trans g₂⟩
+    · cases ha
+  · cases ha
+
+theorem shuts_sound (hW : Owes W G r B c) {R R' : Run} {k i o : Nat} (ha : G.shuts R k i = some R') : Freeing W c ⟨r.q k, r.a i, o⟩ (At r c G.n B R) (At r c G.n B R') := by
+  unfold Stage.shuts at ha
+  split at ha
+  · rename_i hc
+    cases ha
+    obtain ⟨⟨hrel, hdu⟩, hi, hown, hdis⟩ := hc
+    refine ⟨⟨[[]], fun l pt hat => ?_⟩, fun l pt hat => ?_⟩
+    · obtain ⟨-, α, h₁, h₂, h₃, -, h₅, -, -, -, h₉⟩ := hat
+      intro e he
+      rw [hW.dest] at he
+      obtain ⟨d', hd', rfl⟩ := Option.map_eq_some_iff.1 he
+      have hw := h₃.fit.witnesses (ν := r.v) h₃.kernel (hdis d' hd')
+      rw [h₁ d' (hW.low d' hd')] at hw
+      refine ⟨[⟨.access (r.a i) [r.q k] .modify, []⟩], rfl, fun q hq => ⟨fun u hu => ?_, fun u hu => ?_, by cases hq; exact fun h => h.elim id id⟩⟩
+      all_goals
+        cases List.mem_singleton.1 hu
+        have := hw (Use.on ⟨α, r.q, r.v⟩ ⟨.access i [k] .modify, []⟩) (.head _)
+        rw [show Use.on ⟨α, r.q, r.v⟩ ⟨.access i [k] .modify, []⟩ = ⟨.access (r.a i) [r.q k] .modify, []⟩ from by
+          show (⟨.access (α i) [r.q k] .modify, []⟩ : Use) = _
+          rw [(h₉.2 i hi).2]] at this
+      · exact this.1
+      · exact this.2
+    · obtain ⟨hpay, α, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉⟩ := hat
+      have hαi := (h₉.2 i hi).2
+      obtain ⟨g₁, g₂⟩ := h₃.free hrel fun x hx hu hl e => (hown x hx hu).2 hl ((h₄.due hW.known.reads hx hl).1 e)
+      rw [hαi] at g₁ g₂
+      refine ⟨g₁, fun ob w st' hs => ?_⟩
+      obtain ⟨k₁, k₂, k₃, k₄, k₅⟩ := g₂ ob w st' hs
+      have lA : (R.p.free k i).A.length = R.p.A.length := by unfold Pat.free; split <;> simp
+      have lP : (R.p.free k i).P = R.p.P := by unfold Pat.free; split <;> rfl
+      have hat : ∀ b ∈ B, Serving b { R with p := R.p.free k i, V := (List.range R.p.P.length).map fun x => if R.p.unit k x then none else R.V.getD x none, last := none } c α r.q
+          (l ++ [Rec.of c (.free (r.q k) (r.a i)) ob pt.st st']) st' := fun b hb => by
+        obtain ⟨s₁, s₂, s₃, -⟩ := h₈ b hb
+        obtain ⟨b₁, -⟩ := hW.base b hb
+        have w' := s₁.shrink (hαi ▸ hs) k₃ k₄
+        have kept : ∀ x < b.C.q.P.length, st'.V (b.r.q x) = pt.st.V (b.r.q x) := fun x hx => by
+          rw [← s₁.old.2 x hx]
+          exact k₂ x (Nat.lt_of_lt_of_le hx s₁.sizes.2.2) fun hu => by have := (hown x (Nat.lt_of_lt_of_le hx s₁.sizes.2.2) hu).1; omega
+        refine ⟨w', fun x hx hn => (kept x hx).trans (s₂ x hx hn), fun y hy t' ht' hn => ?_, fun d hd => by rw [show ({ R with p := R.p.free k i, V := _, last := none } : Run).duties = R.duties from rfl, hdu] at hd; cases hd⟩
+        rcases List.mem_append.1 hy with hy | hy
+        · exact s₃ y hy t' ht' hn
+        · cases List.mem_singleton.1 hy
+          show st'.V t' = b.st.V t'
+          rw [← (h₈ b hb).still ht' hn]
+          by_cases hin : ∃ x < b.C.q.P.length, t' = b.r.q x
+          · obtain ⟨x, hx, rfl⟩ := hin; exact kept x hx
+          · exact (w'.spares.cells t' ht' fun x hx e => hin ⟨x, hx, e⟩).2.2.2.trans (s₁.spares.cells t' ht' fun x hx e => hin ⟨x, hx, e⟩).2.2.2.symm
+      refine ⟨(hW.owed _).2 fun b hb => (hat b hb).prefixes, hpay, α, h₁, by show _ ≤ (R.p.free k i).A.length; rw [lA]; exact h₂, k₁, fun x hx hl => ?_, h₅, fun e he => by show inside (R.p.free k i).A.length _ = true; rw [lA]; exact h₆ e he, nofun, hat, fun hso => ?_, fun j hj => ?_⟩
+      · have hx : x < (R.p.free k i).P.length := hx
+        have hl : isLeaf (R.p.free k i).P x := hl
+        rw [lP] at hx hl
+        dsimp only
+        rw [getD_range hx]
+        by_cases hu : R.p.unit k x
+        · rw [ite_eq_left hu]
+          rcases k₅ (r.q x) with e | e
+          · rw [e]; nofun
+          · rw [e]; exact fun e => (hown x hx hu).2 hl ((h₄.due hW.known.reads hx hl).1 e)
+        · rw [ite_eq_right hu, k₂ x hx hu]; exact h₄ x hx hl
+      · obtain ⟨f₁, f₂, f₃⟩ := h₉.1 hso
+        refine ⟨fun j hj => f₁ j (by rwa [show ({ R with p := R.p.free k i, V := _, last := none } : Run).p.A.length = R.p.A.length from lA] at hj), fun j => ?_, fun j => ?_⟩
+        · show r.a ((R.p.free k i).A.length + j) = _; rw [lA, k₄.2]; exact f₂ j
+        · show r.q ((R.p.free k i).P.length + j) = _; rw [lP, k₄.1]; exact f₃ j
+      · obtain ⟨g₁, g₂⟩ := h₉.2 j hj
+        exact ⟨by show _ < (R.p.free k i).A.length; rw [lA]; exact g₁, g₂⟩
   · cases ha
 
 /-! ## A plan -/
@@ -689,7 +970,9 @@ def Stage.exec (G : Stage) : Nat → Plan Θf Empty → Run → Option (Option W
         | some w => if w.target = ℓ then (none, x.2) else x
     | .exit w none => some (some w, R)
     | .edge _ _ q => G.exec n q R
-    | .scope d p => (G.exec n p R).bind fun x => (G.fins (d.endsAt x.1 .start ++ d.endsAt x.1 .last) x.2).map fun R' => (x.1, { R' with env := without R'.env d.names })
+    | .scope d p => match d.unit with
+      | none => (G.exec n p R).bind fun x => (G.fins (closing d none x.1) x.2).map fun R' => (x.1, { R' with env := without R'.env d.names })
+      | some u => (G.opens R u).bind fun y => (G.exec n p y.1).bind fun x => (G.fins (closing d (some ⟨0, 0, 0⟩) x.1) x.2).bind fun R' => (G.shuts R' R.p.P.length R.p.A.length).map fun R' => (x.1, { R' with env := without R'.env d.names })
     | .call cl => (G.call R cl).map (none, ·)
     | _ => none
 
@@ -697,6 +980,11 @@ theorem ends_on {φ : LVal → LVal} {d : ScopeDecl} {w : Option Way} {k : Pos} 
   unfold ScopeDecl.endsAt onScope
   simp only [List.filter_map, List.map_map]
   rfl
+
+theorem closing_on {φ : LVal → LVal} {d : ScopeDecl} {u u' : Option UnitRef} (hu : u.isSome = u'.isSome) {w : Option Way} : Straight.closing (onScope φ d) u w = (Straight.closing d u' w).map (onEnd φ) := by
+  unfold Straight.closing
+  rw [ends_on, ends_on, ends_on, hu]
+  split <;> simp
 
 theorem fins_sound (hW : Owes W G r B c) : ∀ {es : List EndOp} {R R' : Run}, G.fins es R = some R' → Ending W mc c (es.map (onEnd (LVal.on r))) (At r c G.n B R) (At r c G.n B R')
   | [], R, R', h => by cases h; exact fun _ _ h => h
@@ -711,8 +999,30 @@ theorem fins_sound (hW : Owes W G r B c) : ∀ {es : List EndOp} {R R' : Run}, G
 
 theorem At.pay {R : Run} {n : Nat} {l : Past Θf Empty} {pt : Point} (h : At r c n B R l pt) : pt.pay = none := h.1
 
+/-- The names of a scope are gone after it (B2.8.1, step 5). -/
+theorem At.without {R : Run} {n : Nat} {l : Past Θf Empty} {pt : Point} {env : Env} {xs : List Nat} (h : At r c n B R l ⟨env, pt.pay, pt.st⟩) (e : pt.env = unbind env xs) : At r c n B { R with env := Roles.without R.env xs } l pt := by
+  obtain ⟨hpay, α, k₁, k₂, k₃, k₄, k₅, k₆, k₇, k₈, k₉⟩ := h
+  refine ⟨hpay, α, k₁, k₂, k₃, k₄, fun x => ?_, fun t ht => k₆ t (List.mem_filter.1 ht).1, k₇, fun b hb => let hs := k₈ b hb; ⟨hs.within, hs.kept, hs.prefixes, hs.course⟩, k₉⟩
+  rw [e]
+  show (if x ∈ xs then none else env x) = (look (Roles.without R.env xs) x).map _
+  have hf : look (Roles.without R.env xs) x = if x ∈ xs then none else look R.env x := by
+    unfold look Roles.without
+    rw [List.find?_filter]
+    by_cases hx : x ∈ xs
+    · rw [ite_eq_left hx, List.find?_eq_none.2 fun t _ => by simp; intro h₁ e; exact h₁ (e ▸ hx)]; rfl
+    · rw [ite_eq_right hx]
+      congr 2
+      funext t
+      by_cases e : t.1 = x
+      · simp [e, hx]
+      · simp [e]
+  rw [hf]
+  split
+  · rfl
+  · exact k₅ x
+
 /-- **The path of a plan on roles is the path of the plan that is executed**: the judgment derives it, in every state that contains the pattern. -/
-theorem exec_sound (hW : Owes W G r B c) : ∀ (n : Nat) {p : Plan Θf Empty} {R R' : Run} {w : Option Way} {b : Bool} {ds : List ScopeDecl}, G.exec n p R = some (w, R') →
+theorem exec_sound (hW : Owes W G r B c) : ∀ (n : Nat) {p : Plan Θf Empty} {R R' : Run} {w : Option Way} {b : Bool} {ds : List Opened}, G.exec n p R = some (w, R') →
     Tri W mc c b ds (At r c G.n B R) (onPlan (LVal.on r) p) w (At r c G.n B R')
   | 0, _, _, _, _, _, _, h => by cases h
   | n + 1, p, R, R', w, b, ds, h => by
@@ -775,30 +1085,22 @@ theorem exec_sound (hW : Owes W G r B c) : ∀ (n : Nat) {p : Plan Θf Empty} {R
       | none => cases h; exact .exit fun _ _ h => h.pay
     | edge v p q => exact .edge (exec_sound hW n h)
     | scope d p =>
-      obtain ⟨⟨w₁, R₁⟩, h₁, h₂⟩ := Option.bind_eq_some_iff.1 h
-      obtain ⟨R₂, h₃, e⟩ := Option.map_eq_some_iff.1 h₂
-      cases e
-      refine (Tri.scope (exec_sound hW n h₁) (Q := At r c G.n B R₂) ?_).mono (fun _ _ h => h) fun l pt ⟨env, hat, e⟩ => ?_
-      · rw [ends_on, ends_on, ← List.map_append]; exact fins_sound hW h₃
-      · obtain ⟨hpay, α, k₁, k₂, k₃, k₄, k₅, k₆, k₇, k₈⟩ := hat
-        refine ⟨hpay, α, k₁, k₂, k₃, k₄, fun x => ?_, fun t ht => k₆ t (List.mem_filter.1 ht).1, k₇, fun b hb => let hs := k₈ b hb; ⟨hs.within, hs.kept, hs.prefixes, hs.course⟩⟩
-        rw [e]
-        show (if x ∈ d.names then none else env x) = (look (without R₂.env d.names) x).map _
-        have hf : look (without R₂.env d.names) x = if x ∈ d.names then none else look R₂.env x := by
-          unfold look without
-          rw [List.find?_filter]
-          by_cases hx : x ∈ d.names
-          · rw [ite_eq_left hx, List.find?_eq_none.2 fun t _ => by simp; intro h₁ e; exact h₁ (e ▸ hx)]; rfl
-          · rw [ite_eq_right hx]
-            congr 2
-            funext t
-            by_cases e : t.1 = x
-            · simp [e, hx]
-            · simp [e]
-        rw [hf]
-        split
-        · rfl
-        · exact k₅ x
+      simp only [Stage.exec] at h
+      split at h
+      · rename_i hu
+        obtain ⟨⟨w₁, R₁⟩, h₁, h₂⟩ := Option.bind_eq_some_iff.1 h
+        obtain ⟨R₂, h₃, e⟩ := Option.map_eq_some_iff.1 h₂
+        cases e
+        refine (Tri.scope (by show d.unit.map _ = none; rw [hu]; rfl) (exec_sound hW n h₁) (Q := At r c G.n B R₂) ?_).mono (fun _ _ h => h) fun l pt ⟨env, hat, e⟩ => hat.without e
+        rw [closing_on (u' := none) rfl]; exact fins_sound hW h₃
+      · rename_i u hu
+        obtain ⟨⟨R₀, o⟩, h₀, h⟩ := Option.bind_eq_some_iff.1 h
+        obtain ⟨⟨w₁, R₁⟩, h₁, h₂⟩ := Option.bind_eq_some_iff.1 h
+        obtain ⟨R₂, h₃, h₄⟩ := Option.bind_eq_some_iff.1 h₂
+        obtain ⟨R₃, h₅, e⟩ := Option.map_eq_some_iff.1 h₄
+        cases e
+        refine (Tri.unit (by show d.unit.map _ = _; rw [hu]; rfl) (opens_sound hW hu h₀) (exec_sound hW n h₁) (Q := At r c G.n B R₂) ?_ (shuts_sound hW h₅)).mono (fun _ _ h => h) fun l pt ⟨env, hat, e⟩ => hat.without e
+        rw [closing_on (u := some (unitOf r R o)) (u' := some ⟨0, 0, 0⟩) rfl]; exact fins_sound hW h₃
     | call cl =>
       obtain ⟨R₁, h₁, e⟩ := Option.map_eq_some_iff.1 h
       cases e

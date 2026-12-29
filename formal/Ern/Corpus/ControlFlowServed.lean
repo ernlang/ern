@@ -206,6 +206,7 @@ def Case.start (C : Case) (F : Func Θf Empty) : Run where
   p := C.q.extend (.frame 1) F.frame
   V := (List.range (C.q.P.length + F.frame.length)).map fun k => if k < C.q.P.length then C.V.getD k none else none
   env := namesOn F C
+  solid := true
   duties := if F.sig.endSelf then ((List.range C.q.P.length).filter fun k => decide (C.V.getD k none = some 49 ∧ C.receives k)).map fun k => (k, some k) else []
 
 /-- What is fixed for the activation. -/
@@ -255,7 +256,7 @@ def Case.charges (C : Case) (g : Sig) (k : Nat) : Prop := ∃ h ∈ g.channel, �
 instance (C : Case) (g : Sig) (k : Nat) : Decidable (C.charges g k) := by unfold Case.charges; infer_instance
 
 /-- The duty `d` of the receiver has been discharged, or a declared survivor has it, in the charge of an error. -/
-def Case.settles (C : Case) (g : Sig) (d : Nat × Option Nat) : Prop := ∀ k ∈ d.2, k < C.q.P.length ∧ Run.owes ⟨C.q', C.V', [], none, []⟩ k ∧ (∃ R ∈ C.rets, R.site = k ∧ R.duty = true) ∧ (C.i = .failure → C.charges g k)
+def Case.settles (C : Case) (g : Sig) (d : Nat × Option Nat) : Prop := ∀ k ∈ d.2, k < C.q.P.length ∧ Run.owes ⟨C.q', C.V', [], none, [], false, []⟩ k ∧ (∃ R ∈ C.rets, R.site = k ∧ R.duty = true) ∧ (C.i = .failure → C.charges g k)
 
 instance (C : Case) (g : Sig) (d : Nat × Option Nat) : Decidable (C.settles g d) := by unfold Case.settles; infer_instance
 
@@ -310,7 +311,7 @@ def simple (terms : Nat → Option Terms) : (Option Way → Bool) → Plan Θf E
   | A, .block ℓ _ p => A none && simple terms (fun | none => true | some w => decide (w.target = ℓ) || A (some w)) p
   | A, .exit w none => A (some w)
   | A, .edge _ _ q => simple terms A q
-  | A, .scope d p => d.unit.isNone && simple terms A p
+  | A, .scope _ p => simple terms A p
   | A, .call cl => A none && match cl.fn with
     | .code f => (terms f).isSome
     | .held _ _ => true
@@ -333,12 +334,7 @@ theorem simple_frag {W : Owing Θf} {terms : Nat → Option Terms} (hp : ∀ f K
     | some => cases h
     | none => exact ⟨rfl, h⟩
   | .edge _ _ q, A, h => simple_frag hp q A h
-  | .scope d p, A, h => by
-    simp only [simple, Bool.and_eq_true] at h
-    refine ⟨?_, simple_frag hp p A h.2⟩
-    have : d.unit = none := by simpa using h.1
-    show d.unit.map _ = none
-    rw [this]; rfl
+  | .scope _ p, A, h => simple_frag hp p A h
   | .call cl, A, h => by
     simp only [simple, Bool.and_eq_true] at h
     refine ⟨h.1, ?_⟩
@@ -451,7 +447,7 @@ theorem opens_at (hf : F.sig = g) (ho : Offered C r g c t st₀) (hop : C.Opens 
       intro e
       have := (hh.stored.1.vInvO ((C.sense r st₀).q k)).1 (by rw [e]; nofun)
       have := hun.symm.trans this.2.2.1; cases this
-  refine ⟨rfl, _, fun i _ => rfl, by rw [lA]; exact Nat.le_refl _, hh, hcont, fun x => ?_, fun e he => by rw [lA]; exact henv e he, nofun, fun b hb => ?_⟩
+  refine ⟨rfl, _, fun i _ => rfl, by rw [lA]; exact Nat.le_refl _, hh, hcont, fun x => ?_, fun e he => by rw [lA]; exact henv e he, nofun, fun b hb => ?_, fun _ => ⟨fun _ _ => rfl, fun j => ?_, fun j => ?_⟩, nofun⟩
   · show F.env _ _ t x = _
     rw [hargs]
     exact env_on (r := C.sense r st₀) (fun b => onto_new) (fun b => onto_new) x
@@ -471,6 +467,17 @@ theorem opens_at (hf : F.sig = g) (ho : Offered C r g c t st₀) (hop : C.Opens 
         rw [show (C.sense r st₀).q k = r.q k from onto_old hkm]
         exact .borne (h := []) .start ⟨this, rfl⟩
       · cases hd
+  · obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
+    have hS : st.S = enterEffC st₀.S c (t.ceded F.sig) (F.frame.at st₀.S.P.length) := hS
+    obtain ⟨-, h₂, h₃, -⟩ := enter_grafts st₀.S c (t.ceded F.sig) F.frame
+    have hAl : (entry st₀.S c (t.ceded F.sig)).A.length = st₀.S.A.length := by show (mapI _ 0 st₀.S.A ++ []).length = _; simp [length_mapI]
+    show onto r.a C.q.A.length st₀.S.A.length ((C.start F).p.A.length + j) = st.S.A.length + j
+    rw [lA, Nat.add_assoc, onto_new, hS, h₃, List.length_append, List.length_map, hAl, Nat.add_assoc]
+  · obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
+    have hS : st.S = enterEffC st₀.S c (t.ceded F.sig) (F.frame.at st₀.S.P.length) := hS
+    obtain ⟨h₁, h₂, -⟩ := enter_grafts st₀.S c (t.ceded F.sig) F.frame
+    show onto r.q C.q.P.length st₀.S.P.length ((C.start F).p.P.length + j) = st.S.P.length + j
+    rw [lP, Nat.add_assoc, onto_new, hS, h₁, grafts_len, h₂, Nat.add_assoc]
 
 theorem _root_.Ern.ControlFlow.Covers.mono {B B' : Allowance} {st st' : Shared} (h : Covers Θf B st st') (hb : ∀ s x, B s x → B' s x) : Covers Θf B' st st' :=
   ⟨fun q r x h₁ h₂ h₃ => (h.place q r x h₁ h₂ h₃).imp id fun ⟨u, h₁, h₂, x', h₃, h₄⟩ => ⟨u, h₁, h₂, x', h₃, hb _ _ h₄⟩, fun d x h₁ h₂ => (h.context d x h₁ h₂).imp id (hb _ _)⟩
@@ -491,7 +498,7 @@ theorem _root_.Ern.ControlFlow.Entering.receiver_on {t : Entering} {r : Sense} :
 theorem closes_leaves (hf : F.sig = T'.sig) (ho : Offered C r T'.sig c t st₀) (hck : EnterCheck st₀.S c (t.ceded T'.sig)) (hop : C.Opens F) (hlive : (st₀.S.view c).top ∈ st₀.S.frames) {k₀ : Nat} (hC : T'.cases[k₀]? = some C) {R : Run} (hcl : C.Closes F.sig S.ex R) {h : Past Θf Empty} {pt : Point} {n : Nat}
     (hat : At (C.sense r st₀) c n (some ⟨C, r, st₀⟩) R h pt) : (⟨T'.pact, (k₀, r), c, t, st₀⟩ : Engaged Θf Empty).Leaves h pt.st := by
   obtain ⟨⟨hdep, z₁, z₂, z₃, z₄, z₅⟩, ⟨⟨hfl, hown⟩, hcov⟩, hgive, hrel⟩ := hcl
-  obtain ⟨-, α, h₁, h₂, hh, hV, -, -, -, hserv⟩ := hat
+  obtain ⟨-, α, h₁, h₂, hh, hV, -, -, -, hserv, -⟩ := hat
   have hs := hserv _ rfl
   have hw := hs.within
   have hcalm := ho.calm
@@ -599,7 +606,7 @@ theorem closes_leaves (hf : F.sig = T'.sig) (ho : Offered C r T'.sig c t st₀) 
       have this : st'.S.I (r.q k) = _ := this
       rw [this]; exact hcons k hk
     -- a place that owes its end after the call
-    have owes' : ∀ {k}, k < C.q.P.length → Run.owes ⟨C.q', C.V', [], none, []⟩ k → Owing Θf st' (r.q k) := fun {k} hk h => by
+    have owes' : ∀ {k}, k < C.q.P.length → Run.owes ⟨C.q', C.V', [], none, [], false, []⟩ k → Owing Θf st' (r.q k) := fun {k} hk h => by
       obtain ⟨g₁, g₂, g₃, g₄⟩ := h
       have hpush := PreservationAux.enter_push (ps := []) (ls := []) L.calm.kernel.1.1.1 hc'
       have hu := (entry_usable L.calm.kernel hc').1 (L.fit.usable (by rw [show ((entry st'.S c []).view c).top = st'.S.nF from entered_top hc']; exact (hpush.mem _).2 (.inl rfl)) g₂)
@@ -736,7 +743,7 @@ theorem Terms.implements {T' : Terms} (hT : Tabled T terms ties) {m : Mach} (hf 
         rw [← hcode]; exact simple_frag hT.pacts _ _ hsimple
       · have := opens_at rfl ho' hop hlive hs
         refine ⟨?_, this⟩
-        obtain ⟨-, α, -, -, -, -, -, -, -, hserv⟩ := this
+        obtain ⟨-, α, -, -, -, -, -, -, -, hserv, -⟩ := this
         exact (hserv _ rfl).prefixes
       · have hdel := delivery_on (F := F) (C := C) (r := C.sense r st₀) (N := st₀.S.A.length) (M := st₀.S.P.length) (fun b => onto_new) (fun b => onto_new)
         rw [hsense] at hdel

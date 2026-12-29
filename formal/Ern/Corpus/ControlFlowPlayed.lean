@@ -352,6 +352,63 @@ theorem next_sound (h : Here p α π st c) (hV : Contents p π ν V st) (hK : Kn
     exact ⟨α, fun _ _ => rfl, Nat.le_refl _, hs.2.2.2.2.2.trans (by show (Edge.normal, some (wPureFn f _)) = _; rw [h₃]; rfl), h, hV, fun _ _ _ => rfl, fun hW => hW, rfl⟩
   | _ => cases hn
 
+/-- The sizes of the pattern after a request: a derivation has one more authority, and no request has another place. -/
+theorem next_sizes {d : Demand Θf} {M : Move} (hn : next K p V d = some M) : M.p.P.length = p.P.length ∧ M.p.A.length = p.A.length + if d.grows then 1 else 0 := by
+  cases d with
+  | pure f vs =>
+    obtain ⟨v, -, e⟩ := Option.bind_eq_some_iff.1 (show (pureOn K f vs).bind _ = _ from hn)
+    split at e <;> cases e
+    exact ⟨rfl, rfl⟩
+  | readV i q =>
+    simp only [next] at hn
+    split at hn
+    · obtain ⟨v, -, rfl⟩ := Option.map_eq_some_iff.1 hn; exact ⟨rfl, rfl⟩
+    · cases hn
+  | follow i q s =>
+    simp only [next] at hn
+    split at hn
+    · obtain ⟨x, -, hn⟩ := Option.bind_eq_some_iff.1 hn
+      obtain ⟨t, -, rfl⟩ := Option.map_eq_some_iff.1 hn; exact ⟨rfl, rfl⟩
+    · cases hn
+  | write i q vs =>
+    match vs with
+    | [] | _ :: _ :: _ => cases hn
+    | [v] => simp only [next] at hn; split at hn <;> cases hn; exact ⟨rfl, rfl⟩
+  | derive => simp only [next] at hn; split at hn <;> cases hn; exact ⟨rfl, by simp [Pat.derive, Demand.grows]⟩
+  | release => simp only [next] at hn; split at hn <;> cases hn; unfold Pat.release; split <;> exact ⟨rfl, by simp [Demand.grows]⟩
+  | install => simp only [next] at hn; split at hn <;> cases hn; unfold Pat.stow; split <;> exact ⟨rfl, by simp [Demand.grows]⟩
+  | transfer => simp only [next] at hn; split at hn <;> cases hn; exact ⟨shift_len.1, by simp [shift_len.2, Demand.grows]⟩
+  | _ => cases hn
+
+/-- The sizes of the state after it. -/
+theorem succ_sizes {d : Demand Θf} {M : Move} {r : Sense} (hn : next K p V d = some M) (hs : Succ c (d.on r) st o w st') : st'.S.P.length = st.S.P.length ∧ st'.S.A.length = st.S.A.length + if d.grows then 1 else 0 := by
+  obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
+  cases d with
+  | pure | readV | follow | write => rw [hS]; exact ⟨rfl, rfl⟩
+  | derive => rw [hS]; exact ⟨rfl, by show (st.S.A ++ [_]).length = _; simp [Demand.grows]⟩
+  | release i =>
+    rw [hS]
+    show (releaseEff (st.S.view c) (r.a i)).P.length = _ ∧ (releaseEff (st.S.view c) (r.a i)).A.length = _
+    unfold releaseEff
+    split
+    · exact ⟨rfl, List.length_set ..⟩
+    · exact ⟨rfl, rfl⟩
+  | install x i q =>
+    rw [hS]
+    show (storeEff (st.S.view c) (r.a x) (r.q q)).P.length = _ ∧ (storeEff (st.S.view c) (r.a x) (r.q q)).A.length = _
+    unfold storeEff
+    split
+    · exact ⟨rfl, List.length_set ..⟩
+    · exact ⟨rfl, rfl⟩
+  | transfer i a j b =>
+    rw [hS]
+    show (transferEff (st.S.view c) (r.q a) (r.q b)).P.length = _ ∧ (transferEff (st.S.view c) (r.q a) (r.q b)).A.length = _
+    have h₁ : (st.S.view c).P.length = st.S.P.length := rfl
+    have h₂ : (st.S.view c).A.length = st.S.A.length := rfl
+    rw [← h₁, ← h₂]
+    exact ⟨by simp [transferEff], by simp [transferEff, Demand.grows]⟩
+  | _ => cases hn
+
 end
 
 end Ern.Corpus.ControlFlow.Roles
