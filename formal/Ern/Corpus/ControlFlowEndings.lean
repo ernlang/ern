@@ -1,4 +1,5 @@
 import Ern.Corpus.ControlFlowTrial
+import Ern.Corpus.ControlFlowAssign
 
 /-!
 # Control flow corpus: the evaluation of a bound and of the end of a receiver (test module)
@@ -7,7 +8,7 @@ What a contract owes besides its relation (`Extra`), evaluated on two states and
 
 * `covering`: the bound of an outcome covers the actual dependences of each survivor (`Covers`, B4.7.2);
 * `course`: the operation after which a duty of the receiver is discharged, or the place that bears it at the end (`Course`, B5.6.4);
-* `relinquishing`: the three requirements of T1 (`Relinquished`);
+* `relinquishing`: the three requirements of T1 (`Relinquished`); `violating`: what refutes them, whatever the bound is;
 * `Stated.more`, `Stated.extra`: both together, for the declared bounds and endings of a program.
 
 This is a test module: no model module imports it.
@@ -241,6 +242,90 @@ theorem relinquishing_relinquished {D : Rec Θ Empty → Nat → Prop} (hdue : �
     · cases this
     · rename_i u' hu'; exact ⟨u', hu', charged_charged this⟩
 
+/-! ## What refutes T1 -/
+
+/-- The evaluation of the course of a duty finds each of its courses, if the declared discharges are those evaluated, and none of them is a move of the duty. -/
+theorem course_complete {D : Rec Θ Empty → Nat → Prop} (hdue : ∀ st r, Owing Θ st r ↔ due st r = true) (hD : ∀ x q, D x q ↔ dis x.bare q = true) (hdis : ∀ x q q', D x q → ¬ Owing Θ x.post q → ¬ x.Bears q q') {r : Nat} {h : Past Θ Empty} {o : Option Nat}
+    (hc : Course D r h o) : course due dis (h.map .bare) r = some o := by
+  have post : ∀ x : Rec Θ Empty, x.bare.post = x.post := fun x => by obtain ⟨a, st, st'⟩ := x; cases a <;> rfl
+  have forth : ∀ {x : Rec Θ Empty} {q q' : Nat}, x.Bears q q' → next x.bare q = some q' := fun {x q q'} hb => by
+    obtain ⟨-, hb⟩ := hb
+    obtain ⟨a, st, st'⟩ := x
+    cases a with
+    | op c d o ls n =>
+      cases d with
+      | ext => exact congrArg some hb.symm
+      | core d =>
+        cases d <;> first
+          | exact congrArg some (show q = q' from Eq.symm hb)
+          | (obtain ⟨rfl, hn⟩ := hb; exact ite_eq_right hn)
+          | (rcases hb with ⟨h₁, h₂⟩ | ⟨h₁, rfl⟩
+             · show (if _ then _ else _) = _; exact (ite_eq_left h₁).trans h₂
+             · show (if _ then _ else _) = _; exact ite_eq_right h₁)
+    | _ => exact congrArg some hb.symm
+  induction hc with
+  | start => rfl
+  | @borne h x q q' hc hb ih =>
+    unfold course at ih ⊢
+    rw [List.map_append, List.foldl_append, ih]
+    show advanceDuty due dis (some (some q)) x.bare = _
+    have hq' : due x.post q' = true := (hdue _ _).1 hb.1
+    have hnd : (dis x.bare q && !due x.post q) = false := by
+      cases hdq : dis x.bare q with
+      | false => rfl
+      | true =>
+        cases hd' : due x.post q with
+        | true => rfl
+        | false => exact absurd hb (hdis x q q' ((hD _ _).2 hdq) fun ho => by rw [(hdue _ _).1 ho] at hd'; cases hd')
+    simp only [advanceDuty, forth hb, post, hq', Option.bind_some, ite_true, hnd]
+    rfl
+  | @discharged h x q hc hd hn ih =>
+    unfold course at ih ⊢
+    rw [List.map_append, List.foldl_append, ih]
+    show advanceDuty due dis (some (some q)) x.bare = _
+    have : due x.post q = false := by
+      cases hd' : due x.post q with
+      | false => rfl
+      | true => exact absurd ((hdue _ _).2 hd') hn
+    simp [advanceDuty, (hD _ _).1 hd, post, this]
+  | after hc ih =>
+    unfold course at ih ⊢
+    rw [List.map_append, List.foldl_append, ih]; rfl
+
+theorem charged_complete {g : Sig} {t : Entering} {S : SC} {q : Nat} (h : Charged g t S q) : charged g t S q = true := by
+  obtain ⟨c, hc, d, hd, s, hs, k, hk, l, hl, h⟩ := h
+  unfold charged
+  rw [Option.mem_def.1 hc, Option.mem_def.1 hd, Option.mem_def.1 hs]
+  exact List.any_eq_true.2 ⟨k, hk, (Option.any_eq_true _ _).2 ⟨l, hl, decide_eq_true h⟩⟩
+
+/-- A duty of the receiver has no course, or is outside the charge of the error that is delivered. -/
+def violating (g : Sig) (t : Entering) (p : Nat) (st : Shared) (i : Reply) (h : Past Θ Empty) (st' : Shared) : Bool := (belongs st p).any fun r => bearing due st r && match course due dis h r with
+  | none => true
+  | some (some q) => decide (i = .failure) && !charged g t st'.S q
+  | some none => false
+
+/-- **Then T1 does not hold, whatever the declared bound is** (B5.6.4). -/
+theorem violating_refutes {D : Rec Θ Empty → Nat → Prop} (hdue : ∀ st r, Owing Θ st r ↔ due st r = true) (hD : ∀ x q, D x q ↔ dis x.bare q = true) (hdis : ∀ x q q', D x q → ¬ Owing Θ x.post q → ¬ x.Bears q q') {g : Sig} {t : Entering} {p : Nat} {st st' : Shared}
+    {i : Reply} {h : Past Θ Empty} (hv : violating due dis g t p st i (h.map .bare) st' = true) (A : Allowance) : ¬ Relinquished D A g t p st i h st' := by
+  obtain ⟨r, hr, hv⟩ := List.any_eq_true.1 hv
+  simp only [Bool.and_eq_true] at hv
+  have hb : Belongs st.S p r := of_decide_eq_true (List.mem_filter.1 hr).2
+  have hbr : Bearer Θ st r := by
+    have := hv.1
+    simp only [bearing, Bool.and_eq_true, List.all_eq_true] at this
+    refine ⟨(hdue _ _).2 this.1, fun q hq hne ho => ?_⟩
+    have h₁ := this.2 q (List.mem_range.2 hq.1)
+    rw [decide_eq_true ⟨hq, hne⟩, (hdue _ _).1 ho] at h₁; cases h₁
+  replace hv := hv.2
+  split at hv
+  · rename_i hc
+    exact loss_refused hb hbr fun o ho => by rw [course_complete due dis hdue hD hdis ho] at hc; cases hc
+  · rename_i q hc
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hv
+    obtain ⟨rfl, hv'⟩ := hv
+    exact residue_refused hb hbr (course_course due dis hdue (fun x q => (hD x q).2) h _ hc) fun hch => by rw [charged_complete hch] at hv'; cases hv'
+  · cases hv
+
 end
 
 /-! ## The declared bounds and endings of a program -/
@@ -285,6 +370,43 @@ theorem Stated.extra {E : Stated (capΘ at4 sat ends)} {Δ : Declared (capΘ at4
     obtain ⟨p, hp, h₂⟩ := (Option.any_eq_true _ _).1 h₂
     simp only [Bool.and_eq_true] at h₂
     exact ⟨_, congrArg (Option.map _) he, p, hp, covering_covers _ _ (fun st r => (hdue st r).1) (fun _ _ => id) h₂.1, relinquishing_relinquished _ _ hdue (fun _ _ => id) (hdis _ e he) (fun _ _ => id) h₂.2⟩
+
+end
+
+/-! ## The duty of a value that contains 99 -/
+
+section
+variable {at4 : List Nat} {sat : Sat}
+
+/-- A value has a due duty: it is usable, and `owed` refuses its end. -/
+def dueAt (st : Shared) (r : Nat) : Bool := decide (st.S.flat.Usable r) && !decide (owed ⟨0, st⟩ (partAt st r) .exit)
+
+theorem dueAt_iff (st : Shared) (r : Nat) : Owing (capΘ at4 sat owed) st r ↔ dueAt st r = true := by
+  simp only [dueAt, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not]
+  refine and_congr_right fun _ => ⟨fun ⟨c, k, h⟩ hn => h ?_, fun h => ⟨0, .exit, h⟩⟩
+  cases k <;> first | exact hn | exact trivial
+
+/-- The protocol of the resource: the O10 of 0 on the place that contains it discharges its duty. Another O10 discharges nothing. -/
+def emptied (x : Rec (capΘ at4 sat owed) Empty) (q : Nat) : Bool := match x.act with
+  | .op _ (.core (.write _ p v)) _ _ _ => decide (p = q ∧ v = [0] ∧ footprint x.pre.S.P q ≠ [])
+  | _ => false
+
+theorem emptied_ends (x : Rec (capΘ at4 sat owed) Empty) (q q' : Nat) (hd : emptied x.bare q = true) (_ : ¬ Owing (capΘ at4 sat owed) x.post q) : ¬ x.Bears q q' := by
+  intro hb
+  obtain ⟨a, st, st'⟩ := x
+  cases a with
+  | op c d o ls n =>
+    cases d with
+    | ext y => exact y.elim
+    | core d =>
+      cases d with
+      | write a p v =>
+        obtain ⟨rfl, -, hf⟩ := of_decide_eq_true (show decide (p = q ∧ v = [0] ∧ footprint st.S.P q ≠ []) = true from hd)
+        obtain ⟨-, -, hn⟩ := hb
+        obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil _ hf
+        exact hn ⟨l, hl, hl⟩
+      | _ => cases hd
+  | _ => cases hd
 
 end
 

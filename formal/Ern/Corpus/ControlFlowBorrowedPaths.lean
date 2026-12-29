@@ -42,6 +42,6 @@ theorem early_refused (m : Mach) : Walked (program .before) m (given ++ [.read 5
   refine walked 82 [true] ?_
   decide +kernel
 
-theorem early_never (m : Mach) (D : Dom Θb Empty) : ¬ SafeAccepted D (Ext.empty Θb) m (program .before) := never_accepted (early_refused m) nofun nofun D
+theorem early_never (m : Mach) (D : Dom Θb Empty) : ¬ SafeAccepted D (Ext.empty Θb) m (program .before) := never_accepted (early_refused m) rfl D
 
 end Ern.Corpus.ControlFlow.Borrowed

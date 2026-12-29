@@ -61,7 +61,7 @@ theorem unblocked_refused (m : Mach) : Walked (program false) m (closed false ++
   decide +kernel
 
 /-- **No acceptance** (B1.7; B5.6.3): no domain of facts, and no contracts of the functions, accept the program without its inner block. -/
-theorem unblocked_never (m : Mach) (D : Dom Θf Empty) : ¬ SafeAccepted D (Ext.empty Θf) m (program false) := never_accepted (unblocked_refused m) nofun nofun D
+theorem unblocked_never (m : Mach) (D : Dom Θf Empty) : ¬ SafeAccepted D (Ext.empty Θf) m (program false) := never_accepted (unblocked_refused m) rfl D
 
 /-- What holds of the accepted program on every execution: no request is refused, and no O14 fails (`accepted_run`). -/
 theorem file_safe (m : Mach) {h : List (Config (Ctl Θf Empty) × Act Θf Empty)} {σ : Config (Ctl Θf Empty)} (hr : Run (Step (program true) (Ext.empty Θf) m) (.running (program true).init) h (.running σ)) : ¬ Pending (program true) (Ext.empty Θf) σ 0 .reject :=

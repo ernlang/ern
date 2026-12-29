@@ -156,44 +156,10 @@ theorem program_grounded (inner : Bool) : (program inner).Grounded := by
 
 /-! ## The contracts -/
 
-/-- A value has a due duty: it is usable, and `owed` refuses its end. -/
-def dueAt (st : Shared) (r : Nat) : Bool := decide (st.S.flat.Usable r) && !decide (owed ⟨0, st⟩ (partAt st r) .exit)
-
-theorem dueAt_iff (st : Shared) (r : Nat) : Owing Θf st r ↔ dueAt st r = true := by
-  simp only [dueAt, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not]
-  refine and_congr_right fun _ => ⟨fun ⟨c, k, h⟩ hn => h ?_, fun h => ⟨0, .exit, h⟩⟩
-  cases k <;> first | exact hn | exact trivial
-
-/-- The protocol of the file: the O10 of 0 on the place that contains it discharges its duty. -/
-def emptied (x : Rec Θf Empty) (q : Nat) : Bool := match x.act with
-  | .op _ (.core (.write _ p v)) _ _ _ => decide (p = q ∧ v = [0] ∧ footprint x.pre.S.P q ≠ [])
-  | _ => false
-
 /-- What is declared: each terminator empties the file, and none of their outcomes leaves a dependence to the caller. -/
 def stated : Stated Θf where
   due := dueAt
   endings f := if f = 43 ∨ f = 44 then some ⟨emptied, fun _ _ _ _ _ _ => false⟩ else none
-
-theorem emptied_ends (f : Nat) : ∀ e ∈ stated.endings f, ∀ (x : Rec Θf Empty) q q', e.dis x.bare q = true → ¬ Owing Θf x.post q → ¬ x.Bears q q' := by
-  intro e he x q q' hd _ hb
-  have he : (if f = 43 ∨ f = 44 then some (⟨emptied, fun _ _ _ _ _ _ => false⟩ : Closing Θf) else none) = some e := he
-  split at he
-  · cases he
-    obtain ⟨a, st, st'⟩ := x
-    cases a with
-    | op c d o ls n =>
-      cases d with
-      | ext y => exact y.elim
-      | core d =>
-        cases d with
-        | write a p v =>
-          obtain ⟨rfl, -, hf⟩ := of_decide_eq_true (show decide (p = q ∧ v = [0] ∧ footprint st.S.P q ≠ []) = true from hd)
-          obtain ⟨-, -, hn⟩ := hb
-          obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil _ hf
-          exact hn ⟨l, hl, hl⟩
-        | _ => cases hd
-    | _ => cases hd
-  · cases he
 
 /-- The declarations of the program: the routes, and the endings. -/
 def declared : Declared Θf := (slotted fun _ => partsAt 70 ++ partsAt 80 ++ partsAt 100).with stated
@@ -220,6 +186,10 @@ theorem file_accepted (m : Mach) : SafeAccepted (dom (pactsOf (program true) m d
       · exact fun h hh => (nomatch hh)
       · exact fun h hh => by cases hh; exact ⟨_, close_channeled⟩
       · exact fun h hh => by cases hh; exact ⟨_, uses_channeled true⟩, nofun⟩
-    (Declared.with_uniform slotted_uniform) (fun F t st i h st' hm => Stated.extra dueAt_iff emptied_ends F t st i h st' hm) nofun
+    (Declared.with_uniform slotted_uniform) (fun F t st i h st' hm => Stated.extra dueAt_iff (fun f e he => by
+      have he : (if f = 43 ∨ f = 44 then some (⟨emptied, fun _ _ _ _ _ _ => false⟩ : Closing Θf) else none) = some e := he
+      split at he
+      · cases he; exact emptied_ends
+      · cases he) F t st i h st' hm) nofun
 
 end Ern.Corpus.ControlFlow.File
