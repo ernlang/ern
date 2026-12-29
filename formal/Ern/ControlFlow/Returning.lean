@@ -85,9 +85,6 @@ instance (s : UnitShape) [∀ h : Head Θ X, Decidable h.Honest] : Decidable (g.
 
 end Func
 
-/-- The leaves of the shape under its element `k` (S1 §40). -/
-def UnitShape.leavesOf (s : UnitShape) (k : Nat) : List Nat := (List.range s.length).filter fun i => s.leaf i && s.within k i
-
 /-! ## The construct -/
 
 /-- The selection of a return (B5.1.3; B1.4.1): by the construction of the alternative `x`; or by one read of the discriminant and its decoding, whose results have the names `t₁` and `t₂`. The other numbers are the edges of the

@@ -211,9 +211,6 @@ theorem succ_extends {Θ : Contracts} {c : Nat} {d : Demand Θ} {st st' : Shared
 
 /-! ## A static shape placed in a state -/
 
-/-- The parent of the element `i` of a static shape, if it has one. -/
-def UnitShape.up (s : UnitShape) (i : Nat) : Option Nat := (s[i]?).bind (·.1)
-
 /-- The shape `s` is placed at `b`, and no other place is a part of it (S1 §71, §72). -/
 structure Grafted (P : List Place) (b : Nat) (s : UnitShape) : Prop where
   fits : b + s.length ≤ P.length

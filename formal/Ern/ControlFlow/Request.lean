@@ -579,6 +579,26 @@ def UnitShape.OneRoot (s : UnitShape) : Prop :=
 
 instance (s : UnitShape) : Decidable s.OneRoot := by unfold UnitShape.OneRoot; infer_instance
 
+/-- The parent of the element `i` of a static shape, if it has one. -/
+def UnitShape.up (s : UnitShape) (i : Nat) : Option Nat := (s[i]?).bind (·.1)
+
+/-- The elements of the shape whose parent is `j`, in their order. -/
+def UnitShape.kids (s : UnitShape) (j : Nat) : List Nat := (List.range s.length).filter fun i => decide (s.up i = some j)
+
+/-- `i` is a part of the element `j` of the shape, within `n` steps: `j` itself, or an element whose parent is a part of `j`. -/
+def UnitShape.withinF (s : UnitShape) (j : Nat) : Nat → Nat → Bool
+  | 0, i => decide (i = j)
+  | n + 1, i => decide (i = j) || (s.up i).any (s.withinF j n)
+
+/-- `i` is a part of the element `j` of the shape (S1 §40). -/
+def UnitShape.within (s : UnitShape) (j i : Nat) : Bool := s.withinF j i i
+
+/-- The element `i` of the shape is a leaf. -/
+def UnitShape.leaf (s : UnitShape) (i : Nat) : Bool := decide (i < s.length) && (s.kids i).isEmpty
+
+/-- The leaves of the shape under its element `k` (S1 §40). -/
+def UnitShape.leavesOf (s : UnitShape) (k : Nat) : List Nat := (List.range s.length).filter fun i => s.leaf i && s.within k i
+
 /-- The designations of a body are relative to its frame: `a` is its first root authority and `p` its first place, both
 known at the entry only (B4.5.1). -/
 def LVal.rebase (a p : Nat) : LVal → LVal

@@ -59,6 +59,7 @@ theorem Sited.mono {S S' : Nat → Option Sig} (h : ∀ f g, S f = some g → S'
   induction hp with
   | site h₁ h₂ h₃ _ ih => exact .site (h _ _ h₁) h₂ h₃ ih
   | sealed h₁ h₂ h₃ _ ih => exact .sealed (h _ _ h₁) h₂ h₃ ih
+  | literal h₁ _ _ ih₁ ih₂ => exact .literal h₁ ih₁ ih₂
   | skip => exact .skip
   | trap => exact .trap
   | exit => exact .exit

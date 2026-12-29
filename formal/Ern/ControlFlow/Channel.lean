@@ -21,20 +21,6 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel
 
 /-! ## The elements of a static shape -/
 
-/-- The elements of the shape whose parent is `j`, in their order. -/
-def UnitShape.kids (s : UnitShape) (j : Nat) : List Nat := (List.range s.length).filter fun i => decide (s.up i = some j)
-
-/-- `i` is a part of the element `j` of the shape, within `n` steps: `j` itself, or an element whose parent is a part of `j`. -/
-def UnitShape.withinF (s : UnitShape) (j : Nat) : Nat → Nat → Bool
-  | 0, i => decide (i = j)
-  | n + 1, i => decide (i = j) || (s.up i).any (s.withinF j n)
-
-/-- `i` is a part of the element `j` of the shape (S1 §40). -/
-def UnitShape.within (s : UnitShape) (j i : Nat) : Bool := s.withinF j i i
-
-/-- The element `i` of the shape is a leaf. -/
-def UnitShape.leaf (s : UnitShape) (i : Nat) : Bool := decide (i < s.length) && (s.kids i).isEmpty
-
 /-- The place of the element `i` of the shape `s` in the value at `p`, within `n` steps. -/
 def UnitShape.locateF (s : UnitShape) (P : List Place) (p : Nat) : Nat → Nat → Option Nat
   | 0, i => if i = 0 then some p else none

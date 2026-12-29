@@ -339,12 +339,117 @@ instance : Decidable (s.Formed g) := by unfold Formed; infer_instance
 
 end Site
 
+/-! ## The literal of an aggregate (B5.4.1; B8.2.1) -/
+
+/-- What a field takes (B5.4.1; B8.2.1), with the internal names of the protocol: the value of a designated place, by a direct move, with the names of its reservation and of the authority that replaces it; the `Observe` that a reference stores, with its
+name; the content of a designated place, with the name of what is read; or the value that a nested production has left in its evaluation place. -/
+inductive Feeding where
+  | move (src : Opd) (held taken : Nat)
+  | share (src : Opd) (held : Nat)
+  | copy (src : Opd) (value : Nat)
+  | nested (src : Opd)
+deriving DecidableEq, Repr
+
+/-- The place that it designates. -/
+def Feeding.source : Feeding → Opd
+  | .move o _ _ | .share o _ | .copy o _ | .nested o => o
+
+/-- Its internal names. -/
+def Feeding.names : Feeding → List Nat
+  | .move _ h t => [h, t]
+  | .share _ h => [h]
+  | .copy _ x => [x]
+  | .nested _ => []
+
+/-- Its request at the position of the field (B5.4.1, B8.2.1), with the name of the result: a fresh O1 `Observe` for a direct move and for a reference, a read for a copy, none for a nested production, whose requests are those of its own protocol. -/
+def Feeding.position : Feeding → Option (Head Θ X × Nat)
+  | .move o h _ | .share o h => some (.derive o .observe, h)
+  | .copy o x => some (.readV o, x)
+  | .nested _ => none
+
+/-- The end of the reservation to replace: that of a direct move only. -/
+def Feeding.ended : Feeding → List (Head Θ X × Option Nat)
+  | .move _ h _ => [(.release (.var h), none)]
+  | _ => []
+
+/-- The replacement: a fresh O1 `Modify` of the same designation, for a direct move only. -/
+def Feeding.replaced : Feeding → List (Head Θ X × Option Nat)
+  | .move o _ t => [(.derive o .modify, some t)]
+  | _ => []
+
+/-- The establishment of the field at `d` (B5.4.1; B8.2.1): the O4 of a direct move, followed by the only O3 of its replacement; the O8 of the reservation itself for a reference; the O10 of what was read for a copy; the O4 from the evaluation place of a
+nested production. -/
+def Feeding.established (d : Opd) : Feeding → List (Head Θ X × Option Nat)
+  | .move _ _ t => [(.transfer (.var t) d, none), (.release (.var t), none)]
+  | .share _ h => [(.install (.var h) d, none)]
+  | .copy _ x => [(.write d (.var x), none)]
+  | .nested o => [(.transfer o d, none)]
+
+/-- A field of a literal: its expression, evaluated at its position; what it takes; the element of the shape of the destination that it establishes; and the designation of this element. -/
+structure Field (Θ : Contracts) (X : Type) where
+  eval : Plan Θ X := .skip
+  takes : Feeding
+  part : Nat
+  into : Opd
+
+/-- The expression of a field, as an operand of the protocol. -/
+def Field.written (f : Field Θ X) : Written Θ X := { param := 0, eval := f.eval, opd := f.takes.source, held := 0, taken := 0 }
+
+/-- A literal (B5.4.1): its number, the ordered shape of its destination, and its fields in the textual order. The destination can be the place `P` of a result. -/
+structure Literal (Θ : Contracts) (X : Type) where
+  id : Nat := 0
+  shape : UnitShape
+  fields : List (Field Θ X)
+
+namespace Literal
+variable (L : Literal Θ X)
+
+def names : List Nat := L.fields.flatMap (·.takes.names)
+
+/-- What the literal does before its engagement (B5.4.1): each expression in the textual order, followed by its own request. -/
+def early : List (SiteStage Θ X) := L.fields.flatMap fun f => .eval f.written :: f.takes.position.toList.map fun a => .ask a.1 (some a.2)
+
+/-- What it does from its engagement on (B5.4.1; B8.2.1): the ends of the reservations to replace, in the order of the fields; their replacements, in this order; then each field, in this order. -/
+def engagement : List (Head Θ X × Option Nat) :=
+  L.fields.flatMap (·.takes.ended) ++ (L.fields.flatMap (·.takes.replaced) ++ L.fields.flatMap fun f => f.takes.established f.into)
+
+/-- Its elaboration, followed by `C` (B5.4.1; B4.4.3): in the region of its protocol, which ends the reservations that are still due on each transfer that abandons it. It has no O6 of its own. -/
+def followed (C : Plan Θ X) : Plan Θ X := .scope (protocolRegion L.id L.early) (staging L.early (.seq .skip (Site.line L.engagement C)))
+
+def plan : Plan Θ X := L.followed .skip
+
+/-- **The formation of a literal** (B5.4.1; B4.4.1; B3.2.1; B5.5.2): the internal names are distinct, no designation of a field reads one, and no expression reads or binds one; a designation is fixed once, so that a later expression does not bind its name, nor any
+expression the name of a destination; the transfers that abandon it with different reservations have different edges; and the fields establish disjoint elements of the shape, a reference a leaf of it. -/
+structure Formed : Prop where
+  names : L.names.Nodup
+  fixed : ∀ f ∈ L.fields, ∀ x ∈ L.names, f.takes.source.Avoids x ∧ f.into.Avoids x
+  evals : ∀ f ∈ L.fields, ∀ x ∈ L.names, f.eval.Avoids x ∧ f.eval.Spares x
+  sources : L.fields.Pairwise fun f f' => ∀ x ∈ f.takes.source.name?, f'.eval.Spares x
+  dests : ∀ f ∈ L.fields, ∀ f' ∈ L.fields, ∀ x ∈ f.into.name?, f'.eval.Spares x
+  separate : Separate L.early
+  shape : L.shape.OneRoot
+  parts : ∀ f ∈ L.fields, f.part < L.shape.length ∧ ∀ o h, f.takes = .share o h → L.shape.leaf f.part = true
+  once : (L.fields.flatMap fun f => L.shape.leavesOf f.part).Nodup
+
+instance (f : Field Θ X) (s : UnitShape) : Decidable (∀ o h, f.takes = .share o h → s.leaf f.part = true) := match f.takes with
+  | .share o x => decidable_of_iff (s.leaf f.part = true) ⟨fun hl _ _ _ => hl, fun h' => h' o x rfl⟩
+  | .move _ _ _ | .copy _ _ | .nested _ => isTrue nofun
+
+instance : Decidable L.Formed := decidable_of_iff
+  (L.names.Nodup ∧ (∀ f ∈ L.fields, ∀ x ∈ L.names, f.takes.source.Avoids x ∧ f.into.Avoids x) ∧ (∀ f ∈ L.fields, ∀ x ∈ L.names, f.eval.Avoids x ∧ f.eval.Spares x) ∧
+    (L.fields.Pairwise fun f f' => ∀ x ∈ f.takes.source.name?, f'.eval.Spares x) ∧ (∀ f ∈ L.fields, ∀ f' ∈ L.fields, ∀ x ∈ f.into.name?, f'.eval.Spares x) ∧ Separate L.early ∧ L.shape.OneRoot ∧
+    (∀ f ∈ L.fields, f.part < L.shape.length ∧ ∀ o h, f.takes = .share o h → L.shape.leaf f.part = true) ∧ (L.fields.flatMap fun f => L.shape.leavesOf f.part).Nodup)
+  ⟨fun ⟨a, b, c, d, e, f, g, h, i⟩ => ⟨a, b, c, d, e, f, g, h, i⟩, fun ⟨a, b, c, d, e, f, g, h, i⟩ => ⟨a, b, c, d, e, f, g, h, i⟩⟩
+
+end Literal
+
 /-- Every call of a plan is the end of the elaboration of a formed site, for the public signatures `S` of the functions
-(B4.4.1–2). It is a derivation, since the plan alone does not say where a site starts: a bare `Plan.call` has none. A site whose operands a transfer can leave while a reservation is due has
+(B4.4.1–2), and a literal is a formed one (B5.4.1). It is a derivation, since the plan alone does not say where a site starts: a bare `Plan.call` has none. A site whose operands a transfer can leave while a reservation is due has
 the withdrawals of B4.4.3 and B5.5.3 on this transfer. -/
 inductive Sited (S : Nat → Option Sig) : Plan Θ X → Prop where
   | site {s : Site Θ X} {g : Sig} : S s.fn = some g → s.Formed g → s.Unbroken g → (∀ w ∈ s.evals, Sited S w.eval) → Sited S (s.plan g)
   | sealed {s : Site Θ X} {g : Sig} : S s.fn = some g → s.Formed g → Separate (s.early g) → (∀ w ∈ s.evals, Sited S w.eval) → Sited S (s.sealed g)
+  | literal {L : Literal Θ X} {C : Plan Θ X} : L.Formed → (∀ f ∈ L.fields, Sited S f.eval) → Sited S C → Sited S (L.followed C)
   | skip : Sited S .skip
   | trap : Sited S .trap
   | exit {w : Way} {o : Option Opd} : Sited S (.exit w o)

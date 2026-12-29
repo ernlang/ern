@@ -300,6 +300,95 @@ theorem Site.separate_rebase (h : Separate (s.early g)) : Separate ((s.rebase a 
 theorem Site.unbroken_rebase (h : s.Unbroken g) : (s.rebase a p).Unbroken g := by
   unfold Site.Unbroken; rw [Site.early_rebase, departures_rebase]; exact h
 
+/-! ## Literals -/
+
+def Feeding.rebase (a p : Nat) : Feeding → Feeding
+  | .move o h t => .move (o.rebase a p) h t
+  | .share o h => .share (o.rebase a p) h
+  | .copy o x => .copy (o.rebase a p) x
+  | .nested o => .nested (o.rebase a p)
+
+def Field.rebase (a p : Nat) (f : Field Θ X) : Field Θ X := { f with eval := f.eval.rebase a p, takes := f.takes.rebase a p, into := f.into.rebase a p }
+
+/-- The literal, placed in the frame. -/
+def Literal.rebase (a p : Nat) (L : Literal Θ X) : Literal Θ X := { L with fields := L.fields.map (·.rebase a p) }
+
+section
+variable {L : Literal Θ X}
+
+private theorem flatMap_same {α β : Type} {f g : α → List β} {l : List α} (h : ∀ a ∈ l, f a = g a) : l.flatMap f = l.flatMap g := by
+  rw [List.flatMap_def, List.flatMap_def, List.map_congr_left h]
+
+theorem Feeding.names_rebase : ∀ {t : Feeding}, (t.rebase a p).names = t.names
+  | .move _ _ _ | .share _ _ | .copy _ _ | .nested _ => rfl
+
+theorem Feeding.source_rebase : ∀ {t : Feeding}, (t.rebase a p).source = t.source.rebase a p
+  | .move _ _ _ | .share _ _ | .copy _ _ | .nested _ => rfl
+
+theorem Literal.names_rebase : (L.rebase a p).names = L.names := by
+  unfold Literal.names Literal.rebase
+  rw [List.flatMap_map]
+  exact flatMap_same fun f _ => Feeding.names_rebase
+
+theorem Literal.early_rebase : (L.rebase a p).early = L.early.map (·.rebase a p) := by
+  unfold Literal.early Literal.rebase
+  rw [List.flatMap_map, List.map_flatMap]
+  refine flatMap_same fun f _ => ?_
+  obtain ⟨ev, t, k, d⟩ := f
+  cases t <;> rfl
+
+theorem Literal.engagement_rebase : (L.rebase a p).engagement = L.engagement.map fun e => (e.1.rebase a p, e.2) := by
+  unfold Literal.engagement Literal.rebase
+  simp only [List.flatMap_map, List.map_append, List.map_flatMap]
+  congr 1
+  · refine flatMap_same fun f _ => ?_
+    obtain ⟨ev, t, k, d⟩ := f; cases t <;> rfl
+  · congr 1
+    all_goals
+      refine flatMap_same fun f _ => ?_
+      obtain ⟨ev, t, k, d⟩ := f; cases t <;> rfl
+
+theorem Literal.followed_rebase {C : Plan Θ X} : (L.followed C).rebase a p = (L.rebase a p).followed (C.rebase a p) := by
+  show Plan.scope _ _ = Plan.scope _ _
+  rw [protocolRegion_rebase, ← Literal.early_rebase, staging_rebase, ← Literal.early_rebase]
+  congr 2
+  show Plan.seq _ _ = Plan.seq _ _
+  congr 1
+  rw [Literal.engagement_rebase]; exact line_rebase
+
+/-- **A literal stays formed in the frame of its activation** (B5.4.1; B4.5.1). -/
+theorem Literal.Formed.rebase (h : L.Formed) : (L.rebase a p).Formed := by
+  have mem : ∀ {f : Field Θ X}, f ∈ (L.rebase a p).fields → ∃ f' ∈ L.fields, f = f'.rebase a p := fun hf => by
+    obtain ⟨f', h₁, h₂⟩ := List.mem_map.1 hf; exact ⟨f', h₁, h₂.symm⟩
+  refine ⟨by rw [Literal.names_rebase]; exact h.names, fun f hf x hx => ?_, fun f hf x hx => ?_, ?_, fun f hf f' hf' x hx => ?_, ?_, h.shape, fun f hf => ?_, ?_⟩
+  · obtain ⟨f, hf₁, rfl⟩ := mem hf
+    rw [Literal.names_rebase] at hx
+    have := h.fixed f hf₁ x hx
+    exact ⟨by show (f.takes.rebase a p).source.Avoids x; rw [Feeding.source_rebase]; exact Opd.avoids_rebase.2 this.1, Opd.avoids_rebase.2 this.2⟩
+  · obtain ⟨f, hf₁, rfl⟩ := mem hf
+    rw [Literal.names_rebase] at hx
+    exact ⟨Plan.avoids_rebase.2 (h.evals f hf₁ x hx).1, Plan.spares_rebase.2 (h.evals f hf₁ x hx).2⟩
+  · show (L.fields.map _).Pairwise _
+    rw [List.pairwise_map]
+    refine h.sources.imp fun {f f'} h x hx => ?_
+    rw [show (f.rebase a p).takes.source.name? = f.takes.source.name? by show (f.takes.rebase a p).source.name? = _; rw [Feeding.source_rebase]; exact Opd.name_rebase] at hx
+    exact Plan.spares_rebase.2 (h x hx)
+  · obtain ⟨f, hf₁, rfl⟩ := mem hf
+    obtain ⟨f', hf₂, rfl⟩ := mem hf'
+    rw [show (f.rebase a p).into.name? = f.into.name? from Opd.name_rebase] at hx
+    exact Plan.spares_rebase.2 (h.dests f hf₁ f' hf₂ x hx)
+  · rw [Literal.early_rebase]; unfold Separate; rw [departures_rebase]; exact h.separate
+  · obtain ⟨f, hf₁, rfl⟩ := mem hf
+    refine ⟨(h.parts f hf₁).1, fun o x e => ?_⟩
+    obtain ⟨ev, t, k, d⟩ := f
+    cases t with
+    | share o' x' => exact (h.parts _ hf₁).2 o' x' rfl
+    | _ => cases e
+  · show ((L.fields.map _).flatMap _).Nodup
+    rw [List.flatMap_map]; exact h.once
+
+end
+
 /-- **The sites of a body stay formed in the frame of its activation** (B4.4.1–2; B4.5.1): every call that an activation reaches at any depth ends the elaboration of a formed site. -/
 theorem Sited.rebase {S : Nat → Option Sig} {q : Plan Θ X} (h : Sited S q) : Sited S (q.rebase a p) := by
   have evals : ∀ {s : Site Θ X}, (∀ w ∈ s.evals, Sited S (w.eval.rebase a p)) → ∀ w ∈ (s.rebase a p).evals, Sited S w.eval := fun h w hw => by
@@ -308,6 +397,10 @@ theorem Sited.rebase {S : Nat → Option Sig} {q : Plan Θ X} (h : Sited S q) : 
   induction h with
   | site h₁ h₂ h₃ _ ih => rw [Site.plan_rebase]; exact .site h₁ h₂.rebase (Site.unbroken_rebase h₃) (evals ih)
   | sealed h₁ h₂ h₃ _ ih => rw [Site.sealed_rebase]; exact .sealed h₁ h₂.rebase (Site.separate_rebase h₃) (evals ih)
+  | literal h₁ _ _ ih₁ ih₂ =>
+    rw [Literal.followed_rebase]
+    refine .literal h₁.rebase (fun f hf => ?_) ih₂
+    obtain ⟨f', hf', rfl⟩ := List.mem_map.1 hf; exact ih₁ f' hf'
   | skip => exact .skip
   | trap => exact .trap
   | exit => exact .exit

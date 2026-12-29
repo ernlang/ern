@@ -100,6 +100,7 @@ import Ern.ControlFlow.Designated
 import Ern.ControlFlow.Destination
 import Ern.ControlFlow.Discipline
 import Ern.ControlFlow.Domains
+import Ern.ControlFlow.Engagement
 import Ern.ControlFlow.Entrance
 import Ern.ControlFlow.Epilogue
 import Ern.ControlFlow.Eval
@@ -121,6 +122,7 @@ import Ern.ControlFlow.Invocations
 import Ern.ControlFlow.Isolation
 import Ern.ControlFlow.Judgment
 import Ern.ControlFlow.Known
+import Ern.ControlFlow.Literal
 import Ern.ControlFlow.Located
 import Ern.ControlFlow.Machine
 import Ern.ControlFlow.Modular
@@ -218,6 +220,7 @@ import Ern.Corpus.ControlFlowJoins
 import Ern.Corpus.ControlFlowJudgment
 import Ern.Corpus.ControlFlowKernel
 import Ern.Corpus.ControlFlowLineage
+import Ern.Corpus.ControlFlowLiteral
 import Ern.Corpus.ControlFlowLoops
 import Ern.Corpus.ControlFlowMixed
 import Ern.Corpus.ControlFlowOccurrences
