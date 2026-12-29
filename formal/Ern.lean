@@ -115,6 +115,7 @@ import Ern.ControlFlow.Hygiene
 import Ern.ControlFlow.Identity
 import Ern.ControlFlow.Installation
 import Ern.ControlFlow.Interface
+import Ern.ControlFlow.Interrupt
 import Ern.ControlFlow.Invocations
 import Ern.ControlFlow.Isolation
 import Ern.ControlFlow.Judgment
@@ -129,6 +130,7 @@ import Ern.ControlFlow.Operate
 import Ern.ControlFlow.Order
 import Ern.ControlFlow.Origin
 import Ern.ControlFlow.Outcome
+import Ern.ControlFlow.Outstanding
 import Ern.ControlFlow.Places
 import Ern.ControlFlow.Prefixes
 import Ern.ControlFlow.Prologue
@@ -156,6 +158,8 @@ import Ern.ControlFlow.Verdict
 import Ern.ControlFlow.Verify
 import Ern.ControlFlow.Vocabulary
 import Ern.ControlFlow.Waiting
+import Ern.ControlFlow.Ways
+import Ern.ControlFlow.Withdrawal
 import Ern.Corpus.ConcurrencyEncap
 import Ern.Corpus.ConcurrencyExec
 import Ern.Corpus.ConcurrencyFrames

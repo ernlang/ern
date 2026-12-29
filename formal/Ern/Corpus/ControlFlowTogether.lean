@@ -354,13 +354,13 @@ end
 
 /-- The nested site is formed for its function, and so is the mixed one. -/
 theorem outer_sited {S : Nat → Option Sig} (h₁ : S 1 = some blends) (h₂ : S 2 = some produces) : Sited S mixesAll := by
-  refine .seq (.op .skip .skip) (.seq (.site (s := outer) (g := blends) h₁ outer_formed fun w hw => ?_) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.cond .trap .skip))))
+  refine .seq (.op .skip .skip) (.seq (.site (s := outer) (g := blends) h₁ outer_formed (by decide) fun w hw => ?_) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.cond .trap .skip))))
   have hw : w ∈ outer.args := hw
   unfold outer at hw
   rcases List.mem_cons.1 hw with rfl | hw
   · exact .skip
   · rcases List.mem_cons.1 hw with rfl | hw
-    · exact .seq (.site (s := inner) (g := produces) h₂ (by decide) nofun) (.op .skip .skip)
+    · exact .seq (.site (s := inner) (g := produces) h₂ (by decide) (by decide) nofun) (.op .skip .skip)
     · rw [List.mem_singleton.1 hw]; exact .skip
 
 /-- **A site that combines a `move`, a `copy`, a `Modify` and a nested call in an operand is accepted** (B4.3, B4.4; B4-O04, O13), on both machines: each function is judged against its contract, and the

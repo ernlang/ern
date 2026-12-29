@@ -57,7 +57,8 @@ theorem resolve_implementing {P : Program Θ X} {f : Nat} {F F' : Func Θ X} (hr
 /-- A site that is formed for signatures is formed for every extension of them (B4.4.1). -/
 theorem Sited.mono {S S' : Nat → Option Sig} (h : ∀ f g, S f = some g → S' f = some g) {p : Plan Θ X} (hp : Sited S p) : Sited S' p := by
   induction hp with
-  | site h₁ h₂ _ ih => exact .site (h _ _ h₁) h₂ ih
+  | site h₁ h₂ h₃ _ ih => exact .site (h _ _ h₁) h₂ h₃ ih
+  | sealed h₁ h₂ h₃ _ ih => exact .sealed (h _ _ h₁) h₂ h₃ ih
   | skip => exact .skip
   | trap => exact .trap
   | exit => exact .exit

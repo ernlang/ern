@@ -535,7 +535,7 @@ end
 
 /-- The calls of the body come from a formed site, for the signatures of the table (B4.4.1–2). -/
 theorem probe_sited : Sited table.sigs probe.body :=
-  .seq (.op .skip .skip) (.cond (.site (s := again 10 11) (g := asks) rfl (by decide) fun w hw => by rw [List.mem_singleton.1 hw]; exact .skip) (.op .skip .skip))
+  .seq (.op .skip .skip) (.cond (.site (s := again 10 11) (g := asks) rfl (by decide) (by decide) fun w hw => by rw [List.mem_singleton.1 hw]; exact .skip) (.op .skip .skip))
 
 /-- **A function of this signature is verified against the contract** (B4.3) when it is formed, its calls are sited, its delivery is that of its second place, and its code has a derivation from the
 state of its O6 to the state where this place holds 7. The delivery, the O7 and the relation of the outcome are the same for each one. -/

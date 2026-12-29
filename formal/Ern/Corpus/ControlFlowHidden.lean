@@ -85,13 +85,13 @@ theorem consuming_accepted {F : Func Θc Empty} (hn : F.name = 1) (hV : Verified
   obtain ⟨g₁, g₂, g₃, g₄⟩ := based_items (v := 1) (n := 2) (T := (· = 0)) (by decide) (by decide) rfl rfl (by decide)
   refine based_accepted (A := D₀) (C := D₁₅) (by decide) ⟨?_, fun G hG => ?_⟩ (fun f K hK => ?_) g₁
     ⟨fun _ _ => rfl, g₂, (g₃ 0 (by decide)).1, (g₃ 1 (by decide)).1, (g₃ 2 (by decide)).1, g₄⟩ consumes_derived fun pt hp => ⟨_, hp⟩
-  · refine .seq (.op .skip .skip) (.seq (.site (s := outer) (g := blends) s₁ outer_formed fun w hw => ?_) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.cond .trap .skip)))))
+  · refine .seq (.op .skip .skip) (.seq (.site (s := outer) (g := blends) s₁ outer_formed (by decide) fun w hw => ?_) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.cond .trap .skip)))))
     have hw : w ∈ outer.args := hw
     unfold outer at hw
     rcases List.mem_cons.1 hw with rfl | hw
     · exact .skip
     · rcases List.mem_cons.1 hw with rfl | hw
-      · exact .seq (.site (s := inner) (g := produces) s₂ (by decide) nofun) (.op .skip .skip)
+      · exact .seq (.site (s := inner) (g := produces) s₂ (by decide) (by decide) nofun) (.op .skip .skip)
       · rw [List.mem_singleton.1 hw]; exact .skip
   · rcases List.mem_cons.1 hG with rfl | hG
     · refine hV.sited.mono fun f g hg => ?_

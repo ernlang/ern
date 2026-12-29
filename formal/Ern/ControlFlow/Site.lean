@@ -1,4 +1,4 @@
-import Ern.ControlFlow.Assign
+import Ern.ControlFlow.Ways
 
 /-!
 # The site of a call (B4.4)
@@ -8,12 +8,14 @@ import Ern.ControlFlow.Assign
 * `Site` is a call whose operands are resolved: the function, then the written operands in the textual order, the receiver
   first, each with its parameter, its own evaluation and the internal names of its authorities; the implicit accesses in the
   declared order; the destination and the name of its authority;
-* `Site.plan` is its elaboration: the evaluations and the reservations, at their positions; the preparation boundary; the ends of
+* `Site.plan` is its elaboration: the evaluations and the reservations, at their positions; the preparation of the entry; the boundary; the ends of
   the reservations to replace; the exclusive acquisitions; the implicit accesses; the authority of the result; the O6;
+* `Site.sealed` is the same in the region of its protocol, whose ends are the withdrawals of an interrupted protocol: on each transfer that leaves it, the O3 of the reservations that
+  are still due there, the last one first (B4.4.3; B5.5.3);
 * `SiteOrder` says, without the elaboration, which requests a site can issue and in which order, and where the boundary is.
   `site_order`: on every prefix of every execution, at any depth, each occurrence of a site issues its requests in this order;
 * `Site.Formed` is the formation of a site: the association of the operands, and the internal names, that no operand reads or
-  binds; `Sited` relates every call of a plan to a formed site. A bare `Plan.call` says nothing of its preparation.
+  binds; `Sited` relates every call of a plan to a formed site, with its withdrawals if a transfer can abandon a reservation. A bare `Plan.call` says nothing of its preparation.
 -/
 
 namespace Ern.ControlFlow
@@ -40,6 +42,102 @@ structure Written (Θ : Contracts) (X : Type) where
   held : Nat
   taken : Nat
 
+/-- The stages of a site (B4.4.1–2), in their order: the evaluation of an operand, a request of the protocol with the name of its result,
+and the boundary. -/
+inductive SiteStage (Θ : Contracts) (X : Type) where
+  | eval (w : Written Θ X)
+  | ask (h : Head Θ X) (x : Option Nat)
+  | boundary
+
+/-- What a stage evaluates. The boundary has no request. -/
+def SiteStage.plan : SiteStage Θ X → Plan Θ X
+  | .eval w => w.eval
+  | .ask h x => .op h x .skip .skip
+  | .boundary => .skip
+
+/-- The stages `l`, then `C`. -/
+def staging (l : List (SiteStage Θ X)) (C : Plan Θ X) : Plan Θ X := l.foldr (fun t p => .seq t.plan p) C
+
+/-- The reservation that a stage takes (B4.4.1), by its internal name. -/
+def SiteStage.reserves : SiteStage Θ X → Option Nat
+  | .ask (.derive _ .observe) x => x
+  | _ => none
+
+/-! ## The withdrawals of an abandoned protocol (B4.4.3; B5.5.3) -/
+
+/-- The transfers that can leave the evaluations of a sequence of stages, each with the reservations that are still due there, the last one first: `due` are those that are due before
+these stages. A transfer that is intercepted inside an evaluation does not leave it (`Plan.ways`). -/
+def departures : List Nat → List (SiteStage Θ X) → List (Way × List Nat)
+  | _, [] => []
+  | due, .eval w :: l => w.eval.ways.map (·, due) ++ departures due l
+  | due, t :: l => departures (t.reserves.toList ++ due) l
+
+/-- One element for each way. -/
+def perWay : List (Way × List Nat) → List (Way × List Nat)
+  | [] => []
+  | d :: l => d :: (perWay l).filter fun e => decide (e.1 ≠ d.1)
+
+/-- The ends that a protocol designates on its edges (B4.4.3, B5.5.3): on each transfer that abandons it, the O3 of all the reservations that are still due there, and of those only, in the reverse order of
+their acquisition; none at its normal end. -/
+def withdrawals (l : List (SiteStage Θ X)) : List ((Option Way × Pos) × EndOp) :=
+  (perWay (departures [] l)).flatMap fun d => d.2.map fun x => ((some d.1, .start), .release (.var x))
+
+/-- Two transfers that leave the protocol with different reservations due have different ways: the same target and the same reason, but another edge (B2.6; B4.4.3; B5.5.3). -/
+def Separate (l : List (SiteStage Θ X)) : Prop := ∀ d ∈ departures [] l, ∀ e ∈ departures [] l, d.1 = e.1 → d.2 = e.2
+
+instance (l : List (SiteStage Θ X)) : Decidable (Separate l) := by unfold Separate; infer_instance
+
+/-- The region of a protocol (B4.4.3; B5.5.3): an evaluation region without unit, whose ends are the withdrawals. -/
+def protocolRegion (n : Nat) (l : List (SiteStage Θ X)) : ScopeDecl := { id := n, region := true, ends := withdrawals l }
+
+private theorem perWay_filter {w : Way} {xs : List Nat} : ∀ {l : List (Way × List Nat)}, (w, xs) ∈ l → (∀ ys, (w, ys) ∈ l → ys = xs) →
+    (perWay l).filter (fun d => decide (d.1 = w)) = [(w, xs)]
+  | [], h, _ => nomatch h
+  | (w', ys) :: l, h, hs => by
+    unfold perWay
+    by_cases hw : w' = w
+    · subst hw
+      cases hs ys (.head _)
+      rw [List.filter_cons_of_pos (by simp), List.filter_filter]
+      congr 1
+      exact List.filter_eq_nil_iff.2 fun d _ => by simp
+    · rw [List.filter_cons_of_neg (by simpa using hw), List.filter_filter]
+      rw [← perWay_filter (l := l) (((List.mem_cons.1 h).resolve_left fun e => hw (by cases e; rfl))) fun ys h => hs ys (.tail _ h)]
+      refine List.filter_congr fun d _ => ?_
+      by_cases h : d.1 = w
+      · simp [h, Ne.symm hw]
+      · simp [h]
+
+/-- **On each edge, the designated ends are those of the reservations due there, the last one first** (B4.4.3, B5.5.3). -/
+theorem withdrawals_at {l : List (SiteStage Θ X)} (hs : Separate l) {n : Nat} {w : Way} {xs : List Nat} (h : (w, xs) ∈ departures [] l) :
+    (protocolRegion n l).endsAt (some w) .start = xs.map fun x => .release (.var x) := by
+  have key : ∀ (ds : List (Way × List Nat)), ((ds.flatMap fun d => d.2.map fun x => (((some d.1, .start), .release (.var x)) : (Option Way × Pos) × EndOp)).filter
+      fun e => decide (e.1 = (some w, .start))).map (·.2) = (ds.filter fun d => decide (d.1 = w)).flatMap fun d => d.2.map fun x => .release (.var x) := by
+    intro ds
+    induction ds with
+    | nil => rfl
+    | cons d ds ih =>
+      rw [List.flatMap_cons, List.filter_append, List.map_append, ih]
+      by_cases hd : d.1 = w
+      · rw [List.filter_cons_of_pos (by simpa using hd), List.flatMap_cons]
+        congr 1
+        rw [List.filter_eq_self.2 (by simp [hd]), List.map_map]; rfl
+      · rw [List.filter_cons_of_neg (by simpa using hd), List.filter_eq_nil_iff.2 (by simp [hd])]; rfl
+  unfold ScopeDecl.endsAt protocolRegion withdrawals
+  rw [key, perWay_filter h fun ys h' => (hs _ h _ h' rfl).symm]
+  simp
+
+/-- Nothing is designated elsewhere (B4.4.3): neither at the normal end of the protocol, nor at another position. -/
+theorem withdrawals_else {l : List (SiteStage Θ X)} {n : Nat} {w : Option Way} {p : Pos} (h : p ≠ .start ∨ w = none) : (protocolRegion n l).endsAt w p = [] := by
+  unfold ScopeDecl.endsAt protocolRegion withdrawals
+  rw [List.map_eq_nil_iff, List.filter_eq_nil_iff]
+  intro e he
+  obtain ⟨d, -, he⟩ := List.mem_flatMap.1 he
+  obtain ⟨x, -, rfl⟩ := List.mem_map.1 he
+  rcases h with h | rfl
+  · simpa using fun _ => Ne.symm h
+  · simp
+
 /-- An authority that the protocol takes for the call itself (B4.4.2, phases 4 and 5): the designation of the place through its
 provider, already resolved, and the internal name of the fresh authority. -/
 structure Taken where
@@ -48,11 +146,13 @@ structure Taken where
 deriving DecidableEq, Repr
 
 /-- A call whose operands are resolved (B4.4.1–2): its site and its function, designated first; the written operands in the textual
-order; the implicit accesses in the declared order; and the destination of the result. -/
+order; the preparation of the resources of the entry, none by default (B4.4.2, phase 1): an explicit operation or call, whose recoverable failure is a transfer that leaves the site;
+the implicit accesses in the declared order; and the destination of the result. -/
 structure Site (Θ : Contracts) (X : Type) where
   site : Nat := 0
   fn : Nat
   args : List (Written Θ X) := []
+  admission : Option (Plan Θ X) := none
   implicit : List Taken := []
   dest : Option Taken := none
 
@@ -88,6 +188,15 @@ def reserve (w : Written Θ X) : Option (Head Θ X) := match modeOf g w with
   | some .copy => none
   | _ => some (.derive w.opd .observe)
 
+/-- The preparation of the entry (B4.4.2, phase 1), as an evaluation that gives no operand. -/
+def admitted : List (Written Θ X) := s.admission.toList.map fun p => { param := 0, eval := p, opd := .lit (.data []), held := 0, taken := 0 }
+
+/-- What the site evaluates before its boundary: the written operands, then the preparation of the entry. -/
+def evals : List (Written Θ X) := s.args ++ s.admitted
+
+/-- The stages before the boundary (B4.4.1–2): each written operand in the textual order, its evaluation, then its reservation; then the preparation of the entry. -/
+def early : List (SiteStage Θ X) := (s.args.flatMap fun w => .eval w :: (reserve g w).toList.map fun h => .ask h (some w.held)) ++ s.admitted.map .eval
+
 /-- The requests from the boundary to the O6, in their order (B4.4.2, phases 2 to 5), with the names that receive the fresh
 authorities. -/
 def protocol : List (Head Θ X × Option Nat) :=
@@ -108,12 +217,26 @@ def operands : List (Written Θ X) → Plan Θ X → Plan Θ X
   | [], p => p
   | w :: l, p => .seq w.eval (line ((reserve g w).toList.map (·, some w.held)) (operands l p))
 
-/-- What follows the last operand (B4.4.2): the first phase, which is the boundary, present even if the next ones are empty; then
+/-- The preparation of the entry, if there is one, then `p` (B4.4.2, phase 1). -/
+def admitting (p : Plan Θ X) : Plan Θ X := match s.admission with
+  | none => p
+  | some r => .seq r p
+
+/-- What follows the preparation (B4.4.2): the boundary, present even if the next phases are empty; then
 these phases and the O6. -/
 def beyond : Plan Θ X := .seq .skip (line (s.protocol g) (.call (s.call g)))
 
 /-- The elaboration of a site. No request is merged, and none precedes the evaluation of the operand that it depends on. -/
-def plan : Plan Θ X := operands g s.args (s.beyond g)
+def plan : Plan Θ X := operands g s.args (s.admitting (s.beyond g))
+
+/-- The elaboration of a site that a transfer can abandon (B4.4.3; B5.5.3): the same, in the region of its protocol, which ends the reservations that are still due on each of the
+transfers that leave an operand or the preparation of the entry. The region is closed without any end once the call has completed. -/
+def sealed : Plan Θ X := .scope (protocolRegion s.site (s.early g)) (s.plan g)
+
+/-- No transfer that leaves the site abandons a reservation (B4.4.3): the protocol needs no withdrawal, and none is invented for a traversal that no transfer reaches. -/
+def Unbroken : Prop := ∀ d ∈ departures [] (s.early g), d.2 = []
+
+instance : Decidable (s.Unbroken g) := by unfold Unbroken; infer_instance
 
 /-! ## Formation (B4.4.1; B3.2.1) -/
 
@@ -201,25 +324,27 @@ def fixed : List Nat := s.args.filterMap (·.opd.name?) ++ (s.implicit.filterMap
 
 * each parameter has one operand, the implicit accesses have their number, and there is a destination exactly for a result;
 * the internal names are distinct, and none is that of an operand;
-* the evaluation of an operand neither reads nor binds an internal name, and does not bind the name of an operand
-  evaluated before it, of an implicit access or of the destination: a designation is fixed once, and no index is evaluated again.
+* the evaluation of an operand, and the preparation of the entry, neither read nor bind an internal name, and do not bind the name of an operand
+  evaluated before, of an implicit access or of the destination: a designation is fixed once, and no index is evaluated again.
 
 An error of formation forms no request: it is neither a rejection nor a failure (B1.2). -/
 def Formed : Prop :=
   ((s.args.map (·.param)).Perm (List.range g.params.length) ∧ s.implicit.length = g.implicit.length ∧ s.dest.isSome = g.result.isSome) ∧
     s.internal.Nodup ∧ (∀ x ∈ s.internal, x ∉ s.fixed) ∧
-    (∀ w ∈ s.args, ∀ x ∈ s.internal, w.eval.Avoids x ∧ w.eval.Spares x) ∧
-    (∀ w ∈ s.args, ∀ x ∈ s.implicit.filterMap (·.opd.name?) ++ s.dest.toList.filterMap (·.opd.name?), w.eval.Spares x) ∧
-    s.args.Pairwise fun w w' => ∀ x ∈ w.opd.name?, w'.eval.Spares x
+    (∀ w ∈ s.evals, ∀ x ∈ s.internal, w.eval.Avoids x ∧ w.eval.Spares x) ∧
+    (∀ w ∈ s.evals, ∀ x ∈ s.implicit.filterMap (·.opd.name?) ++ s.dest.toList.filterMap (·.opd.name?), w.eval.Spares x) ∧
+    s.evals.Pairwise fun w w' => ∀ x ∈ w.opd.name?, w'.eval.Spares x
 
 instance : Decidable (s.Formed g) := by unfold Formed; infer_instance
 
 end Site
 
 /-- Every call of a plan is the end of the elaboration of a formed site, for the public signatures `S` of the functions
-(B4.4.1–2). It is a derivation, since the plan alone does not say where a site starts: a bare `Plan.call` has none. -/
+(B4.4.1–2). It is a derivation, since the plan alone does not say where a site starts: a bare `Plan.call` has none. A site whose operands a transfer can leave while a reservation is due has
+the withdrawals of B4.4.3 and B5.5.3 on this transfer. -/
 inductive Sited (S : Nat → Option Sig) : Plan Θ X → Prop where
-  | site {s : Site Θ X} {g : Sig} : S s.fn = some g → s.Formed g → (∀ w ∈ s.args, Sited S w.eval) → Sited S (s.plan g)
+  | site {s : Site Θ X} {g : Sig} : S s.fn = some g → s.Formed g → s.Unbroken g → (∀ w ∈ s.evals, Sited S w.eval) → Sited S (s.plan g)
+  | sealed {s : Site Θ X} {g : Sig} : S s.fn = some g → s.Formed g → Separate (s.early g) → (∀ w ∈ s.evals, Sited S w.eval) → Sited S (s.sealed g)
   | skip : Sited S .skip
   | trap : Sited S .trap
   | exit {w : Way} {o : Option Opd} : Sited S (.exit w o)
@@ -279,17 +404,24 @@ inductive Operands (g : Sig) (z : Option Nat) : List (Written Θ X) → List (It
 def Site.after (g : Sig) (z : Option Nat) (s : Site Θ X) : List (Item Θ X) :=
   (s.protocol g).map (fun h => .head z h.1) ++ [.call z (s.call g)]
 
+/-- What the preparation of the entry issues when it completes (B4.4.2, phase 1): nothing if there is none. -/
+def Site.Admits (z : Option Nat) (s : Site Θ X) (is : List (Item Θ X)) : Prop := match s.admission with
+  | none => is = []
+  | some p => ∃ R, Path z p is R .normal
+
 /-- `SiteOrder g z s is o e`: an occurrence of the site `s` can issue the requests `is`, after which it is left by `e`, or cut
-(B4.4.1–3). Either it is before the boundary (`o = none`), and these requests are those of its operands; or it is beyond (`o = some i`),
-all its operands have completed, and `i`, what it has issued since the boundary, is a prefix of the phases. The boundary is this
+(B4.4.1–3). Either it is before the boundary (`o = none`), and these requests are those of its operands, then, if they have all completed, those of the preparation of the entry; or it is
+beyond (`o = some i`), all this has completed, and `i`, what it has issued since the boundary, is a prefix of the phases. The boundary is this
 point of the sequence, present even if nothing follows but the O6. The site is complete when its O6 is issued. -/
 inductive SiteOrder (g : Sig) (z : Option Nat) (s : Site Θ X) : List (Item Θ X) → Option (List (Item Θ X)) → Leave → Prop where
   | before {is : List (Item Θ X)} {rs : List (Written Θ X)} {e : Leave} : Operands g z s.args is rs e → e ≠ .normal →
       SiteOrder g z s is none e
-  | beyond {is i : List (Item Θ X)} {rs : List (Written Θ X)} : Operands g z s.args is rs .normal → i <+: s.after g z →
-      SiteOrder g z s (is ++ i) (some i) .cut
-  | complete {is : List (Item Θ X)} {rs : List (Written Θ X)} : Operands g z s.args is rs .normal →
-      SiteOrder g z s (is ++ s.after g z) (some (s.after g z)) .normal
+  | admitting {is j : List (Item Θ X)} {rs : List (Written Θ X)} {p : Plan Θ X} {R : List (Action Θ X)} {e : Leave} : Operands g z s.args is rs .normal →
+      s.admission = some p → Path z p j R e → e ≠ .normal → SiteOrder g z s (is ++ j) none e
+  | beyond {is j i : List (Item Θ X)} {rs : List (Written Θ X)} : Operands g z s.args is rs .normal → s.Admits z j → i <+: s.after g z →
+      SiteOrder g z s (is ++ (j ++ i)) (some i) .cut
+  | complete {is j : List (Item Θ X)} {rs : List (Written Θ X)} : Operands g z s.args is rs .normal → s.Admits z j →
+      SiteOrder g z s (is ++ (j ++ s.after g z)) (some (s.after g z)) .normal
 
 private theorem protocol_heads {g : Sig} {s : Site Θ X} : ∀ h ∈ s.protocol g, ∀ y os, h.1 ≠ .ext y os := by
   intro h hm y os
@@ -324,22 +456,38 @@ private theorem line_path {z : Option Nat} {c : Call} : ∀ {l : List (Head Θ X
 /-- The paths of the elaboration of a site are those of its order (B4.4.1–3). -/
 theorem site_path {g : Sig} {z : Option Nat} {s : Site Θ X} {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave}
     (hp : Path z (s.plan g) is R e) : ∃ o, SiteOrder g z s is o e := by
+  -- what comes after the operands
+  let Tail : List (Item Θ X) → Leave → Prop := fun i₂ e => (∃ r R, s.admission = some r ∧ Path z r i₂ R e ∧ e ≠ .normal) ∨
+    ∃ j i, i₂ = j ++ i ∧ s.Admits z j ∧ ((e = .cut ∧ i <+: s.after g z) ∨ (e = .normal ∧ i = s.after g z))
+  have tail : Tail [] .cut := by
+    cases ha : s.admission with
+    | none => exact .inr ⟨[], [], rfl, by unfold Site.Admits; rw [ha], .inl ⟨rfl, List.nil_prefix⟩⟩
+    | some r => exact .inl ⟨r, [], ha, .cut z r, nofun⟩
   have key : ∀ {ws : List (Written Θ X)} {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave},
-      Path z (Site.operands g ws (s.beyond g)) is R e →
-      (∃ rs, Operands g z ws is rs e ∧ e ≠ .normal) ∨ ∃ i₁ i₂ rs, is = i₁ ++ i₂ ∧ Operands g z ws i₁ rs .normal ∧
-        ((e = .cut ∧ i₂ <+: s.after g z) ∨ (e = .normal ∧ i₂ = s.after g z)) := by
+      Path z (Site.operands g ws (s.admitting (s.beyond g))) is R e →
+      (∃ rs, Operands g z ws is rs e ∧ e ≠ .normal) ∨ ∃ i₁ i₂ rs, is = i₁ ++ i₂ ∧ Operands g z ws i₁ rs .normal ∧ Tail i₂ e := by
     intro ws
     induction ws with
     | nil =>
       intro is R e hp
       refine .inr ⟨[], is, [], rfl, .done, ?_⟩
-      cases hp with
-      | cut => exact .inl ⟨rfl, List.nil_prefix⟩
-      | seqLeft hn hp => cases hp with
+      replace hp : Path z (s.admitting (s.beyond g)) is R e := hp
+      have bound : ∀ {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave}, Path z (s.beyond g) is R e → (e = .cut ∧ is <+: s.after g z) ∨ (e = .normal ∧ is = s.after g z) := fun hp => by
+        cases hp with
         | cut => exact .inl ⟨rfl, List.nil_prefix⟩
-        | skip => exact absurd rfl hn
-      | seqRight hp hq => cases hp with
-        | skip => exact line_path protocol_heads hq
+        | seqLeft hn hp => cases hp with
+          | cut => exact .inl ⟨rfl, List.nil_prefix⟩
+          | skip => exact absurd rfl hn
+        | seqRight hp hq => cases hp with
+          | skip => exact line_path protocol_heads hq
+      unfold Site.admitting at hp
+      split at hp
+      · rename_i ha; exact .inr ⟨[], is, rfl, by unfold Site.Admits; rw [ha], bound hp⟩
+      · rename_i r ha
+        cases hp with
+        | cut => exact .inl ⟨r, [], ha, .cut z r, nofun⟩
+        | seqLeft hn hp => exact .inl ⟨r, _, ha, hp, hn⟩
+        | seqRight hp hq => exact .inr ⟨_, _, rfl, by unfold Site.Admits; rw [ha]; exact ⟨_, hp⟩, bound hq⟩
     | cons w ws ih =>
       intro is R e hp
       cases hp with
@@ -362,7 +510,7 @@ theorem site_path {g : Sig} {z : Option Nat} {s : Site Θ X} {is : List (Item Θ
             rcases (op_path (x := some w.held) hx hq).2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl | rfl⟩
             · rw [List.append_nil]; exact .inl ⟨[], .evaluated hp, nofun⟩
             · cases ws with
-              | nil => exact .inr ⟨i₁ ++ [.head z h], [], [w], (List.append_nil _).symm, .reserved hr hp .done, .inl ⟨rfl, List.nil_prefix⟩⟩
+              | nil => exact .inr ⟨i₁ ++ [.head z h], [], [w], (List.append_nil _).symm, .reserved hr hp .done, tail⟩
               | cons w' ws => exact .inl ⟨[w], .reserved hr hp (.inside (.cut z w'.eval) nofun), nofun⟩
             · exact absurd rfl hn
           | seqRight hp' hq =>
@@ -371,10 +519,11 @@ theorem site_path {g : Sig} {z : Option Nat} {s : Site Θ X} {is : List (Item Θ
             · rcases ih hq with ⟨rs, h₁, h₂⟩ | ⟨j₁, j₂, rs, rfl, h₁, h₂⟩
               · exact .inl ⟨w :: rs, .reserved hr hp h₁, h₂⟩
               · exact .inr ⟨i₁ ++ .head z h :: j₁, j₂, w :: rs, by simp, .reserved hr hp h₁, h₂⟩
-  rcases key hp with ⟨rs, h₁, h₂⟩ | ⟨i₁, i₂, rs, rfl, h₁, ⟨rfl, h₂⟩ | ⟨rfl, rfl⟩⟩
+  rcases key hp with ⟨rs, h₁, h₂⟩ | ⟨i₁, i₂, rs, rfl, h₁, ⟨r, R, ha, h₂, h₃⟩ | ⟨j, i, rfl, ha, ⟨rfl, h₂⟩ | ⟨rfl, rfl⟩⟩⟩
   · exact ⟨none, .before h₁ h₂⟩
-  · exact ⟨some i₂, .beyond h₁ h₂⟩
-  · exact ⟨some _, .complete h₁⟩
+  · exact ⟨none, .admitting h₁ ha h₂ h₃⟩
+  · exact ⟨some i, .beyond h₁ ha h₂⟩
+  · exact ⟨some _, .complete h₁ ha⟩
 
 /-! ## The order on the executions (B4.4.1–3) -/
 
@@ -446,28 +595,9 @@ theorem Operands.inventory {g : Sig} {z : Option Nat} {ws : List (Written Θ X)}
 
 /-! ## The position of a control in a site (B4.4.1–3) -/
 
-/-- The stages of a site (B4.4.1–2), in their order: the evaluation of an operand, a request of the protocol with the name of its result,
-and the boundary. -/
-inductive SiteStage (Θ : Contracts) (X : Type) where
-  | eval (w : Written Θ X)
-  | ask (h : Head Θ X) (x : Option Nat)
-  | boundary
-
-/-- What a stage evaluates. The boundary has no request. -/
-def SiteStage.plan : SiteStage Θ X → Plan Θ X
-  | .eval w => w.eval
-  | .ask h x => .op h x .skip .skip
-  | .boundary => .skip
-
-/-- The stages `l`, then `C`. -/
-def staging (l : List (SiteStage Θ X)) (C : Plan Θ X) : Plan Θ X := l.foldr (fun t p => .seq t.plan p) C
-
 namespace Site
 
 variable (g : Sig) (s : Site Θ X)
-
-/-- The stages before the boundary: each written operand in the textual order, its evaluation, then its reservation (B4.4.1). -/
-def early : List (SiteStage Θ X) := s.args.flatMap fun w => .eval w :: (reserve g w).toList.map fun h => .ask h (some w.held)
 
 /-- The stages from the boundary to the O6, both excluded (B4.4.2, phases 2 to 5). -/
 def late : List (SiteStage Θ X) := (s.protocol g).map fun h => .ask h.1 h.2
@@ -481,6 +611,9 @@ theorem plan_stages : s.plan g = staging (s.stages g) (.call (s.call g)) := by
     induction l with
     | nil => rfl
     | cons h l ih => show Plan.seq _ _ = Plan.seq _ _; rw [ih]; rfl
+  have ha : ∀ B : Plan Θ X, s.admitting B = staging (s.admitted.map .eval) B := fun B => by
+    unfold admitting admitted
+    cases s.admission <;> rfl
   have hw : ∀ (ws : List (Written Θ X)) (B : Plan Θ X), operands g ws B =
       staging (ws.flatMap fun w => .eval w :: (reserve g w).toList.map fun h => .ask h (some w.held)) B := by
     intro ws B
@@ -491,9 +624,9 @@ theorem plan_stages : s.plan g = staging (s.stages g) (.call (s.call g)) := by
       rw [ih, List.flatMap_cons]
       cases reserve g w <;> rfl
   unfold plan
-  rw [hw, beyond, hl, stages, early]
+  rw [hw, ha, beyond, hl, stages, early]
   unfold staging
-  rw [List.foldr_append]; rfl
+  rw [List.foldr_append, List.foldr_append]; rfl
 
 end Site
 

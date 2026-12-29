@@ -184,7 +184,7 @@ theorem tied_accepted {m : Mach} {F : Func Θc Empty} (hn : F.name = 1) (hV : Ve
   obtain ⟨g₁, g₂, g₃, g₄⟩ := based_items (v := 1) (n := 2) (T := (· = 0)) (by decide) (by decide) rfl rfl (by decide)
   refine based_accepted (A := D₀) (C := B₆) (by decide) ⟨?_, fun G hG => ?_⟩ (fun f K hK => ?_) g₁
     ⟨fun _ _ => rfl, g₂, (g₃ 0 (by decide)).1, (g₃ 1 (by decide)).1, (g₃ 2 (by decide)).1, g₄⟩ tied_derived fun pt hp => ⟨_, hp⟩
-  · exact .seq (.op .skip .skip) (.seq (.site (s := ties) (g := tie) s₁ (by decide) fun w hw => by
+  · exact .seq (.op .skip .skip) (.seq (.site (s := ties) (g := tie) s₁ (by decide) (by decide) fun w hw => by
       rcases List.mem_cons.1 hw with rfl | hw
       · exact .skip
       · rw [List.mem_singleton.1 hw]; exact .skip) (.op .skip .skip))

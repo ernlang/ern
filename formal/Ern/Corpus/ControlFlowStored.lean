@@ -203,7 +203,7 @@ theorem store_accepted (m : Mach) : SafeAccepted spot (Ext.empty (Θd 1)) m (sto
     exact ite_eq_left (by decide)
   have s₁ : (store 1).sigs 1 = some {} := by show Option.map _ ((store 1).resolve 1) = _; rw [r₁]; rfl
   have enter : Legal 0 (.bootEnter [] [] : Demand (Θd 1)) (store 1).initShared := legal_of_check rfl (by decide +kernel)
-  refine ⟨store_init 1, ⟨.site (s := cellSite 1) (g := {}) s₁ (by decide) nofun, fun G hG => ?_⟩, fun f K hK => ?_, ⟨fun _ _ pt => pt = ⟨fun _ => none, none, (store 1).initShared⟩, Top_ 0, Top_ 6, only (Top_ 6), [],
+  refine ⟨store_init 1, ⟨.site (s := cellSite 1) (g := {}) s₁ (by decide) (by decide) nofun, fun G hG => ?_⟩, fun f K hK => ?_, ⟨fun _ _ pt => pt = ⟨fun _ => none, none, (store 1).initShared⟩, Top_ 0, Top_ 6, only (Top_ 6), [],
     ⟨rfl, fun n pt st' h hr => ?_, fun n _ _ _ h => ?_, ?_, ?_⟩, ?_, fun _ h => by cases h; rfl, fun _ => rfl, fun _ h => (nomatch h)⟩, fun t ht => by cases ht⟩
   · rw [List.mem_singleton.1 hG]; exact .scope (.op .skip .skip)
   · unfold spot pacts₆ at hK

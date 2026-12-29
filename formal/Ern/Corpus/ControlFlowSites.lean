@@ -66,13 +66,15 @@ def siteCall : Program Θc Empty := calling 5 [peek, blend] <| seqs
 theorem siteCall_sited : siteCall.Sited := by
   have hp : siteCall.sigs 4 = some peek.sig := by decide
   have hb : siteCall.sigs 5 = some blend.sig := by decide
-  refine ⟨.seq (.op .skip .skip) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.seq (.site hb outer_formed fun w hw => ?_)
+  refine ⟨.seq (.op .skip .skip) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.seq (.site hb outer_formed (by decide) fun w hw => ?_)
     (.seq (.op .skip .skip) (.op .skip .skip))))), fun g hg => ?_⟩
-  · simp only [outer, List.mem_cons, List.not_mem_nil, or_false] at hw
+  · replace hw : w ∈ outer.args := hw
+    simp only [outer, List.mem_cons, List.not_mem_nil, or_false] at hw
     rcases hw with rfl | rfl | rfl | rfl
     · exact .skip
     · exact .skip
-    · exact .seq (.site hp inner_formed fun w hw => by
+    · exact .seq (.site hp inner_formed (by decide) fun w hw => by
+        replace hw : w ∈ inner.args := hw
         simp only [inner, List.mem_cons, List.not_mem_nil, or_false] at hw; subst hw; exact .skip) (.op .skip .skip)
     · exact .skip
   · simp only [siteCall, calling, List.mem_cons, List.not_mem_nil, or_false] at hg

@@ -176,7 +176,7 @@ theorem setter_verified (m : Mach) : Verified table₂ (Ext.empty Θc) m sets se
 
 /-- The intermediate function is judged against the contract of the one that it calls. -/
 theorem relay_verified (m : Mach) : Verified table₂ (Ext.empty Θc) m sets relay :=
-  global_verified rfl (by decide) rfl rfl rfl (.site (s := passes) (g := global) rfl (by decide) nofun) (fun _ _ _ _ => rfl) relay_codes
+  global_verified rfl (by decide) rfl rfl rfl (.site (s := passes) (g := global) rfl (by decide) (by decide) nofun) (fun _ _ _ _ => rfl) relay_codes
 
 /-! ## The program -/
 
@@ -236,9 +236,9 @@ theorem global_accepted (m : Mach) : SafeAccepted (tops pacts₂) (Ext.empty Θc
   have s₂ : transmitted.sigs 2 = some global := by show Option.map _ (transmitted.resolve 2) = _; rw [show transmitted.resolve 2 = _ from r₂]; rfl
   obtain ⟨g₁, g₂, -, g₄⟩ := based_items (v := 1) (n := 0) (T := (· = 0)) (by decide) (by decide) rfl rfl (by decide)
   refine based_accepted (A := H₀) (C := H₅) (by decide) ⟨?_, fun F hF => ?_⟩ (fun f K hK => ?_) g₁ ⟨rfl, g₂, g₄⟩ transmits_derived fun pt hp => ⟨_, hp⟩
-  · exact .seq (.site (s := { passes with fn := 1 }) (g := global) s₁ (by decide) nofun) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.cond .trap .skip)))
+  · exact .seq (.site (s := { passes with fn := 1 }) (g := global) s₁ (by decide) (by decide) nofun) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.cond .trap .skip)))
   · rcases List.mem_cons.1 hF with rfl | hF
-    · exact .site (s := passes) (g := global) s₂ (by decide) nofun
+    · exact .site (s := passes) (g := global) s₂ (by decide) (by decide) nofun
     · rw [List.mem_singleton.1 hF]; exact .op .skip .skip
   · unfold pacts₂ at hK
     split at hK

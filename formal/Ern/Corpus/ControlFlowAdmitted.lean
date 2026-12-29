@@ -239,7 +239,7 @@ theorem asking_accepted {m : Mach} {F : Func Θa Empty} (hn : F.name = 1) (hV : 
   have hsig : (asking F).sigs 1 = some asks := by unfold Program.sigs; rw [hres]; exact congrArg some hV.sig
   refine ⟨asking_init F, ⟨?_, fun G hG => ?_⟩, fun f K hK => ?_, ⟨fun n pt => pt = ⟨fun _ => none, none, if n = 0 then s₀ else s₁⟩, M₀, M₆, one M₆, [], ⟨⟨rfl, rfl⟩, fun n pt st' h hr => (by have hr : st' = pt.st := hr; subst hr; exact h), ?_, ?_, ?_⟩,
     asked_derived, fun _ h => by cases h; rfl, fun _ => rfl, settled_nil _⟩, fun t ht => by cases ht⟩
-  · exact .seq (.site (s := again 10 11) (g := asks) hsig (by decide) fun w hw => by rw [List.mem_singleton.1 hw]; exact .skip) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.cond .trap .skip)))
+  · exact .seq (.site (s := again 10 11) (g := asks) hsig (by decide) (by decide) fun w hw => by rw [List.mem_singleton.1 hw]; exact .skip) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.cond .trap .skip)))
   · rw [List.mem_singleton.1 hG]
     refine hV.sited.mono fun f g h => ?_
     obtain ⟨K, hK, rfl⟩ := Option.map_eq_some_iff.1 h

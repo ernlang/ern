@@ -99,7 +99,7 @@ theorem quit_accepted (m : Mach) (may : Bool) {F : Func Θc Empty} (hn : F.name 
     exact ite_eq_left hV.formed
   have s₁ : (based 1 0 (fun _ => none) (quitSite.plan bare) [F]).sigs 1 = some bare := by show Option.map _ (Program.resolve _ 1) = _; rw [r₁]; exact congrArg some hV.sig
   obtain ⟨g₁, g₂, -, -⟩ := based_items (v := 1) (n := 0) (T := (· = 0)) (by decide) (by decide) rfl rfl (by decide)
-  refine based_accepted (A := W₀) (C := W₀) (by decide) ⟨.site (s := quitSite) (g := bare) s₁ (by decide) nofun, fun G hG => ?_⟩ (fun f K hK => ?_) g₁ g₂ (quit_derived m may) fun pt hp => ⟨_, hp⟩
+  refine based_accepted (A := W₀) (C := W₀) (by decide) ⟨.site (s := quitSite) (g := bare) s₁ (by decide) (by decide) nofun, fun G hG => ?_⟩ (fun f K hK => ?_) g₁ g₂ (quit_derived m may) fun pt hp => ⟨_, hp⟩
   · rw [List.mem_singleton.1 hG]
     refine hV.sited.mono fun f g hg => ?_
     by_cases hf : f = 1

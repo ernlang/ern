@@ -59,6 +59,7 @@ theorem early_observes {g : Sig} {s : Site Θ X} {done l : List (SiteStage Θ X)
         simp only [List.cons_append, List.cons.injEq] at h₂
         exact absurd rfl (hlate (.eval w) (by rw [h₂.2]; simp) w)
     · rw [h₁]; exact List.mem_append_left _ ht
+  replace hmem := (List.mem_append.1 hmem).resolve_right fun h => by obtain ⟨_, -, e⟩ := List.mem_map.1 h; cases e
   obtain ⟨w', -, ht⟩ := List.mem_flatMap.1 hmem
   rcases List.mem_cons.1 ht with h | ht
   · cases h
@@ -153,10 +154,10 @@ theorem taken_step {c' f N : Nat} {done : List (SiteStage Θ Empty)} {au : List 
       ((∀ t ∈ done, ¬ EndsName t e.1) → ∃ ls, HeldAuth st'.S e.2 f md ls ∧ ∀ l, l ∈ ls ↔ l ∈ region st'.S p) :=
   taken_kept hk hs (fun _ he => hd.not_names he) hf hfree h
 
-/-- What a site needs of its operands (B4.4.1–2; B3.2.1): the evaluations and the designations name identities that exist when it starts,
+/-- What a site needs of its operands (B4.4.1–2; B3.2.1): the evaluations, the preparation of the entry and the designations name identities that exist when it starts,
 and the evaluations forge no designation. -/
 structure Site.Names (s : Site Θ Empty) (R : IdSet) : Prop where
-  eval : ∀ w ∈ s.args, w.eval.Inside R .none
+  eval : ∀ w ∈ s.evals, w.eval.Inside R .none
   opd : ∀ w ∈ s.args, w.opd.Inside R .none
   implicit : ∀ t ∈ s.implicit, t.opd.Inside R .none
   dest : ∀ t ∈ s.dest, t.opd.Inside R .none
@@ -286,7 +287,8 @@ theorem ask_form {g : Sig} {s : Site Θ Empty} {h : Head Θ Empty} {x : Option N
     · rename_i h₃; rw [h₃] at h₂; cases h₂
     · rfl
   rcases List.mem_append.1 hm with hm | hm
-  · obtain ⟨w, hw, hm⟩ := List.mem_flatMap.1 hm
+  · replace hm := (List.mem_append.1 hm).resolve_right fun h => by obtain ⟨_, -, e⟩ := List.mem_map.1 h; cases e
+    obtain ⟨w, hw, hm⟩ := List.mem_flatMap.1 hm
     rcases List.mem_cons.1 hm with hm | hm
     · cases hm
     · obtain ⟨h', hh, he⟩ := List.mem_map.1 hm
@@ -323,6 +325,7 @@ theorem nodup_inj {α β : Type} {f : α → β} {a b : α} : ∀ {l : List α},
 /-- The reservation of an operand has a name, and a head (B4.4.1). -/
 theorem reserve_early {g : Sig} {s : Site Θ Empty} {t : SiteStage Θ Empty} (ht : t ∈ s.early g) {h : Head Θ Empty} {x : Option Nat}
     (he : t = .ask h x) : ∃ w ∈ s.args, Site.reserve g w = some h ∧ x = some w.held := by
+  replace ht := (List.mem_append.1 ht).resolve_right fun h => by obtain ⟨_, -, e⟩ := List.mem_map.1 h; rw [he] at e; cases e
   obtain ⟨w, hw, ht⟩ := List.mem_flatMap.1 ht
   rcases List.mem_cons.1 ht with e | ht
   · rw [he] at e; cases e
@@ -332,7 +335,7 @@ theorem reserve_early {g : Sig} {s : Site Θ Empty} {t : SiteStage Θ Empty} (ht
 
 theorem mem_early {g : Sig} {s : Site Θ Empty} {w : Written Θ Empty} (hw : w ∈ s.args) {h : Head Θ Empty} (hr : Site.reserve g w = some h) :
     .ask h (some w.held) ∈ s.early g :=
-  List.mem_flatMap.2 ⟨w, hw, List.mem_cons_of_mem _ (List.mem_map.2 ⟨h, by simp [hr], rfl⟩)⟩
+  List.mem_append_left _ (List.mem_flatMap.2 ⟨w, hw, List.mem_cons_of_mem _ (List.mem_map.2 ⟨h, by simp [hr], rfl⟩)⟩)
 
 /-- A reservation is taken before the stage that ends it (B4.4.2). -/
 theorem ended_made {g : Sig} {s : Site Θ Empty} {done l : List (SiteStage Θ Empty)} {x : Nat}
@@ -378,7 +381,9 @@ private theorem pairs_nodup : ∀ {l : List (Written Θ Empty)}, (l.flatMap fun 
 /-- The names of the authorities taken by the stages of a site are distinct (B3.2.1). -/
 theorem makes_nodup {g : Sig} {s : Site Θ Empty} (hin : s.internal.Nodup) : ((s.stages g).filterMap SiteStage.makes).Nodup := by
   have hearly : (s.early g).filterMap SiteStage.makes = (s.args.filter fun w => (Site.reserve g w).isSome).map (·.held) := by
+    have ha : (s.admitted.map SiteStage.eval).filterMap SiteStage.makes = [] := by unfold Site.admitted; cases s.admission <;> rfl
     unfold Site.early
+    rw [List.filterMap_append, ha, List.append_nil]
     generalize s.args = l
     induction l with
     | nil => rfl
@@ -511,13 +516,15 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
         cases t with
         | eval w =>
           refine .inl (move ht hr rfl rfl hi.stages (.inl rfl) (.inside ⟨[], _, rfl, hkt', he, hp, ?_, trivial⟩))
-          have hw : w ∈ s.args := by
+          have hw : w ∈ s.evals := by
             have : (.eval w : SiteStage Θ Empty) ∈ s.stages g := by rw [hi.stages]; simp
             rcases List.mem_append.1 this with h | h
-            · obtain ⟨w', hw', h⟩ := List.mem_flatMap.1 h
-              rcases List.mem_cons.1 h with h | h
-              · cases h; exact hw'
-              · obtain ⟨_, -, h⟩ := List.mem_map.1 h; cases h
+            · rcases List.mem_append.1 h with h | h
+              · obtain ⟨w', hw', h⟩ := List.mem_flatMap.1 h
+                rcases List.mem_cons.1 h with h | h
+                · cases h; exact List.mem_append_left _ hw'
+                · obtain ⟨_, -, h⟩ := List.mem_map.1 h; cases h
+              · obtain ⟨_, hw', h⟩ := List.mem_map.1 h; cases h; exact List.mem_append_right _ hw'
             · rcases List.mem_cons.1 h with h | h
               · cases h
               · obtain ⟨_, -, h⟩ := List.mem_map.1 h; cases h
@@ -813,7 +820,10 @@ theorem Site.names_of {g : Sig} {s : Site Θ Empty} {R : IdSet} (hs : s.Formed g
         · exact ⟨b, .head _⟩
         · obtain ⟨md, h⟩ := ih l' (Nat.succ.inj this) ht; exact ⟨md, .tail _ h⟩
   refine ⟨fun w hw => ?_, fun w hw => ?_, fun t ht => ?_, fun t ht => ?_⟩
-  · exact hst (.eval w) (List.mem_append_left _ (List.mem_flatMap.2 ⟨w, hw, List.mem_cons_self ..⟩))
+  · refine hst (.eval w) (List.mem_append_left _ ?_)
+    rcases List.mem_append.1 hw with hw | hw
+    · exact List.mem_append_left _ (List.mem_flatMap.2 ⟨w, hw, List.mem_cons_self ..⟩)
+    · exact List.mem_append_right _ (List.mem_map_of_mem hw)
   · by_cases hc : Site.modeOf g w = some .copy
     · have : w.opd ∈ (s.call g).opds := List.mem_append_left _ (by
         refine List.mem_map.2 ⟨(w.param, Site.yielded g w), List.mem_map.2 ⟨w, hw, rfl⟩, ?_⟩
