@@ -103,8 +103,11 @@ structure Implements (T : Table Θ X) (E : Ext Θ X) (m : Mach) (F : Func Θ X) 
           D.γ M e.ctx [.entered (h ++ [Rec.of e.ctx v.demand o pt.st st'])] ⟨pt.env, pt.pay, st'⟩) ∧
         ∀ h' pt', D.γ M e.ctx [.entered h'] pt' → Paced (T.rely e.ctx) e.st h' pt'.st → e.Leaves T.crew h' pt'.st
 
-/-- The public signatures of a table (B4.3). -/
-def Table.sigs (T : Table Θ X) (f : Nat) : Option Sig := (T.pacts f).map (·.sig)
+/-- The public signatures of a table (B4.3): those of its contracts, and, for a function that has only a contract of task, that of this contract (B7.1). -/
+def Table.sigs (T : Table Θ X) (f : Nat) : Option Sig := ((T.pacts f).map (·.sig)).or ((T.tasks f).map (·.pact.sig))
+
+/-- For a table without contract of task, they are those of its contracts. -/
+theorem Table.sigs_plain {T : Table Θ X} (hN : ∀ f, T.tasks f = none) (f : Nat) : T.sigs f = (T.pacts f).map (·.sig) := by unfold Table.sigs; rw [hN f]; exact Option.or_none
 
 /-- **The function `F` is verified against the contract `K`** (B4.3, DS-B4-1): the public signature is that of the contract, the function is formed, the calls of its body come from
 formed sites for the signatures of the table, if it has a channel it returns by the constructs of B5.1 only, and it implements each use that the public condition of the O6 and the precondition allow, in every context and state of

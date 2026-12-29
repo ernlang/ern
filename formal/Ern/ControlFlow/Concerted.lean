@@ -467,6 +467,39 @@ theorem step_acts {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (h : Step 
   cases h with
   | tau h | op h | failed h | complete h => exact ⟨_, h⟩
 
+/-- The operations of a created context are those that it has done since its creation (B7.5). -/
+theorem Born.own {d : Nat} {u : TaskUse} {K : Task Θ Empty} {rs₁ rs₂ : List (Rec Θ Empty)} {r₀ : Rec Θ Empty} (hb : Born N ρ d u K rs₁ r₀) : (rs₁ ++ r₀ :: rs₂).filter (·.ownOp d) = rs₂.filter (·.ownOp d) := by
+  have : rs₁ ++ r₀ :: rs₂ = (rs₁ ++ [r₀]) ++ rs₂ := by simp
+  rw [this, List.filter_append, List.filter_eq_nil_iff.2 fun r hr => by rw [hb.early r hr]; exact Bool.false_ne_true]; rfl
+
+/-- What a step of the context `c` says of its request (B7.2): it was disciplined, after the operations of `c` in the history. -/
+theorem Concerted.orders (hS : SafeConcurrent N D (Ext.empty Θ) m P) {B : Nat → (D ρ).Fact} {A C : (D ρ).Fact} {Out : Outs (D ρ)} {O : List (D ρ).Ob} (hE : N.Enters (D ρ) ρ (Ext.empty Θ) m P B A C Out O) {rs : List (Rec Θ Empty)} {σ σ' : Config (Ctl Θ Empty)}
+    (hi : Concerted N (D ρ) m P ρ Out rs σ) {a : Act Θ Empty} (h : Step P (Ext.empty Θ) m σ a (.running σ')) (hρ : ∀ c, Enrolled ρ P c [(σ, a)]) {d : Demand Θ} {o : Obs} (hd : (⟨a, σ.st, σ'.st⟩ : Rec Θ Empty) = Rec.of a.ctx d o σ.st σ'.st) :
+    (N.crew ρ).Orderly a.ctx (rs.filter (·.ownOp a.ctx)) d σ.st := by
+  have hv : TableOK (D ρ).table m P := ⟨(hS.accepted ρ).verified, (hS.accepted ρ).undertaken⟩
+  have hdd := (hS.accepted ρ).formed.disjoint
+  obtain ⟨hjt, hjc, hjr⟩ := hS.judged ρ
+  have hW : (D ρ).table.crew = N.crew ρ := by show (D ρ).crew = _; unfold Dom.crew Concert.crew; rw [hjt, hjc]
+  have hρ' : ∀ c, Enrolled (D ρ).cast P c [(σ, a)] := by rw [hjc]; exact hρ
+  have hown : (⟨a, σ.st, σ'.st⟩ : Rec Θ Empty).ownOp a.ctx = true := by rw [hd]; exact Rec.of_own
+  by_cases hc : a.ctx = 0
+  · obtain ⟨rs₁, rs₂, os, rfl, -, he⟩ := hi.entry
+    obtain ⟨_, he', -⟩ := he.own hE hdd hv h hc (hρ' 0) hi.boot
+    have := he'.governs
+    rw [own_snoc] at this
+    rw [hc] at hown hd ⊢
+    rw [hown] at this
+    rw [List.filter_append]
+    exact ((Crew.governed_last this).1 d o hd).after _
+  · obtain ⟨q, hq⟩ := step_acts h
+    obtain ⟨u, K, rs₁, r₀, rs₂, rfl, hb, hsv⟩ := hi.tasks a.ctx hc (by rw [hq]; nofun)
+    rcases hsv.own hb.ctx hdd hv h rfl (hρ' _) with ⟨-, -, -, hno⟩ | ⟨hdur, -, -⟩
+    · rw [hown] at hno; cases hno
+    · have := hdur.governs
+      rw [hW, own_snoc, hown, hb.ctx] at this
+      rw [hb.own]
+      exact (Crew.governed_last this).1 d o hd
+
 /-- **Each transition of each context keeps the joint invariant** (B7.1): the acting context satisfies its guarantee by its own facts; this and the common invariant give the common invariant after the step, then the tolerance of every other context; a new context starts from the state of its creation. -/
 theorem concerted_step {D : Roster → Dom Θ Empty} (hS : SafeConcurrent N D (Ext.empty Θ) m P) {B : Nat → (D ρ).Fact} {A C : (D ρ).Fact} {Out : Outs (D ρ)} {O : List (D ρ).Ob} (hE : N.Enters (D ρ) ρ (Ext.empty Θ) m P B A C Out O) {rs : List (Rec Θ Empty)}
     {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hi : Concerted N (D ρ) m P ρ Out rs σ) (h : Step P (Ext.empty Θ) m σ a (.running σ')) (hρ : ∀ c, Enrolled ρ P c [(σ, a)]) : Concerted N (D ρ) m P ρ Out (rs ++ [⟨a, σ.st, σ'.st⟩]) σ' := by
@@ -555,7 +588,7 @@ theorem concerted_step {D : Roster → Dom Θ Empty} (hS : SafeConcurrent N D (E
     refine ⟨hi.kernel, hi.ids, hi.library, hlive, hi.staffed, ?_⟩
     rcases step_operation h with ⟨hst, -⟩ | ⟨q, dm, o, w, hq, hr, ho, hs, hrec, -⟩
     · exact absurd hst hne
-    · refine ⟨dm, o, w, ho, hs.legal, hs, fun n hn => ?_⟩
+    · refine ⟨dm, o, w, ho, hs.legal, hs, ⟨_, hi.orders hS hE h hρ hrec⟩, fun n hn => ?_⟩
       obtain ⟨ps, s, vs, rfl⟩ : ∃ ps s vs, dm = .launch ps s vs := by cases dm <;> first | exact ⟨_, _, _, rfl⟩ | cases hn
       cases hn
       have ha : a = .op a.ctx (.core (.launch ps s vs)) o _ _ := congrArg Rec.act hrec

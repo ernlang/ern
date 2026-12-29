@@ -447,17 +447,82 @@ instance : Decidable L.Formed := decidable_of_iff
 
 end Literal
 
+/-! ## The site of a launch (B7.3–4) -/
+
+/-- **A launch whose operands are resolved** (B7.3): the callable, the written operands in the textual order, the receiver first, each with its evaluation and its internal names, the preparation of the resources of the creation and of the publication (B7.4), and the implicit accesses in the declared order, as for a call: `site`,
+without destination; `task`, the name that receives the identity of the created context; and `kept`, the parameters of the direct moves for which the creator keeps a separate witness after the creation (R2; B7.3, B7.6). For another direct move, the transfer uses the provider that its operand designates. -/
+structure Launch (Θ : Contracts) (X : Type) where
+  site : Site Θ X
+  task : Nat
+  kept : List Nat := []
+
+namespace Launch
+
+variable (g : Sig) (L : Launch Θ X)
+
+/-- The operand is a direct move whose source keeps a separate witness (R2). -/
+def keeps (w : Written Θ X) : Bool := match Site.modeOf g w with
+  | some .move => decide (w.param ∈ L.kept)
+  | _ => false
+
+/-- The reservation of the operand is replaced by a fresh `Modify` after the boundary (B7.3, table): that of a `ModifyAccess`, and that of a direct move whose witness is kept. -/
+def renews (w : Written Θ X) : Bool := match Site.modeOf g w with
+  | some .modify => true
+  | some .move => decide (w.param ∈ L.kept)
+  | _ => false
+
+/-- What a written operand gives to the creation (B7.3, table): the reservation itself for an `ObserveAccess`; its replacement for a `ModifyAccess`; for a direct move the source, through its witness or through the provider that the operand designates; and for a copy its staging place. -/
+def yielded (w : Written Θ X) : Opd := match Site.modeOf g w with
+  | some .observe => .var w.held
+  | some .modify => .var w.taken
+  | some .move => if w.param ∈ L.kept then .var w.taken else w.opd
+  | _ => w.opd
+
+/-- The launch, once it is prepared (B7.3, step 4). -/
+def call : Call where
+  site := L.site.site
+  fn := L.site.fn
+  args := L.site.args.map fun w => (w.param, L.yielded g w)
+  implicit := L.site.implicit.map fun t => .var t.name
+
+/-- The requests from the boundary to the creation, in their order (B7.3; B7.4): the ends of all the reservations to replace, the receiver first; then the fresh `Modify` of the accesses and of the kept witnesses, in the same order; then the implicit accesses in the declared order. A separate witness is thus acquired on the state that all these ends have left. -/
+def protocol : List (Head Θ X × Option Nat) :=
+  (L.site.replaced g).map (fun w => (.release (.var w.held), none)) ++
+    ((L.site.args.filter (L.renews g)).map (fun w => (.derive w.opd .modify, some w.taken)) ++ (L.site.implicit.zip g.implicit).map fun t => (.derive t.1.opd t.2, some t.1.name))
+
+/-- The ends of the witnesses that the creator has kept, after the creation (B7.3, step 5; B3.5.5–6). -/
+def witnesses : List (Head Θ X × Option Nat) := (L.site.args.filter (L.keeps g)).map fun w => (.release (.var w.taken), none)
+
+/-- What follows the preparation (B7.3–4): the boundary, present even if no reservation is replaced; the protocol; the single request that creates the context; the ends of the kept witnesses. -/
+def beyond : Plan Θ X := .seq .skip (Site.line (L.protocol g) (.seq (.launch (L.call g) (some L.task)) (Site.line (L.witnesses g) .skip)))
+
+/-- **The elaboration of a launch** (B7.3): the evaluations and the reservations are those of a site. -/
+def plan : Plan Θ X := Site.operands g L.site.args (L.site.admitting (L.beyond g))
+
+/-- The same in the region of its protocol, whose ends are the withdrawals of an interrupted launch (B7.7; B5.5.3): on each transfer that leaves it before the boundary, the O3 of the reservations that are still due there, the last one first. -/
+def sealed : Plan Θ X := .scope (protocolRegion L.site.site (L.site.early g)) (L.plan g)
+
+/-- The formation of a launch for the signature `g` (B7.3; B4.4.1): that of its site, without result nor destination: the initial function of a context has no channel of return and no receiver by `end self` (B7.11); the kept witnesses are those of direct moves; and the name of the created context is none of the internal names. An operand without association is an error of
+formation: no request is formed. -/
+def Formed : Prop := L.site.Formed g ∧ L.site.dest = none ∧ g.result = none ∧ g.channel = none ∧ g.endSelf = false ∧ (∀ i ∈ L.kept, ∃ w ∈ L.site.args, w.param = i ∧ Site.modeOf g w = some .move) ∧ L.task ∉ L.site.internal
+
+instance : Decidable (L.Formed g) := by unfold Formed; infer_instance
+
+end Launch
+
 /-- The signature that a site uses for its elaboration (B4.4.1; B6.12.4): the public one of the function that it names, or the one that it presents. -/
 def Callee.Signed (S : Nat → Option Sig) : Callee → Sig → Prop
   | .code f, g => S f = some g
   | .held _ s, g => g = s
 
 /-- Every call of a plan is the end of the elaboration of a formed site, for the public signatures `S` of the functions
-(B4.4.1–2), and a literal is a formed one (B5.4.1). It is a derivation, since the plan alone does not say where a site starts: a bare `Plan.call` has none. A site whose operands a transfer can leave while a reservation is due has
+(B4.4.1–2), every creation of a context is that of a formed launch (B7.3), and a literal is a formed one (B5.4.1). It is a derivation, since the plan alone does not say where a site starts: a bare `Plan.call` or `Plan.launch` has none. A site whose operands a transfer can leave while a reservation is due has
 the withdrawals of B4.4.3 and B5.5.3 on this transfer. -/
 inductive Sited (S : Nat → Option Sig) : Plan Θ X → Prop where
   | site {s : Site Θ X} {g : Sig} : s.fn.Signed S g → s.Formed g → s.Unbroken g → (∀ w ∈ s.evals, Sited S w.eval) → Sited S (s.plan g)
   | sealed {s : Site Θ X} {g : Sig} : s.fn.Signed S g → s.Formed g → Separate (s.early g) → (∀ w ∈ s.evals, Sited S w.eval) → Sited S (s.sealed g)
+  | launch {L : Launch Θ X} {g : Sig} : L.site.fn.Signed S g → L.Formed g → L.site.Unbroken g → (∀ w ∈ L.site.evals, Sited S w.eval) → Sited S (L.plan g)
+  | launched {L : Launch Θ X} {g : Sig} : L.site.fn.Signed S g → L.Formed g → Separate (L.site.early g) → (∀ w ∈ L.site.evals, Sited S w.eval) → Sited S (L.sealed g)
   | literal {L : Literal Θ X} {C : Plan Θ X} : L.Formed → (∀ f ∈ L.fields, Sited S f.eval) → Sited S C → Sited S (L.followed C)
   | skip : Sited S .skip
   | trap : Sited S .trap

@@ -312,6 +312,69 @@ theorem Site.separate_rebase (h : Separate (s.early g)) : Separate ((s.rebase a 
 theorem Site.unbroken_rebase (h : s.Unbroken g) : (s.rebase a p).Unbroken g := by
   unfold Site.Unbroken; rw [Site.early_rebase, departures_rebase]; exact h
 
+/-! ## Launches (B7.3) -/
+
+/-- The launch, placed in the frame. -/
+def Launch.rebase (a p : Nat) (L : Launch Θ X) : Launch Θ X := { L with site := L.site.rebase a p }
+
+theorem operands_rebase {C : Plan Θ X} : ∀ {l : List (Written Θ X)}, (Site.operands g l C).rebase a p = Site.operands g (l.map (·.rebase a p)) (C.rebase a p)
+  | [] => rfl
+  | w :: l => by
+    show Plan.seq _ _ = Plan.seq _ _
+    congr 1
+    rw [line_rebase, operands_rebase]
+    congr 1
+    show List.map _ (List.map _ (Site.reserve g w).toList) = List.map _ (Site.reserve g (w.rebase a p)).toList
+    unfold Site.reserve
+    rw [show Site.modeOf g (w.rebase a p) = Site.modeOf g w from rfl]
+    split <;> rfl
+
+/-- The elaboration of a launch, placed in the frame, is that of the placed launch (B7.3; B4.5.1). -/
+theorem Launch.plan_rebase {L : Launch Θ X} : (L.plan g).rebase a p = (L.rebase a p).plan g := by
+  have h₁ : ∀ w : Written Θ X, (L.yielded g w).rebase a p = (L.rebase a p).yielded g (w.rebase a p) := fun w => by
+    unfold Launch.yielded
+    rw [show Site.modeOf g (w.rebase a p) = Site.modeOf g w from rfl]
+    split <;> first | rfl | (show (if w.param ∈ L.kept then _ else _ : Opd).rebase a p = if w.param ∈ L.kept then _ else _; split <;> rfl)
+  have hcall : (L.call g).rebase a p = (L.rebase a p).call g := by
+    unfold Launch.call Call.rebase Launch.rebase Site.rebase
+    simp only [List.map_map]
+    congr 1
+    exact List.map_congr_left fun w _ => Prod.ext rfl (h₁ w)
+  have hprot : (L.protocol g).map (fun h => (h.1.rebase a p, h.2)) = (L.rebase a p).protocol g := by
+    unfold Launch.protocol
+    rw [show (L.rebase a p).site = L.site.rebase a p from rfl, Site.replaced_rebase, show (L.site.rebase a p).args = L.site.args.map (·.rebase a p) from rfl, List.filter_map]
+    simp only [List.map_append, List.map_map]
+    congr 1
+    congr 1
+    unfold Site.rebase
+    rw [List.zip_map_left, List.map_map]; rfl
+  have hwit : (L.witnesses g).map (fun h => (h.1.rebase a p, h.2)) = (L.rebase a p).witnesses g := by
+    unfold Launch.witnesses
+    rw [show (L.rebase a p).site = L.site.rebase a p from rfl, show (L.site.rebase a p).args = L.site.args.map (·.rebase a p) from rfl, List.filter_map]
+    simp only [List.map_map]; rfl
+  have hbey : (L.beyond g).rebase a p = (L.rebase a p).beyond g := by
+    show Plan.seq _ _ = Plan.seq _ _
+    rw [show (Site.line (L.protocol g) _).rebase a p = _ from line_rebase, hprot]
+    congr 2
+    show Plan.seq (Plan.launch _ _) ((Site.line (L.witnesses g) .skip).rebase a p) = Plan.seq _ _
+    rw [line_rebase, hwit, hcall]; rfl
+  unfold Launch.plan
+  rw [operands_rebase, ← hbey]
+  congr 1
+  show (L.site.admitting (L.beyond g)).rebase a p = (L.site.rebase a p).admitting _
+  unfold Site.admitting Site.rebase
+  cases L.site.admission <;> rfl
+
+theorem Launch.sealed_rebase {L : Launch Θ X} : (L.sealed g).rebase a p = (L.rebase a p).sealed g := by
+  show Plan.scope _ _ = Plan.scope _ _
+  rw [protocolRegion_rebase, ← Site.early_rebase, ← Launch.plan_rebase]; rfl
+
+theorem Launch.Formed.rebase {L : Launch Θ X} (h : L.Formed g) : (L.rebase a p).Formed g := by
+  obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇⟩ := h
+  refine ⟨h₁.rebase, by show (L.site.dest.map _) = none; rw [h₂]; rfl, h₃, h₄, h₅, fun i hi => ?_, by show L.task ∉ (L.site.rebase a p).internal; rw [Site.internal_rebase]; exact h₇⟩
+  obtain ⟨w, hw, h⟩ := h₆ i hi
+  exact ⟨w.rebase a p, List.mem_map.2 ⟨w, hw, rfl⟩, h⟩
+
 /-! ## Literals -/
 
 def Feeding.rebase (a p : Nat) : Feeding → Feeding
@@ -408,6 +471,8 @@ theorem Sited.rebase {S : Nat → Option Sig} {q : Plan Θ X} (h : Sited S q) : 
   induction h with
   | site h₁ h₂ h₃ _ ih => rw [Site.plan_rebase]; exact .site (Callee.signed_rebase.2 h₁) h₂.rebase (Site.unbroken_rebase h₃) (evals ih)
   | sealed h₁ h₂ h₃ _ ih => rw [Site.sealed_rebase]; exact .sealed (Callee.signed_rebase.2 h₁) h₂.rebase (Site.separate_rebase h₃) (evals ih)
+  | launch h₁ h₂ h₃ _ ih => rw [Launch.plan_rebase]; exact .launch (Callee.signed_rebase.2 h₁) h₂.rebase (Site.unbroken_rebase h₃) (evals ih)
+  | launched h₁ h₂ h₃ _ ih => rw [Launch.sealed_rebase]; exact .launched (Callee.signed_rebase.2 h₁) h₂.rebase (Site.separate_rebase h₃) (evals ih)
   | literal h₁ _ _ ih₁ ih₂ =>
     rw [Literal.followed_rebase]
     refine .literal h₁.rebase (fun f hf => ?_) ih₂

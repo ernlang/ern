@@ -242,6 +242,7 @@ theorem asking_accepted {m : Mach} {F : Func Θa Empty} (hn : F.name = 1) (hV : 
   · exact .seq (.site (s := again 10 11) (g := asks) hsig (by decide) (by decide) fun w hw => by rw [List.mem_singleton.1 hw]; exact .skip) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.cond .trap .skip)))
   · rw [List.mem_singleton.1 hG]
     refine hV.sited.mono fun f g h => ?_
+    rw [Table.sigs_plain fun _ => rfl] at h
     obtain ⟨K, hK, rfl⟩ := Option.map_eq_some_iff.1 h
     replace hK : (if f = 1 then some answers else none) = some K := hK
     split at hK

@@ -1,4 +1,5 @@
 import Ern.ControlFlow.Concerted
+import Ern.ControlFlow.Foreign
 
 /-!
 # Safety of a program with several contexts (B7.1, B1.7, B1.8, B4.3, B7.12, B7.14)
@@ -105,11 +106,6 @@ theorem concurrent_safe (hS : SafeConcurrent N D (Ext.empty Θ) m P) {h : Trail 
 
 /-! ## The discipline of the requests (B7.2, B7.21, B7.33) -/
 
-/-- The operations of a created context are those that it has done since its creation (B7.5). -/
-theorem Born.own {d : Nat} {u : TaskUse} {K : Task Θ Empty} {rs₁ rs₂ : List (Rec Θ Empty)} {r₀ : Rec Θ Empty} (hb : Born N ρ d u K rs₁ r₀) : (rs₁ ++ r₀ :: rs₂).filter (·.ownOp d) = rs₂.filter (·.ownOp d) := by
-  have : rs₁ ++ r₀ :: rs₂ = (rs₁ ++ [r₀]) ++ rs₂ := by simp
-  rw [this, List.filter_append, List.filter_eq_nil_iff.2 fun r hr => by rw [hb.early r hr]; exact Bool.false_ne_true]; rfl
-
 /-- A request of a launch head is a creation (B7.3). -/
 theorem launch_request {q : Ctl Θ Empty} {cl : Call} {x : Option Nat} {r : Demand Θ} (hu : q.phase.User) (hc : q.cur = .run (.launch cl x)) (hr : request P q = some (.core r)) : ∃ t, P.launching q.env cl = some t ∧ r = t.1.departs t.2 := by
   rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨_, _, h, -⟩ | ⟨_, _, h, -⟩ | ⟨cl', x', t', h, he, hd⟩ | ⟨-, h, -⟩ <;>
@@ -121,34 +117,6 @@ theorem disciplined_ready {r : Demand Θ} (hf : ¬ r.Free) {c : Nat} {st : Share
   cases r with
   | mutex o => cases o <;> first | exact absurd trivial hf | exact ⟨trivial, id, ⟨rfl, trivial⟩, nofun⟩
   | _ => first | exact absurd trivial hf | exact ⟨trivial, id, ⟨rfl, trivial⟩, nofun⟩
-
-/-- What a step of the context `c` says of its request (B7.2): it was disciplined, after the operations of `c` in the history. -/
-theorem Concerted.orders (hS : SafeConcurrent N D (Ext.empty Θ) m P) {B : Nat → (D ρ).Fact} {A C : (D ρ).Fact} {Out : Outs (D ρ)} {O : List (D ρ).Ob} (hE : N.Enters (D ρ) ρ (Ext.empty Θ) m P B A C Out O) {rs : List (Rec Θ Empty)} {σ σ' : Config (Ctl Θ Empty)}
-    (hi : Concerted N (D ρ) m P ρ Out rs σ) {a : Act Θ Empty} (h : Step P (Ext.empty Θ) m σ a (.running σ')) (hρ : ∀ c, Enrolled ρ P c [(σ, a)]) {d : Demand Θ} {o : Obs} (hd : (⟨a, σ.st, σ'.st⟩ : Rec Θ Empty) = Rec.of a.ctx d o σ.st σ'.st) :
-    (N.crew ρ).Orderly a.ctx (rs.filter (·.ownOp a.ctx)) d σ.st := by
-  have hv : TableOK (D ρ).table m P := ⟨(hS.accepted ρ).verified, (hS.accepted ρ).undertaken⟩
-  have hdd := (hS.accepted ρ).formed.disjoint
-  obtain ⟨hjt, hjc, hjr⟩ := hS.judged ρ
-  have hW : (D ρ).table.crew = N.crew ρ := by show (D ρ).crew = _; unfold Dom.crew Concert.crew; rw [hjt, hjc]
-  have hρ' : ∀ c, Enrolled (D ρ).cast P c [(σ, a)] := by rw [hjc]; exact hρ
-  have hown : (⟨a, σ.st, σ'.st⟩ : Rec Θ Empty).ownOp a.ctx = true := by rw [hd]; exact Rec.of_own
-  by_cases hc : a.ctx = 0
-  · obtain ⟨rs₁, rs₂, os, rfl, -, he⟩ := hi.entry
-    obtain ⟨_, he', -⟩ := he.own hE hdd hv h hc (hρ' 0) hi.boot
-    have := he'.governs
-    rw [own_snoc] at this
-    rw [hc] at hown hd ⊢
-    rw [hown] at this
-    rw [List.filter_append]
-    exact ((Crew.governed_last this).1 d o hd).after _
-  · obtain ⟨q, hq⟩ := step_acts h
-    obtain ⟨u, K, rs₁, r₀, rs₂, rfl, hb, hsv⟩ := hi.tasks a.ctx hc (by rw [hq]; nofun)
-    rcases hsv.own hb.ctx hdd hv h rfl (hρ' _) with ⟨-, -, -, hno⟩ | ⟨hdur, -, -⟩
-    · rw [hown] at hno; cases hno
-    · have := hdur.governs
-      rw [hW, own_snoc, hown, hb.ctx] at this
-      rw [hb.own]
-      exact (Crew.governed_last this).1 d o hd
 
 /-- **Each pending request of an accepted program is disciplined** (B7.1; B7.2.1–3; B7.21; B7.33), beside its legality: in the state where it is pending, after the operations that its context has done, and for the uses of the contexts that the execution has created, with that which this very request would create. A request that waits has no discipline of
 its own (`Demand.Free`): the state after its success has one (`concurrent_confined`). -/
@@ -247,5 +215,70 @@ theorem concurrent_typed (hS : SafeConcurrent N D (Ext.empty Θ) .typed P) {t : 
     refine ⟨h₁, h₂, ?_⟩
     have := h₁.2.2
     cases r <;> first | exact this | trivial
+
+/-! ## The steps of the others (B7.2.2) -/
+
+/-- Each public label of a request is one of its context (B1.1.8). -/
+theorem labels_requester {st : Shared} {c : Nat} {d : Demand Θ} {o : Obs} : ∀ x ∈ labels st c d o, x.requester = c := by
+  intro x hx
+  have one : ∀ {y : Label}, y.requester = c → x ∈ [y] → x.requester = c := fun h hx => by rw [List.mem_singleton.1 hx]; exact h
+  have many : ∀ {l : List Nat} {f : Nat → Label}, (∀ i, (f i).requester = c) → x ∈ l.map f → x.requester = c := fun h hx => by obtain ⟨i, -, rfl⟩ := List.mem_map.1 hx; exact h i
+  cases d with
+  | value | pure => cases hx
+  | observe a p ord => cases o <;> first | exact many (fun _ => rfl) hx | cases hx
+  | rmw a p ord f args => cases o <;> first | exact one rfl hx | cases hx
+  | cas a p sc fl q e n => cases o <;> first | exact many (fun _ => rfl) hx | cases hx
+  | launch ps s vs =>
+    refine one ?_ hx
+    cases boards st.S vs <;> rfl
+  | mutex op => cases op <;> exact many (fun _ => rfl) hx
+  | _ => exact one rfl hx
+
+theorem step_requests {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (h : Step P (Ext.empty Θ) m σ a (.running σ')) : ∀ x ∈ a.labels, x.requester = a.ctx := by
+  cases h with
+  | tau | complete => exact nofun
+  | failed => exact (by assumption : Empty).elim
+  | @op c q r o out hq hr ho hout =>
+    cases r with
+    | ext x => exact x.elim
+    | core dm =>
+      obtain ⟨w, -, -, hlb, -⟩ := hout
+      show ∀ x ∈ out.lbls, x.requester = c
+      rw [hlb]
+      exact labels_requester
+
+/-- **What a step of another context leaves to a context of an accepted program** (B7.2.2), in any reachable configuration: its frames; each active authority that they hold, but by an O13 through a descendant; its capability on each leaf; and each ordinary leaf on which it has one, with its initialization, its content and the anchors of the places that have it. The premises of
+the inherited results are those of the execution: nothing is supposed of the step. -/
+theorem concurrent_foreign (hS : SafeConcurrent N D (Ext.empty Θ) m P) {h : Trail Θ} {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hs : Step P (Ext.empty Θ) m σ a (.running σ')) {c : Nat} (hc : c ≠ a.ctx) (hl : σ.st.S.Live c) :
+    σ'.st.S.stk c = σ.st.S.stk c ∧
+      (∀ x f y, σ.st.S.A[x]? = some y → y.active = true → y.holder = .frame f → f ∈ σ.st.S.stk c →
+        (∃ z, σ'.st.S.A[x]? = some z ∧ z.active = true ∧ z.mode = y.mode ∧ z.footprint = y.footprint ∧ z.holder = y.holder ∧ z.origin = (σ.st.S.flat.ancs x).find? fun x => decide (σ'.st.S.flat.Active x)) ∨
+          ¬ σ'.st.S.flat.Active x ∧ ∃ p g, (∃ l ∈ y.footprint, FreedPlace σ.st.S.P p l) ∧ Grounds (σ.st.S.view a.ctx) .modify p g ∧ x ∈ σ.st.S.flat.ancs g) ∧
+      ∀ l, capRank (cap σ.st.S σ.st.L.reg c l) ≤ capRank (cap σ'.st.S σ'.st.L.reg c l) ∧
+        (cap σ.st.S σ.st.L.reg c l ≠ none → σ'.st.S.flat.Usable l ∧ (Ordinary Θ l → σ'.st.S.I l = σ.st.S.I l ∧ σ'.st.V l = σ.st.V l) ∧ ∃ d : Demand Θ, ∀ q < σ.st.S.P.length, l ∈ region σ.st.S q → Reanchored d σ.st.S σ'.st.S q) := by
+  have hEx := Ext.empty_lawful (Θ := Θ) m
+  have hP := (hS.accepted fun _ => none).formed
+  have hk : KInvCA σ.st.S := run_kInvCA hEx hP.disjoint hr (init_contentInv hP).1.kernel
+  have hk' : KInvCA σ'.st.S := run_kInvCA hEx hP.disjoint (hr.append (.cons hs (.nil _))) (init_contentInv hP).1.kernel
+  have htr := run_public hEx hr rfl _ (.inl rfl)
+  have hrank : ∀ l, capRank (cap σ.st.S σ.st.L.reg c l) ≤ capRank (cap σ'.st.S σ'.st.L.reg c l) := fun l =>
+    foreign_rank_trace hP.disjoint hP.statics (step_trace hEx hs) htr fun x hx => by rw [step_requests hs x hx]; exact Ne.symm hc
+  have hcap : ∀ l, cap σ.st.S σ.st.L.reg c l ≠ none → cap σ'.st.S σ'.st.L.reg c l ≠ none := fun l h e => h (by
+    have := hrank l
+    rw [e] at this
+    cases h' : cap σ.st.S σ.st.L.reg c l with
+    | none => rfl
+    | some m => rw [h'] at this; cases m <;> exact absurd this (by decide))
+  rcases step_operation hs with ⟨hst, -⟩ | ⟨q, dm, o, w, -, -, -, hsu, -, -⟩
+  · rw [hst]
+    refine ⟨rfl, fun x f y hy ya yh hf => .inl ⟨y, hy, ya, rfl, rfl, rfl, ?_⟩, fun l => ⟨Nat.le_refl _, fun hcl => ⟨cap_usable hk hcl, fun _ => ⟨rfl, rfl⟩, .join 0, fun q _ _ => rfl⟩⟩⟩
+    cases ho : y.origin with
+    | none => rw [show σ.st.S.flat.ancs x = [] from chain_none (by simp [S3.org, show σ.st.S.flat.A[x]? = some y from hy, ho])]; rfl
+    | some o =>
+      have h₁ : σ.st.S.flat.org x = some o := by simp [S3.org, show σ.st.S.flat.A[x]? = some y from hy, ho]
+      have h₂ : σ.st.S.flat.ancs x = o :: σ.st.S.flat.ancs o := chain_cons h₁ (hk.1.1.2.origins x y o hy ho)
+      rw [h₂, List.find?_cons_of_pos (by simpa using I2.ancs_active hk.1.2.1.1.2.1 ⟨y, hy, ya⟩ o (by rw [h₂]; exact .head _))]
+  · refine ⟨foreign_stack hk hsu hc (hk.1.1.1.nonempty c hl), fun x f y hy ya yh hf => (foreign_auth hk hk' hsu hc hy ya yh hf).imp_right fun ⟨h₁, p, _, g, _, h₂⟩ => ⟨h₁, p, g, h₂⟩, fun l => ⟨hrank l, fun hcl => ⟨cap_usable hk' (hcap l hcl), fun ho => ?_, dm, fun q hq hlq => foreign_anchors hk hsu hc hq hlq hcl⟩⟩⟩
+    exact (foreign_leaf hk hk' hsu (concurrent_confined hS hr) hc hcl (hcap l hcl) ho).2
 
 end Ern.ControlFlow

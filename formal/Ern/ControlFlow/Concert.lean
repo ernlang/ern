@@ -52,14 +52,14 @@ structure Hires (u : TaskUse) (K : Task Θ X) : Prop where
 /-- Each created context of the state has its use, created by a context of the state (B7.1). This is the register of the creations, and says nothing of what they have done since. -/
 def Staffed (ρ : Roster) (s : Shared) : Prop := ∀ d, d ≠ 0 → lifeOf s.S d ≠ none → ∃ u K, ρ d = some u ∧ u.ctx = d ∧ N.Hires u K ∧ u.creator < d
 
-/-- **One operation of the context `c`** between the states `s` and `s'` (B1.2; B7.1): a legal request that succeeds, for an observation of the machine `m`, in a state that satisfies the inherited invariants; a creation gives the context that `ρ` says. -/
+/-- **One operation of the context `c`** between the states `s` and `s'` (B1.2; B7.1): a legal and disciplined request that succeeds, for an observation of the machine `m`, in a state that satisfies the inherited invariants; a creation gives the context that `ρ` says. -/
 structure Operates (m : Mach) (ρ : Roster) (c : Nat) (s s' : Shared) : Prop where
   kernel : KInvCA s.S
   ids : IdsBound s.S
   library : LibInv Θ.L s.kern
   live : s.S.Live c
   staffed : N.Staffed ρ s
-  op : ∃ (d : Demand Θ) (o : Obs) (w : Edge × Option LVal), Adm m d s o ∧ Legal c d s ∧ Succ c d s o w s' ∧
+  op : ∃ (d : Demand Θ) (o : Obs) (w : Edge × Option LVal), Adm m d s o ∧ Legal c d s ∧ Succ c d s o w s' ∧ (∃ h, (N.crew ρ).Orderly c h d s) ∧
     ∀ n, d.fresh s.S = some n → ∃ u K, ρ n = some u ∧ u.before = s ∧ u.creator = c ∧ N.Hires u K ∧ ∃ f vs, d = .launch (u.args.lent K.pact.sig) f vs
 
 /-- **What the context `c` can expect between two of its steps** (B7.1): nothing changes; or another context has done one operation that `c` tolerates, between two states of the common invariant. -/

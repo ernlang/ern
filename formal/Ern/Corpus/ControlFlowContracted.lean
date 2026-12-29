@@ -79,6 +79,7 @@ theorem offered_resolve (hP : P.funs = os.map (·.F)) (ha : Agreed os ties) (f :
 /-- The signatures of the contracts are those of the program. -/
 theorem offered_sigs (hP : P.funs = os.map (·.F)) (ha : Agreed os ties) : (tabled os assoc).sigs = P.sigs := by
   funext f
+  rw [Table.sigs_plain fun _ => rfl]
   show ((offered os f).map Terms.pact).map (·.sig) = (P.resolve f).map (·.sig)
   rw [offered_resolve hP ha]
   unfold offered

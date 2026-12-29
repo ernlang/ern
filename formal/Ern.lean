@@ -80,6 +80,7 @@ import Ern.ControlFlow.AlphaJudge
 import Ern.ControlFlow.AlphaPlan
 import Ern.ControlFlow.AlphaVerdict
 import Ern.ControlFlow.Assign
+import Ern.ControlFlow.Attributed
 import Ern.ControlFlow.Awaited
 import Ern.ControlFlow.Bindings
 import Ern.ControlFlow.Boot
@@ -126,6 +127,7 @@ import Ern.ControlFlow.Facts
 import Ern.ControlFlow.Finite
 import Ern.ControlFlow.Flow
 import Ern.ControlFlow.Follow
+import Ern.ControlFlow.Foreign
 import Ern.ControlFlow.Governed
 import Ern.ControlFlow.Graph
 import Ern.ControlFlow.Handling

@@ -218,7 +218,7 @@ theorem accepted (hP : InitContract P) (hs : P.Sited) (hfun : ∀ f F, P.resolve
     SafeAccepted (dom (pactsOf P m Δ) (watchEntry P Δ)) (Ext.empty Θ) m P := by
   have hS : (fun f => (P.resolve f).isSome = true) = Known (pactsOf P m Δ) := by funext f; unfold Known pactsOf; rw [Option.isSome_map]
   have hsigs : Table.sigs { pacts := pactsOf P m Δ, rely := fun _ s s' => s' = s } = P.sigs := by
-    funext f; show ((P.resolve f).map _).map _ = _; rw [Option.map_map]; unfold Program.sigs
+    funext f; rw [Table.sigs_plain fun _ => rfl]; show ((P.resolve f).map _).map _ = _; rw [Option.map_map]; unfold Program.sigs
     exact congrArg (fun g => (P.resolve f).map g) (funext fun F => pact_sig F)
   have hboots : ∀ r st, boots P (wp (inl P m Δ k (watchEntry P Δ)) (watchEntry P Δ) m 0 (fun f => (P.resolve f).isSome = true) n (.run P.entry) (finish P)) r st → boots P (wp (byPact (pactsOf P m Δ) (watchEntry P Δ) 0) (watchEntry P Δ) m 0 (Known (pactsOf P m Δ)) n (.run P.entry) (finish P)) r st := fun r => by
     induction r with

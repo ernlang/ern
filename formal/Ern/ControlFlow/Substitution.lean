@@ -64,6 +64,8 @@ theorem Sited.mono {S S' : Nat → Option Sig} (h : ∀ f g, S f = some g → S'
   induction hp with
   | site h₁ h₂ h₃ _ ih => exact .site (h₁.mono h) h₂ h₃ ih
   | sealed h₁ h₂ h₃ _ ih => exact .sealed (h₁.mono h) h₂ h₃ ih
+  | launch h₁ h₂ h₃ _ ih => exact .launch (h₁.mono h) h₂ h₃ ih
+  | launched h₁ h₂ h₃ _ ih => exact .launched (h₁.mono h) h₂ h₃ ih
   | literal h₁ _ _ ih₁ ih₂ => exact .literal h₁ ih₁ ih₂
   | skip => exact .skip
   | trap => exact .trap
@@ -117,9 +119,14 @@ theorem substitution {D : Dom Θ X} {E : Ext Θ X} {m : Mach} {P : Program Θ X}
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hG
     split
     · refine hV.sited.mono fun g s hs => ?_
-      obtain ⟨K', hK', rfl⟩ := Option.map_eq_some_iff.1 hs
-      obtain ⟨G, hG, hVG⟩ := hS.verified g K' hK'
-      unfold Program.sigs; rw [hG]; exact congrArg some hVG.sig
+      unfold Program.sigs
+      rcases Option.or_eq_some_iff.1 hs with hs | ⟨-, hs⟩
+      · obtain ⟨K', hK', rfl⟩ := Option.map_eq_some_iff.1 hs
+        obtain ⟨G, hG, hVG⟩ := hS.verified g K' hK'
+        rw [hG]; exact congrArg some hVG.sig
+      · obtain ⟨K', hK', rfl⟩ := Option.map_eq_some_iff.1 hs
+        obtain ⟨G, hG, hVG⟩ := hS.undertaken g K' hK'
+        rw [hG]; exact congrArg some hVG.sig
     · exact hS.sited.2 x hx
   · obtain ⟨B, A, C, Out, O, hB, h⟩ := hS.checked
     exact ⟨B, A, C, Out, O, ⟨hB.start, hB.stable, hB.prep, hB.enter, hB.exit⟩, h⟩
