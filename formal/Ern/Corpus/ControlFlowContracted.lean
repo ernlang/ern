@@ -186,20 +186,21 @@ theorem Agreed.conforms (ha : Agreed os ties) (hb : Bound os ties assoc) {o : Of
   -- the relations of this contract are the public ones
   have hbd : ∀ i, T'.pact.bound i lam c t st = o.T.pact.bound i lam c t st := fun i => funext fun s => funext fun x => propext ⟨fun ⟨C', hC', h⟩ => by obtain ⟨C₀, h₀, rfl⟩ := hget hC'; exact ⟨C₀, h₀, h⟩,
     fun ⟨C₀, h₀, h⟩ => ⟨o.knows C₀, by show (o.T.cases.map _)[lam.1]? = _; rw [List.getElem?_map, Option.mem_def.1 h₀]; rfl, h⟩⟩
-  have key : ∀ h st₁, (⟨T'.pact, lam, c, t, st⟩ : Engaged Θf Empty).Leaves h st₁ → (⟨o.T.pact, lam, c, t, st⟩ : Engaged Θf Empty).Leaves h st₁ := fun h st₁ hl => ⟨hl.1, fun ob w st' hsu => by
+  have key : ∀ h st₁, (⟨T'.pact, lam, c, t, st⟩ : Engaged Θf Empty).Leaves {} h st₁ → (⟨o.T.pact, lam, c, t, st⟩ : Engaged Θf Empty).Leaves {} h st₁ := fun h st₁ hl => ⟨hl.1, fun ob w st' hsu => by
     obtain ⟨i, g₁, ⟨C', hC', g₂, g₃, hr⟩, g₄⟩ := hl.2 ob w st' hsu
     obtain ⟨C₀, h₀, rfl⟩ := hget hC'
     refine ⟨i, g₁, ⟨C₀, h₀, g₂, g₃, hr.left, hr.live, hr.contents, hr.reads, hr.kept, hr.prefixes⟩, ?_⟩
-    show Covers Θf (o.T.pact.bound i lam c t st) st st' ∧ (o.T.sig.endSelf = true → ∃ p, t.receiver = some p ∧ Relinquished (o.T.pact.bound i lam c t st) o.T.sig t p st i _ st')
+    show CoversOwn Θf (o.T.pact.bound i lam c t st) st _ st' ∧ (o.T.sig.endSelf = true → ∃ p, t.receiver = some p ∧ Relinquished (o.T.pact.bound i lam c t st) o.T.sig t p st i _ st' ∧ Stationary Θf st p _) ∧
+      Crew.Declares {} _ st (o.T.pact.bound i lam c t st)
     rw [← hbd i]; exact g₄⟩
-  refine ⟨D, A, Out, O, hi.pacts, hi.rely, hi.derived, hi.settled, hi.closed, hi.arrives, hi.owes, fun L h hm hd C₀ h₀ => hi.during L h hm hd (o.knows C₀) (by show (o.T.cases.map _)[lam.1]? = _; rw [List.getElem?_map, Option.mem_def.1 h₀]; rfl), fun L h hm hd => hi.halts L h hm hd, hi.guard, fun B hB h pt hp => ?_⟩
-  have := hi.ends B hB h pt hp
+  refine ⟨D, A, Out, O, hi.pacts, hi.rely, hi.derived, hi.settled, hi.closed, hi.arrives, hi.owes, fun L h hm hd C₀ h₀ => hi.during L h hm hd (o.knows C₀) (by show (o.T.cases.map _)[lam.1]? = _; rw [List.getElem?_map, Option.mem_def.1 h₀]; rfl), fun L h hm hd => hi.halts L h hm hd, fun L h hm hd => hi.answers L h hm hd, hi.guard, fun B hB h pt hp hpc => ?_⟩
+  have := hi.ends B hB h pt hp hpc
   show match o.F.delivery st.S.A.length st.S.P.length t with | none => _ | some v => _
   change (match o.F.delivery st.S.A.length st.S.P.length t with | none => _ | some v => _) at this
   split at this
   · exact key _ _ this
   · obtain ⟨g₁, N, g₂, g₃, g₄⟩ := this
-    exact ⟨g₁, N, g₂, g₃, fun h' pt' hp' => key _ _ (g₄ h' pt' hp')⟩
+    exact ⟨g₁, N, g₂, g₃, fun h' pt' hp' hpc => key _ _ (g₄ h' pt' hp' hpc)⟩
 
 /-- **Each function is verified against its public contract** (B4.3). -/
 theorem Agreed.verified (ha : Agreed os ties) (hb : Bound os ties assoc) (hP : P.funs = os.map (·.F)) (hs : P.Sited) {f : Nat} {K : Pact Θf Empty} (hK : (tabled os assoc).pacts f = some K) :

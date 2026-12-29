@@ -387,12 +387,12 @@ theorem recurs (hG : Given st₀ c b x r D) : Derives (dom (use c b x r D st₀)
       · exact hg₁.idle
       · rw [List.mem_singleton.1 hq]; exact hg₂.idle
     · -- the prefixes of the callee
-      intro h hd' h' hm
+      intro h _ _ hd' h' hm
       have hm : Layer.entered h' = Layer.entered (hs ++ h) := List.mem_singleton.1 hm
       cases hm
       exact joined (hd' _ rfl)
     · -- its return
-      intro i h st' _ hpost _
+      intro i h st' _ hpost _ _
       obtain ⟨hcf, hset, hI, hV⟩ := hpost _ rfl
       have hset : Settled Θa st c [b', r'] (· = st₀.S.P.length + 1) st' := hset
       have hnb : b' ≠ r' := by omega
@@ -480,7 +480,7 @@ theorem ends (hG : Given st₀ c b x r D) (h : Past Θa Empty) (pt : Point) (hp 
       (∀ o w st', Adm m (Delivery.demand ⟨st₀.S.A.length + 1, st₀.S.P.length + 1, r, D⟩ : Demand Θa) pt.st o →
         Succ c (Delivery.demand ⟨st₀.S.A.length + 1, st₀.S.P.length + 1, r, D⟩ : Demand Θa) pt.st o w st' → (dom (use c b x r D st₀)).γ M c
           [.entered (h ++ [Rec.of c (Delivery.demand ⟨st₀.S.A.length + 1, st₀.S.P.length + 1, r, D⟩) o pt.st st'])] ⟨pt.env, pt.pay, st'⟩) ∧
-      ∀ h' pt', (dom (use c b x r D st₀)).γ M c [.entered h'] pt' → (use c b x r D st₀).Leaves h' pt'.st := by
+      ∀ h' pt', (dom (use c b x r D st₀)).γ M c [.entered h'] pt' → Paced (fun s s' => s' = s) st₀ h' pt'.st → (use c b x r D st₀).Leaves {} h' pt'.st := by
   obtain ⟨⟨h₁, he, hh⟩, hB⟩ := hp
   cases he
   have hB : Body st₀ c b r D [] (some 7) pt.st := hB
@@ -514,12 +514,12 @@ theorem ends (hG : Given st₀ c b x r D) (h : Past Θa Empty) (pt : Point) (hp 
         · exact hDc.mem.1 ha
     · have := (g₂ _ (hB.cell.mem.2 rfl)).2 D (corr_src ..) hDo
       exact this.trans hB.holds.2
-  · rintro h' pt' ⟨⟨h₂, he, hh'⟩, hsi, hI, hV⟩
+  · rintro h' pt' ⟨⟨h₂, he, hh'⟩, hsi, hI, hV⟩ hpc
     cases he
     have hidle : Idle st₀.S [b, r] := hG.asked.idle
     refine ⟨since_exit_legal h₀ hsi hidle hG.stack (fun _ h => h.elim) fun q => trivial, fun o w st' hs => ?_⟩
     have hset := settled_exit (wΘ_dd _) h₀ hsi hidle hs
-    refine ⟨.returned, rfl, ?_, hset.covers undue, nofun⟩
+    refine ⟨.returned, rfl, ?_, hset.settles undue (hpc.op hs)⟩
     have hdu : st₀.S.flat.Usable D := (hG.dest.usable h₀.kernel).1
     have hDc' : Cell pt'.st.S D := hG.asked.target.grown hsi.grown
     have hT := untouched_step hsi.calm.kernel hs hDc'.lt hDc'.leaf (hset.usable h₀.quiet hdu) id
@@ -557,7 +557,7 @@ theorem verified_of {m : Mach} {F : Func Θa Empty} (hsig : F.sig = asks) (hF : 
   obtain ⟨A, hj, hst⟩ := H hG
   have hced : (⟨[(0, .desig b x)], [], some (r, D)⟩ : Entering).ceded F.sig = [b, r] := by rw [hsig]; rfl
   refine ⟨dom (use c b x r D st), A, one (P₅ st c b r D), [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, hj, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
-    fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
+    fun L h hm hd => hd h hm, fun _ _ _ _ ht => absurd ht (Crew.mayTrap_bare fun _ => rfl), fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp _ => ?_⟩
   · refine ⟨⟨_, rfl, (during_iff _).2 fun t _ rc hrc => ?_⟩, hst o w st' (by unfold Engaged.enter at hs; rw [← hced]; exact hs)⟩
     rw [List.mem_singleton.1 hrc]
     intro d o' hdo l _ ha

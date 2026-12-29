@@ -187,6 +187,7 @@ theorem unpaid_refused {P : Program (capΘ at4 sat ends) Empty} {due : Shared �
     cases hF.symm.trans hG; exact hV.sig.symm
   obtain ⟨lam, t, st₀, past, r, i, hnF, hc, hadm, ⟨G, o₀, st₁, rs, rs', hrs, hpast⟩, hrec, -, -, hR⟩ := accepted_relinquished hS hr (hbars.unlaunched hr) hex hq hk hK (by rw [hsig, hs])
   -- the O6 of the frame `g` is that of this invocation
+  have hrs' := hrs
   rw [hrs] at hl
   obtain ⟨e, rfl⟩ := since_split rs (x := Rec.of 0 (.enter (t.ceded G.sig) G.frame) o₀ st₀ st₁) (decide_eq_true (hnF.trans hfg)) hl
   obtain rfl : st₀ = st := e
@@ -223,7 +224,14 @@ theorem unpaid_refused {P : Program (capΘ at4 sat ends) Empty} {due : Shared �
     exact of_decide_eq_true this
   subst hr'
   -- no course
-  refine loss_refused (.inl ⟨hp, .inl rfl⟩) ((bearing_iff due hdue).1 hb) (fun o hcr => ?_) hR
+  have hnew : ∀ y ∈ past ++ [Rec.of 0 .exit o σ.st σ'.st], ∀ e, ¬ y.Creates e := fun y hy => by
+    rcases List.mem_append.1 hy with hy | hy
+    · refine (records_genuine hr (c := 0) y ?_).2.2 (hbars.unlaunched hr)
+      show y ∈ records hst σ.st
+      rw [hrs']; rw [hpast] at hy
+      exact List.mem_append_right _ (List.mem_filter.1 hy).1
+    · cases List.mem_singleton.1 hy; exact fun _ => nofun
+  refine loss_refused (.inl ⟨hp, .inl rfl⟩) ((bearing_iff due hdue).1 hb) (fun o hcr => ?_) (fun _ _ => Handed.none hnew) hR
   have := course_complete due emptied hdue emptied_iff hcr
   rw [List.map_append, hpast] at this
   unfold course at this hcourse

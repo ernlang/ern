@@ -161,6 +161,9 @@ def Dom.Plain (D : Dom Θ X) : Prop := D.Bare ∧ (∀ L h, D.stops L h) ∧ ∀
 /-- The domain has the resolved contracts and the created contexts of the table (B4.3, B7.1). -/
 def Dom.Follows (D : Dom Θ X) (T : Table Θ X) : Prop := D.pacts = T.pacts ∧ D.assoc = T.assoc ∧ D.tasks = T.tasks ∧ D.cast = T.cast
 
+/-- The tasks that the domain knows (B7.1). -/
+def Dom.crew (D : Dom Θ X) : Crew Θ X := ⟨D.tasks, D.cast⟩
+
 /-- The facts at the layers `L`. The premises of the operations are those of B1.7 at each of them. -/
 abbrev Dom.at (D : Dom Θ X) (L : List (Layer Θ X)) : FactDom Θ X :=
   ⟨D.Fact, fun A c pt => D.γ A c L pt, D.rely, D.Ob, D.Holds, D.Duty⟩
@@ -224,15 +227,15 @@ included:
 * the operands are bound: anything else is a formation error; the function that is named or selected has the contract `K`, and its private association holds in this state (B6.12.4; B6.14.1); they agree with the public signature, each binding holds, and the O6 is legal by its public check
   (`Admits`);
 * for some logical parameters, fixed for the invocation, the precondition holds;
-* each prefix of the callee gives a prefix that the caller owes, its operations being appended to the history; and each `trap` of the callee is permitted here. The exhaustion of the
+* each prefix of the callee, between its actual states, gives a prefix that the caller owes, its operations being appended to the history; and each `trap` of the callee is permitted here. The exhaustion of the
   stack is permitted everywhere (B5.7.1), so it has no premise;
-* for each outcome, each state that the contract admits after the O7, with its bound (`Pact.Settles`; B4.7.2), and whose destination gives this outcome (`Sig.Gives`) gives the fact of the continuation, under the suspended
+* for each outcome, each state that the contract admits after the O7, with its bound (`Pact.Settles`; B4.7.2), and whose destination gives this outcome (`Sig.Gives`) gives the fact of the continuation, once the operations of the callee are separated by steps of the permitted interference only (`Paced`; B7.1), under the suspended
   bindings and payload and in the suspended layers: the alternatives are all judged, and the caller learns the actual one from its own read. Nothing is
   assumed of the facts that the callee has invalidated. -/
 def CallOK (A : D.Fact) (cl : Call) (K : Pact Θ X) (B : D.Fact) : Prop := ∀ L pt, D.γ A c L pt →
   ∃ t, cl.bound pt.env = some t ∧ (∃ f, cl.fn.target pt.env = some f ∧ D.pacts f = some K ∧ D.assoc f c t pt.st) ∧ Admits (Θ := Θ) K.sig c t pt.st ∧ ∃ lam, K.pre lam c t pt.st ∧
-    (∀ h, K.during lam c t pt.st h → D.due (extend h L)) ∧ (∀ h, K.halts lam c t pt.st h .trap → D.stops (extend h L) .trap) ∧
-    ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → K.Settles lam c t pt.st i h st' → D.γ B c (extend h L) ⟨pt.env, pt.pay, st'⟩
+    (∀ h s, Paced (D.rely c) pt.st h s → K.during lam c t pt.st h → D.due (extend h L)) ∧ (∀ h, K.halts lam c t pt.st h .trap → D.stops (extend h L) .trap) ∧
+    ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → K.Settles D.crew lam c t pt.st i h st' → Paced (D.rely c) pt.st h st' → D.γ B c (extend h L) ⟨pt.env, pt.pay, st'⟩
 
 /-- The contract of the function that a launch starts (B7.1; B6.12.4), as for a call: that of the function that it names; or the one that it presents, whose signature is the presented one. -/
 def Tasked : Callee → Task Θ X → Prop

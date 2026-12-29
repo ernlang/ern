@@ -35,7 +35,7 @@ def watch (F : Func Θ Empty) (t : Entering) (st : Shared) : Watching Θ := ⟨t
 
 /-- What a return owes besides the relation of its outcome: the coverage by its bound, and the obligations of an `end self` receiver. -/
 def Extra (F : Func Θ Empty) (t : Entering) (st : Shared) (i : Reply) (h : Past Θ Empty) (st' : Shared) : Prop :=
-  Covers Θ (Δ.bounds F.name i () 0 t st) st st' ∧ (F.sig.endSelf = true → ∃ p, t.receiver = some p ∧ Relinquished (Δ.bounds F.name i () 0 t st) F.sig t p st i h st')
+  CoversOwn Θ (Δ.bounds F.name i () 0 t st) st h st' ∧ (F.sig.endSelf = true → ∃ p, t.receiver = some p ∧ Relinquished (Δ.bounds F.name i () 0 t st) F.sig t p st i h st')
 
 /-- The end of an activation of `F` from the state `st` before its O6: its O7 is legal, and gives an outcome with `R`. -/
 def Gone (F : Func Θ Empty) (t : Entering) (R : Reply → Past Θ Empty → Shared → Prop) (h : Past Θ Empty) (st₁ : Shared) : Prop := Legal 0 (.exit : Demand Θ) st₁ ∧
@@ -121,7 +121,7 @@ theorem joins {J : Type} {k₀ : Nat} {k : J → Nat} {W : Watching Θ} : Joins 
     have hpost : ∀ i h st', (∀ k R, Act P m Δ (inl P m Δ k) F t pt.st R → R i h st') → Q₁ (extend h L) ⟨pt.env, pt.pay, st'⟩ := fun i h st' hp =>
       hQ _ _ (hp _ _ h₅).2 fun j => let ⟨k', g⟩ := hj j; (hp k' _ g).2
     refine ⟨pact P m Δ F, t, ⟨F.name, h₂.1, by unfold pactsOf; rw [h₂.2]; rfl⟩, h₁, by rw [pact_sig]; exact h₃, fun s => by rw [pact_sig]; exact h₄ s, ?_⟩
-    exact ⟨(), ⟨rfl, hpre⟩, fun _ => id, fun i h st' _ hp _ => hpost i h st' hp⟩
+    exact ⟨(), ⟨rfl, hpre⟩, fun _ => id, fun i h st' _ hp _ _ => hpost i h st' hp⟩
 
 /-- **Each function is verified against its exact contract** (B4.3; B4.7.2; B5.6.4), its bound included. -/
 theorem pact_verified {F : Func Θ Empty} (hF : F.Formed) (hs : Sited (Table.sigs { pacts := pactsOf P m Δ, rely := fun _ s s' => s' = s }) F.body) (hch : ∀ h ∈ F.sig.channel, ∃ s, F.Channeled h s)
@@ -132,7 +132,8 @@ theorem pact_verified {F : Func Θ Empty} (hF : F.Formed) (hs : Sited (Table.sig
     obtain ⟨s', hc⟩ := hch h hh
     have := hc.result.symm.trans hs; cases this; exact hc.formed
   obtain ⟨rfl, k₀, n₀, hbase⟩ : c = 0 ∧ ∃ k, Act P m Δ (inl P m Δ k) F t st (Extra Δ F t st) := hpre
-  have hpost : ∀ i h st', (∀ k R, Act P m Δ (inl P m Δ k) F t st R → R i h st') → Extra Δ F t st i h st' → (⟨pact P m Δ F, lam, 0, t, st⟩ : Engaged Θ Empty).Post i h st' := fun i h st' h₁ h₂ => ⟨h₁, h₂⟩
+  have hpost : ∀ i h st', (∀ k R, Act P m Δ (inl P m Δ k) F t st R → R i h st') → Extra Δ F t st i h st' → Paced (fun s s' => s' = s) st h st' → (⟨pact P m Δ F, lam, 0, t, st⟩ : Engaged Θ Empty).Post {} i h st' :=
+    fun i h st' h₁ h₂ hpc => ⟨h₁, h₂.1, fun he => let ⟨p, g₁, g₂⟩ := h₂.2 he; ⟨p, g₁, g₂, hpc.stationary⟩, Crew.declares_bare fun _ => rfl⟩
   have hdur : ∀ h, (⟨pact P m Δ F, lam, 0, t, st⟩ : Engaged Θ Empty).During h := fun _ => trivial
   let J := { x : Nat × (Reply → Past Θ Empty → Shared → Prop) // Act P m Δ (inl P m Δ x.1) F t st x.2 }
   obtain ⟨N, hN⟩ : ∃ N : J → Nat, ∀ j o w st₁, Adm m (.enter (t.ceded F.sig) F.frame : Demand Θ) st o → Succ 0 (.enter (t.ceded F.sig) F.frame : Demand Θ) st o w st₁ →
@@ -148,11 +149,11 @@ theorem pact_verified {F : Func Θ Empty} (hF : F.Formed) (hs : Sited (Table.sig
       | some => exact h.elim
       | none =>
         obtain ⟨hs, rfl, h⟩ := h
-        refine ⟨hs, rfl, ?_⟩
-        have gone : ∀ {hs : Past Θ Empty} {st₂ : Shared}, Gone F t (Extra Δ F t st) hs st₂ → (∀ j : J, Gone F t j.1.2 hs st₂) → (⟨pact P m Δ F, lam, 0, t, st⟩ : Engaged Θ Empty).Leaves hs st₂ := fun g g' => by
+        refine ⟨hs, rfl, fun hpc => ?_⟩
+        have gone : ∀ {hs : Past Θ Empty} {st₂ : Shared}, Gone F t (Extra Δ F t st) hs st₂ → (∀ j : J, Gone F t j.1.2 hs st₂) → Paced (fun s s' => s' = s) st hs st₂ → (⟨pact P m Δ F, lam, 0, t, st⟩ : Engaged Θ Empty).Leaves {} hs st₂ := fun g g' hpc => by
           refine ⟨g.1, fun o w st' hs => ?_⟩
           obtain ⟨i, h₁, h₂⟩ := g.2 o w st' hs
-          refine ⟨i, by show (pact P m Δ F).sig.Gives t st' i; rw [pact_sig]; exact h₁, hpost _ _ _ (fun k R hR => ?_) h₂⟩
+          refine ⟨i, by show (pact P m Δ F).sig.Gives t st' i; rw [pact_sig]; exact h₁, hpost _ _ _ (fun k R hR => ?_) h₂ (hpc.op hs)⟩
           obtain ⟨i', h₃, h₄⟩ := (g' ⟨(k, R), hR⟩).2 o w st' hs
           cases Sig.Gives.unique hform h₁ h₃; exact h₄
         have hj : ∀ j : J, match F.delivery st.S.A.length st.S.P.length t with
@@ -162,8 +163,8 @@ theorem pact_verified {F : Func Θ Empty} (hF : F.Formed) (hs : Sited (Table.sig
           cases e; exact g
         show match F.delivery st.S.A.length st.S.P.length t with | none => _ | some v => _
         cases hv : F.delivery st.S.A.length st.S.P.length t with
-        | none => rw [hv] at h; simp only [hv] at hj; exact gone h hj
-        | some v => rw [hv] at h; simp only [hv] at hj; exact ⟨h.1, fun o w st' ho hs => gone (h.2 o w st' ho hs) fun j => (hj j).2 o w st' ho hs⟩
+        | none => rw [hv] at h; simp only [hv] at hj; exact gone h hj hpc
+        | some v => rw [hv] at h; simp only [hv] at hj; exact ⟨h.1, fun o w st' ho hs => gone (h.2 o w st' ho hs) (fun j => (hj j).2 o w st' ho hs) (hpc.op hs)⟩
     · exact hN j o w st₁ ho hsu
 
 /-! ## The acceptance of a program (B1.6; B1.7) -/

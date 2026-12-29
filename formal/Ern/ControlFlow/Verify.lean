@@ -48,8 +48,8 @@ def Halts (h : Past Θ X) : Halt → Prop
 /-- The outcome that the state after the O7 gives (B5.1.1–3): the return, or the alternative that the destination carries. -/
 def Gives (st' : Shared) (i : Reply) : Prop := e.pact.sig.Gives e.args st' i
 
-/-- The relation of the outcome (B4.3), with what every contract owes at it: the coverage of what the call leaves by its bound (B4.7.2; B6.9.4), and the requirements on an `end self` receiver (B5.6.4). -/
-def Post (i : Reply) (h : Past Θ X) (st' : Shared) : Prop := e.pact.post e.lam e.ctx e.args e.st i h st' ∧ e.pact.Settles e.lam e.ctx e.args e.st i h st'
+/-- The relation of the outcome (B4.3), with what every contract owes at it: the coverage of what its operations leave by its bound (B4.7.2; B6.9.4), the requirements on an `end self` receiver (B5.6.4), and the effects of the tasks that it has launched (B7.1; B7.10). -/
+def Post (W : Crew Θ X) (i : Reply) (h : Past Θ X) (st' : Shared) : Prop := e.pact.post e.lam e.ctx e.args e.st i h st' ∧ e.pact.Settles W e.lam e.ctx e.args e.st i h st'
 
 /-- The O6 of the function `F` for this use (B4.4.2, phase 6). -/
 def enter (F : Func Θ X) : Demand Θ := .enter (e.args.ceded F.sig) F.frame
@@ -61,8 +61,8 @@ def place : Nat := e.st.S.P.length
 
 /-- The O7 after the history `h` is legal, and the state after it gives an outcome with its relation (B4.6.1, steps 4 and 5; B5.1.1). For a function with a channel, the delivered
 content carries thus one of the two alternatives. -/
-def Leaves (h : Past Θ X) (st : Shared) : Prop := Legal e.ctx (.exit : Demand Θ) st ∧
-  ∀ o w st', Succ e.ctx (.exit : Demand Θ) st o w st' → ∃ i, e.Gives st' i ∧ e.Post i (h ++ [Rec.of e.ctx .exit o st st']) st'
+def Leaves (W : Crew Θ X) (h : Past Θ X) (st : Shared) : Prop := Legal e.ctx (.exit : Demand Θ) st ∧
+  ∀ o w st', Succ e.ctx (.exit : Demand Θ) st o w st' → ∃ i, e.Gives st' i ∧ e.Post W i (h ++ [Rec.of e.ctx .exit o st st']) st'
 
 end Engaged
 
@@ -78,8 +78,9 @@ def Delivery.demand (v : Delivery) : Demand Θ := .transfer v.a v.p v.r v.d
 * `arrives`: it starts from every state that the O6 can give, under the bindings of the callee and with a history that is this O6;
 * `owes`, `during`: each represented point satisfies the relation on the prefixes, on the history of the operations, those of the nested calls included;
 * `halts`: a permitted `trap` is one of the contract;
+* `answers`: if a task that the invocation has launched may stop the program, directly or by the tasks that it launches, the contract permits this stop while the invocation is open (B1-D01; B5.9.3). A stop of another context is none of its own;
 * `guard`: each request that the plan asks is disciplined for the result authority, with the declared routes (B4.6.2), the prologue and the deferred actions included;
-* `ends`: at the normal exit, the delivery of the prepared result is legal, once, and gives a stable fact, from which the O7 is legal and gives the relation of the
+* `ends`: at the normal exit, once the operations are separated by steps of the permitted interference only (`Paced`; B7.1), the delivery of the prepared result is legal, once, and gives a stable fact, from which the O7 is legal and gives the relation of the
   outcome. Without a result there is the O7 only (B4.6.1). -/
 structure Implements (T : Table Θ X) (E : Ext Θ X) (m : Mach) (F : Func Θ X) (e : Engaged Θ X) (D : Dom Θ X) (A : D.Fact) (Out : Outs D) (O : List D.Ob) : Prop where
   pacts : D.Follows T
@@ -92,13 +93,14 @@ structure Implements (T : Table Θ X) (E : Ext Θ X) (m : Mach) (F : Func Θ X) 
   owes : ∀ B L pt, D.γ B e.ctx L pt → D.due L
   during : ∀ L h, .entered h ∈ L → D.due L → e.During h
   halts : ∀ L h, .entered h ∈ L → D.stops L .trap → e.Halts h .trap
+  answers : ∀ L h, .entered h ∈ L → D.due L → T.crew.MayTrap h → e.Halts h .trap
   guard : ∀ d ∈ e.args.dest, ∀ k Rs pt, D.guard k Rs e.ctx pt → Disciplined d.1 (pt.st.S.view e.ctx) pt.env k Rs
-  ends : ∀ B, Out none = some B → ∀ h pt, D.γ B e.ctx [.entered h] pt → match F.delivery e.auth e.place e.args with
-    | none => e.Leaves h pt.st
+  ends : ∀ B, Out none = some B → ∀ h pt, D.γ B e.ctx [.entered h] pt → Paced (T.rely e.ctx) e.st h pt.st → match F.delivery e.auth e.place e.args with
+    | none => e.Leaves T.crew h pt.st
     | some v => Legal e.ctx (v.demand : Demand Θ) pt.st ∧ ∃ M, Kept D e.ctx M ∧
         (∀ o w st', Adm m (v.demand : Demand Θ) pt.st o → Succ e.ctx (v.demand : Demand Θ) pt.st o w st' →
           D.γ M e.ctx [.entered (h ++ [Rec.of e.ctx v.demand o pt.st st'])] ⟨pt.env, pt.pay, st'⟩) ∧
-        ∀ h' pt', D.γ M e.ctx [.entered h'] pt' → e.Leaves h' pt'.st
+        ∀ h' pt', D.γ M e.ctx [.entered h'] pt' → Paced (T.rely e.ctx) e.st h' pt'.st → e.Leaves T.crew h' pt'.st
 
 /-- The public signatures of a table (B4.3). -/
 def Table.sigs (T : Table Θ X) (f : Nat) : Option Sig := (T.pacts f).map (·.sig)
@@ -120,9 +122,8 @@ structure Verified (T : Table Θ X) (E : Ext Θ X) (m : Mach) (K : Pact Θ X) (F
 namespace TaskUse
 variable (u : TaskUse)
 
-/-- The first root authority and the first place of the initial frame of the context (B7.5; S2 C4). -/
-def auth : Nat := u.before.S.A.length
-def place : Nat := u.before.S.P.length
+/-- What can separate the operations of the created context (B7.1; B7.5): the interference of the table, and before the first one the creation itself, which its creator makes from the state `u.before`. -/
+def Gap (T : Table Θ X) (d : Demand Θ) (s s' : Shared) : Prop := T.rely u.ctx s s' ∨ s = u.before ∧ ∃ o w, Succ u.creator d u.before o w s'
 
 /-- The creation, for the function `F` (B7.3, step 4). -/
 def depart (F : Func Θ X) : Demand Θ := F.departs u.args
@@ -132,15 +133,15 @@ end TaskUse
 namespace Task
 variable (K : Task Θ X) (u : TaskUse)
 
-/-- The logical parameters of a use, which the creation fixes. -/
-def Lam : K.pact.Param := K.param u.creator u.args u.before
-
-/-- The relations of the contract at a use (B7.1; B6.15.2): on a prefix, with the guarantee of each step; on a stop; and at the C7, with the coverage of what the task leaves. -/
-def During (h : Past Θ X) : Prop := K.pact.during (K.Lam u) u.creator u.args u.before h ∧ ∀ r ∈ h, K.gives (K.Lam u) u.creator u.args u.before r.pre r.post
-def Halts (h : Past Θ X) : Halt → Prop
-  | .trap => K.pact.halts (K.Lam u) u.creator u.args u.before h .trap
-  | .exhausted => True
-def Post (h : Past Θ X) (st' : Shared) : Prop := K.pact.post (K.Lam u) u.creator u.args u.before .returned h st' ∧ K.pact.Settles (K.Lam u) u.creator u.args u.before .returned h st'
+/-- The relations of the contract at a use (B7.1; B6.15.2). On a prefix: the relation of the contract, the guarantee of each step, and the coverage of what the operations have done so far, since a survivor can meet the task at any moment of its life (B7.9–12); the tasks that it has launched
+are declared and answered for in the same way. At the C7: the relation of the end, with what every contract owes at an outcome. -/
+structure During (W : Crew Θ X) (h : Past Θ X) : Prop where
+  prefix_ : K.pact.during (K.Lam u) u.creator u.args u.before h
+  gives : ∀ r ∈ h, K.gives (K.Lam u) u.creator u.args u.before r.pre r.post
+  covers : CoversOwn Θ (K.Bound u) u.before h (lastOf u.before h)
+  declares : W.Declares h u.before (K.Bound u)
+  answers : W.MayTrap h → K.Halts u h .trap
+def Post (W : Crew Θ X) (h : Past Θ X) (st' : Shared) : Prop := K.pact.post (K.Lam u) u.creator u.args u.before .returned h st' ∧ K.pact.Settles W (K.Lam u) u.creator u.args u.before .returned h st'
 
 end Task
 
@@ -155,10 +156,10 @@ structure Undertakes (T : Table Θ X) (E : Ext Θ X) (m : Mach) (F : Func Θ X) 
   closed : ∀ w, Out (some w) = none
   arrives : ∀ o w st, Adm m (u.depart F) u.before o → Succ u.creator (u.depart F) u.before o w st → D.γ A u.ctx [.entered []] ⟨F.env u.auth u.place u.args, none, st⟩
   owes : ∀ B L pt, D.γ B u.ctx L pt → D.due L
-  during : ∀ L h, .entered h ∈ L → D.due L → K.During u h
+  during : ∀ L h, .entered h ∈ L → D.due L → K.During u T.crew h
   halts : ∀ L h, .entered h ∈ L → D.stops L .trap → K.Halts u h .trap
-  ends : ∀ B, Out none = some B → ∀ h pt, D.γ B u.ctx [.entered h] pt → Legal u.ctx (.finish : Demand Θ) pt.st ∧
-    ∀ o w st', Succ u.ctx (.finish : Demand Θ) pt.st o w st' → K.During u (h ++ [Rec.of u.ctx .finish o pt.st st']) ∧ K.Post u (h ++ [Rec.of u.ctx .finish o pt.st st']) st'
+  ends : ∀ B, Out none = some B → ∀ h pt, D.γ B u.ctx [.entered h] pt → Paced (u.Gap T (u.depart F)) u.before h pt.st → Legal u.ctx (.finish : Demand Θ) pt.st ∧
+    ∀ o w st', Succ u.ctx (.finish : Demand Θ) pt.st o w st' → K.During u T.crew (h ++ [Rec.of u.ctx .finish o pt.st st']) ∧ K.Post u T.crew (h ++ [Rec.of u.ctx .finish o pt.st st']) st'
 
 /-- **The function `F` is verified against the contract of task `K`** (B7.1; B6.15.2): as `Verified`, for every use that the operands of a launch, the precondition and the private association allow, in every state of the machine, once the created context
 is this use in the table. A function that a launch starts has neither result nor channel (B7.11). -/

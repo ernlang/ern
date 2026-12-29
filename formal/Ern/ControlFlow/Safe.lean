@@ -20,12 +20,6 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel
 
 variable {Θ : Contracts} {P : Program Θ Empty} {m : Mach} {D : Dom Θ Empty}
 
-/-- A history in which `c` acts alone respects every interference. -/
-theorem respects_alone {F : FactDom Θ Empty} {c : Nat} : ∀ {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {s : RunState (Ctl Θ Empty)}, (∀ x ∈ h, x.2.ctx = c) → Respects F c h s
-  | [], _, _ => trivial
-  | [_], _, hh => fun hne => absurd (hh _ (.head _)) hne
-  | _ :: _ :: _, _, hh => ⟨fun hne => absurd (hh _ (.head _)) hne, respects_alone fun z hz => hh z (.tail _ hz)⟩
-
 /-- Without launch no context is created: if only `0` has a control, it acts alone (B1.1.3). -/
 theorem alone_run {s s' : RunState (Ctl Θ Empty)} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) s h s') (hone : Unlaunched h)
     (h₀ : ∀ σ, s = .running σ ∨ s = .stopped σ → ∀ d, d ≠ 0 → σ.Q d = none) :
@@ -66,19 +60,20 @@ theorem accepted_split {B : Nat → D.Fact} {A C : D.Fact} {Out : Outs D} {O : L
   have hE := Ext.empty_lawful (Θ := Θ) m
   have key : ∀ {s s' : RunState (Ctl Θ Empty)} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)}, Run (Step P (Ext.empty Θ) m) s h s' → ∀ {n : Nat} {st : Shared},
       s = .running (lone (booting n) st) → s' = .running σ → D.γ (B n) 0 [] ⟨fun _ => none, none, st⟩ → n ≤ P.prep.length → ControlLive (lone (booting n : Ctl Θ Empty) st) →
-      KInvCA st.S → (∃ n st, σ = lone (booting n) st ∧ D.γ (B n) 0 [] ⟨fun _ => none, none, st⟩ ∧ n ≤ P.prep.length) ∨
+      KInvCA st.S → IdsBound st.S → (∃ n st, σ = lone (booting n) st ∧ D.γ (B n) 0 [] ⟨fun _ => none, none, st⟩ ∧ n ≤ P.prep.length) ∨
         ∃ σ₁ h₀ h₁, h = h₀ ++ h₁ ∧ Launched P m 0 D Out A P.entry σ₁ ∧ Run (Step P (Ext.empty Θ) m) (.running σ₁) h₁ (.running σ) := by
     intro s s' h hr
     induction hr with
-    | nil => intro n st e e' hp hn _ _; rw [e'] at e; cases e; exact .inl ⟨n, st, rfl, hp, hn⟩
+    | nil => intro n st e e' hp hn _ _ _; rw [e'] at e; cases e; exact .inl ⟨n, st, rfl, hp, hn⟩
     | @cons σ₀ a s₁ s₂ h hst hr ih =>
-      intro n st e e' hp hn hl hk
+      intro n st e e' hp hn hl hk hids
       cases e
       cases s₁ with
       | stopped σ₂ => obtain ⟨-, rfl⟩ := hr.stopped; cases e'
       | running σ₂ =>
         have hl₂ := controlLive_step hE hl hst
         have hk₂ : KInvCA σ₂.st.S := run_kInvCA hE hP.disjoint (.cons hst (.nil _)) hk
+        have hids₂ : IdsBound σ₂.st.S := (step_ids hP.disjoint hE Ext.empty_keepsIds hst hk).2.2.2 hids
         rcases lone_step (q := booting n) (by nofun) (fun _ h => by simp only [request, booting] at h; split at h <;> cases h <;> trivial) hst with ⟨_, ht, -⟩ | ⟨r, o, w, st', hreq, hs, rfl⟩
         · simp [tauStep, booting, Phase.User] at ht
         · by_cases hlt : n < P.prep.length
@@ -88,7 +83,7 @@ theorem accepted_split {B : Nat → D.Fact} {A C : D.Fact} {Out : Outs D} {O : L
             have hres : resumeDone P (booting n) w.1 w.2 = booting (n + 1) := by simp [resumeDone, booting, hlt]
             rw [hres] at hl₂ hr ih
             have hp' := (hB.prep n src rg md hget _ hp).2 o w st' hs
-            rcases ih rfl e' hp' hlt hl₂ hk₂ with h' | ⟨σ₁, h₀, h₁, rfl, h₂, h₃⟩
+            rcases ih rfl e' hp' hlt hl₂ hk₂ hids₂ with h' | ⟨σ₁, h₀, h₁, rfl, h₂, h₃⟩
             · exact .inl h'
             · exact .inr ⟨σ₁, _ :: h₀, h₁, rfl, h₂, h₃⟩
           · obtain rfl : n = P.prep.length := by omega
@@ -98,9 +93,9 @@ theorem accepted_split {B : Nat → D.Fact} {A C : D.Fact} {Out : Outs D} {O : L
             rw [hres] at hl₂ hr
             have hp' := (hB.enter _ hp).2 o w st' hs
             subst e'
-            exact .inr ⟨_, [_], h, rfl, ⟨hv, ⟨⟨O, hj, hO⟩, hl₂, _, rfl, trivial, rfl, rfl, hp'⟩, hk₂⟩, hr⟩
+            exact .inr ⟨_, [_], h, rfl, ⟨hv, ⟨⟨O, hj, hO⟩, hl₂, _, rfl, trivial, rfl, rfl, hp'⟩, hk₂, hids₂⟩, hr⟩
   have hi := init_contentInv hP
-  exact key hr (n := 0) (st := P.initShared) rfl rfl hB.start (Nat.zero_le _) hi.2 hi.1.kernel
+  exact key hr (n := 0) (st := P.initShared) rfl rfl hB.start (Nat.zero_le _) hi.2 hi.1.kernel (init_idsBound hP)
 
 /-- **The end of the entry of an accepted program** (B1.6; B4.6.1, steps 3 to 5; B5.9.1), from the state where its code starts: at the end of its plan, its next request is legal, and at the O7 that follows
 the delivery of its status, this O7 is legal too, and leaves an autonomous status in the base, which carries an alternative of its channel. -/

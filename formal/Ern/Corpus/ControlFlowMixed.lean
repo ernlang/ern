@@ -160,7 +160,7 @@ theorem gives_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m fiving g
   have hG : Given₅ st c r D := ⟨hB, had.result _ rfl, had.check.callerLive⟩
   have hDl := hB.cell.lt
   refine ⟨uses pacts₃ (use₅ c r D st), F₀ st c r D, one (F₂ st c r D), [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, gives_codes hG, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
-    fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB' h pt hp => ?_⟩
+    fun L h hm hd => hd h hm, fun _ _ _ _ ht => absurd ht (Crew.mayTrap_bare fun _ => rfl), fun d hd k Rs pt hg => hg d hd, fun B hB' h pt hp _ => ?_⟩
   · replace hs : Succ c (.enter [r] gives.frame : Demand Θc) st o w st' := hs
     obtain ⟨g₁, g₂, -⟩ := enters (T := Touched ⟨[], [], some (r, D)⟩) (F := gives) (by decide) (n := 2) rfl rfl (by decide) hB.calm hs
     obtain ⟨i₁, i₂⟩ := (since_enter (wΘ_dd _) hB.calm hs).cells D hDl hB.cell.leaf (hG.dest.usable hk).1 id
@@ -177,12 +177,12 @@ theorem gives_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m fiving g
     refine ⟨g₁, fun pt => Since Θc st c [r] (Touched ⟨[], [], some (r, D)⟩) pt.st ∧ Leaf pt.st D (some 5), kept _, fun o w st' _ hs => ?_, ?_⟩
     · obtain ⟨k₁, k₂, -⟩ := g₃ o w st' hs
       exact ⟨⟨_, rfl, Within.snoc hh g₂⟩, k₁, k₂⟩
-    · rintro h' pt' ⟨⟨h₂, he, hh'⟩, hsi, hl⟩
+    · rintro h' pt' ⟨⟨h₂, he, hh'⟩, hsi, hl⟩ hpc
       cases he
       obtain ⟨k₁, k₂⟩ := leaves hB.calm hsi hB.idle hG.stack
       refine ⟨k₁, fun o w st' hs => ?_⟩
       obtain ⟨k₃, k₄⟩ := k₂ o w st' hs
-      refine ⟨.returned, rfl, ?_, k₃.covers undue, nofun⟩
+      refine ⟨.returned, rfl, ?_, k₃.settles undue (hpc.op hs)⟩
       exact ⟨Within.snoc hh' fun _ _ ha => ha.elim, k₃, fun d hd => by cases hd; exact k₄ D _ hB.cell (hG.dest.usable hk).1 hl⟩
 
 /-! ## The verification of `mixes` -/
@@ -371,7 +371,7 @@ theorem mixes_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m mixing m
   have uY := Lent.usable hG.place.lent hk hS.cells.2.1
   have uD := (hG.dest.usable hk).1
   refine ⟨uses pacts₃ (useₘ c x k a X b Y r D st), _, one (Mix st c x k a X b Y r D (some x) (some k) (some k) none (some x)), [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, mixes_codes hG, settled_nil _, fun _ => rfl,
-    fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm, fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB' h pt hp => ?_⟩
+    fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm, fun L h hm hd => hd h hm, fun _ _ _ _ ht => absurd ht (Crew.mayTrap_bare fun _ => rfl), fun d hd k Rs pt hg => hg d hd, fun B hB' h pt hp _ => ?_⟩
   · replace hs : Succ c (.enter [a, b, r] mixes.frame : Demand Θc) st o w st' := hs
     obtain ⟨g₁, g₂, g₃⟩ := enters (T := Touched ⟨[(0, .desig a X), (1, .data [k]), (2, .desig b Y)], [], some (r, D)⟩) (F := mixes) (by decide) (n := 4) rfl rfl (by decide) hc₀ hs
     obtain ⟨i₁, -⟩ := (since_enter (wΘ_dd _) hc₀ hs).cells D lD hS.cells.2.2.leaf uD id
@@ -391,12 +391,12 @@ theorem mixes_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m mixing m
     · obtain ⟨k₁, k₂, k₃⟩ := g₃ o w st' hs
       exact ⟨⟨_, rfl, Within.snoc hh g₂⟩, k₁, k₂, k₃ X _ hS.apart.2.1 (by show X ≠ st.S.P.length + 3; omega) hM.source.cell (Lent.usable hM.source.lent hM.since.calm.kernel hM.source.cell) hM.source.leaf,
         k₃ Y _ hS.apart.2.2 (by show Y ≠ st.S.P.length + 3; omega) hM.place.cell (Lent.usable hM.place.lent hM.since.calm.kernel hM.place.cell) hM.place.leaf⟩
-    · rintro h' pt' ⟨⟨h₂, he, hh'⟩, hsi, lfD, lfX, lfY⟩
+    · rintro h' pt' ⟨⟨h₂, he, hh'⟩, hsi, lfD, lfX, lfY⟩ hpc
       cases he
       obtain ⟨k₁, k₂⟩ := leaves hc₀ hsi hS.idle hG.stack
       refine ⟨k₁, fun o w st' hs => ?_⟩
       obtain ⟨k₃, k₄⟩ := k₂ o w st' hs
-      refine ⟨.returned, rfl, ?_, k₃.covers undue, nofun⟩
+      refine ⟨.returned, rfl, ?_, k₃.settles undue (hpc.op hs)⟩
       refine ⟨Within.snoc hh' fun _ _ ha => ha.elim, k₃, fun a' X' hm => ?_, fun b' Y' hm => ?_, fun d hd => by cases hd; exact k₄ D _ hS.cells.2.2 uD lfD⟩
       · simp at hm; obtain ⟨-, rfl⟩ := hm; exact k₄ _ _ hS.cells.1 uX lfX
       · simp at hm; obtain ⟨-, rfl⟩ := hm; exact k₄ _ _ hS.cells.2.1 uY lfY

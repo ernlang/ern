@@ -156,9 +156,9 @@ variable {T : Table Θ Empty} {m : Mach} {c : Nat} {D₀ : Dom Θ Empty} {Out₀
 theorem call_point_returned {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} (hT : D.Follows T) (hv : TableOK T m P)
     (h : HoldsAt D (Ext.empty Θ) m c fr Out b q st) {cl : Call} (hc : q.cur = .run (.call cl)) (hch : ∀ f K, cl.fn.target q.env = some f → T.pacts f = some K → K.sig.channel = none) :
     ∃ (K : Pact Θ Empty) (F : Func Θ Empty) (t : Entering) (lam : K.Param) (B : D.Fact) (O₁ : Outs D), T.pacts F.name = some K ∧ T.assoc F.name c t st ∧ Verified T (Ext.empty Θ) m K F ∧ P.entering q.env cl = some (F, t) ∧
-      Admits (Θ := Θ) K.sig c t st ∧ K.pre lam c t st ∧ (∀ h, K.during lam c t st h → D.due (extend h (layersAt b q.kont))) ∧
+      Admits (Θ := Θ) K.sig c t st ∧ K.pre lam c t st ∧ (∀ h s, Paced (D.rely c) st h s → K.during lam c t st h → D.due (extend h (layersAt b q.kont))) ∧
       (∀ h, K.halts lam c t st h .trap → D.stops (extend h (layersAt b q.kont)) .trap) ∧
-      (∀ h st', K.post lam c t st .returned h st' → K.Settles lam c t st .returned h st' → D.γ B c (extend h (layersAt b q.kont)) ⟨q.env, q.pay, st'⟩) ∧ Kept D c B ∧ O₁ none = some B ∧
+      (∀ h st', K.post lam c t st .returned h st' → K.Settles T.crew lam c t st .returned h st' → Paced (D.rely c) st h st' → D.γ B c (extend h (layersAt b q.kont)) ⟨q.env, q.pay, st'⟩) ∧ Kept D c B ∧ O₁ none = some B ∧
       AcceptsAt D (Ext.empty Θ) m c fr Out O₁ q.kont :=
   have ⟨K, F, t, lam, B, O₁, h₁, h₀, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉⟩ := call_point hT hv h hc
   ⟨K, F, t, lam, B, O₁, h₁, h₀, h₂, h₃, h₄, h₅, h₆, h₇, fun h st' => h₈ _ h st' ((Sig.gives_plain (hch _ K (select_some.1 (entering_some.1 h₃).1).1 h₁)).2 rfl), h₉⟩
@@ -170,17 +170,17 @@ theorem entering_some_named {env : Env} {cl : Call} {f : Nat} (hf : cl.fn = .cod
 /-- `CallOK` (B4.3, DS-B4-1), for a call that names its function: without a private association, the premise is the one on the operands, on the public condition and on the outcomes. -/
 theorem callOK_named {D : Dom Θ X} {A B : D.Fact} {cl : Call} {f : Nat} (hf : cl.fn = .code f) {K : Pact Θ X} (hK : D.pacts f = some K) (ha : ∀ g c t st, D.assoc g c t st) :
     CallOK D c A cl K B ↔ ∀ L pt, D.γ A c L pt → ∃ t, cl.bound pt.env = some t ∧ Admits (Θ := Θ) K.sig c t pt.st ∧ ∃ lam, K.pre lam c t pt.st ∧
-      (∀ h, K.during lam c t pt.st h → D.due (extend h L)) ∧ (∀ h, K.halts lam c t pt.st h .trap → D.stops (extend h L) .trap) ∧
-      ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → K.Settles lam c t pt.st i h st' → D.γ B c (extend h L) ⟨pt.env, pt.pay, st'⟩ :=
+      (∀ h s, Paced (D.rely c) pt.st h s → K.during lam c t pt.st h → D.due (extend h L)) ∧ (∀ h, K.halts lam c t pt.st h .trap → D.stops (extend h L) .trap) ∧
+      ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → K.Settles D.crew lam c t pt.st i h st' → Paced (D.rely c) pt.st h st' → D.γ B c (extend h L) ⟨pt.env, pt.pay, st'⟩ :=
   forall₃_congr fun L pt _ => exists_congr fun t => and_congr_right fun _ => ⟨fun h => h.2, fun h => ⟨⟨f, by rw [hf]; rfl, hK, ha ..⟩, h⟩⟩
 
 /-- `call_point` (B4.3; B4.4.2, phase 6), for a call that names its function: the contract is the one of this name. -/
 theorem call_point_named {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} (hT : D.pacts = T.pacts) (ha : D.assoc = T.assoc) (ht : D.tasks = T.tasks) (hρ : D.cast = T.cast) (hv : TableOK T m P)
     (h : HoldsAt D (Ext.empty Θ) m c fr Out b q st) {cl : Call} (hc : q.cur = .run (.call cl)) {f : Nat} (hf : cl.fn = .code f) :
     ∃ (K : Pact Θ Empty) (F : Func Θ Empty) (t : Entering) (lam : K.Param) (B : D.Fact) (O₁ : Outs D), T.pacts f = some K ∧ Verified T (Ext.empty Θ) m K F ∧ P.entering q.env cl = some (F, t) ∧
-      Admits (Θ := Θ) K.sig c t st ∧ K.pre lam c t st ∧ (∀ h, K.during lam c t st h → D.due (extend h (layersAt b q.kont))) ∧
+      Admits (Θ := Θ) K.sig c t st ∧ K.pre lam c t st ∧ (∀ h s, Paced (D.rely c) st h s → K.during lam c t st h → D.due (extend h (layersAt b q.kont))) ∧
       (∀ h, K.halts lam c t st h .trap → D.stops (extend h (layersAt b q.kont)) .trap) ∧
-      (∀ i h st', K.sig.Gives t st' i → K.post lam c t st i h st' → K.Settles lam c t st i h st' → D.γ B c (extend h (layersAt b q.kont)) ⟨q.env, q.pay, st'⟩) ∧ Kept D c B ∧ O₁ none = some B ∧
+      (∀ i h st', K.sig.Gives t st' i → K.post lam c t st i h st' → K.Settles T.crew lam c t st i h st' → Paced (D.rely c) st h st' → D.γ B c (extend h (layersAt b q.kont)) ⟨q.env, q.pay, st'⟩) ∧ Kept D c B ∧ O₁ none = some B ∧
       AcceptsAt D (Ext.empty Θ) m c fr Out O₁ q.kont :=
   have ⟨K, F, t, lam, B, O₁, h₁, _, h₂, h₃, h₄⟩ := call_point ⟨hT, ha, ht, hρ⟩ hv h hc
   ⟨K, F, t, lam, B, O₁, by have h := ((entering_some_named hf).1 h₃).1; rwa [show F.name = f from (resolve_some h).2.1] at h₁, h₂, h₃, h₄⟩
@@ -229,10 +229,10 @@ theorem stands_request_named (hT : D₀.pacts = T.pacts) (ha : D₀.assoc = T.as
     (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) (hfin : r ≠ .core .finish) : (reqIface (Ext.empty Θ)).Legal c r st ∧ ∀ d, r = .core d → ¬ Fails c d st := stands_request ⟨hT, ha, ht, hρ⟩ hv hk h hu hr hx hfin
 
 /-- `stands_op` (B4.3; B4.6), likewise. -/
-theorem stands_op_named (hT : D₀.pacts = T.pacts) (ha : D₀.assoc = T.assoc) (ht : D₀.tasks = T.tasks) (hρ : D₀.cast = T.cast) (hv : TableOK T m P) (hk : KInvCA st.S) (h : Stands T m c D₀ Out₀ [] os q st) (hu : q.phase.User) {d : Demand Θ} (hr : request P q = some (.core d))
+theorem stands_op_named (hrel : ∀ s s', T.rely c s s' → D₀.rely c s s') (hT : D₀.pacts = T.pacts) (ha : D₀.assoc = T.assoc) (ht : D₀.tasks = T.tasks) (hρ : D₀.cast = T.cast) (hv : TableOK T m P) (hk : KInvCA st.S) (h : Stands T m c D₀ Out₀ [] os q st) (hu : q.phase.User) {d : Demand Θ} (hr : request P q = some (.core d))
     (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) (hs₀ : q.Resident) {o : Obs} {w : Edge × Option LVal} (ho : Adm m d st o) (hs : Succ c d st o w st') :
-    ∃ os', Turns c d (Rec.of c d o st st') st st' os os' ∧ Stands T m c D₀ Out₀ [] os' (resumeDone P q w.1 w.2) st' := 
-  stands_op ⟨hT, ha, ht, hρ⟩ hv hk h hu hr hx (fun e => hs₀.2 (finish_end (e ▸ hr))) (fun cl x _ _ h => absurd h (hs₀.1 cl x)) ho hs
+    ∃ os', Turns T.crew c d (Rec.of c d o st st') st st' os os' ∧ Stands T m c D₀ Out₀ [] os' (resumeDone P q w.1 w.2) st' := 
+  stands_op ⟨hT, ha, ht, hρ⟩ hrel hv hk h hu hr hx (fun e => hs₀.2 (finish_end (e ▸ hr))) (fun cl x _ _ h => absurd h (hs₀.1 cl x)) ho hs
 
 /-- `enters_stands` (B4.3; B4.5.1), without private association. -/
 theorem enters_stands_named {K : Pact Θ Empty} {F : Func Θ Empty} {t : Entering} {lam : K.Param} {I : Invocation} {k : List (Kont Θ Empty)} {o : Obs} {w : Edge × Option LVal} (ha : ∀ f c t st, T.assoc f c t st)
@@ -247,8 +247,8 @@ theorem entered_named {cl : Call} {f : Nat} (hf : cl.fn = .code f) {env : Env} {
 
 /-- `waits_resume` (B4.3; B4.6.1), likewise. -/
 theorem waits_resume_returned {e : Engaged Θ Empty} {I : Invocation} {k : List (Kont Θ Empty)} {h : Past Θ Empty} (hch : e.pact.sig.channel = none) (hw : Waits T m c D₀ Out₀ [] e I k h os)
-    (hp : e.Post .returned h st') (hq : q'.cur = .run .skip) (he : q'.env = I.env) (hy : q'.pay = I.pay) (hk : q'.kont = k) : Stands T m c D₀ Out₀ [] os q' st' :=
-  waits_resume hw ((Sig.gives_plain hch).2 rfl) hp hq he hy hk
+    (hp : e.Post T.crew .returned h st') (hpc : Paced (T.rely c) e.st h st') (hq : q'.cur = .run .skip) (he : q'.env = I.env) (hy : q'.pay = I.pay) (hk : q'.kont = k) : Stands T m c D₀ Out₀ [] os q' st' :=
+  waits_resume hw ((Sig.gives_plain hch).2 rfl) hp hpc hq he hy hk
 
 end
 

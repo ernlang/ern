@@ -127,6 +127,11 @@ def sameDep (st st' : Shared) (r : Nat) : Dependence → Bool
   | .anchor x => (st.S.D r).any fun x₀ => decide (Renewed st st' x₀ x)
   | x => decide (x ∈ ownDeps due st r)
 
+/-- The first case of `CoversOwn`, evaluated: the same dependence at the same place, whose anchor has not ended. -/
+def staysDep (st st' : Shared) (r : Nat) : Dependence → Bool
+  | .anchor x => decide (x ∈ st.S.D r ∧ st.S.flat.Active x ∧ st'.S.flat.Active x)
+  | x => decide (x ∈ ownDeps due st r)
+
 /-- `Allowed`, evaluated. -/
 def allowing (S : SC) (q r : Nat) (x : Dependence) : Bool := (List.range S.P.length).any fun u => decide (Belongs S q u) && decide (Belongs S u r) && match x with
   | .direct l => (decide (partOf S.P r u) && B (.place u) (.direct l)) || (decide (OwnedIn S.P u r) && B (.place u) (.indirect l))
@@ -134,20 +139,20 @@ def allowing (S : SC) (q r : Nat) (x : Dependence) : Bool := (List.range S.P.len
 
 /-- Each dependence that a place bears after the call is one that it had before, or is declared, for each survivor to which this place belongs. -/
 def within (st st' : Shared) : Bool := (List.range st'.S.P.length).all fun r => (ownDeps due st' r).all fun x => (List.range st.S.P.length).all fun q =>
-  !(decide (Belongs st'.S q r) && decide (st'.S.flat.Usable q)) || (sameDep due st st' r x && decide (Belongs st.S q r)) || allowing B st'.S q r x
+  !(decide (Belongs st'.S q r) && decide (st'.S.flat.Usable q)) || (staysDep due st st' r x && decide (Belongs st.S q r)) || allowing B st'.S q r x
 
 theorem within_actual (hdue : ∀ st r, Owing Θ st r ↔ due st r = true) {st st' : Shared} (h : within due B st st' = true) {q r : Nat} {x : Dependence} (hs : Outlives st st' (.place q)) (hb : Belongs st'.S q r) (hx : OwnDep Θ st' r x) :
-    (Belongs st.S q r ∧ SameDep Θ st st' r x) ∨ Allowed (fun s x => B s x = true) st'.S q r x := by
+    (Seat Θ st q r x ∧ ∀ a, x = .anchor a → st'.S.flat.Active a) ∨ Allowed (fun s x => B s x = true) st'.S q r x := by
   have h := List.all_eq_true.1 (List.all_eq_true.1 (List.all_eq_true.1 h r (List.mem_range.2 hb.lt)) x ((mem_ownDeps due hdue).2 hx)) q (List.mem_range.2 hs.1)
   rw [decide_eq_true hb, decide_eq_true hs.2] at h
   simp only [Bool.and_self, Bool.not_true, Bool.false_or, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
   rcases h with ⟨h₁, h₂⟩ | h
-  · refine .inl ⟨h₂, ?_⟩
+  · refine .inl ?_
     cases x with
     | anchor x =>
-      obtain ⟨x₀, h₃, h₄⟩ := List.any_eq_true.1 h₁
-      exact ⟨x₀, h₃, of_decide_eq_true h₄⟩
-    | _ => exact (mem_ownDeps due hdue).1 (of_decide_eq_true h₁)
+      obtain ⟨h₃, h₄, h₅⟩ := of_decide_eq_true h₁
+      exact ⟨⟨h₂, h₃, fun _ e => by cases e; exact h₄⟩, fun _ e => by cases e; exact h₅⟩
+    | _ => exact ⟨⟨h₂, (mem_ownDeps due hdue).1 (of_decide_eq_true h₁), nofun⟩, nofun⟩
   · obtain ⟨u, -, h⟩ := List.any_eq_true.1 h
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
     refine .inr ⟨u, h.1.1, h.1.2, ?_⟩
@@ -163,17 +168,29 @@ theorem within_actual (hdue : ∀ st r, Owing Θ st r ↔ due st r = true) {st s
 /-- The coverage of what a call leaves by its bound. -/
 def covering (st st' : Shared) : Bool := within due B st st' && (List.range st'.S.C.length).all fun d => !decide (st'.S.Live d) || decide (st.S.Live d)
 
-theorem covering_covers (hdue : ∀ st r, Owing Θ st r ↔ due st r = true) {A : Allowance} (hB : ∀ s x, B s x = true → A s x) {st st' : Shared} (h : covering due B st st' = true) : Covers Θ A st st' := by
+theorem covering_live {st st' : Shared} (h : covering due B st st' = true) (d : Nat) (hd : st'.S.Live d) : st.S.Live d := by
   simp only [covering, Bool.and_eq_true, List.all_eq_true] at h
-  refine ⟨fun q r x hs hb hx => (within_actual due B hdue h.1 hs hb hx).imp_right fun ⟨u, h₁, h₂, x', h₃, h₄⟩ => ⟨u, h₁, h₂, x', h₃, hB _ _ h₄⟩, fun d x hs _ => absurd ?_ hs.2⟩
   have hlt : d < st'.S.C.length := by
-    have := hs.1; unfold SC.Live at this
+    have := hd; unfold SC.Live at this
     cases hc : st'.S.C[d]? with
     | none => rw [hc] at this; exact this.elim
     | some z => exact lt_of_getElem? hc
   have := h.2 d (List.mem_range.2 hlt)
-  rw [decide_eq_true hs.1, Bool.not_true, Bool.false_or] at this
+  rw [decide_eq_true hd, Bool.not_true, Bool.false_or] at this
   exact of_decide_eq_true this
+
+/-- The evaluated coverage is that of the operations of the call, whatever they are: each dependence stays, or is declared. -/
+theorem covering_own {X : Type} (hdue : ∀ st r, Owing Θ st r ↔ due st r = true) {A : Allowance} (hB : ∀ s x, B s x = true → A s x) {st st' : Shared} (h : covering due B st st' = true) {l : Past Θ X} : CoversOwn Θ A st l st' :=
+  ⟨fun _ _ _ hs hb hx => (within_actual due B hdue (Bool.and_eq_true_iff.1 h).1 hs hb hx).imp_right fun ⟨u, h₁, h₂, x', h₃, h₄⟩ => .inr ⟨u, h₁, h₂, x', h₃, hB _ _ h₄⟩, fun d _ hs _ _ => absurd (covering_live due B h d hs.1) hs.2⟩
+
+theorem covering_covers (hdue : ∀ st r, Owing Θ st r ↔ due st r = true) {A : Allowance} (hB : ∀ s x, B s x = true → A s x) {st st' : Shared} (h : covering due B st st' = true) : Covers Θ A st st' := by
+  refine ⟨fun q r x hs hb hx => ?_, fun d x hs _ => absurd (covering_live due B h d hs.1) hs.2⟩
+  rcases within_actual due B hdue (Bool.and_eq_true_iff.1 h).1 hs hb hx with ⟨h₁, h₂⟩ | ⟨u, h₁, h₂, x', h₃, h₄⟩
+  · refine .inl ⟨h₁.belongs, ?_⟩
+    cases x with
+    | anchor a => exact ⟨a, h₁.own, by unfold Renewed; rw [List.find?_cons_of_pos (by simpa using h₂ a rfl)]⟩
+    | _ => exact h₁.own
+  · exact .inr ⟨u, h₁, h₂, x', h₃, hB _ _ h₄⟩
 
 end
 
@@ -189,6 +206,7 @@ abbrev Evaluates : Prop := ∀ (x : Rec Θ Empty) q, dis x.bare q = true ↔ ¬ 
 def next (x : Rec Θ Empty) (q : Nat) : Option Nat := match x.act with
   | .op _ (.core (.transfer _ src _ dst)) _ _ _ => if partOf x.pre.S.P q src then corr x.pre.S.P src dst q else some q
   | .op _ (.core (.write _ p _)) _ _ _ | .op _ (.core (.store _ p _ _)) _ _ _ | .op _ (.core (.rmw _ p _ _ _)) _ _ _ | .op _ (.core (.cas _ p _ _ _ _ _)) _ _ _ => if overlap x.pre.S.P p q then none else some q
+  | .op _ (.core (.launch _ _ vs)) _ _ _ => if ∀ v ∈ vs, ¬ partOf x.pre.S.P q v.2.1 then some q else none
   | _ => some q
 
 theorem next_bears {x : Rec Θ Empty} {q q' : Nat} (h : next x.bare q = some q') (hq : Owing Θ x.post q') : x.Bears q q' := by
@@ -199,7 +217,14 @@ theorem next_bears {x : Rec Θ Empty} {q q' : Nat} (h : next x.bare q = some q')
     cases d with
     | ext => cases h; rfl
     | core d =>
+      by_cases hl : ∃ ps s vs, d = .launch ps s vs
+      · obtain ⟨ps, s, vs, rfl⟩ := hl
+        have h : (if ∀ v ∈ vs, ¬ partOf st.S.P q v.2.1 then some q else none) = some q' := h
+        split at h
+        · rename_i ho; cases h; exact ⟨rfl, ho⟩
+        · cases h
       cases d <;> first
+        | exact absurd ⟨_, _, _, rfl⟩ hl
         | (cases h; exact rfl)
         | (have h : (if overlap st.S.P _ q then none else some q) = some q' := h
            split at h
@@ -300,7 +325,7 @@ theorem relinquishing_relinquished (hdue : ∀ st r, Owing Θ st r ↔ due st r 
   · have := h₁ r (mem_belongs hb)
     rw [(hdue _ _).1 ho] at this; cases this
   · obtain ⟨o, ho, h⟩ := follow r hb hbr
-    exact ⟨o, ho, fun q hq => (h q hq).1⟩
+    exact .inl ⟨o, ho, fun q hq => (h q hq).1⟩
   · obtain ⟨o, ho, h⟩ := follow r hb hbr
     exact (h q (Course.unique ho hc)).2 hi
   · rw [decide_eq_true hi, Bool.not_true, Bool.false_or, List.all_eq_true] at h₄
@@ -327,6 +352,7 @@ theorem course_complete (hdue : ∀ st r, Owing Θ st r ↔ due st r = true) (hD
         cases d <;> first
           | exact congrArg some (show q = q' from Eq.symm hb)
           | (obtain ⟨rfl, hn⟩ := hb; exact ite_eq_right hn)
+          | (obtain ⟨rfl, hn⟩ := hb; exact ite_eq_left hn)
           | (rcases hb with ⟨h₁, h₂⟩ | ⟨h₁, rfl⟩
              · show (if _ then _ else _) = _; exact (ite_eq_left h₁).trans h₂
              · show (if _ then _ else _) = _; exact ite_eq_right h₁)
@@ -369,9 +395,22 @@ theorem charged_complete {g : Sig} {t : Entering} {S : SC} {q : Nat} (h : Charge
   rw [Option.mem_def.1 hc, Option.mem_def.1 hd, Option.mem_def.1 hs]
   exact List.any_eq_true.2 ⟨k, hk, (Option.any_eq_true _ _).2 ⟨l, hl, decide_eq_true h⟩⟩
 
-/-- A duty of the receiver has no course, or is outside the charge of the error that is delivered. -/
+/-- No operation of the history is a creation. -/
+def uncreating (h : Past Θ Empty) : Bool := h.all fun x => match x.act with
+  | .op _ _ _ _ (some _) => false
+  | _ => true
+
+theorem uncreating_none {h : Past Θ Empty} (hu : uncreating (h.map .bare) = true) : ∀ x ∈ h, ∀ d, ¬ x.Creates d := by
+  intro x hx d hd
+  have := List.all_eq_true.1 hu x.bare (List.mem_map_of_mem hx)
+  obtain ⟨a, st, st'⟩ := x
+  cases a with
+  | op c r o ls n => cases (show n = some d from hd); cases this
+  | _ => exact hd
+
+/-- A duty of the receiver has no course, on a history without creation, or is outside the charge of the error that is delivered. -/
 def violating (g : Sig) (t : Entering) (p : Nat) (st : Shared) (i : Reply) (h : Past Θ Empty) (st' : Shared) : Bool := (belongs st p).any fun r => bearing due st r && match course due dis h r with
-  | none => true
+  | none => uncreating h
   | some (some q) => decide (i = .failure) && !charged g t st'.S q
   | some none => false
 
@@ -385,7 +424,7 @@ theorem violating_refutes (hdue : ∀ st r, Owing Θ st r ↔ due st r = true) (
   replace hv := hv.2
   split at hv
   · rename_i hc
-    exact loss_refused hb hbr fun o ho => by rw [course_complete due dis hdue hD ho] at hc; cases hc
+    exact loss_refused hb hbr (fun o ho => by rw [course_complete due dis hdue hD ho] at hc; cases hc) fun _ _ => Handed.none (uncreating_none hv)
   · rename_i q hc
     simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hv
     obtain ⟨rfl, hv'⟩ := hv
@@ -465,7 +504,7 @@ theorem Stated.extra_of {E : Stated} {Δ : Declared (capΘ at4 sat ends)} (hΔ :
     (h : Past (capΘ at4 sat ends) Empty) (st' : Shared) (hm : E.more F t st i (h.map .bare) st' = true) : Extra Δ F t st i h st' := by
   simp only [Stated.more, Bool.and_eq_true] at hm
   obtain ⟨h₁, h₂⟩ := hm
-  refine ⟨covering_covers _ _ hdue (hΔ _ _ _ _ _ _) h₁, fun hs => ?_⟩
+  refine ⟨covering_own _ _ hdue (hΔ _ _ _ _ _ _) h₁, fun hs => ?_⟩
   rw [hs, Bool.not_true, Bool.false_or] at h₂
   obtain ⟨p, hp, h₂⟩ := (Option.any_eq_true _ _).1 h₂
   exact ⟨p, hp, relinquishing_relinquished _ _ hdue emptied_iff (hΔ _ _ _ _ _ _) h₂⟩

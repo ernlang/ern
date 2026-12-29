@@ -35,15 +35,15 @@ theorem waits_unsent {e : Engaged Θ Empty} {I : Invocation} {k : List (Kont Θ 
     ∀ J ∈ framesOf k, J.sent = false := by
   induction hw with
   | entry _ h₁ => rw [← framesOf_callers, h₁]; exact nofun
-  | nested _ _ h₃ _ h₅ _ _ _ _ _ _ _ ih => rw [← framesOf_callers, h₃]; exact List.forall_mem_cons.2 ⟨h₅, ih⟩
+  | nested _ _ h₃ _ h₅ _ _ _ _ _ _ _ _ ih => rw [← framesOf_callers, h₃]; exact List.forall_mem_cons.2 ⟨h₅, ih⟩
 
 /-- Only the current invocation can have delivered its result, and then its plan is complete (B4.6.1, steps 3 and 4). -/
 theorem stands_unsent {os : List (OpenCall Θ)} {q : Ctl Θ Empty} {st : Shared} (h : Stands T m c D₀ Out₀ b os q st) :
     (∀ J ∈ framesOf q.kont, J.sent = false) ∨ ∃ I k, q.cur = .run .skip ∧ q.kont = .frame I :: k ∧ I.sent = true ∧ ∀ J ∈ framesOf k, J.sent = false := by
   cases h with
   | entry h₁ => exact .inl (by rw [← framesOf_callers, h₁]; exact nofun)
-  | body _ _ h₃ _ h₅ _ h₇ => exact .inl (by rw [← framesOf_callers, h₃]; exact List.forall_mem_cons.2 ⟨h₅, waits_unsent h₇⟩)
-  | sent _ _ h₃ h₄ _ h₆ _ _ _ h₁₀ => exact .inr ⟨_, _, h₃, h₄, h₆, waits_unsent h₁₀⟩
+  | body _ _ h₃ _ h₅ _ _ h₇ => exact .inl (by rw [← framesOf_callers, h₃]; exact List.forall_mem_cons.2 ⟨h₅, waits_unsent h₇⟩)
+  | sent _ _ h₃ h₄ _ h₆ _ _ _ _ h₁₀ => exact .inr ⟨_, _, h₃, h₄, h₆, waits_unsent h₁₀⟩
 
 /-- The open invocations that have not delivered their results (B4.6.3): each one holds its result authority alone on the leaves of its destination, and these leaves are
 as they were before its O6. -/
@@ -55,7 +55,7 @@ def Awaited (os : List (OpenCall Θ)) (q : Ctl Θ Empty) (st : Shared) : Prop :=
 contexts. An O6 gives the result authority to the new activation. -/
 theorem awaited_step (hdd : DDSound Θ.ks.toK) (hv : TableOK D₀.table m P) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} {os os' : List (OpenCall Θ)} {base : List Nat}
     (hi : Holding D₀.table m c D₀ Out₀ b σ os) (hi' : Holding D₀.table m c D₀ Out₀ b' σ' os') (h : Step P (Ext.empty Θ) m σ a (.running σ'))
-    (ht : Turned c ⟨a, σ.st, σ'.st⟩ os os') {q q' : Ctl Θ Empty} (hq : σ.Q c = some q) (hq' : σ'.Q c = some q') (hu : q.phase.User) (hu' : q'.phase.User)
+    (ht : Turned T.crew c ⟨a, σ.st, σ'.st⟩ os os') {q q' : Ctl Θ Empty} (hq : σ.Q c = some q) (hq' : σ'.Q c = some q') (hu : q.phase.User) (hu' : q'.phase.User)
     (hs : σ.st.S.stk c = q.calls ++ base) (hs' : σ'.st.S.stk c = q'.calls ++ base) (hw : Awaited os q σ.st) : Awaited os' q' σ'.st := by
   have hE := Ext.empty_lawful (Θ := Θ) m
   have hg : Stands D₀.table m c D₀ Out₀ b os q σ.st := by
@@ -258,12 +258,12 @@ result authority alone on the leaves of its destination, which are usable, with 
 of the activation, of its callees and of the other contexts are examined; no isolation is supposed. -/
 theorem modular_awaited (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ Empty} {σ₀ σ : Config (Ctl Θ Empty)} (h₀ : Launched P m c D₀ Out₀ A p σ₀)
     {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ)) (hρ : Enrolled D₀.cast P c h) :
-    ∃ os, Holding D₀.table m c D₀ Out₀ [] σ os ∧ Tracked c (records h σ.st) os ∧ ∀ q, σ.Q c = some q → q.phase.User → σ.st.S.stk c = q.calls ++ σ₀.st.S.stk c ∧ Awaited os q σ.st := by
+    ∃ os, Holding D₀.table m c D₀ Out₀ [] σ os ∧ Tracked D₀.crew c (records h σ.st) os ∧ ∀ q, σ.Q c = some q → q.phase.User → σ.st.S.stk c = q.calls ++ σ₀.st.S.stk c ∧ Awaited os q σ.st := by
   have hE := Ext.empty_lawful (Θ := Θ) m
   have key : ∀ {s s' : RunState (Ctl Θ Empty)} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)}, Run (Step P (Ext.empty Θ) m) s h s' → ∀ {σ₁ σ : Config (Ctl Θ Empty)}
-      {rs : List (Rec Θ Empty)} {os : List (OpenCall Θ)}, s = .running σ₁ → s' = .running σ → Holding D₀.table m c D₀ Out₀ [] σ₁ os → Tracked c rs os →
+      {rs : List (Rec Θ Empty)} {os : List (OpenCall Θ)}, s = .running σ₁ → s' = .running σ → Holding D₀.table m c D₀ Out₀ [] σ₁ os → Tracked D₀.crew c rs os →
       (∀ q, σ₁.Q c = some q → q.phase.User → σ₁.st.S.stk c = q.calls ++ σ₀.st.S.stk c ∧ Awaited os q σ₁.st) → Respects (D₀.at []) c h s' → Enrolled D₀.cast P c h →
-      ∃ os', Holding D₀.table m c D₀ Out₀ [] σ os' ∧ Tracked c (rs ++ records h σ.st) os' ∧
+      ∃ os', Holding D₀.table m c D₀ Out₀ [] σ os' ∧ Tracked D₀.crew c (rs ++ records h σ.st) os' ∧
         ∀ q, σ.Q c = some q → q.phase.User → σ.st.S.stk c = q.calls ++ σ₀.st.S.stk c ∧ Awaited os' q σ.st := by
     intro s s' h hr
     induction hr with

@@ -267,13 +267,20 @@ end Environment
 
 /-! ## The duties of an environment (B6.8.2–4) -/
 
-/-- **T1 field by field** (B5.6.4; B6.8.2–3): for each field of the consumed environment, each duty that it bore has been discharged by an operation that its resource declares, or is due in a survivor for which the contract declares it, in the charge on an error; and nothing is due in this field afterwards. -/
+/-- **T1 field by field** (B5.6.4; B6.8.2–3): for each field of the consumed environment, each duty that it bore has been discharged by an operation that its resource declares, or is due in a survivor for which the contract declares it, in the charge on an error, or has passed to a context that the call has launched, for which the contract declares it; and nothing is due in this field afterwards. -/
 theorem Relinquished.field {B : Allowance} {g : Sig} {t : Entering} {p : Nat} {st st' : Shared} {i : Reply} {h : Past Θ X} (hR : Relinquished B g t p st i h st') (hw : WF3 st.S.flat) (hw' : WF3 st'.S.flat) {f : Nat} (hf : partOf st.S.P f p) (hf' : partOf st'.S.P f p) :
-    (∀ r, Belongs st'.S f r → ¬ Owing Θ st' r) ∧ ∀ r, Belongs st.S f r → Bearer Θ st r → ∃ o, Course r h o ∧ ∀ q, o = some q → (∃ s, Outlives st st' (.place s) ∧ Belongs st'.S s q ∧ Owing Θ st' q ∧ B (.place s) (.duty q)) ∧ (i = .failure → Charged g t st'.S q) := by
+    (∀ r, Belongs st'.S f r → ¬ Owing Θ st' r) ∧ ∀ r, Belongs st.S f r → Bearer Θ st r → (∃ o, Course r h o ∧ ∀ q, o = some q → (∃ s, Outlives st st' (.place s) ∧ Belongs st'.S s q ∧ Owing Θ st' q ∧ B (.place s) (.duty q)) ∧ (i = .failure → Charged g t st'.S q)) ∨
+      ∃ d q, Handed r h d q ∧ B (.context d) (.duty q) := by
   have up : ∀ {S : SC}, WF3 S.flat → ∀ {r}, partOf S.P f p → Belongs S f r → Belongs S p r := fun hw _ hf h => h.elim (fun h => .inl (SyncInitAux.partOf_trans hw h hf)) fun h => .inr (Belongs.owned hw (.inl hf) h)
   refine ⟨fun r hr => hR.consumed.1 r (up hw' hf' hr), fun r hr hb => ?_⟩
-  obtain ⟨o, hc, h₁⟩ := hR.settled r (up hw hf hr) hb
+  refine (hR.settled r (up hw hf hr) hb).imp_left fun ⟨o, hc, h₁⟩ => ?_
   exact ⟨o, hc, fun q hq => ⟨h₁ q hq, fun hi => (hR.returned hi).1 r q (up hw hf hr) hb (hq ▸ hc)⟩⟩
+
+/-- T1 field by field on a history without launch (B5.6.4; B6.8.2–3): for each field of the consumed environment, each duty that it bore has been discharged by an operation that its resource declares, or is due in a survivor for which the contract declares it, in the charge on an error; and nothing is due in this field afterwards. -/
+theorem Relinquished.field_alone {B : Allowance} {g : Sig} {t : Entering} {p : Nat} {st st' : Shared} {i : Reply} {h : Past Θ X} (hR : Relinquished B g t p st i h st') (hn : ∀ x ∈ h, ∀ d, ¬ x.Creates d) (hw : WF3 st.S.flat) (hw' : WF3 st'.S.flat) {f : Nat} (hf : partOf st.S.P f p) (hf' : partOf st'.S.P f p) :
+    (∀ r, Belongs st'.S f r → ¬ Owing Θ st' r) ∧ ∀ r, Belongs st.S f r → Bearer Θ st r → ∃ o, Course r h o ∧ ∀ q, o = some q → (∃ s, Outlives st st' (.place s) ∧ Belongs st'.S s q ∧ Owing Θ st' q ∧ B (.place s) (.duty q)) ∧ (i = .failure → Charged g t st'.S q) :=
+  have ⟨h₁, h₂⟩ := hR.field hw hw' hf hf'
+  ⟨h₁, fun r hr hb => (h₂ r hr hb).resolve_right fun ⟨_, _, h, _⟩ => Handed.none hn h⟩
 
 /-! ### The terminator (B6.8.2) -/
 

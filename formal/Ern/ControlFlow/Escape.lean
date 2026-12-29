@@ -30,7 +30,7 @@ theorem accepted_exposed (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Con
   · obtain ⟨-, rfl⟩ := lone_own hq
     cases hk
   · have ha := (alone_run hr hone fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd).1
-    obtain ⟨lam, t, st, g₁, g₂, -, g₃⟩ := modular_exposed hS.formed.disjoint hL hr₁ (respects_alone fun x hx => ha x (List.mem_append_right _ hx)) hone.right.enrolled hs hq hk hK
+    obtain ⟨lam, t, st, g₁, g₂, -, g₃⟩ := modular_exposed hS.formed.disjoint hL hr₁ (fun x hx => ha x (List.mem_append_right _ hx)) hone.right hs hq hk hK
     exact ⟨lam, t, st, g₁, g₂, g₃⟩
 
 /-- **Without a permission nothing is retained** (B6.9.4; B4.7.2; S1 §64): if the contract declares no dependence for the actual outcome, each dependence of each surviving place, read on the part or on the storage that bears it, was borne there before the call, up to the renewal of an anchor. The coverage reads

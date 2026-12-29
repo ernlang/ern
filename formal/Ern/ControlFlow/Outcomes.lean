@@ -24,7 +24,7 @@ variable {Θ : Contracts} {P : Program Θ Empty} {m : Mach} {D : Dom Θ Empty}
 
 /-! ## The receiver of a terminator (B5.6.4; B6.8.3) -/
 
-/-- **T1 at each resumption** (B5.6.4; B6.8.3; B4.7.2), in a judged program: when the O7 of a call of an `end self` function succeeds, the state gives an outcome; the bound that its contract declares for this outcome covers what the call leaves; and the receiver is
+/-- **T1 at each resumption** (B5.6.4; B6.8.3; B4.7.2), in a judged program: when the O7 of a call of an `end self` function succeeds, the state gives an outcome; the bound that its contract declares for this outcome covers what the operations of the call leave; no step of another context has touched the duties of the receiver; and the receiver is
 relinquished, between the state `st` before the O6 of this invocation and the actual state, on the actual operations of its activation, those of its nested calls included. -/
 theorem modular_relinquished (hdd : DDSound Θ.ks.toK) {c : Nat} {Out₀ : Outs D} {A : D.Fact} {p : Plan Θ Empty} {σ₀ σ σ' : Config (Ctl Θ Empty)} (h₀ : Launched P m c D Out₀ A p σ₀)
     {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D.at []) c h (.running σ)) (hρ : Enrolled D.cast P c h) {o : Obs} {ls : List Label} {n : Option Nat}
@@ -33,8 +33,8 @@ theorem modular_relinquished (hdd : DDSound Θ.ks.toK) {c : Nat} {Out₀ : Outs 
     ∃ (lam : K.Param) (t : Entering) (st : Shared) (past : Past Θ Empty) (r : Nat) (i : Reply), st.S.nF = I.frame ∧ t.ceded K.sig = I.ceded ∧ Admits (Θ := Θ) K.sig c t st ∧
       (∃ (F : Func Θ Empty) (o₀ : Obs) (st₁ : Shared) (rs rs' : List (Rec Θ Empty)), records h σ.st = rs ++ Rec.of c (.enter (t.ceded F.sig) F.frame) o₀ st st₁ :: rs' ∧
         past = (Rec.of c (.enter (t.ceded F.sig) F.frame) o₀ st st₁ :: rs').filter (·.ownOp c)) ∧
-      t.receiver = some r ∧ K.sig.Gives t σ'.st i ∧ Covers Θ (K.bound i lam c t st) st σ'.st ∧
-      Relinquished (K.bound i lam c t st) K.sig t r st i (past ++ [Rec.of c .exit o σ.st σ'.st]) σ'.st := by
+      t.receiver = some r ∧ K.sig.Gives t σ'.st i ∧ CoversOwn Θ (K.bound i lam c t st) st (past ++ [Rec.of c .exit o σ.st σ'.st]) σ'.st ∧
+      Relinquished (K.bound i lam c t st) K.sig t r st i (past ++ [Rec.of c .exit o σ.st σ'.st]) σ'.st ∧ Stationary Θ st r (past ++ [Rec.of c .exit o σ.st σ'.st]) := by
   obtain ⟨e, h', os, q₁, q', I₁, k₁, hq₁, -, hm, hk₁, hf, hp, -, ⟨i, hgives, hpost⟩, -⟩ := modular_resumes hdd h₀ hr hR hρ hs
   cases Option.some.inj (hq.symm.trans hq₁)
   rw [hk] at hk₁; cases hk₁
@@ -46,8 +46,8 @@ theorem modular_relinquished (hdd : DDSound Θ.ks.toK) {c : Nat} {Out₀ : Outs 
   simp only at hp hctx hced hf hr₀ hpast
   subst hctx
   cases hK.symm.trans hp
-  obtain ⟨h₁, h₂⟩ := hpost.2
-  obtain ⟨r, hr', h₂⟩ := h₂ hself
+  have h₁ := hpost.2.covers
+  obtain ⟨r, hr', h₂⟩ := hpost.2.ends hself
   exact ⟨lam, args, st, h', r, i, hf.symm, hced.symm, hadm, ⟨F, o₀, r₀.post, rs, rs', by rw [hrs]; exact congrArg (rs ++ · :: rs') hr₀, by rw [hpast]; exact congrArg (fun x => (x :: rs').filter (·.ownOp ctx)) hr₀⟩,
     hr', hgives, h₁, h₂⟩
 
@@ -71,9 +71,11 @@ theorem accepted_relinquished (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List
   · obtain ⟨-, rfl⟩ := lone_own hq
     cases hk
   · have ha := (alone_run hr hone fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd).1
-    obtain ⟨lam, t, st, past, r, i, g₁, g₂, ga, ⟨F, o₀, st₁, rs, rs', g₃, g₄⟩, g₅⟩ := modular_relinquished hS.formed.disjoint hL hr₁ (respects_alone fun x hx => ha x (List.mem_append_right _ hx)) hone.right.enrolled hs hq hk hK hself
+    obtain ⟨lam, t, st, past, r, i, g₁, g₂, ga, ⟨F, o₀, st₁, rs, rs', g₃, g₄⟩, g₅, g₆, g₇, g₈, -⟩ := modular_relinquished hS.formed.disjoint hL hr₁ (respects_alone fun x hx => ha x (List.mem_append_right _ hx)) hone.right.enrolled hs hq hk hK hself
     obtain ⟨rs₀, h₀⟩ := records_tail h₁ σ.st h₀
-    exact ⟨lam, t, st, past, r, i, g₁, g₂, ga, ⟨F, o₀, st₁, rs₀ ++ rs, rs', by rw [h₀, g₃, List.append_assoc], g₄⟩, g₅⟩
+    refine ⟨lam, t, st, past, r, i, g₁, g₂, ga, ⟨F, o₀, st₁, rs₀ ++ rs, rs', by rw [h₀, g₃, List.append_assoc], g₄⟩, g₅, g₆, ?_, g₈⟩
+    subst g₄
+    exact covers_ends hS.formed.disjoint hL.kernel hL.ids hr₁ (fun x hx => ha x (List.mem_append_right _ hx)) hone.right hs g₃ g₇
 
 /-- **The coverage in an accepted program** (B4.7.2; B6.9.4): `modular_covered`, from its initial configuration, for every contract, on the state before the actual O6 of this invocation. -/
 theorem accepted_covered (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)}
@@ -87,7 +89,7 @@ theorem accepted_covered (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Con
   · obtain ⟨-, rfl⟩ := lone_own hq
     cases hk
   · have ha := (alone_run hr hone fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd).1
-    obtain ⟨lam, t, st, g₁, g₂, ga, ⟨F, o₀, st₁, rs, rs', g₃⟩, g₅⟩ := modular_covered hS.formed.disjoint hL hr₁ (respects_alone fun x hx => ha x (List.mem_append_right _ hx)) hone.right.enrolled hs hq hk hK
+    obtain ⟨lam, t, st, g₁, g₂, ga, ⟨F, o₀, st₁, rs, rs', g₃⟩, g₅⟩ := modular_covered_alone hS.formed.disjoint hL hr₁ (fun x hx => ha x (List.mem_append_right _ hx)) hone.right hs hq hk hK
     obtain ⟨rs₀, h₀⟩ := records_tail h₁ σ.st h₀
     exact ⟨lam, t, st, g₁, g₂, ga, ⟨F, o₀, st₁, rs₀ ++ rs, rs', by rw [h₀, g₃, List.append_assoc]⟩, g₅⟩
 

@@ -186,9 +186,10 @@ theorem owing_iff {st : Shared} {r : Nat} : Owing Θf st r ↔ st.S.flat.Usable 
   · have h : ∀ x ∈ ((region st.S r).map fun l => (l, st.V l)).map (·.2), x ≠ some 49 := h
     exact h _ (List.mem_map.2 ⟨_, List.mem_map.2 ⟨l, hl, rfl⟩, rfl⟩) e
 
-/-- **The bound covers what the call leaves** (B4.7.2; B6.9.4), for every place and every context of the state of the caller. -/
-theorem Left.covers (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : st.S.stk c ≠ []) (hf : Fit q α π (entry st.S c ps) c) (hps : ∀ a ∈ ps, ∃ i, q.Inner i ∧ a = α i) (hν : Reads ν) (hV : Contents q π ν V st) (hV' : Contents q' π ν V' st')
-    (hcv : q.covered q' V V' Rs) : Covers Θf (allowed Rs α π st) st st' := by
+/-- **What the call leaves** (B4.7.2; B6.9.4), for every place and every context of the state of the caller: each dependence stays where it was, or is declared; and no context has come to life. -/
+theorem Left.stays (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : st.S.stk c ≠ []) (hf : Fit q α π (entry st.S c ps) c) (hps : ∀ a ∈ ps, ∃ i, q.Inner i ∧ a = α i) (hν : Reads ν) (hV : Contents q π ν V st) (hV' : Contents q' π ν V' st')
+    (hcv : q.covered q' V V' Rs) : (∀ d, st'.S.Live d → st.S.Live d) ∧
+    ∀ u r x, Outlives st st' (.place u) → Belongs st'.S u r → OwnDep Θf st' r x → (Seat Θf st u r x ∧ ∀ a, x = .anchor a → st'.S.flat.Active a) ∨ Allowed (allowed Rs α π st) st'.S u r x := by
   obtain ⟨c₁, ⟨c₂, c₂', c₇⟩, c₃, c₄, c₅, c₆⟩ := hcv
   have hw : WF3 st.S.flat := hk.kernel.1.1.2
   have hw' : WF3 st'.S.flat := hl.calm.kernel.1.1.2
@@ -340,9 +341,8 @@ theorem Left.covers (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : s
     obtain ⟨hu, he⟩ := owing_iff.1 h₁
     refine ⟨owing_iff.2 ⟨usable hu hr, (due hr hs r hrr).1 he⟩, fun t ht hne ho => h₂ t ((hl.grown.1.partOf ht.1).2 ht) hne (owing_iff.2 ⟨?_, (due hr hs t ht).2 (owing_iff.1 ho).2⟩)⟩
     exact usable_of_partOf hw' _ t r (Nat.lt_succ_self t) ((hl.grown.1.partOf ht.1).2 ht) hu
-  refine ⟨fun u r x hu hb hx => ?_, fun d x hd _ => absurd ?_ hd.2⟩
-  rotate_left
-  · have := hl.calm.kernel.1.1.1.nonempty d hd.1
+  refine ⟨fun d hd => ?_, fun u r x hu hb hx => ?_⟩
+  · have := hl.calm.kernel.1.1.1.nonempty d hd
     rw [hl.stacks] at this; exact SC.live_of_stk this
   obtain ⟨hu, hur⟩ := hu
   obtain ⟨hb₀, hr⟩ := hl.belongs hk.kernel hu hb
@@ -374,23 +374,23 @@ theorem Left.covers (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : s
   | holds a =>
     obtain ⟨y, hy, ya, yh⟩ := hx
     rcases held hy ya yh hr with ⟨-, hy₀, -⟩ | ⟨j, k, z, hj, rfl, hk₀, e, hz, za, hh, -⟩
-    · exact .inl ⟨hb₀, y, hy₀, ya, yh⟩
+    · exact .inl ⟨⟨hb₀, ⟨y, hy₀, ya, yh⟩, nofun⟩, nofun⟩
     · rcases holds hj hk₀ hz za hh e with ⟨y₀, g₁, g₂, g₃, g₄, -⟩ | ⟨R, hR, g₁, g₂, -⟩
-      · exact .inl ⟨hb₀, y₀, by rw [g₄]; exact g₁, g₂, g₃⟩
+      · exact .inl ⟨⟨hb₀, ⟨y₀, by rw [g₄]; exact g₁, g₂, g₃⟩, nofun⟩, nofun⟩
       · exact .inr (decl rfl ⟨R, hR, by rw [g₁], g₂⟩)
   | origin x =>
     obtain ⟨a, y, hy, ya, yh, hx⟩ := hx
     rcases held hy ya yh hr with ⟨ho, hy₀, -⟩ | ⟨j, k, z, hj, rfl, hk₀, e, hz, za, hh, -⟩
-    · exact .inl ⟨hb₀, a, y, hy₀, ya, yh, by rwa [hl.ancs hk.kernel hf hc hps _ _ (Nat.lt_succ_self _) ⟨y, hy₀, ya⟩ ho] at hx⟩
+    · exact .inl ⟨⟨hb₀, ⟨a, y, hy₀, ya, yh, by rwa [hl.ancs hk.kernel hf hc hps _ _ (Nat.lt_succ_self _) ⟨y, hy₀, ya⟩ ho] at hx⟩, nofun⟩, nofun⟩
     · rcases holds hj hk₀ hz za hh e with ⟨y₀, g₁, g₂, g₃, -, -, g₅⟩ | ⟨R, hR, g₁, -, g₃, -⟩
-      · exact .inl ⟨hb₀, _, y₀, g₁, g₂, g₃, g₅ x hx⟩
+      · exact .inl ⟨⟨hb₀, ⟨_, y₀, g₁, g₂, g₃, g₅ x hx⟩, nofun⟩, nofun⟩
       · exact .inr (decl rfl ⟨R, hR, by rw [g₁], g₃ x hx⟩)
   | direct l =>
     obtain ⟨a, y, hy, ya, yh, hl'⟩ := hx
     rcases held hy ya yh hr with ⟨-, hy₀, -⟩ | ⟨j, k, z, hj, rfl, hk₀, e, hz, za, hh, hfp⟩
-    · exact .inl ⟨hb₀, a, y, hy₀, ya, yh, hl'⟩
+    · exact .inl ⟨⟨hb₀, ⟨a, y, hy₀, ya, yh, hl'⟩, nofun⟩, nofun⟩
     · rcases holds hj hk₀ hz za hh e with ⟨y₀, g₁, g₂, g₃, -, g₅, -⟩ | ⟨R, hR, g₁, -, -, g₄⟩
-      · exact .inl ⟨hb₀, _, y₀, g₁, g₂, g₃, (g₅ l).2 ((hfp l).1 hl')⟩
+      · exact .inl ⟨⟨hb₀, ⟨_, y₀, g₁, g₂, g₃, (g₅ l).2 ((hfp l).1 hl')⟩, nofun⟩, nofun⟩
       · obtain ⟨t, ht, ht', rfl⟩ := (hfp l).1 hl'
         exact .inr (decl (hself _) ⟨R, hR, by rw [g₁], t, g₄ t ht ht', rfl⟩)
   | owns v =>
@@ -400,11 +400,9 @@ theorem Left.covers (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : s
       rw [ho] at e
       have e : st.S.P.length ≤ r := e
       omega
-    exact .inl ⟨hb₀, ⟨pl, (hl.spares.spots v hv').symm.trans hpl, ho⟩, usable hv hv'⟩
+    exact .inl ⟨⟨hb₀, ⟨⟨pl, (hl.spares.spots v hv').symm.trans hpl, ho⟩, usable hv hv'⟩, nofun⟩, nofun⟩
   | anchor a =>
     have hx : a ∈ st'.S.D r := hx
-    -- an active anchor is renewed by itself
-    have renew : st'.S.flat.Active a → Renewed st st' a a := fun h => by unfold Renewed; rw [List.find?_cons_of_pos (by simpa using h)]
     by_cases hin : ∃ k < q.P.length, r = π k
     · obtain ⟨k, hk₀, rfl⟩ := hin
       have hk₁ : k < q'.P.length := by rw [c₁]; exact hk₀
@@ -412,16 +410,18 @@ theorem Left.covers (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : s
       rw [(eC _ hb.lt).2.1] at d₁
       obtain ⟨j, hj, rfl⟩ := (d₁ a).1 hx
       rcases c₅ k hk₁ j hj with ⟨h₁, h₂, h₃⟩ | ⟨R, hR, h₁, h₂⟩
-      · refine .inl ⟨hb₀, α' j, ?_, renew ?_⟩
-        · have := (hf.deps k hk₀).1 (α' j)
+      · have hmem : α' j ∈ st.S.D (π k) := by
+          have := (hf.deps k hk₀).1 (α' j)
           rw [show (entry st.S c ps).D (π k) = st.S.D (π k) from ite_eq_right (show ¬ st.S.P.length ≤ π k by omega)] at this
           exact this.2 ⟨j, h₂, (hl.same j h₁).symm⟩
-        · by_cases hje : j < q'.ext
+        have hact : st'.S.flat.Active (α' j) := by
+          by_cases hje : j < q'.ext
           · obtain ⟨-, y, hy, ya⟩ := hq.extern j hje
             exact ⟨y, (eA _).symm.trans hy, ya⟩
           · obtain ⟨z, hz, za⟩ := h₃.resolve_left (by rw [← c₂]; exact hje)
             obtain ⟨zS, e₁, e₂, -⟩ := hq.row j z (Nat.le_of_not_lt hje) hz
             exact ⟨zS, (eA _).symm.trans e₁, e₂.trans za⟩
+        exact .inl ⟨⟨hb₀, hmem, fun _ e => by cases e; exact hk.pinned.2 _ hr _ hmem⟩, fun _ e => by cases e; exact hact⟩
       · exact .inr (decl rfl ⟨R, hR, by rw [h₁], h₂.imp (fun h => ⟨h.1, hl.new j (d₂ j hj) h.2⟩) fun h => ⟨j, h.2, hl.same j h.1⟩⟩)
     · have hn : ∀ k < q.P.length, r ≠ π k := fun k hk₀ e => hin ⟨k, hk₀, e⟩
       rw [(hl.spares.cells r hr hn).1] at hx
@@ -429,7 +429,7 @@ theorem Left.covers (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : s
       have hpl : (entry st.S c ps).P[r]? = some st.S.P[r] := by rw [hPe]; exact List.getElem?_eq_getElem hr
       have ho : Outside q α a := fun i hi => (hf.apart r _ hpl hn).2.2 a (by rw [show (entry st.S c ps).D r = st.S.D r from ite_eq_right (show ¬ st.S.P.length ≤ r by omega)]; exact hx) i hi
       obtain ⟨y', g₁, g₂, -⟩ := hl.spares.rows a y hy ho
-      exact .inl ⟨hb₀, a, hx, renew ⟨y', g₁, g₂.trans ya⟩⟩
+      exact .inl ⟨⟨hb₀, hx, fun _ e => by cases e; exact ⟨y, hy, ya⟩⟩, fun _ e => by cases e; exact ⟨y', g₁, g₂.trans ya⟩⟩
   | duty v =>
     obtain ⟨rfl, hx⟩ := hx
     by_cases hd : ∃ k < q.P.length, v = π k ∧ ¬ sameDue q V V' k
@@ -448,11 +448,26 @@ theorem Left.covers (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : s
         exact ⟨g₂, (hV'.due hν g₁ g₂).1 he⟩
       obtain ⟨R, hR, h₁, h₂⟩ := (c₆ k hk₁ hlk.1 hlk.2).resolve_left hn
       exact .inr (decl rfl ⟨R, hR, by rw [h₁], h₂, by rw [h₁]⟩)
-    · exact .inl ⟨hb₀, rfl, bearer hr (fun k hk₀ e => Classical.byContradiction fun hn => hd ⟨k, hk₀, e, hn⟩) hx⟩
+    · exact .inl ⟨⟨hb₀, ⟨rfl, bearer hr (fun k hk₀ e => Classical.byContradiction fun hn => hd ⟨k, hk₀, e, hn⟩) hx⟩, nofun⟩, nofun⟩
   | pin o =>
     obtain ⟨ob, h₁, h₂, h₃, h₄⟩ := hx
-    exact .inl ⟨hb₀, ob, by rw [← hl.spares.pins]; exact h₁, h₂, (hl.grown.1.leaf hr).1 h₃, h₄⟩
+    exact .inl ⟨⟨hb₀, ⟨ob, by rw [← hl.spares.pins]; exact h₁, h₂, (hl.grown.1.leaf hr).1 h₃, h₄⟩, nofun⟩, nofun⟩
   | indirect | parent => exact hx.elim
+
+/-- **The bound covers what the call leaves** (B4.7.2; B6.9.4), for every place and every context of the state of the caller. -/
+theorem Left.covers (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : st.S.stk c ≠ []) (hf : Fit q α π (entry st.S c ps) c) (hps : ∀ a ∈ ps, ∃ i, q.Inner i ∧ a = α i) (hν : Reads ν) (hV : Contents q π ν V st) (hV' : Contents q' π ν V' st')
+    (hcv : q.covered q' V V' Rs) : Covers Θf (allowed Rs α π st) st st' := by
+  obtain ⟨h₁, h₂⟩ := hl.stays hk hc hf hps hν hV hV' hcv
+  refine ⟨fun u r x hu hb hx => (h₂ u r x hu hb hx).imp_left fun ⟨g₁, g₂⟩ => ⟨g₁.belongs, ?_⟩, fun d _ hd _ => absurd (h₁ d hd.1) hd.2⟩
+  cases x with
+  | anchor a => exact ⟨a, g₁.own, by unfold Renewed; rw [List.find?_cons_of_pos (by simpa using g₂ a rfl)]⟩
+  | _ => exact g₁.own
+
+/-- The same coverage, for the operations of the call. -/
+theorem Left.covers_own (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : st.S.stk c ≠ []) (hf : Fit q α π (entry st.S c ps) c) (hps : ∀ a ∈ ps, ∃ i, q.Inner i ∧ a = α i) (hν : Reads ν) (hV : Contents q π ν V st) (hV' : Contents q' π ν V' st')
+    (hcv : q.covered q' V V' Rs) {B : Allowance} (hB : ∀ s x, allowed Rs α π st s x → B s x) {l : Past Θf Empty} : CoversOwn Θf B st l st' :=
+  have ⟨h₁, h₂⟩ := hl.stays hk hc hf hps hν hV hV' hcv
+  ⟨fun u r x hu hb hx => (h₂ u r x hu hb hx).imp_right fun ⟨v, g₁, g₂, x', g₃, g₄⟩ => .inr ⟨v, g₁, g₂, x', g₃, hB _ _ g₄⟩, fun d _ hd _ _ => absurd (h₁ d hd.1) hd.2⟩
 
 end
 

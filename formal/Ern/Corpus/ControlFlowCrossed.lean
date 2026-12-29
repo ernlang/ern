@@ -597,9 +597,9 @@ structure Left (st₀ : Shared) (c : Nat) (ps : List Nat) (T : Nat → Prop) (st
   news : ∀ (j : Nat) (y : Authority), st₀.S.A.length ≤ j → st.S.A[j]? = some y → (∀ o, y.origin = some o → o ∈ ps ∨ st₀.S.A.length ≤ o) ∧ y.active = false
   cells : ∀ l < st₀.S.P.length, isLeaf st₀.S.P l → st₀.S.flat.Usable l → ¬ T l → st.S.I l = st₀.S.I l ∧ st.V l = st₀.V l
 
-/-- What such a call leaves is covered by every bound, the empty one included (B4.7.2; B6.9.4). -/
-theorem Left.covers {B : Allowance} (h : Left st₀ c ps T st) : Covers Θc B st₀ st := by
-  refine Quiet.covers_unburdened h.rested.kernel (fun r x hx => ?_) h.stack
+/-- No active dependence remains after such a call. -/
+theorem Left.bare (h : Left st₀ c ps T st) (r : Nat) (x : Dependence) : ¬ OwnDep Θc st r x := by
+  intro hx
   cases x with
   | owns u =>
     obtain ⟨⟨pl, h₁, h₂⟩, hu⟩ := hx
@@ -611,6 +611,9 @@ theorem Left.covers {B : Allowance} (h : Left st₀ c ps T st) : Covers Θc B st
   | anchor x => have hx : x ∈ st.S.D r := hx; rw [h.rested.deps r] at hx; cases hx
   | pin o => obtain ⟨ob, h₁, -⟩ := hx; rw [h.rested.pins] at h₁; cases h₁
   | indirect | parent => exact hx
+
+/-- What such a call leaves is covered by every bound, the empty one included (B4.7.2; B6.9.4). -/
+theorem Left.covers {B : Allowance} (h : Left st₀ c ps T st) : Covers Θc B st₀ st := Quiet.covers_unburdened h.rested.kernel h.bare h.stack
 
 /-- The O7 of an activation without a live unit is legal (S1 §73; B4.6.1, step 4). -/
 theorem near_exit_legal (h₀ : Rested st₀) (h : Near st₀ c ps T st) (hcl : Clear st₀ st) (hi : Idle st₀.S ps) (hc : st₀.S.stk c ≠ []) : Legal c (.exit : Demand Θc) st := by

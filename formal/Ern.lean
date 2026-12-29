@@ -136,6 +136,7 @@ import Ern.ControlFlow.Invocations
 import Ern.ControlFlow.Isolation
 import Ern.ControlFlow.Judgment
 import Ern.ControlFlow.Known
+import Ern.ControlFlow.Lineage
 import Ern.ControlFlow.Literal
 import Ern.ControlFlow.LocalUse
 import Ern.ControlFlow.Located

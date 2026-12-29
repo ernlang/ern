@@ -497,7 +497,7 @@ theorem _root_.Ern.ControlFlow.Entering.receiver_on {t : Entering} {r : Sense} :
 
 /-- The end of the path: the O7 is legal, and leaves the outcome of the case, which its contract admits (B4.6.1, steps 4 and 5; B4.7.2; B5.6.4). -/
 theorem closes_leaves (hf : F.sig = T'.sig) (ho : Offered C r T'.sig c t st₀) (hck : EnterCheck st₀.S c (t.ceded T'.sig)) (hop : C.Opens F) (hlive : (st₀.S.view c).top ∈ st₀.S.frames) {k₀ : Nat} (hC : T'.cases[k₀]? = some C) {R : Run} (hcl : C.Closes F.sig S.ex R) {h : Past Θf Empty} {pt : Point} {n : Nat}
-    (hat : At (C.sense r st₀) c n (some ⟨C, r, st₀⟩) R h pt) : (⟨T'.pact, (k₀, r), c, t, st₀⟩ : Engaged Θf Empty).Leaves h pt.st := by
+    (hat : At (C.sense r st₀) c n (some ⟨C, r, st₀⟩) R h pt) (hpc : Paced (fun s s' => s' = s) st₀ h pt.st) : (⟨T'.pact, (k₀, r), c, t, st₀⟩ : Engaged Θf Empty).Leaves {} h pt.st := by
   obtain ⟨⟨hdep, z₁, z₂, z₃, z₄, z₅⟩, ⟨⟨hfl, hown⟩, hcov⟩, hgive, hrel⟩ := hcl
   obtain ⟨-, α, h₁, h₂, hh, hV, -, -, -, hserv, -⟩ := hat
   have hs := hserv _ rfl
@@ -558,7 +558,7 @@ theorem closes_leaves (hf : F.sig = T'.sig) (ho : Offered C r T'.sig c t st₀) 
     obtain ⟨g₁, g₂⟩ := hsites.locate L.fit.order (s := s) (by rw [z₁]; exact hd) _ j (Nat.lt_succ_self _)
     exact ⟨by rw [g₁, e]; rfl, g₂ l e⟩
   have hargd : ∀ d ∈ C.t.dest, (r.a d.1, r.q d.2) ∈ t.dest := fun d hd => by rw [ho.args]; show C.t.dest.map _ = _; rw [Option.mem_def.1 hd]; rfl
-  refine ⟨C.i, ?_, ⟨C, hC, ho.args, rfl, hret⟩, ?_, fun he => ?_⟩
+  refine ⟨C.i, ?_, ⟨C, hC, ho.args, rfl, hret⟩, ?_, fun he => ?_, Crew.declares_bare fun _ => rfl⟩
   · show T'.sig.Gives t st' C.i
     unfold Case.Gives at hgive
     unfold Sig.Gives
@@ -572,7 +572,7 @@ theorem closes_leaves (hf : F.sig = T'.sig) (ho : Offered C r T'.sig c t st₀) 
       have := hcont l g₂ hlf
       rw [hv] at this
       exact ⟨x, hi, _, hargd d hd, s, hsr, _, g₁, _, this, ho.reads.lit hsm⟩
-  · exact (L.covers hcalm hc₀ ho.seen hceded ho.reads ho.contents hcont hcov).mono fun s x h => ⟨C, hC, h⟩
+  · exact L.covers_own hcalm hc₀ ho.seen hceded ho.reads ho.contents hcont hcov fun s x h => ⟨C, hC, h⟩
   · -- the receiver of an `end self` function
     obtain ⟨p, hp, hpl, hnone, hcons, hall, hset, hback⟩ := hrel (by rw [hf]; exact he)
     have hrec : t.receiver = some (r.q p) := by rw [ho.args, Entering.receiver_on, Option.mem_def.1 hp]; rfl
@@ -645,7 +645,8 @@ theorem closes_leaves (hf : F.sig = T'.sig) (ho : Offered C r T'.sig c t st₀) 
         have hcr : Course (r.q t') h (some ((C.sense r st₀).q q)) := hcr
         rw [hq g₁] at hcr
         exact .borne hcr ⟨owes' g₁ g₂, rfl⟩
-    refine ⟨r.q p, hrec, ⟨fun x hx ho' => ?_, fun l hl => empty hl⟩, fun x hx hb => ?_, fun hi => ⟨fun x q hx hb hcr => ?_, fun a y y' u hy ya yh hb hy' ya' => ?_⟩⟩
+    refine ⟨r.q p, hrec, ?_, (hpc.op hx).stationary⟩
+    refine ⟨⟨fun x hx ho' => ?_, fun l hl => empty hl⟩, fun x hx hb => .inl ?_, fun hi => ⟨fun x q hx hb hcr => ?_, fun a y y' u hy ya yh hb hy' ya' => ?_⟩⟩
     · obtain ⟨hux, l, hl, hv⟩ := owing_iff.1 ho'
       obtain ⟨k, hk, rfl, hkp⟩ := parts' hx hux
       have hpp : partOf st'.S.P (r.q k) (r.q p) := (hsites.part (parents_before hw') (hle hpl)).2 ⟨k, rfl, hkp⟩
@@ -736,7 +737,7 @@ theorem Terms.implements {T' : Terms} (hT : Tabled T terms ties) {m : Mach} (hf 
     | none =>
       have hTri := exec_sound (mc := m) (c := c) (b := true) (ds := []) hW _ hex
       rw [hcode] at hTri
-      refine implements_of_path (W := C.owing T r t st₀) ⟨rfl, rfl, hT.rely⟩ hT.alone (fun d hd => ?_) (fun h hh C' hC' => ?_) ?_ hTri (fun o w st _ hs => ?_) fun h pt hat => ?_
+      refine implements_of_path (W := C.owing T r t st₀) ⟨rfl, rfl, hT.rely⟩ hT.alone (fun d hd => ?_) (fun h hh C' hC' => ?_) ?_ hTri (fun o w st _ hs => ?_) fun h pt hat hpc => ?_
       · show t.dest.map (·.1) = some d.1
         rw [Option.mem_def.1 hd]; rfl
       · cases (show T'.cases[k₀]? = some C' from hC').symm.trans hC; exact hh
@@ -755,7 +756,7 @@ theorem Terms.implements {T' : Terms} (hT : Tabled T terms ties) {m : Mach} (hf 
         cases hv : F.delivery C.q.A.length C.q.P.length C.t with
         | none =>
           rw [hv] at hend; cases hend
-          exact closes_leaves hf ho hadm.check hop hlive hC hcl hat
+          exact closes_leaves hf ho hadm.check hop hlive hC hcl hat hpc
         | some v =>
           rw [hv] at hend
           have hend : (C.stage F terms ties (sheets k₀)).last.act R₁ (handing v) none = some R := hend
@@ -767,7 +768,7 @@ theorem Terms.implements {T' : Terms} (hT : Tabled T terms ties) {m : Mach} (hf 
           cases e₁
           refine ⟨e₂, fun o w st' ho' hs' => ?_⟩
           obtain ⟨-, g₁, g₂⟩ := e₃ o w st' ho' hs'
-          exact ⟨g₁, closes_leaves hf ho hadm.check hop hlive hC hcl g₂⟩
+          exact ⟨g₁, closes_leaves hf ho hadm.check hop hlive hC hcl g₂ (hpc.op hs')⟩
 
 end
 

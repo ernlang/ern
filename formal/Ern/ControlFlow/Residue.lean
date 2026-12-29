@@ -205,6 +205,56 @@ theorem covers_exposed {B : Allowance} {st st' : Shared} (h : Covers Θ B st st'
         · exact .inl rfl
       | _ => cases hsx; cases hsn; exact .inl rfl
 
+/-! ## Whose effect a dependence is (B4.7.2; B7.1; B7.9–12)
+
+A survivor can also have a new dependence because of a context that the call has not launched. This dependence is an effect of the contract of that context, and the call only tolerates it. The attribution follows each occurrence on the actual
+operations of the activation, between their actual states: what appears between two of them has been made by another context. -/
+
+/-- The request ends a frame (S1 §73; S2 C6, C7): an O7 or a C7. -/
+def Demand.Pops : Demand Θ → Prop
+  | .bootExit | .exit | .finish => True
+  | _ => False
+
+instance (d : Demand Θ) : Decidable d.Pops := by cases d <;> unfold Demand.Pops <;> infer_instance
+
+/-- The operation ends a frame. -/
+def Rec.Pops (y : Rec Θ X) : Prop := match y.act with
+  | .op _ (.core d) _ _ _ => d.Pops
+  | _ => False
+
+/-- The occurrence `x` of a dependence is at `r`, which belongs to `q` (B4.7.2), and it is not an anchor that has ended. -/
+structure Seat (Θ : Contracts) (st : Shared) (q r : Nat) (x : Dependence) : Prop where
+  belongs : Belongs st.S q r
+  own : OwnDep Θ st r x
+  active : ∀ a, x = .anchor a → st.S.flat.Active a
+
+/-- The state after the operations `h` of an activation that has started from `st`. -/
+def lastOf (st : Shared) (h : Past Θ X) : Shared := (h.getLast?.map (·.post)).getD st
+
+theorem lastOf_nil {st : Shared} : lastOf st ([] : Past Θ X) = st := rfl
+theorem lastOf_snoc {st : Shared} {h : Past Θ X} {y : Rec Θ X} : lastOf st (h ++ [y]) = y.post := by simp [lastOf]
+
+/-- **The operation leaves the occurrence where it is** (B4.7.2; S1 §73.4): the same dependence at the same place, on the same support; or an anchor that the end of a frame has replaced, by this very operation, by its first surviving origin. A transfer to another
+place is not this: it makes another occurrence. -/
+structure Rec.Passes (y : Rec Θ X) (q r : Nat) (x x' : Dependence) : Prop where
+  before : Seat Θ y.pre q r x
+  after : Seat Θ y.post q r x'
+  same : x' = x ∨ y.Pops ∧ ∃ a a', x = .anchor a ∧ x' = .anchor a' ∧ Renewed y.pre y.post a a'
+
+/-- **No operation of `h` has contracted, transported nor attached this occurrence** (B4.7.2; B7.9–12): it was there before them, or another context has made it between two of them, and each later one has left it where it is. Equal final anchors prove nothing here:
+each substitution is that of an actual end of a frame. -/
+inductive Untouched (Θ : Contracts) (st : Shared) (q r : Nat) : Past Θ X → Dependence → Prop where
+  | start {x : Dependence} : Seat Θ st q r x → Untouched Θ st q r [] x
+  | kept {h : Past Θ X} {y : Rec Θ X} {x x' : Dependence} : Untouched Θ st q r h x → y.Passes q r x x' → Untouched Θ st q r (h ++ [y]) x'
+  | found {h : Past Θ X} {y : Rec Θ X} {x x' : Dependence} : ¬ Seat Θ (lastOf st h) q r x → y.Passes q r x x' → Untouched Θ st q r (h ++ [y]) x'
+
+/-- **The bound covers what the call leaves by its own effects** (B4.7.2; B6.9.4; B7.1; B7.9–12; S1 §64, §79), on the survivors of `Covers`, those that no operand names included: each dependence of a surviving place is one that this place had before by the same part; or no operation of the
+activation has made it; or it is declared. A relation that is removed and made again identical is not in the bound: the relation on the prefixes says it. Each live context that an operation of the activation has created has only declared dependences. What the launched tasks do is declared
+apart (`Crew.Declares`). -/
+structure CoversOwn (Θ : Contracts) (B : Allowance) (st : Shared) (h : Past Θ X) (st' : Shared) : Prop where
+  place : ∀ q r x, Outlives st st' (.place q) → Belongs st'.S q r → OwnDep Θ st' r x → (Seat Θ st q r x ∧ ∀ a, x = .anchor a → st'.S.flat.Active a) ∨ Untouched Θ st q r h x ∨ Allowed B st'.S q r x
+  context : ∀ d x, Outlives st st' (.context d) → (∃ y ∈ h, y.Creates d) → Actual Θ st' (.context d) x → B (.context d) x
+
 /-- The storage that an operation writes, with the contents that it establishes there (B1.4.2–8): those of an O10, of a store, of an RMW, of a comparison that succeeds, and the representation of the authority that an O8 stores. -/
 def Demand.written (S : SC) : Demand Θ → Obs → List (Nat × Nat)
   | .write _ p vs, _ | .store _ p _ vs, _ => (region S p).zip vs
@@ -227,10 +277,12 @@ def Rec.Moves (x : Rec Θ X) (r : Nat) : Prop := match x.act with
 /-- **The operation discharges the duty of the value at `r`** (B2.3.2; B5.6.4; B6.8.3), by the declaration of its resource, which reads the actual operation and both states: nothing is due there after it, and the operation is not an O4 of this value, which transports the duty. -/
 def Rec.Discharges (x : Rec Θ X) (r : Nat) : Prop := ¬ x.Moves r ∧ Θ.Discharges x.performed x.pre x.post r ∧ ¬ Owing Θ x.post r
 
-/-- The operation keeps the duty of the value that was at `r` before it, and this value is at `r'` after it (S1 §63; B5.6.4): an O4 moves it with its source; any other operation leaves it in place, unless it writes a part of it. The duty is still due there. -/
+/-- The operation keeps the duty of the value that was at `r` before it, and this value is at `r'` after it (S1 §63; B5.6.4): an O4 moves it with its source; any other operation leaves it in place, unless it writes a part of it. The duty is still due there.
+A value that a launch transfers leaves with the created context (`Rec.Hands`). -/
 def Rec.Bears (x : Rec Θ X) (r r' : Nat) : Prop := Owing Θ x.post r' ∧ match x.act with
   | .op _ (.core (.transfer _ src _ dst)) _ _ _ => partOf x.pre.S.P r src ∧ corr x.pre.S.P src dst r = some r' ∨ ¬ partOf x.pre.S.P r src ∧ r' = r
   | .op _ (.core (.write _ p _)) _ _ _ | .op _ (.core (.store _ p _ _)) _ _ _ | .op _ (.core (.rmw _ p _ _ _)) _ _ _ | .op _ (.core (.cas _ p _ _ _ _ _)) _ _ _ => r' = r ∧ ¬ overlap x.pre.S.P p r
+  | .op _ (.core (.launch _ _ vs)) _ _ _ => r' = r ∧ ∀ v ∈ vs, ¬ partOf x.pre.S.P r v.2.1
   | _ => r' = r
 
 /-- An operation does not both transport and discharge one duty (B5.6.4: "Transfer transports duties. Mutation is not proof of discharge"). -/
@@ -259,6 +311,18 @@ inductive Course (r : Nat) : Past Θ X → Option Nat → Prop where
   | discharged {h : Past Θ X} {x : Rec Θ X} {q : Nat} : Course r h (some q) → x.Discharges q → Course r (h ++ [x]) none
   | after {h : Past Θ X} {x : Rec Θ X} : Course r h none → Course r (h ++ [x]) none
 
+/-- The operation is a launch that transfers the value at `r`, with its duties, to the place `r'` of the frame of the context `d` that it creates (B7.3; B7.5; S2 C5), by the first transfer whose source contains it. The duty is still due there. -/
+def Rec.Hands (x : Rec Θ X) (r d r' : Nat) : Prop := x.Creates d ∧ Owing Θ x.post r' ∧ match x.act with
+  | .op _ (.core (.launch _ _ vs)) _ _ _ => ∃ v, (vs.find? fun v => decide (partOf x.pre.S.P r v.2.1)) = some v ∧ corr x.post.S.P v.2.1 (x.pre.S.P.length + v.2.2) r = some r'
+  | _ => False
+
+/-- The duty of the value at `r` has passed to the context `d`, at the place `q` of its frame (B5.6.4; B7.10): the operations `h` have followed it up to the launch that transfers it. What this context does of it is in its own contract. -/
+def Handed (r : Nat) (h : Past Θ X) (d q : Nat) : Prop := ∃ h₀ x h₁ q₀, h = h₀ ++ x :: h₁ ∧ Course r h₀ (some q₀) ∧ x.Hands q₀ d q
+
+/-- **Between two operations the duty stays with the same value at the same place** (B5.6.4; B7.14): the steps of the others neither discharge it, nor move it, nor replace its value. Interference alone discharges nothing. -/
+def Stationary (Θ : Contracts) (st : Shared) (p : Nat) (h : Past Θ X) : Prop := ∀ r, Belongs st.S p r → Bearer Θ st r → ∀ h₀ x h₁ q, h = h₀ ++ x :: h₁ → Course r h₀ (some q) →
+  Owing Θ x.pre q ∧ ∀ l ∈ region x.pre.S q, x.pre.V l = (lastOf st h₀).V l ∧ x.pre.S.I l = (lastOf st h₀).S.I l
+
 /-- The receiver of a call (B4.3; B6.8.3): the place of the first parameter. -/
 def Entering.receiver (t : Entering) : Option Nat := ((t.args.find? fun v => decide (v.1 = 0)).bind fun v => v.2.desig?).map (·.2)
 
@@ -268,17 +332,31 @@ def Charged (g : Sig) (t : Entering) (S : SC) (q : Nat) : Prop := ∃ h ∈ g.ch
 /-- **T1 at a resumption** (B5.6.4, first paragraph; B6.8.3), for the receiver `p` of the operands `t`, between the state `st` before the O6 and the state `st'` after the O7, on the actual operations `h`, for the outcome `i` and its declared bound `B`:
 
 * `consumed`: no duty remains on the receiver, and its former value is not there any more;
-* `settled`: each duty that it bore has been discharged by an operation that its resource declares, or is due in a survivor for which the bound declares it;
+* `settled`: each duty that it bore has been discharged by an operation that its resource declares, or is due in a survivor for which the bound declares it, or has passed with its value to a context that the call has launched, for which the bound declares it;
 * `returned`: on an error the value that bears it is in the charge that is delivered, and so is each right that the receiver held and that is still active: a place of the caller that would receive it otherwise is refused, even declared. -/
 structure Relinquished (B : Allowance) (g : Sig) (t : Entering) (p : Nat) (st : Shared) (i : Reply) (h : Past Θ X) (st' : Shared) : Prop where
   consumed : (∀ r, Belongs st'.S p r → ¬ Owing Θ st' r) ∧ ∀ l ∈ region st'.S p, st'.S.I l ≠ .init
-  settled : ∀ r, Belongs st.S p r → Bearer Θ st r → ∃ o, Course r h o ∧ ∀ q, o = some q → ∃ s, Outlives st st' (.place s) ∧ Belongs st'.S s q ∧ Owing Θ st' q ∧ B (.place s) (.duty q)
+  settled : ∀ r, Belongs st.S p r → Bearer Θ st r → (∃ o, Course r h o ∧ ∀ q, o = some q → ∃ s, Outlives st st' (.place s) ∧ Belongs st'.S s q ∧ Owing Θ st' q ∧ B (.place s) (.duty q)) ∨
+    ∃ d q, Handed r h d q ∧ B (.context d) (.duty q)
   returned : i = .failure → (∀ r q, Belongs st.S p r → Bearer Θ st r → Course r h (some q) → Charged g t st'.S q) ∧
     ∀ (a : Nat) (y y' : Authority) (u : Nat), st.S.A[a]? = some y → y.active = true → y.holder = .place u → Belongs st.S p u → st'.S.A[a]? = some y' → y'.active = true → ∃ u', y'.holder = .place u' ∧ Charged g t st'.S u'
 
-/-- **What each contract owes at each outcome besides its relation** (B4.7.2; B5.6.4; B6.9.4): its bound covers what the call leaves; and the receiver of an `end self` function is relinquished, for the same bound. A `move` keeps its own contract. -/
-def Pact.Settles (K : Pact Θ X) (lam : K.Param) (c : Nat) (t : Entering) (st : Shared) (i : Reply) (h : Past Θ X) (st' : Shared) : Prop :=
-  Covers Θ (K.bound i lam c t st) st st' ∧ (K.sig.endSelf = true → ∃ p, t.receiver = some p ∧ Relinquished (K.bound i lam c t st) K.sig t p st i h st')
+/-- **What each contract owes at each outcome besides its relation** (B4.7.2; B5.6.4; B6.9.4; B7.1; B7.9–12): its bound covers what the operations of the call leave; the receiver of an `end self` function is relinquished, for the same bound, and no step of another context has touched
+its duties; and the bound contains what the tasks that the call has launched can leave. A `move` keeps its own contract. -/
+def Pact.Settles (W : Crew Θ X) (K : Pact Θ X) (lam : K.Param) (c : Nat) (t : Entering) (st : Shared) (i : Reply) (h : Past Θ X) (st' : Shared) : Prop :=
+  CoversOwn Θ (K.bound i lam c t st) st h st' ∧
+    (K.sig.endSelf = true → ∃ p, t.receiver = some p ∧ Relinquished (K.bound i lam c t st) K.sig t p st i h st' ∧ Stationary Θ st p h) ∧
+    W.Declares h st (K.bound i lam c t st)
+
+section
+variable {W : Crew Θ X} {K : Pact Θ X} {lam : K.Param} {c : Nat} {t : Entering} {st st' : Shared} {i : Reply} {h : Past Θ X}
+
+theorem Pact.Settles.covers (hs : K.Settles W lam c t st i h st') : CoversOwn Θ (K.bound i lam c t st) st h st' := hs.1
+theorem Pact.Settles.ends (hs : K.Settles W lam c t st i h st') (he : K.sig.endSelf = true) :
+    ∃ p, t.receiver = some p ∧ Relinquished (K.bound i lam c t st) K.sig t p st i h st' ∧ Stationary Θ st p h := hs.2.1 he
+theorem Pact.Settles.declares (hs : K.Settles W lam c t st i h st') : W.Declares h st (K.bound i lam c t st) := hs.2.2
+
+end
 
 /-- After an operation the value of a duty is at one place at most (S1 §63). -/
 theorem Rec.Bears.unique {x : Rec Θ X} {r r' r'' : Nat} (h : x.Bears r r') (h' : x.Bears r r'') : r' = r'' := by
@@ -346,8 +424,13 @@ theorem Course.unique {r : Nat} {h : Past Θ X} {o : Option Nat} (h₁ : Course 
 theorem residue_refused {B : Allowance} {g : Sig} {t : Entering} {p r q : Nat} {st st' : Shared} {h : Past Θ X} (hr : Belongs st.S p r) (hb : Bearer Θ st r) (hc : Course r h (some q))
     (hq : ¬ Charged g t st'.S q) : ¬ Relinquished B g t p st .failure h st' := fun hR => hq ((hR.returned rfl).1 r q hr hb hc)
 
-/-- **A duty that is neither borne nor discharged is refused** (B5.6.4: "Mutation is not proof of discharge"), for every outcome and every bound. -/
-theorem loss_refused {B : Allowance} {g : Sig} {t : Entering} {p r : Nat} {st st' : Shared} {i : Reply} {h : Past Θ X} (hr : Belongs st.S p r) (hb : Bearer Θ st r) (hc : ∀ o, ¬ Course r h o) :
-    ¬ Relinquished B g t p st i h st' := fun hR => let ⟨o, ho, _⟩ := hR.settled r hr hb; hc o ho
+/-- A history without launch hands nothing over. -/
+theorem Handed.none {r d q : Nat} {h : Past Θ X} (hn : ∀ x ∈ h, ∀ d, ¬ x.Creates d) : ¬ Handed r h d q := by
+  rintro ⟨h₀, x, h₁, q₀, rfl, -, hd, -⟩
+  exact hn x (by simp) d hd
+
+/-- **A duty that is neither borne, nor discharged, nor handed over is refused** (B5.6.4: "Mutation is not proof of discharge"), for every outcome and every bound. -/
+theorem loss_refused {B : Allowance} {g : Sig} {t : Entering} {p r : Nat} {st st' : Shared} {i : Reply} {h : Past Θ X} (hr : Belongs st.S p r) (hb : Bearer Θ st r) (hc : ∀ o, ¬ Course r h o)
+    (hn : ∀ d q, ¬ Handed r h d q) : ¬ Relinquished B g t p st i h st' := fun hR => (hR.settled r hr hb).elim (fun ⟨o, ho, _⟩ => hc o ho) fun ⟨d, q, hd, _⟩ => hn d q hd
 
 end Ern.ControlFlow

@@ -132,7 +132,7 @@ theorem verified_eligible {T : Table Θ X} {E : Ext Θ X} {m : Mach} {K : Pact �
     Verified T E m { K with eligible := x } F := by
   refine ⟨h.sig, h.formed, h.sited, h.channeled, fun c lam t st h₁ h₂ h₀ h₃ => ?_⟩
   obtain ⟨D, A, Out, O, hi⟩ := h.implements c lam t st h₁ h₂ h₀ h₃
-  exact ⟨D, A, Out, O, hi.pacts, hi.rely, hi.derived, hi.settled, hi.closed, hi.arrives, hi.owes, hi.during, hi.halts, hi.guard, hi.ends⟩
+  exact ⟨D, A, Out, O, hi.pacts, hi.rely, hi.derived, hi.settled, hi.closed, hi.arrives, hi.owes, hi.during, hi.halts, hi.answers, hi.guard, hi.ends⟩
 
 /-- The decision on the eligibility of the function that the name `f` resolves to (OB-C07), for the declaration `x` and the rule `τ` of the types. -/
 def Program.EligibleAt (P : Program Θ X) (τ : UnitShape → Bool × Bool) (f : Nat) (x : Eligibility) : Prop := ∀ F, P.resolve f = some F → x.Checked τ F.sig

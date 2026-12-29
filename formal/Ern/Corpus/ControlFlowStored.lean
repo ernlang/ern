@@ -180,17 +180,17 @@ theorem cellar_codes : Derives spot (Ext.empty (Θd 1)) m 0 (Out_ 1) (.run ((cel
 theorem cellar_verified : Verified spot.table (Ext.empty (Θd 1)) m once (cellar 1) := by
   refine ⟨rfl, by decide, .scope (.op .skip .skip), nofun, fun c lam t st had hpre _ hk => ?_⟩
   obtain ⟨rfl, rfl, rfl⟩ := hpre
-  refine ⟨spot, Out_ 1, only (Out_ 5), [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, cellar_codes, (fun _ h => nomatch h), fun _ => rfl, fun o w st' _ hs => ?_, fun _ _ _ _ => trivial, fun _ _ _ _ => trivial, (fun _ _ _ h => h.elim), nofun, fun B hB h pt hp => ?_⟩
+  refine ⟨spot, Out_ 1, only (Out_ 5), [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, cellar_codes, (fun _ h => nomatch h), fun _ => rfl, fun o w st' _ hs => ?_, fun _ _ _ _ => trivial, fun _ _ _ _ => trivial, (fun _ _ _ h => h.elim), (fun _ _ _ _ ht => absurd ht (Crew.mayTrap_bare fun _ => rfl)), nofun, fun B hB h pt hp hpc => ?_⟩
   · obtain ⟨-, -, h₃⟩ := op_step (n := 0) (d := .enter [] (cellar 1).frame) rfl (by decide +kernel) trivial rfl
     exact ⟨⟨_, rfl⟩, (h₃ o w st' hs hs.1).2⟩
   · cases hB
     obtain ⟨-, hs⟩ := hp
     obtain ⟨h₁, -, h₃⟩ := op_step (n := 5) (d := .exit) rfl (by decide +kernel) trivial rfl
-    show Engaged.Leaves _ h pt.st
-    rw [hs]
+    show Engaged.Leaves _ _ h pt.st
+    rw [hs] at hpc ⊢
     refine ⟨h₁, fun o w st' hsu => ?_⟩
     have hst := (h₃ o w st' hsu hsu.1).2
-    exact ⟨.returned, rfl, hst, by rw [hst]; exact Points.covering_covers (Θ := Θd 1) (st := cellAt 0) (st' := cellAt 6) (fun _ _ => false) (fun _ _ => false) (fun st r => ⟨fun h => absurd h (undue r), nofun⟩) nofun (by decide +kernel), nofun⟩
+    exact ⟨.returned, rfl, hst, by rw [hst]; exact Points.covering_own (Θ := Θd 1) (st := cellAt 0) (st' := cellAt 6) (fun _ _ => false) (fun _ _ => false) (fun st r => ⟨fun h => absurd h (undue r), nofun⟩) nofun (by decide +kernel), nofun, Crew.declares_bare fun _ => rfl⟩
 
 end
 
@@ -229,8 +229,8 @@ theorem store_accepted (m : Mach) : SafeAccepted spot (Ext.empty (Θd 1)) m (sto
       rintro L pt ⟨rfl, hs⟩
       rw [hs]
       have hl : (cellAt 0).L = ⟨[], []⟩ := rfl
-      exact ⟨⟨[], [], none⟩, rfl, ⟨_, rfl, rfl, trivial⟩, ⟨⟨.refl _, nofun, rfl, rfl⟩, nofun, nofun, by unfold EnterCheck; decide +kernel, fun s hp => encap_of_no_entry hl hp⟩, (), ⟨rfl, rfl, rfl⟩, fun _ _ => trivial, fun _ h => h.elim,
-        fun i h st' _ hp _ => ⟨rfl, hp⟩⟩
+      exact ⟨⟨[], [], none⟩, rfl, ⟨_, rfl, rfl, trivial⟩, ⟨⟨.refl _, nofun, rfl, rfl⟩, nofun, nofun, by unfold EnterCheck; decide +kernel, fun s hp => encap_of_no_entry hl hp⟩, (), ⟨rfl, rfl, rfl⟩, fun _ _ _ _ => trivial, fun _ h => h.elim,
+        fun i h st' _ hp _ _ => ⟨rfl, hp⟩⟩
     exact .seq (o₁ := []) (o₂ := []) (O₁ := only (Top_ 0)) (still _) (.skip (still _) rfl)
       (fun B hB => by cases hB; exact .call (K := once) (B := Top_ 6) (still _) (still _) rfl rfl fun _ => ⟨hcall, fun s => ⟨[], fun _ _ _ => trivial⟩⟩) fun w B hB => by cases hB
 

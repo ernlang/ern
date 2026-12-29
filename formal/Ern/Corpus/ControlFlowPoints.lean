@@ -181,7 +181,7 @@ theorem false_closes {w : Option Way} {d : ScopeDecl} {A : Option Way → Bool} 
 variable (pacts W m c) in
 /-- The reading of a call by the contract of its function (B4.3): `CallOK`, for a contract that permits no `trap`. -/
 def byPact (cl : Call) (Q : Fact Θ) : Fact Θ := fun L pt => ∃ K t, (∃ f, cl.fn = .code f ∧ pacts f = some K) ∧ cl.bound pt.env = some t ∧ Admits (Θ := Θ) K.sig c t pt.st ∧ (∀ s, W.ok c (.call cl K.sig s) (W.routes (.call cl K.sig s)) pt) ∧
-  ∃ lam, K.pre lam c t pt.st ∧ (∀ h, ¬ K.halts lam c t pt.st h .trap) ∧ ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → K.Settles lam c t pt.st i h st' → Q (extend h L) ⟨pt.env, pt.pay, st'⟩
+  ∃ lam, K.pre lam c t pt.st ∧ (∀ h, ¬ K.halts lam c t pt.st h .trap) ∧ ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → K.Settles {} lam c t pt.st i h st' → Paced (fun s s' => s' = s) pt.st h st' → Q (extend h L) ⟨pt.env, pt.pay, st'⟩
 
 /-- **The judgment derives each code from its precondition** (B1.7). -/
 theorem wp_derives : ∀ n, (∀ (p : Plan Θ Empty) (A : Option Way → Bool) (q : Option Way → Fact Θ), Fits (Known pacts) A p →
@@ -232,7 +232,7 @@ theorem wp_derives : ∀ n, (∀ (p : Plan Θ Empty) (A : Option Way → Bool) (
         refine .call (B := q none) (O := []) (K := K) (kept _) (kept _) (by rw [hfn]; exact hK) (outs_of hf.1) fun _ => ⟨?_, fun s => ⟨W.routes (.call cl K.sig s), ?_⟩⟩
         · rintro L pt ⟨K', t, ⟨f', hfn', hK'⟩, h₁, h₂, -, lam, h₃, h₄, h₅⟩
           cases hfn.symm.trans hfn'; cases hK.symm.trans hK'
-          exact ⟨t, h₁, ⟨f, by rw [hfn]; rfl, hK, trivial⟩, h₂, lam, h₃, fun _ _ => trivial, fun h hh => absurd hh (h₄ h), h₅⟩
+          exact ⟨t, h₁, ⟨f, by rw [hfn]; rfl, hK, trivial⟩, h₂, lam, h₃, fun _ _ _ _ => trivial, fun h hh => absurd hh (h₄ h), h₅⟩
         · rintro L pt ⟨K', t, ⟨f', hfn', hK'⟩, -, -, h₂, -⟩
           cases hfn.symm.trans hfn'; cases hK.symm.trans hK'
           exact h₂ s
@@ -298,9 +298,9 @@ end
 /-- The end of an activation that serves the use `e` of a contract (B4.6.1): the delivery of its result, then its O7, are legal, and the outcome has its relation. -/
 def ends (F : Func Θ Empty) (e : Engaged Θ Empty) (m : Mach) : Option Way → Fact Θ
   | some _ => fun _ _ => False
-  | none => fun L pt => ∃ h, L = [.entered h] ∧ match F.delivery e.auth e.place e.args with
-    | none => e.Leaves h pt.st
-    | some v => Legal e.ctx (v.demand : Demand Θ) pt.st ∧ ∀ o w st', Adm m (v.demand : Demand Θ) pt.st o → Succ e.ctx (v.demand : Demand Θ) pt.st o w st' → e.Leaves (h ++ [Rec.of e.ctx v.demand o pt.st st']) st'
+  | none => fun L pt => ∃ h, L = [.entered h] ∧ (Paced (fun s s' => s' = s) e.st h pt.st → match F.delivery e.auth e.place e.args with
+    | none => e.Leaves {} h pt.st
+    | some v => Legal e.ctx (v.demand : Demand Θ) pt.st ∧ ∀ o w st', Adm m (v.demand : Demand Θ) pt.st o → Succ e.ctx (v.demand : Demand Θ) pt.st o w st' → e.Leaves {} (h ++ [Rec.of e.ctx v.demand o pt.st st']) st')
 
 /-- **A function whose code has the precondition of its contract at each state after its O6 implements this use** (B4.3). -/
 theorem implements_of_wp {pacts : Nat → Option (Pact Θ Empty)} {W : Watching Θ} {m : Mach} {F : Func Θ Empty} {e : Engaged Θ Empty} (n : Nat) (hd : ∀ d ∈ e.args.dest, d.1 ∈ W.dest) (hdur : ∀ h, e.During h)
@@ -308,17 +308,18 @@ theorem implements_of_wp {pacts : Nat → Option (Pact Θ Empty)} {W : Watching 
     (hw : ∀ o w st, Adm m (e.enter F) e.st o → Succ e.ctx (e.enter F) e.st o w st →
       wp (byPact pacts W e.ctx) W m e.ctx (Known pacts) n (.run (F.code e.auth e.place e.args)) (ends F e m) [.entered [Rec.of e.ctx (e.enter F) o e.st st]] ⟨F.env e.auth e.place e.args, none, st⟩) :
     ∃ D A Out O, Implements { pacts := pacts, rely := fun _ s s' => s' = s } (Ext.empty Θ) m F e D A Out O := by
-  refine ⟨dom pacts W, _, _, [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, (wp_derives n).1 _ alone (ends F e m) hf, (fun _ h => nomatch h), fun _ => rfl, hw, fun _ _ _ _ => trivial, fun _ h _ _ => hdur h, (fun _ _ _ h => h.elim),
-    fun d hd' k Rs pt h => h d.1 (hd d hd'), fun B hB h pt hp => ?_⟩
+  refine ⟨dom pacts W, _, _, [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, (wp_derives n).1 _ alone (ends F e m) hf, (fun _ h => nomatch h), fun _ => rfl, hw, fun _ _ _ _ => trivial, fun _ h _ _ => hdur h, (fun _ _ _ h => h.elim), (fun _ _ _ _ ht => absurd ht (Crew.mayTrap_bare fun _ => rfl)),
+    fun d hd' k Rs pt h => h d.1 (hd d hd'), fun B hB h pt hp hpc => ?_⟩
   obtain ⟨-, rfl⟩ := outs_some hB
   obtain ⟨h', hL, hp⟩ := hp
   cases hL
+  replace hp := hp hpc
   cases hv : F.delivery e.auth e.place e.args with
   | none => rw [hv] at hp; exact hp
   | some v =>
     rw [hv] at hp
-    refine ⟨hp.1, fun L pt => ∃ h, L = [.entered h] ∧ e.Leaves h pt.st, kept _, fun o w st' ho hs => ⟨_, rfl, hp.2 o w st' ho hs⟩, ?_⟩
-    rintro h' pt' ⟨h'', hL, h₁⟩
+    refine ⟨hp.1, fun L pt => ∃ h, L = [.entered h] ∧ e.Leaves {} h pt.st, kept _, fun o w st' ho hs => ⟨_, rfl, hp.2 o w st' ho hs⟩, ?_⟩
+    rintro h' pt' ⟨h'', hL, h₁⟩ -
     cases hL; exact h₁
 
 /-! ## The comparison of two readings -/

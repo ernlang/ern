@@ -230,7 +230,7 @@ theorem o4 : Derives (tops pacts₃) (Ext.empty Θc) m 0 D₃ (.run (.call (inne
   have hstk : pt.st.S.stk 0 ≠ [] := by rw [hd.since.stack]; nofun
   refine ⟨⟨[], [], some (r, 2)⟩, (), by show Call.bound pt.env (inner.call produces) = _; simp [Call.bound, Site.call, inner, capture, desigsOf, Opd.eval, h47, LVal.desig?],
     ⟨⟨.refl _, nofun, rfl, rfl⟩, fun k hk => ?_, fun d hd => by cases hd; rw [htop]; exact hD, ?_, fun s hp => encap_of_no_entry hs.lib hp⟩,
-    ⟨r, 2, rfl, hs, fun p hp => by rw [List.mem_singleton.1 hp]; exact hl'.idle, hl'.item.cell, hl'.item.leaf⟩, fun _ h => h, fun i h' st' _ hp _ => ?_⟩
+    ⟨r, 2, rfl, hs, fun p hp => by rw [List.mem_singleton.1 hp]; exact hl'.idle, hl'.item.cell, hl'.item.leaf⟩, fun _ h => h, fun i h' st' _ hp _ _ => ?_⟩
   · rw [List.mem_singleton.1 (show k ∈ [(⟨r, 2, .modify, some leaf1⟩ : ReborrowBinding)] from hk)]; exact hl'.holds htop
   · refine enter_check (ps := [r]) hs hstk htop fun a ha => ?_
     rw [List.mem_singleton.1 ha]; exact hl'.origin (by simp; omega)
@@ -298,7 +298,7 @@ theorem o12 : Derives (tops pacts₃) (Ext.empty Θc) m 0 D₁₁ (.run (.call (
   refine ⟨⟨[(0, .desig t 1), (1, .data [5]), (2, .desig t' 0)], [], some (r, 3)⟩, (8, 5),
     by show Call.bound pt.env (outer.call blends) = _; simp [Call.bound, Site.call, outer, Site.yielded, Site.modeOf, blends, capture, desigsOf, Opd.eval, h41, h45, h46, h50, LVal.desig?],
     ⟨⟨.refl _, fun v hv => ?_, rfl, rfl⟩, fun k hk => ?_, fun d hd => by cases hd; rw [htop]; exact hD, ?_, fun s hp => encap_of_no_entry hs.lib hp⟩,
-    ⟨t, 1, t', 0, r, 3, some 1, rfl, hs, fun p hp => ?_, ⟨hl.item.cell, hl'.item.cell, hl''.item.cell⟩, by decide, ⟨hl.item.leaf, hl'.item.leaf, hl''.item.leaf⟩, by decide⟩, fun _ h => h, fun i h' st' _ hp _ => ?_⟩
+    ⟨t, 1, t', 0, r, 3, some 1, rfl, hs, fun p hp => ?_, ⟨hl.item.cell, hl'.item.cell, hl''.item.cell⟩, by decide, ⟨hl.item.leaf, hl'.item.leaf, hl''.item.leaf⟩, by decide⟩, fun _ h => h, fun i h' st' _ hp _ _ => ?_⟩
   · simp at hv; rcases hv with rfl | rfl | rfl <;> exact rfl
   · have hk : k ∈ [(⟨t, 1, .modify, some leaf1⟩ : ReborrowBinding), ⟨t', 0, .modify, some leaf1⟩, ⟨r, 3, .modify, some leaf1⟩] := hk
     simp at hk

@@ -352,25 +352,25 @@ variable {T : Table Θ X} {E : Ext Θ X} {m : Mach} {F : Func Θ X}
 /-- A function that is verified against a contract is verified against each one with the same signature whose uses are uses of the first, with at most its obligations (B4.3). -/
 theorem Verified.through {K K' : Pact Θ X} (h : Verified T E m K F) (hs : K'.sig = K.sig) (tr : K'.Param → K.Param) (hpre : ∀ lam c t st, K'.pre lam c t st → K.pre (tr lam) c t st)
     (hdur : ∀ lam c t st h, K.during (tr lam) c t st h → K'.during lam c t st h) (hhalt : ∀ lam c t st h, K.halts (tr lam) c t st h .trap → K'.halts lam c t st h .trap)
-    (hpost : ∀ lam c t st i h st', K.post (tr lam) c t st i h st' → K.Settles (tr lam) c t st i h st' → K'.post lam c t st i h st' ∧ K'.Settles lam c t st i h st') : Verified T E m K' F := by
+    (hpost : ∀ lam c t st i h st', K.post (tr lam) c t st i h st' → K.Settles T.crew (tr lam) c t st i h st' → K'.post lam c t st i h st' ∧ K'.Settles T.crew lam c t st i h st') : Verified T E m K' F := by
   refine ⟨h.sig.trans hs.symm, h.formed, h.sited, fun x hx => h.channeled x (hs ▸ hx), fun c lam t st had hp ha hk => ?_⟩
   obtain ⟨D, A, Out, O, hi⟩ := h.implements c (tr lam) t st (hs ▸ had) (hpre _ _ _ _ hp) ha hk
-  have key : ∀ h st₁, (Engaged.mk K (tr lam) c t st).Leaves h st₁ → (Engaged.mk K' lam c t st).Leaves h st₁ := fun h st₁ hl =>
+  have key : ∀ h st₁, (Engaged.mk K (tr lam) c t st).Leaves T.crew h st₁ → (Engaged.mk K' lam c t st).Leaves T.crew h st₁ := fun h st₁ hl =>
     ⟨hl.1, fun o w st' hsu => have ⟨i, h₁, h₂⟩ := hl.2 o w st' hsu; ⟨i, (show K'.sig.Gives t st' i from hs ▸ h₁), hpost _ _ _ _ _ _ _ h₂.1 h₂.2⟩⟩
-  refine ⟨D, A, Out, O, hi.pacts, hi.rely, hi.derived, hi.settled, hi.closed, hi.arrives, hi.owes, fun L h hm hd => hdur _ _ _ _ _ (hi.during L h hm hd), fun L h hm hd => hhalt _ _ _ _ _ (hi.halts L h hm hd), hi.guard, fun B hB h pt hp => ?_⟩
-  have := hi.ends B hB h pt hp
+  refine ⟨D, A, Out, O, hi.pacts, hi.rely, hi.derived, hi.settled, hi.closed, hi.arrives, hi.owes, fun L h hm hd => hdur _ _ _ _ _ (hi.during L h hm hd), fun L h hm hd => hhalt _ _ _ _ _ (hi.halts L h hm hd), fun L h hm hd ht => hhalt _ _ _ _ _ (hi.answers L h hm hd ht), hi.guard, fun B hB h pt hp hpc => ?_⟩
+  have := hi.ends B hB h pt hp hpc
   show match F.delivery st.S.A.length st.S.P.length t with | none => _ | some v => _
   change (match F.delivery st.S.A.length st.S.P.length t with | none => _ | some v => _) at this
   split at this
   · exact key _ _ this
   · obtain ⟨h₁, N, h₂, h₃, h₄⟩ := this
-    exact ⟨h₁, N, h₂, h₃, fun h' pt' hp' => key _ _ (h₄ h' pt' hp')⟩
+    exact ⟨h₁, N, h₂, h₃, fun h' pt' hp' hpc => key _ _ (h₄ h' pt' hp' hpc)⟩
 
 theorem verified_rename {d : Description} (h : Verified T E m (M.pact d) F) (f : Nat → Nat) : Verified T E m (M.pact (d.rename f)) F := by
   have hb : ∀ (ρ : Nat → M.Val) c t st i, (M.pact (d.rename f)).bound i ρ c t st = (M.pact d).bound i (ρ ∘ f) c t st := fun ρ c t st i => funext fun s => funext fun x => propext ((pact_rename d f ρ c t st).2.2.2.2 i s x)
   refine h.through rfl (fun ρ => ρ ∘ f) (fun ρ c t st => (pact_rename d f ρ c t st).1.1) (fun ρ c t st h => ((pact_rename d f ρ c t st).2.1 h).2) (fun ρ c t st h => ((pact_rename d f ρ c t st).2.2.1 h _).2)
     fun ρ c t st i h st' h₁ h₂ => ⟨((pact_rename d f ρ c t st).2.2.2.1 i h st').2 h₁, ?_⟩
-  exact (congrArg (fun B => Covers Θ B st st' ∧ (d.sig.endSelf = true → ∃ p, t.receiver = some p ∧ Relinquished B d.sig t p st i h st')) (hb ρ c t st i)).mpr h₂
+  exact (congrArg (fun B => CoversOwn Θ B st h st' ∧ (d.sig.endSelf = true → ∃ p, t.receiver = some p ∧ Relinquished B d.sig t p st i h st' ∧ Stationary Θ st p h) ∧ T.crew.Declares h st B) (hb ρ c t st i)).mpr h₂
 
 /-- **Alike descriptions have the same obligations** (B6.13.1): a function is verified against the contract of the one when it is against that of the other. The code of the function and its private layout are in neither. -/
 theorem verified_alike {V : Lexicon} {d d' : Description} (h : d.Alike V d') : Verified T E m (M.pact d) F ↔ Verified T E m (M.pact d') F := by

@@ -602,7 +602,7 @@ theorem call_sound (hW : Owes W G r B c) {R R' : Run} {cl : Call} (ha : G.call R
             · have := hs.within.new.2 _ (hiq g₁) (by rw [← b₁]; exact Nat.le_of_not_lt hm)
               omega
         refine ⟨t.on ⟨α, r.q, r.v⟩, by rw [hcl, bound_on h₅, ht]; rfl, ⟨f, ?_, hK, hW.assoc f t R.p R.V α pt.st htie h₃ h₄⟩, h₃.admits hfit hb hceded (fun d hd => (hdest d hd).1) (fun d hd => (h₇ d.1 (hdest d hd).2).2) hced (fun a ha => let ⟨j, _, h⟩ := hhide a ha; ⟨j, h⟩),
-          (H.case, r'), ⟨C, hC, hoff⟩, fun h hd => (hW.owed _).2 fun b hb => hpre b hb h (hd C hC), fun _ => id, fun i h st' _ hpost _ => ?_⟩
+          (H.case, r'), ⟨C, hC, hoff⟩, fun h hd => (hW.owed _).2 fun b hb => hpre b hb h (hd C hC), fun _ => id, fun i h st' _ hpost _ _ => ?_⟩
         · cases hfn : cl.fn with
           | code g => rw [hfn] at hf; show (onCallee _ cl.fn).target _ = _; rw [hfn]; exact hf
           | held d s =>

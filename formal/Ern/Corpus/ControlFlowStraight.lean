@@ -238,13 +238,13 @@ theorem Tri.edge {v : Option Way} (h : Tri W m c b ds P q w Q) : Tri W m c b ds 
 /-- What a call needs (`CallOK`), for a contract that permits no `trap`. -/
 def Calling (W : Owing Θ) (c : Nat) (P : At Θ) (cl : Call) (Q : At Θ) : Prop := ∃ K, Presented (owing W) cl.fn K ∧ (∀ s, ∃ Rs, ∀ l pt, P l pt → ∀ r ∈ W.dest, Disciplined r (pt.st.S.view c) pt.env (.call cl K.sig s : Ask Θ Empty) Rs) ∧
   ∀ l pt, P l pt → ∃ t, cl.bound pt.env = some t ∧ (∃ f, cl.fn.target pt.env = some f ∧ W.pacts f = some K ∧ W.assoc f c t pt.st) ∧ Admits (Θ := Θ) K.sig c t pt.st ∧ ∃ lam, K.pre lam c t pt.st ∧
-    (∀ h, K.during lam c t pt.st h → W.owed (l ++ h)) ∧ (∀ h, ¬ K.halts lam c t pt.st h .trap) ∧ ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → K.Settles lam c t pt.st i h st' → W.owed (l ++ h) ∧ Q (l ++ h) ⟨pt.env, pt.pay, st'⟩
+    (∀ h, K.during lam c t pt.st h → W.owed (l ++ h)) ∧ (∀ h, ¬ K.halts lam c t pt.st h .trap) ∧ ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → K.Settles {} lam c t pt.st i h st' → Paced (fun s s' => s' = s) pt.st h st' → W.owed (l ++ h) ∧ Q (l ++ h) ⟨pt.env, pt.pay, st'⟩
 
 theorem Tri.call {cl : Call} (H : Calling W c P cl Q) : Tri W m c b ds P (.call cl) none Q := fun A hf => by
   obtain ⟨K, hK, h₁, h₂⟩ := H
   refine .call (B := under W b ds Q) (O := []) (K := K) (kept _) (kept _) hK (out_at hf.1) fun _ => ⟨fun L pt ⟨l, hL, _, hp⟩ => ?_, fun s => ?_⟩
   · obtain ⟨t, g₁, g₂, g₃, lam, g₄, g₅, g₆, g₇⟩ := h₂ l pt hp
-    refine ⟨t, g₁, g₂, g₃, lam, g₄, fun h hh h' hm => ?_, fun h hh => g₆ h hh, fun i h st' k₁ k₂ k₃ => ⟨l ++ h, hL.extend, g₇ i h st' k₁ k₂ k₃⟩⟩
+    refine ⟨t, g₁, g₂, g₃, lam, g₄, fun h _ _ hh h' hm => ?_, fun h hh => g₆ h hh, fun i h st' k₁ k₂ k₃ k₄ => ⟨l ++ h, hL.extend, g₇ i h st' k₁ k₂ k₃ k₄⟩⟩
     rw [hL.extend.entered hm]; exact g₅ h hh
   · obtain ⟨Rs, h⟩ := h₁ s
     exact ⟨Rs, fun L pt ⟨l, _, _, hp⟩ => h l pt hp⟩
@@ -358,23 +358,25 @@ end
 theorem implements_of_path {W : Owing Θ} {T : Table Θ Empty} {m : Mach} {F : Func Θ Empty} {e : Engaged Θ Empty} {P Q : At Θ} (hT : T.pacts = W.pacts ∧ T.assoc = W.assoc ∧ ∀ c s s', T.rely c s s' → s' = s) (hN : T.tasks = (fun _ => none) ∧ T.cast = fun _ => none) (hd : ∀ d ∈ e.args.dest, d.1 ∈ W.dest)
     (hdur : ∀ h, W.owed h → e.During h) (hf : Frag W (fun w => w.isNone) (F.code e.auth e.place e.args)) (hw : Tri W m e.ctx true [] P (F.code e.auth e.place e.args) none Q)
     (hs : ∀ o w st, Adm m (e.enter F) e.st o → Succ e.ctx (e.enter F) e.st o w st → W.owed [Rec.of e.ctx (e.enter F) o e.st st] ∧ P [Rec.of e.ctx (e.enter F) o e.st st] ⟨F.env e.auth e.place e.args, none, st⟩)
-    (hq : ∀ h pt, Q h pt → match F.delivery e.auth e.place e.args with
-      | none => e.Leaves h pt.st
-      | some v => Legal e.ctx (v.demand : Demand Θ) pt.st ∧ ∀ o w st', Adm m (v.demand : Demand Θ) pt.st o → Succ e.ctx (v.demand : Demand Θ) pt.st o w st' → W.owed (h ++ [Rec.of e.ctx v.demand o pt.st st']) ∧ e.Leaves (h ++ [Rec.of e.ctx v.demand o pt.st st']) st') :
+    (hq : ∀ h pt, Q h pt → Paced (fun s s' => s' = s) e.st h pt.st → match F.delivery e.auth e.place e.args with
+      | none => e.Leaves {} h pt.st
+      | some v => Legal e.ctx (v.demand : Demand Θ) pt.st ∧ ∀ o w st', Adm m (v.demand : Demand Θ) pt.st o → Succ e.ctx (v.demand : Demand Θ) pt.st o w st' → W.owed (h ++ [Rec.of e.ctx v.demand o pt.st st']) ∧ e.Leaves {} (h ++ [Rec.of e.ctx v.demand o pt.st st']) st') :
     ∃ D A Out O, Implements T (Ext.empty Θ) m F e D A Out O := by
-  refine ⟨owing W, _, _, [], ⟨hT.1.symm, hT.2.1.symm, hN.1.symm, hN.2.symm⟩, fun s s' h => hT.2.2 _ s s' h, hw _ hf, nofun, fun _ => rfl, fun o w st ho hs' => ⟨_, rfl, hs o w st ho hs'⟩, fun B L pt h => B.2 L pt h, fun L h hm hD => hdur h (hD h hm), (fun _ _ _ h => h.elim),
-    fun d hd' k Rs pt h => h d.1 (hd d hd'), fun B hB h pt hp => ?_⟩
+  have hW : T.crew = {} := by unfold Table.crew; rw [hN.1, hN.2]
+  refine ⟨owing W, _, _, [], ⟨hT.1.symm, hT.2.1.symm, hN.1.symm, hN.2.symm⟩, fun s s' h => hT.2.2 _ s s' h, hw _ hf, nofun, fun _ => rfl, fun o w st ho hs' => ⟨_, rfl, hs o w st ho hs'⟩, fun B L pt h => B.2 L pt h, fun L h hm hD => hdur h (hD h hm), (fun _ _ _ h => h.elim), (fun _ _ _ _ ht => absurd ht (Crew.mayTrap_bare fun f => by rw [hW])),
+    fun d hd' k Rs pt h => h d.1 (hd d hd'), fun B hB h pt hp hpc => ?_⟩
   obtain ⟨-, rfl⟩ := out_some hB
   rw [ite_eq_left rfl] at hp
   obtain ⟨h', hL, -, hp⟩ := hp
   cases hL
-  have := hq h pt hp
+  have := hq h pt hp (hpc.mono fun s s' h => hT.2.2 _ s s' h)
+  rw [hW]
   cases hv : F.delivery e.auth e.place e.args with
   | none => rw [hv] at this; exact this
   | some v =>
     rw [hv] at this
-    refine ⟨this.1, under W true [] (fun h pt => e.Leaves h pt.st), kept _, fun o w st' ho hs => ⟨_, rfl, this.2 o w st' ho hs⟩, ?_⟩
-    rintro h' pt' ⟨h'', hL, -, h₁⟩
+    refine ⟨this.1, under W true [] (fun h pt => e.Leaves {} h pt.st), kept _, fun o w st' ho hs => ⟨_, rfl, this.2 o w st' ho hs⟩, ?_⟩
+    rintro h' pt' ⟨h'', hL, -, h₁⟩ -
     cases hL; exact h₁
 
 end Ern.Corpus.ControlFlow.Straight

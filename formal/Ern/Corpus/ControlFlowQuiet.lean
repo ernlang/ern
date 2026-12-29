@@ -1,3 +1,4 @@
+import Ern.ControlFlow.Lineage
 import Ern.ControlFlow.Delivery
 import Ern.ControlFlow.Safe
 
@@ -894,6 +895,15 @@ theorem covers_unburdened {B : Allowance} {st st' : Shared} (hk : KInvCA st'.S) 
 
 theorem Quiet.covers {B : Allowance} {st st' : Shared} (h : Quiet st'.S) (hk : KInvCA st'.S) (hdue : ∀ r, ¬ Owing Θ st' r) (hstk : ∀ d, st'.S.stk d = st.S.stk d) : Covers Θ B st st' :=
   covers_unburdened hk (fun _ _ => unburdened (fun j y hy _ => h.held j y hy) h.owned h.deps h.pins hdue) hstk
+
+/-- **What a contract without `end self` owes at such an outcome holds, whatever its bound is** (B4.7.2; B6.9.4), against a table without contract of task: the state has no dependence. -/
+theorem Quiet.settles {W : Crew Θ Empty} {K : Pact Θ Empty} {lam : K.Param} {c : Nat} {t : Entering} {i : Reply} {l : Past Θ Empty} {st st' : Shared} (hW : ∀ f, W.tasks f = none) (he : K.sig.endSelf = false) (hp : Paced (fun s s' => s' = s) st l st')
+    (hk : KInvCA st'.S) (h : ∀ r x, ¬ OwnDep Θ st' r x) (hstk : ∀ d, st'.S.stk d = st.S.stk d) : K.Settles W lam c t st i l st' :=
+  settles_alone hW hp (covers_unburdened hk h hstk) (fun d hd => SC.live_of_stk (hstk d ▸ hk.1.1.1.nonempty d hd)) (fun r _ a _ _ ha => (h r (.anchor a) ha).elim) fun h => by rw [he] at h; cases h
+
+theorem Settled.settles {W : Crew Θ Empty} {K : Pact Θ Empty} {lam : K.Param} {c c' : Nat} {t : Entering} {i : Reply} {l : Past Θ Empty} {st₀ st : Shared} {ps : List Nat} {T : Nat → Prop} (h : Settled Θ st₀ c ps T st) (hdue : ∀ r, ¬ Owing Θ st r) (hp : Paced (fun s s' => s' = s) st₀ l st)
+    (he : K.sig.endSelf = false := by rfl) (hW : ∀ f, W.tasks f = none := by exact fun _ => rfl) : K.Settles W lam c' t st₀ i l st :=
+  Quiet.settles hW he hp h.calm.kernel (fun _ _ => unburdened (fun j y hy _ => h.calm.quiet.held j y hy) h.calm.quiet.owned h.calm.quiet.deps h.calm.quiet.pins hdue) h.stack
 
 theorem Settled.covers {B : Allowance} {st₀ st : Shared} {c : Nat} {ps : List Nat} {T : Nat → Prop} (h : Settled Θ st₀ c ps T st) (hdue : ∀ r, ¬ Owing Θ st r) : Covers Θ B st₀ st := h.calm.quiet.covers h.calm.kernel hdue h.stack
 

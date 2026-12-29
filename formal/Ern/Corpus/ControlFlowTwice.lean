@@ -257,15 +257,16 @@ theorem Left.usable {st₀ st : Shared} {ps : List Nat} {T : Nat → Prop} (h : 
 /-- The end of the activation, once its result is in its place (B4.6.1, steps 3 to 5): the delivery and the O7 are legal, and the outcome has the relation of the contract. -/
 theorem crosses_ends (hG : Given st₀ c r D) {st : Shared} (h : Own st₀ c r D st) (ha : Apart st₀ r D st) (hl : Leaf st (st₀.S.P.length + 3) (some (bare1.code (outcomeOf v)))) (h₀ : Past Θc Empty) (env : Env) (pay : Option LVal) :
     ends crosses ⟨crossing, v, c, given r D v, st₀⟩ m none [.entered h₀] ⟨env, pay, st⟩ := by
-  refine ⟨h₀, rfl, ?_⟩
+  refine ⟨h₀, rfl, fun hpc => ?_⟩
   have hpr : st₀.S.P.length ≤ st₀.S.P.length + 3 := Nat.le_add_right _ _
   obtain ⟨l₁, k₁⟩ := delivers hG.rested h.near ha.clear ha.result (h.grips 3 (by decide)) (h.cells 3 (by decide)) hl.1 hl.2 hpr (fun j y hy hh => by have := ha.holders j y _ hy hh; omega) (fun q pl hpl ho => by have := ha.owners q pl _ hpl ho; omega) ha.dest hG.cell h.blank rfl
   refine ⟨l₁, fun o w st₁ _ hs₁ => ?_⟩
+  have hpc₁ := hpc.op hs₁
   obtain ⟨n₁, c₁, i₁, v₁⟩ := k₁ o w st₁ hs₁
   refine ⟨near_exit_legal hG.rested n₁ c₁ hG.idle hG.stack, fun o w st₂ hs₂ => ?_⟩
   have hleft := left_exit hG.rested n₁ c₁ hG.idle hs₂
   have hD : Leaf st₂ D (some (bare1.code (outcomeOf v))) := Leaf.keep n₁.tidy.kernel hs₂ (u := some _) ⟨i₁, v₁⟩ (hG.cell.grown n₁.grown) (hleft.usable hG.rested hG.usable) id
-  exact ⟨(outcomeOf v).reply, ⟨outcomeOf v, rfl, _, rfl, _, rfl, D, rfl, _, hD.2, rfl⟩, ⟨rfl, fun d hd => by cases hd; exact ⟨hleft, hD⟩⟩, hleft.covers, nofun⟩
+  exact ⟨(outcomeOf v).reply, ⟨outcomeOf v, rfl, _, rfl, _, rfl, D, rfl, _, hD.2, rfl⟩, ⟨rfl, fun d hd => by cases hd; exact ⟨hleft, hD⟩⟩, Quiet.Quiet.settles (fun _ => rfl) rfl (hpc₁.op hs₂) hleft.rested.kernel hleft.bare hleft.stack⟩
 
 /-- A return prepares the code of its alternative, then leaves by the edge of its reason (B5.1.3; B5.2.2), in the region of a live unit or not. -/
 theorem returns (hG : Given st₀ c r D) {pacts : Nat → Option (Pact Θc Empty)} (x : Alternative) (e : Nat) {n : Nat} {q : Option Way → Fact Θc} {L : List (Layer Θc Empty)} {env : Env} {pay : Option LVal} {st : Shared} (h : Own st₀ c r D st)
@@ -587,7 +588,7 @@ theorem twice_accepted (m : Mach) : SafeAccepted (dom table noResult) (Ext.empty
     obtain ⟨l₁, k₁⟩ := round h₀ (D := 0) (v := 1) (by decide) rfl (by decide)
     refine ⟨_, rfl, l₁, ok, fun o w st₁ _ hs₁ => ⟨trivial, ?_⟩⟩
     obtain ⟨rfl, a₁, p₁, f₁⟩ := k₁ o w st₁ hs₁
-    refine ⟨crossing, _, ⟨_, rfl, rfl⟩, rfl, a₁, fun _ => ok, (show crossing.Param from (1 : Nat)), p₁, fun _ => id, fun i h st₂ _ hpost _ => ?_⟩
+    refine ⟨crossing, _, ⟨_, rfl, rfl⟩, rfl, a₁, fun _ => ok, (show crossing.Param from (1 : Nat)), p₁, fun _ => id, fun i h st₂ _ hpost _ _ => ?_⟩
     have b₁ := f₁ i h st₂ hpost
     obtain ⟨l₂, k₂⟩ := b₁.reads (m := m) (k := 0) (v := 2) (by decide) rfl (by decide)
     refine ⟨_, rfl, l₂, ok, fun o w st₃ ho₃ hs₃ => ⟨trivial, ?_⟩⟩
@@ -595,7 +596,7 @@ theorem twice_accepted (m : Mach) : SafeAccepted (dom table noResult) (Ext.empty
     obtain ⟨l₃, k₃⟩ := round b₁ (D := 1) (v := 0) (by decide) rfl (by decide)
     refine ⟨_, rfl, l₃, ok, fun o w st₄ _ hs₄ => ⟨trivial, ?_⟩⟩
     obtain ⟨rfl, a₄, p₄, f₄⟩ := k₃ o w st₄ hs₄
-    refine ⟨crossing, _, ⟨_, rfl, rfl⟩, rfl, a₄, fun _ => ok, (show crossing.Param from (0 : Nat)), p₄, fun _ => id, fun i h st₅ _ hpost _ => ?_⟩
+    refine ⟨crossing, _, ⟨_, rfl, rfl⟩, rfl, a₄, fun _ => ok, (show crossing.Param from (0 : Nat)), p₄, fun _ => id, fun i h st₅ _ hpost _ _ => ?_⟩
     have b₂ := f₄ i h st₅ hpost
     obtain ⟨l₅, k₅⟩ := b₂.reads (m := m) (k := 1) (v := 7) (by decide) rfl (by decide)
     refine ⟨_, rfl, l₅, ok, fun o w st₆ ho₆ hs₆ => ⟨trivial, ?_⟩⟩

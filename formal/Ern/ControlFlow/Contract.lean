@@ -5,6 +5,7 @@ import Ern.ControlFlow.Channel
 # Public contracts of functions (B4.2, DS-B4-1; B4.3)
 
 * `Rec.of`, `Past`: the actual operations of an activation, from its O6 on, those of its nested calls included;
+* `Paced`: the actual states between two operations of an activation, which the steps of the others separate;
 * `Halt`, `Reply`: the stops of the fragment, apart from the outcomes that give the control back. A rejection is none of them, and a cut of an execution is
   neither (B1.2, B4.4.3);
 * `Eligibility`: what an interface declares on transferability, shareability, waiting and completion (B4.3, last row; OB-C07);
@@ -12,6 +13,7 @@ import Ern.ControlFlow.Channel
 * `Pact`: the contract of a function: its public signature, its logical parameters, a precondition on the state before the O6, a relation on every prefix, a
   classification of the stops, and a relation on the state after the O7, indexed by the outcome;
 * `Dependence`, `Allowance`: what a contract declares of the dependences that each outcome can leave (`Pact.bound`), and none if it declares nothing;
+* `TaskUse`, `Task`, `Crew`: the contract of a function that a launch starts, and what the tasks of a history can leave or stop, which their launcher declares;
 * `Table`: the contracts that the judgment of a program reads, with the interference that it allows.
 
 | B4.3, public information | Component |
@@ -52,6 +54,32 @@ theorem brings_recorded {P : Program Θ X} {q : Ctl Θ X} {d : Demand Θ} (hr : 
 
 /-- The record of the operation `d` of context `c`. -/
 def Rec.of (c : Nat) (d : Demand Θ) (o : Obs) (st st' : Shared) : Rec Θ X := ⟨.op c (.core d) o (labels st c d o) (d.fresh st.S), st, st'⟩
+
+/-- The record is a successful request between its actual states (B1.2; B4.3). -/
+def Rec.Genuine (r : Rec Θ X) : Prop := ∃ (c : Nat) (d : Demand Θ) (o : Obs) (w : Edge × Option LVal), r = Rec.of c d o r.pre r.post ∧ Succ c d r.pre o w r.post
+
+/-- **The states between the operations of an activation** (B4.3, "Prefix effects"; B7.1; B7.14): `Paced R st h s`, from the state `st` the activation has done the operations `h`, each a successful request between its actual states, and the state is now `s`; between two of them the others have made
+steps that `R` permits. Nothing is compared to the state of the entry but through these steps. -/
+inductive Paced (R : Shared → Shared → Prop) (st : Shared) : Past Θ X → Shared → Prop where
+  | start : Paced R st [] st
+  | wait {h : Past Θ X} {s s' : Shared} : Paced R st h s → R s s' → Paced R st h s'
+  | done {h : Past Θ X} {r : Rec Θ X} : r.Genuine → Paced R st h r.pre → Paced R st (h ++ [r]) r.post
+
+theorem Paced.append {R : Shared → Shared → Prop} {st s s' : Shared} {h h' : Past Θ X} (h₁ : Paced R st h s) (h₂ : Paced R s h' s') : Paced R st (h ++ h') s' := by
+  induction h₂ with
+  | start => rw [List.append_nil]; exact h₁
+  | wait _ hr ih => exact .wait ih hr
+  | done hg _ ih => rw [← List.append_assoc]; exact .done hg ih
+
+theorem Paced.mono {R R' : Shared → Shared → Prop} (hR : ∀ s s', R s s' → R' s s') {st s : Shared} {h : Past Θ X} (h₁ : Paced R st h s) : Paced R' st h s := by
+  induction h₁ with
+  | start => exact .start
+  | wait _ hr ih => exact .wait ih (hR _ _ hr)
+  | done hg _ ih => exact .done hg ih
+
+/-- One more operation, which has succeeded from the current state. -/
+theorem Paced.op {R : Shared → Shared → Prop} {st s s' : Shared} {h : Past Θ X} (hp : Paced R st h s) {c : Nat} {d : Demand Θ} {o : Obs} {w : Edge × Option LVal} (hs : Succ c d s o w s') : Paced R st (h ++ [Rec.of c d o s s']) s' :=
+  .done (r := Rec.of c d o s s') ⟨c, d, o, w, rfl, hs⟩ hp
 
 /-- The stops of the represented fragment (B1-D01, B4.3): a defined global stop, that of a `trap` that a plan executes, or the exhaustion of the stack before the O6 of a call
 (B5.7.1). A contract classifies the first one only: no interface can refuse the second one (`Engaged.Halts`). -/
@@ -210,6 +238,10 @@ structure TaskUse where
 /-- The identity of the context that the creation gives. -/
 def TaskUse.ctx (u : TaskUse) : Nat := u.before.S.C.length
 
+/-- The first root authority and the first place of the initial frame of the context (B7.5; S2 C4). -/
+def TaskUse.auth (u : TaskUse) : Nat := u.before.S.A.length
+def TaskUse.place (u : TaskUse) : Nat := u.before.S.P.length
+
 variable (Θ X) in
 /-- **The public contract of a function that a launch starts** (B7.1; B6.15.2). Its relations on the signature, the entry, the prefixes, the stops, the end and the bound are those of `pact`, read with the
 creator, the operands and the state before the creation: the precondition is that of the launch, and the outcome is `Reply.returned`, at the C7. The logical parameters are a function of the same data. The rest says
@@ -227,6 +259,59 @@ structure Task where
   needs : pact.Param → Nat → Entering → Shared → List (Nat × Mode) := fun _ _ _ _ => []
   returns : List Nat := []
 
+namespace Task
+variable (K : Task Θ X) (u : TaskUse)
+
+/-- The logical parameters of a use, which the creation fixes. -/
+def Lam : K.pact.Param := K.param u.creator u.args u.before
+
+/-- The stop is permitted after the history `h` of the task: a `trap` if the contract permits it, and the exhaustion of the stack in every case (B4.3; B5.7.1). -/
+def Halts (h : Past Θ X) : Halt → Prop
+  | .trap => K.pact.halts (K.Lam u) u.creator u.args u.before h .trap
+  | .exhausted => True
+
+/-- What the task can leave to a survivor, at every moment of its life and after it (B7.1; B7.10; B4.7.2). -/
+def Bound : Allowance := K.pact.bound .returned (K.Lam u) u.creator u.args u.before
+
+end Task
+
+variable (Θ X) in
+/-- The contracts of the functions that a launch can start (B7.1; B6.15.2), and the created contexts, each with the use of its contract. -/
+structure Crew where
+  tasks : Nat → Option (Task Θ X) := fun _ => none
+  cast : Nat → Option TaskUse := fun _ => none
+
+/-- The operation creates the context `d` (B7.3, B7.5). -/
+def Rec.Creates (r : Rec Θ X) (d : Nat) : Prop := match r.act with
+  | .op _ _ _ _ n => n = some d
+  | _ => False
+
+namespace Crew
+variable (W : Crew Θ X)
+
+/-- The operations `h` have launched the context `d`, for this use of its contract (B7.1). -/
+def Sent (h : Past Θ X) (d : Nat) (u : TaskUse) (K : Task Θ X) : Prop := (∃ r ∈ h, r.Creates d) ∧ W.cast d = some u ∧ W.tasks u.fn = some K
+
+/-- **The effects of the launched tasks are declared** (B4.7.2; B7.1; B7.10): the bound `B` contains what the contract of each task that the operations `h` have launched can leave to a survivor of the state `st`, whether this task lives or has ended.
+A task declares those of the tasks that it launches in the same way. -/
+def Declares (h : Past Θ X) (st : Shared) (B : Allowance) : Prop := ∀ d u K, W.Sent h d u K → ∀ s x, (∀ q, s = .place q → q < st.S.P.length) → K.Bound u s x → B s x
+
+/-- One of the tasks that the operations `h` have launched may stop the program (B1-D01; B5.9.3): its contract permits a `trap` after some history, for its own body or for the tasks that it launches. -/
+def MayTrap (h : Past Θ X) : Prop := ∃ d u K h', W.Sent h d u K ∧ K.Halts u h' .trap
+
+/-- Without a launch in the history there is nothing to declare. -/
+theorem declares_none {W : Crew Θ X} {h : Past Θ X} (hn : ∀ r ∈ h, ∀ d, ¬ r.Creates d) {st : Shared} {B : Allowance} : W.Declares h st B :=
+  fun d _ _ ⟨⟨r, hr, hd⟩, _⟩ => absurd hd (hn r hr d)
+
+/-- Without a contract of task neither. -/
+theorem declares_bare {W : Crew Θ X} (hn : ∀ f, W.tasks f = none) {h : Past Θ X} {st : Shared} {B : Allowance} : W.Declares h st B :=
+  fun _ u _ ⟨_, _, hK⟩ => by rw [hn u.fn] at hK; cases hK
+
+theorem mayTrap_bare {W : Crew Θ X} (hn : ∀ f, W.tasks f = none) {h : Past Θ X} : ¬ W.MayTrap h :=
+  fun ⟨_, u, _, _, ⟨_, _, hK⟩, _⟩ => by rw [hn u.fn] at hK; cases hK
+
+end Crew
+
 variable (Θ X) in
 /-- The resolved contracts of a program, by the name of the function, and the interference that the judgment allows around a context (B4.3, B1.7). -/
 structure Table where
@@ -238,5 +323,8 @@ structure Table where
   tasks : Nat → Option (Task Θ X) := fun _ => none
   /-- The created contexts, each with the use of its contract (B7.1): a logical parameter of the judgment, for which every value is admitted. On an execution it is read on the actual creations. -/
   cast : Nat → Option TaskUse := fun _ => none
+
+/-- The tasks of a table. -/
+def Table.crew (T : Table Θ X) : Crew Θ X := ⟨T.tasks, T.cast⟩
 
 end Ern.ControlFlow

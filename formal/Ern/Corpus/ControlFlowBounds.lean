@@ -123,13 +123,17 @@ theorem p5 : Derives (tops pacts₄) (Ext.empty Θc) m 0 B₄ (.run (op1 (.deriv
 
 /-- With an empty bound, the receiver has no dependency after the return: the state of the caller is as before the call. -/
 theorem freed {t : Entering} {st₁ st₂ : Shared} {h : Past Θc Empty} {i : Reply} {a q b x : Nat} (ht : Tied t st₁ a q b x) (hp : freeing.post () 0 t st₁ i h st₂)
-    (hc : freeing.Settles () 0 t st₁ i h st₂) : Settled Θc st₁ 0 [a, b] (fun _ => False) st₂ := by
+    (hc : freeing.Settles {} () 0 t st₁ i h st₂) (hpc : Paced (fun s s' => s' = s) st₁ h st₂) : Settled Θc st₁ 0 [a, b] (fun _ => False) st₂ := by
   obtain rfl := ht.args
   obtain ⟨hu, hs⟩ := hp.2 a q (.head _)
   have hlt := ht.cells.1.lt
   refine hs (List.eq_nil_iff_forall_not_mem.2 fun y hy => ?_)
-  rcases hc.1.place q q (.anchor y) ⟨hlt, hu⟩ (.inl ⟨Nat.lt_of_lt_of_le hlt hp.1.len, .inl rfl⟩) hy with ⟨-, x₀, hr, -⟩ | ⟨_, -, -, _, -, h⟩
-  · rw [ht.calm.quiet.deps q] at hr; cases hr
+  have hids : IdsBound st₁.S := idsBound_of_deps ht.calm.kernel fun q x hx => by rw [ht.calm.quiet.deps q] at hx; cases hx
+  rcases hc.covers.place q q (.anchor y) ⟨hlt, hu⟩ (.inl ⟨Nat.lt_of_lt_of_le hlt hp.1.len, .inl rfl⟩) hy with ⟨hr, -⟩ | hr | ⟨_, -, -, _, -, h⟩
+  · have hr : y ∈ st₁.S.D q := hr.own
+    rw [ht.calm.quiet.deps q] at hr; cases hr
+  · obtain ⟨-, x₀, hr, -⟩ := (untouched_alone (wΘ_dd _) ht.calm.kernel hids hpc).2.2.2 hr
+    rw [ht.calm.quiet.deps q] at hr; cases hr
   · exact h
 
 theorem p6 : Derives (tops pacts₄) (Ext.empty Θc) m 0 B₅ (.run (.call (ties.call tie))) (one (fun pt => ∃ s, pt.env 40 = some (.desig s 1) ∧ 4 < s ∧
@@ -144,7 +148,7 @@ theorem p6 : Derives (tops pacts₄) (Ext.empty Θc) m 0 B₅ (.run (.call (ties
     · rw [List.mem_singleton.1 hp]; exact htw.loan.idle, ⟨hl.item.cell, htw.loan.item.cell⟩, by decide⟩
   refine ⟨⟨[(0, .desig t 2), (1, .desig b 1)], [], none⟩, (),
     by show Call.bound pt.env (ties.call tie) = _; simp [Call.bound, Site.call, ties, Site.yielded, Site.modeOf, tie, capture, desigsOf, Opd.eval, h43, h44],
-    ⟨⟨.refl _, fun v hv => ?_, rfl, rfl⟩, fun k hk => ?_, nofun, ?_, fun s hp => encap_of_no_entry hs.lib hp⟩, ⟨t, 2, b, 1, hT⟩, fun _ h => h, fun i h' st' _ hp hc => ?_⟩
+    ⟨⟨.refl _, fun v hv => ?_, rfl, rfl⟩, fun k hk => ?_, nofun, ?_, fun s hp => encap_of_no_entry hs.lib hp⟩, ⟨t, 2, b, 1, hT⟩, fun _ h => h, fun i h' st' _ hp hc hpc => ?_⟩
   · simp at hv; rcases hv with rfl | rfl <;> exact rfl
   · have hk : k ∈ [(⟨t, 2, .modify, some leaf1⟩ : ReborrowBinding), ⟨b, 1, .observe, some leaf1⟩] := hk
     simp at hk
@@ -156,7 +160,7 @@ theorem p6 : Derives (tops pacts₄) (Ext.empty Θc) m 0 B₅ (.run (.call (ties
     rcases ha with rfl | rfl
     · exact hl.origin (by simp; omega)
     · exact ⟨_, s, htw.loan.record, rfl, rfl, rfl, nofun⟩
-  · have g := freed hT hp hc
+  · have g := freed hT hp hc hpc
     have hb := hd.back (vX := none) (vT := none) (vD := none) (vY := some 1) g (fun a ha => by simp at ha; omega) (.inl ⟨id, rfl⟩) (.inl ⟨id, rfl⟩) (.inl ⟨id, rfl⟩) (.inl ⟨id, rfl⟩)
     refine ⟨s, h40, hs4, ?_, ?_⟩
     · simpa [show s ≠ t by omega, show s ≠ b by omega] using hb
@@ -277,7 +281,7 @@ theorem loose_verified (m : Mach) : Verified { pacts := pacts₄, rely := fun _ 
   obtain ⟨a, q, b, x, hT⟩ := hpre
   obtain rfl := hT.args
   refine ⟨uses pacts₄ (use₄ c a q b x st), N₀ st c a b, one (N₁ st c a b), [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, loose_codes hT.calm, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_,
-    fun L h hm hd => hd h hm, fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
+    fun L h hm hd => hd h hm, fun L h hm hd => hd h hm, fun _ _ _ _ ht => absurd ht (Crew.mayTrap_bare fun _ => rfl), fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp hpc => ?_⟩
   · replace hs : Succ c (.enter [a, b] loose.frame : Demand Θc) st o w st' := hs
     obtain ⟨g₁, g₂, -⟩ := enters (T := fun _ => False) (F := loose) (by decide) (n := 1) rfl rfl (by decide) hT.calm hs
     exact ⟨⟨_, rfl, Within.snoc .nil fun _ _ ha => ha.elim⟩, ⟨g₁, fun d hd => (succ_live (by exact trivial) hs d).1 hd⟩, (g₂ 0 (by decide)).1⟩
@@ -286,7 +290,7 @@ theorem loose_verified (m : Mach) : Verified { pacts := pacts₄, rely := fun _ 
   · cases hB
     obtain ⟨-, hsi, hl⟩ := hp
     obtain ⟨g₁, g₂⟩ := leaves hT.calm hsi hT.idle had.check.callerLive
-    refine ⟨g₁, fun o w st' hs => ⟨.returned, rfl, ⟨(g₂ o w st' hs).1.grown, fun a' q' hm => ⟨?_, fun _ => (g₂ o w st' hs).1⟩⟩, covers_settled (g₂ o w st' hs).1, nofun⟩⟩
+    refine ⟨g₁, fun o w st' hs => ⟨.returned, rfl, ⟨(g₂ o w st' hs).1.grown, fun a' q' hm => ⟨?_, fun _ => (g₂ o w st' hs).1⟩⟩, (g₂ o w st' hs).1.settles undue (hpc.op hs)⟩⟩
     simp at hm
     obtain ⟨rfl, rfl⟩ := hm
     refine (g₂ o w st' hs).1.usable hT.calm.quiet ?_
