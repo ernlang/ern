@@ -303,20 +303,20 @@ theorem secluded_untaken (hk : KInvCA st.S) (hs : Secluded st.S c x) (hac : a �
   | _ => exact ⟨id, id⟩
 
 /-- **What a step creates derives from what its context exercises, or from what a mutex stores** (S1 §60, §61, §71, §72; S2 C4, C15): a new authority is a root, or the current frame of the acting context holds it, and its origin is exercised by this frame, or, for the grant of an acquisition, is in the slot of the value. -/
-theorem succ_new (hs : Succ a d st o w st') {b : Nat} {z : Authority} (hb : st.S.A.length ≤ b) (hz : st'.S.A[b]? = some z) : z.origin = none ∨ ∃ s, z.origin = some s ∧ ((∃ m, (st.S.view a).ExercisableAt s m) ∨ ∃ l, HeldBy st.S s l) ∧ z.holder = .frame (st.S.view a).top ∧ st'.S.C = st.S.C := by
+theorem succ_new (hs : Succ a d st o w st') {b : Nat} {z : Authority} (hb : st.S.A.length ≤ b) (hz : st'.S.A[b]? = some z) : z.origin = none ∨ ∃ s, z.origin = some s ∧ ((∃ m, (st.S.view a).ExercisableAt s m) ∨ ∃ m sh, d = .mutex (.acquire m sh) ∧ guardOf Θ.L st.S m.2 = some s) ∧ z.holder = .frame (st.S.view a).top ∧ st'.S.C = st.S.C := by
   obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
   have grown : st'.S.A.length = st.S.A.length → False := fun e => by have := lt_of_getElem? hz; omega
-  have append : ∀ l : List Authority, st'.S.A = st.S.A ++ l → (∀ z ∈ l, z.origin = none ∨ ∃ s, z.origin = some s ∧ ((∃ m, (st.S.view a).ExercisableAt s m) ∨ ∃ l, HeldBy st.S s l) ∧ z.holder = .frame (st.S.view a).top ∧ st'.S.C = st.S.C) →
-      z.origin = none ∨ ∃ s, z.origin = some s ∧ ((∃ m, (st.S.view a).ExercisableAt s m) ∨ ∃ l, HeldBy st.S s l) ∧ z.holder = .frame (st.S.view a).top ∧ st'.S.C = st.S.C := fun l e hl => by
+  have append : ∀ l : List Authority, st'.S.A = st.S.A ++ l → (∀ z ∈ l, z.origin = none ∨ ∃ s, z.origin = some s ∧ ((∃ m, (st.S.view a).ExercisableAt s m) ∨ ∃ m sh, d = .mutex (.acquire m sh) ∧ guardOf Θ.L st.S m.2 = some s) ∧ z.holder = .frame (st.S.view a).top ∧ st'.S.C = st.S.C) →
+      z.origin = none ∨ ∃ s, z.origin = some s ∧ ((∃ m, (st.S.view a).ExercisableAt s m) ∨ ∃ m sh, d = .mutex (.acquire m sh) ∧ guardOf Θ.L st.S m.2 = some s) ∧ z.holder = .frame (st.S.view a).top ∧ st'.S.C = st.S.C := fun l e hl => by
     rw [e, List.getElem?_append_right hb] at hz; exact hl z (List.mem_of_getElem? hz)
-  have same : st'.S.A = st.S.A → z.origin = none ∨ ∃ s, z.origin = some s ∧ ((∃ m, (st.S.view a).ExercisableAt s m) ∨ ∃ l, HeldBy st.S s l) ∧ z.holder = .frame (st.S.view a).top ∧ st'.S.C = st.S.C := fun e => (grown (by rw [e])).elim
+  have same : st'.S.A = st.S.A → z.origin = none ∨ ∃ s, z.origin = some s ∧ ((∃ m, (st.S.view a).ExercisableAt s m) ∨ ∃ m sh, d = .mutex (.acquire m sh) ∧ guardOf Θ.L st.S m.2 = some s) ∧ z.holder = .frame (st.S.view a).top ∧ st'.S.C = st.S.C := fun e => (grown (by rw [e])).elim
   have entered : ∀ {ps : List Nat} {ls₀ : LocalShape}, EnterPreC st.S a ps ls₀ → st'.S = enterEffC st.S a ps ls₀ → z.origin = none := by
     intro ps ls₀ hpre e
     have he := enterEffC_effect hpre
     rw [← e] at he
     exact (he.roots b z hb hz).2.1
-  have ended : st'.S.A = (exitEff (st.S.view a)).A → z.origin = none ∨ ∃ s, z.origin = some s ∧ ((∃ m, (st.S.view a).ExercisableAt s m) ∨ ∃ l, HeldBy st.S s l) ∧ z.holder = .frame (st.S.view a).top ∧ st'.S.C = st.S.C := fun e => (grown (by rw [e]; show (mapI _ 0 _).length = _; rw [length_mapI]; rfl)).elim
-  have released : ∀ x, st'.S.A = (releaseEff (st.S.view a) x).A → z.origin = none ∨ ∃ s, z.origin = some s ∧ ((∃ m, (st.S.view a).ExercisableAt s m) ∨ ∃ l, HeldBy st.S s l) ∧ z.holder = .frame (st.S.view a).top ∧ st'.S.C = st.S.C := fun x e => (grown (by
+  have ended : st'.S.A = (exitEff (st.S.view a)).A → z.origin = none ∨ ∃ s, z.origin = some s ∧ ((∃ m, (st.S.view a).ExercisableAt s m) ∨ ∃ m sh, d = .mutex (.acquire m sh) ∧ guardOf Θ.L st.S m.2 = some s) ∧ z.holder = .frame (st.S.view a).top ∧ st'.S.C = st.S.C := fun e => (grown (by rw [e]; show (mapI _ 0 _).length = _; rw [length_mapI]; rfl)).elim
+  have released : ∀ x, st'.S.A = (releaseEff (st.S.view a) x).A → z.origin = none ∨ ∃ s, z.origin = some s ∧ ((∃ m, (st.S.view a).ExercisableAt s m) ∨ ∃ m sh, d = .mutex (.acquire m sh) ∧ guardOf Θ.L st.S m.2 = some s) ∧ z.holder = .frame (st.S.view a).top ∧ st'.S.C = st.S.C := fun x e => (grown (by
     rw [e]; unfold releaseEff
     split
     · exact List.length_set ..
@@ -338,7 +338,7 @@ theorem succ_new (hs : Succ a d st o w st') {b : Nat} {z : Authority} (hb : st.S
       | none => exact same (by rw [hS]; simp only [effS, hg])
       | some g =>
         refine append [_] (by rw [hS]; simp only [effS, hg]; rfl) fun z hz => ?_
-        rw [List.mem_singleton.1 hz]; exact .inr ⟨g, rfl, .inr (guardOf_stored hg), rfl, by rw [hS]; simp only [effS, hg]; rfl⟩
+        rw [List.mem_singleton.1 hz]; exact .inr ⟨g, rfl, .inr ⟨m, s, rfl, hg⟩, rfl, by rw [hS]; simp only [effS, hg]; rfl⟩
   | finish => exact ended (by rw [hS]; rfl)
   | derive x p md | bootDerive x p md =>
     refine append [_] (by rw [hS]; rfl) fun z hz => ?_
@@ -392,6 +392,7 @@ theorem secluded_step (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ a d st 
       · rw [show st'.S.flat.ancs b = [] from chain_none (by unfold S3.org; rw [show st'.S.flat.A[b]? = some z' from hz']; exact ho)] at hb; cases hb
       · have horg : st'.S.flat.org b = some s := by unfold S3.org; rw [show st'.S.flat.A[b]? = some z' from hz']; exact ho
         rw [show st'.S.flat.ancs b = s :: st'.S.flat.ancs s from chain_cons horg (hk'.1.1.2.origins b z' s hz' ho)] at hb
+        have hsrc := hsrc.imp_right fun ⟨_, _, _, h⟩ => guardOf_stored h
         have hsa : st.S.flat.Active s := by
           rcases hsrc with ⟨m, h⟩ | ⟨l, y₀, h₁, h₂, -⟩
           · cases h with

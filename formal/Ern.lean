@@ -80,6 +80,7 @@ import Ern.ControlFlow.Alpha
 import Ern.ControlFlow.AlphaJudge
 import Ern.ControlFlow.AlphaPlan
 import Ern.ControlFlow.AlphaVerdict
+import Ern.ControlFlow.Ascent
 import Ern.ControlFlow.Assign
 import Ern.ControlFlow.Attributed
 import Ern.ControlFlow.Awaited
@@ -127,6 +128,7 @@ import Ern.ControlFlow.Foreign
 import Ern.ControlFlow.Governed
 import Ern.ControlFlow.Graph
 import Ern.ControlFlow.Handling
+import Ern.ControlFlow.HeadLink
 import Ern.ControlFlow.Heads
 import Ern.ControlFlow.Hidden
 import Ern.ControlFlow.Hygiene
@@ -342,6 +344,7 @@ import Ern.Corpus.ControlFlowRunning
 import Ern.Corpus.ControlFlowScenes
 import Ern.Corpus.ControlFlowSchedules
 import Ern.Corpus.ControlFlowScope
+import Ern.Corpus.ControlFlowScripts
 import Ern.Corpus.ControlFlowSeated
 import Ern.Corpus.ControlFlowSelected
 import Ern.Corpus.ControlFlowSelections
