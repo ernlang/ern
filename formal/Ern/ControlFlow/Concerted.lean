@@ -1,5 +1,6 @@
 import Ern.ControlFlow.Concert
 import Ern.ControlFlow.Outcomes
+import Ern.ControlFlow.Remitted
 
 /-!
 # Correctness of the composition on the executions (B7.1, B1.7, B1.8)
@@ -79,12 +80,13 @@ theorem run_enrolled {s s' : RunState (Ctl Θ Empty)} {h : Trail Θ} (hr : Run (
 
 /-! ## A context on its open invocations -/
 
-/-- **The control of `c` stands on its open invocations** (B1.7, B4.3), above the layer of its own operations `rs` since the start of its judgment; the domain of its judgment has the contracts and the created contexts of the table, and its facts are kept by the interference of the table. -/
+/-- **The control of `c` stands on its open invocations** (B1.7, B4.3), above the layer of its own operations `rs` since the start of its judgment; the domain of its judgment has the contracts and the created contexts of the table, and its facts are kept by the interference of the table. The results of its open invocations are where their contracts expect them (B4.6.2–3). -/
 structure Follower (T : Table Θ Empty) (m : Mach) (c : Nat) (D₀ : Dom Θ Empty) (Out₀ : Outs D₀) (rs : List (Rec Θ Empty)) (σ : Config (Ctl Θ Empty)) (os : List (OpenCall Θ)) : Prop where
   follows : D₀.Follows T
   rely : ∀ s s', T.rely c s s' → D₀.rely c s s'
   holding : Holding T m c D₀ Out₀ [.entered (rs.filter (·.ownOp c))] σ os
   tracked : Tracked T.crew c rs os
+  results : ∃ base, Resulting c os σ base
 
 section
 variable {T : Table Θ Empty} {c : Nat} {D₀ : Dom Θ Empty} {Out₀ : Outs D₀} {rs : List (Rec Θ Empty)} {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} {os : List (OpenCall Θ)}
@@ -92,7 +94,7 @@ variable {T : Table Θ Empty} {c : Nat} {D₀ : Dom Θ Empty} {Out₀ : Outs D�
 theorem Follower.step (hf : Follower T m c D₀ Out₀ rs σ os) (hdd : DDSound Θ.ks.toK) (hv : TableOK T m P) (h : Step P (Ext.empty Θ) m σ a (.running σ')) (hR : a.ctx ≠ c → T.rely c σ.st σ'.st)
     (hρ : Enrolled T.cast P c [(σ, a)]) : ∃ os', Follower T m c D₀ Out₀ (rs ++ [⟨a, σ.st, σ'.st⟩]) σ' os' := by
   obtain ⟨os', h₁, h₂⟩ := modular_step_at hdd hf.follows hf.rely hv (.inr ⟨_, rfl⟩) hf.holding h hR hρ
-  refine ⟨os', hf.follows, hf.rely, ?_, .snoc hf.tracked h₂⟩
+  refine ⟨os', hf.follows, hf.rely, ?_, .snoc hf.tracked h₂, hf.results.imp fun _ hb => resulting_at hdd hv hf.holding h₁ h h₂ hb⟩
   rw [List.filter_append]
   unfold based at h₁
   split at h₁
@@ -404,7 +406,7 @@ theorem Undertaken.starts {F : Func Θ Empty} (hV : Undertaken T (Ext.empty Θ) 
     (hq : σ.Q st.S.C.length = some (F.launched st.S.A.length st.S.P.length t)) : Servant T m P st.S.C.length ⟨F.name, c, t, st⟩ K [] σ := by
   obtain ⟨Dₑ, A, Out, O, hU⟩ := hV.undertakes ⟨F.name, c, t, st⟩ rfl hcast hb hpre has hk
   subst hσ
-  refine ⟨⟨F, Dₑ, A, Out, O, [], hF, hU, ⟨hU.pacts, hU.rely, ⟨hl, hk', ?_, fun q hq' => .inl ?_⟩, .nil⟩, .wait .start (.inr ⟨rfl, o, w, hs⟩)⟩, fun q hq' => ?_⟩
+  refine ⟨⟨F, Dₑ, A, Out, O, [], hF, hU, ⟨hU.pacts, hU.rely, ⟨hl, hk', ?_, fun q hq' => .inl ?_⟩, .nil, ⟨_, resulting_start fun q hq' => by cases hq.symm.trans hq'; rfl⟩⟩, .wait .start (.inr ⟨rfl, o, w, hs⟩)⟩, fun q hq' => ?_⟩
   · exact hl.known hq
   · cases Option.some.inj (hq.symm.trans hq')
     refine ⟨trivial, .entry rfl ?_⟩
@@ -843,7 +845,7 @@ theorem concerted_run {D : Roster → Dom Θ Empty} (hS : SafeConcurrent N D (Ex
           refine .inr ⟨hlv, hk', hids', hlib', hinv, fun d hd hl => absurd (none₀ d hd) hl, hcf, fun r hr c hc => ?_, fun q hq => by rw [(own₀ hq).2]; nofun, ⟨_, [], [], (List.append_nil _).symm, fun r hr => (how' r hr).2, ?_⟩, fun d hd hq => ?_, fun d hd => ?_⟩
           · cases (how' r hr).1 c hc
             exact lifeOf_ne_none.2 (by show 0 < st'.S.C.length; omega)
-          · refine ⟨⟨(D ρ).follows, fun _ _ h => h, ⟨hlv, hk', ?_, fun q hq => .inl ?_⟩, .nil⟩, fun q hq hd => ?_, nofun, Crew.governed_nil⟩
+          · refine ⟨⟨(D ρ).follows, fun _ _ h => h, ⟨hlv, hk', ?_, fun q hq => .inl ?_⟩, .nil, ⟨_, resulting_start fun q hq => by rw [(own₀ hq).2]⟩⟩, fun q hq hd => ?_, nofun, Crew.governed_nil⟩
             · exact lifeOf_ne_none.2 (by show 0 < st'.S.C.length; omega)
             · obtain ⟨-, rfl⟩ := own₀ hq
               refine ⟨trivial, .entry rfl ?_⟩

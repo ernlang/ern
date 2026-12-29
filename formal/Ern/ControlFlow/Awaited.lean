@@ -52,19 +52,19 @@ def Awaited (os : List (OpenCall Θ)) (q : Ctl Θ Empty) (st : Shared) : Prop :=
     Destined st.S d.1 x.1.frame d.2 ∧ SameLeaves Θ x.1.st st d.2 ∧ ∀ l ∈ region x.1.st.S d.2, l ∈ region st.S d.2
 
 /-- **A transition of any context keeps the destinations** (B4.6.2–3; B4-O10): of the activation, whose request the judgment has shown disciplined, of its callees, and of the other
-contexts. An O6 gives the result authority to the new activation. -/
-theorem awaited_step (hdd : DDSound Θ.ks.toK) (hv : TableOK D₀.table m P) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} {os os' : List (OpenCall Θ)} {base : List Nat}
-    (hi : Holding D₀.table m c D₀ Out₀ b σ os) (hi' : Holding D₀.table m c D₀ Out₀ b' σ' os') (h : Step P (Ext.empty Θ) m σ a (.running σ'))
+contexts. An O6 gives the result authority to the new activation. The contracts are those of any table. -/
+theorem awaited_at {S : Table Θ Empty} (hdd : DDSound Θ.ks.toK) (hv : TableOK S m P) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} {os os' : List (OpenCall Θ)} {base : List Nat}
+    (hi : Holding S m c D₀ Out₀ b σ os) (hi' : Holding S m c D₀ Out₀ b' σ' os') (h : Step P (Ext.empty Θ) m σ a (.running σ'))
     (ht : Turned T.crew c ⟨a, σ.st, σ'.st⟩ os os') {q q' : Ctl Θ Empty} (hq : σ.Q c = some q) (hq' : σ'.Q c = some q') (hu : q.phase.User) (hu' : q'.phase.User)
     (hs : σ.st.S.stk c = q.calls ++ base) (hs' : σ'.st.S.stk c = q'.calls ++ base) (hw : Awaited os q σ.st) : Awaited os' q' σ'.st := by
   have hE := Ext.empty_lawful (Θ := Θ) m
-  have hg : Stands D₀.table m c D₀ Out₀ b os q σ.st := by
+  have hg : Stands S m c D₀ Out₀ b os q σ.st := by
     rcases hi.stands q hq with ⟨-, h⟩ | ⟨h | h | h, -⟩
     · exact h
     · rw [h] at hu; exact hu.elim
     · rw [h] at hu; exact hu.elim
     · rw [h] at hu; exact hu.elim
-  have hg' : Stands D₀.table m c D₀ Out₀ b' os' q' σ'.st := by
+  have hg' : Stands S m c D₀ Out₀ b' os' q' σ'.st := by
     rcases hi'.stands q' hq' with ⟨-, h⟩ | ⟨h | h | h, -⟩
     · exact h
     · rw [h] at hu'; exact hu'.elim
@@ -252,6 +252,13 @@ theorem awaited_step (hdd : DDSound Θ.ks.toK) (hv : TableOK D₀.table m P) {σ
       · rw [hcalls, List.cons_append] at hnd
         exact absurd (List.mem_append_left base (hJf ▸ hzk)) (List.nodup_cons.1 hnd).1
       · exact hun J (by rw [hkont]; exact hJ) hJf
+
+/-- The same for the table of the judged domain. -/
+theorem awaited_step (hdd : DDSound Θ.ks.toK) (hv : TableOK D₀.table m P) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} {os os' : List (OpenCall Θ)} {base : List Nat}
+    (hi : Holding D₀.table m c D₀ Out₀ b σ os) (hi' : Holding D₀.table m c D₀ Out₀ b' σ' os') (h : Step P (Ext.empty Θ) m σ a (.running σ'))
+    (ht : Turned T.crew c ⟨a, σ.st, σ'.st⟩ os os') {q q' : Ctl Θ Empty} (hq : σ.Q c = some q) (hq' : σ'.Q c = some q') (hu : q.phase.User) (hu' : q'.phase.User)
+    (hs : σ.st.S.stk c = q.calls ++ base) (hs' : σ'.st.S.stk c = q'.calls ++ base) (hw : Awaited os q σ.st) : Awaited os' q' σ'.st :=
+  awaited_at hdd hv hi hi' h ht hq hq' hu hu' hs hs' hw
 
 /-- **The result authorities and the destinations on every prefix** (B4.6.2–3; B4-O10; B8.2.2): for a judged plan, each open invocation that has not delivered its result holds its
 result authority alone on the leaves of its destination, which are usable, with the initialization, the content and the absence of pin that they had before its O6. The steps

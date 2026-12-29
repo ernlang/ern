@@ -306,7 +306,7 @@ theorem transfers_exclude {k : K} {fin : S3} {reg : SyncReg} {l : Nat} (hac : c 
       rwa [footprint_congr hlen hpar] at this
 
 /-- A creation by another context takes no leaf on which `c` has a capability (S2 C5, C45). -/
-theorem launch_excludes (hk : KInvCA st.S) {ps : List Nat} {s : UnitShape} {vs : List (Nat × Nat × Nat)} (hpre : KPre a (.launch ps s vs : Demand Θ) st) (hac : c ≠ a) {l : Nat} (hc : cap st.S st.L.reg c l ≠ none) :
+theorem launch_excludes (hk : KInvCA st.S) {reg : SyncReg} {ps : List Nat} {s : UnitShape} {vs : List (Nat × Nat × Nat)} (hpre : KPre a (.launch ps s vs : Demand Θ) st) (hac : c ≠ a) {l : Nat} (hc : cap st.S reg c l ≠ none) :
     ∀ v ∈ boards st.S vs, l ∉ region (Placing st.S (s.at st.S.P.length)) v.1 := by
   intro v hv hl
   have hvs : boards st.S vs ≠ [] := fun e => by rw [e] at hv; cases hv
@@ -315,10 +315,10 @@ theorem launch_excludes (hk : KInvCA st.S) {ps : List Nat} {s : UnitShape} {vs :
   obtain ⟨hb₁, hb₂⟩ := launch_base hk hp
   have hcl : c < st.S.C.length := Nat.lt_of_not_le fun h => hc (cap_nil (by unfold SC.stk; rw [List.getElem?_eq_none h]))
   have hstk : ∀ f ∈ st.S.stk c, f ∈ (spawnCreate st.S a (s.at st.S.P.length)).stk c := fun f hf => by rw [spawnCreate, PreservationAux.spawn_stk, ite_eq_left hcl]; exact hf
-  have hr := enter_cap_mono (reg := st.L.reg) (s' := spawnCreate st.S a (s.at st.S.P.length)) (ps := []) (ls := s.at st.S.P.length) hk.1.1.1 hk.1.1.2 hac hp.creatorLive nofun hp.localsOK ⟨rfl, rfl⟩ hstk l
-  refine transfers_exclude (reg := st.L.reg) hac hp.transfers hb₁ hb₂ (fun e => hc ?_) v hv hl
+  have hr := enter_cap_mono (reg := reg) (s' := spawnCreate st.S a (s.at st.S.P.length)) (ps := []) (ls := s.at st.S.P.length) hk.1.1.1 hk.1.1.2 hac hp.creatorLive nofun hp.localsOK ⟨rfl, rfl⟩ hstk l
+  refine transfers_exclude (reg := reg) hac hp.transfers hb₁ hb₂ (fun e => hc ?_) v hv hl
   rw [e] at hr
-  cases h : cap st.S st.L.reg c l with
+  cases h : cap st.S reg c l with
   | none => rfl
   | some m => rw [h] at hr; cases m <;> exact absurd hr (by decide)
 
@@ -516,7 +516,7 @@ theorem transfers_anchors {q : Nat} : ∀ {vs : List (Nat × Nat)} {S : SC}, (�
       rw [this, List.append_nil]
 
 /-- **The anchors of a place that has a leaf on which `c` has a capability, after a step of another context** (B7.2.1–2; S1 §62–§65, §69, §73): its own list is the same, up to the substitutions of an O7. No O5, O4, O8, O3 nor O12 of another context reaches it. -/
-theorem foreign_anchors (hk : KInvCA st.S) (hs : Succ a d st o w st') (hac : c ≠ a) {q l : Nat} (hq : q < st.S.P.length) (hl : l ∈ region st.S q) (hc : cap st.S st.L.reg c l ≠ none) : Reanchored d st.S st'.S q := by
+theorem foreign_anchors (hk : KInvCA st.S) (hs : Succ a d st o w st') (hac : c ≠ a) {reg : SyncReg} {q l : Nat} (hq : q < st.S.P.length) (hl : l ∈ region st.S q) (hc : cap st.S reg c l ≠ none) : Reanchored d st.S st'.S q := by
   obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
   have hF := hk.1.1.1
   have hI : I1 st.S.flat := hk.1.2.1.1.1
@@ -627,7 +627,7 @@ theorem foreign_anchors (hk : KInvCA st.S) (hs : Succ a d st o w st') (hac : c �
         | some z => rw [show (st.S.view a).A[g.1]? = some z from hb] at this; exact .inl this
 
 /-- **The anchors of all the parts of a place, after a step of another context** (B7.2.1; S1 §44, `depsOf`): they are the same, up to the substitutions of an O7, if `c` has a capability on a leaf of each part. One protected leaf does not protect the whole place: another part can receive an O5. -/
-theorem foreign_depends (hk : KInvCA st.S) (hs : Succ a d st o w st') (hac : c ≠ a) {q : Nat} (hc : ∀ r, partOf st.S.P r q → ∃ l ∈ region st.S r, cap st.S st.L.reg c l ≠ none) : ∀ r, partOf st.S.P r q → Reanchored d st.S st'.S r := fun r hr =>
+theorem foreign_depends (hk : KInvCA st.S) (hs : Succ a d st o w st') (hac : c ≠ a) {reg : SyncReg} {q : Nat} (hc : ∀ r, partOf st.S.P r q → ∃ l ∈ region st.S r, cap st.S reg c l ≠ none) : ∀ r, partOf st.S.P r q → Reanchored d st.S st'.S r := fun r hr =>
   let ⟨_, hl, hcl⟩ := hc r hr
   foreign_anchors hk hs hac hr.1 hl hcl
 
