@@ -203,30 +203,13 @@ def boots (A : Fact Θ) : Nat → Shared → Prop
   | 0, st => Legal 0 (.bootEnter P.params P.locals : Demand Θ) st ∧ ∀ o w st', Succ 0 (.bootEnter P.params P.locals : Demand Θ) st o w st' → A [] ⟨P.entryEnv, none, st'⟩
   | r + 1, st => ∀ src rg md, P.prep[P.prep.length - (r + 1)]? = some (src, rg, md) → Legal 0 (.bootDerive src rg md : Demand Θ) st ∧ ∀ o w st', Succ 0 (.bootDerive src rg md : Demand Θ) st o w st' → boots A r st'
 
-/-- **A program whose start and entry have their precondition is accepted** (B1.7; B4.3), against the exact contracts of its functions. The formation of the program, of its sites and of its functions is apart. -/
-theorem accepted (hP : InitContract P) (hs : P.Sited) (hfun : ∀ f F, P.resolve f = some F → F.Formed ∧ Sited P.sigs F.body ∧ (∀ h ∈ F.sig.channel, ∃ s, F.Channeled h s) ∧
-      ∀ a p t, Fits (fun f => (P.resolve f).isSome = true) alone (F.code a p t)) (hch : P.Channeled) (hentry : Fits (fun f => (P.resolve f).isSome = true) alone P.entry) {k n : Nat}
-    (h : boots P (wp (inl P m Δ k (watchEntry P Δ)) (watchEntry P Δ) m 0 (fun f => (P.resolve f).isSome = true) n (.run P.entry) (finish P)) P.prep.length P.initShared) :
-    SafeAccepted (dom (pactsOf P m Δ) (watchEntry P Δ)) (Ext.empty Θ) m P := by
-  have hS : (fun f => (P.resolve f).isSome = true) = Known (pactsOf P m Δ) := by funext f; unfold Known pactsOf; rw [Option.isSome_map]
-  have hsigs : Table.sigs ⟨pactsOf P m Δ, fun _ s s' => s' = s⟩ = P.sigs := by
-    funext f; show ((P.resolve f).map _).map _ = _; rw [Option.map_map]; unfold Program.sigs
-    exact congrArg (fun g => (P.resolve f).map g) (funext fun F => pact_sig F)
-  let A : Fact Θ := wp (byPact (pactsOf P m Δ) (watchEntry P Δ) 0) (watchEntry P Δ) m 0 (Known (pactsOf P m Δ)) n (.run P.entry) (finish P)
-  have hA : ∀ L pt, wp (inl P m Δ k (watchEntry P Δ)) (watchEntry P Δ) m 0 (fun f => (P.resolve f).isSome = true) n (.run P.entry) (finish P) L pt → A L pt := fun L pt h => by
-    rw [hS] at h
-    exact wp_joins (J := Empty) (κ := fun j => j.elim) (fun cl Q₀ Q₁ Q hQ L pt g _ => joins (J := Empty) (k := fun j => j.elim) cl Q₀ Q₁ Q hQ L pt g fun j => j.elim) n (fun j => j.elim) _ _ _ (fun j => j.elim) (fun _ _ _ g _ => g) L pt h
-      fun j => j.elim
-  have hboots : ∀ r st, boots P _ r st → boots P A r st := fun r => by
-    induction r with
-    | zero => exact fun st h => ⟨h.1, fun o w st' hs => hA _ _ (h.2 o w st' hs)⟩
-    | succ r ih => exact fun st h src rg md hp => ⟨(h src rg md hp).1, fun o w st' hs => ih _ ((h src rg md hp).2 o w st' hs)⟩
-  refine ⟨hP, hs, fun f K hK => ?_, ⟨fun n _ pt => pt.env = (fun _ => none) ∧ pt.pay = none ∧ n ≤ P.prep.length ∧ boots P A (P.prep.length - n) pt.st, A, finish P none, outs alone (finish P), [], ⟨?_, ?_, ?_, ?_, ?_⟩,
-    (wp_derives n).1 _ alone _ (hS ▸ hentry), fun C' hC => (outs_some hC).2, fun w => rfl, fun _ h => nomatch h⟩, fun t ht k Rs pt hg => hg t.r ?_, hch⟩
-  · obtain ⟨F, hF, rfl⟩ := Option.map_eq_some_iff.1 hK
-    obtain ⟨h₁, h₂, h₃, h₄⟩ := hfun f F hF
-    exact ⟨F, hF, pact_verified h₁ (by rw [hsigs]; exact h₂) h₃ (hS ▸ h₄)⟩
-  · exact ⟨rfl, rfl, Nat.zero_le _, hboots _ _ h⟩
+/-- **A program whose start and entry have their precondition is accepted** (B1.7; B4.3), against contracts that its functions implement. The formation of the program and of its sites is apart. -/
+theorem accepted_by {pacts : Nat → Option (Pact Θ Empty)} {W : Watching Θ} (hW : ∀ t ∈ P.status, t.r ∈ W.dest) (hP : InitContract P) (hs : P.Sited) (hver : ∀ f K, pacts f = some K → ∃ F, P.resolve f = some F ∧ Verified ⟨pacts, fun _ s s' => s' = s⟩ (Ext.empty Θ) m K F)
+    (hch : P.Channeled) (hentry : Fits (Known pacts) alone P.entry) {n : Nat} (h : boots P (wp (byPact pacts W 0) W m 0 (Known pacts) n (.run P.entry) (finish P)) P.prep.length P.initShared) : SafeAccepted (dom pacts W) (Ext.empty Θ) m P := by
+  let A : Fact Θ := wp (byPact pacts W 0) W m 0 (Known pacts) n (.run P.entry) (finish P)
+  refine ⟨hP, hs, hver, ⟨fun n _ pt => pt.env = (fun _ => none) ∧ pt.pay = none ∧ n ≤ P.prep.length ∧ boots P A (P.prep.length - n) pt.st, A, finish P none, outs alone (finish P), [], ⟨?_, ?_, ?_, ?_, ?_⟩,
+    (wp_derives n).1 _ alone _ hentry, fun C' hC => (outs_some hC).2, fun w => rfl, fun _ h => nomatch h⟩, fun t ht k Rs pt hg => hg t.r (hW t ht), hch⟩
+  · exact ⟨rfl, rfl, Nat.zero_le _, h⟩
   · exact fun n pt st' h hr => by have hr : st' = pt.st := hr; subst hr; exact h
   · rintro i src rg md hp pt ⟨h₁, h₂, h₃, h₄⟩
     have hlt : i < P.prep.length := (List.getElem?_eq_some_iff.1 hp).1
@@ -242,7 +225,30 @@ theorem accepted (hP : InitContract P) (hs : P.Sited) (hfun : ∀ f F, P.resolve
       have hp : ∀ pt, finish P none [] pt → _ := fun pt hp => by unfold finish at hp; rw [hst] at hp; exact hp
       refine ⟨fun _ pt => Legal 0 (.bootExit : Demand Θ) pt.st ∧ ∀ o w st'', Succ 0 (.bootExit : Demand Θ) pt.st o w st'' → Autonomous (Θ := Θ) st'' t.d ∧ ∃ x, t.Carries st'' x,
         fun pt st' h hr => by have hr : st' = pt.st := hr; subst hr; exact h, fun pt h => ⟨(hp pt h).1, fun o w st' hs => (hp pt h).2 o w st' hs⟩, fun pt h => h⟩
+
+/-- The same, against the exact contracts of the functions. -/
+theorem accepted (hP : InitContract P) (hs : P.Sited) (hfun : ∀ f F, P.resolve f = some F → F.Formed ∧ Sited P.sigs F.body ∧ (∀ h ∈ F.sig.channel, ∃ s, F.Channeled h s) ∧
+      ∀ a p t, Fits (fun f => (P.resolve f).isSome = true) alone (F.code a p t)) (hch : P.Channeled) (hentry : Fits (fun f => (P.resolve f).isSome = true) alone P.entry) {k n : Nat}
+    (h : boots P (wp (inl P m Δ k (watchEntry P Δ)) (watchEntry P Δ) m 0 (fun f => (P.resolve f).isSome = true) n (.run P.entry) (finish P)) P.prep.length P.initShared) :
+    SafeAccepted (dom (pactsOf P m Δ) (watchEntry P Δ)) (Ext.empty Θ) m P := by
+  have hS : (fun f => (P.resolve f).isSome = true) = Known (pactsOf P m Δ) := by funext f; unfold Known pactsOf; rw [Option.isSome_map]
+  have hsigs : Table.sigs ⟨pactsOf P m Δ, fun _ s s' => s' = s⟩ = P.sigs := by
+    funext f; show ((P.resolve f).map _).map _ = _; rw [Option.map_map]; unfold Program.sigs
+    exact congrArg (fun g => (P.resolve f).map g) (funext fun F => pact_sig F)
+  have hboots : ∀ r st, boots P (wp (inl P m Δ k (watchEntry P Δ)) (watchEntry P Δ) m 0 (fun f => (P.resolve f).isSome = true) n (.run P.entry) (finish P)) r st → boots P (wp (byPact (pactsOf P m Δ) (watchEntry P Δ) 0) (watchEntry P Δ) m 0 (Known (pactsOf P m Δ)) n (.run P.entry) (finish P)) r st := fun r => by
+    induction r with
+    | zero =>
+      refine fun st h => ⟨h.1, fun o w st' hs => ?_⟩
+      have h := h.2 o w st' hs
+      rw [hS] at h
+      exact wp_joins (J := Empty) (κ := fun j => j.elim) (fun cl Q₀ Q₁ Q hQ L pt g _ => joins (J := Empty) (k := fun j => j.elim) cl Q₀ Q₁ Q hQ L pt g fun j => j.elim) n (fun j => j.elim) _ _ _ (fun j => j.elim) (fun _ _ _ g _ => g) [] _ h
+        fun j => j.elim
+    | succ r ih => exact fun st h src rg md hp => ⟨(h src rg md hp).1, fun o w st' hs => ih _ ((h src rg md hp).2 o w st' hs)⟩
+  refine accepted_by (fun t ht => ?_) hP hs (fun f K hK => ?_) hch (hS ▸ hentry) (hboots _ _ h)
   · show t.r ∈ P.status.map (·.r); rw [Option.mem_def.1 ht]; rfl
+  · obtain ⟨F, hF, rfl⟩ := Option.map_eq_some_iff.1 hK
+    obtain ⟨h₁, h₂, h₃, h₄⟩ := hfun f F hF
+    exact ⟨F, hF, pact_verified h₁ (by rw [hsigs]; exact h₂) h₃ (hS ▸ h₄)⟩
 
 end
 

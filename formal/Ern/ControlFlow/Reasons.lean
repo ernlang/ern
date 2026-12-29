@@ -8,7 +8,7 @@ import Ern.ControlFlow.Rendered
 * `renders_start`, `renders_run`: the O6 of its call starts an activation that `Renders` describes, up to its final O4;
 * `return_selected`: where a return is selected, its result is entirely prepared, its reason is `Error` exactly for the alternative `failure` that the discriminant of `P` carries, and this alternative is known by the
   construction, or by the only O9 of this discriminant in the activation;
-* `reason_kept`: the selected return does not change up to the delivery, whatever the closings, the actions, the nested calls and the other contexts do;
+* `renders_run`: once selected, the return does not change up to the delivery, whatever the closings, the actions, the nested calls and the other contexts do;
 * `delivered_reason`: the final O4 puts in the destination of the caller the alternative that has selected the reason.
 -/
 

@@ -7,7 +7,7 @@ import Ern.ControlFlow.Withdrawal
 
 * `LiteralOrder` says, without the elaboration, which requests a literal can issue and in which order: the expressions in the textual order, each followed by the request of its field; then the ends of the reservations to replace, the replacements, and the
   establishments, each in the order of the fields. `literal_path`, `literal_order`: every prefix of every execution follows it, at any depth;
-* `own_request`, `no_early_commitment`: the literal issues no call and no yield of its own, and commits no direct move before the end of its last expression;
+* `own_requests`, `no_early_commitment`: the literal issues no call and no yield of its own, and commits no direct move before the end of its last expression;
 * `Literal.guarded`: a literal is a guarded protocol, so that its interruption has the results of `Withdrawal` (B4.4.3; B5.5.1–4).
 -/
 

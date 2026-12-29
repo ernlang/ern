@@ -8,7 +8,7 @@ What a contract owes besides its relation (`Extra`), evaluated on two states and
 * `covering`: the bound of an outcome covers the actual dependences of each survivor (`Covers`, B4.7.2);
 * `course`: the operation after which a duty of the receiver is discharged, or the place that bears it at the end (`Course`, B5.6.4);
 * `relinquishing`: the three requirements of T1 (`Relinquished`);
-* `owing_extra`: both together, for the declared bounds and endings of a program.
+* `Stated.more`, `Stated.extra`: both together, for the declared bounds and endings of a program.
 
 This is a test module: no model module imports it.
 -/

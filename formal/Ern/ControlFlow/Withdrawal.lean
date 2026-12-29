@@ -6,12 +6,13 @@ import Ern.ControlFlow.Interrupt
 `specs/ERN_Control_Flow_Specification_v0.md`, B4.4.3, B5.5.1–4, B5.11.3–4. The results of `Interrupt` for the sites of calls, from the start of a program:
 
 * `Site.guarded`: the site up to its boundary is a guarded protocol, and its sealed elaboration is that of the protocol;
-* `site_withdrawn`: on every prefix, the identities that the actual history leaves due, their withdrawal in the reverse order, and its completion when the region is left;
+* `protocol_withdrawn`: on every prefix, the identities that the actual history leaves due, their withdrawal in the reverse order, and its completion when the region is left;
 * `withdrawal_legal`: the O3 that is due is legal at its state, on every execution from the start of a grounded program;
 * `no_replacement`: before the boundary the protocol has taken neither a replacement `Modify` nor the authority of the result;
-* `independent_requests`: no request of any context designates a due reservation, and none is in the chain of an authority that it exercises (B5.5.2);
+* `early_request`, `outstanding_independent`: no request of the activation designates a due reservation, and none is in the origin chain of an authority, nor an anchor of a place (B5.5.2);
 * `outstanding_keeps`: what a reservation keeps on the leaves that it covers, from its acquisition to the state before its withdrawal (B4.4.4);
-* `nested_withdrawal`: an inner protocol that is abandoned is withdrawn first, and the reservations of the outer one are still due when it is left.
+* `nested_withdrawal`: an inner protocol that is abandoned is withdrawn first, and the reservations of the outer one are still due when it is left;
+* `releases_commute`: the effects of two ends commute, on the authorities that a frame holds; the designated order stays the reverse one (B5.5.4).
 -/
 
 namespace Ern.ControlFlow
@@ -337,6 +338,48 @@ theorem withdrawal_legal (hE : ReservationsEnd Θ) {h : List (Config (Ctl Θ Emp
     {e : Nat × Nat} {rest au : List (Nat × Nat)} {v : Env} (hi : LeavingInv G c i K f B y (e :: rest) au v σ) :
     ∃ q, σ.Q c = some q ∧ (σ.st.S.view c).top = f ∧ Legal c (.release e.2 : Demand Θ) σ.st ∧ ((q.cur = .leave y ∧ request P q = none) ∨ request P q = some (.core (.release e.2))) :=
   leaving_legal hE (run_library hr) hi
+
+/-! ## Two withdrawals (B5.5.4) -/
+
+/-- **The effects of the ends of two distinct authorities that a frame holds commute** (B5.5.4; S1 §62.1–4): each end keeps the kernel conditions of the other, and both orders give one state. The reverse order of the acquisitions remains the designated one: this says nothing of
+the events, nor of an interference, nor of S1 §62.5. -/
+theorem releases_commute {s : S3} {a b : Nat} {x y : Authority} {g g' : Nat} (hab : a ≠ b) (hx : s.A[a]? = some x) (hy : s.A[b]? = some y) (hxf : x.holder = .frame g) (hyf : y.holder = .frame g') (ha : ReleasePre s a) (hb : ReleasePre s b) :
+    ReleasePre (releaseEff s a) b ∧ ReleasePre (releaseEff s b) a ∧ releaseEff (releaseEff s a) b = releaseEff (releaseEff s b) a := by
+  have eff : ∀ {s : S3} {a : Nat} {x : Authority} {g : Nat}, s.A[a]? = some x → x.holder = .frame g → releaseEff s a = { s with A := s.A.set a { x with active := false } } := fun {s a x g} hx hg => by
+    unfold releaseEff; rw [hx]; simp [hg]
+  have other : ∀ {a b : Nat} {x y : Authority}, a ≠ b → s.A[b]? = some y → (s.A.set a { x with active := false })[b]? = some y := fun hab hy => by rw [List.getElem?_set_ne hab]; exact hy
+  have keeps : ∀ {a b : Nat} {x y : Authority} {g g' : Nat}, a ≠ b → s.A[a]? = some x → s.A[b]? = some y → x.holder = .frame g → y.holder = .frame g' → ReleasePre s b → ReleasePre (releaseEff s a) b := by
+    intro a b x y g g' hab hx hy hxf hyf hb
+    rw [eff hx hxf]
+    have org : ∀ j, ({ s with A := s.A.set a { x with active := false } } : S3).org j = s.org j := fun j => by
+      show ((s.A.set a { x with active := false })[j]?).bind (·.origin) = (s.A[j]?).bind (·.origin)
+      by_cases hj : a = j
+      · subst hj; rw [List.getElem?_set_self (lt_of_getElem? hx), hx]; rfl
+      · rw [List.getElem?_set_ne hj]
+    have anc : ∀ j, ({ s with A := s.A.set a { x with active := false } } : S3).ancs j = s.ancs j := fun j => congrArg (fun o => Access.chain o j) (funext org)
+    have hby := other (x := x) hab hy
+    obtain ⟨z, hz, hza⟩ := hb.active
+    cases hy.symm.trans hz
+    have hd := hb.derived
+    have hr := hb.holderRight
+    rw [hy] at hd hr
+    have hr : HolderRight s y.holder := hr
+    refine ⟨⟨y, hby, hza⟩, by show OptP ((s.A.set a _)[b]?) _ False; rw [hby]; exact hd, by show OptP ((s.A.set a _)[b]?) _ False; rw [hby]; show HolderRight _ y.holder; rw [hyf] at hr ⊢; exact hr, fun j hj hm hact => ?_, fun q hq hu hm => ?_⟩
+    · rw [anc] at hm
+      obtain ⟨z, hz, za⟩ := hact
+      have hz : (s.A.set a { x with active := false })[j]? = some z := hz
+      by_cases hj' : a = j
+      · subst hj'; rw [List.getElem?_set_self (lt_of_getElem? hx)] at hz; cases hz; cases za
+      · rw [List.getElem?_set_ne hj'] at hz
+        exact hb.noActiveDesc j (by simpa using hj) hm ⟨z, hz, za⟩
+    · have := hb.anchors q hq (S3.Usable.congr (s := s) (s' := { s with A := s.A.set a { x with active := false } }) rfl rfl rfl |>.1 hu) hm
+      rw [hy] at this
+      show ((s.A.set a _)[b]?).map _ = _
+      rw [hby]; exact this
+  refine ⟨keeps hab hx hy hxf hyf hb, keeps hab.symm hy hx hyf hxf ha, ?_⟩
+  rw [eff hx hxf, eff hy hyf, eff (s := { s with A := s.A.set a { x with active := false } }) (other hab hy) hyf, eff (s := { s with A := s.A.set b { y with active := false } }) (other hab.symm hx) hxf]
+  show ({ s with A := (s.A.set a _).set b _ } : S3) = { s with A := (s.A.set b _).set a _ }
+  rw [List.set_comm _ _ hab]
 
 end
 
