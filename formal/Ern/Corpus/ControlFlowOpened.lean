@@ -129,7 +129,7 @@ theorem getD_grown {β : Type} {l : List β} {n m q : Nat} {d : β} (hl : l.leng
 theorem Fit.extend {p : Pat} {α π : Nat → Nat} {S S' : SC} {c : Nat} (h : Fit p α π S c) (hk : KInvCA S) (hn : p.neat) {hd hd' : Holder} {s : UnitShape} (hs : Upward s) (hi : Image π (S.view c).top hd hd') (h₁ : ∀ n, hd = .frame n → n = 1) (h₂ : ∀ q, hd = .place q → q < p.P.length)
     (hP : S'.P = grafts S.P hd' s) (hA : S'.A = S.A ++ (tops s).map fun i => ⟨.modify, none, footprint (grafts S.P hd' s) (S.P.length + i), hd', true⟩)
     (hI : ∀ l, S'.I l = if S.P.length ≤ l then .uninit else S.I l) (hD : ∀ l, S'.D l = if S.P.length ≤ l then [] else S.D l) (hdd : ∀ l, S'.dead l = if S.P.length ≤ l then false else S.dead l)
-    (hfr : S'.frames = S.frames) (htop : (S'.view c).top = (S.view c).top) (hpn : S'.pins = S.pins) (hpl : ∀ x ∈ S.pins, ∀ l ∈ x.leaves, l < S.P.length) :
+    (hfr : S'.frames = S.frames) (htop : (S'.view c).top = (S.view c).top) (hpn : S'.pins = S.pins) (hpl : ∀ x ∈ S.pins, ∀ l ∈ x.leaves, l < S.P.length) (hlow : ∀ r < S.P.length, ∀ x ∈ S.D r, x < S.A.length) :
     Fit (p.extend hd s) (onto α p.A.length S.A.length) (onto π p.P.length S.P.length) S' c := by
   have hw : WF3 S.flat := hk.1.1.2
   have hsites := h.sites.extend (parents_before hw) hd hd' hs
@@ -338,7 +338,7 @@ theorem Fit.extend {p : Pat} {α π : Nat → Nat} {S S' : SC} {c : Nat} (h : Fi
           have := this.lt
           have : S.P.length + j < S.P.length := this
           omega
-    apart := fun r z hz hu hn' => by
+    apart := fun r z hz hn' => by
       have hlt : r < S.P.length := by
         rcases old_or_new S.P.length r with h' | ⟨j, rfl⟩
         · exact h'
@@ -346,7 +346,7 @@ theorem Fit.extend {p : Pat} {α π : Nat → Nat} {S S' : SC} {c : Nat} (h : Fi
           rw [hP, grafts_len] at this
           exact absurd onto_new.symm (hn' (p.P.length + j) (by rw [lP]; omega))
       rw [oldP hlt] at hz
-      obtain ⟨k₁, k₂, k₃⟩ := h.apart r z hz (ub hlt hu) fun q hq e => hn' q (by rw [lP]; omega) (by rw [onto_old hq]; exact e)
+      obtain ⟨k₁, k₂, k₃⟩ := h.apart r z hz fun q hq e => hn' q (by rw [lP]; omega) (by rw [onto_old hq]; exact e)
       refine ⟨by rw [htop]; exact k₁, fun q hq e => ?_, fun x hx i hi e => ?_⟩
       · rcases old_or_new p.P.length q with h' | ⟨j, rfl⟩
         · rw [onto_old h'] at e; exact k₂ q h' e
@@ -358,9 +358,7 @@ theorem Fit.extend {p : Pat} {α π : Nat → Nat} {S S' : SC} {c : Nat} (h : Fi
         rcases old_or_new p.A.length i with h' | ⟨j, rfl⟩
         · rw [onto_old h'] at e; exact k₃ x hx i ⟨hi.1, h'⟩ e
         · rw [onto_new] at e
-          obtain ⟨y, hy, -⟩ := hk.1.2.1.1.2.2.1 r (ub hlt hu) x hx
-          have := lt_of_getElem? hy
-          have : x < S.A.length := this
+          have := hlow r hlt x hx
           omega }
 
 end

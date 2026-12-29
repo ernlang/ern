@@ -77,8 +77,8 @@ structure Fit (p : Pat) (α π : Nat → Nat) (S : SC) (c : Nat) : Prop where
   pins : ∀ q < p.P.length, S.flat.pin (π q) = false
   /-- An active authority that is no inner role derives from none, and is held neither by the current frame nor by a place of the pattern. -/
   shut : ∀ b y, S.A[b]? = some y → y.active = true → (∀ i, p.Inner i → b ≠ α i) → (∀ o, y.origin = some o → ∀ i, p.Inner i → o ≠ α i) ∧ y.holder ≠ .frame (S.view c).top ∧ ∀ q < p.P.length, y.holder ≠ .place (π q)
-  /-- A usable place outside is owned neither by the current frame nor by a place of the pattern, and depends on no inner role. -/
-  apart : ∀ r z, S.P[r]? = some z → S.flat.Usable r → (∀ q < p.P.length, r ≠ π q) → z.owner ≠ .frame (S.view c).top ∧ (∀ q < p.P.length, z.owner ≠ .place (π q)) ∧ ∀ x ∈ S.D r, ∀ i, p.Inner i → x ≠ α i
+  /-- A place outside, usable or not, is owned neither by the current frame nor by a place of the pattern, and depends on no inner role. -/
+  apart : ∀ r z, S.P[r]? = some z → (∀ q < p.P.length, r ≠ π q) → z.owner ≠ .frame (S.view c).top ∧ (∀ q < p.P.length, z.owner ≠ .place (π q)) ∧ ∀ x ∈ S.D r, ∀ i, p.Inner i → x ≠ α i
 
 section
 variable {p : Pat} {α π : Nat → Nat} {S : SC} {c : Nat}
@@ -519,7 +519,7 @@ theorem Fit.ownedIn (h : Fit p α π S c) (hk : KInvCA S) {a : Nat} (ha : a < p.
         have := h.injP k hk' o' (h.owners q o' _ (List.getElem?_eq_getElem hq) ho') e
         subst this
         exact hp.elim (.direct (List.getElem?_eq_getElem hq) ho') (.step (List.getElem?_eq_getElem hq) ho')
-    · exact absurd hzo ((h.apart r z hz (.place hz hd hzo hu') fun q hq e => hr ⟨q, hq, e⟩).2.1 k hk')
+    · exact absurd hzo ((h.apart r z hz fun q hq e => hr ⟨q, hq, e⟩).2.1 k hk')
 
 end
 

@@ -182,8 +182,10 @@ theorem Here.shift (h : Here p α π st c) {i a j b : Nat} (hp : p.shifts i a j 
   have hS : st'.S = st.S.set (transferEff (st.S.view c) (π a) (π b)) := hS
   have hV := (succ_transfer hk hs).1
   have hreg := fun {q l} (hq : q < p.P.length) => hf.region hk hq (l := l)
-  refine ⟨hs.2.2.2.2.2, ⟨?_, hk', hL', hlv, hab, hst.1, hst.2⟩, fun k hk₁ l hl => ?_, fun k hk₁ => hV.2.1 _ ((hreg ha).2 ⟨k, hk₁, rfl⟩), fun l h₁ h₂ => hV.2.2 l (fun hl => ?_) fun hl => ?_⟩
+  refine ⟨hs.2.2.2.2.2, ⟨?_, hk', hL', hlv, hab, hst.1, hst.2.1, fun r hr x hx => ?_⟩, fun k hk₁ l hl => ?_, fun k hk₁ => hV.2.1 _ ((hreg ha).2 ⟨k, hk₁, rfl⟩), fun l h₁ h₂ => hV.2.2 l (fun hl => ?_) fun hl => ?_⟩
   rotate_left
+  · obtain ⟨y, hy, ya⟩ := hst.2.2 r hr x hx
+    exact ⟨_, by rw [hS]; exact (transfer_A_get (st.S.view c) _ _ x).trans (by rw [show (st.S.view c).A[x]? = some y from hy]; rfl), by dsimp only; split <;> exact ya⟩
   · refine hV.1 _ ((hreg ha).2 ⟨k, hk₁, rfl⟩) _ ?_
     rw [(hf.corr hk ha hb _ k (Nat.lt_succ_self _) (region_lt hk₁)).1, hl]; rfl
   · obtain ⟨k, hk₁, rfl⟩ := (hreg ha).1 hl; exact h₁ k hk₁ rfl
@@ -386,11 +388,11 @@ theorem Here.shift (h : Here p α π st c) {i a j b : Nat} (hp : p.shifts i a j 
         rw [ite_eq_right (still h₃), htop, lp]
         exact ⟨fun x hx i hi => h₁ x hx i ((hin' i).1 hi), h₂, h₃⟩
       apart := by
-        intro r z' hz' hu hn
+        intro r z' hz' hn
         rw [hSP] at hz'
         obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.1 hz'
         rw [lp] at hn ⊢
-        obtain ⟨h₁, h₂, h₃⟩ := hf.apart r z hz (husb r hu) hn
+        obtain ⟨h₁, h₂, h₃⟩ := hf.apart r z hz hn
         rw [ite_eq_right (still h₂), htop]
         refine ⟨h₁, h₂, fun x hx i hi => h₃ x ?_ i ((hin' i).1 hi)⟩
         obtain ⟨-, hx | ⟨t, ht, hc, -⟩⟩ := ((succ_transfer hk hs).2.2.2 r x).1 hx

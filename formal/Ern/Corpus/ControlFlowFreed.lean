@@ -27,7 +27,7 @@ def Pat.releasesUnit (p : Pat) (u r : Nat) : Prop := (p.Inner r ∧ u < p.P.leng
       | .frame _ => True)
     | none => False) ∧ (∀ j < p.A.length, p.ext ≤ j → j ≠ r → ∀ y ∈ p.A[j]?, y.active = true → r ∉ p.s.ancs j ∧ (∀ l ∈ y.footprint, ¬ p.unit u l) ∧ (match y.holder with
       | .place k => ¬ p.unit u k
-      | .frame _ => True)) ∧ (∀ q < p.P.length, ¬ p.unit u q → r ∉ p.s.D q) ∧ ∀ b < p.A.length, p.s.ExercisableAt b .modify → p.ext ≤ b
+      | .frame _ => True)) ∧ (∀ q < p.P.length, r ∉ p.s.D q) ∧ ∀ b < p.A.length, p.s.ExercisableAt b .modify → p.ext ≤ b
 
 instance (p : Pat) (u r : Nat) : Decidable (p.releasesUnit u r) := by
   unfold Pat.releasesUnit
@@ -263,8 +263,8 @@ theorem Here.free (h : Here p α π st c) {u r : Nat} (hp : p.releasesUnit u r) 
         · obtain ⟨t, ht, rfl⟩ := hin'
           obtain ⟨k, hk', e'⟩ := ((hf.deps t ht).1 x).1 hx
           have := hf.injA k ((hf.deps t ht).2 k hk') r hr.2 (e'.trans e)
-          exact hdep t ht (fun hut => h₂ ((hf.unit hk hu h₁).2 ⟨t, ht, rfl, hut⟩)) (this ▸ hk')
-        · exact (hf.apart q _ (List.getElem?_eq_getElem h₁.lt) h₁ fun t ht e => hin' ⟨t, ht, e⟩).2.2 x hx r hr e
+          exact hdep t ht (this ▸ hk')
+        · exact (hf.apart q _ (List.getElem?_eq_getElem h₁.lt) fun t ht e => hin' ⟨t, ht, e⟩).2.2 x hx r hr e
       unfold FreeAnchorOK
       rw [show (st.S.view c).A[x]? = some x' from hx']
       obtain ⟨m₁, m₂, m₃, -⟩ := cov x x' hx' xa' hne
@@ -307,7 +307,18 @@ theorem Here.free (h : Here p α π st c) {u r : Nat} (hp : p.releasesUnit u r) 
     have hdd : ∀ q < p.P.length, (p.free u r).s.dead q = (p.s.dead q || decide (p.unit u q)) := fun q hq => by rw [hpr]; exact getD_range hq
     have hαr : ∀ {j}, j < p.A.length → j ≠ r → α j ≠ α r := fun hj hne e => hne (hf.injA _ hj r hr.2 e)
     have inn : ∀ {j}, (p.free u r).Inner j ↔ p.Inner j := fun {j} => by unfold Pat.Inner; rw [hext, hlen]
-    refine ⟨⟨?_, hk', hL', hlv, hab, hst.1, hst.2⟩, fun k hk₁ hn => ?_⟩
+    have cl : ∀ q < st'.S.P.length, ∀ x ∈ st'.S.D q, st'.S.flat.Active x := fun q hq x hx => by
+      obtain ⟨y', hy', ya'⟩ := hst.2.2 q hq x hx
+      rw [hD] at hx
+      have hne : x ≠ α r := fun e => by
+        subst e
+        by_cases hin' : ∃ t < p.P.length, q = π t
+        · obtain ⟨t, ht, rfl⟩ := hin'
+          obtain ⟨k, hk', e'⟩ := ((hf.deps t ht).1 _).1 hx
+          exact hdep t ht (hf.injA k ((hf.deps t ht).2 k hk') r hr.2 e' ▸ hk')
+        · exact (hf.apart q _ (List.getElem?_eq_getElem (show q < st.S.P.length from by rw [hP] at hq; exact hq)) fun t ht e => hin' ⟨t, ht, e⟩).2.2 _ hx r hr rfl
+      exact ⟨y', by rw [hS]; exact eff x y' hy' ya' hne, ya'⟩
+    refine ⟨⟨?_, hk', hL', hlv, hab, hst.1, hst.2.1, cl⟩, fun k hk₁ hn => ?_⟩
     · exact {
         down := ⟨fun i x hx => hf.down.1 i x (by
             by_cases e : i = r
@@ -391,9 +402,9 @@ theorem Here.free (h : Here p α π st c) {u r : Nat} (hp : p.releasesUnit u r) 
           cases h₃.symm.trans hx
           obtain ⟨m₁, m₂, m₃⟩ := hf.shut b x h₁ h₂ fun i hi => hn' i (inn.2 hi)
           exact ⟨fun o' ho i hi => m₁ o' ho i (inn.1 hi), by rw [htop]; exact m₂, by rw [hPP]; exact m₃⟩
-        apart := fun q z' hz' hq hn' => by
+        apart := fun q z' hz' hn' => by
           rw [hP] at hz'; rw [hPP] at hn' ⊢; rw [htop, hD]
-          obtain ⟨m₁, m₂, m₃⟩ := hf.apart q z' hz' (hut.1 hq).1 hn'
+          obtain ⟨m₁, m₂, m₃⟩ := hf.apart q z' hz' hn'
           exact ⟨m₁, m₂, fun x hx i hi => m₃ x hx i (inn.1 hi)⟩ }
     · rw [hs.2.2.2.1]
       refine ite_eq_right fun hx => ?_
