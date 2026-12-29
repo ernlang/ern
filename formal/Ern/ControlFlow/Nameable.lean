@@ -693,17 +693,24 @@ theorem Entering.Inside.ceded {t : Entering} (h : t.Inside R) (g : Sig) : ∀ a 
 def Ctl.OwnUnit (O : Own) (q : Ctl Θ X) (d : Demand Θ) : Prop :=
   ∃ A p u, q.cur = .opening A p ∧ A.decl.unit = some u ∧ O.unit u ∧ u.request q.env = some d
 
-/-- **Every request of a control in `R` names identities of `R` only** (B2.1.4, B4.1), but the O14 of an owned unit, and the O4 and the O7
-of the invocation that `K` starts with, once its body is complete. -/
+/-- The control is at the epilogue of an entry that delivers the status `t` (B1.6; B5.9.1). -/
+def Ctl.Reports (P : Program Θ X) (q : Ctl Θ X) (t : Status) : Prop :=
+  P.status = some t ∧ q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
+
+/-- **Every request of a control in `R` names identities of `R` only** (B2.1.4, B4.1), but the O14 of an owned unit, the O4 and the O7
+of the invocation that `K` starts with, once its body is complete, and the O4 of the status of the entry, which is not one of its plan. -/
 theorem Ctl.Inside.request {P : Program Θ X} {K : List (Kont Θ X)} {q : Ctl Θ X} (hq : q.Inside R O K) (hu : q.phase.User) {r : Req Θ X}
-    (hr : request P q = some r) : (∃ d, r = .core d ∧ (d.Inside R ∨ q.OwnUnit O d)) ∨ Crosses K q ∧ ∃ I k, q.kont = .frame I :: k ∧ r = .core I.request := by
+    (hr : request P q = some r) : (∃ d, r = .core d ∧ (d.Inside R ∨ q.OwnUnit O d)) ∨ Crosses K q ∧ (∃ I k, q.kont = .frame I :: k ∧ r = .core I.request) ∨
+      ∃ t, q.Reports P t ∧ r = .core (.transfer t.a t.p t.r t.d) := by
   obtain ⟨M, K', hkt, hK, he, hp, hc, hk⟩ := hq
-  rcases request_user hu hr with ⟨hd, x, alt, fail, hcur, hreq⟩ | ⟨-, -, -, rfl⟩ | ⟨A, p, u, d, hcur, hau, hreq, rfl⟩ |
+  rcases request_user hu hr with ⟨hd, x, alt, fail, hcur, hreq⟩ | ⟨hx₁, hx₂, hx₃, rfl⟩ | ⟨A, p, u, d, hcur, hau, hreq, rfl⟩ |
     ⟨w, A, e, t, d, hcur, hreq, rfl⟩ | ⟨w, A, u, hcur, hau, rfl⟩ | ⟨c, t, hcur, hent, rfl⟩ | ⟨I, k, hcur, hkk, rfl⟩
   · rw [hcur] at hc
     obtain ⟨d, h₁, h₂⟩ := Head.Inside.request he hc.1 hreq
     exact .inl ⟨d, h₁, .inl h₂⟩
-  · exact .inl ⟨_, rfl, .inl trivial⟩
+  · cases hst : P.status with
+    | none => rw [epilogue_none hst]; exact .inl ⟨_, rfl, .inl trivial⟩
+    | some t => exact .inr (.inr ⟨t, ⟨hst, hx₁, hx₂, hx₃⟩, by unfold Program.epilogue; rw [hst]⟩)
   · rw [hcur] at hc
     refine .inl ⟨d, rfl, ?_⟩
     rcases hc.1.decl.unit u hau with hn | ⟨h₁, h₂⟩
@@ -725,7 +732,7 @@ theorem Ctl.Inside.request {P : Program Θ X} {K : List (Kont Θ X)} {q : Ctl Θ
   · rw [hcur] at hc
     exact .inl ⟨_, rfl, .inl ((Call.bound_in he hc (entering_some.1 hent).2.1).ceded _)⟩
   · cases M with
-    | nil => exact .inr ⟨⟨rest_ne (hkt.symm.trans hkk) hK, by rw [hkt]; exact hK, .inl hcur⟩, I, k, hkk, rfl⟩
+    | nil => exact .inr (.inl ⟨⟨rest_ne (hkt.symm.trans hkk) hK, by rw [hkt]; exact hK, .inl hcur⟩, I, k, hkk, rfl⟩)
     | cons κ M =>
       rw [hkk, List.cons_append, List.cons.injEq] at hkt
       obtain ⟨rfl, -⟩ := hkt
@@ -998,7 +1005,9 @@ theorem resumeDone_begun {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) (
   · rename_i h; exact absurd h (hb _)
   · split
     · exact back _ _
-    · exact fun _ h => (nomatch h)
+    · intro n h
+      cases hs : P.status <;> simp [hs] at h
+  · exact fun _ h => (nomatch h)
   · split
     · exact back _ _
     · exact hb
@@ -1043,11 +1052,12 @@ theorem done_in {P : Program Θ X} {K : List (Kont Θ X)} {q : Ctl Θ X} (hu : q
     split
     · rename_i I k h; exact ended h rfl
     · exact .inl ⟨M, K', rfl, hK, he, hp, trivial, hk⟩
-  · rename_i h _ _; simp only at h; subst h
+  · rename_i h; simp only at h; subst h; exact (show False from hu).elim
+  · rename_i h _ _ _; simp only at h; subst h
     split
     · rename_i I k h; exact ended h rfl
     · exact .inl same
-  · rename_i c h _; simp only at h; subst h
+  · rename_i c h _ _; simp only at h; subst h
     split
     · rename_i t f a p ht
       obtain ⟨hl, hpl⟩ := hcall _ _ rfl ht f a p rfl
@@ -1057,12 +1067,12 @@ theorem done_in {P : Program Θ X} {K : List (Kont Θ X)} {q : Ctl Θ X} (hu : q
       exact .inl ⟨.frame _ :: M, K', rfl, hK, Func.env_in (fun k _ hk => hpl.designate hg hk) hin, nofun, Func.code_in hg hl hpl hin,
         ⟨he, hp, Func.delivery_in hg hpl hin⟩, hk⟩
     · exact .inl same
-  · rename_i h _; simp only at h; subst h
+  · rename_i h _ _; simp only at h; subst h
     refine .inl (keep (bind_in he hc.2.1 hres) hp ?_)
     cases e
     · exact trivial
     · exact hc.2.2.1
-  · rename_i A p h _; simp only at h; subst h
+  · rename_i A p h _ _; simp only at h; subst h
     split
     · rename_i env' u h
       simp only [Activation.created, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
@@ -1076,9 +1086,9 @@ theorem done_in {P : Program Θ X} {K : List (Kont Θ X)} {q : Ctl Θ X} (hu : q
       exact ⟨fun hn => (hc.1.decl.spares _ hn).2 d hd (List.mem_map_of_mem hp₀), hv'.1,
         hunit A _ d rfl hd _ _ hv _ (hc.1.decl.parts d hd p₀ hp₀)⟩
     · exact .inl same
-  · rename_i h _; simp only at h; subst h
+  · rename_i h _ _; simp only at h; subst h
     exact .inl (keep he hp ⟨hc.1, (List.forall_mem_cons.1 hc.2).2⟩)
-  · rename_i h _; simp only at h; subst h
+  · rename_i h _ _; simp only at h; subst h
     exact .inl (keep he hp ⟨⟨hc.1.decl, hc.1.binds, nofun, hc.1.acts⟩, hc.2⟩)
   · exact .inl same
 

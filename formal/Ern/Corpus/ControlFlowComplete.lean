@@ -247,11 +247,11 @@ theorem firm_done {P : Program (capΘ at4 sat ends) X} : ∀ {ts : List (Nat × 
     · have := firm_done h hm hd
       rw [this]; simp only [after, h₀]
 
-/-- A program without preparation is accepted (B1.7) when the only path of its user code is complete, from its O6 to its
+/-- A program without preparation nor status is accepted (B1.7) when the only path of its user code is complete, from its O6 to its
 O7. This acceptance comes from an execution of the program. It is not a result of the static judgment. -/
 theorem accepted_of_path {P : Program (capΘ at4 sat ends) X} {ts : List (Nat × Obs)} (hs : P.Sited) (hP : InitContract P) (hp : P.prep = [])
     (h₁ : Ready P .typed 0 .none P.init) (h : Firm P (advance P 0 .none P.init).2 ts)
-    (h₂ : Ready P .typed 0 .none (after P (advance P 0 .none P.init).2 ts)) :
+    (h₂ : Ready P .typed 0 .none (after P (advance P 0 .none P.init).2 ts)) (hst : P.status = none := by rfl) :
     SafeAccepted (Dom.all (fun _ s s' => s' = s) fun _ _ _ _ _ => True) A.ext .typed P := by
   have hQ : P.init.Q 0 = some bootCtl := rfl
   have ht : tauStep (bootCtl : Ctl (capΘ at4 sat ends) X) = none := rfl
@@ -269,7 +269,7 @@ theorem accepted_of_path {P : Program (capΘ at4 sat ends) X} {ts : List (Nat ×
     obtain ⟨e₁, e₂, hc, -⟩ := h
     exact legal_of_checks (by
       rw [show σ.st.L = ⟨σ.st.L.reg, σ.st.L.ar⟩ from rfl, List.isEmpty_iff.1 e₁, List.isEmpty_iff.1 e₂]) hc.1 hc.2
-  refine SafeAccepted.of_rel hs (rel_of_path h) _ _ hP ⟨_, _, ⟨_, along_head _ _ _, he.1, rfl⟩, rfl, rfl⟩
+  refine SafeAccepted.of_rel hst hs (rel_of_path h) _ _ hP ⟨_, _, ⟨_, along_head _ _ _, he.1, rfl⟩, rfl, rfl⟩
     (B := fun _ _ pt => pt = ⟨fun _ => none, none, P.initShared⟩) ⟨rfl, ?_, ?_, ?_, ?_⟩
   · rintro n pt st' rfl rfl; rfl
   · intro n src rg md h; simp [hp] at h
@@ -282,7 +282,8 @@ theorem accepted_of_path {P : Program (capΘ at4 sat ends) X} {ts : List (Nat ×
       obtain ⟨-, -, -, h₃⟩ := kout_ok h₂ h₃
       rw [h₃, h₄, h₅]; rfl
     exact ⟨_, ⟨_, along_head _ _ _, he.1, he.2.trans this.symm⟩, rfl, rfl, rfl, trivial, rfl⟩
-  · rintro pt ⟨q, ⟨σ', hm, hq, hst⟩, hc, -, -, hk₀, -⟩
+  · rw [hst]
+    rintro pt ⟨q, ⟨σ', hm, hq, hst'⟩, hc, -, -, hk₀, -⟩
     have hk : q.kont = [] := by
       cases hq' : q.kont with
       | nil => rfl
@@ -291,13 +292,13 @@ theorem accepted_of_path {P : Program (capΘ at4 sat ends) X} {ts : List (Nat ×
     have hu : q.phase.User := (rel_of_path h).user ⟨σ', hm, hq, rfl⟩
     have hd : σ' = after P (advance P 0 .none P.init).2 ts := firm_done h hm (by
       simp only [Finished, hq]; exact ⟨hu, isDone_iff.2 ⟨hc, hk⟩⟩)
-    subst hd; rw [← hst]
+    subst hd; rw [← hst']
     obtain ⟨ph, env, pay, cur, k, nx⟩ := q
     simp only at hc hk; subst hc; subst hk
     have ht : tauStep (⟨ph, env, pay, .run .skip, [], nx⟩ : Ctl (capΘ at4 sat ends) X) = none := by
       cases ph <;> first | exact hu.elim | rfl
     cases ph with
-    | entry => exact legal h₂ hq ht rfl
+    | entry => exact legal h₂ hq ht (by rw [show request P _ = some (.core P.epilogue) from rfl, epilogue_none hst])
     | body =>
       simp only [Ready, hq, ht, request] at h₂
       exact absurd h₂.2 (by simp)

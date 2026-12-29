@@ -65,7 +65,7 @@ theorem quits_verified (m : Mach) : Verified (table₅ true) (Ext.empty Θc) m (
   refine ⟨rfl, by decide, .trap, fun c lam t st had hpre hk => ?_⟩
   obtain ⟨rfl, hcalm⟩ := hpre
   refine ⟨uses (pacts₅ true) (use₅' true c st), T₀ st c, one fun _ => False, [], rfl, fun _ _ h => h, quits_codes hcalm, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_,
-    fun L h hm hd => hd h hm, fun L h i hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
+    fun L h hm hd => hd h hm, fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
   · replace hs : Succ c (.enter [] quits.frame : Demand Θc) st o w st' := hs
     obtain ⟨g₁, g₂, -⟩ := enters (T := fun _ => False) (F := quits) (by decide) (n := 1) rfl rfl (by decide) hcalm hs
     exact ⟨⟨_, rfl, Within.snoc .nil fun _ _ ha => ha.elim⟩, g₁, (g₂ 0 (by decide)).1⟩
@@ -86,7 +86,7 @@ theorem quit_derived (m : Mach) (may : Bool) : Derives (stopping may) (Ext.empty
   rintro L pt ⟨rfl, hsi⟩
   have hsi : Since Θc (b₁ 1) 0 [1] (· = 0) pt.st := hsi
   have hs := hsi.calm
-  refine ⟨⟨[], [], none⟩, rfl, ⟨⟨.refl _, nofun, rfl, rfl⟩, nofun, nofun, ?_, fun s hp => encap_of_no_entry hs.lib hp⟩, (), ⟨rfl, hs⟩, fun _ _ => trivial, fun h i hi => hi.1, fun i h st' hp => ⟨rfl, ?_⟩⟩
+  refine ⟨⟨[], [], none⟩, rfl, ⟨⟨.refl _, nofun, rfl, rfl⟩, nofun, nofun, ?_, fun s hp => encap_of_no_entry hs.lib hp⟩, (), ⟨rfl, hs⟩, fun _ _ => trivial, fun h hi => hi.1, fun i h st' _ hp => ⟨rfl, ?_⟩⟩
   · exact enter_check (ps := []) hs (by rw [hsi.stack]; nofun) hsi.top nofun
   · exact since_call (b₁_calm (v := 1) (by decide)).quiet hsi hp nofun fun _ _ h => h.elim
 

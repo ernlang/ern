@@ -274,7 +274,7 @@ theorem unitsApart_run {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : 
   refine (hr.invariant (Inv := UnitsApart) (fun σ a σ' hσ h => ?_) fun σ₁ h => ?_).2 σ (.inl rfl)
   · rcases h with h | h
     · exact unitsApart_step h hσ
-    · cases h; exact hσ
+    · cases h <;> exact hσ
   · have init : ∀ d q, P.init.Q d = some q → q.dues = [] ∧ ∀ A p, q.cur ≠ .opening A p := fun d q hq => by
       by_cases hd : d = 0
       · subst hd
@@ -514,8 +514,10 @@ theorem supplier_move (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hK : K = [] ∨ 
     -- the request of the control, in the shown identities
     have asked : ∀ {d : Demand Θ}, request P q = some (.core d) → d.Inside (shown σ.st.S (fun b => ∃ x, R.Has x ∧ b = au x) R.Has) ∨
         q.OwnUnit ⟨[], fun _ => none, (·.Uses R)⟩ d := fun {d} hr => by
-      rcases ((hi.names.own q hq).2 hu).request hu hr with ⟨d', hd, h⟩ | ⟨⟨hne, hbare, hc⟩, -⟩
+      rcases ((hi.names.own q hq).2 hu).request hu hr with ⟨d', hd, h⟩ | ⟨⟨hne, hbare, hc⟩, -⟩ | ⟨t, ⟨-, -, h₁, h₂⟩, -⟩
       · cases hd; exact h
+      rotate_left
+      · exact absurd ⟨by rw [h₂]; rw [h₂] at hN; exact (List.append_eq_nil_iff.1 hN.symm).2.symm, h₁⟩ hend
       · exfalso
         have hlen := congrArg List.length hbare
         rw [hN, List.length_map, List.length_map, List.length_append] at hlen
@@ -704,24 +706,14 @@ theorem supplier_move (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hK : K = [] ∨ 
     rcases (step_effect h hq₀).2 with e | ⟨d, o, hr, hs⟩
     · exact .inl ⟨⟨hl', hk', hap', hnames, by rw [e]; exact hi.places, by rw [e]; exact hi.init, q, N, v, hq', hu, hN, hv, hroom, by rw [e]; exact hU, B, hstk⟩,
         .inl (by rw [e])⟩
-    · obtain ⟨hb, hin⟩ := hi.names.others _ hac _ hq₀
-      have hu₀ : q₀.phase.User := by
-        obtain ⟨ph, env, pay, cur, k, n⟩ := q₀
-        cases ph with
-        | prep n => exact absurd rfl (hb n)
-        | entry | body => trivial
-        | returned | completed => cases hr
-      have hd : d.Inside (shown σ.st.S (fun b => ∃ x, R.Has x ∧ b = au x) R.Has) := by
-        rcases (hin hu₀).request hu₀ hr with ⟨d', hd, h | ⟨_, _, _, -, -, h, -⟩⟩ | ⟨hx, -⟩
-        · cases hd; exact h
-        · exact h.elim
-        · exact absurd rfl hx.1
+    · have hb := (hi.names.others _ hac _ hq₀).1
+      have hd := OthersIn.asks hi.names.others hac hq₀ hr
       have hnt : (σ.st.S.view a.ctx).top ≠ f := fun e => by
         have hlive : σ.st.S.Live a.ctx := (hi.live _).1 (by rw [hq₀]; nofun)
         have := view_top_mem (hi.kernel.1.1.1.nonempty _ hlive)
         rw [e] at this
         exact hac (ReparentAux.stk_unique hi.kernel.1.1.1.nodup this (by rw [hB]; simp))
-      have := foreign hr hs hf' hnt (fun x hx => inside_derives hd ⟨x, hx, rfl⟩) fun p b e t ht => by
+      have := foreign hr hs hf' hnt (fun x hx => hd.elim (fun hd => inside_derives hd ⟨x, hx, rfl⟩) fun ⟨_, h⟩ => h ▸ id) fun p b e t ht => by
         subst e
         obtain ⟨i, u, he⟩ := (unit_event (S := σ.st.S) (o := o) hb hr).2.2.2 _ _ rfl
         obtain ⟨w, A, hc, -, hau, hd⟩ := ((unit_event (S := σ.st.S) (o := o) hb hr).2.1 i u).1 he
@@ -754,8 +746,8 @@ theorem supplier_run (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hK : K = [] ∨ �
     cases e
     cases s₁ with
     | stopped σ₁ =>
-      cases hst; cases hr
-      exact .inl ⟨by simpa using hi, fun σ' h => by rcases h with h | h <;> cases h; exact hi⟩
+      cases hst <;> cases hr
+      all_goals exact .inl ⟨by simpa using hi, fun σ' h => by rcases h with h | h <;> cases h; exact hi⟩
     | running σ₁ =>
       rcases supplier_step hP hdd hK hi hst with hi' | ⟨-, hend⟩
       · rcases ih rfl hi' with ⟨h₁, h₂⟩ | ⟨h₁, h₂, σ₂, rfl, hr₁, hr₂, h₃, h₄⟩
@@ -805,7 +797,7 @@ theorem supplier_alloc (hi : Supplier R au M c f K σ) {cap : Nat} (hcap : Capac
     · exfalso
       obtain ⟨_, _, _, _, hc', -⟩ := ((unit_event (S := σ.st.S) (o := .none) hu.begun hr).1 i u).1 he
       rw [h] at hc'; cases hc'
-    · cases h
+    · rcases epilogue_cases P with ⟨-, h'⟩ | ⟨t, -, h'⟩ <;> rw [h'] at h <;> cases h
     · cases h₃; exact ⟨A, p, u, h, h', h''⟩
     · cases h₃; cases e <;> obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 h' <;> cases h
     · cases h
@@ -1150,7 +1142,7 @@ theorem site_supplies {g : Sig} {s : Site Θ Empty} {K : List (Kont Θ Empty)} {
       refine (hr₁.invariant (Inv := UnitsApart) (fun σ a σ' hσ h => ?_) (fun σ₁ h => by rcases h with h | h <;> cases h; exact hap')).2 σ₁ (.inl rfl)
       rcases h with h | h
       · exact unitsApart_step h hσ
-      · cases h; exact hσ
+      · cases h <;> exact hσ
     refine supplier_start hF ht (fl := t.args.map (F.inst σ.st.S.A.length σ.st.S.P.length)) h₄ rfl (fun i hi' h0 hm => ?_) hapr hin (fun k s hs => ?_) hq₁ hu₁ hen hc₁ hk₁
     · have hi' : i < 1 + F.schema.slots := hi'
       rcases steps_auths _ hm with e | ⟨v, hv, src, hd⟩ | ⟨j, hj, e⟩

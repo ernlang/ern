@@ -418,7 +418,7 @@ theorem run_keeps {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
     refine ih ?_
     cases s₁ with
     | running σ₁ => exact hΦ (step_trace hE hst).restricted.run hs
-    | stopped σ₁ => cases hst; exact hs
+    | stopped σ₁ => cases hst <;> exact hs
 
 /-- The inherited invariant holds on every prefix (S2 C44). -/
 theorem run_kInvCA {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) (hdd : DDSound Θ.ks.toK)
@@ -592,7 +592,7 @@ theorem unbound_or_rebinds {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.
       · exact .inl h'
       · obtain ⟨p, hp, hrest⟩ := h'; exact .inr ⟨p, .tail _ hp, hrest⟩
     cases s₁ with
-    | stopped σ₁ => cases hs; exact go fun q hq => hc q hq
+    | stopped σ₁ => cases hs <;> exact go fun q hq => hc q hq
     | running σ₁ =>
       cases hq₀ : σ.Q c with
       | none =>
@@ -636,7 +636,7 @@ theorem names_removed {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawfu
     exact hm.begun hb
   subst hc
   cases s₁ with
-  | stopped σ₁ => cases hs; cases hev
+  | stopped σ₁ => cases hs <;> cases hev
   | running σ₁ =>
     rcases step_move hE hσa hs hqa hba with ⟨h', -⟩ | ⟨-, q₂, hmv, hk⟩
     · exact absurd rfl h'
@@ -870,11 +870,15 @@ theorem step_stack {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m
       obtain ⟨hret, rfl⟩ := hret
       by_cases hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
       · exfalso
-        obtain ⟨ph, env, pay, cur, k, n⟩ := q
-        obtain ⟨h₁, h₂, h₃⟩ := hx
-        simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
-        cases hr
-        rw [outRel_core hout] at hu'; exact hu'.elim
+        cases r with
+        | ext x args =>
+          obtain ⟨ph, env, pay, cur, k, n⟩ := q
+          obtain ⟨h₁, h₂, h₃⟩ := hx
+          simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
+          cases hr
+        | core d' =>
+          rw [outRel_core hout, resume, resume_epilogue hx] at hu'
+          exact epilogue_not_user P hu'
       · have hfr := resume_frames hu hr hx
         cases r with
         | ext x args => exact .inl ⟨hF.stack _ _ _ _ _ _ hout d hreg fun _ => hret, (hfr.2 _ _ rfl).1 _⟩
@@ -885,9 +889,7 @@ theorem step_stack {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m
           have hfr := hfr.1 d' rfl σ.st.S o
           show (out.st.S.stk d = _ ∧ _) ∨ (out.st.S.stk d = _ ∧ _) ∨ ∃ f, _ ∧ out.st.S.stk d = _
           rw [show resume P q out.w = resumeDone P q (result σ.st.S d' o).1 (result σ.st.S d' o).2 by rw [hw]; rfl]
-          have hnb : ¬ (Req.core d' : Req Θ X).IsBoot := (request_position hr).elim
-            (fun ⟨n, h, _⟩ => by rw [h] at hu; exact hu.elim) fun h => h.elim (fun h => absurd ⟨h.1, h.2.1, h.2.2.1⟩ hx)
-              fun h => h.2.2
+          have hnb : ¬ (Req.core d' : Req Θ X).IsBoot := user_not_boot hu hr hx
           cases d' with
           | bootDerive | bootEnter | bootExit => exact absurd trivial hnb
           | enter ps s =>
@@ -945,7 +947,7 @@ theorem run_stack {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
     intro hl hc
     obtain ⟨hσ, hk, hreg⟩ := hl σ rfl
     cases s₁ with
-    | stopped σ₁ => cases hs; exact ih (fun _ h => by cases h) hc
+    | stopped σ₁ => cases hs <;> exact ih (fun _ h => by cases h) hc
     | running σ₁ =>
       refine ih (fun σ' h' => by
         cases h'
@@ -1160,7 +1162,7 @@ theorem run_stays {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
       (Nat.lt_of_lt_of_le hq (run_grow hE hr₁).len) fun p hp => hi p (.tail _ hp))
     cases s₁ with
     | running σ₁ => exact lrun_stays hdd (step_trace hE hs).restricted.run hk hq (hi _ (.head _))
-    | stopped σ₁ => cases hs; exact .refl _ _
+    | stopped σ₁ => cases hs <;> exact .refl _ _
 
 /-- B2.1.3, B2.3.1, B2.9.1: stability of an internal unit. After its O14, whose owner is a place directly owned
 by a frame, on every prefix whose transitions spare its root and this owner, and as long as the user

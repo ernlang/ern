@@ -266,7 +266,7 @@ theorem destined_run (hdd : DDSound Θ.ks.toK) {s₀ s : RunState (Ctl Θ Empty)
           have := ih hk₃ hlt₃ hf
           cases s₃ with
           | running σ₃ => exact frame_before hk hst this hlt
-          | stopped σ₃ => cases hst; exact this
+          | stopped σ₃ => cases hst <;> exact this
       have hf₁ : f ∈ σ₁.st.S.frames := by
         refine hback hr hk₁ (Nat.lt_of_lt_of_le hlt (run_counted (Ext.empty_lawful m) (.cons hst (.nil _))).1.frames) ?_
         cases e'; exact hf

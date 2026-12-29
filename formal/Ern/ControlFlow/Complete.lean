@@ -902,16 +902,16 @@ theorem derive_complete (hR : SafeRel P m c rely R) (E : Ext Θ X)
         · simp [tauCur] at h
       · cases ph <;> first | exact hu.elim | cases h
 
-/-- The acceptance of a program from such a relation (B1.7), with the contract of its declarations and the facts of
+/-- The acceptance of a program without status from such a relation (B1.7), with the contract of its declarations and the facts of
 its boot. -/
-theorem SafeAccepted.of_rel {P : Program Θ X} (hs : P.Sited) (hR : SafeRel P m 0 rely R) (E : Ext Θ X)
+theorem SafeAccepted.of_rel {P : Program Θ X} (hst : P.status = none) (hs : P.Sited) (hR : SafeRel P m 0 rely R) (E : Ext Θ X)
     (Duty : Nat → X → List LVal → Shared → Out Θ X → Prop) (hP : InitContract P)
     (h₀ : ∃ q st, R q st ∧ q.cur = .run P.entry ∧ q.kont = [])
     {B : Nat → List (Layer Θ X) → Point → Prop}
     (hB : BootOK ((Dom.all (Θ := Θ) rely Duty).at []) P B (AtPos R [] (.run P.entry)) (AtPos R [] (.run .skip))) :
     SafeAccepted (Dom.all rely Duty) E m P := by
   obtain ⟨Out, h₁, h₂, h₃⟩ := derive_complete hR E Duty P.entry h₀
-  exact ⟨hP, hs, nofun, B, _, _, Out, [], hB, h₁, h₃, h₂, settled_nil _⟩
+  exact ⟨hP, hs, nofun, ⟨B, _, _, Out, [], hB, h₁, h₃, h₂, settled_nil _⟩, by rw [hst]; exact nofun⟩
 
 end
 

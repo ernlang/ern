@@ -38,7 +38,13 @@ variable (e : Engaged Θ X)
 
 def During (h : Past Θ X) : Prop := e.pact.during e.lam e.ctx e.args e.st h
 
-def Halts (h : Past Θ X) (i : Halt) : Prop := e.pact.halts e.lam e.ctx e.args e.st h i
+/-- The stop `i` is permitted after the history `h`: a `trap` if the contract permits it (B4.3), and the exhaustion of the stack in every case, without a field of the contract and
+without a possible refusal (B5.7.1). -/
+def Halts (h : Past Θ X) : Halt → Prop
+  | .trap => e.pact.halts e.lam e.ctx e.args e.st h .trap
+  | .exhausted => True
+/-- The outcome that the state after the O7 gives (B5.1.1–3): the return, or the alternative that the destination carries. -/
+def Gives (st' : Shared) (i : Reply) : Prop := e.pact.sig.Gives e.args st' i
 
 def Post (i : Reply) (h : Past Θ X) (st' : Shared) : Prop := e.pact.post e.lam e.ctx e.args e.st i h st'
 
@@ -50,9 +56,10 @@ def frame : Nat := e.st.S.nF
 def auth : Nat := e.st.S.A.length
 def place : Nat := e.st.S.P.length
 
-/-- The O7 after the history `h` is legal, and gives the relation of the outcome (B4.6.1, steps 4 and 5). -/
+/-- The O7 after the history `h` is legal, and the state after it gives an outcome with its relation (B4.6.1, steps 4 and 5; B5.1.1). For a function with a channel, the delivered
+content carries thus one of the two alternatives. -/
 def Leaves (h : Past Θ X) (st : Shared) : Prop := Legal e.ctx (.exit : Demand Θ) st ∧
-  ∀ o w st', Succ e.ctx (.exit : Demand Θ) st o w st' → e.Post .returned (h ++ [Rec.of e.ctx .exit o st st']) st'
+  ∀ o w st', Succ e.ctx (.exit : Demand Θ) st o w st' → ∃ i, e.Gives st' i ∧ e.Post i (h ++ [Rec.of e.ctx .exit o st st']) st'
 
 end Engaged
 
@@ -67,7 +74,7 @@ def Delivery.demand (v : Delivery) : Demand Θ := .transfer v.a v.p v.r v.d
 * `derived`, `settled`, `closed`: the prologue and the body have a derivation, all their alternatives included (B4.5.1–3); no transfer leaves the body but its returns;
 * `arrives`: it starts from every state that the O6 can give, under the bindings of the callee and with a history that is this O6;
 * `owes`, `during`: each represented point satisfies the relation on the prefixes, on the history of the operations, those of the nested calls included;
-* `halts`: a permitted stop is one of the contract;
+* `halts`: a permitted `trap` is one of the contract;
 * `guard`: each request that the plan asks is disciplined for the result authority, with the declared routes (B4.6.2), the prologue and the deferred actions included;
 * `ends`: at the normal exit, the delivery of the prepared result is legal, once, and gives a stable fact, from which the O7 is legal and gives the relation of the
   outcome. Without a result there is the O7 only (B4.6.1). -/
@@ -81,7 +88,7 @@ structure Implements (T : Table Θ X) (E : Ext Θ X) (m : Mach) (F : Func Θ X) 
     D.γ A e.ctx [.entered [Rec.of e.ctx (e.enter F) o e.st st]] ⟨F.env e.auth e.place e.args, none, st⟩
   owes : ∀ B L pt, D.γ B e.ctx L pt → D.due L
   during : ∀ L h, .entered h ∈ L → D.due L → e.During h
-  halts : ∀ L h i, .entered h ∈ L → D.stops L i → e.Halts h i
+  halts : ∀ L h, .entered h ∈ L → D.stops L .trap → e.Halts h .trap
   guard : ∀ d ∈ e.args.dest, ∀ k Rs pt, D.guard k Rs e.ctx pt → Disciplined d.1 (pt.st.S.view e.ctx) pt.env k Rs
   ends : ∀ B, Out none = some B → ∀ h pt, D.γ B e.ctx [.entered h] pt → match F.delivery e.auth e.place e.args with
     | none => e.Leaves h pt.st
@@ -113,6 +120,8 @@ def Dom.table (D : Dom Θ X) : Table Θ X := ⟨D.pacts, D.rely⟩
 requests of the boot control, no transfer without a target, and the discharge of every obligation
 left outstanding. Every call comes from a formed site (B4.4.1–2), and each contract of the table is that of a function of the program,
 verified against this same table: the verification of each implementation against the interface on which its clients rely.
+If the entry delivers a status, each request that its plan asks is disciplined for the authority of this result (B4.6.2; B5.9.1), and the boot control checks the
+delivery, the O7 and the status that remains (`BootOK.exit`).
 It mentions no execution, schedule, resource supply nor event
 graph. It is a definition: no theorem of this module concludes from it. -/
 structure SafeAccepted (D : Dom Θ X) (E : Ext Θ X) (m : Mach) (P : Program Θ X) : Prop where
@@ -121,22 +130,23 @@ structure SafeAccepted (D : Dom Θ X) (E : Ext Θ X) (m : Mach) (P : Program Θ 
   verified : ∀ f K, D.pacts f = some K → ∃ F, P.resolve f = some F ∧ Verified D.table E m K F
   checked : ∃ B A C Out O, BootOK (D.at []) P B A C ∧ Derives D E m 0 A (.run P.entry) Out O ∧
     (∀ C', Out none = some C' → C' = C) ∧ (∀ w, Out (some w) = none) ∧ Settled D O
+  reports : ∀ t ∈ P.status, ∀ k Rs pt, D.guard k Rs 0 pt → Disciplined t.r (pt.st.S.view 0) pt.env k Rs
 
-/-- Without function nor call, and with an empty table, the acceptance is the formation and the derivation of the entry (B1.7). -/
-theorem safeAccepted_iff {D : Dom Θ X} {E : Ext Θ X} {m : Mach} {P : Program Θ X} (hN : ∀ f, D.pacts f = none) (hf : P.funs = []) (hc : P.entry.CallFree) :
+/-- Without function nor call, with an empty table and without status, the acceptance is the formation and the derivation of the entry (B1.7). -/
+theorem safeAccepted_iff {D : Dom Θ X} {E : Ext Θ X} {m : Mach} {P : Program Θ X} (hst : P.status = none) (hN : ∀ f, D.pacts f = none) (hf : P.funs = []) (hc : P.entry.CallFree) :
     SafeAccepted D E m P ↔ InitContract P ∧ ∃ B A C Out O, BootOK (D.at []) P B A C ∧ Derives D E m 0 A (.run P.entry) Out O ∧
       (∀ C', Out none = some C' → C' = C) ∧ (∀ w, Out (some w) = none) ∧ Settled D O :=
-  ⟨fun h => ⟨h.formed, h.checked⟩, fun h => ⟨h.1, ⟨hc.sited, by rw [hf]; exact nofun⟩, fun f K h => (by rw [hN] at h; cases h), h.2⟩⟩
+  ⟨fun h => ⟨h.formed, h.checked⟩, fun h => ⟨h.1, ⟨hc.sited, by rw [hf]; exact nofun⟩, fun f K h => (by rw [hN] at h; cases h), h.2, by rw [hst]; exact nofun⟩⟩
 
 /-- A program without function and without call has no site to relate. -/
 theorem Program.sited_alone {P : Program Θ X} (hf : P.funs = []) (hc : P.entry.CallFree) : P.Sited := ⟨hc.sited, by rw [hf]; exact nofun⟩
 
-/-- For an entry without scope, action nor authority operation, `Judge` gives the same acceptance (B1.7). -/
-theorem SafeAccepted.of_judge {D : FactDom Θ X} {E : Ext Θ X} {m : Mach} {P : Program Θ X} (hP : InitContract P) (hs : P.Sited)
+/-- For an entry without scope, action, authority operation nor status, `Judge` gives the same acceptance (B1.7). -/
+theorem SafeAccepted.of_judge {D : FactDom Θ X} {E : Ext Θ X} {m : Mach} {P : Program Θ X} (hst : P.status = none) (hP : InitContract P) (hs : P.Sited)
     (h : ∃ B A C Out O, BootOK D P B A C ∧ Judge D E m 0 A P.entry Out O ∧
       (∀ C', Out .normal = some C' → C' = C) ∧ (∀ ℓ, Out (.transfer ℓ) = none) ∧ Discharged D O) :
     SafeAccepted D.lift E m P :=
   let ⟨B, A, C, Out, O, h₁, h₂, h₃, h₄, h₅⟩ := h
-  ⟨hP, hs, nofun, B, A, C, Out.outs, O, h₁, h₂.derives, h₃, fun w => h₄ w.target, h₅⟩
+  ⟨hP, hs, nofun, ⟨B, A, C, Out.outs, O, h₁, h₂.derives, h₃, fun w => h₄ w.target, h₅⟩, by rw [hst]; exact nofun⟩
 
 end Ern.ControlFlow

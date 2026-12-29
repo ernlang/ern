@@ -429,7 +429,7 @@ theorem ctl_step (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Emp
       subst hq'
       have hres := hs.2.2.2.2.2
       obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
-      rcases hi.request hu hr with ⟨d', hd, hin⟩ | ⟨hx, -⟩
+      rcases hi.request hu hr with ⟨d', hd, hin⟩ | ⟨hx, -⟩ | ⟨t, ht, hd⟩
       · cases hd
         have hnew : PayIn (shown out.st.S HA HP) (result σ.st.S d o).2 := by
           refine result_in (hin.imp (fun h => ?_) fun ⟨A, p, u, _, _, _, h⟩ => ?_) hpre o (fun b h₁ h₂ => ⟨by rw [hS]; exact h₂, fun hn =>
@@ -469,6 +469,12 @@ theorem ctl_step (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Emp
             absurd (hA _ hn) (Nat.not_lt.2 (Nat.le_add_right ..))⟩, fun i hi => ⟨by show _ < out.st.S.P.length; rw [hP']; exact Nat.add_lt_add_left hi _, fun hn =>
             absurd (hPl _ hn) (Nat.not_lt.2 (Nat.le_add_right ..))⟩⟩
       · exact .inr hx
+      · -- the delivery of the status of the entry
+        cases hd
+        have hcur : q.cur = .run .skip := ht.2.2.1
+        have key := done_in (P := P) (e := res.1) (res := res.2) hu hi (shown_le hc) (by rw [hres]; exact nofun)
+          (fun A p u h => by rw [hcur] at h; cases h) (fun cl t h => by rw [hcur] at h; cases h)
+        exact key.imp_left fun h => ⟨resumeDone_begun hu _ _, h⟩
 
 /-- The controls of the other contexts do not change (B1.1.3), and no form represented here creates one. -/
 theorem others_same {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (h : Step P (Ext.empty Θ) m σ a (.running σ')) :
@@ -495,21 +501,34 @@ theorem ctl_next (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Emp
       exact ⟨h₁, fun _ => h₂⟩
   · refine .inl fun q' hq' => ?_
     -- the epilogue of the entry
-    have hphase : q.phase = .returned ∨ q.phase = .completed := by
+    have hphase : q.phase = .delivered ∨ q.phase = .returned ∨ q.phase = .completed := by
       cases hp : q.phase with
       | prep n => exact absurd hp (hb n)
       | entry | body => rw [hp] at hu; exact absurd trivial hu
-      | returned => exact .inl rfl
-      | completed => exact .inr rfl
+      | delivered => exact .inl rfl
+      | returned => exact .inr (.inl rfl)
+      | completed => exact .inr (.inr rfl)
     cases h with
     | tau hq₀ ht =>
       cases Option.some.inj (hq₀.symm.trans hq)
       exact absurd (tauStep_iff.1 ht).1 hu
     | failed => exact (by assumption : Empty).elim
-    | op hq₀ hr =>
+    | @op d q₀ r o out hq₀ hr _ hout =>
       cases Option.some.inj (hq₀.symm.trans hq)
-      obtain ⟨ph, env, pay, cur, k, n⟩ := q
-      rcases hphase with e | e <;> simp only at e <;> subst e <;> cases hr
+      rcases hphase with e | e | e
+      · -- the O7 that follows the delivery of a status
+        rcases request_position hr with ⟨n, h, -⟩ | ⟨h, -⟩ | ⟨-, hcur, -, rfl⟩ | ⟨h, -⟩
+        · exact absurd h (hb n)
+        · rw [e] at h; cases h
+        · obtain ⟨res, -, hw, -, hf, hrt⟩ := hout
+          simp only [Act.ctx, Config.next, CtlChange.apply, hf, hrt, hw, setAt_same, Option.some.injEq, Bool.false_eq_true, ite_false] at hq'
+          obtain ⟨ph, env, pay, cur, k, n⟩ := q
+          simp only at e hcur; subst e; subst hcur; subst hq'
+          exact ⟨fun _ h => (nomatch h), fun h => h.elim⟩
+        · exact absurd h hu
+      all_goals
+        obtain ⟨ph, env, pay, cur, k, n⟩ := q
+        simp only at e; subst e; cases hr
     | complete hq₀ hp =>
       cases Option.some.inj (hq₀.symm.trans hq)
       simp only [Act.ctx, Config.next, CtlChange.apply, setAt_same, Option.some.injEq] at hq'
@@ -519,6 +538,21 @@ theorem ctl_next (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Emp
 /-- The controls of the contexts other than `c` name shown identities only. -/
 def OthersIn (R : IdSet) (c : Nat) (σ : Config (Ctl Θ Empty)) : Prop :=
   ∀ d, d ≠ c → ∀ q, σ.Q d = some q → q.phase.Begun ∧ (q.phase.User → q.Inside R .none [])
+
+/-- What another context asks names shown identities only, but the delivery of the status of the entry (B5.9.1). -/
+theorem OthersIn.asks {R : IdSet} {σ : Config (Ctl Θ Empty)} (h : OthersIn R c σ) {e : Nat} (he : e ≠ c) {q : Ctl Θ Empty} (hq : σ.Q e = some q)
+    {d : Demand Θ} (hr : request P q = some (.core d)) : d.Inside R ∨ ∃ t : Delivery, d = .transfer t.a t.p t.r t.d := by
+  obtain ⟨hb, hin⟩ := h e he q hq
+  rcases request_position hr with ⟨n, hn, -⟩ | ⟨hp, -⟩ | ⟨-, -, -, h⟩ | ⟨hu, -⟩
+  · exact absurd hn (hb n)
+  all_goals first
+    | (cases h; exact .inl trivial)
+    | (have hu : q.phase.User := by first | exact hu | (rw [hp]; trivial)
+       rcases (hin hu).request hu hr with ⟨d', hd, h | ⟨_, _, _, -, -, h, -⟩⟩ | ⟨hx, -⟩ | ⟨t, -, h⟩
+       · cases hd; exact .inl h
+       · exact h.elim
+       · exact absurd rfl hx.1
+       · cases h; exact .inr ⟨t.toDelivery, rfl⟩)
 
 /-- Every transition keeps it, whatever its context. -/
 theorem others_step (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (h : Step P (Ext.empty Θ) m σ a (.running σ'))

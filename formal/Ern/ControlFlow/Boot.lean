@@ -13,11 +13,10 @@ import Ern.ControlFlow.Outcome
   runs in a child frame entered by O6, and the base resumes after the epilogue O7;
 * `BootCompleted` and `NormalTerminal`, with their relation to the recorded transitions
   (`bootCompleted_iff`, `normalTerminal_iff`);
-* the semantics on which the ends of B1.2 are read (`sem`) and the global stop (`trap_ends`).
+* the semantics on which the ends of B1.2 are read (`sem`) and the global stops (`trap_ends`; see `Stops`).
 
 Not represented here: the closed-fragment conclusion `EndedCoherent` (B1.6), which is neither assumed nor
-concluded, the result delivered to the base and the status of an entry (B4, B5), and the drain
-obligations of a host contract (`Obligations`).
+concluded, and the drain obligations of a host contract (`Obligations`).
 -/
 
 namespace Ern.ControlFlow
@@ -120,27 +119,28 @@ theorem head_not_boot {env : Env} {h : Head Θ X} {r : Req Θ X} (hr : h.request
   case ext => obtain ⟨_, -, rfl⟩ := hr; exact id
 
 /-- The position at which each request is issued (B1.6): a preparation, the entry, the epilogue of the
-entry once its code has completed, or user code: an operation head, an automatic request of a scope
+entry once its code has completed, its O7 after the delivery of its status (B5.9.1), or user code: an operation head, an automatic request of a scope
 (B2.1.4, B2.8.1), the O6 of a call or a request of the end of its invocation (B4.4.2, B4.6.1). Only the last ones are issued
 by a completed evaluation. -/
 theorem request_position {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (h : request P q = some r) :
     (∃ n, q.phase = .prep n ∧ (n < P.prep.length ∧ (∃ s g m, r = .core (.bootDerive s g m)) ∨
       P.prep.length ≤ n ∧ r = .core (.bootEnter P.params P.locals))) ∨
-    (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .bootExit) ∨
+    (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core P.epilogue) ∨
+    (q.phase = .delivered ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .bootExit) ∨
     (q.phase.User ∧ (q.cur = .run .skip → q.Ending) ∧ ¬ r.IsBoot) := by
   by_cases hu : q.phase.User
   · rcases request_user hu h with ⟨hd, x, a, f, hc, hr⟩ | ⟨h₁, h₂, h₃, h₄⟩ | ⟨A, p, u, d, hc, hau, hr, rfl⟩ |
       ⟨w, A, e, t, d, hc, hr, rfl⟩ | ⟨w, A, u, hc, -, rfl⟩ | ⟨c, t, hc, -, rfl⟩ | ⟨I, k, hc, hk, rfl⟩
-    · exact .inr (.inr ⟨hu, by rw [hc]; simp, head_not_boot hr⟩)
+    · exact .inr (.inr (.inr ⟨hu, by rw [hc]; simp, head_not_boot hr⟩))
     · exact .inr (.inl ⟨h₁, h₂, h₃, h₄⟩)
     · obtain ⟨pr, ow, rfl, -⟩ := Activation.created_eq (A := A) (S := P.initShared.S) (o := .none)
         hau hr
-      exact .inr (.inr ⟨hu, by rw [hc]; simp, id⟩)
-    · refine .inr (.inr ⟨hu, by rw [hc]; simp, ?_⟩)
+      exact .inr (.inr (.inr ⟨hu, by rw [hc]; simp, id⟩))
+    · refine .inr (.inr (.inr ⟨hu, by rw [hc]; simp, ?_⟩))
       cases e <;> obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.1 hr <;> exact id
-    · exact .inr (.inr ⟨hu, by rw [hc]; simp, id⟩)
-    · exact .inr (.inr ⟨hu, by rw [hc]; simp, id⟩)
-    · refine .inr (.inr ⟨hu, fun _ => ⟨I, k, hk⟩, ?_⟩)
+    · exact .inr (.inr (.inr ⟨hu, by rw [hc]; simp, id⟩))
+    · exact .inr (.inr (.inr ⟨hu, by rw [hc]; simp, id⟩))
+    · refine .inr (.inr (.inr ⟨hu, fun _ => ⟨I, k, hk⟩, ?_⟩))
       rcases back_cases q I k with ⟨t, -, -, h, -⟩ | ⟨-, h, -⟩ <;> rw [h] <;> exact id
   obtain ⟨ph, env, pay, cur, k⟩ := q
   cases ph with
@@ -156,7 +156,83 @@ theorem request_position {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (h : r
       exact .inr ⟨List.getElem?_eq_none_iff.1 hn, rfl⟩
   | returned => cases h
   | completed => cases h
+  | delivered =>
+    cases cur with
+    | run p =>
+      cases p <;> cases k <;> cases h
+      exact .inr (.inr (.inl ⟨rfl, rfl, rfl, rfl⟩))
+    | _ => cases h
   | entry | body => exact absurd trivial hu
+
+/-- A user control that issues a request outside the epilogue of the entry is at the end of its evaluation only where its invocation ends
+(B1.6; B4.6.1). -/
+theorem user_ending {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.phase.User) (h : request P q = some r)
+    (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) : q.cur = .run .skip → q.Ending := by
+  rcases request_position h with ⟨n, h, -⟩ | ⟨h₁, h₂, h₃, -⟩ | ⟨h, -⟩ | ⟨-, h, -⟩
+  · rw [h] at hu; exact hu.elim
+  · exact absurd ⟨h₁, h₂, h₃⟩ hx
+  · rw [h] at hu; exact hu.elim
+  · exact h
+
+/-- A request of user code outside the epilogue of the entry is not one of the boot control (B1.6). -/
+theorem user_not_boot {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.phase.User) (h : request P q = some r)
+    (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) : ¬ r.IsBoot := by
+  rcases request_position h with ⟨n, h, -⟩ | ⟨h₁, h₂, h₃, -⟩ | ⟨h, -⟩ | ⟨-, -, h⟩
+  · rw [h] at hu; exact hu.elim
+  · exact absurd ⟨h₁, h₂, h₃⟩ hx
+  · rw [h] at hu; exact hu.elim
+  · exact h
+
+/-- The O6 of a call is requested by user code at this call only (B4.4.2, phase 6): it is not that of the boot control. -/
+theorem enter_call {P : Program Θ X} {q : Ctl Θ X} {ps : List Nat} {s : UnitShape} (h : request P q = some (.core (.enter ps s))) :
+    q.phase.User ∧ ∃ cl F t, q.cur = .run (.call cl) ∧ P.entering q.env cl = some (F, t) ∧ ps = t.ceded F.sig ∧ s = F.frame := by
+  have hu : q.phase.User := by
+    rcases request_position h with ⟨n, -, ⟨-, _, _, _, h⟩ | ⟨-, h⟩⟩ | ⟨h, -⟩ | ⟨-, -, -, h⟩ | ⟨h, -⟩
+    · cases h
+    · cases h
+    · rw [h]; trivial
+    · cases h
+    · exact h
+  refine ⟨hu, ?_⟩
+  rcases request_user hu h with ⟨hd, _, _, _, _, h⟩ | ⟨-, -, -, h⟩ | ⟨A, _, _, _, _, hau, h, h'⟩ | ⟨_, _, e, _, _, _, h, h'⟩ | ⟨_, _, _, _, _, h⟩ |
+    ⟨cl, ⟨F, t⟩, hc, he, hd⟩ | ⟨I, k, _, _, h⟩
+  · exact absurd rfl ((head_not_call h).1 ps s)
+  · exact absurd (Req.core.inj h).symm ((epilogue_not_call P).1 _ _)
+  · cases h'
+    obtain ⟨_, _, h, -⟩ := Activation.created_eq (S := P.initShared.S) (o := .none) hau h
+    cases h
+  · cases h'; cases e <;> obtain ⟨_, -, h⟩ := Option.map_eq_some_iff.1 h <;> cases h
+  · cases h
+  · cases hd; exact ⟨cl, F, t, hc, he, rfl, rfl⟩
+  · rcases back_cases (Θ := Θ) q I k with ⟨t, -, -, h', -⟩ | ⟨-, h', -⟩ <;> rw [h'] at h <;> cases h
+
+/-- After the request of its epilogue the user code of the entry is over (B1.6; B5.9.1). -/
+theorem resume_epilogue {P : Program Θ X} {q : Ctl Θ X} (hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []) (e : Edge)
+    (res : Option LVal) : resumeDone P q e res = { q with phase := if P.status.isSome then .delivered else .returned } := by
+  obtain ⟨ph, env, pay, cur, k, n⟩ := q
+  obtain ⟨h₁, h₂, h₃⟩ := hx
+  simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
+  rfl
+
+/-- Once the status of the entry is delivered, its O7 is the only request (B4.6.1, step 4; B5.9.1), and the base resumes after it. -/
+theorem delivered_ask {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hp : q.phase = .delivered) (h : request P q = some r) :
+    q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .bootExit := by
+  rcases request_position h with ⟨n, h, -⟩ | ⟨h, -⟩ | ⟨-, h₁, h₂, h₃⟩ | ⟨h, -⟩
+  · rw [hp] at h; cases h
+  · rw [hp] at h; cases h
+  · exact ⟨h₁, h₂, h₃⟩
+  · rw [hp] at h; exact h.elim
+
+theorem resume_delivered {P : Program Θ X} {q : Ctl Θ X} (hp : q.phase = .delivered) (e : Edge) (res : Option LVal) :
+    resumeDone P q e res = { q with phase := .returned } := by
+  obtain ⟨ph, env, pay, cur, k, n⟩ := q
+  simp only at hp; subst hp; rfl
+
+theorem epilogue_not_fails (P : Program Θ X) (c : Nat) (st : Shared) : ¬ Fails c P.epilogue st := by
+  rcases epilogue_cases P with ⟨-, h⟩ | ⟨t, -, h⟩ <;> rw [h] <;> exact id
+
+theorem epilogue_not_user (P : Program Θ X) : ¬ (if P.status.isSome then Phase.delivered else .returned).User := by
+  cases P.status <;> exact id
 
 /-- `request_position` for a control that neither enters nor closes a scope: the requests of user code are
 operation heads (B1.2, B1.6), and those of the calls (B4.4.2, B4.6.1). -/
@@ -164,17 +240,19 @@ theorem request_position_plain {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X}
     (ho : ∀ A p, q.cur ≠ .opening A p) (hc : ∀ w A t, q.cur ≠ .close w A t) (h : request P q = some r) :
     (∃ n, q.phase = .prep n ∧ (n < P.prep.length ∧ (∃ s g m, r = .core (.bootDerive s g m)) ∨
       P.prep.length ≤ n ∧ r = .core (.bootEnter P.params P.locals))) ∨
-    (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .bootExit) ∨
+    (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core P.epilogue) ∨
+    (q.phase = .delivered ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .bootExit) ∨
     (q.phase.User ∧ ((∃ hd x a f, q.cur = .run (.op hd x a f)) ∨ (∃ c, q.cur = .run (.call c)) ∨
       q.cur = .run .skip ∧ q.Ending) ∧ ¬ r.IsBoot) := by
-  rcases request_position h with h' | h' | ⟨hu, hn, hb⟩
+  rcases request_position h with h' | h' | h' | ⟨hu, hn, hb⟩
   · exact .inl h'
   · exact .inr (.inl h')
+  · exact .inr (.inr (.inl h'))
   · rcases request_plain hu ho hc h with ⟨hd, x, a, f, h', -⟩ | ⟨-, h', hk, -⟩ | ⟨c, t, h', -⟩ | ⟨I, k, h', hk, -⟩
-    · exact .inr (.inr ⟨hu, .inl ⟨hd, x, a, f, h'⟩, hb⟩)
+    · exact .inr (.inr (.inr ⟨hu, .inl ⟨hd, x, a, f, h'⟩, hb⟩))
     · obtain ⟨I, k, h⟩ := hn h'; rw [hk] at h; cases h
-    · exact .inr (.inr ⟨hu, .inr (.inl ⟨c, h'⟩), hb⟩)
-    · exact .inr (.inr ⟨hu, .inr (.inr ⟨h', I, k, hk⟩), hb⟩)
+    · exact .inr (.inr (.inr ⟨hu, .inr (.inl ⟨c, h'⟩), hb⟩))
+    · exact .inr (.inr (.inr ⟨hu, .inr (.inr ⟨h', I, k, hk⟩), hb⟩))
 
 /-! ## Stacks -/
 
@@ -249,11 +327,12 @@ theorem has_snoc {κ α : Type} {f : α → Prop} {h : List (Config κ × α)} {
 /-- The state of the boot control in each phase (B1.6; B2.8.2, B2.9.1): the frames `calls` of its open invocations, the
 stack of the initial context, whose bottom is the base frame 0, and the boot transitions already recorded. During the
 entry the stack is made of the frames of the open calls, the most recent first, then of the frame of the entry and the
-base. Without open call it is that of the entry alone (`PhaseInv.plain`). -/
+base. After the delivery of a status the frame of the entry is still there, without open call (B5.9.1). Without open call it is that of the entry alone (`PhaseInv.plain`). -/
 def PhaseInv (h : List (Config (Ctl Θ X) × Act Θ X)) (calls stk : List Nat) : Phase → Prop
   | .prep _ => calls = [] ∧ stk = [0] ∧ ¬ Has Act.IsEntry h ∧ ¬ Has Act.IsEpilogue h ∧ ¬ Has Act.IsComplete h
   | .entry => (∃ e, stk = calls ++ [e, 0]) ∧ Has Act.IsEntry h ∧ ¬ Has Act.IsEpilogue h ∧
       ¬ Has Act.IsComplete h
+  | .delivered => calls = [] ∧ (∃ e, stk = [e, 0]) ∧ Has Act.IsEntry h ∧ ¬ Has Act.IsEpilogue h ∧ ¬ Has Act.IsComplete h
   | .returned => calls = [] ∧ stk = [0] ∧ Has Act.IsEntry h ∧ Has Act.IsEpilogue h ∧ ¬ Has Act.IsComplete h
   | .completed => calls = [] ∧ stk = [0] ∧ Has Act.IsEntry h ∧ Has Act.IsEpilogue h ∧ Has Act.IsComplete h
   | .body => False
@@ -262,7 +341,7 @@ def PhaseInv (h : List (Config (Ctl Θ X) × Act Θ X)) (calls stk : List Nat) :
 theorem PhaseInv.plain {h : List (Config (Ctl Θ X) × Act Θ X)} {stk : List Nat} {ph : Phase} :
     PhaseInv h [] stk ph ↔ match ph with
       | .prep _ => stk = [0] ∧ ¬ Has Act.IsEntry h ∧ ¬ Has Act.IsEpilogue h ∧ ¬ Has Act.IsComplete h
-      | .entry => (∃ e, stk = [e, 0]) ∧ Has Act.IsEntry h ∧ ¬ Has Act.IsEpilogue h ∧ ¬ Has Act.IsComplete h
+      | .entry | .delivered => (∃ e, stk = [e, 0]) ∧ Has Act.IsEntry h ∧ ¬ Has Act.IsEpilogue h ∧ ¬ Has Act.IsComplete h
       | .returned => stk = [0] ∧ Has Act.IsEntry h ∧ Has Act.IsEpilogue h ∧ ¬ Has Act.IsComplete h
       | .completed => stk = [0] ∧ Has Act.IsEntry h ∧ Has Act.IsEpilogue h ∧ Has Act.IsComplete h
       | .body => False := by
@@ -355,8 +434,9 @@ theorem bootInv_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hdd : DDSound
         have hst : st'.S.stk 0 = σ.st.S.stk 0 := hB.failStack _ _ _ _ _ _ hf
         by_cases hc : c = 0
         · subst hc; rw [hq₀] at hq; cases hq
-          rcases request_position hr with ⟨n, -, ⟨-, _, _, _, h⟩ | ⟨-, h⟩⟩ | ⟨-, -, -, h⟩ |
+          rcases request_position hr with ⟨n, -, ⟨-, _, _, _, h⟩ | ⟨-, h⟩⟩ | ⟨-, -, -, h⟩ | ⟨-, -, -, h⟩ |
             ⟨hu, hcur, -⟩
+          · cases h
           · cases h
           · cases h
           · cases h
@@ -393,8 +473,9 @@ theorem bootInv_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hdd : DDSound
               cases hrt : out.retire with
               | false => rfl
               | true => rw [hrt] at this; simp [setAt] at this
-            rcases request_position hr with ⟨n, -, ⟨-, _, _, _, h⟩ | ⟨-, h⟩⟩ | ⟨-, -, -, h⟩ |
+            rcases request_position hr with ⟨n, -, ⟨-, _, _, _, h⟩ | ⟨-, h⟩⟩ | ⟨-, -, -, h⟩ | ⟨-, -, -, h⟩ |
               ⟨hu, hcur, -⟩
+            · cases h
             · cases h
             · cases h
             · cases h
@@ -414,7 +495,7 @@ theorem bootInv_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hdd : DDSound
             show PhaseInv _ _ (out.st.S.stk 0) _
             rw [hw]
             rcases request_position hr with ⟨n, hpn, ⟨hn, s', g, m', h⟩ | ⟨hn, h⟩⟩ |
-              ⟨hpe, hcur, hkt, h⟩ | ⟨hu, hcur, hnb⟩
+              ⟨hpe, hcur, hkt, h⟩ | ⟨hpe, hcur, -, h⟩ | ⟨hu, hcur, hnb⟩
             · cases h
               have hp' : (resume P q₀ (.done res.1 res.2)).phase = .prep (n + 1) := by
                 simp [resume, resumeDone, hpn, hn]
@@ -432,15 +513,33 @@ theorem bootInv_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hdd : DDSound
               refine ⟨⟨σ.st.S.nF, by simp [h₁]⟩, has_snoc.2 (.inr rfl), ?_, ?_⟩
               · exact fun h => (has_snoc.1 h).elim h₃ id
               · exact fun h => (has_snoc.1 h).elim h₄ id
-            · cases h
-              have hp' : (resume P q₀ (.done res.1 res.2)).phase = .returned := by
-                simp [resume, resumeDone, hpe, hcur, hkt]
-              have hc₀ : q₀.calls = [] := by simp [Ctl.calls, hkt, framesOf]
+            · have hc₀ : q₀.calls = [] := by simp [Ctl.calls, hkt, framesOf]
               have hc' : (resume P q₀ (.done res.1 res.2)).calls = [] := by
                 simp [resume, resumeDone, hpe, hcur, hkt, Ctl.calls, framesOf]
-              rw [hp', hc', hstk.2 0]; rw [hpe, hc₀] at hph
-              obtain ⟨⟨e, h₁⟩, h₂, h₃, h₄⟩ := hph
-              refine ⟨rfl, by simp [h₁], has_snoc.2 (.inl h₂), has_snoc.2 (.inr rfl), ?_⟩
+              rw [hpe, hc₀] at hph
+              cases hst : P.status with
+              | none =>
+                rw [epilogue_none hst] at h; cases h
+                have hp' : (resume P q₀ (.done res.1 res.2)).phase = .returned := by
+                  simp [resume, resumeDone, hpe, hcur, hkt, hst]
+                rw [hp', hc', hstk.2 0]
+                obtain ⟨⟨e, h₁⟩, h₂, h₃, h₄⟩ := hph
+                refine ⟨rfl, by simp [h₁], has_snoc.2 (.inl h₂), has_snoc.2 (.inr rfl), ?_⟩
+                exact fun h => (has_snoc.1 h).elim h₄ id
+              | some t =>
+                unfold Program.epilogue at h; rw [hst] at h; cases h
+                have hp' : (resume P q₀ (.done res.1 res.2)).phase = .delivered := by
+                  simp [resume, resumeDone, hpe, hcur, hkt, hst]
+                rw [hp', hc', hstk 0]
+                exact PhaseInv.snoc (ph := .delivered) ⟨rfl, by simpa using hph.1, hph.2⟩ id id id
+            · cases h
+              have hp' : (resume P q₀ (.done res.1 res.2)).phase = .returned := by
+                simp [resume, resumeDone, hpe, hcur]
+              have hc' : (resume P q₀ (.done res.1 res.2)).calls = q₀.calls := by
+                simp [resume, resumeDone, hpe, hcur, Ctl.calls]
+              rw [hp', hc', hstk.2 0]; rw [hpe] at hph
+              obtain ⟨h₀, ⟨e, h₁⟩, h₂, h₃, h₄⟩ := hph
+              refine ⟨h₀, by simp [h₁], has_snoc.2 (.inl h₂), has_snoc.2 (.inr rfl), ?_⟩
               exact fun h => (has_snoc.1 h).elim h₄ id
             · rw [(resume_phase hu hcur _).1]
               have hfr := (resume_frames hu hr (hnot hcur)).1 d rfl σ.st.S o
@@ -478,8 +577,9 @@ theorem bootInv_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hdd : DDSound
           · have hbody := hi.others c q hc hq
             refine ⟨q₀, by simp [Config.next, CtlChange.apply, setAt, Ne.symm hc, hq₀, hf], ?_⟩
             show PhaseInv _ _ (out.st.S.stk 0) _
-            rcases request_position hr with ⟨n, hpn, -⟩ | ⟨hpe, -⟩ | ⟨-, -, hnb⟩
+            rcases request_position hr with ⟨n, hpn, -⟩ | ⟨hpe, -⟩ | ⟨hpe, -⟩ | ⟨-, -, hnb⟩
             · rw [hbody] at hpn; cases hpn
+            · rw [hbody] at hpe; cases hpe
             · rw [hbody] at hpe; cases hpe
             · cases d with
               | bootDerive | bootEnter | bootExit => exact absurd trivial hnb
@@ -518,22 +618,24 @@ theorem bootInv_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hdd : DDSound
       | @failed c q x args _ _ hq hr hf =>
         refine keep (b := false) hq (fun hc => ?_) (by simp) hq'
         have hbody := hi.others c q hc hq
-        rcases request_position hr with ⟨n, hpn, -⟩ | ⟨hpe, -⟩ | ⟨hu, hcur, -⟩
+        rcases request_position hr with ⟨n, hpn, -⟩ | ⟨hpe, -⟩ | ⟨hpe, -⟩ | ⟨hu, hcur, -⟩
         · rw [hbody] at hpn; cases hpn
+        · rw [hbody] at hpe; cases hpe
         · rw [hbody] at hpe; cases hpe
         · exact (resume_phase (P := P) hu hcur (.more (.ext x args))).2
       | @op c q r o out hq hr _ hout =>
         refine keep hq (fun hc => ?_) (fun e q₂ hf => ?_) hq'
         · have hbody := hi.others c q hc hq
-          rcases request_position hr with ⟨n, hpn, -⟩ | ⟨hpe, -⟩ | ⟨hu, hcur, -⟩
+          rcases request_position hr with ⟨n, hpn, -⟩ | ⟨hpe, -⟩ | ⟨hpe, -⟩ | ⟨hu, hcur, -⟩
           · rw [hbody] at hpn; cases hpn
+          · rw [hbody] at hpe; cases hpe
           · rw [hbody] at hpe; cases hpe
           · exact (resume_phase hu hcur _).1
         · cases r with
           | core d => obtain ⟨_, -, -, -, hn, -⟩ := hout; rw [hn] at hf; cases hf
           | ext x args => exact hB.body _ _ _ _ _ _ _ _ hout hf
   · cases h with
-    | trap => exact ⟨hi.kernel, hi.live, ⟨q₀, hq₀, hph.snoc id id id⟩, hi.others⟩
+    | trap | exhausted => exact ⟨hi.kernel, hi.live, ⟨q₀, hq₀, hph.snoc id id id⟩, hi.others⟩
 
 /-- The runs of inherited transitions of the safe abstraction compose (S2 C51). -/
 theorem encapTrace_append {pm : ProviderMeta} {ks : KShared} {L : MutexLayout}
@@ -565,7 +667,7 @@ theorem run_public {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m
     | stopped σ₁ =>
       obtain ⟨rfl, rfl⟩ := hr'.stopped
       cases hst with
-      | trap => rcases h' with h' | h' <;> cases h'; exact .nil
+      | trap | exhausted => rcases h' with h' | h' <;> cases h'; exact .nil
 
 /-- The invariant of the boot control holds on every prefix from the initial configuration, a stop
 included. -/
@@ -601,6 +703,7 @@ theorem user_not_in_base {σ : Config (Ctl Θ X)} {h : List (Config (Ctl Θ X) �
     cases hp : q₀.phase with
     | body => rw [hp] at hph; exact hph.elim
     | entry => rw [hp] at hph; obtain ⟨⟨e, h⟩, -⟩ := hph; simp [h]
+    | delivered => rw [hp] at hph; obtain ⟨-, ⟨e, h⟩, -⟩ := hph; simp [h]
     | _ => rw [hp] at hph; simp [hph.2.1]
   refine ⟨?_, hbase⟩
   have hlive : σ.st.S.Live c := (hi.live c).1 (by simp [hq])
@@ -745,6 +848,7 @@ theorem normalTerminal_no_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ 
   | failed hq hr => simp [request, hc hq] at hr
   | complete hq hret => rw [hc hq] at hret; cases hret
   | trap hq hu => rw [hc hq] at hu; exact hu.elim
+  | exhausted hq hr => simp [request, hc hq] at hr
 
 /-! ## The ends of an execution and the global stop (B1.2, B1-D01) -/
 
@@ -753,14 +857,16 @@ pending requests, and `NormalTerminal` for the normal end. -/
 def sem (P : Program Θ X) (E : Ext Θ X) (m : Mach) : Sem (Ctl Θ X) (Act Θ X) :=
   ⟨Step P E m, Pending P E, NormalTerminal⟩
 
-/-- B1-D01: a stop comes from a defined `trap` only. It keeps the shared components and every
+/-- B1-D01: a stop comes from a defined `trap` only: one that the plan executes, or the exhaustion of the stack before the O6 of a
+call (B5.7.1). It keeps the shared components and every
 control, projects to no inherited transition, and no transition of any kind follows it: no public
 step, implicit action, return, completion, cleanup or restoration. -/
 theorem trap_ends {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ σ' : Config (Ctl Θ X)} {a : Act Θ X}
-    (h : Step P E m σ a (.stopped σ')) : (∃ c, a = .trap c) ∧ σ' = σ ∧ a.labels = [] ∧
+    (h : Step P E m σ a (.stopped σ')) : (∃ c, a = .trap c ∨ a = .exhausted c) ∧ σ' = σ ∧ a.labels = [] ∧
       ∀ hist s, Run (Step P E m) (.stopped σ') hist s → hist = [] ∧ s = .stopped σ' := by
   cases h with
-  | trap => exact ⟨⟨_, rfl⟩, rfl, rfl, fun _ _ hr => hr.stopped⟩
+  | trap => exact ⟨⟨_, .inl rfl⟩, rfl, rfl, fun _ _ hr => hr.stopped⟩
+  | exhausted => exact ⟨⟨_, .inr rfl⟩, rfl, rfl, fun _ _ hr => hr.stopped⟩
 
 /-- B1-D01, last sentence: an illegal request exposed before a stop stays a defect of the stopped
 prefix; the context that exposed it has no transition from that configuration, the stop

@@ -111,21 +111,23 @@ theorem entry_stack {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hP : InitContr
   | body => rw [hph] at hp; exact hp.elim
   | _ => rw [hph] at hu; exact hu.elim
 
-/-- **Only the O7 of the entry leaves it** (B1.6, B2.8.2, B2.9.1): it is issued at the end of the entry plan, with no open call,
-and it gives back the base. The O7 of a call leaves the frame of its callee, and context 0 stays in its entry. -/
-theorem entry_left {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hP : InitContract P) (hE : E.Lawful m) (hB : E.KeepsBoot)
+/-- **The user code of the entry ends with its epilogue only** (B1.6, B2.8.2, B2.9.1; B5.9.1): at the end of the entry plan, with no
+open call, it is the O4 of the status, after which the O7 of the entry alone remains, or this O7, which gives back the base. The O7 of a
+call leaves the frame of its callee, and context 0 stays in its entry. -/
+theorem entry_ends {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hP : InitContract P) (hE : E.Lawful m) (hB : E.KeepsBoot)
     {h : List (Config (Ctl Θ X) × Act Θ X)} {σ σ' : Config (Ctl Θ X)} {q q' : Ctl Θ X} {a : Act Θ X}
     (hr : Run (Step P E m) (.running P.init) h (.running σ)) (hs : Step P E m σ a (.running σ')) (hq : σ.Q 0 = some q)
     (hu : q.phase.User) (hq' : σ'.Q 0 = some q') (hu' : ¬ q'.phase.User) :
-    (∃ o ls, a = .op 0 (.core .bootExit) o ls none) ∧ q.cur = .run .skip ∧ q.kont = [] ∧
-      ∃ e, σ.st.S.stk 0 = [e, 0] ∧ σ'.st.S.stk 0 = [0] := by
+    (∃ o ls, a = .op 0 (.core P.epilogue) o ls none) ∧ q.cur = .run .skip ∧ q.kont = [] ∧
+      ∃ e, σ.st.S.stk 0 = [e, 0] ∧ ((P.status = none ∧ q'.phase = .returned ∧ σ'.st.S.stk 0 = [0]) ∨
+        (P.status ≠ none ∧ q'.phase = .delivered ∧ σ'.st.S.stk 0 = [e, 0])) := by
   have hi := run_bootInv hP hE hB hr σ (.inl rfl)
   obtain ⟨hph, e, he⟩ := entry_stack hP hE hB hr hq hu
   have hctx : a.ctx = 0 := Decidable.byContradiction fun hn => by
     rw [step_keeps hE hs hn (by rw [live_iff_life.1 ((hi.live 0).1 (by simp [hq]))]; simp), hq] at hq'
     cases hq'; exact hu' hu
   have hk : q.kont = [] := Classical.byContradiction fun hk => hu' (step_user hE hi.live hs (hctx ▸ hq) hu hk (hctx ▸ hq'))
-  have ha : ∃ o ls, a = .op 0 (.core .bootExit) o ls none := by
+  have ha : (∃ o ls, a = .op 0 (.core P.epilogue) o ls none) ∧ q.cur = .run .skip := by
     cases hs with
     | tau hq₀ ht =>
       simp only [Act.ctx] at hctx; subst hctx
@@ -141,9 +143,10 @@ theorem entry_left {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hP : InitContra
     | @op d q₀ r o out hq₀ hr' _ hout =>
       simp only [Act.ctx] at hctx; subst hctx
       rw [hq] at hq₀; cases hq₀
-      rcases request_position hr' with ⟨n, hn, -⟩ | ⟨-, -, -, rfl⟩ | ⟨-, hc, -⟩
+      rcases request_position hr' with ⟨n, hn, -⟩ | ⟨-, hcur, -, rfl⟩ | ⟨hn, -⟩ | ⟨-, hc, -⟩
       · rw [hph] at hn; cases hn
-      · obtain ⟨-, -, -, -, hf, -⟩ := hout; exact ⟨o, _, by rw [hf]; rfl⟩
+      · obtain ⟨-, -, -, -, hf, -⟩ := hout; exact ⟨⟨o, _, by rw [hf]; rfl⟩, hcur⟩
+      · rw [hph] at hn; cases hn
       · exfalso
         have hret : out.retire = false := by
           cases hrt : out.retire with
@@ -174,7 +177,7 @@ theorem entry_left {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hP : InitContra
           | none => rw [hf] at hq'; simpa [hret] using hq'.symm
           | some eq => obtain ⟨d, q₂⟩ := eq; rw [hf] at hq'; simpa [hret, Ne.symm (hne d q₂ hf)] using hq'.symm
         rw [hq'', (resume_phase hu hc out.w).1] at hu'; exact hu' hu
-  obtain ⟨o, ls, ha⟩ := ha
+  obtain ⟨⟨o, ls, ha⟩, hcur⟩ := ha
   have hc : q.calls = [] := by simp [Ctl.calls, hk, framesOf]
   rw [hc] at he
   cases hs with
@@ -184,15 +187,38 @@ theorem entry_left {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hP : InitContra
     obtain ⟨rfl, rfl, -⟩ := ha
     rw [hq] at hq₀; cases hq₀
     have hf : out.fresh = none := by obtain ⟨-, -, -, -, hf, -⟩ := hout; exact hf
-    refine ⟨⟨o', out.lbls, by rw [hf]; rfl⟩, ?_, hk, e, he, ?_⟩
-    · rcases request_position hr' with ⟨n, hn, -⟩ | ⟨-, h, -, -⟩ | ⟨-, -, hnb⟩
-      · rw [hph] at hn; cases hn
-      · exact h
-      · exact absurd trivial hnb
-    · obtain ⟨res, hsucc, -⟩ := hout
-      have := (succ_stk hi.kernel hsucc).2 0
+    refine ⟨⟨o', out.lbls, by rw [hf]; rfl⟩, hcur, hk, e, he, ?_⟩
+    have hw := outRel_core hout
+    obtain ⟨res, hsucc, -, -, hf', hrt⟩ := hout
+    have hph' : q'.phase = if P.status.isSome then .delivered else .returned := by
+      simp only [Config.next, CtlChange.apply, hf', hrt, hw, setAt_same, Option.some.injEq, Bool.false_eq_true, ite_false] at hq'
+      rw [← hq']
+      obtain ⟨ph, env, pay, cur, k, n⟩ := q
+      simp only at hph hcur hk; subst hph; subst hcur; subst hk
+      rfl
+    cases hst : P.status with
+    | none =>
+      rw [epilogue_none hst] at hsucc
+      refine .inl ⟨rfl, by rw [hph', hst]; rfl, ?_⟩
       show out.st.S.stk 0 = _
-      rw [this, ite_eq_left rfl, he]; rfl
+      rw [(succ_stk hi.kernel hsucc).2 0, ite_eq_left rfl, he]; rfl
+    | some t =>
+      unfold Program.epilogue at hsucc; rw [hst] at hsucc
+      refine .inr ⟨nofun, by rw [hph', hst]; rfl, ?_⟩
+      show out.st.S.stk 0 = _
+      rw [succ_stk hi.kernel hsucc 0]; exact he
+
+/-- **Only the O7 of the entry leaves it** (B1.6, B2.8.2, B2.9.1), if it declares no status: it is issued at the end of the entry plan, with no open call,
+and it gives back the base. The O7 of a call leaves the frame of its callee, and context 0 stays in its entry. -/
+theorem entry_left {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hst : P.status = none) (hP : InitContract P) (hE : E.Lawful m) (hB : E.KeepsBoot)
+    {h : List (Config (Ctl Θ X) × Act Θ X)} {σ σ' : Config (Ctl Θ X)} {q q' : Ctl Θ X} {a : Act Θ X}
+    (hr : Run (Step P E m) (.running P.init) h (.running σ)) (hs : Step P E m σ a (.running σ')) (hq : σ.Q 0 = some q)
+    (hu : q.phase.User) (hq' : σ'.Q 0 = some q') (hu' : ¬ q'.phase.User) :
+    (∃ o ls, a = .op 0 (.core .bootExit) o ls none) ∧ q.cur = .run .skip ∧ q.kont = [] ∧
+      ∃ e, σ.st.S.stk 0 = [e, 0] ∧ σ'.st.S.stk 0 = [0] := by
+  obtain ⟨h₁, h₂, h₃, e, h₄, h₅⟩ := entry_ends hP hE hB hr hs hq hu hq' hu'
+  rw [epilogue_none hst] at h₁
+  exact ⟨h₁, h₂, h₃, e, h₄, h₅.elim (·.2.2) fun h => absurd hst h.1⟩
 
 /-! ## The counters of the identities (S1 §39–§42) -/
 
@@ -308,7 +334,7 @@ theorem run_counted (hE : E.Lawful m) {s s' : RunState (Ctl Θ X)} {h : List (Co
     have : Counted σ.st.S (stateAt s₁) ∧ Arena.AKeep σ.st.S.flat (stateAt s₁).flat := by
       cases s₁ with
       | running σ' => exact lrun_counted (step_trace hE hs).restricted.run
-      | stopped σ' => cases hs; exact ⟨⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩, Arena.akeep_of_eq rfl⟩
+      | stopped σ' => cases hs <;> exact ⟨⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩, Arena.akeep_of_eq rfl⟩
     exact ⟨this.1.trans ih.1, this.2.trans ih.2⟩
 
 /-- **Nothing that has ended comes back** (S1 §42, §58; B3.9.2), along every execution without extension form or with one that
@@ -380,7 +406,7 @@ theorem entry_effect {σ : Config (Ctl Θ X)} {a : Act Θ X} {s : RunState (Ctl 
     (hs : Step P E m σ a s) (he : Enters? σ.st a ps ls) : EntryEffect σ.st.S (stateAt s) ps ls := by
   obtain ⟨o, lbls, he⟩ := he
   cases hs with
-  | tau | complete | failed | trap => rcases he with h | ⟨_, h, -⟩ <;> cases h
+  | tau | complete | failed | trap | exhausted => rcases he with h | ⟨_, h, -⟩ <;> cases h
   | @op c q r o' out _ _ _ hout =>
     rcases he with h | ⟨s, h, rfl⟩ <;> simp only [Act.op.injEq] at h <;> obtain ⟨-, rfl, -⟩ := h <;>
       obtain ⟨res, hsucc, -⟩ := hout <;> obtain ⟨hpre, -, -, hS⟩ := kout_ok hsucc.1 hsucc.2.2.1 <;>

@@ -108,7 +108,7 @@ structure Contracted (Γ : Decls) (G : Rules) (d : Plan Θ Empty) (R : Reserve) 
 
 theorem Contracted.backs (hc : Contracted Γ G d R s env a v nm cap) (hp : d.peak ≤ cap) :
     Backs Γ (G.on Γ d) d (framed s env a R.prov v d) R cap (framedStart s env a R.prov v d) :=
-  ⟨hc.declares, hc.init.disjoint, hc.capacity, hp, hc.grants⟩
+  ⟨hc.declares, hc.init.disjoint, hc.capacity, hp, hc.grants, rfl⟩
 
 /-- What an accepted verdict gives on the start of its designated plan (B3.6.5, B3.6.6): the static judgment, the contracts of its executions
 and the represented entry. -/
@@ -139,7 +139,7 @@ theorem static_accepted (hj : Static Γ (G.on Γ d) d) (hcf : d.CallFree) (hf : 
       exact .inr ⟨rfl, rfl⟩) (fun h => by
       cases h; exact Head.Basic.covered (h := .write (.lit (.desig a R.prov)) (.lit (.data [v]))) trivial _) (fun _ => nofun)
   have h₄ := h₃.before_tau (q₀ := ⟨.entry, env, none, .run (framed s env a R.prov v d).entry, [], 0⟩) (st₀ := framed₁ Θ s) rfl (.inr ⟨rfl, rfl⟩)
-  refine SafeAccepted.of_rel (Program.sited_alone (P := framed s env a R.prov v d) rfl ⟨⟨trivial, trivial⟩, hcf⟩) h₄ _ _ hc.init ⟨_, _, .inr ⟨rfl, rfl⟩, rfl, rfl⟩
+  refine SafeAccepted.of_rel rfl (Program.sited_alone (P := framed s env a R.prov v d) rfl ⟨⟨trivial, trivial⟩, hcf⟩) h₄ _ _ hc.init ⟨_, _, .inr ⟨rfl, rfl⟩, rfl, rfl⟩
     (B := fun _ _ pt => pt = ⟨fun _ => none, none, (framed s env a R.prov v d).initShared⟩) ⟨rfl, ?_, ?_, ?_, ?_⟩
   · rintro n pt st' rfl rfl; rfl
   · intro n src rg md h; cases h
@@ -255,7 +255,7 @@ theorem verdict_run (hv : judge Γ G n b = some (.ok [])) (hd : designate Γ n b
         · cases ht; exact .inr (.inr (.inr (.inr ⟨[], .nil _⟩)))
         · cases hr
       · exact .inr (.inr (.inr (.inr ⟨_, hr.append (.cons hs (.nil _))⟩)))
-    · cases hs; exact hI
+    · cases hs <;> exact hI
   · rintro σ (hs | hs) <;> cases hs
     exact .inl rfl
 

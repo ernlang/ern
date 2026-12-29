@@ -142,7 +142,7 @@ theorem p6 : Derives (tops pacts₄) (Ext.empty Θc) m 0 B₅ (.run (.call (ties
     · rw [List.mem_singleton.1 hp]; exact htw.loan.idle, ⟨hl.item.cell, htw.loan.item.cell⟩, by decide⟩
   refine ⟨⟨[(0, .desig t 2), (1, .desig b 1)], [], none⟩, (),
     by show Call.bound pt.env (ties.call tie) = _; simp [Call.bound, Site.call, ties, Site.yielded, Site.modeOf, tie, capture, desigsOf, Opd.eval, h43, h44],
-    ⟨⟨.refl _, fun v hv => ?_, rfl, rfl⟩, fun k hk => ?_, nofun, ?_, fun s hp => encap_of_no_entry hs.lib hp⟩, ⟨t, 2, b, 1, hT⟩, fun _ _ h => h, fun i h' st' hp => ?_⟩
+    ⟨⟨.refl _, fun v hv => ?_, rfl, rfl⟩, fun k hk => ?_, nofun, ?_, fun s hp => encap_of_no_entry hs.lib hp⟩, ⟨t, 2, b, 1, hT⟩, fun _ h => h, fun i h' st' _ hp => ?_⟩
   · simp at hv; rcases hv with rfl | rfl <;> exact rfl
   · have hk : k ∈ [(⟨t, 2, .modify, some leaf1⟩ : ReborrowBinding), ⟨b, 1, .observe, some leaf1⟩] := hk
     simp at hk
@@ -295,7 +295,7 @@ theorem loose_verified (m : Mach) : Verified ⟨pacts₄, fun _ s s' => s' = s�
   obtain ⟨a, q, b, x, hT⟩ := hpre
   obtain rfl := hT.args
   refine ⟨uses pacts₄ (use₄ c a q b x st), N₀ st c a b, one (N₁ st c a b), [], rfl, fun _ _ h => h, loose_codes hT.calm, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_,
-    fun L h hm hd => hd h hm, fun L h i hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
+    fun L h hm hd => hd h hm, fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
   · replace hs : Succ c (.enter [a, b] loose.frame : Demand Θc) st o w st' := hs
     obtain ⟨g₁, g₂, -⟩ := enters (T := fun _ => False) (F := loose) (by decide) (n := 1) rfl rfl (by decide) hT.calm hs
     exact ⟨⟨_, rfl, Within.snoc .nil fun _ _ ha => ha.elim⟩, ⟨g₁, fun d hd => (succ_live hs d).1 hd⟩, (g₂ 0 (by decide)).1⟩
@@ -304,7 +304,7 @@ theorem loose_verified (m : Mach) : Verified ⟨pacts₄, fun _ s s' => s' = s�
   · cases hB
     obtain ⟨-, hsi, hl⟩ := hp
     obtain ⟨g₁, g₂⟩ := leaves hT.calm hsi hT.idle had.check.callerLive
-    exact ⟨g₁, fun o w st' hs => ⟨⟨(g₂ o w st' hs).1.grown, fun a' q' _ _ => (g₂ o w st' hs).1⟩, covers_settled (g₂ o w st' hs).1 fun d hd => hl d ((succ_live hs d).1 hd)⟩⟩
+    exact ⟨g₁, fun o w st' hs => ⟨.returned, rfl, ⟨(g₂ o w st' hs).1.grown, fun a' q' _ _ => (g₂ o w st' hs).1⟩, covers_settled (g₂ o w st' hs).1 fun d hd => hl d ((succ_live hs d).1 hd)⟩⟩
 
 end
 

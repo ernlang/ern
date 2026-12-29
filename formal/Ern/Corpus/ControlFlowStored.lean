@@ -178,7 +178,7 @@ theorem cellar_codes : Derives spot (Ext.empty (Θd 1)) m 0 (Out_ 1) (.run ((cel
 theorem cellar_verified : Verified spot.table (Ext.empty (Θd 1)) m once (cellar 1) := by
   refine ⟨rfl, by decide, .scope (.op .skip .skip), fun c lam t st had hpre hk => ?_⟩
   obtain ⟨rfl, rfl, rfl⟩ := hpre
-  refine ⟨spot, Out_ 1, only (Out_ 5), [], rfl, fun _ _ h => h, cellar_codes, (fun _ h => nomatch h), fun _ => rfl, fun o w st' _ hs => ?_, fun _ _ _ _ => trivial, fun _ _ _ _ => trivial, (fun _ _ _ _ h => h.elim), nofun, fun B hB h pt hp => ?_⟩
+  refine ⟨spot, Out_ 1, only (Out_ 5), [], rfl, fun _ _ h => h, cellar_codes, (fun _ h => nomatch h), fun _ => rfl, fun o w st' _ hs => ?_, fun _ _ _ _ => trivial, fun _ _ _ _ => trivial, (fun _ _ _ h => h.elim), nofun, fun B hB h pt hp => ?_⟩
   · obtain ⟨-, -, h₃⟩ := op_step (n := 0) (d := .enter [] (cellar 1).frame) rfl (by decide +kernel) trivial rfl
     exact ⟨⟨_, rfl⟩, (h₃ o w st' hs hs.1).2⟩
   · cases hB
@@ -186,7 +186,7 @@ theorem cellar_verified : Verified spot.table (Ext.empty (Θd 1)) m once (cellar
     obtain ⟨h₁, -, h₃⟩ := op_step (n := 5) (d := .exit) rfl (by decide +kernel) trivial rfl
     show Engaged.Leaves _ h pt.st
     rw [hs]
-    exact ⟨h₁, fun o w st' hsu => (h₃ o w st' hsu hsu.1).2⟩
+    exact ⟨h₁, fun o w st' hsu => ⟨.returned, rfl, (h₃ o w st' hsu hsu.1).2⟩⟩
 
 end
 
@@ -203,8 +203,8 @@ theorem store_accepted (m : Mach) : SafeAccepted spot (Ext.empty (Θd 1)) m (sto
     exact ite_eq_left (by decide)
   have s₁ : (store 1).sigs 1 = some {} := by show Option.map _ ((store 1).resolve 1) = _; rw [r₁]; rfl
   have enter : Legal 0 (.bootEnter [] [] : Demand (Θd 1)) (store 1).initShared := legal_of_check rfl (by decide +kernel)
-  refine ⟨store_init 1, ⟨.site (s := cellSite 1) (g := {}) s₁ (by decide) nofun, fun G hG => ?_⟩, fun f K hK => ?_, fun _ _ pt => pt = ⟨fun _ => none, none, (store 1).initShared⟩, Top_ 0, Top_ 6, only (Top_ 6), [],
-    ⟨rfl, fun n pt st' h hr => ?_, fun n _ _ _ h => ?_, ?_, ?_⟩, ?_, fun _ h => by cases h; rfl, fun _ => rfl, fun _ h => (nomatch h)⟩
+  refine ⟨store_init 1, ⟨.site (s := cellSite 1) (g := {}) s₁ (by decide) nofun, fun G hG => ?_⟩, fun f K hK => ?_, ⟨fun _ _ pt => pt = ⟨fun _ => none, none, (store 1).initShared⟩, Top_ 0, Top_ 6, only (Top_ 6), [],
+    ⟨rfl, fun n pt st' h hr => ?_, fun n _ _ _ h => ?_, ?_, ?_⟩, ?_, fun _ h => by cases h; rfl, fun _ => rfl, fun _ h => (nomatch h)⟩, fun t ht => by cases ht⟩
   · rw [List.mem_singleton.1 hG]; exact .scope (.op .skip .skip)
   · unfold spot pacts₆ at hK
     simp only at hK
@@ -225,8 +225,8 @@ theorem store_accepted (m : Mach) : SafeAccepted spot (Ext.empty (Θd 1)) m (sto
       rintro L pt ⟨rfl, hs⟩
       rw [hs]
       have hl : (cellAt 0).L = ⟨[], []⟩ := rfl
-      exact ⟨⟨[], [], none⟩, rfl, ⟨⟨.refl _, nofun, rfl, rfl⟩, nofun, nofun, by unfold EnterCheck; decide +kernel, fun s hp => encap_of_no_entry hl hp⟩, (), ⟨rfl, rfl, rfl⟩, fun _ _ => trivial, fun _ _ h => h.elim,
-        fun i h st' hp => ⟨rfl, hp⟩⟩
+      exact ⟨⟨[], [], none⟩, rfl, ⟨⟨.refl _, nofun, rfl, rfl⟩, nofun, nofun, by unfold EnterCheck; decide +kernel, fun s hp => encap_of_no_entry hl hp⟩, (), ⟨rfl, rfl, rfl⟩, fun _ _ => trivial, fun _ h => h.elim,
+        fun i h st' _ hp => ⟨rfl, hp⟩⟩
     exact .seq (o₁ := []) (o₂ := []) (O₁ := only (Top_ 0)) (still _) (.skip (still _) rfl)
       (fun B hB => by cases hB; exact .call (K := once) (B := Top_ 6) (still _) (still _) rfl rfl fun _ => ⟨hcall, fun s => ⟨[], fun _ _ _ => trivial⟩⟩) fun w B hB => by cases hB
 

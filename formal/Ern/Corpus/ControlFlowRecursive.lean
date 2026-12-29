@@ -379,7 +379,7 @@ theorem recurs (hG : Given st₀ c b x r D) : Derives (dom (use c b x r D st₀)
         omega
     have hstk : st.S.stk c ≠ [] := by rw [hB.since.stack]; nofun
     refine ⟨⟨[(0, .desig b' x)], [], some (r', st₀.S.P.length + 1)⟩, ?_, admits_pair hB.since.calm hstk htop hc hB.cell hA₁ hA₂ ⟨by omega, by omega⟩ hd, (),
-      ⟨b', x, r', st₀.S.P.length + 1, rfl, hB.since.calm, ?_, hc, hB.cell, hi, hG.asked.atomic, by omega, hB.holds⟩, ?_, fun h i hi => hi.elim, ?_⟩
+      ⟨b', x, r', st₀.S.P.length + 1, rfl, hB.since.calm, ?_, hc, hB.cell, hi, hG.asked.atomic, by omega, hB.holds⟩, ?_, fun h hi => hi.elim, ?_⟩
     · show Call.bound env ((again 10 11).call asks) = _
       simp [Call.bound, Site.call, again, Site.yielded, Site.modeOf, asks, capture, desigsOf, Opd.eval, h13, h15, LVal.desig?]
     · intro q hq
@@ -392,7 +392,7 @@ theorem recurs (hG : Given st₀ c b x r D) : Derives (dom (use c b x r D st₀)
       cases hm
       exact joined (hd' _ rfl)
     · -- its return
-      intro i h st' hpost
+      intro i h st' _ hpost
       obtain ⟨hcf, hset, hI, hV⟩ := hpost _ rfl
       have hset : Settled Θa st c [b', r'] (· = st₀.S.P.length + 1) st' := hset
       have hnb : b' ≠ r' := by omega
@@ -517,7 +517,7 @@ theorem ends (hG : Given st₀ c b x r D) (h : Past Θa Empty) (pt : Point) (hp 
   · rintro h' pt' ⟨⟨h₂, he, hh'⟩, hsi, hI, hV⟩
     cases he
     have hidle : Idle st₀.S [b, r] := hG.asked.idle
-    refine ⟨since_exit_legal h₀ hsi hidle hG.stack (fun _ h => h.elim) fun q => trivial, fun o w st' hs => ?_⟩
+    refine ⟨since_exit_legal h₀ hsi hidle hG.stack (fun _ h => h.elim) fun q => trivial, fun o w st' hs => ⟨.returned, rfl, ?_⟩⟩
     have hset := settled_exit (wΘ_dd _) h₀ hsi hidle hs
     have hdu : st₀.S.flat.Usable D := (hG.dest.usable h₀.kernel).1
     have hDc' : Cell pt'.st.S D := hG.asked.target.grown hsi.grown
@@ -556,7 +556,7 @@ theorem verified_of {m : Mach} {F : Func Θa Empty} (hsig : F.sig = asks) (hF : 
   obtain ⟨A, hj, hst⟩ := H hG
   have hced : (⟨[(0, .desig b x)], [], some (r, D)⟩ : Entering).ceded F.sig = [b, r] := by rw [hsig]; rfl
   refine ⟨dom (use c b x r D st), A, one (P₅ st c b r D), [], rfl, fun _ _ h => h, hj, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
-    fun L h i hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
+    fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
   · refine ⟨⟨_, rfl, (during_iff _).2 fun t _ rc hrc => ?_⟩, hst o w st' (by unfold Engaged.enter at hs; rw [← hced]; exact hs)⟩
     rw [List.mem_singleton.1 hrc]
     intro d o' hdo l _ ha

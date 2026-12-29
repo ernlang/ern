@@ -1,4 +1,5 @@
 import Ern.ControlFlow.Boot
+import Ern.ControlFlow.Channel
 
 /-!
 # The three judgments and the local correctness of the introduction rules (B1.7)
@@ -694,12 +695,12 @@ structure Entry (A : D.Fact) (p : Plan Θ X) (Out : Exits D) (σ₀ : Config (Ct
   control : ∃ q₀, σ₀.Q c = some q₀ ∧ q₀.phase.User ∧ q₀.cur = .run p ∧ q₀.kont = [] ∧
     D.γ A c ⟨q₀.env, q₀.pay, σ₀.st⟩
 
-/-- The invariant of `judge_sound` along the prefixes of context `c`. After the epilogue of the entry the control
-is the boot control again, of which the plan says nothing. -/
+/-- The invariant of `judge_sound` along the prefixes of context `c`. After the epilogue of the entry, or the delivery of its status
+(B5.9.1), the control is the boot control again, of which the plan says nothing. -/
 theorem localRun_good {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X}
     {Out : Exits D} {σ₀ σ : Config (Ctl Θ X)} (h₀ : Entry D E m c A p Out σ₀)
     (hr : LocalRun D E m c P σ₀ σ) : ControlLive σ ∧ ∀ q, σ.Q c = some q →
-      (q.phase.User ∧ Good D E m c Out q σ.st) ∨ q.phase = .returned ∨ q.phase = .completed := by
+      (q.phase.User ∧ Good D E m c Out q σ.st) ∨ q.phase = .returned ∨ q.phase = .completed ∨ (q.phase = .delivered ∧ P.status ≠ none) := by
   induction hr with
   | refl =>
     obtain ⟨⟨O, hj, hd⟩, hl, q₀, hq₀, hu, hc, hk, hp⟩ := h₀
@@ -723,8 +724,9 @@ theorem localRun_good {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Pla
       simp only [Act.ctx] at hq hq' ih ⊢
       have : q' = q₁ := by simpa [Config.next, CtlChange.apply, setAt] using hq'.symm
       subst this
-      rcases ih q hq with ⟨hu, hg⟩ | h | h
+      rcases ih q hq with ⟨hu, hg⟩ | h | h | ⟨h, -⟩
       · exact .inl ⟨by rw [tauStep_phase ht]; exact hu, good_tau hg ht⟩
+      · simp [tauStep, h, Phase.User] at ht
       · simp [tauStep, h, Phase.User] at ht
       · simp [tauStep, h, Phase.User] at ht
     | @complete q hq _ =>
@@ -732,15 +734,16 @@ theorem localRun_good {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Pla
       simp only [Act.ctx] at hq'
       have : q' = { q with phase := .completed } := by
         simpa [Config.next, CtlChange.apply, setAt] using hq'.symm
-      subst this; exact .inr (.inr rfl)
+      subst this; exact .inr (.inr (.inl rfl))
     | @failed d q x args lbls st' hq hr hf =>
       cases hctx
       simp only [Act.ctx] at hq hq' ih ⊢
       have : q' = resumeFail q := by simpa [Config.next, CtlChange.apply, setAt] using hq'.symm
       subst this
-      rcases ih q hq with ⟨hu, hg⟩ | h | h
-      · rcases request_position hr with ⟨n, hn, -⟩ | ⟨-, -, -, h⟩ | ⟨-, hc, -⟩
+      rcases ih q hq with ⟨hu, hg⟩ | h | h | ⟨h, -⟩
+      · rcases request_position hr with ⟨n, hn, -⟩ | ⟨-, -, -, h⟩ | ⟨-, -, -, h⟩ | ⟨-, hc, -⟩
         · rw [hn] at hu; exact hu.elim
+        · cases h
         · cases h
         · obtain ⟨hd, x', alt, fail, hc⟩ := good_head hg hu hr (good_running hg hc)
           have hr' : hd.request q.env = some (.ext x args) := by
@@ -751,6 +754,11 @@ theorem localRun_good {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Pla
             (good_op (P := P) hg hu hc hr').2 _ _ _ _ rfl hf⟩
       · simp [request, h] at hr
       · simp [request, h] at hr
+      · rcases request_position hr with ⟨n, hn, -⟩ | ⟨hn, -⟩ | ⟨-, -, -, h'⟩ | ⟨hu, -⟩
+        · rw [hn] at h; cases h
+        · rw [hn] at h; cases h
+        · cases h'
+        · rw [h] at hu; exact hu.elim
     | @op d q r o out hq hr ho hout =>
       cases hctx
       have hself : out.retire = false ∧ q' = resume P q out.w := by
@@ -771,12 +779,15 @@ theorem localRun_good {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Pla
         | false => rw [hrt] at h'; simp [setAt] at h'; exact ⟨rfl, h'.symm⟩
         | true => rw [hrt] at h'; simp [setAt] at h'
       obtain ⟨hnr, rfl⟩ := hself
-      rcases ih q hq with ⟨hu, hg⟩ | h | h
-      · rcases request_position hr with ⟨n, hn, -⟩ | ⟨hpe, hc, hk, rfl⟩ |
+      rcases ih q hq with ⟨hu, hg⟩ | h | h | ⟨h, -⟩
+      · rcases request_position hr with ⟨n, hn, -⟩ | ⟨hpe, hc, hk, rfl⟩ | ⟨hn, -⟩ |
           ⟨-, hc, -⟩
         · rw [hn] at hu; exact hu.elim
         · obtain ⟨res, -, hw, -⟩ := hout
-          exact .inr (.inl (by rw [hw]; simp [resume, resumeDone, hpe, hc, hk]))
+          cases hs : P.status with
+          | none => exact .inr (.inl (by rw [hw]; simp [resume, resumeDone, hpe, hc, hk, hs]))
+          | some t => exact .inr (.inr (.inr ⟨by rw [hw]; simp [resume, resumeDone, hpe, hc, hk, hs], nofun⟩))
+        · rw [hn] at hu; exact hu.elim
         · obtain ⟨hd, x', alt, fail, hc⟩ := good_head hg hu hr (good_running hg hc)
           have hr' : hd.request q.env = some r := by
             obtain ⟨ph, env, pay, cur, k⟩ := q
@@ -786,6 +797,12 @@ theorem localRun_good {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Pla
             ((good_op hg hu hc hr').1 o out ho hout).2 hnr⟩
       · simp [request, h] at hr
       · simp [request, h] at hr
+      · rcases request_position hr with ⟨n, hn, -⟩ | ⟨hn, -⟩ | ⟨-, hc, -, rfl⟩ | ⟨hu, -⟩
+        · rw [hn] at h; cases h
+        · rw [hn] at h; cases h
+        · obtain ⟨res, -, hw, -⟩ := hout
+          exact .inr (.inl (by rw [hw]; simp [resume, resumeDone, h, hc]))
+        · rw [h] at hu; exact hu.elim
 
 /-- What `judge_sound` establishes for a control `q` of context `c` that evaluates a derived plan (B1.7). -/
 structure Secured (D : FactDom Θ X) (E : Ext Θ X) (P : Program Θ X) (c : Nat) (Out : Exits D)
@@ -822,9 +839,10 @@ theorem good_secured {P : Program Θ X} {Out : Exits D} {σ : Config (Ctl Θ X)}
   refine ⟨hform, ?_, fun ht => ?_, fun hc hk => ?_, fun ℓ hc hk => ?_⟩
   · rintro ⟨q', r, hq', hr, hrej⟩
     rw [hq] at hq'; cases hq'
-    rcases request_position hr with ⟨n, hn, -⟩ | ⟨h₁, h₂, h₃, -⟩ | ⟨-, hc, -⟩
+    rcases request_position hr with ⟨n, hn, -⟩ | ⟨h₁, h₂, h₃, -⟩ | ⟨hn, -⟩ | ⟨-, hc, -⟩
     · rw [hn] at hu; exact hu.elim
     · exact ⟨h₁, h₂, h₃⟩
+    · rw [hn] at hu; exact hu.elim
     · obtain ⟨hd, x, alt, fail, hc⟩ := good_head hg hu hr (good_running hg hc)
       obtain ⟨r', hr', hl⟩ := hform _ _ _ _ hc
       rw [hr] at hr'; cases hr'; exact absurd hl hrej
@@ -904,31 +922,34 @@ theorem judge_sound {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan 
     {Out : Exits D} {σ₀ σ : Config (Ctl Θ X)} (h₀ : Entry D E m c A p Out σ₀)
     (hr : LocalRun D E m c P σ₀ σ) {q : Ctl Θ X} (hq : σ.Q c = some q) (hu : q.phase.User) :
     Secured D E P c Out σ q := by
-  rcases (localRun_good hE h₀ hr).2 q hq with ⟨-, hg⟩ | h | h
+  rcases (localRun_good hE h₀ hr).2 q hq with ⟨-, hg⟩ | h | h | ⟨h, -⟩
   · exact good_secured hq hu hg
+  · rw [h] at hu; exact hu.elim
   · rw [h] at hu; exact hu.elim
   · rw [h] at hu; exact hu.elim
 
 /-- With the epilogue of the entry (B1.6, B1.7): when the fact of the normal exit makes the request
-of the epilogue legal, no `PendingReject` of context `c` is reached at all. -/
-theorem judge_no_reject {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X}
+of the epilogue legal, no `PendingReject` of context `c` is reached at all. The program declares no status: for one with a status, see
+`accepted_run`. -/
+theorem judge_no_reject {P : Program Θ X} (hst : P.status = none) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X}
     {Out : Exits D} {σ₀ σ : Config (Ctl Θ X)} (h₀ : Entry D E m c A p Out σ₀)
     (hx : ∀ B, Out .normal = some B → ∀ pt, D.γ B c pt → Legal c (.bootExit : Demand Θ) pt.st)
     (hr : LocalRun D E m c P σ₀ σ) : ¬ Pending P E σ c .reject := by
   intro hp
   obtain ⟨q, r, hq, hreq, hrej⟩ := id hp
-  rcases (localRun_good hE h₀ hr).2 q hq with ⟨hu, hg⟩ | h | h
+  rcases (localRun_good hE h₀ hr).2 q hq with ⟨hu, hg⟩ | h | h | ⟨-, h⟩
   · have hs := good_secured (P := P) hq hu hg
     obtain ⟨h₁, h₂, h₃⟩ := hs.noReject hp
     obtain ⟨B, hB, hpt⟩ := hs.normal h₂ h₃
     have : r = .core .bootExit := by
       obtain ⟨ph, env, pay, cur, k⟩ := q
       simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
-      cases hreq; rfl
+      cases hreq; rw [epilogue_none hst]
     subst this
     exact hrej (hx B hB _ hpt)
   · simp [request, h] at hreq
   · simp [request, h] at hreq
+  · exact absurd hst h
 
 /-- Row "Calls, actions and creation" (B1.7): each successful phase of a compound form satisfies
 the obligation of its position, on every prefix. -/
@@ -937,18 +958,20 @@ theorem judge_duty {P : Program Θ X} (hE : E.Lawful m) {A : D.Fact} {p : Plan �
     (hr : LocalRun D E m c P σ₀ σ) {q : Ctl Θ X} (hq : σ.Q c = some q) {y : X} {vs : List LVal}
     (hreq : request P q = some (.ext y vs)) {o : Obs} {out : ControlFlow.Out Θ X}
     (ho : E.Adm m c y vs σ.st o) (hs : E.Succ c y vs σ.st o out) : D.Duty c y vs σ.st out := by
-  rcases request_position hreq with ⟨n, -, ⟨-, _, _, _, h⟩ | ⟨-, h⟩⟩ | ⟨-, -, -, h⟩ |
+  rcases request_position hreq with ⟨n, -, ⟨-, _, _, _, h⟩ | ⟨-, h⟩⟩ | ⟨-, -, -, h⟩ | ⟨-, -, -, h⟩ |
     ⟨hu, hc, -⟩
   · cases h
   · cases h
   · cases h
-  · rcases (localRun_good hE h₀ hr).2 q hq with ⟨-, hg⟩ | h | h
+  · cases h
+  · rcases (localRun_good hE h₀ hr).2 q hq with ⟨-, hg⟩ | h | h | ⟨h, -⟩
     · obtain ⟨hd, x, alt, fail, hc⟩ := good_head hg hu hreq (good_running hg hc)
       have hr' : hd.request q.env = some (.ext y vs) := by
         obtain ⟨ph, env, pay, cur, k⟩ := q
         simp only at hc; subst hc
         cases ph <;> first | exact hu.elim | exact hreq
       exact ((good_op (P := P) hg hu hc hr').1 o out ho hs).1 y vs rfl
+    · rw [h] at hu; exact hu.elim
     · rw [h] at hu; exact hu.elim
     · rw [h] at hu; exact hu.elim
 
@@ -1061,9 +1084,32 @@ end
 section
 variable (D : FactDom Θ X) (E : Ext Θ X) (m : Mach)
 
+/-- **The value at the place `d` is autonomous** (B1.6; B5.9.1): it is there and initialized; neither a part of it nor a storage that it owns has a termination duty, a validity
+dependency or a stored authority; and it owns no live storage. The administrative status of a program is such a value. -/
+structure Autonomous (st : Shared) (d : Nat) : Prop where
+  usable : st.S.flat.Usable d
+  init : ∀ l ∈ region st.S d, st.S.I l = .init
+  bare : ∀ r, partOf st.S.P r d ∨ OwnedIn st.S.P d r → st.S.flat.Usable r →
+    (∀ c k, Θ.EndAdmissible ⟨c, st⟩ (partAt st r) k) ∧ st.S.D r = [] ∧ ∀ (a : Nat) (y : Authority), st.S.A[a]? = some y → y.active = true → y.holder ≠ .place r
+  owns : ∀ r, OwnedIn st.S.P d r → ¬ st.S.flat.Usable r
+
+/-- The O4 that delivers the status of an entry (B4.6.1, step 3; B5.9.1). -/
+def Status.demand (t : Status) : Demand Θ := .transfer t.a t.p t.r t.d
+
+/-- The alternative that the discriminant of a delivered status carries (B5.1.1), if it has a channel. -/
+def Status.Carries (t : Status) (st : Shared) (x : Alternative) : Prop :=
+  ∀ h ∈ t.channel, ∃ l, t.shape.locate st.S.P t.d h.disc = some l ∧ ∃ v, st.V l = some v ∧ h.Carries v x
+
+/-- The epilogue of an entry that delivers the status `t` (B4.6.1, steps 3 to 5; B5.9.1), from the fact `C` of the normal end of its code: the O4 of the status is legal and leads to
+a stable fact, from which the O7 is legal, and after this O7 the status in the base is autonomous and carries an alternative of its channel. -/
+def Reporting (t : Status) (C : D.Fact) : Prop := ∃ M : D.Fact, Stable D 0 M ∧
+  (∀ pt, D.γ C 0 pt → Legal 0 (t.demand : Demand Θ) pt.st ∧ ∀ o w st', Succ 0 (t.demand : Demand Θ) pt.st o w st' → D.γ M 0 { pt with st := st' }) ∧
+  ∀ pt, D.γ M 0 pt → Legal 0 (.bootExit : Demand Θ) pt.st ∧ ∀ o w st', Succ 0 (.bootExit : Demand Θ) pt.st o w st' →
+    Autonomous (Θ := Θ) st' t.d ∧ ∃ x, t.Carries st' x
+
 /-- The requests of the boot control (B1.6) under the facts `B n` before each preparation, `A` at the start
 of the entry code and `C` at its normal end: each is legal on the whole interpretation, and its
-effect leads to the next fact. -/
+effect leads to the next fact. The epilogue is the O7 of the entry, or the delivery of its status and then this O7 (B5.9.1). -/
 structure BootOK (P : Program Θ X) (B : Nat → D.Fact) (A C : D.Fact) : Prop where
   start : D.γ (B 0) 0 ⟨fun _ => none, none, P.initShared⟩
   stable : ∀ n, Stable D 0 (B n)
@@ -1073,7 +1119,9 @@ structure BootOK (P : Program Θ X) (B : Nat → D.Fact) (A C : D.Fact) : Prop w
   enter : ∀ pt, D.γ (B P.prep.length) 0 pt →
     Legal 0 (.bootEnter P.params P.locals : Demand Θ) pt.st ∧ ∀ o w st',
       Succ 0 (.bootEnter P.params P.locals : Demand Θ) pt.st o w st' → D.γ A 0 ⟨P.entryEnv, none, st'⟩
-  exit : ∀ pt, D.γ C 0 pt → Legal 0 (.bootExit : Demand Θ) pt.st
+  exit : match P.status with
+    | none => ∀ pt, D.γ C 0 pt → Legal 0 (.bootExit : Demand Θ) pt.st
+    | some t => Reporting D t C
 
 end
 

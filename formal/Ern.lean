@@ -85,6 +85,7 @@ import Ern.ControlFlow.Bindings
 import Ern.ControlFlow.Boot
 import Ern.ControlFlow.Bounds
 import Ern.ControlFlow.Capacity
+import Ern.ControlFlow.Channel
 import Ern.ControlFlow.Closed
 import Ern.ControlFlow.Complete
 import Ern.ControlFlow.Content
@@ -145,6 +146,7 @@ import Ern.ControlFlow.Solve
 import Ern.ControlFlow.Sound
 import Ern.ControlFlow.State
 import Ern.ControlFlow.Static
+import Ern.ControlFlow.Stops
 import Ern.ControlFlow.Structured
 import Ern.ControlFlow.Substitution
 import Ern.ControlFlow.Supply

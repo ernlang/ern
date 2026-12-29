@@ -629,7 +629,7 @@ theorem full_secured {h : List (Config (Ctl Θ₃ WX) × Act Θ₃ WX)} {σ : Co
 /-- `full`: no prefix exposes an illegal request of the initial context, the epilogue included. -/
 theorem full_no_reject {h : List (Config (Ctl Θ₃ WX) × Act Θ₃ WX)} {σ : Config (Ctl Θ₃ WX)}
     (hr : Run (Step full wExt m) (.running full₀) h (.running σ)) : ¬ Pending full wExt σ 0 .reject := by
-  refine judge_no_reject (D := wD [1]) (wExt_lawful m) full_entry ?_
+  refine judge_no_reject (D := wD [1]) rfl (wExt_lawful m) full_entry ?_
     (run_local (wExt_lawful m) hr rfl .refl (full_entry (m := m)).live (full_entry (m := m)).registered
       (kids_respect hr _ rfl fun d hd q hq => by
         match d, hd with
@@ -794,7 +794,7 @@ theorem full_accepted : SafeAccepted (wD [1]).lift wExt m full := by
   let i₂ : Shared := effect 0 (.bootDerive 1 [1] .modify : Demand Θ₃) .none i₁
   let B : Nat → WFact := fun n => match n with
     | 0 => { sts := [i₀] } | 1 => { sts := [i₁] } | _ => { sts := [i₂] }
-  refine .of_judge full_init (Program.sited_alone rfl (by decide)) ⟨B, A₀, A₁₆, only A₁₆, [], ⟨?_, fun n => ?_, ?_, ?_, ?_⟩, full_derived, ?_,
+  refine .of_judge rfl full_init (Program.sited_alone rfl (by decide)) ⟨B, A₀, A₁₆, only A₁₆, [], ⟨?_, fun n => ?_, ?_, ?_, ?_⟩, full_derived, ?_,
     fun _ => rfl, fun _ h => by cases h⟩
   · exact ⟨.head _, (fun _ h => by cases h), (fun _ h => by cases h), rfl⟩
   · match n with

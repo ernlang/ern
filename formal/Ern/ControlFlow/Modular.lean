@@ -113,13 +113,13 @@ outcomes. The caller is the entry, or an invocation that implements its own cont
 inductive Waits : Engaged Θ Empty → Invocation → List (Kont Θ Empty) → Past Θ Empty → List (OpenCall Θ) → Prop where
   | entry {e : Engaged Θ Empty} {I : Invocation} {k : List (Kont Θ Empty)} {h : Past Θ Empty} {B : D₀.Fact} {O₁ : Outs D₀} : callersOf k = [] → Kept D₀ c B →
       O₁ none = some B → Accepts D₀ (Ext.empty Θ) m c Out₀ O₁ k →
-      (∀ h i, e.Halts h i → D₀.stops (layersOf k) i) →
-      (∀ h st', e.Post .returned h st' → D₀.γ B c (layersOf k) ⟨I.env, I.pay, st'⟩) → Waits e I k h []
+      (∀ h, e.Halts h .trap → D₀.stops (layersOf k) .trap) →
+      (∀ i h st', e.Gives st' i → e.Post i h st' → D₀.γ B c (layersOf k) ⟨I.env, I.pay, st'⟩) → Waits e I k h []
   | nested {e e' : Engaged Θ Empty} {I I' : Invocation} {k k' : List (Kont Θ Empty)} {h h' : Past Θ Empty} {F : Func Θ Empty} {D : Dom Θ Empty} {A B : D.Fact}
       {Out O₁ : Outs D} {O : List D.Ob} {os : List (OpenCall Θ)} : Implements T (Ext.empty Θ) m F e' D A Out O → e'.ctx = c → callersOf k = .frame I' :: k' →
       Delimits T F e' I' → I'.sent = false → Kept D c B → O₁ none = some B → AcceptsAt D (Ext.empty Θ) m c True Out O₁ k →
-      (∀ h, e.During h → D.due (extend h (layersAt [.entered h'] k))) → (∀ h i, e.Halts h i → D.stops (extend h (layersAt [.entered h'] k)) i) →
-      (∀ h st', e.Post .returned h st' → D.γ B c (extend h (layersAt [.entered h'] k)) ⟨I.env, I.pay, st'⟩) → Waits e' I' k' (h' ++ h) os →
+      (∀ h, e.During h → D.due (extend h (layersAt [.entered h'] k))) → (∀ h, e.Halts h .trap → D.stops (extend h (layersAt [.entered h'] k)) .trap) →
+      (∀ i h st', e.Gives st' i → e.Post i h st' → D.γ B c (extend h (layersAt [.entered h'] k)) ⟨I.env, I.pay, st'⟩) → Waits e' I' k' (h' ++ h) os →
       Waits e I k h ((e', h' ++ h) :: os)
 
 /-- `Stands os q st`: the control `q` of context `c` evaluates the entry, or serves the first invocation of `os`, whose activation has a derivation of its rest, and the
@@ -186,8 +186,8 @@ theorem call_point {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Laye
     (h : HoldsAt D (Ext.empty Θ) m c fr Out b q st) {cl : Call} (hc : q.cur = .run (.call cl)) :
     ∃ (K : Pact Θ Empty) (F : Func Θ Empty) (t : Entering) (lam : K.Param) (B : D.Fact) (O₁ : Outs D), T.pacts cl.fn = some K ∧ Verified T (Ext.empty Θ) m K F ∧ P.entering q.env cl = some (F, t) ∧
       Admits (Θ := Θ) K.sig c t st ∧ K.pre lam c t st ∧ (∀ h, K.during lam c t st h → D.due (extend h (layersAt b q.kont))) ∧
-      (∀ h i, K.halts lam c t st h i → D.stops (extend h (layersAt b q.kont)) i) ∧
-      (∀ i h st', K.post lam c t st i h st' → D.γ B c (extend h (layersAt b q.kont)) ⟨q.env, q.pay, st'⟩) ∧ Kept D c B ∧ O₁ none = some B ∧
+      (∀ h, K.halts lam c t st h .trap → D.stops (extend h (layersAt b q.kont)) .trap) ∧
+      (∀ i h st', K.sig.Gives t st' i → K.post lam c t st i h st' → D.γ B c (extend h (layersAt b q.kont)) ⟨q.env, q.pay, st'⟩) ∧ Kept D c B ∧ O₁ none = some B ∧
       AcceptsAt D (Ext.empty Θ) m c fr Out O₁ q.kont := by
   obtain ⟨K, A, B, O₁, hK, hp, hok, -, hB, hO, hk⟩ := holdsAt_call h hc
   obtain ⟨F, hF, hV⟩ := hv _ _ (hT ▸ hK)
@@ -255,22 +255,22 @@ inductive Turns (c : Nat) (d : Demand Θ) (r : Rec Θ Empty) (st st' : Shared) (
   | stays : (∀ ps s, d ≠ .enter ps s) → d ≠ .exit → Turns c d r st st' os (logged r os)
   | opens {e : Engaged Θ Empty} {F : Func Θ Empty} : e.ctx = c → e.st = st → d = e.enter F → Admits (Θ := Θ) e.pact.sig c e.args st → e.pact.pre e.lam c e.args st →
       Turns c d r st st' os ((e, [r]) :: logged r os)
-  | closes {e : Engaged Θ Empty} {h : Past Θ Empty} {os' : List (OpenCall Θ)} : os = (e, h) :: os' → d = .exit → e.Post .returned (h ++ [r]) st' →
+  | closes {e : Engaged Θ Empty} {h : Past Θ Empty} {os' : List (OpenCall Θ)} {i : Reply} : os = (e, h) :: os' → d = .exit → e.Gives st' i → e.Post i (h ++ [r]) st' →
       Turns c d r st st' os (logged r os')
 
 /-- The O7 of a callee gives the control back to the caller (B4.6.1, step 5): its bindings, its payload and its layers are those that it has suspended, and the fact of
 its continuation comes from the relation of the outcome. -/
 theorem waits_resume {e : Engaged Θ Empty} {I : Invocation} {k : List (Kont Θ Empty)} {h : Past Θ Empty} (hw : Waits T m c D₀ Out₀ e I k h os)
-    (hp : e.Post .returned h st') (hq : q'.cur = .run .skip) (he : q'.env = I.env) (hy : q'.pay = I.pay) (hk : q'.kont = k) : Stands T m c D₀ Out₀ os q' st' := by
+    {i : Reply} (hg : e.Gives st' i) (hp : e.Post i h st') (hq : q'.cur = .run .skip) (he : q'.env = I.env) (hy : q'.pay = I.pay) (hk : q'.kont = k) : Stands T m c D₀ Out₀ os q' st' := by
   cases hw with
   | @entry _ _ _ _ B O₁ h₁ h₂ h₃ h₄ h₅ h₆ =>
     refine .entry (hk ▸ h₁) ?_
     unfold HoldsAt; rw [hq, hk, he, hy]
-    exact ⟨B, O₁, [], .skip h₂ h₃, (fun _ h => by cases h), h₆ _ _ hp, h₄⟩
+    exact ⟨B, O₁, [], .skip h₂ h₃, (fun _ h => by cases h), h₆ _ _ _ hg hp, h₄⟩
   | @nested _ e' _ I' _ k' _ h' F D A B Out O₁ O os h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂ =>
     refine .body h₁ h₂ (hk ▸ h₃) h₄ h₅ ?_ h₁₂
     unfold HoldsAt; rw [hq, hk, he, hy]
-    exact ⟨B, O₁, [], .skip h₆ h₇, (fun _ h => by cases h), by have := h₁₁ _ _ hp; rwa [extend_layersAt] at this, h₈⟩
+    exact ⟨B, O₁, [], .skip h₆ h₇, (fun _ h => by cases h), by have := h₁₁ _ _ _ hg hp; rwa [extend_layersAt] at this, h₈⟩
 
 /-- The delivery changes nothing for the caller but the state of its delimiter. -/
 theorem waits_sent {e : Engaged Θ Empty} {I : Invocation} {k : List (Kont Θ Empty)} {h : Past Θ Empty} (hw : Waits T m c D₀ Out₀ e I k h os) :
@@ -305,7 +305,7 @@ theorem stands_op (hT : D₀.pacts = T.pacts) (hv : TableOK T m P) (hk : KInvCA 
     intro h₁ h₂
     rcases request_user hu hr with ⟨hd, _, _, _, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, _, _, _, hau, h, h'⟩ | ⟨_, _, e, _, _, _, h, h'⟩ | ⟨_, _, _, _, _, h⟩ | ⟨cl, _, h, -⟩ | ⟨I, k, h, h', -⟩
     · exact head_not_call h
-    · cases h; exact ⟨nofun, nofun⟩
+    · cases h; exact epilogue_not_call P
     · cases h'
       obtain ⟨_, _, rfl, -⟩ := Activation.created_eq (S := st.S) (o := o) hau h
       exact ⟨nofun, nofun⟩
@@ -316,8 +316,8 @@ theorem stands_op (hT : D₀.pacts = T.pacts) (hv : TableOK T m P) (hk : KInvCA 
   -- a call
   have call : ∀ {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} {cl : Call}, D.pacts = T.pacts → HoldsAt D (Ext.empty Θ) m c fr Out b q st →
       q.cur = .run (.call cl) → (∀ {e : Engaged Θ Empty} {B : D.Fact} {O₁ : Outs D} {I : Invocation}, I.env = q.env → I.pay = q.pay →
-        (∀ h, e.During h → D.due (extend h (layersAt b q.kont))) → (∀ h i, e.Halts h i → D.stops (extend h (layersAt b q.kont)) i) →
-        (∀ h st', e.Post .returned h st' → D.γ B c (extend h (layersAt b q.kont)) ⟨q.env, q.pay, st'⟩) → Kept D c B → O₁ none = some B →
+        (∀ h, e.During h → D.due (extend h (layersAt b q.kont))) → (∀ h, e.Halts h .trap → D.stops (extend h (layersAt b q.kont)) .trap) →
+        (∀ i h st', e.Gives st' i → e.Post i h st' → D.γ B c (extend h (layersAt b q.kont)) ⟨q.env, q.pay, st'⟩) → Kept D c B → O₁ none = some B →
         AcceptsAt D (Ext.empty Θ) m c fr Out O₁ q.kont → Waits T m c D₀ Out₀ e I q.kont [Rec.of c d o st st'] (logged (Rec.of c d o st st') os)) →
       ∃ os', Turns c d (Rec.of c d o st st') st st' os os' ∧ Stands T m c D₀ Out₀ os' (resumeDone P q w.1 w.2) st' := by
     intro D fr Out b cl hT h hc hwait
@@ -329,14 +329,14 @@ theorem stands_op (hT : D₀.pacts = T.pacts) (hv : TableOK T m P) (hk : KInvCA 
     have hres : resumeDone P q w.1 w.2 = q.call cl (F, t) st.S.nF st.S.A.length st.S.P.length := by rw [hw]; exact ctl_call hu hc hen
     rw [hres]
     exact enters_stands (I := ⟨st.S.nF, cl.site, cl.fn, t.ceded F.sig, q.env, q.pay, F.delivery st.S.A.length st.S.P.length t, false⟩) (k := q.kont) hk hV had hpre ho hs rfl rfl rfl
-      rfl ⟨rfl, rfl, hK, by rw [hV.sig]⟩ rfl (hwait rfl rfl h₁ h₂ (h₃ .returned) hB hO hacc)
+      rfl ⟨rfl, rfl, hK, by rw [hV.sig]⟩ rfl (hwait rfl rfl h₁ h₂ h₃ hB hO hacc)
   cases h with
   | entry h₁ h₂ =>
     have hne : q.cur = .run .skip → ¬ q.Ending := fun _ ⟨I, k, h⟩ => by rw [h] at h₁; cases h₁
     by_cases hc : ∃ cl, q.cur = .run (.call cl)
     · obtain ⟨cl, hc⟩ := hc
       exact call hT h₂ hc fun {e B O₁ I} he hy _ b₂ b₃ b₄ b₅ b₆ => .entry h₁ b₄ b₅ b₆
-        (fun h i hh => by have := b₂ h i hh; rwa [extend_layersAt] at this) fun h st' hh => by have := b₃ h st' hh; rw [extend_layersAt] at this; rw [he, hy]; exact this
+        (fun h hh => by have := b₂ h hh; rwa [extend_layersAt] at this) fun i h st' hg hh => by have := b₃ i h st' hg hh; rw [extend_layersAt] at this; rw [he, hy]; exact this
     · have hnc := fun cl h => hc ⟨cl, h⟩
       have := ((holdsAt_op h₂ hnc hne hu hr hx).1 o _ ho hout).2 rfl
       exact ⟨_, .stays (plain hnc hne).1 (plain hnc hne).2, .entry ((resumeDone_callers hnc hne hu).trans h₁) this⟩
@@ -344,7 +344,7 @@ theorem stands_op (hT : D₀.pacts = T.pacts) (hv : TableOK T m P) (hk : KInvCA 
     by_cases hc : ∃ cl, q.cur = .run (.call cl)
     · obtain ⟨cl, hc⟩ := hc
       refine call h₁.pacts h₆ hc fun {e' B O₁ I'} he hy b₁ b₂ b₃ b₄ b₅ b₆ => ?_
-      exact .nested h₁ h₂ h₃ h₄ h₅ b₄ b₅ b₆ b₁ b₂ (fun h st' hh => by rw [he, hy]; exact b₃ h st' hh) (waits_log h₇ _)
+      exact .nested h₁ h₂ h₃ h₄ h₅ b₄ b₅ b₆ b₁ b₂ (fun i h st' hg hh => by rw [he, hy]; exact b₃ i h st' hg hh) (waits_log h₇ _)
     · have hnc := fun cl h => hc ⟨cl, h⟩
       by_cases hend : q.cur = .run .skip ∧ q.Ending
       · obtain ⟨hcur, I', k', hk'⟩ := hend
@@ -370,7 +370,8 @@ theorem stands_op (hT : D₀.pacts = T.pacts) (hv : TableOK T m P) (hk : KInvCA 
           subst hreq
           have hdue : ¬ (I.due.isSome ∧ I.sent = false) := by rw [h₄.2.1, hd]; simp
           rw [ite_eq_right hdue]
-          exact ⟨_, .closes rfl rfl (hends.2 o w st' hs), waits_resume (waits_log h₇ _) (hends.2 o w st' hs) hcur rfl rfl rfl⟩
+          obtain ⟨i, hg, hp⟩ := hends.2 o w st' hs
+          exact ⟨_, .closes rfl rfl hg hp, waits_resume (waits_log h₇ _) hg hp hcur rfl rfl rfl⟩
         | some v =>
           rw [hd] at hends hreq
           subst hreq
@@ -396,8 +397,8 @@ theorem stands_op (hT : D₀.pacts = T.pacts) (hv : TableOK T m P) (hk : KInvCA 
     rw [hres]; unfold Ctl.back
     have hdue : ¬ (I.due.isSome ∧ I.sent = false) := by rw [h₆]; simp
     rw [ite_eq_right hdue]
-    have hpost := (h₉ _ _ h₈).2 o w st' hs
-    exact ⟨_, .closes rfl rfl hpost, waits_resume (waits_log h₁₀ _) hpost h₃ rfl rfl rfl⟩
+    obtain ⟨i, hg, hp⟩ := (h₉ _ _ h₈).2 o w st' hs
+    exact ⟨_, .closes rfl rfl hg hp, waits_resume (waits_log h₁₀ _) hg hp h₃ rfl rfl rfl⟩
 
 /-! ## The relation on the prefixes, the stops and the discipline -/
 
@@ -441,16 +442,19 @@ theorem stands_during (h : Stands T m c D₀ Out₀ os q st) : ∀ x ∈ os, x.1
     have : e.During h := h₁.during _ h (.head _) (h₁.owes M _ _ h₈)
     exact List.forall_mem_cons.2 ⟨this, waits_during h₁₀ this⟩
 
-theorem waits_halts {e : Engaged Θ Empty} {I : Invocation} {k : List (Kont Θ Empty)} {h : Past Θ Empty} {i : Halt} (hw : Waits T m c D₀ Out₀ e I k h os) :
-    e.Halts h i → (∀ x ∈ os, x.1.Halts x.2 i) ∧ ∃ L, D₀.stops L i := by
+theorem waits_halts {e : Engaged Θ Empty} {I : Invocation} {k : List (Kont Θ Empty)} {h : Past Θ Empty} (hw : Waits T m c D₀ Out₀ e I k h os) :
+    e.Halts h .trap → (∀ x ∈ os, x.1.Halts x.2 .trap) ∧ ∃ L, D₀.stops L .trap := by
   induction hw with
-  | entry _ _ _ _ h₅ => exact fun hd => ⟨nofun, _, h₅ _ _ hd⟩
+  | entry _ _ _ _ h₅ => exact fun hd => ⟨nofun, _, h₅ _ hd⟩
   | @nested e e' I I' k k' h h' F D A B Out O₁ O os h₁ _ _ _ _ _ _ _ _ h₁₀ _ _ ih =>
     intro hd
-    have : e'.Halts (h' ++ h) i := by
-      refine h₁.halts _ _ _ ?_ (h₁₀ h i hd)
+    have : e'.Halts (h' ++ h) .trap := by
+      refine h₁.halts _ _ ?_ (h₁₀ h hd)
       rw [extend_layersAt]; exact mem_layersAt (.head _) k
     exact ⟨List.forall_mem_cons.2 ⟨this, (ih this).1⟩, (ih this).2⟩
+
+/-- The exhaustion of the stack is permitted to each open invocation (B5.7.1), by the meaning of its contract: no field declares it, and none refuses it. -/
+theorem exhaustion_permitted (os : List (OpenCall Θ)) : ∀ x ∈ os, x.1.Halts x.2 .exhausted := fun _ _ => trivial
 
 /-- **A stop of the control is one that each open contract permits** (B4.3, "a classification of stops"; B1-D01), and that the entry permits. -/
 theorem stands_halts (h : Stands T m c D₀ Out₀ os q st) (ht : q.cur = .run .trap) : (∀ x ∈ os, x.1.Halts x.2 .trap) ∧ ∃ L, D₀.stops L .trap := by
@@ -463,7 +467,7 @@ theorem stands_halts (h : Stands T m c D₀ Out₀ os q st) (ht : q.cur = .run .
   cases h with
   | entry h₁ h₂ => exact ⟨nofun, _, stop h₂⟩
   | @body e h F D A Out O I k os _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ =>
-    have : e.Halts h .trap := h₁.halts _ _ _ (mem_layersAt (.head _) _) (stop h₆)
+    have : e.Halts h .trap := h₁.halts _ _ (mem_layersAt (.head _) _) (stop h₆)
     exact ⟨List.forall_mem_cons.2 ⟨this, (waits_halts h₇ this).1⟩, (waits_halts h₇ this).2⟩
   | sent _ _ h₃ => rw [ht] at h₃; cases h₃
 

@@ -191,12 +191,27 @@ structure Param where
   shape : UnitShape
 deriving DecidableEq, Repr
 
+/-- The resolved channel of a recoverable result (B5.1.1), on the ordered shape of this result: the leaf of the discriminant,
+the code of each alternative, and the parts of each payload, which can overlap from one alternative to the other. It is data:
+the types and their layouts are those of Spec 4. -/
+structure Channel where
+  disc : Nat
+  success : Nat
+  failure : Nat
+  successParts : List Nat := []
+  failureParts : List Nat := []
+deriving DecidableEq, Repr
+
 /-- The public signature of a function (B4.3): its parameters, its implicit accesses with their modes, in the declared
-order (B4.4.2, phase 4), and the shape of its result, if it has one. -/
+order (B4.4.2, phase 4), and the shape of its result, if it has one. `channel` declares this result as a discriminated one
+(B5.1.1), and `endSelf` marks the receiver, the first parameter, as taken by `end self` (B5.6.4; B6.8.3): it is moved, and its
+contract owes more than that of a `move`. -/
 structure Sig where
   params : List Param := []
   implicit : List Mode := []
   result : Option UnitShape := none
+  channel : Option Channel := none
+  endSelf : Bool := false
 deriving DecidableEq, Repr
 
 /-- A call at the end of its preparation (B4.4.2, phase 6): its site, the resolved function, the operands in the textual
@@ -421,6 +436,12 @@ structure Invocation where
   due : Option Delivery
   sent : Bool := false
 
+/-- The status that an entry delivers to the base (B1.6; B4.6.1; B5.9.1): the delivery itself, the ordered shape of this result and its channel, if it has one. -/
+structure Status extends Delivery where
+  shape : UnitShape := [(none, 0)]
+  channel : Option Channel := none
+deriving DecidableEq, Repr
+
 section
 variable (Θ : Contracts) (X : Type)
 
@@ -450,11 +471,13 @@ end
 
 /-- The phase of a control (B1.1.1–3, B1.6). `body` is the control of a context other than the
 initial one. The other phases are the boot control: `prep n`, the `n`-th preparation is next;
-`entry`, the declared user code runs in the child frame; `returned`, the entry epilogue is done and
+`entry`, the declared user code runs in the child frame; `delivered`, the status of the entry is delivered to the base, and only
+the O7 of its epilogue remains (B4.6.1, steps 3 and 4; B5.9.1); `returned`, the entry epilogue is done and
 the base has resumed; `completed`, completion is recorded. -/
 inductive Phase where
   | prep (n : Nat)
   | entry
+  | delivered
   | returned
   | completed
   | body
@@ -636,12 +659,15 @@ structure Schema where
   ret : Nat := 0
 deriving DecidableEq, Repr
 
-/-- A function: its name, its public signature, its private schema and its body (B4.3). -/
+/-- A function: its name, its public signature, its private schema and its body (B4.3). `decode` is the pure operation that its
+channel declares to discriminate the result (B5.1.1; B1.4.6): a part of the public interface, apart from `sig` because it is one
+of the operations of the contracts. -/
 structure Func (Θ : Contracts) (X : Type) where
   name : Nat
   sig : Sig
   schema : Schema := {}
   body : Plan Θ X
+  decode : Option Θ.PureOp := none
 
 namespace Func
 variable (g : Func Θ X)
@@ -727,8 +753,10 @@ end
 
 /-- The resolved declarations of a program (B1.1.1–3, B1.6): the statics and their declared initial
 contents (S1 §47), the rights that the boot control derives and yields, the locals and the plan of
-the declared user code, and the values and designations it receives; and the functions that a call can name (B4.3),
-none by default. -/
+the declared user code, and the values and designations it receives; the functions that a call can name (B4.3),
+none by default; and the status that the entry delivers to the base (B1.6; B5.9.1), none by default: the place of the entry where it is
+prepared, with its root authority, and its destination in the base, with the authority that the boot control has derived for it and
+yielded at the O6. -/
 structure Program (Θ : Contracts) (X : Type) where
   statics : Statics
   initV : Content
@@ -738,6 +766,7 @@ structure Program (Θ : Contracts) (X : Type) where
   entryEnv : Env := fun _ => none
   entry : Plan Θ X
   funs : List (Func Θ X) := []
+  status : Option Status := none
 
 section
 variable {Θ : Contracts} {X : Type}
@@ -789,6 +818,26 @@ def Invocation.request (I : Invocation) : Demand Θ :=
   match I.due, I.sent with
   | some t, false => .transfer t.a t.p t.r t.d
   | _, _ => .exit
+
+/-- The request of the entry whose code is complete (B1.6; B4.6.1, steps 3 and 4; B5.9.1): the O4 of its status if it declares one, and
+its O7 otherwise. The O7 follows the O4 in the phase `delivered`. -/
+def Program.epilogue (P : Program Θ X) : Demand Θ := match P.status with
+  | some t => .transfer t.a t.p t.r t.d
+  | none => .bootExit
+
+/-- Without a status the epilogue is the O7 of the entry (B1.6). -/
+theorem epilogue_none {P : Program Θ X} (h : P.status = none) : P.epilogue = .bootExit := by unfold Program.epilogue; rw [h]
+
+theorem epilogue_cases (P : Program Θ X) : P.status = none ∧ P.epilogue = .bootExit ∨
+    ∃ t, P.status = some t ∧ P.epilogue = .transfer t.a t.p t.r t.d := by
+  unfold Program.epilogue
+  cases P.status with
+  | none => exact .inl ⟨rfl, rfl⟩
+  | some t => exact .inr ⟨t, rfl, rfl⟩
+
+/-- The epilogue is neither the O6 nor the O7 of a call. -/
+theorem epilogue_not_call (P : Program Θ X) : (∀ ps s, P.epilogue ≠ .enter ps s) ∧ P.epilogue ≠ .exit := by
+  rcases epilogue_cases P with ⟨-, h⟩ | ⟨t, -, h⟩ <;> rw [h] <;> exact ⟨nofun, nofun⟩
 
 /-- The body of a deferred action for the closing that follows the edge `v` (B3.5.5; B5.6.2): each placement
 by edge keeps its alternative for `v`. The body of an action registered inside belongs to another
@@ -901,7 +950,7 @@ def Activation.agenda (A : Activation Θ X) (w : Option Way) : List (Todo Θ X) 
 reads neither the shared components, nor another control, nor an event graph (B1.4.1), as its type
 shows. It is absent when the next step of the control is local, when the control has none, or when no
 request is formed. The boot control issues the declared preparations, then O6, and O7 once the user
-code has completed (B1.6). The control issues the O14 of a unit at the entry of its activation (B2.2.1), the
+code has completed (B1.6), after the delivery of its status if it declares one (B5.9.1). The control issues the O14 of a unit at the entry of its activation (B2.2.1), the
 ends of rights of a closing, and the O13 of a created unit once the rest of the closing is done,
 whatever the state of its leaves (B2.1.5; B2.8.1, step 4). A prepared call issues the O6 of its function (B4.4.2), and the
 end of an invocation its delivery and its O7 (B4.6.1). -/
@@ -910,7 +959,8 @@ def request (P : Program Θ X) (q : Ctl Θ X) : Option (Req Θ X) :=
   | .prep n, _, _ => match P.prep[n]? with
     | some (src, region, m) => some (.core (.bootDerive src region m))
     | none => some (.core (.bootEnter P.params P.locals))
-  | .entry, .run .skip, [] => some (.core .bootExit)
+  | .entry, .run .skip, [] => some (.core P.epilogue)
+  | .delivered, .run .skip, [] => some (.core .bootExit)
   | .entry, .run .skip, .frame I :: _ | .body, .run .skip, .frame I :: _ => some (.core I.request)
   | .entry, .run (.call c), _ | .body, .run (.call c), _ =>
       (P.entering q.env c).map fun t => .core (.enter (t.2.ceded t.1.sig) t.1.frame)
@@ -926,7 +976,8 @@ def request (P : Program Θ X) (q : Ctl Θ X) : Option (Req Θ X) :=
 /-- An element of the enriched history (B1.1.8–9): a local control step, an operation with its request,
 its actual observation, the inherited labels it projects to and the identity of the context whose
 control it installs, if any (B1.1.7: the correspondence of fresh names), a declared failure, the
-record of completion (B1.6), or a defined global stop (B1-D01). A step of a compound form is one
+record of completion (B1.6), or a defined global stop (B1-D01): that of a `trap` that the plan executes, or the exhaustion of
+the stack before the O6 of a call (B5.7.1). A step of a compound form is one
 producing phase. -/
 inductive Act (Θ : Contracts) (X : Type) where
   | tau (c : Nat)
@@ -934,6 +985,7 @@ inductive Act (Θ : Contracts) (X : Type) where
   | failed (c : Nat) (r : Req Θ X) (lbls : List Label)
   | complete
   | trap (c : Nat)
+  | exhausted (c : Nat)
 
 /-- The inherited labels of an element of the enriched history (B1.1.8–9). -/
 def Act.labels : Act Θ X → List Label

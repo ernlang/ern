@@ -172,14 +172,14 @@ theorem m_call : Derives top (Ext.empty Θa) m 0 M₂ (.run (.call ((again 10 11
   obtain ⟨hc, hi⟩ := hB.look
   have hstk : st.S.stk 0 ≠ [] := by rw [hB.since.stack]; nofun
   refine ⟨⟨[(0, .desig b' 0)], [], some (r', 1)⟩, ?_, admits_pair hB.since.calm hstk htop hc hB.cell hA₁ hA₂ ⟨by omega, by omega⟩ hd, (),
-    ⟨b', 0, r', 1, rfl, hB.since.calm, ?_, hc, hB.cell, hi, rfl, by decide, hB.holds⟩, fun _ _ => trivial, fun h i hi => hi.elim, ?_⟩
+    ⟨b', 0, r', 1, rfl, hB.since.calm, ?_, hc, hB.cell, hi, rfl, by decide, hB.holds⟩, fun _ _ => trivial, fun h hi => hi.elim, ?_⟩
   · show Call.bound env ((again 10 11).call asks) = _
     simp [Call.bound, Site.call, again, Site.yielded, Site.modeOf, asks, capture, desigsOf, Opd.eval, h13, h15, LVal.desig?]
   · intro q hq
     rcases List.mem_cons.1 hq with rfl | hq
     · exact hg₁.idle
     · rw [List.mem_singleton.1 hq]; exact hg₂.idle
-  · intro i h st' hpost
+  · intro i h st' _ hpost
     obtain ⟨-, hset, hI, hV⟩ := hpost _ rfl
     have hset : Settled Θa st 0 [b', r'] (· = 1) st' := hset
     refine ⟨rfl, h11, since_call s₁_calm.quiet hB.since hset ?_ fun l hl e => ?_, lodged_settled hB.room hset ?_, hB.cell.grown hset.grown, ?_, hI, hV⟩
@@ -237,8 +237,8 @@ theorem asking_accepted {m : Mach} {F : Func Θa Empty} (hn : F.name = 1) (hV : 
     rw [hf]
     exact ite_eq_left hV.formed
   have hsig : (asking F).sigs 1 = some asks := by unfold Program.sigs; rw [hres]; exact congrArg some hV.sig
-  refine ⟨asking_init F, ⟨?_, fun G hG => ?_⟩, fun f K hK => ?_, fun n pt => pt = ⟨fun _ => none, none, if n = 0 then s₀ else s₁⟩, M₀, M₆, one M₆, [], ⟨⟨rfl, rfl⟩, fun n pt st' h hr => (by have hr : st' = pt.st := hr; subst hr; exact h), ?_, ?_, ?_⟩,
-    asked_derived, fun _ h => by cases h; rfl, fun _ => rfl, settled_nil _⟩
+  refine ⟨asking_init F, ⟨?_, fun G hG => ?_⟩, fun f K hK => ?_, ⟨fun n pt => pt = ⟨fun _ => none, none, if n = 0 then s₀ else s₁⟩, M₀, M₆, one M₆, [], ⟨⟨rfl, rfl⟩, fun n pt st' h hr => (by have hr : st' = pt.st := hr; subst hr; exact h), ?_, ?_, ?_⟩,
+    asked_derived, fun _ h => by cases h; rfl, fun _ => rfl, settled_nil _⟩, fun t ht => by cases ht⟩
   · exact .seq (.site (s := again 10 11) (g := asks) hsig (by decide) fun w hw => by rw [List.mem_singleton.1 hw]; exact .skip) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.cond .trap .skip)))
   · rw [List.mem_singleton.1 hG]
     refine hV.sited.mono fun f g h => ?_

@@ -55,7 +55,7 @@ theorem run_places (hdd : DDSound Θ.ks.toK) {m : Mach} (hk : KInvCA σ₀.st.S)
   · rintro σ a σ' ⟨hk, hl⟩ (hs | hs)
     · obtain ⟨h₁, h₂, -⟩ := step_ids hdd (Ext.empty_lawful _) Ext.empty_keepsIds hs hk
       exact ⟨h₁, Nat.le_trans hl h₂.len⟩
-    · cases hs; exact ⟨hk, hl⟩
+    · cases hs <;> exact ⟨hk, hl⟩
   · rintro σ (h | h) <;> cases h
     exact ⟨hk, Nat.le_refl _⟩
 
@@ -122,19 +122,17 @@ theorem Carried.op {q : Ctl Θ Empty} {st st' : Shared} (h : Carried Γ G D q st
       (out := ⟨.done w.1 w.2, labels st.S 0 d o, none, false, st'⟩) ⟨w, hs, rfl, rfl, rfl, rfl⟩
   refine ⟨?_, move_formed hmv h.formed, move_sites hmv h.formed h.sites, e.2, ρ', val', _, hn.step (List.mem_map.2 ⟨e, he, rfl⟩),
     flows_tick hn hf he, hT'⟩
-  rcases hT.at_.done (P := P) (S := st.S) (o := o) (obls_no_call (static_true hj hn hf)) h.user hr with ⟨h₁, h₂, -⟩ | ⟨_, _, _, hph, -⟩
-  · subst h₂
-    rcases request_user h.user hr with ⟨hd, _, _, _, -, h⟩ | ⟨-, hc, hk, -⟩ | ⟨_, _, u, _, -, -, h, e⟩ | ⟨_, _, e', _, _, -, h, e⟩ | ⟨_, _, _, -, -, e⟩ |
-      ⟨_, _, -, -, e⟩ | ⟨I, k, -, -, e⟩
-    · cases hd with
-      | fin e => cases e <;> (simp only [Head.request, EndOp.request, Option.map_map, Option.map_eq_some_iff] at h; obtain ⟨_, -, h⟩ := h; cases h)
-      | _ => simp [Head.request, Option.bind_eq_some_iff] at h
-    · exact absurd ⟨hc, hk⟩ hnd
-    · cases e; simp [UnitDecl.request, Option.bind_eq_some_iff] at h
-    · cases e; cases e' <;> (simp only [EndOp.request, Option.map_eq_some_iff] at h; obtain ⟨_, -, h⟩ := h; cases h)
-    · cases e
-    · cases e
-    · rcases back_cases (Θ := Θ) q I k with ⟨_, -, -, he, -⟩ | ⟨-, he, -⟩ <;> rw [he] at e <;> cases e
+  rcases hT.at_.done (P := P) (S := st.S) (o := o) (obls_no_call (static_true hj hn hf)) h.user hr with ⟨-, -, h₃, -⟩ | ⟨_, _, _, hph, -⟩
+  · -- the plan is not complete
+    subst h₃
+    obtain ⟨hc, hk⟩ := hT.at_
+    refine absurd ⟨?_, ?_⟩ hnd
+    · generalize q.cur = cur at hc
+      cases hc with
+      | run hc => rcases hc with ⟨-, h⟩ | ⟨_, _, h, -⟩
+                  · rw [h]
+                  · cases h
+    · generalize q.kont = K at hk; cases hk; rfl
   · rw [hw, hph]; exact h.user
 
 end
@@ -155,7 +153,8 @@ structure Entered (Γ : Decls) (G : Rules) (D : Plan Θ Empty) (R : Reserve) (f 
   facts : ∃ ρ val, Track Γ G D ρ val D.skel.first q₀ σ₀.st fun a => decide (a ∈ G.entry)
 
 /-- The contracts of a judged plan on its executions from `σ₀` (B1.1.6, B2.1.4, B3.6.1): what the judgment reads by type, the
-soundness of the deallocation contract, a provider with room for the bound of the plan, and the contracts of identity. -/
+soundness of the deallocation contract, a provider with room for the bound of the plan, and the contracts of identity. The entry declares no
+status (B5.9.1): its delivery is not one of the demands of the designated plan. -/
 structure Backs (Γ : Decls) (G : Rules) (D : Plan Θ Empty) (P : Program Θ Empty) (R : Reserve) (cap : Nat) (σ₀ : Config (Ctl Θ Empty)) :
     Prop where
   declares : G.Declares Θ D
@@ -163,6 +162,7 @@ structure Backs (Γ : Decls) (G : Rules) (D : Plan Θ Empty) (P : Program Θ Emp
   capacity : Capacity Θ.ks.toK R cap
   peak : D.peak ≤ cap
   grants : Grants Γ G D P σ₀
+  plain : P.status = none
 
 theorem Backs.served (hb : Backs Γ G D P R cap σ₀) (h₀ : FragmentEntry R 0 f σ₀ q₀ D)
     (hr : Run (Step P (.empty Θ) .typed) (.running σ₀) h (.running σ)) {q : Ctl Θ Empty} (hq : σ.Q 0 = some q) (hu : q.phase.User) {n : Node}
@@ -218,7 +218,8 @@ theorem carried_run (hj : Static Γ G D) (hb : Backs Γ G D P R cap σ₀) (h₀
                 ⟨_, _, h, -⟩ | ⟨_, _, -, h, -⟩
               · rw [hd.1] at h; cases h
               · obtain ⟨ph, env, pay, cur, k, nx⟩ := q
-                cases h; cases hd.1; cases hd.2; rfl
+                cases h; cases hd.1; cases hd.2
+                rw [resume_epilogue ⟨rfl, rfl, rfl⟩, hb.plain]; rfl
               iterate 4 rw [hd.1] at h; cases h
               · rw [hd.2] at h; cases h
             · exact .inl (hi.op hj (hb.declares.sound hb.disjoint) hd (fun n hn _ => hb.served h₀.opens hr hq hi.user hn) hreq ho hs')
@@ -230,7 +231,7 @@ theorem carried_run (hj : Static Γ G D) (hb : Backs Γ G D P R cap σ₀) (h₀
         rw [hq] at hc; cases hc
         exact ⟨fun d hd => by simpa [Config.next, CtlChange.apply, setAt, hd, Act.ctx] using ha d hd, _,
           by simp [Config.next, CtlChange.apply]; rfl, .inr (.inr rfl)⟩
-    · cases hs; exact hI
+    · cases hs <;> exact hI
   · rintro σ (hs | hs) <;> cases hs
     obtain ⟨ρ, val, hT⟩ := h₀.facts
     have hc := h₀.opens.plan; have hk := h₀.opens.start
@@ -274,10 +275,10 @@ theorem attains_exit (hj : Static Γ G D) (hb : Backs Γ G D P R cap σ₀) (h�
     obtain ⟨ph, env, pay, cur, k, nx⟩ := q
     cases hd.1; cases hd.2
     rcases At.done (P := P) (q := ⟨.entry, env, pay, .run .skip, [], nx⟩) (S := σ.st.S) (o := .none) ⟨hT.at_.1, hT.at_.2⟩
-      (obls_no_call (static_true hj hn hf)) trivial (d := .bootExit) rfl with
+      (obls_no_call (static_true hj hn hf)) trivial (d := P.epilogue) rfl with
       ⟨-, -, h, -⟩ | ⟨_, _, _, h, -⟩
     · exact h
-    · cases h
+    · rw [resume_epilogue ⟨rfl, rfl, rfl⟩, hb.plain] at h; cases h
   subst hn₀
   exact ready_exit hT.rep hT.caller (hb.declares.sound hb.disjoint).ends fun c hc => static_true hj hn hf c (by
     unfold Plan.obls oblsAt; simp only [ite_true]; exact List.mem_append.2 (.inr hc))
@@ -351,7 +352,7 @@ theorem judged_run (hj : Static Γ G D) (hb : Backs Γ G D P R cap σ₀) (h₀ 
         rcases request_user hc.user hreq with ⟨_, _, _, _, h, -⟩ | ⟨-, -, -, h⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ |
           ⟨_, _, h, -⟩ | ⟨_, _, -, h, -⟩
         · rw [hd.1] at h; cases h
-        · cases h; exact ⟨hl, id⟩
+        · rw [epilogue_none hb.plain] at h; cases h; exact ⟨hl, id⟩
         iterate 4 rw [hd.1] at h; cases h
         · rw [hd.2] at h; cases h
       · rcases request_user hc.user hreq with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ |

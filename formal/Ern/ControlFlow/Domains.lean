@@ -220,6 +220,7 @@ theorem Step.of_adm {m m' : Mach} {σ : Config (Ctl Θ X)} {a : Act Θ X} {s : R
   | failed h₁ h₂ h₃ => exact .failed h₁ h₂ h₃
   | complete h₁ h₂ => exact .complete h₁ h₂
   | trap h₁ h₂ h₃ => exact .trap h₁ h₂ h₃
+  | exhausted h₁ h₂ h₃ => exact .exhausted h₁ h₂ h₃
 
 /-- A pre-execution of one machine whose transitions are all transitions of the other one. -/
 theorem Progress.of_step {m m' : Mach} {σ₀ : Config (Ctl Θ X)} {t : Trace Θ X} (ht : Progress P E m σ₀ t)

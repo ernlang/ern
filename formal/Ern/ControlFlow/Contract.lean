@@ -1,4 +1,5 @@
 import Ern.ControlFlow.Destination
+import Ern.ControlFlow.Channel
 
 /-!
 # Public contracts of functions (B4.2, DS-B4-1; B4.3)
@@ -38,15 +39,48 @@ variable {Θ X}
 /-- The record of the operation `d` of context `c`. -/
 def Rec.of (c : Nat) (d : Demand Θ) (o : Obs) (st st' : Shared) : Rec Θ X := ⟨.op c (.core d) o (labels st.S c d o) none, st, st'⟩
 
-/-- The stops of the represented fragment (B1-D01, B4.3): a defined global stop. -/
+/-- The stops of the represented fragment (B1-D01, B4.3): a defined global stop, that of a `trap` that a plan executes, or the exhaustion of the stack before the O6 of a call
+(B5.7.1). A contract classifies the first one only: no interface can refuse the second one (`Engaged.Halts`). -/
 inductive Halt where
   | trap
+  | exhausted
 deriving DecidableEq, Repr
 
-/-- The outcomes that give the control back to the caller (B4.3, B4.6.1). The fragment has one; a stop is not an outcome. -/
+/-- The outcomes that give the control back to the caller (B4.3, B4.6.1; B5.1.1): the return of a function without channel, and the success and the error of one that has a channel. A
+stop is not an outcome. -/
 inductive Reply where
   | returned
+  | success
+  | failure
 deriving DecidableEq, Repr
+
+/-- The outcome of an alternative (B5.1.1). -/
+def Alternative.reply : Alternative → Reply
+  | .success => .success
+  | .failure => .failure
+
+/-- **The outcome that a state gives to the caller of `g`** (B5.1.1–3), for the operands `t`: without a channel, the return; with one, the alternative that the discriminant of the
+destination carries. It is a property of the contents, and no operation reads them: a caller that discriminates the result does its own read. A discriminant that carries no alternative
+gives no outcome, and in particular no success. -/
+def Sig.Gives (g : Sig) (t : Entering) (st : Shared) (i : Reply) : Prop := match g.channel with
+  | none => i = .returned
+  | some h => ∃ x : Alternative, i = x.reply ∧ ∃ d ∈ t.dest, ∃ s ∈ g.result, ∃ l, s.locate st.S.P d.2 h.disc = some l ∧ ∃ v, st.V l = some v ∧ h.Carries v x
+
+theorem Sig.gives_plain {g : Sig} (h : g.channel = none) {t : Entering} {st : Shared} {i : Reply} : g.Gives t st i ↔ i = .returned := by
+  unfold Sig.Gives; rw [h]
+
+/-- A state gives at most one outcome (B5.1.1), if the channel is formed on the shape of the result. -/
+theorem Sig.Gives.unique {g : Sig} (hf : ∀ h ∈ g.channel, ∀ s ∈ g.result, h.Formed s) {t : Entering} {st : Shared} {i j : Reply} (hi : g.Gives t st i)
+    (hj : g.Gives t st j) : i = j := by
+  unfold Sig.Gives at hi hj
+  cases hc : g.channel with
+  | none => rw [hc] at hi hj; exact hi.trans hj.symm
+  | some h =>
+    rw [hc] at hi hj
+    obtain ⟨x, rfl, d, hd, s, hs, l, hl, v, hv, hx⟩ := hi
+    obtain ⟨y, rfl, d', hd', s', hs', l', hl', v', hv', hy⟩ := hj
+    cases hd.symm.trans hd'; cases hs.symm.trans hs'; cases hl.symm.trans hl'; cases hv.symm.trans hv'
+    rw [Channel.Carries.unique (hf h hc s hs) hx hy]
 
 /-- What an interface declares apart from the legality of the steps (B4.3, last row; OB-C07): for each parameter and for the result, whether its type is transferable and shareable; whether the
 function may wait; and whether it promises to complete. A declaration is a claim: neither eligibility nor progress follows from the legality of the steps. -/
@@ -76,7 +110,8 @@ structure Pact where
   pre : Param → Nat → Entering → Shared → Prop
   /-- On every prefix of the operations of the activation (B4.3, "Prefix effects"), whether it returns or not. -/
   during : Param → Nat → Entering → Shared → Past Θ X → Prop
-  /-- The stops that are permitted after a history (B4.3, "a classification of stops"). -/
+  /-- The stops that are permitted after a history (B4.3, "a classification of stops"). Only `trap` is read: the exhaustion of the stack is permitted whatever is declared
+  (B5.7.1). -/
   halts : Param → Nat → Entering → Shared → Past Θ X → Halt → Prop
   /-- On the state after the O7, for each outcome (B4.3, "Outcome relations"). -/
   post : Param → Nat → Entering → Shared → Reply → Past Θ X → Shared → Prop

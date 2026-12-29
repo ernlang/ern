@@ -546,13 +546,13 @@ theorem step_ids (hdd : DDSound Θ.ks.toK) (hE : E.Lawful m) (hI : E.KeepsIds) {
   refine ⟨?_, ?_⟩
   · cases s with
     | running σ' => exact lrun_kInvCA hdd (step_trace hE h).restricted.run hk
-    | stopped σ' => cases h; exact hk
+    | stopped σ' => cases h <;> exact hk
   refine ⟨?_, ?_⟩
   · cases s with
     | running σ' => exact lrun_grow (step_trace hE h).restricted.run
-    | stopped σ' => cases h; exact .refl _
+    | stopped σ' => cases h <;> exact .refl _
   cases h with
-  | tau | complete | trap => exact ⟨fun _ _ h => h, id⟩
+  | tau | complete | trap | exhausted => exact ⟨fun _ _ h => h, id⟩
   | failed _ _ hf => exact ⟨hI.failDead _ _ _ _ _ _ hk hf, fun hb => hI.failBound _ _ _ _ _ _ hk hb hf⟩
   | @op c q r o out _ _ _ hout =>
     cases r with
@@ -572,7 +572,7 @@ theorem step_touches (hdd : DDSound Θ.ks.toK) (hE : E.Lawful m) (hI : E.KeepsId
   rcases ht with ⟨-, ⟨d, o, hd, hf⟩ | ⟨hf, -⟩⟩ | ⟨hf, -⟩ | ⟨hf, -⟩
   · -- the operands of the operation are usable before it
     cases h with
-    | tau | complete | trap | failed => cases hd
+    | tau | complete | trap | exhausted | failed => cases hd
     | @op c q r o' out _ _ _ hout =>
       cases r with
       | ext => cases hd
@@ -785,7 +785,7 @@ theorem occOK_step {σ : Config (Ctl Θ Empty)} {a : Act Θ Empty}
         exact (Decidable.not_not.1 fun hn => hl ((hf.eligible l).1 hn)).symm
     exact ⟨fun l => by rw [e]; exact hf.eligible l, fun l t ht => (hf.value l t (by rw [← e]; exact ht)).mono r⟩
   cases h with
-  | tau | complete | trap => exact quiet rfl rfl
+  | tau | complete | trap | exhausted => exact quiet rfl rfl
   | @failed _ _ x => exact x.elim
   | @op c q r o out _ _ _ hout =>
     cases r with

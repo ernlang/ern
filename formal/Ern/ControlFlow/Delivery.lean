@@ -104,9 +104,13 @@ theorem delivers_once {t : Delivery} (hdue : I.due = some t) {s₀ s : RunState 
       | stopped σ₁ =>
         have hne : a.ctx ≠ c := fun e => by
           cases hst with
+          | exhausted hq₀ hr₀ =>
+            cases e; cases Option.some.inj (hq₀.symm.trans hq)
+            obtain ⟨-, cl, -, -, h, -⟩ := enter_call hr₀
+            rw [hcur] at h; cases h
           | trap hq₀ _ hc₀ => cases e; cases Option.some.inj (hq₀.symm.trans hq); rw [hcur] at hc₀; cases hc₀
-        cases hst; cases hr
-        exact .inl ⟨by simpa using ⟨hne, q, hq, hi⟩, fun σ' h => by rcases h with h | h <;> cases h; exact ⟨q, hq, hi⟩⟩
+        cases hst <;> cases hr
+        all_goals exact .inl ⟨by simpa using ⟨hne, q, hq, hi⟩, fun σ' h => by rcases h with h | h <;> cases h; exact ⟨q, hq, hi⟩⟩
       | running σ₁ =>
         by_cases hac : a.ctx = c
         · obtain ⟨o, ha, -, hq₁⟩ := ending_step hst hac hq hu hcur hk
@@ -129,8 +133,8 @@ theorem delivers_once {t : Delivery} (hdue : I.due = some t) {s₀ s : RunState 
     cases e
     cases s₁ with
     | stopped σ₁ =>
-      cases hst; cases hr
-      exact .inl ⟨by simpa using ⟨q, hq, hi⟩, fun σ' h => by rcases h with h | h <;> cases h; exact ⟨q, hq, hi⟩⟩
+      cases hst <;> cases hr
+      all_goals exact .inl ⟨by simpa using ⟨q, hq, hi⟩, fun σ' h => by rcases h with h | h <;> cases h; exact ⟨q, hq, hi⟩⟩
     | running σ₁ =>
       have hl₁ := controlLive_step (Ext.empty_lawful m) hl hst
       by_cases hac : a.ctx = c

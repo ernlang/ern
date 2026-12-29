@@ -91,7 +91,7 @@ theorem Verified.weaker {T : Table Θ X} {E : Ext Θ X} {m : Mach} {K : Pact Θ 
   refine ⟨h.sig, h.formed, h.sited, fun c lam t st h₁ h₂ h₃ => ?_⟩
   obtain ⟨D, A, Out, O, hi⟩ := h.implements c lam t st h₁ h₂ h₃
   have leaves : ∀ {hist : Past Θ X} {st₁ : Shared}, (⟨K, lam, c, t, st⟩ : Engaged Θ X).Leaves hist st₁ → (⟨{ K with post := Q }, lam, c, t, st⟩ : Engaged Θ X).Leaves hist st₁ :=
-    fun h => ⟨h.1, fun o w st' hs => hQ _ _ _ _ h₂ _ _ _ (h.2 o w st' hs)⟩
+    fun h => ⟨h.1, fun o w st' hs => let ⟨i, hg, hp⟩ := h.2 o w st' hs; ⟨i, hg, hQ _ _ _ _ h₂ _ _ _ hp⟩⟩
   have ends : ∀ (dl : Option Delivery) (hist : Past Θ X) (pt : Point),
       (match dl with
         | none => (⟨K, lam, c, t, st⟩ : Engaged Θ X).Leaves hist pt.st
@@ -123,8 +123,8 @@ theorem verified_larger {T : Table Θ X} {E : Ext Θ X} {m : Mach} {K : Pact Θ 
 section
 variable {m : Mach} {c : Nat} {D₀ : Dom Θ Empty} {Out₀ : Outs D₀} {P : Program Θ Empty}
 
-/-- **The coverage at every resumption** (B4.7.2; B4-O12): when the O7 of a call succeeds in a judged program and its function has a contract with a bound, the bound covers the actual dependences of the
-survivors in the state where the caller resumes. The state `st` before the call is the actual one: the history has the record of the O6 of this invocation, from `st`, which creates its frame and yields the
+/-- **The coverage at every resumption** (B4.7.2; B5.1.1; B4-O12): when the O7 of a call succeeds in a judged program and its function has a contract with a bound, the bound of the actual outcome covers the
+actual dependences of the survivors in the state where the caller resumes. The state `st` before the call is the actual one: the history has the record of the O6 of this invocation, from `st`, which creates its frame and yields the
 authorities of `t`. The operands `t` are related to those of the site by these authorities. -/
 theorem modular_covered (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ Empty} {σ₀ σ σ' : Config (Ctl Θ Empty)} (h₀ : Launched P m c D₀ Out₀ A p σ₀)
     {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ))
@@ -132,8 +132,8 @@ theorem modular_covered (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ E
     {k : List (Kont Θ Empty)} (hq : σ.Q c = some q) (hk : q.kont = .frame I :: k) {K : Pact Θ Empty} {B : Reply → K.Param → Nat → Entering → Shared → Allowance}
     (hK : D₀.pacts I.fn = some (K.bounded B)) : ∃ (lam : K.Param) (t : Entering) (st : Shared), st.S.nF = I.frame ∧ t.ceded K.sig = I.ceded ∧
       (∃ (F : Func Θ Empty) (o : Obs) (st₁ : Shared) (rs rs' : List (Rec Θ Empty)), records h σ.st = rs ++ Rec.of c (.enter (t.ceded F.sig) F.frame) o st st₁ :: rs') ∧
-      Covers Θ (B .returned lam c t st) K.sig t st σ'.st := by
-  obtain ⟨e, h', os, q₁, q', I₁, k₁, hq₁, -, hm, hk₁, hf, hp, -, hpost, -⟩ := modular_resumes hdd h₀ hr hR hs
+      ∃ i, K.sig.Gives t σ'.st i ∧ Covers Θ (B i lam c t st) K.sig t st σ'.st := by
+  obtain ⟨e, h', os, q₁, q', I₁, k₁, hq₁, -, hm, hk₁, hf, hp, -, ⟨i, hgives, hpost⟩, -⟩ := modular_resumes hdd h₀ hr hR hs
   cases Option.some.inj (hq.symm.trans hq₁)
   rw [hk] at hk₁; cases hk₁
   have hn := hm.contracts
@@ -144,7 +144,19 @@ theorem modular_covered (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ E
   simp only at hp hctx hced hf hr₀
   subst hctx
   cases hK.symm.trans hp
-  exact ⟨lam, args, st, hf.symm, hced.symm, ⟨F, o₀, r₀.post, rs, rs', by rw [hrs]; exact congrArg (rs ++ · :: rs') hr₀⟩, hpost.2⟩
+  exact ⟨lam, args, st, hf.symm, hced.symm, ⟨F, o₀, r₀.post, rs, rs', by rw [hrs]; exact congrArg (rs ++ · :: rs') hr₀⟩, i, hgives, hpost.2⟩
+
+/-- The same coverage for a callee without channel (B4.3): its only outcome is the return. -/
+theorem modular_covered_plain (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ Empty} {σ₀ σ σ' : Config (Ctl Θ Empty)} (h₀ : Launched P m c D₀ Out₀ A p σ₀)
+    {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D₀.at []) c h (.running σ))
+    {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op c (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty} {I : Invocation}
+    {k : List (Kont Θ Empty)} (hq : σ.Q c = some q) (hk : q.kont = .frame I :: k) {K : Pact Θ Empty} {B : Reply → K.Param → Nat → Entering → Shared → Allowance}
+    (hK : D₀.pacts I.fn = some (K.bounded B)) (hch : K.sig.channel = none) : ∃ (lam : K.Param) (t : Entering) (st : Shared), st.S.nF = I.frame ∧ t.ceded K.sig = I.ceded ∧
+      (∃ (F : Func Θ Empty) (o : Obs) (st₁ : Shared) (rs rs' : List (Rec Θ Empty)), records h σ.st = rs ++ Rec.of c (.enter (t.ceded F.sig) F.frame) o st st₁ :: rs') ∧
+      Covers Θ (B .returned lam c t st) K.sig t st σ'.st := by
+  obtain ⟨lam, t, st, g₁, g₂, g₃, i, hi, hc⟩ := modular_covered hdd h₀ hr hR hs hq hk hK
+  cases (Sig.gives_plain hch).1 hi
+  exact ⟨lam, t, st, g₁, g₂, g₃, hc⟩
 
 end
 

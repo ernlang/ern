@@ -33,7 +33,7 @@ theorem gone_stays {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m
     cases h₀
     cases s₁ with
     | stopped σ₂ =>
-      have hsame : σ₂ = σ := by cases hs; rfl
+      have hsame : σ₂ = σ := by cases hs <;> rfl
       subst hsame; cases hr'
       exact ⟨by simpa using hq, hq⟩
     | running σ₂ =>
@@ -65,7 +65,7 @@ theorem run_segment {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
     have here : ∀ q', σ.Q c = some q' → I q' := fun q' h => by rw [h] at hq; cases hq; exact hi
     cases s₁ with
     | stopped σ₂ =>
-      have hsame : σ₂ = σ := by cases hs; rfl
+      have hsame : σ₂ = σ := by cases hs <;> rfl
       subst hsame; cases hr'
       exact .inl ⟨by simpa using here, here⟩
     | running σ₂ =>
@@ -156,7 +156,7 @@ theorem before_step {r : Plan Θ X} {K : List (Kont Θ X)} {q q' : Ctl Θ X} {e 
   | again | cond | edge | exit | enter | fin | free | retire | op | deliver => exact .inl (same rfl rfl)
   | intro _ _ hl => exact .inl (same (onLexical_bare (f := (·.introduce _)) (fun _ => rfl) hl) rfl)
   | register _ _ _ hl => exact .inl (same (onLexical_bare (f := (·.enroll _)) (fun _ => rfl) hl) rfl)
-  | epilogue => cases N <;> cases hN
+  | epilogue | status | quit => cases N <;> cases hN
   | complete => exact hu.elim
 
 /-- B1.5, B2.4.1: along every execution from a control that evaluates something before `r`, on every prefix, the
@@ -534,7 +534,7 @@ theorem within_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful 
       obtain ⟨rfl, -⟩ := hkk
       exact (hN _ (.head _)).elim
   | back => exact pop hkk rfl rfl fun hs => hs.elim
-  | epilogue => exact .inl ⟨fun _ h => (by cases h), .inl ⟨hv, trivial, N, K', hkk.symm, hN, hK⟩⟩
+  | epilogue | status | quit => exact .inl ⟨fun _ h => (by cases h), .inl ⟨hv, trivial, N, K', hkk.symm, hN, hK⟩⟩
   | complete => exact .inl ⟨fun _ h => (by cases h), .inl ⟨hv, hc, N, K', hkk.symm, hN, hK⟩⟩
 
 /-- B1.4.2–5, B3.3.2, step 3: a designation bound to `y` before a part of a plan that spares `y` is the value of

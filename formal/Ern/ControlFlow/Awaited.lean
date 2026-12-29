@@ -59,13 +59,15 @@ theorem awaited_step (hdd : DDSound Θ.ks.toK) (hv : TableOK D₀.table m P) {σ
     (hs : σ.st.S.stk c = q.calls ++ base) (hs' : σ'.st.S.stk c = q'.calls ++ base) (hw : Awaited os q σ.st) : Awaited os' q' σ'.st := by
   have hE := Ext.empty_lawful (Θ := Θ) m
   have hg : Stands D₀.table m c D₀ Out₀ os q σ.st := by
-    rcases hi.stands q hq with ⟨-, h⟩ | ⟨h | h, -⟩
+    rcases hi.stands q hq with ⟨-, h⟩ | ⟨h | h | h, -⟩
     · exact h
+    · rw [h] at hu; exact hu.elim
     · rw [h] at hu; exact hu.elim
     · rw [h] at hu; exact hu.elim
   have hg' : Stands D₀.table m c D₀ Out₀ os' q' σ'.st := by
-    rcases hi'.stands q' hq' with ⟨-, h⟩ | ⟨h | h, -⟩
+    rcases hi'.stands q' hq' with ⟨-, h⟩ | ⟨h | h | h, -⟩
     · exact h
+    · rw [h] at hu'; exact hu'.elim
     · rw [h] at hu'; exact hu'.elim
     · rw [h] at hu'; exact hu'.elim
   have hnd : (q.calls ++ base).Nodup := by
@@ -144,9 +146,8 @@ theorem awaited_step (hdd : DDSound Θ.ks.toK) (hv : TableOK D₀.table m P) {σ
         simpa [Config.next, CtlChange.apply, setAt, resume] using hq'.symm
     have hwr : w = result σ.st.S dm o := (succ_effect hsu).2.2.1
     have hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []) := by
-      rintro ⟨h₁, h₂, h₃⟩
-      have : q'.phase = .returned := by rw [hres]; simp [resumeDone, h₁, h₂, h₃]
-      rw [this] at hu'; exact hu'
+      intro hx
+      rw [hres, resume_epilogue hx] at hu'; exact epilogue_not_user P hu'
     -- the head of the open invocations is the current one
     have top_ne : ∀ {I : Invocation} {k : List (Kont Θ Empty)} {y : OpenCall Θ}, q.kont = .frame I :: k → y.1.frame ∈ (framesOf k).map (·.frame) →
         (σ.st.S.view c).top ≠ y.1.frame := fun {I k y} hk hy h => by
@@ -232,7 +233,7 @@ theorem awaited_step (hdd : DDSound Θ.ks.toK) (hv : TableOK D₀.table m P) {σ
             | (rw [hsk] at h; cases h; done)
             | exact hkn h
             | exact hend ⟨h, I, k, h'⟩
-    | @closes e h os₁ hos hd hpost =>
+    | @closes e h os₁ _ hos hd _ hpost =>
       -- the O7
       subst hd
       obtain ⟨I, k, hcur, hk, -, hb⟩ := (resume_frames hu hr hx).1 _ rfl σ.st.S o
@@ -282,8 +283,9 @@ theorem modular_awaited (hdd : DDSound Θ.ks.toK) {A : D₀.Fact} {p : Plan Θ E
             · subst hc; cases hst <;> exact ⟨_, by assumption⟩
             · exact ⟨q', by rw [← step_keeps hE hst hc hi.registered]; exact hq'⟩
           have hb : q.phase.Begun := by
-            rcases hi.stands q hq with ⟨h, -⟩ | ⟨h | h, -⟩
+            rcases hi.stands q hq with ⟨h, -⟩ | ⟨h | h | h, -⟩
             · exact h.begun
+            · rw [h]; exact fun _ h => by cases h
             · rw [h]; exact fun _ h => by cases h
             · rw [h]; exact fun _ h => by cases h
           by_cases hu : q.phase.User

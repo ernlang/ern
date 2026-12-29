@@ -638,7 +638,8 @@ theorem issued_eq (c : Nat) (h : List (Config (Ctl Θ X) × Act Θ X)) :
     rw [this, ih]; exact List.filterMap_append.symm
 
 /-- The requests allowed from a control to its activation of depth `n` (B1.5, B1.6): those of its active evaluation and
-continuations in user code, those of the declared user code before the entry, none after its epilogue. During a call that it
+continuations in user code, those of the declared user code before the entry, none in its epilogue nor after it: the delivery of
+its status is not one of its plan (B5.9.1). During a call that it
 has opened, those that follow the call in its plan (B4.6.1, step 5); once it is left, none. -/
 def PathIn (n : Nat) (P : Program Θ X) (q : Ctl Θ X) (is : List (Item Θ X)) : Prop :=
   match q.phase with
@@ -646,7 +647,7 @@ def PathIn (n : Nat) (P : Program Θ X) (q : Ctl Θ X) (is : List (Item Θ X)) :
     | none => if q.depth = n then CurPath q.cur q.kont is else is = []
     | some k => KPath k [] .normal is
   | .prep _ => n = 0 ∧ ∃ R e, Path none P.entry is R e
-  | .returned | .completed => is = []
+  | .delivered | .returned | .completed => is = []
 
 /-- The requests allowed from a control (B1.5, B1.6) to the plan where it has started. -/
 abbrev CtlPath (P : Program Θ X) (q : Ctl Θ X) (is : List (Item Θ X)) : Prop := PathIn 0 P q is
@@ -692,6 +693,7 @@ theorem PathIn.empty (n : Nat) (P : Program Θ X) (q : Ctl Θ X) (h : ∀ m, q.p
   · rename_i m hp; exact ⟨h m hp, [], .cut, .cut _ _⟩
   · rfl
   · rfl
+  · rfl
 
 theorem CtlPath.empty (P : Program Θ X) (q : Ctl Θ X) : CtlPath P q [] := PathIn.empty 0 P q fun _ _ => rfl
 
@@ -731,10 +733,13 @@ theorem resume_in {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
       have : is = [] := by
         obtain ⟨ph, env, pay, cur, k⟩ := q
         simp only at h1 h2 h3; subst h1; subst h2; subst h3
-        exact hp
+        have he : (resume P (⟨.entry, env, pay, .run .skip, [], by assumption⟩ : Ctl Θ X) (.done e res)).phase =
+          if P.status.isSome then .delivered else .returned := rfl
+        unfold PathIn at hp
+        rw [he] at hp
+        cases hs : P.status <;> rw [hs] at hp <;> exact hp
       rw [hh, this]; exact PathIn.empty n P q hemp
-    have hx' : q.cur = .run .skip → q.Ending := (request_position hr).elim (fun ⟨n, h, _⟩ => by rw [h] at hu; exact hu.elim)
-      fun h => h.elim (fun h => absurd ⟨h.1, h.2.1, h.2.2.1⟩ hx) fun h => h.2.1
+    have hx' : q.cur = .run .skip → q.Ending := user_ending hu hr hx
     have hph : (resume P q out.w).phase = q.phase := (resume_phase hu hx' out.w).1
     have hu' : (resume P q out.w).phase.User := hph ▸ hu
     cases hf₀ : below n q.kont with
@@ -911,6 +916,10 @@ theorem resume_in {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
           (q := { phase := .entry, env := P.entryEnv, cur := .run P.entry }) trivial rfl).1 hp)⟩
     | returned => simp [request] at hr
     | completed => simp [request] at hr
+    | delivered =>
+      cases cur with
+      | run p => cases p <;> cases k <;> cases hr; rw [outRel_core hout] at hp; exact hp
+      | _ => cases hr
     | entry => exact absurd trivial hu
     | body => exact absurd trivial hu
 
@@ -959,9 +968,7 @@ theorem step_user {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
     (h : Step P E m σ a (.running σ')) (hq : σ.Q c = some q) (hu : q.phase.User) (hd : q.kont ≠ [])
     (hq' : σ'.Q c = some q') : q'.phase.User := by
   by_cases hc : a.ctx = c
-  · have hend : ∀ {r}, request P q = some r → q.cur = .run .skip → q.Ending := fun hr =>
-      (request_position hr).elim (fun ⟨n, h, _⟩ => by rw [h] at hu; exact hu.elim)
-        fun h => h.elim (fun h => absurd h.2.2.1 hd) fun h => h.2.1
+  · have hend : ∀ {r}, request P q = some r → q.cur = .run .skip → q.Ending := fun hr => user_ending hu hr fun h => hd h.2.2
     cases h with
     | tau hq₀ ht =>
       cases hc
@@ -1068,6 +1075,9 @@ theorem step_in {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
         | prep n => simp only [request] at hr; split at hr <;> cases hr
         | returned => simp [request] at hr
         | completed => simp [request] at hr
+        | delivered => cases cur with
+          | run p => cases p <;> cases k <;> cases hr
+          | _ => cases hr
         | entry => trivial
         | body => trivial
       rcases request_user hu hr with ⟨hd, y, alt, fail, hcur, -⟩ | ⟨-, -, -, h⟩ |
@@ -1127,10 +1137,10 @@ theorem step_in {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
             · obtain ⟨ph, env, pay, cur, k⟩ := q
               obtain ⟨h₁, h₂, h₃⟩ := hx
               simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
-              cases hr; rw [outRel_core hout] at hm; cases hm
-            · have hx' : q.cur = .run .skip → q.Ending :=
-                (request_position hr).elim (fun ⟨n, h, _⟩ => by rw [h] at hu; exact hu.elim)
-                  fun h => h.elim (fun h => absurd ⟨h.1, h.2.1, h.2.2.1⟩ hx) fun h => h.2.1
+              cases hr; rw [outRel_core hout] at hm
+              have hm : (if P.status.isSome then Phase.delivered else .returned) = .prep m := hm
+              cases hs : P.status <;> rw [hs] at hm <;> cases hm
+            · have hx' : q.cur = .run .skip → q.Ending := user_ending hu hr hx
               rw [(resume_phase hu hx' out.w).1] at hm; rw [hm] at hu; exact hu)
         simpa using this
     · refine other (d := d) (by simp [itemAt, hdc]) (next_other (Ne.symm hdc) fun e q' hf he => ?_) hdc
@@ -1213,7 +1223,7 @@ theorem run_in {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {n
       | stopped σ₁ =>
         obtain ⟨rfl, rfl⟩ := hr.stopped
         cases hs with
-        | trap => rw [show is = [] from ha]; exact PathIn.empty n P q hemp
+        | trap | exhausted => rw [show is = [] from ha]; exact PathIn.empty n P q hemp
       | running σ₁ =>
         have hσ₁ := controlLive_step hE hσ hs
         have hn : n ≤ q.depth := hw _ (.head _) q hq

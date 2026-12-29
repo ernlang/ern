@@ -120,10 +120,10 @@ theorem Demand.Inside.not_names {S : SC} {au : List (Nat × Nat)} {d : Demand Θ
     | exact fun h => hd.2 (h ▸ hm)
     | exact fun h => (hd _ h).2 hm
 
-/-- **The authorities taken by a site stay as they are through a request that does not name them** (B4.4.3): of another context, of a nested
-call, or of the evaluation of an operand. -/
-theorem taken_step {c' f N : Nat} {done : List (SiteStage Θ Empty)} {au : List (Nat × Nat)} {v : Env} {d : Demand Θ} {st st' : Shared}
-    {o : Obs} {w : Edge × Option LVal} (hk : KInvCA st.S) (hs : Succ c' d st o w st') (hd : d.Inside (shownBut st.S au)) (hf : f ∈ st'.S.frames)
+/-- **The authorities taken by a site stay as they are through a request that neither names them nor derives from them** (B4.4.3): of another
+context, of a nested call, or of the evaluation of an operand. -/
+theorem taken_kept {c' f N : Nat} {done : List (SiteStage Θ Empty)} {au : List (Nat × Nat)} {v : Env} {d : Demand Θ} {st st' : Shared}
+    {o : Obs} {w : Edge × Option LVal} (hk : KInvCA st.S) (hs : Succ c' d st o w st') (hd : ∀ e ∈ au, ¬ d.Names e.2 ∧ ¬ d.Derives e.2) (hf : f ∈ st'.S.frames)
     (hfree : (st.S.view c').top = f → ∀ p a, d = .free p a → ∀ t ∈ done, ∀ x o md, Takes t x o md → md = .observe)
     (h : ∀ e ∈ au, N ≤ e.2 ∧ e.2 < st.S.A.length ∧ Childless st.S e.2 ∧ ∃ t ∈ done, ∃ o md p, Takes t e.1 o md ∧
       v e.1 = some (.desig e.2 p) ∧ p < st.S.P.length ∧
@@ -134,12 +134,24 @@ theorem taken_step {c' f N : Nat} {done : List (SiteStage Θ Empty)} {au : List 
   intro e he
   obtain ⟨h₁, h₂, h₃, t, ht, o', md, p, h₄, h₅, h₆, h₇⟩ := h e he
   have hc : Counted st.S st'.S := (lrun_counted (succ_trace hs).restricted.run).1
-  have hn := hd.not_names he
+  have hn := hd e he
   refine ⟨h₁, Nat.lt_of_lt_of_le h₂ hc.auths, childless_step hs h₃ hn.2, t, ht, o', md, p, h₄, h₅, Nat.lt_of_lt_of_le h₆ hc.places, fun hne => ?_⟩
   obtain ⟨ls, hh, hl⟩ := h₇ hne
   refine ⟨ls, (keeps_auth hk hs hh h₃ hn.1 (fun p' a hd' hm htop => ?_) hf).1, fun l => (hl l).trans (succ_region hk hs h₆ l).symm⟩
   have := hfree htop p' a hd' t ht _ _ _ h₄
   rw [this] at hm; cases hm
+
+/-- The same for a request that names shown identities only. -/
+theorem taken_step {c' f N : Nat} {done : List (SiteStage Θ Empty)} {au : List (Nat × Nat)} {v : Env} {d : Demand Θ} {st st' : Shared}
+    {o : Obs} {w : Edge × Option LVal} (hk : KInvCA st.S) (hs : Succ c' d st o w st') (hd : d.Inside (shownBut st.S au)) (hf : f ∈ st'.S.frames)
+    (hfree : (st.S.view c').top = f → ∀ p a, d = .free p a → ∀ t ∈ done, ∀ x o md, Takes t x o md → md = .observe)
+    (h : ∀ e ∈ au, N ≤ e.2 ∧ e.2 < st.S.A.length ∧ Childless st.S e.2 ∧ ∃ t ∈ done, ∃ o md p, Takes t e.1 o md ∧
+      v e.1 = some (.desig e.2 p) ∧ p < st.S.P.length ∧
+      ((∀ t ∈ done, ¬ EndsName t e.1) → ∃ ls, HeldAuth st.S e.2 f md ls ∧ ∀ l, l ∈ ls ↔ l ∈ region st.S p)) :
+    ∀ e ∈ au, N ≤ e.2 ∧ e.2 < st'.S.A.length ∧ Childless st'.S e.2 ∧ ∃ t ∈ done, ∃ o md p, Takes t e.1 o md ∧
+      v e.1 = some (.desig e.2 p) ∧ p < st'.S.P.length ∧
+      ((∀ t ∈ done, ¬ EndsName t e.1) → ∃ ls, HeldAuth st'.S e.2 f md ls ∧ ∀ l, l ∈ ls ↔ l ∈ region st'.S p) :=
+  taken_kept hk hs (fun _ he => hd.not_names he) hf hfree h
 
 /-- What a site needs of its operands (B4.4.1–2; B3.2.1): the evaluations and the designations name identities that exist when it starts,
 and the evaluations forge no designation. -/
@@ -539,10 +551,11 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
         rcases heff with e | ⟨d, o, hr, hsucc⟩
         · rw [e]; exact hi.taken
         · refine taken_step hi.kernel hsucc ?_ hf (fun _ p b _ t ht x o md htk => early_observes hi.stages (htk ▸ ht)) hi.taken
-          rcases hin.request hu hr with ⟨d', hd, h | ⟨_, _, _, -, -, h, -⟩⟩ | ⟨hx, I, k', hk'', -⟩
+          rcases hin.request hu hr with ⟨d', hd, h | ⟨_, _, _, -, -, h, -⟩⟩ | ⟨hx, I, k', hk'', -⟩ | ⟨t, ht, -⟩
           · cases hd; exact h
           · exact h.elim
           · have := hx.2.1; rw [hk''] at this; cases this
+          · exact absurd ht.2.2.2 hkne
       · -- the evaluation is over
         obtain ⟨M', K', hk, hb, he, hp, -⟩ := hin
         have hM : M' = [] := by
@@ -722,18 +735,10 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
         | tau h | op h | failed h | complete h => exact ⟨_, h⟩
       rcases (step_effect h hq₀).2 with e | ⟨d, o, hr, hsucc⟩
       · rw [e]; exact hi.taken
-      · obtain ⟨hb, hin⟩ := hi.others _ hac _ hq₀
-        have hu₀ : q₀.phase.User := by
-          obtain ⟨ph, env, pay, cur, k, n⟩ := q₀
-          cases ph with
-          | prep n => exact absurd rfl (hb n)
-          | entry | body => trivial
-          | returned | completed => cases hr
-        refine taken_step hi.kernel hsucc ?_ (SC.mem_frames_of (hstk' ▸ hfc)) (fun htop p b hd t ht x o md htk => ?_) hi.taken
-        · rcases (hin hu₀).request hu₀ hr with ⟨d', hd, h | ⟨_, _, _, -, -, h, -⟩⟩ | ⟨hx, -⟩
-          · cases hd; exact h
-          · exact h.elim
-          · exact absurd rfl hx.1
+      · refine taken_kept hi.kernel hsucc (fun e he => ?_) (SC.mem_frames_of (hstk' ▸ hfc)) (fun htop p b hd t ht x o md htk => ?_) hi.taken
+        · rcases hi.others.asks hac hq₀ hr with h | ⟨t, rfl⟩
+          · exact h.not_names he
+          · exact ⟨id, id⟩
         · -- the frame of the activation is current in no other context
           have hlive : σ.st.S.Live a.ctx := (hi.live _).1 (by rw [hq₀]; nofun)
           have := view_top_mem (hi.kernel.1.1.1.nonempty _ hlive)
@@ -766,8 +771,8 @@ theorem site_run (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Site Θ
     cases e
     cases s₁ with
     | stopped σ₁ =>
-      cases hst; cases hr
-      exact .inl ⟨by simpa using ⟨_, _, _, _, hi⟩, fun σ' h => by rcases h with h | h <;> cases h; exact ⟨_, _, _, _, hi⟩⟩
+      cases hst <;> cases hr
+      all_goals exact .inl ⟨by simpa using ⟨_, _, _, _, hi⟩, fun σ' h => by rcases h with h | h <;> cases h; exact ⟨_, _, _, _, hi⟩⟩
     | running σ₁ =>
       rcases site_inv_step hP hdd hs hn hi hst with ⟨done', l', au', v', hi'⟩ | ⟨rfl, rfl, q, hq, hcur, hk⟩ | ⟨rfl, q, w, hq, hcur, hk⟩
       · rcases ih rfl hi' with ⟨h₁, h₂⟩ | ⟨h₁, h₂, σ₂, rfl, hr₁, hr₂, h₃, h₄⟩
@@ -1236,7 +1241,7 @@ theorem names_run (hg : P.Grounded) {h : List (Config (Ctl Θ Empty) × Act Θ E
               exact ⟨fun _ h => (nomatch h), fun _ => ⟨[], [], rfl, rfl, ⟨fun x _ v hv => (hg.env x v hv).mono hle, nofun⟩, nofun,
                 hg.entry.mono hle, trivial⟩⟩
             · rw [hd' d hne] at hq; cases hq
-  · cases h; exact hσ
+  · cases h <;> exact hσ
 
 end
 

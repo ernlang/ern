@@ -1106,7 +1106,7 @@ theorem contentInv_step {X : Type} {P : Program Θ X} {E : Ext Θ X} {m : Mach}
   cases h with
   | tau => rcases hs with hs | hs <;> cases hs; exact hi
   | complete => rcases hs with hs | hs <;> cases hs; exact hi
-  | trap => rcases hs with hs | hs <;> cases hs; exact hi
+  | trap | exhausted => rcases hs with hs | hs <;> cases hs; exact hi
   | failed _ _ hf => rcases hs with hs | hs <;> cases hs; exact hX.2 _ _ _ _ _ _ hi hf
   | @op c q r o out _ _ _ hout =>
     rcases hs with hs | hs <;> cases hs

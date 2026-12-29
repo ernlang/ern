@@ -35,7 +35,7 @@ theorem alone_run {s s' : RunState (Ctl Θ Empty)} {h : List (Config (Ctl Θ Emp
     refine Decidable.byContradiction fun hn => ?_
     have := hσ _ hn
     cases h with
-    | tau h | op h | failed h | trap h => cases h.symm.trans this
+    | tau h | op h | failed h | trap h | exhausted h => cases h.symm.trans this
     | complete => exact hn rfl
   induction hr with
   | nil => exact ⟨nofun, h₀⟩
@@ -45,7 +45,7 @@ theorem alone_run {s s' : RunState (Ctl Θ Empty)} {h : List (Config (Ctl Θ Emp
     obtain ⟨i₁, i₂⟩ := ih fun σ₁ h₁ d hd => by
       rcases h₁ with rfl | rfl
       · rw [others_same hst d (by rw [ha]; exact hd)]; exact hσ d hd
-      · cases hst; exact hσ d hd
+      · cases hst <;> exact hσ d hd
     exact ⟨List.forall_mem_cons.2 ⟨ha, i₁⟩, i₂⟩
 
 /-- The boot control before its preparation of rank `n` (B1.6). -/
@@ -102,6 +102,108 @@ theorem accepted_split {B : Nat → D.Fact} {A C : D.Fact} {Out : Outs D} {O : L
   have hi := init_contentInv hP
   exact key hr (n := 0) (st := P.initShared) rfl rfl hB.start (Nat.zero_le _) hi.2 hi.1.kernel
 
+/-- **The end of the entry of an accepted program** (B1.6; B4.6.1, steps 3 to 5; B5.9.1), from the state where its code starts: at the end of its plan, its next request is legal, and at the O7 that follows
+the delivery of its status, this O7 is legal too, and leaves an autonomous status in the base, which carries an alternative of its channel. -/
+theorem accepted_epilogue {A C : D.Fact} {B : Nat → D.Fact} {Out : Outs D} (hdd : DDSound Θ.ks.toK) (hB : BootOK (D.at []) P B A C)
+    (hC : ∀ C', Out none = some C' → C' = C) {σ₁ σ : Config (Ctl Θ Empty)} (hL : Launched P m 0 D Out A P.entry σ₁) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)}
+    (hr : Run (Step P (Ext.empty Θ) m) (.running σ₁) h (.running σ)) (halone : ∀ x ∈ h, x.2.ctx = 0) {q : Ctl Θ Empty} (hq : σ.Q 0 = some q) :
+    (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] → Legal 0 (P.epilogue : Demand Θ) σ.st) ∧
+      (q.phase = .delivered → ∃ t, P.status = some t ∧ Legal 0 (.bootExit : Demand Θ) σ.st ∧ ∀ o w st', Succ 0 (.bootExit : Demand Θ) σ.st o w st' →
+        Autonomous (Θ := Θ) st' t.d ∧ ∃ x, t.Carries st' x) := by
+  -- the fact of the normal end of the plan
+  have fact : ∀ {σ : Config (Ctl Θ Empty)} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {q : Ctl Θ Empty}, Run (Step P (Ext.empty Θ) m) (.running σ₁) h (.running σ) →
+      (∀ x ∈ h, x.2.ctx = 0) → σ.Q 0 = some q → q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] → D.γ C 0 [] ⟨q.env, q.pay, σ.st⟩ := by
+    intro σ h q hr ha hq hx
+    obtain ⟨os, hi, ht⟩ := modular_run hdd hL.backed hL.holding hr (respects_alone ha)
+    obtain ⟨h₁, h₂, h₃⟩ := hx
+    rcases hi.stands q hq with ⟨-, hg⟩ | ⟨h | h | h, -⟩
+    · cases hg with
+      | entry _ hg =>
+        unfold HoldsAt at hg; rw [h₂, h₃] at hg
+        obtain ⟨A₀, O₀, o₀, hj, -, hp, hle₀⟩ := hg
+        obtain ⟨A₁, O₁, o, e, -, hle, -, -, hl⟩ := hj.inv
+        obtain ⟨C', hC', e'⟩ := (hle.trans hle₀) none A₁ hl
+        cases hC C' hC'
+        exact e' _ _ (e _ _ hp)
+      | body _ _ h => rw [h₃] at h; cases h
+      | sent _ _ _ h => rw [h₃] at h; cases h
+    all_goals rw [h₁] at h; cases h
+  have hexit := hB.exit
+  constructor
+  · intro hx
+    have hp := fact hr halone hq hx
+    unfold Program.epilogue
+    cases hs : P.status with
+    | none => rw [hs] at hexit; exact hexit _ hp
+    | some t => rw [hs] at hexit; obtain ⟨M, -, h₁, -⟩ := hexit; exact (h₁ _ hp).1
+  · -- the last transition is the delivery of the status
+    intro hd
+    rcases List.eq_nil_or_concat h with rfl | ⟨h', ⟨σ₂, a⟩, rfl⟩
+    · cases hr
+      obtain ⟨-, -, q₀, hq₀, hu₀, -⟩ := hL.starts
+      cases Option.some.inj (hq.symm.trans hq₀)
+      rw [hd] at hu₀; exact hu₀.elim
+    · rw [List.concat_eq_append] at hr halone
+      obtain ⟨s₂, hr₁, hr₂⟩ := hr.split
+      cases hr₂ with
+      | cons hst hr₃ =>
+        have hs₃ : ∀ {s₁ : RunState (Ctl Θ Empty)}, Run (Step P (Ext.empty Θ) m) s₁ [] (.running σ) → s₁ = .running σ := fun h => by cases h; rfl
+        cases hs₃ hr₃
+        have hac : a.ctx = 0 := halone (σ₂, a) (by simp)
+        have halone' : ∀ x ∈ h', x.2.ctx = 0 := fun x hx => halone x (List.mem_append_left _ hx)
+        obtain ⟨q₂, hq₂⟩ : ∃ q, σ₂.Q 0 = some q := by
+          rw [← hac]
+          cases hst with
+          | tau h | op h | failed h | complete h => exact ⟨_, h⟩
+        have hph : ∀ q', σ.Q a.ctx = some q' → q' = q := fun q' h => by rw [hac, hq] at h; exact (Option.some.inj h).symm
+        obtain ⟨os, hi, -⟩ := modular_run hdd hL.backed hL.holding hr₁ (respects_alone halone')
+        cases hst with
+        | @tau d q₀ q₁ h₀ ht =>
+          have hac : d = 0 := hac
+          subst hac
+          cases Option.some.inj (h₀.symm.trans hq₂)
+          have := hph q₁ (by simp [Act.ctx, Config.next, CtlChange.apply, setAt])
+          subst this
+          rw [tauStep_phase ht] at hd
+          have := (tauStep_iff.1 ht).1; rw [hd] at this; exact this.elim
+        | @complete q₀ h₀ hp =>
+          have := hph { q₀ with phase := .completed } (by simp [Act.ctx, Config.next, CtlChange.apply, setAt])
+          subst this; cases hd
+        | failed => exact (by assumption : Empty).elim
+        | @op d q₀ r o out h₀ hreq ho hout =>
+          have hac : d = 0 := hac
+          subst hac
+          cases Option.some.inj (h₀.symm.trans hq₂)
+          cases r with
+          | ext x => exact x.elim
+          | core dm =>
+            obtain ⟨w, hs, hw, -, hf, hrt⟩ := hout
+            have := hph (resumeDone P q₂ w.1 w.2) (by simp [Act.ctx, Config.next, CtlChange.apply, setAt, hf, hrt, hw, resume])
+            subst this
+            have hx : q₂.phase = .entry ∧ q₂.cur = .run .skip ∧ q₂.kont = [] := Classical.byContradiction fun hx => by
+              rcases hi.stands q₂ hq₂ with ⟨hu, -⟩ | ⟨h | h | h, -⟩
+              · have := (resume_phase (P := P) hu (user_ending hu hreq hx) (.done w.1 w.2)).1
+                rw [show resumeDone P q₂ w.1 w.2 = resume P q₂ (.done w.1 w.2) from rfl, this] at hd
+                rw [hd] at hu; exact hu
+              · simp [request, h] at hreq
+              · simp [request, h] at hreq
+              · rw [resume_delivered h] at hd; cases hd
+            have hp := fact hr₁ halone' hq₂ hx
+            have hdm : dm = P.epilogue := by
+              obtain ⟨h₁, h₂, h₃⟩ := hx
+              obtain ⟨ph, env, pay, cur, k, nx⟩ := q₂
+              simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃; cases hreq; rfl
+            subst hdm
+            rw [resume_epilogue hx] at hd
+            cases hst : P.status with
+            | none => rw [hst] at hd; cases hd
+            | some t =>
+              rw [hst] at hexit
+              obtain ⟨M, -, h₁, h₂⟩ := hexit
+              unfold Program.epilogue at hs; rw [hst] at hs
+              obtain ⟨h₃, h₄⟩ := h₂ _ ((h₁ _ hp).2 o w _ hs)
+              exact ⟨t, rfl, h₃, h₄⟩
+
 /-- **No rejected request and no failed O14 on the executions of an accepted program** (B1.2, B1.7, B2.1.4, B4.8), recursion included: on every prefix from the initial
 configuration, those of a divergence included, each request of the program is legal, the ones of its start and of its end too. Neither the success of a request nor
 progress is supposed. -/
@@ -131,29 +233,24 @@ theorem accepted_run (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config 
       exact ⟨(hB.enter _ hp).1, id⟩
   · have hR : Respects (D.at []) 0 h₁ (.running σ) := respects_alone fun x hx => halone.1 x (List.mem_append_right _ hx)
     obtain ⟨os, hi, ht⟩ := modular_run hS.formed.disjoint hL.backed hL.holding hr₁ hR
-    rcases hi.stands q hq with ⟨hu, hg⟩ | ⟨h | h, -⟩
+    have hend := accepted_epilogue hS.formed.disjoint hB hC hL hr₁ (fun x hx => halone.1 x (List.mem_append_right _ hx)) hq
+    rcases hi.stands q hq with ⟨hu, hg⟩ | ⟨h | h | h, -⟩
     · have hm := holding_modular hL.backed hi ht hq hu
       refine ⟨?_, hm.noFail r hreq⟩
       by_cases hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
       · -- the epilogue
-        obtain ⟨h₁, h₂, h₃⟩ := id hx
-        have : r = .bootExit := by
+        have : r = P.epilogue := by
+          obtain ⟨h₁, h₂, h₃⟩ := id hx
           obtain ⟨ph, env, pay, cur, k, nx⟩ := q
           simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃; cases hreq; rfl
         subst this
-        cases hg with
-        | entry _ hg =>
-          unfold HoldsAt at hg; rw [h₂, h₃] at hg
-          obtain ⟨A₀, O₀, o₀, hj, -, hp, hle₀⟩ := hg
-          obtain ⟨A₁, O₁, o, e, -, hle, -, -, hl⟩ := hj.inv
-          obtain ⟨C', hC', e'⟩ := (hle.trans hle₀) none A₁ hl
-          cases hC C' hC'
-          exact hB.exit _ (e' _ _ (e _ _ hp))
-        | body _ _ h => rw [h₃] at h; cases h
-        | sent _ _ _ h => rw [h₃] at h; cases h
+        exact hend.1 hx
       · exact hm.legal r hreq hx
     · simp [request, h] at hreq
     · simp [request, h] at hreq
+    · cases (delivered_ask h hreq).2.2
+      obtain ⟨t, -, hl, -⟩ := hend.2 h
+      exact ⟨hl, id⟩
 
 /-- **The open calls of an accepted program** (B4.3, B4.6.2–3; B4-O10, O13): on every prefix, each open invocation of the entry, at any depth, satisfies the relation of its contract on
 its actual history, and its destination is intact as long as its result is not delivered. -/
@@ -178,6 +275,23 @@ theorem accepted_stop (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config
     | trap hq hu => obtain ⟨-, rfl⟩ := lone_own hq; exact hu.elim
   · obtain ⟨q, os, hq, -, hm, h₂, h₃⟩ := modular_stop hS.formed.disjoint hL hr₁ (respects_alone fun x hx => halone.1 x (List.mem_append_right _ hx)) hs
     exact ⟨h₀, h₁, q, os, rfl, hq, hm, h₂, h₃⟩
+
+/-- **The exhaustion of the stack in an accepted program** (B4.3; B5.7.1): the configuration is kept, the call that was to be entered is legal, no open invocation is that of this call, and the entry
+and each open contract permit the stop. -/
+theorem accepted_exhausted (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)}
+    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hs : Step P (Ext.empty Θ) m σ (.exhausted 0) (.stopped σ')) :
+    σ' = σ ∧ ∃ h₀ h₁ q os cl F t, h = h₀ ++ h₁ ∧ σ.Q 0 = some q ∧ q.cur = .run (.call cl) ∧ P.entering q.env cl = some (F, t) ∧
+      Legal 0 (.enter (t.ceded F.sig) F.frame : Demand Θ) σ.st ∧ Modular D.table P 0 (records h₁ σ.st) σ q os ∧ (∀ x ∈ os, x.1.Halts x.2 .exhausted) ∧
+      os.map (·.1.frame) = q.calls ∧ σ.st.S.nF ∉ q.calls := by
+  obtain ⟨B, A, C, Out, O, hB, hj, hC, hw, hO⟩ := hS.checked
+  have halone := alone_run hr fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd
+  rcases accepted_split hS.formed hS.verified hB hj hO hr with ⟨n, st, rfl, hp, hn⟩ | ⟨σ₁, h₀, h₁, rfl, hL, hr₁⟩
+  · cases hs with
+    | exhausted hq hreq =>
+      obtain ⟨-, rfl⟩ := lone_own hq
+      exact (enter_call hreq).1.elim
+  · obtain ⟨h₂, q, os, cl, F, t, h₃⟩ := modular_exhausted hS.formed.disjoint hL hr₁ (respects_alone fun x hx => halone.1 x (List.mem_append_right _ hx)) hs
+    exact ⟨h₂, h₀, h₁, q, os, cl, F, t, rfl, h₃⟩
 
 /-- **On `D(P)`** (B1.8, B4.8): the pre-executions of the typed machine of an accepted program, with their prefixes, their cuts and their infinite elements. No cut has a
 rejected request; each request at a cut is legal, and no O14 of it fails; each end that a request announces is admissible (B2.3.2, B3.7.3), those of the O7 of a call included.

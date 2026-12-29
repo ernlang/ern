@@ -160,7 +160,7 @@ theorem gives_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m fiving g
   have hG : Given₅ st c r D := ⟨hB, had.result _ rfl, had.check.callerLive⟩
   have hDl := hB.cell.lt
   refine ⟨uses pacts₃ (use₅ c r D st), F₀ st c r D, one (F₂ st c r D), [], rfl, fun _ _ h => h, gives_codes hG, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
-    fun L h i hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB' h pt hp => ?_⟩
+    fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB' h pt hp => ?_⟩
   · replace hs : Succ c (.enter [r] gives.frame : Demand Θc) st o w st' := hs
     obtain ⟨g₁, g₂, -⟩ := enters (T := Touched ⟨[], [], some (r, D)⟩) (F := gives) (by decide) (n := 2) rfl rfl (by decide) hB.calm hs
     obtain ⟨i₁, i₂⟩ := (since_enter (wΘ_dd _) hB.calm hs).cells D hDl hB.cell.leaf (hG.dest.usable hk).1 id
@@ -180,7 +180,7 @@ theorem gives_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m fiving g
     · rintro h' pt' ⟨⟨h₂, he, hh'⟩, hsi, hl⟩
       cases he
       obtain ⟨k₁, k₂⟩ := leaves hB.calm hsi hB.idle hG.stack
-      refine ⟨k₁, fun o w st' hs => ?_⟩
+      refine ⟨k₁, fun o w st' hs => ⟨.returned, rfl, ?_⟩⟩
       obtain ⟨k₃, k₄⟩ := k₂ o w st' hs
       exact ⟨Within.snoc hh' fun _ _ ha => ha.elim, k₃, fun d hd => by cases hd; exact k₄ D _ hB.cell (hG.dest.usable hk).1 hl⟩
 
@@ -370,7 +370,7 @@ theorem mixes_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m mixing m
   have uY := Lent.usable hG.place.lent hk hS.cells.2.1
   have uD := (hG.dest.usable hk).1
   refine ⟨uses pacts₃ (useₘ c x k a X b Y r D st), _, one (Mix st c x k a X b Y r D (some x) (some k) (some k) none (some x)), [], rfl, fun _ _ h => h, mixes_codes hG, settled_nil _, fun _ => rfl,
-    fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm, fun L h i hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB' h pt hp => ?_⟩
+    fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm, fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB' h pt hp => ?_⟩
   · replace hs : Succ c (.enter [a, b, r] mixes.frame : Demand Θc) st o w st' := hs
     obtain ⟨g₁, g₂, g₃⟩ := enters (T := Touched ⟨[(0, .desig a X), (1, .data [k]), (2, .desig b Y)], [], some (r, D)⟩) (F := mixes) (by decide) (n := 4) rfl rfl (by decide) hc₀ hs
     obtain ⟨i₁, -⟩ := (since_enter (wΘ_dd _) hc₀ hs).cells D lD hS.cells.2.2.leaf uD id
@@ -393,7 +393,7 @@ theorem mixes_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m mixing m
     · rintro h' pt' ⟨⟨h₂, he, hh'⟩, hsi, lfD, lfX, lfY⟩
       cases he
       obtain ⟨k₁, k₂⟩ := leaves hc₀ hsi hS.idle hG.stack
-      refine ⟨k₁, fun o w st' hs => ?_⟩
+      refine ⟨k₁, fun o w st' hs => ⟨.returned, rfl, ?_⟩⟩
       obtain ⟨k₃, k₄⟩ := k₂ o w st' hs
       refine ⟨Within.snoc hh' fun _ _ ha => ha.elim, k₃, fun a' X' hm => ?_, fun b' Y' hm => ?_, fun d hd => by cases hd; exact k₄ D _ hS.cells.2.2 uD lfD⟩
       · simp at hm; obtain ⟨-, rfl⟩ := hm; exact k₄ _ _ hS.cells.1 uX lfX

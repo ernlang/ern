@@ -535,18 +535,7 @@ theorem prologue_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {a : Act Θ Empty
     rcases (step_effect h hq₀).2 with e | ⟨d, o, hr, hs⟩
     · exact .inl ⟨done, l, rfl, hl', hk', hlib.trans hi.lib, ⟨q, hq', hu, hbind, hpos⟩, ⟨B, hstk⟩, hex, hoth, by rw [e]; exact hi.kept, hi.distinct, by rw [e]; exact hi.grown, by rw [e]; exact hi.idle,
         by rw [e]; exact hi.ready, by rw [e]; exact hi.done⟩
-    · obtain ⟨hb, hin⟩ := hi.others _ hac _ hq₀
-      have hu₀ : q₀.phase.User := by
-        obtain ⟨ph, env, pay, cur, k, n⟩ := q₀
-        cases ph with
-        | prep n => exact absurd rfl (hb n)
-        | entry | body => trivial
-        | returned | completed => cases hr
-      have hd : d.Inside (shown σ.st.S (withheld (done ++ l) R) fun x => x ∈ R.map (·.2)) := by
-        rcases (hin hu₀).request hu₀ hr with ⟨d', hd, h | ⟨_, _, _, -, -, h, -⟩⟩ | ⟨hx, -⟩
-        · cases hd; exact h
-        · exact h.elim
-        · exact absurd rfl hx.1
+    · have hd := OthersIn.asks hi.others hac hq₀ hr
       have hnt : (σ.st.S.view a.ctx).top ≠ f := fun e => by
         have hlive : σ.st.S.Live a.ctx := (hi.live _).1 (by rw [hq₀]; nofun)
         have := view_top_mem (hi.kernel.1.1.1.nonempty _ hlive)
@@ -554,6 +543,8 @@ theorem prologue_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {a : Act Θ Empty
         exact hac (ReparentAux.stk_unique hi.kernel.1.1.1.nodup this (by rw [hB]; exact .head _))
       have hpre := (kout_ok hs.1 hs.2.2.1).1
       have hnames : ∀ b, withheld (done ++ l) R b → ¬ d.Names b ∧ ¬ d.Derives b := fun b hb => by
+        rcases hd.symm with ⟨t, rfl⟩ | hd
+        · exact ⟨id, id⟩
         cases d <;> constructor <;> first
           | exact id
           | exact fun h => hd.elim
@@ -996,8 +987,8 @@ theorem prologue_run (hP : P.Local) (hdd : DDSound Θ.ks.toK) {f : Nat} {k : Lis
     cases e
     cases s₁ with
     | stopped σ₁ =>
-      cases hst; cases hr
-      exact .inl ⟨by simpa using ⟨_, _, rfl, hi⟩, fun σ' h => by rcases h with h | h <;> cases h; exact ⟨_, _, rfl, hi⟩⟩
+      cases hst <;> cases hr
+      all_goals exact .inl ⟨by simpa using ⟨_, _, rfl, hi⟩, fun σ' h => by rcases h with h | h <;> cases h; exact ⟨_, _, rfl, hi⟩⟩
     | running σ₁ =>
       rcases prologue_step hP hdd hi hst with ⟨done', l', he, hi'⟩ | ⟨-, rfl, hend⟩
       · rcases ih rfl hi' with ⟨h₁, h₂⟩ | ⟨h₁, h₂, σ₂, rfl, hr₁, hr₂, h₃, h₄⟩

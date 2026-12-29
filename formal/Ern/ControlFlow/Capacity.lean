@@ -301,6 +301,8 @@ theorem move_room {M : Nat} {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move �
   case deliver => exact hq.2.elim
   case back => exact hq.2.elim
   case epilogue => exact hq
+  case status => exact hq
+  case quit => exact hq
   case complete => exact hq
 
 /-- The due units change at the O14 of a unit, which adds it, and at its O13, which removes it, and at no other
@@ -720,18 +722,18 @@ theorem Head.Tidy.within {env : Env} (he : TidyEnv R env) {h : Head Θ X} (hh : 
     exact ⟨_, rfl, Opd.Tidy.desig he hh h, by simp⟩
 
 /-- Every request of a control of the fragment is one of the fragment, and the O14 of a unit is that of the
-entered activation (B2.1.4). -/
+entered activation (B2.1.4). The delivery of the status of the entry is not one of the plan (B5.9.1). -/
 theorem Ctl.Tidy.request {P : Program Θ X} {q : Ctl Θ X} (hq : q.Tidy R) (hu : q.phase.User) {r : Req Θ X}
-    (hr : request P q = some r) : ∃ d, r = .core d ∧ d.Within R ∧
+    (hr : request P q = some r) (hs : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] → P.status = none) : ∃ d, r = .core d ∧ d.Within R ∧
       ∀ pr ow s, d = .alloc pr ow s → ∃ A p u, q.cur = .opening A p ∧ A.decl.unit = some u ∧ u.shape = s := by
-  rcases request_user hu hr with ⟨hd, x, alt, fail, hcur, hreq⟩ | ⟨-, -, -, rfl⟩ |
+  rcases request_user hu hr with ⟨hd, x, alt, fail, hcur, hreq⟩ | ⟨h₁, h₂, h₃, rfl⟩ |
     ⟨A, p, u, d, hcur, hau, hreq, rfl⟩ | ⟨w, A, e, t, d, hcur, hreq, rfl⟩ | ⟨w, A, u, hcur, hau, rfl⟩ |
     ⟨c, t, hcur, -, rfl⟩ | ⟨I, k, -, hk, rfl⟩
   · have hc := hq.cur
     rw [hcur] at hc
     obtain ⟨d, h₁, h₂, h₃⟩ := Head.Tidy.within hq.env hc.1 hreq
     exact ⟨d, h₁, h₂, fun _ _ _ h => absurd h (h₃ _ _ _)⟩
-  · exact ⟨_, rfl, trivial, by simp⟩
+  · rw [epilogue_none (hs ⟨h₁, h₂, h₃⟩)]; exact ⟨_, rfl, trivial, by simp⟩
   · have hc := hq.cur
     rw [hcur] at hc
     obtain ⟨⟨a, h₁⟩, ⟨b, o, ho, h₂⟩, h₃⟩ := hc.1.1.1 u hau
@@ -786,16 +788,17 @@ theorem done_tidy {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) (hq : q.
   · split
     · rename_i I k' h; simp only at h; subst h; exact (hk _ (.head _)).elim
     · exact ⟨he, hp, hc, hk⟩
+  · rename_i h; simp only at h; subst h; exact (show False from hu).elim
   · split
     · rename_i I k' h; simp only at h; subst h; exact (hk _ (.head _)).elim
     · exact ⟨he, hp, hc, hk⟩
-  · rename_i h _; simp only at h; subst h; exact hc.elim
-  · rename_i h _; simp only at h; subst h
+  · rename_i h _ _; simp only at h; subst h; exact hc.elim
+  · rename_i h _ _; simp only at h; subst h
     refine ⟨bind_tidy he _ hres, hp, ?_, hk⟩
     cases e
     · exact trivial
     · exact hc.2.1
-  · rename_i A p h _; simp only at h; subst h
+  · rename_i A p h _ _; simp only at h; subst h
     split
     · rename_i env' u h
       refine ⟨?_, hp, hc.2, List.forall_mem_cons.2 ⟨hc.1, hk⟩⟩
@@ -807,9 +810,9 @@ theorem done_tidy {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) (hq : q.
       obtain ⟨p', -, rfl⟩ := List.mem_map.1 hp
       exact hnew A _ rfl _ _ hv _
     · exact ⟨he, hp, hc, hk⟩
-  · rename_i h _; simp only at h; subst h
+  · rename_i h _ _; simp only at h; subst h
     exact ⟨he, hp, ⟨hc.1, (List.forall_mem_cons.1 hc.2).2⟩, hk⟩
-  · rename_i h _; simp only at h; subst h
+  · rename_i h _ _; simp only at h; subst h
     exact ⟨he, hp, ⟨hc.1, hc.2⟩, hk⟩
   · exact ⟨he, hp, hc, hk⟩
 
@@ -1448,6 +1451,12 @@ theorem held_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
     unfold Ctl.Room at this
     rw [hc] at this
     exact this.1
+  have hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []) := fun hx => by
+    obtain ⟨ph, env, pay, cur, k, n⟩ := q
+    obtain ⟨h₁, h₂, h₃⟩ := hx
+    simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
+    generalize eventOf _ _ _ = e at hm
+    cases hm <;> exact hu'.elim
   have hroom := move_room hm h.room fun c hc => by
     have := h.tidy.cur
     rw [hc] at this; exact this
@@ -1466,11 +1475,11 @@ theorem held_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
     rw [hph] at huser; exact huser.elim
   | @failed c q₀ x args lbls st' hq₀ hr hf =>
     rw [show σ.Q c = some q from hq] at hq₀; cases hq₀
-    obtain ⟨d, h', -⟩ := h.tidy.request huser hr
+    obtain ⟨d, h', -⟩ := h.tidy.request huser hr fun h => absurd h hx
     cases h'
   | @op c q₀ r o out hq₀ hr ho hout =>
     rw [show σ.Q c = some q from hq] at hq₀; cases hq₀
-    obtain ⟨d, rfl, hd, hal⟩ := h.tidy.request huser hr
+    obtain ⟨d, rfl, hd, hal⟩ := h.tidy.request huser hr fun h => absurd h hx
     have hw := outRel_core hout
     obtain ⟨res, hsucc, -, -, hfr, hret⟩ := hout
     have hst := succ_stk hk hsucc
@@ -1479,12 +1488,7 @@ theorem held_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
       simpa [Config.next, CtlChange.apply, Act.ctx, hfr, hret, hw, resume] using hq'.symm
     have hx : d ≠ .bootExit := by
       rintro rfl
-      rcases request_position hr with ⟨n, hph, -⟩ | ⟨hph, hcur, hkt, -⟩ | ⟨-, -, hnb⟩
-      · exact hb n hph
-      · rw [hq''] at hu'
-        simp only [resumeDone, hph, hcur, hkt] at hu'
-        exact hu'.elim
-      · exact hnb trivial
+      exact user_not_boot huser hr hx trivial
     have hstk : out.st.S.stk c = σ.st.S.stk c := by
       cases d <;> first | exact hst c | exact hd.elim | exact absurd rfl hx
     have hfr' : ∃ fs, out.st.S.stk c = f :: fs := hstk ▸ h.frame
@@ -1566,19 +1570,28 @@ theorem fragment_held {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawfu
           have hac : c' = c := hac
           subst hac
           rw [hq₁] at hq₀; cases hq₀
-          have huser : q₁.phase.User := by
-            rcases request_position hr' with ⟨n, hph, -⟩ | ⟨hph, -⟩ | ⟨hu, -⟩
-            · exact absurd hph (hb n)
-            · rw [hph]; trivial
-            · exact hu
-          obtain ⟨d', rfl, -⟩ := (hu₁ huser).tidy.request huser hr'
+          have hcore : ∃ d', r = .core d' := by
+            by_cases huser : q₁.phase.User
+            · by_cases hx : q₁.phase = .entry ∧ q₁.cur = .run .skip ∧ q₁.kont = []
+              · obtain ⟨ph, env, pay, cur, k, n⟩ := q₁
+                obtain ⟨h₁, h₂, h₃⟩ := hx
+                simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
+                cases hr'; exact ⟨_, rfl⟩
+              · obtain ⟨d', h, -⟩ := (hu₁ huser).tidy.request huser hr' fun h => absurd h hx
+                exact ⟨d', h⟩
+            · rcases request_position hr' with ⟨n, hph, -⟩ | ⟨-, -, -, h⟩ | ⟨-, -, -, h⟩ | ⟨hu, -⟩
+              · exact absurd hph (hb n)
+              · exact ⟨_, h⟩
+              · exact ⟨_, h⟩
+              · exact absurd hu huser
+          obtain ⟨d', rfl⟩ := hcore
           obtain ⟨_, -, -, -, hfr, -⟩ := hout
           simpa [Config.next, CtlChange.apply, setAt, hfr, hd] using hσ
       · rcases step_move hE hl hs hq₁ hb with ⟨h, -⟩ | ⟨-, q₂, hm, h⟩
         · exact absurd hac h
         · rw [h q' hq']; exact hm.begun
       · exact held_step hE hs hac hl hk hq₁ hb hq' hu' hu₁
-    · cases hs; exact hI
+    · cases hs <;> exact hI
   · rintro σ (hs | hs) <;> cases hs
     refine ⟨h₀.live, h₀.inv, h₀.alone, fun q hq => ?_⟩
     rw [h₀.control] at hq; cases hq
@@ -1688,13 +1701,20 @@ theorem fragment_alloc {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawf
     pr = R.prov ∧ ow ∈ R.slots ∧ KPre c (.alloc pr ow s : Demand Θ) σ.st ∧
       load R (σ.st.S.view c) + s.length ≤ p.peak := by
   have huser : q.phase.User := by
-    rcases request_position hreq with ⟨n, -, ⟨-, _, _, _, h⟩ | ⟨-, h⟩⟩ | ⟨-, -, -, h⟩ | ⟨h, -⟩
+    rcases request_position hreq with ⟨n, -, ⟨-, _, _, _, h⟩ | ⟨-, h⟩⟩ | ⟨h, -⟩ | ⟨-, -, -, h⟩ | ⟨h, -⟩
     · cases h
     · cases h
+    · rw [h]; trivial
     · cases h
     · exact h
+  have hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []) := fun hx => by
+    obtain ⟨ph, env, pay, cur, k, n⟩ := q
+    obtain ⟨h₁, h₂, h₃⟩ := hx
+    simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
+    have h := Req.core.inj (Option.some.inj hreq)
+    rcases epilogue_cases P with ⟨-, h'⟩ | ⟨t, -, h'⟩ <;> rw [h'] at h <;> cases h
   have hh := fragment_held hE hdd h₀ hr hq huser
-  obtain ⟨d, hd, hw, hal⟩ := hh.tidy.request huser hreq
+  obtain ⟨d, hd, hw, hal⟩ := hh.tidy.request huser hreq fun h => absurd h hx
   cases hd
   obtain ⟨A, a, u, hc, hu, rfl⟩ := hal _ _ _ rfl
   obtain ⟨rfl, ho, hs⟩ := hw
@@ -1789,7 +1809,14 @@ theorem if02_on_fragment {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.La
     (he : (reqIface E).Enabled c r σ.st) (ho : (reqIface E).Adm m c r σ.st o) :
     (∃ w st', (reqIface E).Succ c r σ.st o w st') ∧
       ∃ a σ', a.ctx = c ∧ Step P E m σ a (.running σ') := by
-  obtain ⟨d, rfl, -, -⟩ := (fragment_held hE hdd h₀ hr hq hu).tidy.request hu hreq
+  obtain ⟨d, rfl⟩ : ∃ d, r = .core d := by
+    by_cases hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
+    · obtain ⟨ph, env, pay, cur, k, n⟩ := q
+      obtain ⟨h₁, h₂, h₃⟩ := hx
+      simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
+      cases hreq; exact ⟨_, rfl⟩
+    · obtain ⟨d, h, -⟩ := (fragment_held hE hdd h₀ hr hq hu).tidy.request hu hreq fun h => absurd h hx
+      exact ⟨d, h⟩
   have hf : ¬ Fails c d σ.st := by
     cases d with
     | alloc pr ow s => exact (capacity_suffices hE hdd hcap h₀ hpeak hr hq hreq).2.2.2.2

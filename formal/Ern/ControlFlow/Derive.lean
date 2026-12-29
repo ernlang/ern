@@ -132,7 +132,7 @@ body of a function (B4.3, B4.6.2):
 
 * `pacts`: the table of the resolved contracts. A call of a function without contract has no rule;
 * `due`: what the prefix of the operations of the activation owes, on its layers;
-* `stops`: the stops that are permitted at a point;
+* `stops`: the stops that are permitted at a point, apart from the exhaustion of the stack, which is always permitted (B5.7.1);
 * `guard`: the condition on what the plan asks, with its declared routes, before each request. -/
 structure Dom (Θ : Contracts) (X : Type) where
   Fact : Type
@@ -207,13 +207,15 @@ included:
 * the operands are bound: anything else is a formation error; they agree with the public signature, each binding holds, and the O6 is legal by its public check
   (`Admits`);
 * for some logical parameters, fixed for the invocation, the precondition holds;
-* each prefix of the callee gives a prefix that the caller owes, its operations being appended to the history; and each stop of the callee is permitted here;
-* for each outcome, each state that the contract admits after the O7 gives the fact of the continuation, under the suspended bindings and payload and in the suspended layers. Nothing is
+* each prefix of the callee gives a prefix that the caller owes, its operations being appended to the history; and each `trap` of the callee is permitted here. The exhaustion of the
+  stack is permitted everywhere (B5.7.1), so it has no premise;
+* for each outcome, each state that the contract admits after the O7 and whose destination gives this outcome (`Sig.Gives`) gives the fact of the continuation, under the suspended
+  bindings and payload and in the suspended layers: the alternatives are all judged, and the caller learns the actual one from its own read. Nothing is
   assumed of the facts that the callee has invalidated. -/
 def CallOK (A : D.Fact) (cl : Call) (K : Pact Θ X) (B : D.Fact) : Prop := ∀ L pt, D.γ A c L pt →
   ∃ t, cl.bound pt.env = some t ∧ Admits (Θ := Θ) K.sig c t pt.st ∧ ∃ lam, K.pre lam c t pt.st ∧
-    (∀ h, K.during lam c t pt.st h → D.due (extend h L)) ∧ (∀ h i, K.halts lam c t pt.st h i → D.stops (extend h L) i) ∧
-    ∀ i h st', K.post lam c t pt.st i h st' → D.γ B c (extend h L) ⟨pt.env, pt.pay, st'⟩
+    (∀ h, K.during lam c t pt.st h → D.due (extend h L)) ∧ (∀ h, K.halts lam c t pt.st h .trap → D.stops (extend h L) .trap) ∧
+    ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → D.γ B c (extend h L) ⟨pt.env, pt.pay, st'⟩
 
 /-- The entry of a scope or region `d` (B2.2.1–2, B2.1.4). Without a unit the body starts at once. Otherwise, on the
 whole interpretation of `A`, the O14 is formed and legal, and its provider satisfies it: its failure is excluded,
@@ -1139,16 +1141,14 @@ structure Starts (A : D.Fact) (p : Plan Θ X) (Out : Outs D) (σ₀ : Config (Ct
 (B4.6.1). -/
 theorem request_skip {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hr : request P q = some r)
     (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) (hu : q.phase.User := by assumption) :
-    q.cur = .run .skip → q.Ending :=
-  (request_position hr).elim (fun ⟨n, h, _⟩ => by rw [h] at hu; exact hu.elim)
-    fun h => h.elim (fun h => absurd ⟨h.1, h.2.1, h.2.2.1⟩ hx) fun h => h.2.1
+    q.cur = .run .skip → q.Ending := user_ending hu hr hx
 
-/-- The invariant of `derive_sound` along the prefixes of context `c`. After the epilogue of the entry the control is
-the boot control again, of which the plan says nothing. -/
+/-- The invariant of `derive_sound` along the prefixes of context `c`. After the epilogue of the entry, or the delivery of its
+status (B5.9.1), the control is the boot control again, of which the plan says nothing. -/
 theorem localRun_holds {P : Program Θ X} (hN : Unbound D P) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X} {Out : Outs D}
     {σ₀ σ : Config (Ctl Θ X)} (h₀ : Starts D E m c A p Out σ₀) (hr : LocalRun (D.at []) E m c P σ₀ σ) :
     ControlLive σ ∧ ∀ q, σ.Q c = some q →
-      (q.phase.User ∧ Holds D E m c Out q σ.st) ∨ q.phase = .returned ∨ q.phase = .completed := by
+      (q.phase.User ∧ Holds D E m c Out q σ.st) ∨ q.phase = .returned ∨ q.phase = .completed ∨ (q.phase = .delivered ∧ P.status ≠ none) := by
   induction hr with
   | refl =>
     obtain ⟨⟨O, hj, hd⟩, hl, q₀, hq₀, hu, hc, hk, hp⟩ := h₀
@@ -1171,8 +1171,9 @@ theorem localRun_holds {P : Program Θ X} (hN : Unbound D P) (hE : E.Lawful m) {
       simp only [Act.ctx] at hq hq' ih ⊢
       have : q' = q₁ := by simpa [Config.next, CtlChange.apply, setAt] using hq'.symm
       subst this
-      rcases ih q hq with ⟨hu, hg⟩ | h | h
+      rcases ih q hq with ⟨hu, hg⟩ | h | h | ⟨h, -⟩
       · exact .inl ⟨by rw [tauStep_phase ht]; exact hu, holds_tau hg ht⟩
+      · simp [tauStep, h, Phase.User] at ht
       · simp [tauStep, h, Phase.User] at ht
       · simp [tauStep, h, Phase.User] at ht
     | @complete q hq _ =>
@@ -1180,13 +1181,13 @@ theorem localRun_holds {P : Program Θ X} (hN : Unbound D P) (hE : E.Lawful m) {
       simp only [Act.ctx] at hq'
       have : q' = { q with phase := .completed } := by
         simpa [Config.next, CtlChange.apply, setAt] using hq'.symm
-      subst this; exact .inr (.inr rfl)
+      subst this; exact .inr (.inr (.inl rfl))
     | @failed d q x args lbls st' hq hr hf =>
       cases hctx
       simp only [Act.ctx] at hq hq' ih ⊢
       have : q' = resumeFail q := by simpa [Config.next, CtlChange.apply, setAt] using hq'.symm
       subst this
-      rcases ih q hq with ⟨hu, hg⟩ | h | h
+      rcases ih q hq with ⟨hu, hg⟩ | h | h | ⟨h, -⟩
       · by_cases hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
         · obtain ⟨ph, env, pay, cur, k, nx⟩ := q
           obtain ⟨h₁, h₂, h₃⟩ := hx
@@ -1198,6 +1199,7 @@ theorem localRun_holds {P : Program Θ X} (hN : Unbound D P) (hE : E.Lawful m) {
           | _ => exact hu
       · simp [request, h] at hr
       · simp [request, h] at hr
+      · cases (delivered_ask h hr).2.2
     | @op d q r o out hq hr ho hout =>
       cases hctx
       have hself : out.retire = false ∧ q' = resume P q out.w := by
@@ -1218,19 +1220,26 @@ theorem localRun_holds {P : Program Θ X} (hN : Unbound D P) (hE : E.Lawful m) {
         | false => rw [hrt] at h'; simp [setAt] at h'; exact ⟨rfl, h'.symm⟩
         | true => rw [hrt] at h'; simp [setAt] at h'
       obtain ⟨hnr, rfl⟩ := hself
-      rcases ih q hq with ⟨hu, hg⟩ | h | h
+      rcases ih q hq with ⟨hu, hg⟩ | h | h | ⟨h, -⟩
       · by_cases hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
-        · obtain ⟨h₁, h₂, h₃⟩ := hx
-          have : r = .core .bootExit := by
+        · have : r = .core P.epilogue := by
+            obtain ⟨h₁, h₂, h₃⟩ := hx
             obtain ⟨ph, env, pay, cur, k, nx⟩ := q
             simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃; cases hr; rfl
           subst this
           obtain ⟨res, -, hw, -⟩ := hout
-          exact .inr (.inl (by rw [hw]; simp [resume, resumeDone, h₁, h₂, h₃]))
+          rw [hw, resume, resume_epilogue hx]
+          cases hs : P.status with
+          | none => exact .inr (.inl (by simp))
+          | some t => exact .inr (.inr (.inr ⟨by simp, nofun⟩))
         · exact .inl ⟨by rw [(resume_phase hu (request_skip hr hx) out.w).1]; exact hu,
             ((holds_op hN hg hu hr hx).1 o out ho hout).2 hnr⟩
       · simp [request, h] at hr
       · simp [request, h] at hr
+      · obtain rfl := (delivered_ask h hr).2.2
+        obtain ⟨res, -, hw, -⟩ := hout
+        rw [hw, resume, resume_delivered h]
+        exact .inr (.inl rfl)
 
 /-- The request of a user control outside the end of a plan is that of its active evaluation (B1.1.7). -/
 theorem request_of {P : Program Θ X} {ph : Phase} {env : Env} {pay : Option LVal} {cur : Cur Θ X}
@@ -1393,7 +1402,8 @@ theorem holds_assured {P : Program Θ X} (hN : ∀ f, D.pacts f = none) {Out : O
   · by_cases hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
     · obtain ⟨ph, env, pay, cur, k, nx⟩ := q
       obtain ⟨h₁, h₂, h₃⟩ := hx
-      simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃; cases hr; exact id
+      simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃; cases hr
+      exact epilogue_not_fails P c σ.st
     · exact (holds_request hN' hg hu hr hx).2 d rfl
   · rintro ⟨q', r, hq', hr, hrej⟩
     rw [hq] at hq'; cases hq'
@@ -1423,31 +1433,33 @@ the legality of a reached request. -/
 theorem derive_sound {P : Program Θ X} (hN : ∀ f, D.pacts f = none) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X} {Out : Outs D}
     {σ₀ σ : Config (Ctl Θ X)} (h₀ : Starts D E m c A p Out σ₀) (hr : LocalRun (D.at []) E m c P σ₀ σ)
     {q : Ctl Θ X} (hq : σ.Q c = some q) (hu : q.phase.User) : Assured D E m P c Out σ q := by
-  rcases (localRun_holds (fun f => .inl (hN f)) hE h₀ hr).2 q hq with ⟨-, hg⟩ | h | h
+  rcases (localRun_holds (fun f => .inl (hN f)) hE h₀ hr).2 q hq with ⟨-, hg⟩ | h | h | ⟨h, -⟩
   · exact holds_assured hN hq hu hg
+  · rw [h] at hu; exact hu.elim
   · rw [h] at hu; exact hu.elim
   · rw [h] at hu; exact hu.elim
 
 /-- With the epilogue of the entry (B1.6, B1.7): when the fact of the normal exit makes the request of the epilogue
-legal, no `PendingReject` of context `c` is reached at all. -/
-theorem derive_no_reject {P : Program Θ X} (hN : ∀ f, D.pacts f = none) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X} {Out : Outs D}
+legal, no `PendingReject` of context `c` is reached at all. The program declares no status: for one with a status, see `accepted_run`. -/
+theorem derive_no_reject {P : Program Θ X} (hst : P.status = none) (hN : ∀ f, D.pacts f = none) (hE : E.Lawful m) {A : D.Fact} {p : Plan Θ X} {Out : Outs D}
     {σ₀ σ : Config (Ctl Θ X)} (h₀ : Starts D E m c A p Out σ₀)
     (hx : ∀ B, Out none = some B → ∀ pt, D.γ B c [] pt → Legal c (.bootExit : Demand Θ) pt.st)
     (hr : LocalRun (D.at []) E m c P σ₀ σ) : ¬ Pending P E σ c .reject := by
   intro hp
   obtain ⟨q, r, hq, hreq, hrej⟩ := id hp
-  rcases (localRun_holds (fun f => .inl (hN f)) hE h₀ hr).2 q hq with ⟨hu, hg⟩ | h | h
+  rcases (localRun_holds (fun f => .inl (hN f)) hE h₀ hr).2 q hq with ⟨hu, hg⟩ | h | h | ⟨-, h⟩
   · have hs := holds_assured (P := P) hN hq hu hg
     obtain ⟨h₁, h₂, h₃⟩ := hs.noReject hp
     obtain ⟨B, hB, hpt⟩ := hs.normal h₂ h₃
     have : r = .core .bootExit := by
       obtain ⟨ph, env, pay, cur, k, nx⟩ := q
       simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃
-      cases hreq; rfl
+      cases hreq; rw [epilogue_none hst]
     subst this
     exact hrej (hx B hB _ hpt)
   · simp [request, h] at hreq
   · simp [request, h] at hreq
+  · exact absurd hst h
 
 /-- On every prefix, each request of a derived control is legal and no represented one fails, in every domain that gives no contract to a function of the
 program (B1.7). -/
@@ -1456,8 +1468,9 @@ theorem derive_requests {P : Program Θ X} (hN : Unbound D P) (hE : E.Lawful m) 
     {q : Ctl Θ X} (hq : σ.Q c = some q) (hu : q.phase.User) {r : Req Θ X} (hreq : request P q = some r)
     (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) :
     (reqIface E).Legal c r σ.st ∧ ∀ d, r = .core d → ¬ Fails c d σ.st := by
-  rcases (localRun_holds hN hE h₀ hr).2 q hq with ⟨-, hg⟩ | h | h
+  rcases (localRun_holds hN hE h₀ hr).2 q hq with ⟨-, hg⟩ | h | h | ⟨h, -⟩
   · exact holds_request hN hg hu hreq hx
+  · rw [h] at hu; exact hu.elim
   · rw [h] at hu; exact hu.elim
   · rw [h] at hu; exact hu.elim
 
@@ -1468,13 +1481,14 @@ theorem derive_duty {P : Program Θ X} (hN : Unbound D P) (hE : E.Lawful m) {A :
     {q : Ctl Θ X} (hq : σ.Q c = some q) {y : X} {vs : List LVal} (hreq : request P q = some (.ext y vs))
     {o : Obs} {out : ControlFlow.Out Θ X} (ho : E.Adm m c y vs σ.st o) (hs : E.Succ c y vs σ.st o out) :
     D.Duty c y vs σ.st out := by
-  rcases (localRun_holds hN hE h₀ hr).2 q hq with ⟨hu, hg⟩ | h | h
+  rcases (localRun_holds hN hE h₀ hr).2 q hq with ⟨hu, hg⟩ | h | h | ⟨h, -⟩
   · refine ((holds_op (P := P) hN hg hu hreq fun hx => ?_).1 o out ho hs).1 y vs rfl
     obtain ⟨ph, env, pay, cur, k, nx⟩ := q
     obtain ⟨h₁, h₂, h₃⟩ := hx
     simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃; cases hreq
   · simp [request, h] at hreq
   · simp [request, h] at hreq
+  · cases (delivered_ask h hreq).2.2
 
 /-- A wait (B1.3, B1.7): under permitted interference a waiting request is kept with its operands, stays legal, and
 is classified again on the new state. -/

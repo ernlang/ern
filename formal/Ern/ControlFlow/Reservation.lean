@@ -274,7 +274,7 @@ theorem reservation_keeps (hdd : DDSound Θ.ks.toK) {s s' : RunState (Ctl Θ Emp
       · left
         have : (stateAt s₁).I l = σ.st.S.I l ∧ (Ordinary Θ l → (sharedAt s₁).V l = σ.st.V l) := by
           cases hs with
-          | tau | complete | trap => exact ⟨rfl, fun _ => rfl⟩
+          | tau | complete | trap | exhausted => exact ⟨rfl, fun _ => rfl⟩
           | failed => exact (by assumption : Empty).elim
           | @op c q r o out _ _ _ hout =>
             cases r with
@@ -304,7 +304,7 @@ theorem reservation_content (hdd : DDSound Θ.ks.toK) {s s' : RunState (Ctl Θ E
         · cases e; exact ⟨_, hs⟩
         · exact ih hx
     cases hs with
-    | tau | complete | trap | failed => exact hw
+    | tau | complete | trap | exhausted | failed => exact hw
     | @op c q r o out _ _ _ hout =>
       cases r with
       | ext x => exact x.elim

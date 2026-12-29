@@ -196,14 +196,16 @@ def Ctl.back (q : Ctl Θ X) (I : Invocation) (k : List (Kont Θ X)) : Ctl Θ X :
 the designated edge is followed. In the boot control, a preparation leads to the next one, O6 to the
 declared user code, and O7 to the resumption of the base. After the O14 of its unit an activation runs its
 body; an end of rights leaves the rest of the closing; after O13 the unit is no longer due (B2.8.1). After the O6 of a
-call the callee starts, and after its O7 the caller resumes (B4.6.1). -/
+call the callee starts, and after its O7 the caller resumes (B4.6.1). The O7 of the entry follows the O4 of its status, if it
+declares one (B5.9.1). -/
 def resumeDone (P : Program Θ X) (q : Ctl Θ X) (e : Edge) (res : Option LVal) : Ctl Θ X :=
   match q.phase, q.cur with
   | .prep n, _ => if n < P.prep.length then { q with phase := .prep (n + 1) }
       else { phase := .entry, env := P.entryEnv, cur := .run P.entry }
   | .entry, .run .skip => match q.kont with
       | .frame I :: k => q.back I k
-      | _ => { q with phase := .returned }
+      | _ => { q with phase := if P.status.isSome then .delivered else .returned }
+  | .delivered, _ => { q with phase := .returned }
   | _, .run .skip => match q.kont with
       | .frame I :: k => q.back I k
       | _ => q
@@ -412,6 +414,11 @@ inductive Step : Config (Ctl Θ X) → Act Θ X → RunState (Ctl Θ X) → Prop
   /-- A defined `trap` stops the whole program (B1-D01); the configuration is kept. -/
   | trap {σ : Config (Ctl Θ X)} {c : Nat} {q : Ctl Θ X} : σ.Q c = some q → q.phase.User →
       q.cur = .run .trap → Step σ (.trap c) (.stopped σ)
+  /-- The exhaustion of the stack at a call whose O6 is the next request and is legal (B5.7.1; B1.2; B1-D01): the whole program stops
+  before this O6, and the configuration is kept. It is possible at every call, and says nothing of a physical capacity. An illegal
+  O6 is a rejection (B5.7.2), and the O14 of an automatic unit has no such stop. -/
+  | exhausted {σ : Config (Ctl Θ X)} {c : Nat} {q : Ctl Θ X} {ps : List Nat} {s : UnitShape} : σ.Q c = some q →
+      request P q = some (.core (.enter ps s)) → Legal c (.enter ps s : Demand Θ) σ.st → Step σ (.exhausted c) (.stopped σ)
 
 /-- The shared components after a successful represented operation (B1.4.2–8). -/
 def effect (c : Nat) (d : Demand Θ) (o : Obs) (st : Shared) : Shared :=
@@ -452,7 +459,7 @@ end
 
 /-- The context that acts in an element of the history. -/
 def Act.ctx : Act Θ X → Nat
-  | .tau c | .op c _ _ _ _ | .failed c _ _ | .trap c => c
+  | .tau c | .op c _ _ _ _ | .failed c _ _ | .trap c | .exhausted c => c
   | .complete => 0
 
 /-- A control with a pending request has no local step, records no completion and stops nothing (B1.2,
@@ -465,6 +472,10 @@ theorem request_head {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (h : reque
   | prep n => exact .inr ⟨n, rfl⟩
   | returned => cases h
   | completed => cases h
+  | delivered =>
+    cases cur with
+    | run p => cases p <;> first | (cases h; done) | exact .inl ⟨rfl, by simp, by simp⟩
+    | _ => cases h
   | entry | body =>
     left
     cases cur with
@@ -492,13 +503,18 @@ theorem request_head {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (h : reque
           | _ => cases h
       | _ => cases h
 
-/-- Every transition of a context with a pending request performs or declares failed this request (B1.2). -/
+/-- Every transition of a context with a pending request performs or declares failed this request (B1.2); or it is the exhaustion of
+the stack, before the O6 of a call (B5.7.1). -/
 theorem step_of_pending {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ : Config (Ctl Θ X)} {c : Nat}
     {q : Ctl Θ X} {r : Req Θ X} (hq : σ.Q c = some q) (hr : request P q = some r) {a : Act Θ X}
     {s : RunState (Ctl Θ X)} (h : Step P E m σ a s) (hc : a.ctx = c) :
-    (∃ o lbls new, a = .op c r o lbls new) ∨ ∃ lbls, a = .failed c r lbls := by
+    (∃ o lbls new, a = .op c r o lbls new) ∨ (∃ lbls, a = .failed c r lbls) ∨
+      a = .exhausted c ∧ s = .stopped σ ∧ ∃ ps sh, r = .core (.enter ps sh) ∧ Legal c (.enter ps sh : Demand Θ) σ.st := by
   have hhead := request_head hr
   cases h with
+  | exhausted hq' hr' hl =>
+    simp only [Act.ctx] at hc; subst hc; rw [hq] at hq'; cases hq'; rw [hr] at hr'; cases hr'
+    exact .inr (.inr ⟨rfl, rfl, _, _, rfl, hl⟩)
   | tau hq' ht =>
     simp only [Act.ctx] at hc; subst hc; rw [hq] at hq'; cases hq'
     rcases hhead with ⟨h, -⟩ | ⟨n, h⟩
@@ -509,7 +525,7 @@ theorem step_of_pending {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ : Confi
     exact .inl ⟨_, _, _, rfl⟩
   | failed hq' hr' =>
     simp only [Act.ctx] at hc; subst hc; rw [hq] at hq'; cases hq'; rw [hr] at hr'; cases hr'
-    exact .inr ⟨_, rfl⟩
+    exact .inr (.inl ⟨_, rfl⟩)
   | complete hq' hp =>
     simp only [Act.ctx] at hc; subst hc; rw [hq] at hq'; cases hq'
     rcases hhead with ⟨-, h, -⟩ | ⟨n, h⟩
@@ -536,7 +552,7 @@ theorem pending_no_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Law
     · exact ⟨q, r, hq, hr, .inr hk.2⟩
   have no : (reqIface E).Legal c r σ.st → (reqIface E).Enabled c r σ.st → False :=
     fun h₁ h₂ => hk.elim (fun h => h h₁) fun h => h h₂
-  rcases step_of_pending hq hr hs hc with ⟨o, lbls, new, rfl⟩ | ⟨lbls, rfl⟩
+  rcases step_of_pending hq hr hs hc with ⟨o, lbls, new, rfl⟩ | ⟨lbls, rfl⟩ | ⟨-, -, ps, sh, rfl, hl⟩
   · cases hs with
     | @op _ q' _ _ out _ _ _ hout =>
       obtain ⟨h₁, h₂, -⟩ := hsound c r σ.st o _ _ ⟨out, hout, rfl, rfl⟩
@@ -545,6 +561,7 @@ theorem pending_no_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Law
     | @failed _ _ x args _ st' _ _ hf =>
       obtain ⟨h₁, h₂, -⟩ := hfail.1 c (.ext x args) σ.st st' ⟨lbls, hf⟩
       exact no h₁ h₂
+  · exact no hl trivial
 
 /-- An operation head never requests an O14 (B2.1.4), so its request has no declared failure (B1.2). -/
 theorem head_not_fails {env : Env} {h : Head Θ X} {d : Demand Θ} (hr : h.request env = some (.core d))
@@ -559,13 +576,13 @@ theorem head_not_fails {env : Env} {h : Head Θ X} {d : Demand Θ} (hr : h.reque
     | _ => simp [Head.request, Option.map_eq_some_iff, Option.bind_eq_some_iff] at hr
   | _ => exact id
 
-/-- The request of a user control (B1.1.7): that of its head; the O7 of the entry epilogue (B1.6); the O14
+/-- The request of a user control (B1.1.7): that of its head; that of the entry epilogue (B1.6; B5.9.1); the O14
 of an entered activation (B2.1.4); an end of rights of a closing, or the O13 of a created unit
 (B2.8.1); the O6 of a call (B4.4.2), or a request of a completed invocation (B4.6.1). -/
 theorem request_user {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.phase.User)
     (h : request P q = some r) :
     (∃ hd x alt fail, q.cur = .run (.op hd x alt fail) ∧ hd.request q.env = some r) ∨
-      (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .bootExit) ∨
+      (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core P.epilogue) ∨
       (∃ A p u d, q.cur = .opening A p ∧ A.decl.unit = some u ∧ u.request q.env = some d ∧
         r = .core d) ∨
       (∃ w A e t d, q.cur = .close w A (.fin e :: t) ∧ e.request q.env = some d ∧ r = .core d) ∨
@@ -654,7 +671,7 @@ theorem request_user {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.ph
 theorem request_plain {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} (hu : q.phase.User)
     (ho : ∀ A p, q.cur ≠ .opening A p) (hc : ∀ w A t, q.cur ≠ .close w A t) (h : request P q = some r) :
     (∃ hd x alt fail, q.cur = .run (.op hd x alt fail) ∧ hd.request q.env = some r) ∨
-      (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core .bootExit) ∨
+      (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [] ∧ r = .core P.epilogue) ∨
       (∃ c t, q.cur = .run (.call c) ∧ P.entering q.env c = some t ∧
         r = .core (.enter (t.2.ceded t.1.sig) t.1.frame)) ∨
       ∃ I k, q.cur = .run .skip ∧ q.kont = .frame I :: k ∧ r = .core I.request := by
@@ -681,12 +698,13 @@ theorem fail_no_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ : Config (
     (hf : Fails c d σ.st) {a : Act Θ X} {s : RunState (Ctl Θ X)} (hs : Step P E m σ a s) :
     a.ctx ≠ c := by
   intro hc
-  rcases step_of_pending hq hr hs hc with ⟨o, lbls, new, rfl⟩ | ⟨lbls, rfl⟩
+  rcases step_of_pending hq hr hs hc with ⟨o, lbls, new, rfl⟩ | ⟨lbls, rfl⟩ | ⟨-, -, ps, sh, hd, -⟩
   · cases hs with
     | op _ _ _ hout =>
       obtain ⟨res, h, -⟩ := hout
       exact (kout_ok h.1 h.2.2.1).2.2.1 hf
   · cases hs
+  · cases hd; exact hf
 
 /-! ## The open invocations of a control (B2.9.1, B4.6.1) -/
 
@@ -974,7 +992,8 @@ theorem request_determined (P : Program Θ X) {q q' : Ctl Θ X} (h1 : q.phase = 
 /-- B1.1.7, second part: with a functional transition contract, the configuration, the acting
 context with its request, its actual observation and branch, the exposed labels and the
 correspondence of fresh names determine the local bindings, the continuation and the whole next
-state. Nothing is said on the choice of the context, of the observation or on progress. -/
+state. Nothing is said on the choice of the context, of the observation or on progress, nor on the choice between the O6 of a
+call and the exhaustion of the stack (B5.7.1): it is that of the element `a`. -/
 theorem step_determined {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Functional)
     {σ : Config (Ctl Θ X)} {a : Act Θ X} {s₁ s₂ : RunState (Ctl Θ X)}
     (h₁ : Step P E m σ a s₁) (h₂ : Step P E m σ a s₂) : s₁ = s₂ := by
@@ -1004,6 +1023,7 @@ theorem step_determined {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Fun
     cases h₂ with
     | complete hq' _ => rw [hq] at hq'; cases hq'; rfl
   | trap => cases h₂; rfl
+  | exhausted => cases h₂; rfl
 
 /-! ## Locality (B1.1.3, B1.4.1) -/
 

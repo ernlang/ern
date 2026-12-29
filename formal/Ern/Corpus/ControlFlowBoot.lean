@@ -366,6 +366,7 @@ theorem stuck_alone {P : Program Θ₂ WX} {m : Mach} {σ : Config (Ctl Θ₂ WX
   | failed hq => exact no hne hq
   | complete => exact hne rfl
   | trap hq => exact no hne hq
+  | exhausted hq => exact no hne hq
 
 /-- A read of the second static leaf, which is `Uninit`, then a defined stop. -/
 def readThenStop : Program Θ₂ WX := closed 0

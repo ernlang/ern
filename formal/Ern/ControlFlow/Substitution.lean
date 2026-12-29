@@ -98,7 +98,7 @@ theorem substitution {D : Dom Θ X} {E : Ext Θ X} {m : Mach} {P : Program Θ X}
       exact ⟨F', ite_eq_left rfl, hV⟩
     · rw [ite_eq_right hg]; exact hS.verified g K' hK'
   have hi := hS.formed
-  refine ⟨⟨hi.disjoint, hi.statics, hi.sources, hi.valid, hi.holders⟩, ⟨by rw [hsigs]; exact hS.sited.1, ?_⟩, hver, ?_⟩
+  refine ⟨⟨hi.disjoint, hi.statics, hi.sources, hi.valid, hi.holders⟩, ⟨by rw [hsigs]; exact hS.sited.1, ?_⟩, hver, ?_, hS.reports⟩
   · intro G hG
     rw [hsigs]
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hG

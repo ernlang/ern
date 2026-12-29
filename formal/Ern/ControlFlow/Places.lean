@@ -146,7 +146,7 @@ theorem run_grow {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
     refine GrowS.trans ?_ ih
     cases s₁ with
     | running σ₁ => exact lrun_grow (step_trace hE hs).restricted.run
-    | stopped σ₁ => cases hs; exact .refl _
+    | stopped σ₁ => cases hs <;> exact .refl _
 
 /-! ## Places that a transition spares -/
 

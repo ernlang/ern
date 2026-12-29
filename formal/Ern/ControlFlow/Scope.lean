@@ -238,6 +238,10 @@ inductive Move : Ctl Θ X → Option (Ev Θ X) → Ctl Θ X → Prop where
       Move ⟨ph, env, pay, .run .skip, .frame I :: k, n⟩ none ⟨ph, I.env, I.pay, .run .skip, k, n⟩
   | epilogue {env pay n} :
       Move ⟨.entry, env, pay, .run .skip, [], n⟩ none ⟨.returned, env, pay, .run .skip, [], n⟩
+  | status {env pay n} :
+      Move ⟨.entry, env, pay, .run .skip, [], n⟩ none ⟨.delivered, env, pay, .run .skip, [], n⟩
+  | quit {env pay n} :
+      Move ⟨.delivered, env, pay, .run .skip, [], n⟩ none ⟨.returned, env, pay, .run .skip, [], n⟩
   | complete {env pay cur k n} :
       Move ⟨.returned, env, pay, cur, k, n⟩ none ⟨.completed, env, pay, cur, k, n⟩
 
@@ -350,7 +354,12 @@ theorem op_move {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {
     · rw [outRel_core hout]
       obtain ⟨ph, env, pay, cur, k, n⟩ := q
       simp only at h1 h2 h3; subst h1; subst h2; subst h3
-      exact .epilogue
+      have he : ∀ e res, resume P (⟨.entry, env, pay, .run .skip, [], n⟩ : Ctl Θ X) (.done e res) =
+          ⟨if P.status.isSome then .delivered else .returned, env, pay, .run .skip, [], n⟩ := fun _ _ => rfl
+      rw [he]
+      cases P.status
+      · exact .epilogue
+      · exact .status
     · rw [outRel_core hout]
       obtain ⟨pr, ow, -, hc⟩ := A.created_eq (S := st.S) (o := o) hau hreq
       obtain ⟨ph, env, pay, cur, k, n⟩ := q
@@ -392,6 +401,10 @@ theorem op_move {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {
     | prep n => exact absurd rfl (hb n)
     | returned => simp [request] at hr
     | completed => simp [request] at hr
+    | delivered =>
+      cases cur with
+      | run p => cases p <;> cases k <;> cases hr; rw [outRel_core hout]; exact .quit
+      | _ => cases hr
     | entry => exact absurd trivial hu
     | body => exact absurd trivial hu
 
@@ -410,6 +423,10 @@ theorem fail_move {P : Program Θ X} {q : Ctl Θ X} {x : X} {args : List LVal} (
     | prep n => exact absurd rfl (hb n)
     | returned => simp [request] at hr
     | completed => simp [request] at hr
+    | delivered =>
+      cases cur with
+      | run p => cases p <;> cases k <;> cases hr
+      | _ => cases hr
     | entry => exact absurd trivial hu
     | body => exact absurd trivial hu
 
@@ -509,8 +526,8 @@ theorem run_moves {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
       | stopped σ₂ =>
         have he : eventAt c (σ₁, a) = [] := by
           cases hs with
-          | trap => simp only [eventAt, eventOf]; split <;> simp
-        have hsame : σ₂ = σ₁ := by cases hs; rfl
+          | trap | exhausted => simp only [eventAt, eventOf]; split <;> simp
+        have hsame : σ₂ = σ₁ := by cases hs <;> rfl
         subst hsame
         exact ⟨q', by rw [he, List.append_nil]; exact hm, hb', hc, fun _ h => by cases h⟩
       | running σ₂ =>
@@ -899,7 +916,7 @@ theorem unit_event {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} {S : SC} {o 
       have he : opEvent q S o r = none := by cases r <;> simp [opEvent, hcur]
       rw [he, hcur]
       exact ⟨by simp, by simp, fun _ _ _ h => absurd h (h₁ _ _ _), fun _ _ h => absurd h (h₂ _ _)⟩
-    · simp [opEvent, h2]
+    · unfold Program.epilogue; split <;> simp [opEvent, h2]
     · obtain ⟨pr, ow, rfl, hc⟩ := A.created_eq (S := S) (o := o) hau hreq
       have he : opEvent q S o (.core (.alloc pr ow d.shape) : Req Θ X) =
           some (.create A.id ⟨S.P.length, S.A.length, ow⟩) := by simp [opEvent, hcur, hc]
@@ -930,6 +947,10 @@ theorem unit_event {P : Program Θ X} {q : Ctl Θ X} {r : Req Θ X} {S : SC} {o 
     | prep n => exact absurd rfl (hb n)
     | returned => simp [request] at hr
     | completed => simp [request] at hr
+    | delivered =>
+      cases cur with
+      | run p => cases p <;> cases k <;> cases hr; simp [opEvent]
+      | _ => cases hr
     | entry => exact absurd trivial hu
     | body => exact absurd trivial hu
 
@@ -966,7 +987,7 @@ theorem create_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ : Config (C
     split at he <;> first | (cases he; done) | (simp [Option.bind_eq_some_iff, Option.map_eq_some_iff] at he)
   | complete => cases he
   | failed => cases he
-  | trap => cases he
+  | trap | exhausted => cases he
   | @op c q₀ r o out hq' hr ho hout =>
     rw [show σ.Q c = some q from hq] at hq'; cases hq'
     obtain ⟨A, p, d, pr, hcur, hid, hd, rfl, hroot, hauth⟩ := ((unit_event hb hr).1 i u).1 he

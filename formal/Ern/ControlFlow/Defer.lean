@@ -568,7 +568,7 @@ theorem move_sites {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e q
   | call _ hg => show SitesK _ _; rw [formed_sites (Func.code_formed hg _ _ _)]; exact hs
   | deliver => exact hs
   | back => exact hs
-  | epilogue => exact hs
+  | epilogue | status | quit => exact hs
   | complete => exact hs
 
 theorem sites_start {q : Ctl Θ X} (h : q.live = []) : SitesC q.kont q.cur := by

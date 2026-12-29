@@ -231,7 +231,7 @@ theorem move_formed {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e 
   | call _ hg => exact ⟨Func.code_formed hg _ _ _, hq.2⟩
   | deliver => exact ⟨trivial, hq.2⟩
   | back => exact ⟨trivial, hq.2⟩
-  | epilogue => exact hq
+  | epilogue | status | quit => exact hq
   | complete => exact hq
 
 theorem moves_formed {q q' : Ctl Θ X} {es : List (Ev Θ X)} (h : Moves Θ X q es q') (hq : q.Formed) :
@@ -385,7 +385,7 @@ theorem move_above {q q' : Ctl Θ X} {e : Option (Ev Θ X)} (h : Move Θ X q e q
   | land hu hn => cases N <;> cases hk <;> first | exact .inr ⟨_, rfl, .land hu hn⟩ | exact hκ.elim
   | bodyEnd hu => cases N <;> cases hk <;> first | exact .inr ⟨_, rfl, .bodyEnd hu⟩ | exact hκ.elim
   | bodyLeft hu => cases N <;> cases hk <;> first | exact .inr ⟨_, rfl, .bodyLeft hu⟩ | exact hκ.elim
-  | epilogue => cases N <;> cases hk
+  | epilogue | status | quit => cases N <;> cases hk
   | intro hu ho hl =>
     cases hk
     obtain ⟨-, N', h₁, rfl⟩ := onLexical_above hκ hl
@@ -586,7 +586,7 @@ theorem gone_trail {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m
       rw [he]; rfl
     cases s₁ with
     | stopped σ₂ =>
-      have hsame : σ₂ = σ₁ := by cases hs; rfl
+      have hsame : σ₂ = σ₁ := by cases hs <;> rfl
       subst hsame; cases hr'
       exact ⟨hcons.trans rfl, hq⟩
     | running σ₂ =>
@@ -635,11 +635,11 @@ theorem run_path {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) 
     have hcons : trail c ((σ, a) :: h) = eventAt c (σ, a) ++ trail c h := rfl
     cases s₁ with
     | stopped σ₂ =>
-      have hsame : σ₂ = σ := by cases hs; rfl
+      have hsame : σ₂ = σ := by cases hs <;> rfl
       subst hsame
       have he : eventAt c (σ₂, a) = [] := by
         cases hs with
-        | trap => simp only [eventAt, eventOf]; split <;> simp
+        | trap | exhausted => simp only [eventAt, eventOf]; split <;> simp
       cases hr'
       rw [hcons, he]
       exact .inl ⟨q, D, fun q₁ h => by rw [show σ₂.Q c = some q₁ from h] at hq; exact Option.some.inj hq,
@@ -715,7 +715,7 @@ theorem controlLive_run {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Law
   (hr.invariant (Inv := ControlLive) (fun σ a σ' hσ h => by
     rcases h with h | h
     · exact controlLive_step hE hσ h
-    · cases h; exact hσ) (fun σ₁ h => by rcases h with h | h <;> cases h; exact hσ)).2 σ' (.inl rfl)
+    · cases h <;> exact hσ) (fun σ₁ h => by rcases h with h | h <;> cases h; exact hσ)).2 σ' (.inl rfl)
 
 /-- The start of a structured control (B1.6, B2.2.2): the code of an entry or of a new context runs, no
 activation is live, and the plan is formed. -/
@@ -1015,7 +1015,7 @@ theorem free_step {P : Program Θ X} {E : Ext Θ X} {m : Mach} {σ : Config (Ctl
     split at he <;> first | (cases he; done) | (simp [Option.bind_eq_some_iff, Option.map_eq_some_iff] at he)
   | complete => exact ⟨by simp [eventOf], by simp⟩
   | failed => exact ⟨by simp [eventOf], by simp⟩
-  | trap => exact ⟨by simp [eventOf], by simp⟩
+  | trap | exhausted => exact ⟨by simp [eventOf], by simp⟩
   | @op c q₀ r o out hq' hr ho hout =>
     rw [show σ.Q c = some q from hq] at hq'; cases hq'
     obtain ⟨-, h₂, -, h₄⟩ := unit_event (S := σ.st.S) (o := o) hb hr
@@ -1074,6 +1074,10 @@ theorem epilogue_units {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawf
       | prep n => exact absurd rfl (hb n)
       | returned => simp [request] at ho
       | completed => simp [request] at ho
+      | delivered =>
+        cases cur with
+        | run p => cases p <;> cases k <;> cases ho; simp [Ctl.live, Cur.live, liveK]
+        | _ => cases ho
       | entry => exact absurd trivial hu
       | body => exact absurd trivial hu
   rw [hlive] at hL

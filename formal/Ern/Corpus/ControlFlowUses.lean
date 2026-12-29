@@ -78,16 +78,16 @@ theorem u_op {h : Head Θc Empty} {x : Option Nat} {Rs : Routes} (hd : ∀ h, e.
 /-- A nested call, against its contract (B4.3): what the caller owes before the O6, the prefixes and the outcome that it relies on, and the discipline of its own result authority. -/
 theorem u_call {cl : Call} {K : Pact Θc Empty} (hK : pacts cl.fn = some K) (hd : ∀ h, e.During h ↔ Within e.st.S.P.length T h)
     (H : ∀ pt, A pt → ∃ t lam, cl.bound pt.env = some t ∧ Admits (Θ := Θc) K.sig c t pt.st ∧ K.pre lam c t pt.st ∧ (∀ h, K.during lam c t pt.st h → Within e.st.S.P.length T h) ∧
-      (∀ h i, ¬ K.halts lam c t pt.st h i) ∧ (∀ i h st', K.post lam c t pt.st i h st' → Within e.st.S.P.length T h ∧ B ⟨pt.env, pt.pay, st'⟩) ∧
+      (∀ h, ¬ K.halts lam c t pt.st h .trap) ∧ (∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → Within e.st.S.P.length T h ∧ B ⟨pt.env, pt.pay, st'⟩) ∧
       ∀ d ∈ e.args.dest, d.1 ∉ t.ceded K.sig) :
     Derives (uses pacts e) (Ext.empty Θc) m c A (.run (.call cl)) (one B) [] := by
   refine .call (K := K) (B := B) (kept _) (kept _) hK rfl fun _ => ⟨?_, fun s => ⟨[], fun L pt hp => ?_⟩⟩
   · rintro L pt ⟨⟨hs, rfl, hh⟩, hA⟩
     obtain ⟨t, lam, h₁, h₂, h₃, h₄, h₅, h₆, -⟩ := H pt hA
     have join : ∀ {h}, Within e.st.S.P.length T h → e.During (hs ++ h) := fun hw => (hd _).2 (((hd _).1 hh).join hw (Nat.le_refl _) fun _ _ h => h)
-    refine ⟨t, h₁, h₂, lam, h₃, fun h hh' h' hm => ?_, fun h i hi => absurd hi (h₅ h i), fun i h st' hp => ?_⟩
+    refine ⟨t, h₁, h₂, lam, h₃, fun h hh' h' hm => ?_, fun h hi => absurd hi (h₅ h), fun i h st' hg hp => ?_⟩
     · cases List.mem_singleton.1 hm; exact join (h₄ h hh')
-    · obtain ⟨g₁, g₂⟩ := h₆ i h st' hp; exact ⟨⟨_, rfl, join g₁⟩, g₂⟩
+    · obtain ⟨g₁, g₂⟩ := h₆ i h st' hg hp; exact ⟨⟨_, rfl, join g₁⟩, g₂⟩
   · intro d hd'
     obtain ⟨t, lam, h₁, h₂, -, -, -, -, h₇⟩ := H pt hp.2
     refine ⟨[], rfl, fun dm hdm => ⟨nofun, nofun, ?_⟩⟩
@@ -220,13 +220,13 @@ theorem t_op {h : Head Θc Empty} {x : Option Nat} (H : ∀ pt, A pt → ∃ d, 
     | _ => trivial
 
 theorem t_call {cl : Call} {K : Pact Θc Empty} (hK : pacts cl.fn = some K)
-    (H : ∀ pt, A pt → ∃ t lam, cl.bound pt.env = some t ∧ Admits (Θ := Θc) K.sig 0 t pt.st ∧ K.pre lam 0 t pt.st ∧ (∀ h i, ¬ K.halts lam 0 t pt.st h i) ∧
-      ∀ i h st', K.post lam 0 t pt.st i h st' → B ⟨pt.env, pt.pay, st'⟩) :
+    (H : ∀ pt, A pt → ∃ t lam, cl.bound pt.env = some t ∧ Admits (Θ := Θc) K.sig 0 t pt.st ∧ K.pre lam 0 t pt.st ∧ (∀ h, ¬ K.halts lam 0 t pt.st h .trap) ∧
+      ∀ i h st', K.sig.Gives t st' i → K.post lam 0 t pt.st i h st' → B ⟨pt.env, pt.pay, st'⟩) :
     Derives (tops pacts) (Ext.empty Θc) m 0 A (.run (.call cl)) (one B) [] := by
   refine .call (K := K) (B := B) (kept _) (kept _) hK rfl fun _ => ⟨?_, fun s => ⟨[], fun _ _ _ => trivial⟩⟩
   rintro L pt ⟨rfl, hA⟩
   obtain ⟨t, lam, h₁, h₂, h₃, h₅, h₆⟩ := H pt hA
-  exact ⟨t, h₁, h₂, lam, h₃, fun _ _ => trivial, fun h i hi => absurd hi (h₅ h i), fun i h st' hp => ⟨rfl, h₆ i h st' hp⟩⟩
+  exact ⟨t, h₁, h₂, lam, h₃, fun _ _ => trivial, fun h hi => absurd hi (h₅ h), fun i h st' hg hp => ⟨rfl, h₆ i h st' hg hp⟩⟩
 
 end
 
