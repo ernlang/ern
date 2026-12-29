@@ -1,16 +1,18 @@
 /-!
 # Obligations of the control flow model (`formal/DESIGN.md`, "Control flow milestone", "Obligations")
 
-Scope of this register: Parts I (B1), II (B2), III (B3), IV (B4) and V (B5) of `specs/ERN_Control_Flow_Specification_v0.md`.
+Scope of this register: Parts I (B1), II (B2), III (B3), IV (B4), V (B5) and VI (B6) of `specs/ERN_Control_Flow_Specification_v0.md`.
 It has one entry per duty `B1-R01` to `B1-R10` and `B2-R01` to `B2-R09` (Part IX), one per line of the table
 of B3.12.1, one per duty `B4-O01` to `B4-O20` (B4.9) with the lines of B4.12 attached to them, one per row `A1` to `F2` of the
-table of B5.11 with the rows of B5.12.3–4 attached to them, then the other
-parts that B1 to B5 leave open, the parameters, the named premises, and the clauses without a representation.
+table of B5.11 with the rows of B5.12.3–4 attached to them, one per task `A1` to `F3` of B6.18 with the questions `B6-O01` to `B6-O28`,
+the conclusions of B6.17.5 and the rows of B6.17.1–4 attached to them, then the other
+parts that B1 to B6 leave open, the parameters, the named premises, and the clauses without a representation.
 
 Two judgments are kept apart below. The **computed verdict** (`judge`) is that of a plan without call: it reports a call as
 outside its fragment (`Cause.calls`). The **modular judgment** (`Derives`, `SafeAccepted`) takes a plan that is given with its ends,
 and judges its calls, recursion included, against public contracts, for each outcome of a call. B5 extends the second one only: a plan with a call
-keeps the cause `Cause.calls`, and a plan whose ends are given the cause `Cause.prepared`.
+keeps the cause `Cause.calls`, and a plan whose ends are given the cause `Cause.prepared`. B6 extends the second one again: a call selects its function
+by a name or by a value, and a literal can store the accesses that it takes.
 
 Each entry is split by conclusion and by receiver. The status of a part concerns the representation of
 its contract only, with the criteria of `formal/DESIGN.md`:
@@ -55,7 +57,11 @@ Target: every plan of the represented forms, direct calls at every depth include
   derived and held by a place (S1 §65.1; B3.9.1, rows O8 and O3). The roots of dynamic storage that a
   place owns are not.
 * The same along the edges of a compound form. **Stated**: `Ext.KeepsContent`, carried by
-  `contentInv_step` and `contentInv_run`. No instance is established.
+  `contentInv_step` and `contentInv_run`. One instance is established, in the test modules, for O17 to O19 (`arenas_keepsContent`).
+* A read that gives a designation (B1.1.4–6, B1.4). **Stated**: `Demand.follow`, whose result is the designation of the authority stored in its leaf, or the contents. Results:
+  `follow_reads`, `follow_binds`, `follow_residue`, `HasShape.unique`, `pointee_step`. Contents alone give no authority.
+* A designation that a pure operation gives (B1.4.2–5, row Designate). **Stated**: `Projects`, a conjunct of `Contract`: a structural part of the place that an operand designates,
+  through the same authority.
 * Transfer acceptance and `HXfer`, at the request or by a richer representation (B1.4.5, B3.9.1). **Stated** for
   O4: `HXfer` is a conjunct of `Contract`, on the corresponding leaves, and `Legal` checks it. The static judgment
   establishes it from the types of the corresponding leaves (`ready_transfer`). The transfer phases of C5 are missing.
@@ -66,7 +72,7 @@ Target: every plan of the represented forms, direct calls at every depth include
   every prefix (`attains_covered`, `prefix_covered`). The coverage of the phases of creation and of C5 is missing.
 
 Target: preservation, on every program, plan, observation and prefix of the represented operations.
-Premises: `KInvCA`, `HeldAtLeaf`, `DDSound`, `Ext.KeepsContent`. Excluded: C5, `issue`, effects without a
+Premises: `KInvCA`, `HeldAtLeaf`, `DDSound`, `Ext.KeepsContent`. Excluded: C5, effects without a
 classified write, Atomic and Synchronized contents. `prefix_covered` has the premises of the line L5 of B3.12.1 instead. Results:
 `prefix_covered`, `storedInv_preserved`, `succ_transfer`,
 `succ_install`, `succ_release`, `succ_quiet`, `covered_effect`, `readV_binds`, `endV_contents`,
@@ -100,13 +106,13 @@ the line L5 of B3.12.1 `prefix_names` and `inserted_end`. Remaining: C5 and C7 (
   `Site` and `SiteOrder` for the preparation, `Pact` for the public contract, `Verified` and `SafeAccepted` for the judgment. The invocation runs on
   the machine (`Demand.enter`, `Demand.exit`, `Kont.frame`): it is not a head of `Ext`. See the duties `B4-O01` to `B4-O20`.
 * The dependencies of a result. **Stated**: `Actual`, `Outlives`, `Covers`, `Pact.bound`. A contract without a bound permits none. No bound is inferred.
-* Captures, indirect calls. **Out of scope**: callable values are missing. Owed by B6.
+* Captures, indirect calls. **Stated**: `captures`, `resolve`, `Literal` with the fields `Feeding.lend`, `Callee.held`, `Callable`, `Environment`. See `B2-R06` and the tasks of B6.18.
 * The eligibility of a declared interface, with `OB-C07` of the concurrency model. **Stated**: `Eligibility`, `Eligibility.Checked` on the signature
-  alone. Result: `eligibility_public`. The rule of the types is a parameter. Owed by Specification 4 for the rules, by B6 for the anonymous callables.
+  alone. Result: `eligibility_public`; for a callable with an environment, `Callable.eligible` is declared and is not computed from its captures. The rule of the types is a parameter. Owed by Specification 4.
 * Interface of types and effects. **Out of scope**: no source type is represented; `Contracts.LTy` is the type of a control-local value.
 
-Target: programs with direct calls, recursion included, without extension head; one followed context, under the interference of the table.
-Results: those of `B4-O13` and `B4-O19`. The outcomes of a call are those of `B1-R05`. Taken up in B6 and in Specification 4.
+Target: programs with direct and indirect calls, recursion included, without extension head; one followed context, under the interference of the table.
+Results: those of `B4-O13`, `B4-O19` and the tasks `B1` to `E5` of B6.18. The outcomes of a call are those of `B1-R05`. Taken up in B7 for the transmission to another context, and in Specification 4.
 
 ## `B1-R05` (receiver B5): outcomes, deferred actions, failures
 
@@ -121,7 +127,7 @@ Results: those of `B4-O13` and `B4-O19`. The outcomes of a call are those of `B1
   automatic unit has the class `fail`, no continuation (`fail_no_step`, B2.1.4) and no exhaustion (`creation_never_exhausts`).
 
 Target: direct calls, at every depth, both machines, every prefix; a discriminant on an ordinary leaf. Rest: a discriminant on another leaf (B7), the physical
-guard and the diagnostic of an exhaustion (realization), the captures of an action (B6). See the rows `A1` to `F2` of B5.11.
+guard and the diagnostic of an exhaustion (realization). The captures of an action: the task `D5` of B6.18. See the rows `A1` to `F2` of B5.11.
 
 ## `B1-R06` (receiver B7): interference on contents and registers
 
@@ -235,7 +241,7 @@ Taken up in B8; the realization stays owed by the later specifications.
   its invocation (`Func.Formed`, `move_invocation`).
 * Creation of storage and witness of the final closing, entries that are not complete and fresh turns
   included. **Stated**: `ClosedAt`, `Landing`, as conclusions.
-* The omitted domains: captures (B6), creation and other
+* The omitted domains: creation and other
   contexts (B7). **Out of scope**: their forms are parameters (`Ext`). The direct calls, the failures inside an action and the regions of the protocols that an
   error abandons are represented.
 * The roles of these forms in the plan (B3.2). **Documented**: `Decls`, `Ref`, `Decls.link`. The designation and
@@ -248,7 +254,7 @@ legality of a later O13, the progress, or the completion of a closing. Premises:
 `structured_order`, `loop_order`, `closed_at_landing`, `frame_coherent`, `unit_stable`, `body_closed`, `run_order_in`. On an accepted plan, with the premises of the
 line L5 of B3.12.1: the control stays at a node of the plan whose roles have the identities of the state (`carried_run`, `prefix_names`), and
 no closing requests an illegal operation (`judged_run`); on an accepted program with calls, the same without a name for each node (`accepted_run`).
-Remaining: the omitted domains, and `structured_order` for a source with calls. Taken up in B6, B7 and B8.
+Remaining: the omitted domains, and `structured_order` for a source with calls. Taken up in B7 and B8.
 
 ## `B2-R02` (receivers B3, B4, B8 and the realization): provider and capacity
 
@@ -313,7 +319,7 @@ interference (B7), the composition (B8).
   `exit_keeps`, `exit_reanchors`, `modular_awaited`, `modular_covered`.
 * The payload of a transfer inside an invocation is a value of the control (`Ctl.pay`), kept during a closing (`ClosedAt`).
 
-Target: direct calls, on both machines, every prefix and depth. The failures of a preparation: `B4-O15`. Remaining: captures and callable values (B6), the interference
+Target: direct calls, on both machines, every prefix and depth. The failures of a preparation: `B4-O15`. Captures and callable values: `B2-R06`. Remaining: the interference
 between the final O4 and the O7 (B7). See the duties `B4-O02` to `B4-O16`.
 
 ## `B2-R05` (receiver B5): reasons, failures and error actions
@@ -328,7 +334,8 @@ between the final O4 and the O7 (B7). See the duties `B4-O02` to `B4-O16`.
 * Failures in an action. **Stated**: `ClosingCursor`; the cursor stays on the action until its body and its closings are complete (`action_complete`). An
   action has no target outside of itself (`Action.Formed`, `try_in_action`).
 * Exhaustion before an entry. **Stated**: `Halt.exhausted`; see `B1-R05`.
-* Partial captures. **Out of scope**: missing. Owed by B6.
+* Partial captures. **Stated**: the withdrawals of an interrupted literal (`Guarded`, `Literal.guarded`) and what a nested production has already moved. Results: `literal_withdrawn`,
+  `withdrawal_keeps`, `Literal.moves_plain`. In the test modules: `building_fails`, `unregistered_owed`, `covered_runs`, `source_refused`, `moved_runs`.
 * A classification that changes during cleanup. The clause is a duty addressed to B5, and B5 answers it: the
   reason is fixed at the start of the closing (B5.6.1–2), and it stays stable for a failure inside an action
   (B6.11.4). The two texts do not conflict. Results: `closing_fixed`, `renders_run`.
@@ -336,15 +343,20 @@ between the final O4 and the O7 (B7). See the duties `B4-O02` to `B4-O16`.
   closing (`skipped_body`). The designation fills these lists for a plan without call; the static judgment refuses
   a prepared observation in conflict with a later modification on the edge that keeps both.
 
-Target: that of `B1-R05`. Rest: captures (B6), interference (B7).
+Target: that of `B1-R05`. Rest: interference (B7).
 
 ## `B2-R06` (receiver B6): callable values and captures
 
-* Contracts of callable values and captures, escape of a resource, transfer of obligations. **Out of scope**:
-  callable values and closures are missing. A deferred body reads the bindings of its site, except the
-  values prepared at the registration (`Action.vals`): this interface decides no type of closure.
+* The schema of the captures (B6.2). **Stated**: `captures`, `refusals`, `resolve`, on resolved occurrences and a catalogue of the outer bindings.
+* The construction of an environment (B6.3). **Stated**: `Captured`, `Literal`, `LiteralOrder`. The environment is a value of an ordinary place.
+* The contract of a callable value (B6.6–B6.8). **Stated**: `Environment.Whole`, `Callable.ContractUse`, `Callable.contract`, `CanInvoke`, `Terminable`.
+* The selection of a function by a value (B6.6.2, B6.14). **Stated**: `Callee.held`, `Program.select`, `Dom.assoc`: the private association of a code and of its data is a part of the domain
+  of facts of the acceptance, and the public contract does not name it.
+* The escape of a resource (B6.9). **Stated**: `Covers`, `Outlives`, `Renewed`; the paths through what the operands designate are read on the actual state after the O7.
+* The transfer of obligations (B6.8, B6.11). **Stated**: `Relinquished`, `Rec.Discharges`, `Owing`; an action keeps its captures as contents and authorities of places, and its registration names them.
 
-Target: none. Results: none. Taken up in B6.
+Target: programs with direct and indirect calls, recursion included, without extension head; both machines; every prefix; one followed context. Results: those of the tasks of
+B6.18. Rest: the elaboration from a source, the types of the captures, the inclusion of interfaces and the other contexts. Owed by Specifications 4 and 6 and by B7.
 
 ## `B2-R07` (receiver B7): concurrent guarantee of a closing
 
@@ -376,6 +388,8 @@ Target: none. Results: none for this duty. Taken up in B7.
 * Verified terminators (B5.6.4). **Stated**: `Sig.endSelf`, `Contracts.Discharges`, `Pact.Settles` with the bound of each outcome, `Relinquished`. Results:
   `modular_relinquished`, `accepted_relinquished`, `residue_refused`, `loss_refused`. The discharge is a parameter of the contracts of the resources, fixed for the whole program: which operation ends a duty is
   the protocol of the resource, and neither a function nor a table chooses it. The duties and the discharges of the test modules are declared data; `forgetting_refused`: a caller of a function that discharges nothing is accepted for no table.
+* The duty of an environment (B6.8.2–4). **Stated**: `Environment.Burdened`, `Terminator`, `Terminable`; no duty is deduced from a captured access. Results: `terminated`, `unterminated`,
+  `accepted_ends_nothing_due`. The copy of a capture is a read whose contents the contracts of the types allow: which types can be copied is a rule of Specification 4.
 * The local use of a recoverable result (B5.1.4). **Stated**: `LocallyUsed`, decidable, on resolved outer types and contexts. Results: `alone_refused`, `received_used`,
   `within_used`. It says nothing of a duty.
 * Contracts of pattern binding, copy and move; recycling of containers. **Out of scope**: patterns are given as
@@ -388,7 +402,7 @@ closing (`ObligationsChecked`), `verdict_typed`, where each end of an accepted p
 
 * The postconditions of `ScopeClosed` beyond `ClosedAt`. The rights and the supports of a result at the first landing. **Stated** for one
   invocation: `Supported`, `Attributed`, concluded for an accepted plan by `landing_result`, separately from `ClosedAt`. The roles of the
-  result of a call (B4), captures (B6), concurrent guarantees and `LifetimeOrdered` (B7), composition (B8). **Out of scope**: their
+  result of a call (B4), concurrent guarantees and `LifetimeOrdered` (B7), composition (B8). **Out of scope**: their
   objects are missing.
 * Correspondence of a closing with events, `hb` and validity events (B2.8.5). **Out of scope**: an O13 is an
   operation with labels (`Act.labels`), and no event is related to it.
@@ -427,7 +441,7 @@ of its symbolic state.
 * The protocols that an error abandons (B5.5.1). **Stated**: a reservation is indexed by its protocol, its occurrence and the fresh identity that the O1 binds
   (`reservedOf`, `EarlyInv`). Results: `outstanding_fresh`, `protocol_start`, `protocol_withdrawn`, on actual histories, recursion included. The internal names of a
   site, of a literal and of a return are private to them (`Guarded.Formed`).
-* Checks that await: the roles of a call in `Flow0` and their renaming (`Alpha` is for a plan without call); B6 for the roles of its interfaces;
+* Checks that await: the roles of a call in `Flow0` and their renaming (`Alpha` is for a plan without call);
   B8 for the composition.
 
 ### Lines L2 and L3, F3: demands, frontiers and order of the ends
@@ -584,7 +598,8 @@ of its symbolic state.
 
 * The calls, their results, their reborrows and the updates of their routes: see `B1-R04`, `B2-R04` and the duties of B4.9.
 * The outcomes and the failures of a preparation: `B1-R05`, `B2-R05`, `B4-O15`.
-* Checks that await: B6 for captures and escapes; B7 for the cancellation.
+* The captures and the escapes: `B2-R06` and the tasks `A1` to `E5` of B6.18.
+* Checks that await: B7 for the cancellation.
 
 ### Line L8, `B1-R06` to `B1-R08`, `B2-R07`, H19: interference
 
@@ -642,10 +657,11 @@ prefix, depth and interleaving. The followed context is judged; what the other c
 
 * The transfers of the prologue and of the delivery, for a source that holds no authority, owns no storage and has no dependency (`Plain`). Results: `move_legal`, `prologue_enters`,
   `prologue_legal`, `prologue_requests`, `delivery_legal`. Premises: `OperandsReady`, `Represented`, inhabited together at a reached entry (`siteCall_installs`).
-* The owners, the anchors, the holders and the pins: **no general result**. The modular judgment asks for each condition of S1 §63 on the actual state. In the test modules, at the
+* A source that holds authorities, owns storage or has dependences. **Stated**: `Movement`, local conditions on the state before, with two exercised rights. Results: `Movement.legal` (the nine
+  points of S1 §63), `moved_whole`, `moved_apart`, `moved_duty`, `moved_exercise`, `moved_usable`. In the test modules: `laden_moves`, `cycling_loses`. At the
   kernel: `pinned_storage` (owner), `caller_anchor` and `own_local` (holder, anchor), `behind_refused`, `itself_refused`, `deep_refused` (conditions on the resulting state).
 * `seven_follows`, in the test modules: under the invariants of the kernel, S1 §63.7 follows from §63.6.
-* Rest: a derivation of the transfer of aggregates that own or hold resources. Owed by B4 and Specification 4.
+* Rest: the conditions of `Movement` from a static analysis of the caller. Owed by the computation of the calls and Specification 4.
 
 ### `B4-O05` (B4, B3 reference; P08, L2–L3, F3, `B2-R03`): persistence, supports and acquisitions
 
@@ -693,14 +709,17 @@ prefix, depth and interleaving. The followed context is judged; what the other c
 * **Stated** as the parameter `Contracts.EndAdmissible`, checked at the O7 of a call on each place that ends with the frame. In the test modules: `duty_abandoned`, `duty_delivered`,
   `duty_remains`, with and without bytes.
 * The duty of an `end self` receiver through a call: see `B2-R08`. Results: `modular_relinquished`, `accepted_ends`.
-* Rest: the content of the contract, and the partial and uninitialized values at a call. Owed by Specification 4.
+* The partial, zero-size and uninitialized values: `accepted_ends_nothing_due`, for each part that a passive end reaches, a storage that an `Uninit` owner holds included.
+* Rest: the content of the contract. Owed by Specification 4.
 
 ### `B4-O12` (B4; §64, `B2-H16`, A152, T21): bounds of an outcome
 
 * **Stated**: `Dependence`, `Survivor`, `Actual`, `OwnDep`, `Outlives`, `Allowance`, `Covers`, `Pact.bound`. Results: `modular_covered`, `accepted_covered` (at every resumption of a verified call, the bound covers the new
   dependences of each surviving place and of each new context, whatever names it), `modular_exposed` (what this says of the places that the operands designate), `CallOK` (the caller relies on the same bound),
   `verified_larger` (a larger bound asks for nothing more). A due duty is a dependence (`Dependence.duty`). In the test modules: `attach_unverified`, `loose_accepted`, `either_loose`, `one_source`,
-  `duty_transferred`, `low_anchor`, `five_eight`. No function that leaves an anchor is verified there against a bound that declares it: `one_source` is a fact on one execution.
+  `duty_transferred`, `low_anchor`, `five_eight`.
+* What a call leaves in the places that its operands reach, at any distance: `accepted_exposed`, `accepted_retains_nothing`. In the test modules, `path_undeclared` refuses six paths that no bound
+  declares and `path_accepted` accepts each of them with its bound; `linked_undeclared` and `linked_accepted` are the pair for a place that a stored authority designates.
 * The bound of each outcome is required of every contract (`Pact.Settles`), empty if nothing is declared. In the test modules, `borrowed_accepted` has a success with
   a dependence and an error without any, `returned_accepted` an error that declares its duty, and `create_undeclared` refuses a table that omits one.
 * Rest: the inference of a bound, its notation for each outcome, and its composition through several calls. Owed by B4 and Specifications 4 to 6.
@@ -709,7 +728,10 @@ prefix, depth and interleaving. The followed context is judged; what the other c
 
 * Results: `accepted_run`, `accepted_calls`, `substitution`, `eligibility_public`. In the test modules: `probe_accepted` and `depth_unbounded` for a recursion of any depth, `global_accepted` for a right that two calls
   transmit, `requirement_hidden`, `sly_unverified` and `spill_unverified` for what a contract does not declare.
-* Rest: the indirect calls and the compatibility of their targets (CF-T44 and `B4-T17`, indirect part), the administrative rights (`B4-T16`). Owed by B6. The rule of eligibility: Specification 4.
+* The indirect calls and the compatibility of their targets. **Stated**: `Description`, `Alike`, `Meaning.pact`. Results: `accepted_selects`, `alike_iff`, `verified_alike`, `selected_conforms`. In the test modules:
+  `captured_silent`, `hanging_silent`, `selected_silent` for CF-T44 and `B4-T17`, `table_accepted` for two functions behind one interface.
+* The administrative rights, for the instance of `Ext` of the test modules: `calling_live` (`B4-T16`), `observing_refused` (CF-T45).
+* Rest: the rule of eligibility, Specification 4; the inclusion of interfaces, Specification 6.
 
 ### `B4-O14` (B4, B3 reference; L1–L5, B3.2.3, B3.5): substitutions, routes and suspended supports
 
@@ -727,12 +749,14 @@ prefix, depth and interleaving. The followed context is judged; what the other c
 * The recoverable edge of a failed preparation. **Stated**: `Guarded`, `Traversed`, `Site.sealed`. Results: `protocol_run`, `protocol_withdrawn`, `no_replacement`,
   `withdrawal_legal`. In the test modules: `consumed_first`, `reserved_first`, `settled_locally` (CF-T15), `looked_abandoned`, `looked_entered` (`B4-T22`), `first_edge` to
   `both_units` (`B4-T23`), `cut_before`, `cut_after`, `cut_never` (`B4-T26`).
-* Rest: the captures of an action (B6), the interference on the preparation (B7).
+* Rest: the interference on the preparation (B7).
 
 ### `B4-O16` (B4, B3 reference, Specification 4, B8; L6, `B1-R02`): contents and `HXfer`
 
 * Results: `ready_done` and `delivered` carry the contents; `contentInv_run` keeps the invariants through the calls. The coverage of each request is a premise of its rule (`HeadOK`).
-* Rest: the enrichment that would replace `HXfer`, the residual representations. Owed by Specification 4 and B8.
+* The residual representations. Results: `follow_residue` (contents without a stored authority give no designation) and `accepted_retains_nothing` (what remains after the end of an access is no
+  dependence). In the test modules: `ended_accepted`.
+* Rest: the enrichment that would replace `HXfer`. Owed by Specification 4 and B8.
 
 ### `B4-O17` (B3 reference, B7, B8; L7, `B1-R03`, P26): ends of validity
 
@@ -751,13 +775,13 @@ prefix, depth and interleaving. The followed context is judged; what the other c
   inside a call, which its contract permits, and `quit_refused` the same function against a contract that permits none.
 * Each outcome of a call has its postcondition (`Reply`), and the exhaustion of the stack is a stop that every contract permits (`exhaustion_permitted`, `accepted_stops`). For the entry with
   a status: `status_order`, `accepted_status`.
-* A program with contracts and a nonempty `Ext`: **no result**. The results on a table without contract keep any `Ext`.
+* A program with contracts and a nonempty `Ext`: **no result**. The results on a table without contract keep any `Ext`. The executions with arenas of the test modules are not accepted programs.
 * **The complete frame property stays open**: the discipline and `foreign_spares` bear on the destination of a result, and the contracts of the test modules state their own frames. So does the
   composition of several contexts. Owed by B8.
 
 ### `B4-O20` (B8, realization; F3, `B1-R09`, `B1-R10`, `B2-R09`): correspondence
 
-* **Out of scope**: the events of a call, their erasure and the physical reuse are missing. Owed by B8 and the realization.
+* **Out of scope**: the events of a call, their erasure and the physical reuse are missing, as is the realization of a code and of its environment (B6.1.2). Owed by B8 and the realization.
 
 ### Lines of B4.12
 
@@ -766,7 +790,7 @@ Each line of B3.12.1 stays in force, with its premises and receivers. Its entry 
 * L1, P26, `B1-R01`, `B2-R01`: `B4-O01`, `B4-O02`, `B4-O14`. L2–L3, F3: `B4-O05`, `B4-O14`. L4, F2: `B4-O03`. L5, F1: `B4-O04`, `B4-O19`.
 * `B2-R03`, H20: `B4-O10`, `B4-O15`. `B2-H16`: `B4-O12`; no other result than those of its line. `B2-H17`, A150, A160: `B4-O07`; unchanged for the reuse of a place.
 * `B2-R08`, EX-22: `B4-O11`. `B2-R02`: `B4-O08`, `B4-O09`. L6, `B1-R02`: `B4-O16`. L7, `B1-R03`: `B4-O17`.
-* `B1-R04`, `B1-R05`, `B2-R04` to `B2-R06`: `B4-O02`, `B4-O04`, `B4-O13`, `B4-O15`; captures, failures and cancellation unchanged.
+* `B1-R04`, `B1-R05`, `B2-R04` to `B2-R06`: `B4-O02`, `B4-O04`, `B4-O13`, `B4-O15`; the captures in the tasks of B6.18; the cancellation unchanged.
 * L8, `B1-R06` to `B1-R08`, `B2-R07`, H19: `B4-O09`, `B4-O18`; unchanged. F3, `B1-R09`, `B1-R10`, `B2-R09`: `B4-O20`; unchanged. L9, P31, P35 to P37: `B4-O19`.
 
 ## Rows of B5.11
@@ -794,7 +818,8 @@ the results named `accepted_` or `modular_`. A result closes no duty. `A1` to `F
 
 * **Stated**: `Demand.Designates`, `Demand.Engages`, `Guarded.Formed`, on the operands, the anchors, the yields and what a nested call receives. The authorities and the places are apart, and the
   token of an O13 is no authority. Results: `early_request`, `outstanding_independent`. The roles come from the elaboration, not from an annotation.
-* Rest: the captures (B6); the resolution of names (Specifications 4 and 12).
+* The pointer fields: `Feeding.Establishes`, `Faithful`, `fields_matched`.
+* Rest: the resolution of names (Specifications 4 and 12).
 
 ### Row `B2` (B5.5.5): routes through a reservation
 
@@ -830,12 +855,14 @@ the results named `accepted_` or `modular_`. A result closes no duty. `A1` to `F
 * **Stated**: `Literal`, `LiteralOrder`, `Movable`, `Receives`. Results: `literal_order`, `own_requests`, `no_early_commitment`, `engaging_legal`, `engaged_run`, `literal_engagement`,
   `literal_withdrawn`, `literal_unengaged`. The names of the reservations are bound by the actual O1, whatever an expression creates in between.
 * Fragment: simple sources (`Movable`), a destination that is a root place of the frame, one context.
-* Rest: the fields that own or hold resources (`B4-O04`), a literal in an unsafe destination, Specification 4.
+* The fields that take a reference of either mode, and those whose source owns or holds resources: the tasks `A2` and `A3` of B6.18.
+* Rest: a literal in an unsafe destination, Specification 4.
 
 ### Row `D1` (B5.6.1–2): actions
 
 * **Stated**: `ClosingCursor`. Results: `return_closed`, `action_complete`, `skipped_body`, `chosen_error`, with those of B2 (`run_actions`, `closing_fixed`).
-* Rest: the captures (B6), the waits and the interference (B7). No progress is concluded.
+* The captures of an action: the task `D5` of B6.18.
+* Rest: the waits and the interference (B7). No progress is concluded.
 
 ### Row `D2` (B5.1.4, B5.6.3–4): use and termination
 
@@ -847,7 +874,7 @@ the results named `accepted_` or `modular_`. A result closes no duty. `A1` to `F
 ### Row `D3` (B5.3.3, B5.6): delivery and cleanup
 
 * **Stated**: `Isolated`, `Destined`. Results: `renders_run`, `return_delivered`, `destined_run`. In the test modules: `action_anchors`, `delivered_after`, `corrupted`, `respected`, `isolation`, `pinned_edge`, `anchored_edge`, `outer_unit`.
-* Rest: the actual captures (B6), the effects of another context on the destination between the final O4 and the O7 (B7).
+* Rest: the effects of another context on the destination between the final O4 and the O7 (B7).
 
 ### Row `E1` (B5.7): exhaustion
 
@@ -870,7 +897,7 @@ the results named `accepted_` or `modular_`. A result closes no duty. `A1` to `F
 ### Row `F1` (B5.11, which cites B5.10.1): conditional composition
 
 * **No contribution**, but the withdrawals of the row `B4`. B5.10.1 is not in the present text of the specification: the formulation of the requested composition is not available, and none is given here.
-* Rest: B8, with the interfaces of B6 and B7.
+* Rest: B8, with the interfaces of B7.
 
 ### Row `F2` (B5.11, which cites B5.10.2–3): inherited rows
 
@@ -881,13 +908,13 @@ the results named `accepted_` or `modular_`. A result closes no duty. `A1` to `F
 Each row keeps its duty and its receivers. The rows above that have the part of B5:
 
 * L1, P26, `B1-R01`, `B2-R01`: `B3`, `B4`, `C3`. L2–L3, F3: `B3`, `B4`, `C3`. L5, F1: `B1`. `B2-R03`, H20: `B4`, `D1`, `C1`. `B2-H16`: `D3`. `B2-R08`, EX-22: `D2`. L7, `B1-R03`: the line L7, and `ending`.
-  `B1-R04`, `B1-R05`, `B2-R04` to `B2-R06`: `C1`, `D1`, `E1`; the captures and the cancellation are unchanged. L9, P31, P35 to P37: `B4`, `F1`.
+  `B1-R04`, `B1-R05`, `B2-R04` to `B2-R06`: `C1`, `D1`, `E1`; the cancellation is unchanged. L9, P31, P35 to P37: `B4`, `F1`.
 * Without a contribution of B5: L4, F2; `B2-H17`, A150, A160; `B2-R02`; L6, `B1-R02`; L8, `B1-R06` to `B1-R08`, `B2-R07`, H19; F3, `B1-R09`, `B1-R10`, `B2-R09`.
 * `B4-O10`: `C1`, `D3`. `B4-O11`: `D2`. `B4-O12`: `D2`. `B4-O14`: the outcomes of a call. `B4-O15`: `B4`, `C1`, `D1`. `B4-O17`: the line L7. `B4-O19`: `accepted_withdrawal`, `accepted_stops`, `accepted_status`.
   `B4-O04`: `C3`, for the fields of a literal. `B4-O05`: `B3`.
 * Without a contribution of B5: `B4-O01`, `B4-O02`, `B4-O03`, `B4-O06` to `B4-O09`, `B4-O13`, `B4-O16`, `B4-O18`, `B4-O20`. The adaptation of their results to an outcome changes no conclusion.
 
-### What stays open after B5
+### What B5 leaves open
 
 * The conditional composition of B8, and the interference of the other contexts on the judgment (B7).
 * `Program.Grounded` and `Program.StatusIn` are conditions of formation apart from `SafeAccepted`. Their entry in the acceptance is owed by the composition of the judgments (B8).
@@ -895,6 +922,216 @@ Each row keeps its duty and its receivers. The rows above that have the part of 
 * A content that carries none of the two codes has no alternative, and it is no success (`Carries`). The judgment establishes the alternative of each result that an accepted program delivers.
 * The attribute of an injection and the notation of the bounds of an outcome: Specification 4.
 * The computation: the designation of the ends around an interrupted protocol, and the substitution of an outcome in the flow.
+
+## Tasks of B6.18
+
+Domain of the results, unless an entry says otherwise: programs with direct and indirect calls, recursion included, without extension head; both machines; every prefix, depth and interleaving; one
+followed context, under the interference of the table. No progress nor success is assumed. A result closes no duty. `A1` to `F3` are here the names of the tasks of B6.18, not those of the rows
+of B5.11. The questions `B6-O01` to `B6-O28` (B6.18.6) are attached to the tasks that the specification gives them.
+
+### Task `A1` (B6.2.1–3; `B6-O01`, `B6-O03`, `B6-O04`; B6, P26): the schema of the captures
+
+* **Stated**: `captures`, `refusals`, `resolve`, on a finite list of resolved occurrences and the catalogue of the outer bindings. Results: `captures_occurrences`, `resolve_occurrences` (the order and the repetition of the
+  occurrences do not count), `captures_rename`, `refusals_rename`, `resolve_rename`, `mem_refusals_iff`, `field_of`, `implied_once`, `capture_order`. In the test modules: `twice_captured`, `twice_renamed`, `repeated_refused`,
+  `repeated_twice`, `refusal_unmodified` to `refusal_apart`, `items_implied`, `items_computed`.
+* Premise: the catalogue is sorted, without a repeated instance (`Sorted`). A malformed catalogue is refused.
+* Rest: the elaboration of the occurrences and of the catalogue from a body, and the commutation of plans; Specifications 4 and 12, and P26 for B8.
+
+### Task `A2` (B6.3.1–4; `B6-O06`, `B6-O08`; B6, B3, B5): sources, roles and correspondence through the O8
+
+* **Stated**: `Stowable`, `Literal.Room`, `Faithful`, `Constructing`. Results: `Stowable.legal` (S1 §65.1–5, §65.5 on the simulated successor), `engaging_stows`, `matched_run`, `literal_constructed`, `fields_matched`, `reservation_stored`,
+  `replacement_stored`, `stored_step`. For a `&x` the authority of the acquisition is the one that is stored; for a `&mut` the chain has two identities and one source.
+* Premises: those of the preparation of a literal, and `Literal.Room` at its boundary. In the test modules: `building_prepared` (inhabited together), `misplaced_legal` and `misplaced_refused`, `mistaken_refused`, `supplied_created`,
+  `supplied_reservation`, `stowing_held`, `stowing_vacant`, `circular_refused`, `circular_apart`.
+* Rest: `Literal.Room` from a static analysis; the computation of the calls.
+
+### Task `A3` (B6.3.2; B8.2.1; `B6-O04`, `B6-O05`, `B6-O06`; B6): the order of the construction and the end of the temporary
+
+* **Stated**: `LiteralOrder`, a relation that does not mention the elaboration: the ends, the replacements, then the fields, and one O3 for the temporary of a direct move only. Results: `literal_order`, `engaged_legal`, `engaged_run`,
+  `owned_moves`, `owned_stores`. In the test modules: `five_runs` (the five kinds of fields, two replacements interleaved), `moved_refused`, `captured_refused`, `housed_built`.
+* Rest: a destination that is no root place of the frame nor a unit that it owns.
+
+### Task `A4` (B6.4; B5.4; `B6-O09`; B6, B5): the interruption
+
+* **Stated**: `Literal.guarded`. Results: `literal_withdrawn`, `withdrawal_legal`, `withdrawal_keeps`, `Literal.moves_plain`: before the engagement no direct transfer of the literal has occurred, each reservation that is due is
+  withdrawn once in the reverse order, and what a nested production has done stays. In the test modules: `building_fails`, `building_reports`, `unregistered_owed`, `covered_runs`, `source_refused`, `moved_runs`, `prepared_refused`.
+* Premise: `ReservationsEnd` for the legality. Rest: the interference on the preparation; B7.
+
+### Task `A5` (B6.2.1, B6.3.4; `B6-O08`, `B6-O25`; B6, P26): identities without a default
+
+* Results: `entry_some`, `entry_none`: a search has no default. `field_of` gives no field without an entry of its binding, and a missing one is a refusal (`mem_refusals_iff`). `HasShape.unique` and `follow_binds` for the identities that a read
+  gives. The verdicts are kept by a renaming (`refusals_rename`).
+* Rest: the renaming of whole plans with calls: `B4-O01`.
+
+### Task `B1` (B6.6.1–3; `B6-O12`, `B6-O13`; B6, B4): modes, routes and exercise
+
+* Results: `exercise_stored`, `exercise_framed`, `exercise_route`, `route_links` for a route of any length; `table_read`, `table_write` and the five lines `line_observe_observe` to `line_modify_observe`; `table_shared` for the O11; `no_holder`.
+  In the test modules: `line_reads`, `line_observed_write`, `line_modified_write`, `line_through_observation`, `line_installed`, `chained_write`, `chained_refused`, `signalled_runs`, `plain_refused`.
+* The lines suppose a route of two links without another obstacle (`Borrowed`). Rest: the shared discipline of an O11 among contexts; B7.
+
+### Task `B2` (B6.6.2, B6.8.1; `B6-O11`, `B6-O12`, `B6-O16`; B6, B4): the entry and the consumption
+
+* Results: `call_enters`, `consumed`, `Movement.legal`. In the test modules: `twice_refused` (a second consumption, whose local receiver is a fresh place and whose source is `Moved`), `twice_renewed`, `kept_runs`, `taken_again`, `taken_fresh`.
+* Rest: the elaborated access to a global by its name: Specification 12.
+
+### Task `B3` (B6.7.3; `B6-O15`; B6): the invocability
+
+* **Stated**: `CanInvoke`, on the successive states of a preparation. Results: `CanInvoke.enters`, `blocked`, `accepted_invokes`. Neither implication between the integrity and the invocability holds at a fixed interface: `argued_refused` with
+  `argued_whole`, `viewed_twice`, in the test modules.
+* Rest: **no sufficient characterization of the invocability is given**, as in the specification.
+
+### Task `B4` (B6.6.4; `B6-O12`, `B6-O14`; B6, B4): the condition O6.3
+
+* Results: `entry_reveals`, `entry_observes`, `entry_conceals`, on the simulated successor of the entry with its complete yielded set. In the test modules: `both_refused` (the entry alone), `both_earlier` (the O1 of a preparation, before it),
+  `both_alone`, `both_apart`, `both_observed`.
+* Rest: the parts of an environment that a caller lends together, in general: the judgment of each site.
+
+### Task `B5` (B6.6.4, B6.12.3; `B6-O13`, `B6-O21`; B6, B4): the globals
+
+* In the test modules: `ambient_refused`, `captured_runs`, `counter_accepted` for a route that a capture gives, `global_accepted` for a declared implicit access.
+* Rest: an execution is no theorem on every interface: the general exclusion is `prefix_refused` on the silent ones.
+
+### Task `C1` (B6.9.4; `B6-O18`; B6): the escape through locals, parts and nested calls
+
+* **Stated**: `Covers`, `Outlives`, `Dependence.Seen`, on the actual state after the O7. Results: `accepted_exposed`, `accepted_retains_nothing`, `covers_exposed`. In the test modules: `attached_runs` to `inner_runs` for the paths, `path_undeclared`,
+  `path_accepted`, `ended_accepted`, `linked_undeclared`, `linked_accepted`.
+* Rest: the inference of a bound, its minimality and its notation; `B4-O12`.
+
+### Task `C2` (B6.9.3; `B6-O18`; B6, B2): the O13 under a capture
+
+* In the test modules: `enclosed_refused`, `enclosed_ended`, `turning_runs`, `building_counts`. The conditions on the end of a unit are those of the machine at each O13, and `accepted_ends_nothing_due` for the duties.
+* Rest: nothing general is concluded on the captures of an iteration, beyond `activations_fresh`.
+
+### Task `C3` (B6.9.2, B6.10; B6, Specification 4): the residue
+
+* Results: `follow_residue`, `accepted_retains_nothing`. In the test modules: `ended_accepted`, `viewed_twice` (one mode of the receiver, two destinations).
+* Rest: what a type admits as a residual representation; Specification 4.
+
+### Task `C4` (B6.5.1–3; `B6-O05`, `B6-O11`; B6): the O4 of an environment
+
+* **Stated**: `Movement`, `GoesWith`, `Bearing`. Results: `Movement.legal`, `moved_whole`, `moved_apart`, `moved_exercise`, `moved_usable`, `route_moved`. In the test modules: `carried_runs`, `carriedPart_runs`, `laden_moves`, `viewed_refused`,
+  `viewing_refused`, `viewing_ended`, `serving_runs`, `selfish_refused`, `pinned_refused`, `locking_refused`, `cycling_loses`, `internal_observed`, `anchored_moves`.
+* Rest: no guarantee that the exercise survives a legal O4; the sufficient conditions are those of `moved_exercise`.
+
+### Task `C5` (B6.10.1–3; CF-T57; `B6-O17`; B6, B4): the dependent results
+
+* Results: `views_reanchored`, `anchors_reanchored`, `exit_active`, with `delivered` and `exit_legal` for the two steps apart. In the test modules: `retained_before` and `retained_after`, `leaf_before` and `leaf_after`, `spent_before` and
+  `spent_after`, `through_before` and `through_after` for the four cases, `through_refused` for the intermediate that is not skipped, `hasty_refused`, `occupying_refused`, `views_held`, `viewing_accepted`.
+* Rest: the interference between the final O4 and the O7; B7.
+
+### Task `C6` (B6.9.5; `B6-O05`, `B6-O07`; B6): the joint path
+
+* In the test modules: `joint_state`, `joint_refused`, `joint_kept`, `joint_lifted`, on one trajectory. The general conclusions are those of `C1` and `C4`.
+* Rest: an execution, and no theorem on the combination.
+
+### Task `D1` (B6.7.1–2; `B6-O15`; B6, B3, Specification 4): the integrity at the exits
+
+* **Stated**: `Environment.Whole`, `Callable.ContractUse`, `Callable.contract`. Results: `modular_restores`, `accepted_restores` for each actual return, an error included; `released_breaks`, `reinstalled`, `unfilled_breaks`. In the test modules:
+  `counter_restores`, `viewing_restores`, `table_restores`, `recursion_restores` (B-01).
+* Nothing is concluded on a prefix without a return but its relation (`modular_run`). Rest: the invariants of the types of the fields; Specification 4.
+
+### Task `D2` (B6.7.2; `B6-O15`; B6, B5): an extraction and its repair
+
+* In the test modules: `emptied_refused`, `emptied_success`, `ahead_error`, `ahead_success`, `mended_error`, `lost_silent`, `restored_runs`, `restored_blocked`, on the kernel, and `unfilled_breaks` for the rule.
+* Rest: a program accepted with an extraction that a later error repairs is not exhibited.
+
+### Task `D3` (B6.8.1–3; `B6-O16`, `B6-O23`; B6, Specification 4): the transport and the discharge
+
+* **Stated**: `Rec.Discharges`, `Relinquished`, `Course`. Results: `moved_duty`, `Relinquished.field`, `Course.unique`, `Rec.Discharges.apart`, `terminated`, `residue_refused`, `loss_refused`. In the test modules: `closing_settles`, `making_settles`.
+* Rest: which operation discharges a duty; the contracts of the resources, Specification 4.
+
+### Task `D4` (B6.8.4; `B6-O23`; B6, Specification 4): the passive ends
+
+* **Stated**: `Boundary.Passive`, `EvenEnds`. Result: `accepted_ends_nothing_due`, for each part of what a passive end reaches, of physical size zero and in a storage of an `Uninit` owner included. In the test modules: `named_owes`, `skipped_owed`,
+  `file_unterminated`, `outside_runs`, `duty_abandoned`.
+* A path that never reaches the end of a value gives no conclusion on it. Rest: the content of `EndAdmissible`; Specification 4.
+
+### Task `D5` (B6.11; `B6-O24`; B6, B5): the deferred actions
+
+* Results: `return_closed`, `action_complete`, `skipped_body`, `try_in_action`, on the actual occurrences. In the test modules: `built_error`, `built_success`, `skipped_owed`, `consumed_refused`, `late_error`, `covered_runs`, `ended_refused`,
+  `ended_after`, `younger_refused`, `older_runs`, `recovered_skips`, `stopped_owes`, `laws_together`.
+* Rest: the interference on a closing; B7.
+
+### Task `D6` (B6.8.3; `B6-O23`; B6, B5): the charge of an error
+
+* Results: `Relinquished.field`, `Course.unique`: a duty is discharged, or it is due at one place that the bound of the outcome names. In the test modules: `finish_conforms`, `closing_settles`, `closing_runs`: the same file, with its rights and its duty.
+* Rest: the notation of these bounds.
+
+### Task `E1` (B6.12.2; CF-T20; `B6-O19`; Specification 4): the eligibility
+
+* **Stated**: `Eligibility`, `Callable.eligible`. Results: `eligibility_public`, `verified_eligible` (the judgment does not decide it). In the test modules: `claim_checked`, `claim_refused`, `body_ignored`, `completion_undecided`.
+* Rest: the rule of the types and its derivation for a capture. Owed by Specification 4.
+
+### Task `E2` (B6.13.1–2; `B6-O20`; Specification 6): the comparison of interfaces
+
+* **Stated**: `Description`, `Description.Formed`, `Alike`, `Meaning`. Results: `alike_iff` (the equality of the canonical forms is the existence of a renaming, on the formed descriptions), `Alike.public`, `pact_rename`, `verified_alike`,
+  `selected_conforms`. In the test modules: `renamed_alike`, `each_group_counts`, `external_fixed`, `absent_same_position`, `adapted` in `table_accepted`, `relayed_silent` for an adapter that does not conform.
+* No decision is given on two arbitrary contracts. Rest: the semantic inclusion; Specification 6.
+
+### Task `E3` (B6.13.3; `B6-O20`; B6): the effects without a return
+
+* Results: `modular_run` for the relation on each prefix. In the test modules: `hanging_silent` against an interface that does not permit the write, `hanging_accepted` against one that does, without a promise of completion.
+* Rest: a finite prefix proves no divergence, and the completeness of the effects is not concluded.
+
+### Task `E4` (B6.14.1–2; B4.7.3; `B6-O02`, `B6-O22`; B6, Specification 8): the selection
+
+* **Stated**: `Callee.held`, `Program.select`, `Dom.assoc`. Results: `selection_kept`, `call_enters`, `modular_selects`, `accepted_selects`, `unselected_refused`. In the test modules: `table_accepted`, `twin_accepted` (one code, two instances),
+  `swapped_unbound`, `replaced_kept`, `stale_refused`, `early_refused`, `mismatched_refused`, `observed_state`, `modified_state`.
+* The arenas, for the instance `arenas` of `Ext` in the test modules (S1 §76–§78): `arenas_lawful`, `arenas_keepsContent`, `doubled_refused`, `destination_refused`, `exceeding_fails`, `calling_live`, `observing_refused`, `diagnosed_refused`,
+  `resolved_runs`, `pinned_clears`, `pinned_refused`. These executions are not accepted programs, and no result on the calls bears on them. `external_hypothesis`: each O16 relies on `K.ExternalDone`.
+* Rest: the identity, the generation, the administration and `MetaRight` of a handle; Specification 8.
+
+### Task `E5` (B6.12.3; CF-T44; `B6-O21`; B6, B4): the hidden requirements
+
+* Result: `requirement_hidden`. In the test modules, the four lines at a fixed interface: `ambient_refused`, `captured_silent` with `captured_runs`, and `counter_accepted`, `global_accepted` for the two declared ones; `selected_silent` for an
+  indirect target.
+* Rest: the binding of a global to its declaration: Specification 12.
+
+### Task `F1` (B6.18.4, B8; `B6-O10`, `B6-O28`; B6, B8): the composition
+
+* The absence of a rejected request is the conclusion of `accepted_run` and `accepted_typed`, with the calls through a value; the landings are those of `modular_resumes`. None of them has a successful run for premise.
+* Rest: **the composition of several contexts is not formulated**; B8, with the interfaces of B7.
+
+### Task `F2` (B6.17, B6.18.4; `B6-O10`, `B6-O25`; B6, B8): the registers
+
+* The present register. The limits of B6.18.4 bear on the evidence of the campaign that the specification cites; no result of this model relies on it, and none of its counts is taken here.
+* Rest: the audit of the whole specification: B8.
+
+### Task `F3` (B6.15; `B6-O26`, `B6-O27`; B6, B7, B8): the interface to the concurrent part
+
+* **Stated**: `Exported`, `Callable.exported`: the declared eligibility, the actual dependences of the instance, its footprint, what the current frame exercises and what the held authorities permit, apart from each other.
+* Rest: every guarantee of a transmission (B6.15.1–2), B7; the suspended computations (B6.15.3), a future protocol; the refinement, B8.
+
+### Conclusions of B6.17.5
+
+* `StorageEnded`: `ends_once`, `dead_stays`, `call_exit_ends`, for each unit and each frame. The progress and the events are apart.
+* `NoInvalidSurvivor`: `never_again` and `accepted_exposed` for the followed context. The remote effects: B7.
+* `TerminationObligationsSatisfied`: `accepted_ends_nothing_due`, `terminated`. The content of the contracts: Specification 4.
+* `DeferredActionsResolved`: `run_actions`, `return_closed`, `skipped_body`.
+* `BindingsClosed`: `entry_stack`, `run_stack`, `activations_fresh`. The correspondence with a source: P26.
+* `ContinuationReady`: `modular_resumes`, `accepted_restores`, `closed_at_landing`. In the presence of other contexts: B7.
+
+### Rows of B6.17.1 to B6.17.4
+
+Each row keeps its duty and its receivers.
+
+* B6.17.1: the entries `B1-R01` to `B2-R09` above. The requested next step stays apart from the behavior: no list of successful transitions delimits a domain here.
+* B6.17.2: L1, P26, `B1-R01`, `B2-R01`: `A1`, `A5`. L2–L3, F3: `A3`, `A4`. L5, F1: `D1`. `B2-R03`, H20: `A4`, `D5`. `B2-H16`: `C2`, `C6`. `B2-H17`, A150, A160: `C4`. `B2-R08`, EX-22: `D3`, `D4`, `D6`. `B2-R02`: `B2`. L7, `B1-R03`: `E4`.
+  `B1-R04`, `B1-R05`, `B2-R04` to `B2-R06`: `C1` to `C6`, `D6`. L9, P31, P35 to P37: `F1`. L6, `B1-R02`, for which the specification has no contribution of B6: `follow_binds` and `Stowable.legal` bear on the stored rights. Without a
+  contribution of B6: L4, F2; L8, `B1-R06` to `B1-R08`, `B2-R07`, H19; F3, `B1-R09`, `B1-R10`, `B2-R09`.
+* B6.17.3: `B4-O01`: `A1`. `B4-O02`: `B1`. `B4-O03`: `B4`. `B4-O04`: `B2`, `C4`. `B4-O05`: `A2`. `B4-O07`: `B1`. `B4-O09`: `B3`; the restitution of a provider is `supplier_run`. `B4-O10`: `C5`. `B4-O11`: `D3`, `D4`. `B4-O12`: `C1`, `C6`.
+  `B4-O13`: `E1` to `E5`. `B4-O14`: `A5`, `C4`. `B4-O15`: `A4`. `B4-O17`: `E4`. `B4-O19`: `F1`. Without a contribution of B6: `B4-O06`, `B4-O08`, `B4-O16`, `B4-O18`, `B4-O20`. The corrections of B4.10–11 stay in force; an invocation of B6 changes
+  none of them.
+* B6.17.4: the eight witnesses of B5.11.4 keep their premises and their limits: each one concerns the prefix, the depth, the position and the numbering that it states. The rows `A1` to `F2` of B5.11 have the results of this model on the same
+  points, and the tasks above extend none of these witnesses.
+
+### What stays open after B6
+
+* The interference of the other contexts (B7), and the conditional composition of B8.
+* `Program.Grounded`, a condition of formation apart from `SafeAccepted`: its entry in the acceptance is owed by the composition of the judgments (B8).
+* The minimality of a footprint and of a bound, and the notation of the bounds and of the captures. Nothing is inferred: a contract that declares more is accepted (`verified_larger`).
+* **Restriction of the fragment**: a program with an extension head has no acceptance, so the contracts of an arena are not those of a call.
+* The appendix D, to which several parts of the specification refer, is not in its text. No target is taken from these references.
 
 ## Other open parts of B2
 
@@ -997,8 +1234,8 @@ A parameter is a hypothesis on a contract. It exempts no use from its required c
   metadata. Instantiated by the declarations of a program and its library contracts; their enforcement
   is `OB-C08`.
 * `Contracts.LTy`, `LocalOK`, `PureOp`, `pureDom`, `pureFn`, `pureTy`, `ModOp`, `modDom`, `modFn`,
-  `modRes`: the local types, pure operations and modifications. Interface in B6; rules in
-  Specification 4.
+  `modRes`: the local types, pure operations and modifications. Their rules are owed by
+  Specification 4. Whatever they are, a designation in a result is a part of one of the operands (`Projects`).
 * `Contracts.Valid`, `Contracts.RawOK`: the typed domain and the raw decoding relation of a leaf. Their
   relation is owed by the type and representation contracts, with `B1-R10`; none is assumed.
 * `Contracts.CmpOp`, `cmpDom`, `Match`, `Strong`: the comparison family (B1.4.6–8). Its public equality
@@ -1041,10 +1278,16 @@ A parameter is a hypothesis on a contract. It exempts no use from its required c
   realization (B2.1.3).
 * `Contracts.repr`: the passive representation, written by O8 (`B1-R02`).
 * `Ext`: the prefix and outcome relations of the compound forms. A direct call is not an instance: B4.3 asks for relations on the individual operations and excludes an atomic
-  transition of a call, and the callee runs on the machine. B5 gives no instance: its failures are outcomes of direct calls. Instantiated in B6 (callable values) and B7 (creation, compound observations).
+  transition of a call, and the callee runs on the machine. B5 gives no instance: its failures are outcomes of direct calls. The indirect calls are none either (`Callee`). The test modules instantiate it for
+  the creation C4 and the termination C7 (`wExt`), and for O17 to O19 (`arenas`). Instantiated in B7 (creation, compound observations).
 * `FactDom`, `Dom`: the facts, their interpretation, the obligations. `Dom.all` interprets a fact by the set of its
   points. The finite facts of the static judgment (`Atom`, `AState`) have the interpretation of the line L5 of B3.12.1. The `rely` is
-  instantiated in B7, the `Duty` in B6 and B7. `Dom.pacts`, `Dom.due`, `Dom.stops` and `Dom.guard` are the parts that a call reads; they are empty or neutral by default.
+  instantiated in B7. `Dom.pacts`, `Dom.due`, `Dom.stops`, `Dom.guard` and `Dom.assoc` are the parts that a call reads; they are empty or neutral by default.
+* `Callee`, `Dom.assoc`: the operand that names a function, by a code or by a value, and the relation between a code and the private data of its environment (B6.12.4, B6.14.1). A public contract
+  names neither. That a table of functions keeps the association is checked at each call (`accepted_selects`).
+* `Occurrence`, `Outer`, `Usage`: the resolved references of a function value and the catalogue of the outer bindings (B6.2). Data; their elaboration is owed by Specifications 4 and 12.
+* `Environment`, `Callable`: the schema of an environment, its invariants and the public contract of its uses (B6.7.1). Data: that an instance satisfies them is `Whole` and `ContractUse`.
+* `Lexicon`, `Meaning`: the codes of the public relations and their interpretation, fixed once for a program (B6.13.1). Owed by Specification 6 for their inclusion.
 * `EventSide`: the graph values, the correspondence and the justification of contents. Instantiated in B7
   (B7.23–B7.29) and B8 (B8.3).
 
@@ -1059,14 +1302,13 @@ A parameter is a hypothesis on a contract. It exempts no use from its required c
 * `KInvCA`, `DDSound`: inherited invariant and condition on the declarations. `KInvCA` is established at
   the start by `init_contentInv`.
 * `Ext.Lawful`, `Ext.Functional`, `Ext.KeepsContent`, `Ext.KeepsBoot`: the laws owed by the provider of a
-  compound form. `Ext.empty` satisfies the first, the third and the fourth for lack of a request.
+  compound form. In the test modules, `arenas_lawful` and `arenas_keepsContent` establish the first and the third for the arenas. `Ext.empty` satisfies the first, the third and the fourth for lack of a request.
   `Ext.KeepsBoot` restricts the extension to the common fragment. The direct calls are apart from `Ext`, and `entry_stack` gives the
   correspondence of their stacks.
 * `Ext.KeepsFrames` (B2.9.1): a compound form keeps the frame stack of every registered context, except that of
   its own context when its control ends. `Ext.empty` satisfies it for lack of a request. For the direct calls, see `run_stack`.
 * `Ext.KeepsIds` (B3.9.2, `B1-R03`): a compound form revives no dead identity and keeps the bounds of `IdsBound`.
-  `Ext.empty` satisfies it for lack of a request. It is owed by each provider: B6
-  for callable values, B7 for creation.
+  `Ext.empty` satisfies it for lack of a request. It is owed by each provider: B7 for creation.
 * `Isolated` and `SparesRun` (B2.9.1): the transitions of a prefix spare a unit and its owner. For the other
   contexts, this is a guarantee owed by B7.
 * `FragmentEntry`, `Capacity` (B2.1.4): the entry of the capacity fragment, and the exact capacity contract of
@@ -1078,6 +1320,10 @@ A parameter is a hypothesis on a contract. It exempts no use from its required c
 * `Program.Grounded` (B4.5.1): the literals of a program name identities that exist, or those of their own frame. Owed by the elaboration.
 * `Program.StatusIn` (B5.9.1): the status of an entry names identities that exist when the user code starts. Owed by the elaboration.
 * `ReservationsEnd` (B2.3.2; S1 §62.5): the termination contract lets a reservation that a frame holds end. Owed by the contracts of the types.
+* `EvenEnds`, `ByContents` (B2.3.2; B6.8.4): the termination contracts do not distinguish the passive boundaries, and read a value by its contents. Used by the parts of `accepted_ends_nothing_due` and
+  `moved_duty` that speak of a duty. Inhabited together, with a duty that exists, by `laws_together` in the test modules. Owed by the contracts of the types.
+* `Literal.Room` (B6.3.2–3): the conditions of the destination and of the replacements of a literal at its boundary. A local condition: no legality of a store is one of its parts. Owed by the caller,
+  and discharged at each construction of the test modules.
 * `Contracted` (B1.6, B2.1.4, B3.6.1): the premises of the results from a verdict, listed at the line L5 of B3.12.1. `Declared` is owed by the
   elaboration of the entry, `Rules.Declares` and `Grants` by the contracts of the types, of the provider and of the interfaces.
 * `Entered`: the represented entry of a plan. Concluded by `Declared.entered` for an entry without statics nor parameters; a premise otherwise,
@@ -1101,18 +1347,19 @@ A parameter is a hypothesis on a contract. It exempts no use from its required c
   requests O2, O4, O5 and O8 being heads of a plan.
 * B1.4.6–8: conversions, operators that become calls, mixed observation of a region that has both
   Atomic and ordinary leaves.
-* B1.5: resolution of implicit operands and guards; the evaluation of a callable value before its arguments; the internal order of C5. The order of a
+* B1.5: resolution of implicit operands and guards; the internal order of C5. A callable value is evaluated before its arguments (`selection_kept`). The order of a
   direct call is `site_order`.
 * B1.6: evaluated module initializers, the adaptation of a status for its host, external activities, callbacks and drains. The delivery of the status to the base
   is `status_order`.
-* B1.7: elaboration of the constructions of B4 to B7 from a source, and of the parts of B2 listed above.
+* B1.7: elaboration of the constructions of B4 to B7 from a source, that of a function value included, and of the parts of B2 listed above.
 
 ## Cases of Appendix C left for later chapters
 
 * CF-T37, `B5-T15`: the physical budget, the guard and the diagnostic, the realization. HC-05 and HC-08: B7. HC-14: B8. None is exercised here.
-* CF-T06, CF-T16, `B5-T09`, the actual captures; the parts of B-04, B-10 and B8.2.1 that B6 completes; `B5-T12`, the arenas; B-12 and B-13: B6.
+* CF-T28 to CF-T30: a future protocol of the suspended computations (B6.15.3). None is exercised here.
+* B6.15.1–2, and the concurrent parts of B-05 and A-3: B7. `Callable.exported` gives the declared data and those of the instance; no rule of transmission reads them here.
+* The identity, the generation and the rights of administration of a handle (B-11, CF-T45): Specification 8. The test modules give a handle its rank in the registry only.
 * CF-T18, CF-T22, CF-T31 to CF-T36, CF-T38, CF-T40, CF-T46, CF-T49, CF-T60, the composite creation of B5.8.2, and the concurrent parts of CF-T15, `B5-T10`, `B5-T14`, `B5-T18` and `B5-T19`: B7.
-* The indirect call of CF-T44 and `B4-T17`, the captures of B-01, the arenas and administrative rights of CF-T45, `B4-T16`, B-11 and B-12: B6, with B6.14.
 * CF-T40, CF-T49, `B4-T24`: B7. The verdict `B4-T20`: the computation of the calls.
 * CF-T46, lock contention and the events of attempts; HC-03 and S3-REF-02 (site B1.3), completion edge
   of each success, absence of a mutual order, consumed handle or library receiver: B7. Their kernel
@@ -1122,7 +1369,7 @@ A parameter is a hypothesis on a contract. It exempts no use from its required c
   under the interference of the child. The resumption after the end of another context, in an accepted program: B7.
 * CF-T50, the refinement of a placement: B8.
 * A-1, the partial container moved to the operand of a call (B3.5.1–6, B4.5.2): the computation of the calls.
-* CF-T49 and CF-T53, physical identities: B7 and B8. HC-09, B-03 and B-14: B7. None is exercised here.
+* CF-T49 and CF-T53, physical identities: B7 and B8. HC-09 and B-14: B7. None is exercised here.
 
 ## Common fragment of target 13
 
