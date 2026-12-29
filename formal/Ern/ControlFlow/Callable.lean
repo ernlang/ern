@@ -8,7 +8,7 @@ import Ern.ControlFlow.Outcomes
 * `Environment`, `Environment.Whole`: the schema of an environment, and the integrity of an instance: its shape, its required parts with their typed contents, the authorities that its pointer fields hold, its actual dependences and its resource invariants (B6.7.1);
 * `Callable`, `Callable.contract`: the public contract of a callable with an environment. The integrity is apart from what the contract asks for the use (`Callable.ContractUse`), and a non-consuming invocation owes both at each outcome (B6.7.1);
 * `accepted_restores`: each actual return of such an invocation gives both, an error included;
-* `CanInvoke`: the invocability of a callable at a site, on the successive states of its preparation (B6.7.3);
+* `CanInvoke`: the invocability of a callable at a site, on the successive states of its preparation (B6.7.3); `blocked`, `accepted_invokes`: a refused request prevents it, and each invocation of an accepted program has it in its own states;
 * `released_breaks`, `reinstalled`, `unfilled_breaks`: the O3 of a required capture, its reinstallation, and a part that is extracted (B6.7.2);
 * `consumed`: the installation of a consumed instance (B6.8.1); `discharged_by_field`: T1 at each field (B6.8.2–3); `accepted_ends_nothing_due`: no passive end abandons a duty (B6.8.4).
 -/
@@ -173,6 +173,24 @@ theorem CanInvoke.enters {C : Callable Θ Empty} {cl : Call} {K : List (Kont Θ 
   obtain ⟨G, hG, hVG⟩ := hv _ _ hV.pact
   obtain rfl := Option.some.inj ((select_some.1 (entering_some.1 hen).1).2.1.symm.trans hG)
   exact ⟨h, σ', F, t, hr, hVG, admits_legal (K := C.contract) (run_kInvCA (E := Ext.empty Θ) (Ext.empty_lawful m) hdd hr hk) hVG.sig hVG.formed had⟩
+
+/-- **A refused request of the preparation prevents the invocation** (B6.7.3): from the configuration where it is asked for, no legal continuation of this context reaches the call. The integrity of the environment and the interface are not in the premise. -/
+theorem blocked {C : Callable Θ Empty} {cl : Call} {K : List (Kont Θ Empty)} {σ : Config (Ctl Θ Empty)} (hb : Pending P (Ext.empty Θ) σ c .reject) (hn : ∀ q cl, σ.Q c = some q → q.phase.User → q.cur ≠ .run (.call cl)) : ¬ CanInvoke T m P c C cl K σ := by
+  rintro ⟨h, σ', q, F, t, e, lam, hr, hc, hq, hu, hcur, -⟩
+  cases hr with
+  | nil => exact hn q cl hq hu hcur
+  | cons hs hr => exact pending_no_step (Ext.empty_lawful m) (.inl hb) hs (hc _ (.head _))
+
+/-- **Each invocation of an accepted program is checked again in its own states** (B6.7.3): from any configuration that it reaches, if the context goes to a call of this callable, the successive requests are legal and the entry is admissible there, for this receiver and these operands. It is so for a second invocation as for the first one: nothing is taken from
+an earlier one. -/
+theorem accepted_invokes {D : Dom Θ Empty} (hS : SafeAccepted D (Ext.empty Θ) m P) {h₀ h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)} (hr₀ : Run (Step P (Ext.empty Θ) m) (.running P.init) h₀ (.running σ))
+    (hr : Run (Step P (Ext.empty Θ) m) (.running σ) h (.running σ')) {q : Ctl Θ Empty} (hq : σ'.Q 0 = some q) (hu : q.phase.User) {cl : Call} (hc : q.cur = .run (.call cl)) {K : List (Kont Θ Empty)} (hl : Level K q) {C : Callable Θ Empty}
+    (hK : ∀ f, cl.fn.target q.env = some f → D.pacts f = some C.contract) : CanInvoke D.table m P 0 C cl K σ := by
+  have hrun := hr₀.append hr
+  obtain ⟨K', F, t, lam, hf, hen, -, hp, -, ha, had, hpre⟩ := accepted_selects hS hrun hq hu hc
+  cases (hK _ hf).symm.trans hp
+  obtain ⟨e, h₁, h₂, h₃⟩ := id hpre.1
+  exact ⟨h, σ', q, F, t, e, lam, hr, fun x hx => (alone_run hrun fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd).1 x (List.mem_append_right _ hx), hq, hu, hc, hl, hen, h₁, ⟨hp, ha, h₂, _, h₃⟩, had, hpre⟩
 
 end
 

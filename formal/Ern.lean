@@ -220,8 +220,10 @@ import Ern.Corpus.ControlFlowContent
 import Ern.Corpus.ControlFlowContrasts
 import Ern.Corpus.ControlFlowCrossed
 import Ern.Corpus.ControlFlowDefer
+import Ern.Corpus.ControlFlowDeferred
 import Ern.Corpus.ControlFlowDepth
 import Ern.Corpus.ControlFlowDerive
+import Ern.Corpus.ControlFlowDescriptions
 import Ern.Corpus.ControlFlowDesignate
 import Ern.Corpus.ControlFlowDestined
 import Ern.Corpus.ControlFlowDomains
@@ -235,6 +237,7 @@ import Ern.Corpus.ControlFlowEnds
 import Ern.Corpus.ControlFlowEntire
 import Ern.Corpus.ControlFlowEntireDuty
 import Ern.Corpus.ControlFlowEntirePlan
+import Ern.Corpus.ControlFlowEscapes
 import Ern.Corpus.ControlFlowExact
 import Ern.Corpus.ControlFlowExit
 import Ern.Corpus.ControlFlowExits
@@ -275,6 +278,7 @@ import Ern.Corpus.ControlFlowRefused
 import Ern.Corpus.ControlFlowRecovery
 import Ern.Corpus.ControlFlowRecursive
 import Ern.Corpus.ControlFlowRegimes
+import Ern.Corpus.ControlFlowReinvoked
 import Ern.Corpus.ControlFlowRenaming
 import Ern.Corpus.ControlFlowRepeated
 import Ern.Corpus.ControlFlowReserved
@@ -287,6 +291,8 @@ import Ern.Corpus.ControlFlowRoutes
 import Ern.Corpus.ControlFlowScenes
 import Ern.Corpus.ControlFlowScope
 import Ern.Corpus.ControlFlowSelected
+import Ern.Corpus.ControlFlowSelections
+import Ern.Corpus.ControlFlowSilent
 import Ern.Corpus.ControlFlowSites
 import Ern.Corpus.ControlFlowSource
 import Ern.Corpus.ControlFlowSpent
