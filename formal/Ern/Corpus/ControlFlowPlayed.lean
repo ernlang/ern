@@ -18,6 +18,8 @@ structure Known where
   sums : List (Nat × Nat × Nat) := []
   near : List (Nat × Nat) := []
   own : Nat := 0
+  /-- The destination of the caller, for the O4 of the delivery only. -/
+  out : Option Nat := none
 
 /-- The part at the distance `i` of the role `q` is the role `q + i`. -/
 def Known.next (K : Known) (q i : Nat) : Bool := decide (K.own ≤ q) || K.near.contains (q, i)
@@ -55,6 +57,11 @@ def Pat.bare (p : Pat) (a : Nat) : Prop := ∀ q < p.P.length, ∀ r ∈ p.P[q]?
 
 instance (p : Pat) (a : Nat) : Decidable (p.bare a) := by unfold Pat.bare; infer_instance
 
+/-- The chain of the role goes through an external one: its root is not of the callee. -/
+def Pat.rooted (p : Pat) (k : Nat) : Prop := (∀ u < p.ext, p.s.org u = none) ∧ ∃ t ∈ k :: p.s.ancs k, t < p.ext
+
+instance (p : Pat) (k : Nat) : Decidable (p.rooted k) := by unfold Pat.rooted; infer_instance
+
 /-- **A request on roles.** -/
 def next (K : Known) (p : Pat) (V : List (Option Nat)) : Demand Θf → Option Move
   | .pure f vs => (pureOn K f vs).map fun v => ⟨p, V, some v, []⟩
@@ -66,7 +73,7 @@ def next (K : Known) (p : Pat) (V : List (Option Nat)) : Demand Θf → Option M
   | .derive i q m => if p.derives i q m then some ⟨p.derive i q m, V, some (.desig p.A.length q), []⟩ else none
   | .release i => if p.releases i then some ⟨p.release i, V, none, []⟩ else none
   | .install x i q => if p.stores x i q ∧ V.length = p.P.length then some ⟨p.stow x q, V.set q none, none, [q]⟩ else none
-  | .transfer i a j b => if p.shifts i a j b ∧ p.s.pframe b = some 1 ∧ p.bare a ∧ ∀ k ∈ footprint p.P b, ∃ t ∈ footprint p.P a, corr p.P a b t = some k then some ⟨p.shift a b, shiftV p V a b, none, footprint p.P a ++ footprint p.P b⟩ else none
+  | .transfer i a j b => if p.shifts i a j b ∧ (p.s.pframe b = some 1 ∨ K.out = some b ∧ ∀ k < p.A.length, p.bears a k → p.rooted k) ∧ p.bare a ∧ ∀ k ∈ footprint p.P b, ∃ t ∈ footprint p.P a, corr p.P a b t = some k then some ⟨p.shift a b, shiftV p V a b, none, footprint p.P a ++ footprint p.P b⟩ else none
   | _ => none
 
 section
@@ -134,7 +141,8 @@ def _root_.Ern.ControlFlow.Demand.grows : Demand Θf → Bool
   | _ => false
 
 /-- **The request on roles is executed in every state that contains the pattern.** -/
-theorem next_sound (h : Here p α π st c) (hV : Contents p π ν V st) (hK : Knows K π ν) {d : Demand Θf} {R : Move} (hn : next K p V d = some R) :
+theorem next_sound (h : Here p α π st c) (hV : Contents p π ν V st) (hK : Knows K π ν) {d : Demand Θf} {R : Move} (hn : next K p V d = some R)
+    (hout : ∀ b, K.out = some b → ∀ k < p.A.length, p.rooted k → st.S.flat.Active (α k) → EffAnchorOKC st.S (α k) (st.S.flat.pframe (π b))) :
     Legal c (d.on ⟨α, π, ν⟩) st ∧ Covered Θf st.S (d.on ⟨α, π, ν⟩) ∧ ∀ m o w st', Adm m (d.on ⟨α, π, ν⟩) st o → Succ c (d.on ⟨α, π, ν⟩) st o w st' →
       ∃ α' : Nat → Nat, (∀ i < p.A.length, α' i = α i) ∧ p.A.length ≤ R.p.A.length ∧ w = (.normal, R.v.map (LVal.on ⟨α', π, ν⟩)) ∧ Here R.p α' π st' c ∧ Contents R.p π ν R.V st' ∧ (∀ k < p.P.length, k ∉ R.ch → st'.V (π k) = st.V (π k)) ∧ Around p α π st R.p α' st' c ∧
         if d.grows then α' p.A.length + 1 = st'.S.A.length else st'.S.A.length = st.S.A.length := by
@@ -242,7 +250,13 @@ theorem next_sound (h : Here p α π st c) (hV : Contents p π ν V st) (hK : Kn
       obtain ⟨hp, hfr, hbare, honto⟩ := hp
       cases hn
       have hk := h.kernel
-      refine ⟨h.shift_legal hp (.inl hfr), fun l _ => ordinaryF l, fun m' o w st' _ hs => ?_⟩
+      have hfar : p.s.pframe b = some 1 ∨ ∀ k < p.A.length, p.bears a k → EffAnchorOKC st.S (α k) (st.S.flat.pframe (π b)) := hfr.imp id fun ⟨e, hr⟩ k hk' hb => by
+        refine hout b e k hk' (hr k hk' hb) ?_
+        obtain ⟨q, hq, -, hb | ⟨hx, y, hy, ya, -⟩⟩ := hb
+        · exact h.pinned.2 _ (hf.lenP q hq) _ (((hf.deps q hq).1 _).2 ⟨k, hb, rfl⟩)
+        · obtain ⟨z, h₁, h₂, -⟩ := hf.row k y hx hy
+          exact ⟨z, h₁, h₂.trans ya⟩
+      refine ⟨h.shift_legal hp hfar, fun l _ => ordinaryF l, fun m' o w st' _ hs => ?_⟩
       obtain ⟨hw, hh, hv₁, hv₂, hv₃⟩ := h.shift hp hs
       obtain ⟨⟨ha, hb, -, -⟩, -, hsh, -, -, -, hov, -⟩ := id hp
       obtain ⟨lp, la⟩ := shift_len (p := p) (a := a) (b := b)
