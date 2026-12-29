@@ -55,6 +55,13 @@ theorem brings_recorded {P : Program Θ X} {q : Ctl Θ X} {d : Demand Θ} (hr : 
 /-- The record of the operation `d` of context `c`. -/
 def Rec.of (c : Nat) (d : Demand Θ) (o : Obs) (st st' : Shared) : Rec Θ X := ⟨.op c (.core d) o (labels st c d o) (d.fresh st.S), st, st'⟩
 
+/-- The represented operation is one of the context `c`. -/
+def Rec.ownOp (c : Nat) (r : Rec Θ X) : Bool := match r.act with
+  | .op d (.core _) _ _ _ => decide (d = c)
+  | _ => false
+
+theorem Rec.of_own {c : Nat} {d : Demand Θ} {o : Obs} {st st' : Shared} : (Rec.of c d o st st' : Rec Θ X).ownOp c = true := by simp [Rec.of, Rec.ownOp]
+
 /-- The record is a successful request between its actual states (B1.2; B4.3). -/
 def Rec.Genuine (r : Rec Θ X) : Prop := ∃ (c : Nat) (d : Demand Θ) (o : Obs) (w : Edge × Option LVal), r = Rec.of c d o r.pre r.post ∧ Succ c d r.pre o w r.post
 

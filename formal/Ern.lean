@@ -89,6 +89,9 @@ import Ern.ControlFlow.Capacity
 import Ern.ControlFlow.Channel
 import Ern.ControlFlow.Closed
 import Ern.ControlFlow.Complete
+import Ern.ControlFlow.Composed
+import Ern.ControlFlow.Concert
+import Ern.ControlFlow.Concerted
 import Ern.ControlFlow.Conserved
 import Ern.ControlFlow.Content
 import Ern.ControlFlow.Contract
@@ -123,6 +126,7 @@ import Ern.ControlFlow.Facts
 import Ern.ControlFlow.Finite
 import Ern.ControlFlow.Flow
 import Ern.ControlFlow.Follow
+import Ern.ControlFlow.Governed
 import Ern.ControlFlow.Graph
 import Ern.ControlFlow.Handling
 import Ern.ControlFlow.Heads

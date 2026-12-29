@@ -404,13 +404,6 @@ theorem settles_alone {W : Crew Θ X} {K : Pact Θ X} {lam : K.Param} {t : Enter
 
 /-! ## The actual operations of a context, between their actual states -/
 
-/-- The represented operation is one of the context `c`. -/
-def Rec.ownOp (c : Nat) (r : Rec Θ X) : Bool := match r.act with
-  | .op d (.core _) _ _ _ => decide (d = c)
-  | _ => false
-
-theorem Rec.of_own {c : Nat} {d : Demand Θ} {o : Obs} {st st' : Shared} : (Rec.of c d o st st' : Rec Θ X).ownOp c = true := by simp [Rec.of, Rec.ownOp]
-
 /-- The records `rs` lead from the state `st` to the state `s`: each one starts where the previous one has ended. -/
 def Chained : List (Rec Θ X) → Shared → Shared → Prop
   | [], st, s => s = st

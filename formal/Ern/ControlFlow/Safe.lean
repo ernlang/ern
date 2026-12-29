@@ -234,7 +234,7 @@ theorem accepted_run (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config 
     obtain ⟨os, hi, ht⟩ := modular_run hS.formed.disjoint hL.backed hL.holding hr₁ hR hone.right.enrolled
     have hend := accepted_epilogue hS.formed.disjoint hB hC hL hr₁ hone.right (fun x hx => halone.1 x (List.mem_append_right _ hx)) hq
     rcases hi.stands q hq with ⟨hu, hg⟩ | ⟨h | h | h, -⟩
-    · have hm := holding_modular hL.backed (.inl rfl) hi ht hq hu
+    · have hm := holding_modular D.follows hL.backed (.inl rfl) hi ht hq hu
       refine ⟨?_, hm.noFail r hreq⟩
       by_cases hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
       · -- the epilogue
@@ -304,7 +304,7 @@ theorem accepted_calls (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Confi
   rcases accepted_split hS.formed ⟨hS.verified, hS.undertaken⟩ hB hj hO hr with ⟨n, st, rfl, hp, hn⟩ | ⟨σ₁, h₀, h₁, rfl, hL, hr₁⟩
   · obtain ⟨-, rfl⟩ := lone_own hq; exact hu.elim
   · obtain ⟨os, hi, ht, hw⟩ := modular_awaited hS.formed.disjoint hL hr₁ (respects_alone fun x hx => halone.1 x (List.mem_append_right _ hx)) hone.right.enrolled
-    exact ⟨h₀, h₁, os, rfl, holding_modular hL.backed (.inl rfl) hi ht hq hu, (hw q hq hu).2⟩
+    exact ⟨h₀, h₁, os, rfl, holding_modular D.follows hL.backed (.inl rfl) hi ht hq hu, (hw q hq hu).2⟩
 
 /-- **A stop of an accepted program is permitted** (B1-D01, B4.3): by the entry, and by the contract of each open invocation on its actual history. -/
 theorem accepted_stop (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)}

@@ -1,4 +1,5 @@
 import Ern.ControlFlow.Derive
+import Ern.ControlFlow.Governed
 import Ern.ControlFlow.Residue
 import Ern.ControlFlow.Returning
 import Ern.ControlFlow.Site
@@ -134,10 +135,11 @@ namespace Task
 variable (K : Task Θ X) (u : TaskUse)
 
 /-- The relations of the contract at a use (B7.1; B6.15.2). On a prefix: the relation of the contract, the guarantee of each step, and the coverage of what the operations have done so far, since a survivor can meet the task at any moment of its life (B7.9–12); the tasks that it has launched
-are declared and answered for in the same way. At the C7: the relation of the end, with what every contract owes at an outcome. -/
+are declared and answered for in the same way, and each request has been disciplined (`Crew.Governed`; B7.2; B7.33). At the C7: the relation of the end, with what every contract owes at an outcome. -/
 structure During (W : Crew Θ X) (h : Past Θ X) : Prop where
   prefix_ : K.pact.during (K.Lam u) u.creator u.args u.before h
   gives : ∀ r ∈ h, K.gives (K.Lam u) u.creator u.args u.before r.pre r.post
+  governs : W.Governed u.ctx h
   covers : CoversOwn Θ (K.Bound u) u.before h (lastOf u.before h)
   declares : W.Declares h u.before (K.Bound u)
   answers : W.MayTrap h → K.Halts u h .trap
