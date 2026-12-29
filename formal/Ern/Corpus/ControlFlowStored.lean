@@ -176,7 +176,7 @@ theorem cellar_codes : Derives spot (Ext.empty (Θd 1)) m 0 (Out_ 1) (.run ((cel
 
 /-- **`cellar` is verified, with a capacity of one place** (B4.3, B4.5.3): the O14 of its scope satisfies the provider. -/
 theorem cellar_verified : Verified spot.table (Ext.empty (Θd 1)) m once (cellar 1) := by
-  refine ⟨rfl, by decide, .scope (.op .skip .skip), fun c lam t st had hpre hk => ?_⟩
+  refine ⟨rfl, by decide, .scope (.op .skip .skip), nofun, fun c lam t st had hpre hk => ?_⟩
   obtain ⟨rfl, rfl, rfl⟩ := hpre
   refine ⟨spot, Out_ 1, only (Out_ 5), [], rfl, fun _ _ h => h, cellar_codes, (fun _ h => nomatch h), fun _ => rfl, fun o w st' _ hs => ?_, fun _ _ _ _ => trivial, fun _ _ _ _ => trivial, (fun _ _ _ h => h.elim), nofun, fun B hB h pt hp => ?_⟩
   · obtain ⟨-, -, h₃⟩ := op_step (n := 0) (d := .enter [] (cellar 1).frame) rfl (by decide +kernel) trivial rfl
@@ -186,7 +186,7 @@ theorem cellar_verified : Verified spot.table (Ext.empty (Θd 1)) m once (cellar
     obtain ⟨h₁, -, h₃⟩ := op_step (n := 5) (d := .exit) rfl (by decide +kernel) trivial rfl
     show Engaged.Leaves _ h pt.st
     rw [hs]
-    exact ⟨h₁, fun o w st' hsu => ⟨.returned, rfl, (h₃ o w st' hsu hsu.1).2⟩⟩
+    exact ⟨h₁, fun o w st' hsu => ⟨.returned, rfl, (h₃ o w st' hsu hsu.1).2, nofun⟩⟩
 
 end
 
@@ -204,7 +204,7 @@ theorem store_accepted (m : Mach) : SafeAccepted spot (Ext.empty (Θd 1)) m (sto
   have s₁ : (store 1).sigs 1 = some {} := by show Option.map _ ((store 1).resolve 1) = _; rw [r₁]; rfl
   have enter : Legal 0 (.bootEnter [] [] : Demand (Θd 1)) (store 1).initShared := legal_of_check rfl (by decide +kernel)
   refine ⟨store_init 1, ⟨.site (s := cellSite 1) (g := {}) s₁ (by decide) (by decide) nofun, fun G hG => ?_⟩, fun f K hK => ?_, ⟨fun _ _ pt => pt = ⟨fun _ => none, none, (store 1).initShared⟩, Top_ 0, Top_ 6, only (Top_ 6), [],
-    ⟨rfl, fun n pt st' h hr => ?_, fun n _ _ _ h => ?_, ?_, ?_⟩, ?_, fun _ h => by cases h; rfl, fun _ => rfl, fun _ h => (nomatch h)⟩, fun t ht => by cases ht⟩
+    ⟨rfl, fun n pt st' h hr => ?_, fun n _ _ _ h => ?_, ?_, ?_⟩, ?_, fun _ h => by cases h; rfl, fun _ => rfl, fun _ h => (nomatch h)⟩, nofun, nofun⟩
   · rw [List.mem_singleton.1 hG]; exact .scope (.op .skip .skip)
   · unfold spot pacts₆ at hK
     simp only at hK

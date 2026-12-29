@@ -1,4 +1,6 @@
 import Ern.ControlFlow.Derive
+import Ern.ControlFlow.Residue
+import Ern.ControlFlow.Returning
 import Ern.ControlFlow.Site
 
 /-!
@@ -46,7 +48,8 @@ def Halts (h : Past Θ X) : Halt → Prop
 /-- The outcome that the state after the O7 gives (B5.1.1–3): the return, or the alternative that the destination carries. -/
 def Gives (st' : Shared) (i : Reply) : Prop := e.pact.sig.Gives e.args st' i
 
-def Post (i : Reply) (h : Past Θ X) (st' : Shared) : Prop := e.pact.post e.lam e.ctx e.args e.st i h st'
+/-- The relation of the outcome (B4.3), with what an `end self` receiver owes at this outcome (B5.6.4): the second part is empty for another signature. -/
+def Post (i : Reply) (h : Past Θ X) (st' : Shared) : Prop := e.pact.post e.lam e.ctx e.args e.st i h st' ∧ e.pact.Settles e.lam e.ctx e.args e.st i h st'
 
 /-- The O6 of the function `F` for this use (B4.4.2, phase 6). -/
 def enter (F : Func Θ X) : Demand Θ := .enter (e.args.ceded F.sig) F.frame
@@ -101,13 +104,14 @@ structure Implements (T : Table Θ X) (E : Ext Θ X) (m : Mach) (F : Func Θ X) 
 def Table.sigs (T : Table Θ X) (f : Nat) : Option Sig := (T.pacts f).map (·.sig)
 
 /-- **The function `F` is verified against the contract `K`** (B4.3, DS-B4-1): the public signature is that of the contract, the function is formed, the calls of its body come from
-formed sites for the signatures of the table, and it implements each use that the public condition of the O6 and the precondition allow, in every context and state of
+formed sites for the signatures of the table, if it has a channel it returns by the constructs of B5.1 only, and it implements each use that the public condition of the O6 and the precondition allow, in every context and state of
 the machine. The kernel invariant is that of every reached state. Nothing is supposed of the requests of the function, nor of its nested calls: their contracts are read in the
 table, and no safety of a nested execution is a premise. -/
 structure Verified (T : Table Θ X) (E : Ext Θ X) (m : Mach) (K : Pact Θ X) (F : Func Θ X) : Prop where
   sig : F.sig = K.sig
   formed : F.Formed
   sited : Sited T.sigs F.body
+  channeled : ∀ h ∈ K.sig.channel, ∃ s, F.Channeled h s
   implements : ∀ c lam t st, Admits (Θ := Θ) K.sig c t st → K.pre lam c t st → KInvCA st.S →
     ∃ D A Out O, Implements T E m F ⟨K, lam, c, t, st⟩ D A Out O
 
@@ -116,12 +120,16 @@ structure Verified (T : Table Θ X) (E : Ext Θ X) (m : Mach) (K : Pact Θ X) (F
 /-- The table on which the entry of a program relies: that of its domain. -/
 def Dom.table (D : Dom Θ X) : Table Θ X := ⟨D.pacts, D.rely⟩
 
+/-- The entry of a program whose status has a channel returns as a function with this channel does (B5.1.1–3; B5.9.1): its code is the block of its returns, whose completions are those of the constructs, for the place that the status declares. -/
+def Program.Channeled (P : Program Θ X) : Prop := ∀ t ∈ P.status, ∀ h ∈ t.channel, h.Formed t.shape ∧ ∃ (T : ResultSlot Θ) (body : Plan Θ X), T.auth = t.a ∧ T.place = t.p ∧ P.entry = .block T.ret none body ∧
+  Rends T h t.shape (fun _ => False) body
+
 /-- `Γ ⊢ program : SafeAccepted` (B1.7, B4.3): the formation of the program, a derivation of its entry between the
 requests of the boot control, no transfer without a target, and the discharge of every obligation
 left outstanding. Every call comes from a formed site (B4.4.1–2), and each contract of the table is that of a function of the program,
 verified against this same table: the verification of each implementation against the interface on which its clients rely.
-If the entry delivers a status, each request that its plan asks is disciplined for the authority of this result (B4.6.2; B5.9.1), and the boot control checks the
-delivery, the O7 and the status that remains (`BootOK.exit`).
+If the entry delivers a status, each request that its plan asks is disciplined for the authority of this result (B4.6.2; B5.9.1), the boot control checks the
+delivery, the O7 and the status that remains (`BootOK.exit`), and a status with a channel is prepared by the constructs of B5.1 (`Program.Channeled`).
 It mentions no execution, schedule, resource supply nor event
 graph. It is a definition: no theorem of this module concludes from it. -/
 structure SafeAccepted (D : Dom Θ X) (E : Ext Θ X) (m : Mach) (P : Program Θ X) : Prop where
@@ -131,12 +139,13 @@ structure SafeAccepted (D : Dom Θ X) (E : Ext Θ X) (m : Mach) (P : Program Θ 
   checked : ∃ B A C Out O, BootOK (D.at []) P B A C ∧ Derives D E m 0 A (.run P.entry) Out O ∧
     (∀ C', Out none = some C' → C' = C) ∧ (∀ w, Out (some w) = none) ∧ Settled D O
   reports : ∀ t ∈ P.status, ∀ k Rs pt, D.guard k Rs 0 pt → Disciplined t.r (pt.st.S.view 0) pt.env k Rs
+  channeled : P.Channeled
 
 /-- Without function nor call, with an empty table and without status, the acceptance is the formation and the derivation of the entry (B1.7). -/
 theorem safeAccepted_iff {D : Dom Θ X} {E : Ext Θ X} {m : Mach} {P : Program Θ X} (hst : P.status = none) (hN : ∀ f, D.pacts f = none) (hf : P.funs = []) (hc : P.entry.CallFree) :
     SafeAccepted D E m P ↔ InitContract P ∧ ∃ B A C Out O, BootOK (D.at []) P B A C ∧ Derives D E m 0 A (.run P.entry) Out O ∧
       (∀ C', Out none = some C' → C' = C) ∧ (∀ w, Out (some w) = none) ∧ Settled D O :=
-  ⟨fun h => ⟨h.formed, h.checked⟩, fun h => ⟨h.1, ⟨hc.sited, by rw [hf]; exact nofun⟩, fun f K h => (by rw [hN] at h; cases h), h.2, by rw [hst]; exact nofun⟩⟩
+  ⟨fun h => ⟨h.formed, h.checked⟩, fun h => ⟨h.1, ⟨hc.sited, by rw [hf]; exact nofun⟩, fun f K h => (by rw [hN] at h; cases h), h.2, by rw [hst]; exact nofun, by unfold Program.Channeled; rw [hst]; exact nofun⟩⟩
 
 /-- A program without function and without call has no site to relate. -/
 theorem Program.sited_alone {P : Program Θ X} (hf : P.funs = []) (hc : P.entry.CallFree) : P.Sited := ⟨hc.sited, by rw [hf]; exact nofun⟩
@@ -147,6 +156,6 @@ theorem SafeAccepted.of_judge {D : FactDom Θ X} {E : Ext Θ X} {m : Mach} {P : 
       (∀ C', Out .normal = some C' → C' = C) ∧ (∀ ℓ, Out (.transfer ℓ) = none) ∧ Discharged D O) :
     SafeAccepted D.lift E m P :=
   let ⟨B, A, C, Out, O, h₁, h₂, h₃, h₄, h₅⟩ := h
-  ⟨hP, hs, nofun, ⟨B, A, C, Out.outs, O, h₁, h₂.derives, h₃, fun w => h₄ w.target, h₅⟩, by rw [hst]; exact nofun⟩
+  ⟨hP, hs, nofun, ⟨B, A, C, Out.outs, O, h₁, h₂.derives, h₃, fun w => h₄ w.target, h₅⟩, by rw [hst]; exact nofun, by unfold Program.Channeled; rw [hst]; exact nofun⟩
 
 end Ern.ControlFlow

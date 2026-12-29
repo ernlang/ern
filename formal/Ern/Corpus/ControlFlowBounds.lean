@@ -291,7 +291,7 @@ theorem loose_codes (h₀ : Calm st₀) : Derives (uses pacts₄ (use₄ c a q b
 
 /-- **The function without the O5 is verified against the contract with the empty bound** (B4.7.2). -/
 theorem loose_verified (m : Mach) : Verified ⟨pacts₄, fun _ s s' => s' = s⟩ (Ext.empty Θc) m freeing loose := by
-  refine ⟨rfl, by decide, .skip, fun c lam t st had hpre hk => ?_⟩
+  refine ⟨rfl, by decide, .skip, nofun, fun c lam t st had hpre hk => ?_⟩
   obtain ⟨a, q, b, x, hT⟩ := hpre
   obtain rfl := hT.args
   refine ⟨uses pacts₄ (use₄ c a q b x st), N₀ st c a b, one (N₁ st c a b), [], rfl, fun _ _ h => h, loose_codes hT.calm, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_,
@@ -304,7 +304,7 @@ theorem loose_verified (m : Mach) : Verified ⟨pacts₄, fun _ s s' => s' = s�
   · cases hB
     obtain ⟨-, hsi, hl⟩ := hp
     obtain ⟨g₁, g₂⟩ := leaves hT.calm hsi hT.idle had.check.callerLive
-    exact ⟨g₁, fun o w st' hs => ⟨.returned, rfl, ⟨(g₂ o w st' hs).1.grown, fun a' q' _ _ => (g₂ o w st' hs).1⟩, covers_settled (g₂ o w st' hs).1 fun d hd => hl d ((succ_live hs d).1 hd)⟩⟩
+    exact ⟨g₁, fun o w st' hs => ⟨.returned, rfl, ⟨⟨(g₂ o w st' hs).1.grown, fun a' q' _ _ => (g₂ o w st' hs).1⟩, covers_settled (g₂ o w st' hs).1 fun d hd => hl d ((succ_live hs d).1 hd)⟩, nofun⟩⟩
 
 end
 

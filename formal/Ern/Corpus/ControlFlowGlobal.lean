@@ -141,7 +141,7 @@ theorem global_verified {F : Func Θc Empty} (hsig : F.sig = global) (hF : F.For
     (hsi : Sited table₂.sigs F.body) (henv : ∀ a p b G, F.env a p ⟨[], [(b, G)], none⟩ 10 = some (.desig b G))
     (H : ∀ {st₀ : Shared} {c b G : Nat} {u : Option Nat}, Had st₀ c b G u → Derives (uses pacts₂ (use₂ c b G st₀)) (Ext.empty Θc) m c (G₀ st₀ c b G u)
       (.run (F.code st₀.S.A.length st₀.S.P.length ⟨[], [(b, G)], none⟩)) (one (G₃ st₀ c b G)) []) : Verified table₂ (Ext.empty Θc) m sets F := by
-  refine ⟨hsig, hF, hsi, fun c lam t st had hpre hk => ?_⟩
+  refine ⟨hsig, hF, hsi, nofun, fun c lam t st had hpre hk => ?_⟩
   obtain ⟨b, G, u, hO⟩ := hpre
   obtain rfl := hO.args
   have hG : Had st c b G u := by
@@ -164,7 +164,7 @@ theorem global_verified {F : Func Θc Empty} (hsig : F.sig = global) (hF : F.For
     obtain ⟨⟨h₁, he, hh⟩, hsi, hl⟩ := hp
     cases he
     obtain ⟨g₁, g₂⟩ := leaves hO.calm hsi hO.idle hG.stack
-    refine ⟨g₁, fun o w st' hs => ⟨.returned, rfl, fun d hd => ?_⟩⟩
+    refine ⟨g₁, fun o w st' hs => ⟨.returned, rfl, fun d hd => ?_, nofun⟩⟩
     rw [List.mem_singleton.1 hd]
     obtain ⟨k₁, k₂⟩ := g₂ o w st' hs
     exact ⟨((during₂ _).1 hh).snoc fun _ _ ha => ha.elim, k₁, k₂ G _ hO.cell (Lent.usable hG.item.lent hO.calm.kernel hO.cell) hl⟩

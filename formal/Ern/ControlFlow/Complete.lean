@@ -911,7 +911,7 @@ theorem SafeAccepted.of_rel {P : Program Θ X} (hst : P.status = none) (hs : P.S
     (hB : BootOK ((Dom.all (Θ := Θ) rely Duty).at []) P B (AtPos R [] (.run P.entry)) (AtPos R [] (.run .skip))) :
     SafeAccepted (Dom.all rely Duty) E m P := by
   obtain ⟨Out, h₁, h₂, h₃⟩ := derive_complete hR E Duty P.entry h₀
-  exact ⟨hP, hs, nofun, ⟨B, _, _, Out, [], hB, h₁, h₃, h₂, settled_nil _⟩, by rw [hst]; exact nofun⟩
+  exact ⟨hP, hs, nofun, ⟨B, _, _, Out, [], hB, h₁, h₃, h₂, settled_nil _⟩, by rw [hst]; exact nofun, by unfold Program.Channeled; rw [hst]; exact nofun⟩
 
 end
 

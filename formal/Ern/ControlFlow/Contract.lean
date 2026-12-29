@@ -11,6 +11,7 @@ import Ern.ControlFlow.Channel
 * `Entering.bindings`, `Admits`: the roles of the yielded authorities and the public condition of the O6, without the private frame;
 * `Pact`: the contract of a function: its public signature, its logical parameters, a precondition on the state before the O6, a relation on every prefix, a
   classification of the stops, and a relation on the state after the O7, indexed by the outcome;
+* `Dependence`, `Allowance`, `Ending`: what a contract declares of the dependences of an outcome, and of the duties of an `end self` receiver;
 * `Table`: the contracts that the judgment of a program reads, with the interference that it allows.
 
 | B4.3, public information | Component |
@@ -100,6 +101,37 @@ completion that are declared. -/
 def Eligibility.Checked (τ : UnitShape → Bool × Bool) (g : Sig) (x : Eligibility) : Prop := ∀ i, ∀ s ∈ g.shapes[i]?,
   (x.transferable.getD i false = true → (τ s).1 = true) ∧ (x.shareable.getD i false = true → (τ s).2 = true)
 
+/-! ## What a contract declares of an outcome (B4.7.2; B5.6.4) -/
+
+/-- A dependence (B4.7.2: "Distinguish origins, direct and indirect leaves, holding, ownership, explicit anchors and duties"). -/
+inductive Dependence where
+  | holds (a : Nat)
+  | origin (x : Nat)
+  | direct (l : Nat)
+  | indirect (l : Nat)
+  | owns (q : Nat)
+  | anchor (x : Nat)
+  | duty (r : Nat)
+  | pin (o : Nat)
+  | parent (f : Nat)
+deriving DecidableEq, Repr
+
+/-- What survives a call and can depend on the resources of the caller: a place, or a context. -/
+inductive Survivor where
+  | place (q : Nat)
+  | context (d : Nat)
+deriving DecidableEq, Repr
+
+/-- What a contract declares: for each survivor, the dependences that it can have after the outcome (S1 §79). Several sources are alternatives. -/
+abbrev Allowance := Survivor → Dependence → Prop
+
+variable (Θ X) in
+/-- What the contract of an `end self` receiver declares besides (B5.6.4; B6.8.3), for the logical parameters `Param`: the operations of the verified protocol of the resource, each with the part whose duty it discharges, which belong to the termination contract of its
+type (Specification 4), as `EndAdmissible` does; and the bound of each outcome, required here. An operation that is declared to discharge nothing discharges nothing, whatever it writes. -/
+structure Ending (Param : Type) where
+  discharges : Rec Θ X → Nat → Prop
+  bound : Reply → Param → Nat → Entering → Shared → Allowance
+
 variable (Θ X) in
 /-- The public contract of a function (B4.3; DS-B4-1). The logical parameters `Param` are chosen by the caller at the site and kept for the invocation. Each relation reads the context, the operands of
 the call and the state before the O6; the history starts with this O6 and contains the operations of the nested calls, the delivery and the O7. -/
@@ -116,6 +148,8 @@ structure Pact where
   /-- On the state after the O7, for each outcome (B4.3, "Outcome relations"). -/
   post : Param → Nat → Entering → Shared → Reply → Past Θ X → Shared → Prop
   eligible : Eligibility := {}
+  /-- For an `end self` receiver only (`Sig.endSelf`): the discharge of its duties and the bound of each outcome (B5.6.4). -/
+  ending : Option (Ending Θ X Param) := none
 
 /-! ## The roles of a site (B4.3, B4.4.2, B4.7.1) -/
 

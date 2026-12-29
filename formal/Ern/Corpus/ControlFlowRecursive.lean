@@ -517,7 +517,7 @@ theorem ends (hG : Given st₀ c b x r D) (h : Past Θa Empty) (pt : Point) (hp 
   · rintro h' pt' ⟨⟨h₂, he, hh'⟩, hsi, hI, hV⟩
     cases he
     have hidle : Idle st₀.S [b, r] := hG.asked.idle
-    refine ⟨since_exit_legal h₀ hsi hidle hG.stack (fun _ h => h.elim) fun q => trivial, fun o w st' hs => ⟨.returned, rfl, ?_⟩⟩
+    refine ⟨since_exit_legal h₀ hsi hidle hG.stack (fun _ h => h.elim) fun q => trivial, fun o w st' hs => ⟨.returned, rfl, ?_, nofun⟩⟩
     have hset := settled_exit (wΘ_dd _) h₀ hsi hidle hs
     have hdu : st₀.S.flat.Usable D := (hG.dest.usable h₀.kernel).1
     have hDc' : Cell pt'.st.S D := hG.asked.target.grown hsi.grown
@@ -545,7 +545,7 @@ theorem verified_of {m : Mach} {F : Func Θa Empty} (hsig : F.sig = asks) (hF : 
       Derives (dom (use c b x r D st₀)) (Ext.empty Θa) m c A (.run (F.code st₀.S.A.length st₀.S.P.length ⟨[(0, .desig b x)], [], some (r, D)⟩)) (one (P₅ st₀ c b r D)) [] ∧
       ∀ o w st, Succ c (.enter [b, r] F.frame : Demand Θa) st₀ o w st → A ⟨F.env st₀.S.A.length st₀.S.P.length ⟨[(0, .desig b x)], [], some (r, D)⟩, none, st⟩) :
     Verified table (Ext.empty Θa) m answers F := by
-  refine ⟨hsig, hF, hsi, fun c lam t st had hpre hk => ?_⟩
+  refine ⟨hsig, hF, hsi, nofun, fun c lam t st had hpre hk => ?_⟩
   obtain ⟨b, x, r, D, hA⟩ := hpre
   obtain rfl := hA.args
   have hG : Given st c b x r D := by

@@ -154,7 +154,7 @@ theorem gives_codes (hG : Given₅ st₀ c r D) : Derives (uses pacts₃ (use₅
 
 /-- `gives` is verified against its contract. -/
 theorem gives_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m fiving gives := by
-  refine ⟨rfl, by decide, .op .skip .skip, fun c lam t st had hpre hk => ?_⟩
+  refine ⟨rfl, by decide, .op .skip .skip, nofun, fun c lam t st had hpre hk => ?_⟩
   obtain ⟨r, D, hB⟩ := hpre
   obtain rfl := hB.args
   have hG : Given₅ st c r D := ⟨hB, had.result _ rfl, had.check.callerLive⟩
@@ -180,7 +180,7 @@ theorem gives_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m fiving g
     · rintro h' pt' ⟨⟨h₂, he, hh'⟩, hsi, hl⟩
       cases he
       obtain ⟨k₁, k₂⟩ := leaves hB.calm hsi hB.idle hG.stack
-      refine ⟨k₁, fun o w st' hs => ⟨.returned, rfl, ?_⟩⟩
+      refine ⟨k₁, fun o w st' hs => ⟨.returned, rfl, ?_, nofun⟩⟩
       obtain ⟨k₃, k₄⟩ := k₂ o w st' hs
       exact ⟨Within.snoc hh' fun _ _ ha => ha.elim, k₃, fun d hd => by cases hd; exact k₄ D _ hB.cell (hG.dest.usable hk).1 hl⟩
 
@@ -353,7 +353,7 @@ end
 
 /-- **`mixes` is verified against its contract** (B4.5.2, B4.6.1; B4-O04, O13), for every state and every received contents that the contract admits. -/
 theorem mixes_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m mixing mixes := by
-  refine ⟨rfl, by decide, .seq (.op .skip .skip) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.op .skip .skip))), fun c lam t st had hpre hk => ?_⟩
+  refine ⟨rfl, by decide, .seq (.op .skip .skip) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.op .skip .skip))), nofun, fun c lam t st had hpre hk => ?_⟩
   obtain ⟨a, X, b, Y, r, D, u, hS⟩ := hpre
   obtain ⟨x, k⟩ := lam
   obtain rfl := hS.args
@@ -393,7 +393,7 @@ theorem mixes_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m mixing m
     · rintro h' pt' ⟨⟨h₂, he, hh'⟩, hsi, lfD, lfX, lfY⟩
       cases he
       obtain ⟨k₁, k₂⟩ := leaves hc₀ hsi hS.idle hG.stack
-      refine ⟨k₁, fun o w st' hs => ⟨.returned, rfl, ?_⟩⟩
+      refine ⟨k₁, fun o w st' hs => ⟨.returned, rfl, ?_, nofun⟩⟩
       obtain ⟨k₃, k₄⟩ := k₂ o w st' hs
       refine ⟨Within.snoc hh' fun _ _ ha => ha.elim, k₃, fun a' X' hm => ?_, fun b' Y' hm => ?_, fun d hd => by cases hd; exact k₄ D _ hS.cells.2.2 uD lfD⟩
       · simp at hm; obtain ⟨-, rfl⟩ := hm; exact k₄ _ _ hS.cells.1 uX lfX

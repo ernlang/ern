@@ -100,7 +100,7 @@ theorem substitution {D : Dom Θ X} {E : Ext Θ X} {m : Mach} {P : Program Θ X}
       exact ⟨F', ite_eq_left rfl, hV⟩
     · rw [ite_eq_right hg]; exact hS.verified g K' hK'
   have hi := hS.formed
-  refine ⟨⟨hi.disjoint, hi.statics, hi.sources, hi.valid, hi.holders⟩, ⟨by rw [hsigs]; exact hS.sited.1, ?_⟩, hver, ?_, hS.reports⟩
+  refine ⟨⟨hi.disjoint, hi.statics, hi.sources, hi.valid, hi.holders⟩, ⟨by rw [hsigs]; exact hS.sited.1, ?_⟩, hver, ?_, hS.reports, hS.channeled⟩
   · intro G hG
     rw [hsigs]
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hG
@@ -119,7 +119,7 @@ theorem substitution {D : Dom Θ X} {E : Ext Θ X} {m : Mach} {P : Program Θ X}
 follow from the legality of the steps of the body. -/
 theorem verified_eligible {T : Table Θ X} {E : Ext Θ X} {m : Mach} {K : Pact Θ X} {F : Func Θ X} (h : Verified T E m K F) (x : Eligibility) :
     Verified T E m { K with eligible := x } F := by
-  refine ⟨h.sig, h.formed, h.sited, fun c lam t st h₁ h₂ h₃ => ?_⟩
+  refine ⟨h.sig, h.formed, h.sited, h.channeled, fun c lam t st h₁ h₂ h₃ => ?_⟩
   obtain ⟨D, A, Out, O, hi⟩ := h.implements c lam t st h₁ h₂ h₃
   exact ⟨D, A, Out, O, hi.pacts, hi.rely, hi.derived, hi.settled, hi.closed, hi.arrives, hi.owes, hi.during, hi.halts, hi.guard, hi.ends⟩
 

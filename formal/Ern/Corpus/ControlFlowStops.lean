@@ -62,7 +62,7 @@ theorem quits_codes (h₀ : Calm st₀) : Derives (uses (pacts₅ true) (use₅'
 
 /-- **`quits` is verified against the contract that permits its stop** (B4.3). -/
 theorem quits_verified (m : Mach) : Verified (table₅ true) (Ext.empty Θc) m (quitting true) quits := by
-  refine ⟨rfl, by decide, .trap, fun c lam t st had hpre hk => ?_⟩
+  refine ⟨rfl, by decide, .trap, nofun, fun c lam t st had hpre hk => ?_⟩
   obtain ⟨rfl, hcalm⟩ := hpre
   refine ⟨uses (pacts₅ true) (use₅' true c st), T₀ st c, one fun _ => False, [], rfl, fun _ _ h => h, quits_codes hcalm, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_,
     fun L h hm hd => hd h hm, fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩

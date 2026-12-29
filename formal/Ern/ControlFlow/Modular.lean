@@ -329,7 +329,7 @@ theorem stands_op (hT : D₀.pacts = T.pacts) (hv : TableOK T m P) (hk : KInvCA 
     have hres : resumeDone P q w.1 w.2 = q.call cl (F, t) st.S.nF st.S.A.length st.S.P.length := by rw [hw]; exact ctl_call hu hc hen
     rw [hres]
     exact enters_stands (I := ⟨st.S.nF, cl.site, cl.fn, t.ceded F.sig, q.env, q.pay, F.delivery st.S.A.length st.S.P.length t, false⟩) (k := q.kont) hk hV had hpre ho hs rfl rfl rfl
-      rfl ⟨rfl, rfl, hK, by rw [hV.sig]⟩ rfl (hwait rfl rfl h₁ h₂ h₃ hB hO hacc)
+      rfl ⟨rfl, rfl, hK, by rw [hV.sig]⟩ rfl (hwait rfl rfl h₁ h₂ (fun i h st' hg hp => h₃ i h st' hg hp.1) hB hO hacc)
   cases h with
   | entry h₁ h₂ =>
     have hne : q.cur = .run .skip → ¬ q.Ending := fun _ ⟨I, k, h⟩ => by rw [h] at h₁; cases h₁
