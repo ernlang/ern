@@ -362,25 +362,25 @@ theorem mem_kids' {P : List Place} {x r : Nat} : r ∈ Access.kids P x ↔ paren
   exact ⟨fun h => h.2, fun h => ⟨parent_in h, h⟩⟩
 
 /-- The parts of a role are, in this order, those of the pattern. -/
-theorem Fit.kids_eq (h : Fit p α π S c) {q : Nat} (hq : q < p.P.length) : Access.kids S.P (π q) = (Access.kids p.P q).map π := by
+theorem Sites.kids_eq {P Q : List Place} (h : Sites P π Q) (ho : ∀ q r t, parentOf P q = some t → parentOf P r = some t → q < r → π q < π r) {q : Nat} (hq : q < P.length) : Access.kids Q (π q) = (Access.kids P q).map π := by
   have sorted : ∀ (P : List Place) (x : Nat), (Access.kids P x).Pairwise (· < ·) := fun P x => List.pairwise_lt_range.sublist List.filter_sublist
   refine List.Perm.eq_of_pairwise (le := (· < ·)) (fun a b _ _ h₁ h₂ => absurd h₁ (Nat.lt_asymm h₂)) (sorted _ _) ?_ ?_
-  · refine List.pairwise_map.2 ((sorted p.P q).imp_of_mem fun ha hb hlt => ?_)
-    exact h.order _ _ q (mem_kids'.1 ha) (mem_kids'.1 hb) hlt
+  · refine List.pairwise_map.2 ((sorted P q).imp_of_mem fun ha hb hlt => ?_)
+    exact ho _ _ q (mem_kids'.1 ha) (mem_kids'.1 hb) hlt
   · refine (List.perm_ext_iff_of_nodup ((sorted _ _).imp Nat.ne_of_lt) ?_).2 fun r => ?_
-    · refine List.pairwise_map.2 (((sorted p.P q).imp Nat.ne_of_lt).imp_of_mem fun ha hb hne e => hne ?_)
-      exact h.injP _ (parent_in (mem_kids'.1 ha)) _ (parent_in (mem_kids'.1 hb)) e
+    · refine List.pairwise_map.2 (((sorted P q).imp Nat.ne_of_lt).imp_of_mem fun ha hb hne e => hne ?_)
+      exact h.inj _ (parent_in (mem_kids'.1 ha)) _ (parent_in (mem_kids'.1 hb)) e
     · rw [mem_kids', List.mem_map]
       constructor
       · intro hp
         obtain ⟨k, hk, rfl⟩ := h.kids r q hq hp
-        rw [h.parent hk] at hp
+        rw [h.parent k hk] at hp
         obtain ⟨t, ht, e⟩ := Option.map_eq_some_iff.1 hp
-        have := h.injP t (Nat.lt_trans (h.down.2 k t ht) hk) q hq e
+        have := h.inj t (Nat.lt_trans (h.down k t ht) hk) q hq e
         exact ⟨k, mem_kids'.2 (this ▸ ht), rfl⟩
       · rintro ⟨k, hk, rfl⟩
         have := mem_kids'.1 hk
-        rw [h.parent (parent_in this), this]; rfl
+        rw [h.parent k (parent_in this), this]; rfl
 
 theorem posIn_map {f : Nat → Nat} {r : Nat} : ∀ {l : List Nat}, (∀ x ∈ l, f x = f r → x = r) → posIn (f r) (l.map f) = posIn r l
   | [], _ => rfl
@@ -439,47 +439,57 @@ theorem corr_none {P : List Place} {a b r : Nat} (hr : r ≠ a) (hp : parentOf P
   unfold corr; cases r <;> simp [corrF, hr, hp]
 
 /-- The correspondent of a part is a role, when the parts have one in the pattern. -/
-theorem Fit.corr (h : Fit p α π S c) (hk : KInvCA S) {a b : Nat} (ha : a < p.P.length) (hb : b < p.P.length) : ∀ n r, r < n → r < p.P.length → Access.corr S.P (π a) (π b) (π r) = (Access.corr p.P a b r).map π ∧ ∀ x, Access.corr p.P a b r = some x → x < p.P.length
+theorem Sites.corr {P Q : List Place} (h : Sites P π Q) (hd' : ∀ q r, parentOf Q q = some r → r < q) (ho : ∀ q r t, parentOf P q = some t → parentOf P r = some t → q < r → π q < π r) {a b : Nat} (ha : a < P.length) (hb : b < P.length) : ∀ n r, r < n → r < P.length → Access.corr Q (π a) (π b) (π r) = (Access.corr P a b r).map π ∧ ∀ x, Access.corr P a b r = some x → x < P.length
   | 0, _, hn, _ => absurd hn (Nat.not_lt_zero _)
   | n + 1, r, hn, hr => by
     by_cases e : r = a
     · subst e; rw [corr_self', corr_self']; exact ⟨rfl, fun x hx => by cases hx; exact hb⟩
-    · have e' : π r ≠ π a := fun h' => e (h.injP r hr a ha h')
-      cases hp : parentOf p.P r with
-      | none => rw [corr_none e hp, corr_none e' (by rw [h.parent hr, hp]; rfl)]; exact ⟨rfl, nofun⟩
+    · have e' : π r ≠ π a := fun h' => e (h.inj r hr a ha h')
+      cases hp : parentOf P r with
+      | none => rw [corr_none e hp, corr_none e' (by rw [h.parent r hr, hp]; rfl)]; exact ⟨rfl, nofun⟩
       | some t =>
-        have ht := h.down.2 r t hp
-        have htl : t < p.P.length := Nat.lt_trans ht hr
-        rw [corr_step h.down.2 e hp, corr_step (parents_before hk.1.1.2) e' (by rw [h.parent hr, hp]; rfl)]
-        obtain ⟨h₁, h₂⟩ := h.corr hk ha hb n t (by omega) htl
+        have ht := h.down r t hp
+        have htl : t < P.length := Nat.lt_trans ht hr
+        rw [corr_step h.down e hp, corr_step (hd') e' (by rw [h.parent r hr, hp]; rfl)]
+        obtain ⟨h₁, h₂⟩ := h.corr hd' ho ha hb n t (by omega) htl
         rw [h₁]
-        cases hc : Access.corr p.P a b t with
+        cases hc : Access.corr P a b t with
         | none => exact ⟨rfl, nofun⟩
         | some t' =>
           have ht' := h₂ t' hc
           simp only [Option.map_some, Option.bind_some]
-          rw [h.kids_eq ht', h.kids_eq htl, posIn_map fun x hx e => h.injP x (parent_in (mem_kids'.1 hx)) r hr e, List.getElem?_map]
+          rw [h.kids_eq ho ht', h.kids_eq ho htl, posIn_map fun x hx e => h.inj x (parent_in (mem_kids'.1 hx)) r hr e, List.getElem?_map]
           exact ⟨rfl, fun x hx => parent_in (mem_kids'.1 (List.mem_of_getElem? hx))⟩
 
 /-- Two roles have the same ordered shape in the state if they have it in the pattern (S1 §63.2). -/
-theorem Fit.sameShape (h : Fit p α π S c) (hk : KInvCA S) {a b : Nat} (ha : a < p.P.length) (hb : b < p.P.length) (hs : SameShape p.P a b) : SameShape S.P (π a) (π b) := by
+theorem Sites.sameShape {P Q : List Place} (h : Sites P π Q) (hd' : ∀ q r, parentOf Q q = some r → r < q) (ho : ∀ q r t, parentOf P q = some t → parentOf P r = some t → q < r → π q < π r) {a b : Nat} (ha : a < P.length) (hb : b < P.length) (hs : SameShape P a b) : SameShape Q (π a) (π b) := by
   obtain ⟨h₁, h₂⟩ := hs
   constructor
   · intro r _ hr
-    obtain ⟨k, rfl, hp⟩ := (h.part hk ha).1 hr
+    obtain ⟨k, rfl, hp⟩ := (h.part hd' ha).1 hr
     have := h₁ k (List.mem_range.2 hp.1) hp
-    obtain ⟨hc, hl⟩ := h.corr hk ha hb _ k (Nat.lt_succ_self _) hp.1
+    obtain ⟨hc, hl⟩ := h.corr hd' ho ha hb _ k (Nat.lt_succ_self _) hp.1
     rw [hc]
-    cases hx : Access.corr p.P a b k with
+    cases hx : Access.corr P a b k with
     | none => rw [hx] at this; exact this.elim
     | some x =>
       rw [hx] at this
-      show (Access.kids S.P (π x)).length = (Access.kids S.P (π k)).length
-      rw [h.kids_eq (hl x hx), h.kids_eq hp.1, List.length_map, List.length_map]; exact this
+      show (Access.kids Q (π x)).length = (Access.kids Q (π k)).length
+      rw [h.kids_eq ho (hl x hx), h.kids_eq ho hp.1, List.length_map, List.length_map]; exact this
   · intro z _ hz
-    obtain ⟨k, rfl, hp⟩ := (h.part hk hb).1 hz
+    obtain ⟨k, rfl, hp⟩ := (h.part hd' hb).1 hz
     obtain ⟨r, hr, h₃, h₄⟩ := h₂ k (List.mem_range.2 hp.1) hp
-    exact ⟨π r, List.mem_range.2 (h.lenP r h₃.1), (h.part hk ha).2 ⟨r, rfl, h₃⟩, by rw [(h.corr hk ha hb _ r (Nat.lt_succ_self _) h₃.1).1, h₄]; rfl⟩
+    exact ⟨π r, List.mem_range.2 (h.len r h₃.1), (h.part hd' ha).2 ⟨r, rfl, h₃⟩, by rw [(h.corr hd' ho ha hb _ r (Nat.lt_succ_self _) h₃.1).1, h₄]; rfl⟩
+
+/-- The parts of a role are, in this order, those of the pattern. -/
+theorem Fit.kids_eq (h : Fit p α π S c) {q : Nat} (hq : q < p.P.length) : Access.kids S.P (π q) = (Access.kids p.P q).map π := h.sites.kids_eq h.order hq
+
+/-- The correspondent of a part is a role, when the parts have one in the pattern. -/
+theorem Fit.corr (h : Fit p α π S c) (hk : KInvCA S) {a b : Nat} (ha : a < p.P.length) (hb : b < p.P.length) (n r : Nat) : r < n → r < p.P.length → Access.corr S.P (π a) (π b) (π r) = (Access.corr p.P a b r).map π ∧ ∀ x, Access.corr p.P a b r = some x → x < p.P.length :=
+  h.sites.corr (parents_before hk.1.1.2) h.order ha hb n r
+
+/-- Two roles have the same ordered shape in the state if they have it in the pattern (S1 §63.2). -/
+theorem Fit.sameShape (h : Fit p α π S c) (hk : KInvCA S) {a b : Nat} (ha : a < p.P.length) (hb : b < p.P.length) (hs : SameShape p.P a b) : SameShape S.P (π a) (π b) := h.sites.sameShape (parents_before hk.1.1.2) h.order ha hb hs
 
 /-- What a role owns, transitively and usable, is a role (S1 §40). -/
 theorem Fit.ownedIn (h : Fit p α π S c) (hk : KInvCA S) {a : Nat} (ha : a < p.P.length) {r : Nat} (hu : S.flat.Usable r) (ho : OwnedIn S.P (π a) r) : ∃ k, k < p.P.length ∧ r = π k ∧ OwnedIn p.P a k := by

@@ -251,8 +251,10 @@ import Ern.Corpus.ControlFlowForce
 import Ern.Corpus.ControlFlowForms
 import Ern.Corpus.ControlFlowFreed
 import Ern.Corpus.ControlFlowGlobal
+import Ern.Corpus.ControlFlowGranted
 import Ern.Corpus.ControlFlowHidden
 import Ern.Corpus.ControlFlowHosted
+import Ern.Corpus.ControlFlowImages
 import Ern.Corpus.ControlFlowInjected
 import Ern.Corpus.ControlFlowInstalled
 import Ern.Corpus.ControlFlowItems
@@ -270,6 +272,7 @@ import Ern.Corpus.ControlFlowOwners
 import Ern.Corpus.ControlFlowPaths
 import Ern.Corpus.ControlFlowPlaced
 import Ern.Corpus.ControlFlowPlay
+import Ern.Corpus.ControlFlowPlayed
 import Ern.Corpus.ControlFlowPointers
 import Ern.Corpus.ControlFlowEnvironments
 import Ern.Corpus.ControlFlowMovements
@@ -311,7 +314,9 @@ import Ern.Corpus.ControlFlowStages
 import Ern.Corpus.ControlFlowStatic
 import Ern.Corpus.ControlFlowStops
 import Ern.Corpus.ControlFlowStored
+import Ern.Corpus.ControlFlowStraight
 import Ern.Corpus.ControlFlowStructured
+import Ern.Corpus.ControlFlowTerms
 import Ern.Corpus.ControlFlowTogether
 import Ern.Corpus.ControlFlowTrial
 import Ern.Corpus.ControlFlowTries
