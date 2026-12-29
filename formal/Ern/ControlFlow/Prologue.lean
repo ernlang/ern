@@ -912,7 +912,7 @@ theorem site_installs {g : Sig} {s : Site Θ Empty} {K : List (Kont Θ Empty)} {
       (F.lodging σ.st.S.A.length σ.st.S.P.length) [] (F.steps σ.st.S.A.length σ.st.S.P.length t) σ' := by
   subst hac; subst hsig
   obtain ⟨hres, hbd, hfit⟩ := entering_some.1 hent
-  have hF := (resolve_some hres).2.2.1
+  have hF := (resolve_some (select_some.1 hres).2.1).2.2.1
   obtain ⟨g₁, g₂, g₃, g₄, -, g₆⟩ := site_given hs hi hq hcur hbd hfit
   obtain ⟨q₀, hq₀, hu, hstk, -⟩ := hi.pos
   cases Option.some.inj (hq.symm.trans hq₀)
@@ -942,7 +942,7 @@ theorem site_installs {g : Sig} {s : Site Θ Empty} {K : List (Kont Θ Empty)} {
     · obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hb
       refine ⟨lt_of_getElem? (kept t ht).root.choose_spec.1, .inr ?_⟩
       obtain ⟨k, -, rfl⟩ := List.mem_map.1 ht; exact Nat.le_add_right ..
-  refine ⟨⟨σ.st.S.nF, (s.call F.sig).site, (s.call F.sig).fn, t.ceded F.sig, q.env, q.pay, F.delivery σ.st.S.A.length σ.st.S.P.length t, false⟩, rfl,
+  refine ⟨⟨σ.st.S.nF, (s.call F.sig).site, F.name, t.ceded F.sig, q.env, q.pay, F.delivery σ.st.S.A.length σ.st.S.P.length t, false⟩, rfl,
     controlLive_step (Ext.empty_lawful m) hi.live h, run_kInvCA (Ext.empty_lawful m) hdd (.cons h (.nil _)) hi.kernel, hsucc.2.2.2.2.1.trans hL,
     ⟨_, hq', ?_, ?_, .first rfl ?_ ?_⟩, ⟨σ.st.S.stk a.ctx, ?_⟩, fun b hb => (fresh b hb).1, ?_, ?_, kept, p₂, Extends.refl _, fun t ht _ => idle t ht, by rw [show σ'.st.V = σ.st.V from hsucc.2.2.2.1]; exact p₁, nofun⟩
   · obtain ⟨ph, env, pay, cur, k, n⟩ := q

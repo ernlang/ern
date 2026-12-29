@@ -73,7 +73,7 @@ def Delivery.demand (v : Delivery) : Demand Θ := .transfer v.a v.p v.r v.d
 
 /-- **The function `F` implements the use `e` of its contract, in the fact domain `D`** (B4.3; B4.6.1–2). The domain is private to the function: its facts can name the frame.
 
-* `pacts`, `rely`: the nested calls are judged against the table of the program, and the facts are stable under the interference that it allows;
+* `pacts`, `rely`: the nested calls are judged against the table of the program, its private associations included, and the facts are stable under the interference that it allows;
 * `derived`, `settled`, `closed`: the prologue and the body have a derivation, all their alternatives included (B4.5.1–3); no transfer leaves the body but its returns;
 * `arrives`: it starts from every state that the O6 can give, under the bindings of the callee and with a history that is this O6;
 * `owes`, `during`: each represented point satisfies the relation on the prefixes, on the history of the operations, those of the nested calls included;
@@ -82,7 +82,7 @@ def Delivery.demand (v : Delivery) : Demand Θ := .transfer v.a v.p v.r v.d
 * `ends`: at the normal exit, the delivery of the prepared result is legal, once, and gives a stable fact, from which the O7 is legal and gives the relation of the
   outcome. Without a result there is the O7 only (B4.6.1). -/
 structure Implements (T : Table Θ X) (E : Ext Θ X) (m : Mach) (F : Func Θ X) (e : Engaged Θ X) (D : Dom Θ X) (A : D.Fact) (Out : Outs D) (O : List D.Ob) : Prop where
-  pacts : D.pacts = T.pacts
+  pacts : D.pacts = T.pacts ∧ D.assoc = T.assoc
   rely : ∀ s s', T.rely e.ctx s s' → D.rely e.ctx s s'
   derived : Derives D E m e.ctx A (.run (F.code e.auth e.place e.args)) Out O
   settled : Settled D O
@@ -112,13 +112,13 @@ structure Verified (T : Table Θ X) (E : Ext Θ X) (m : Mach) (K : Pact Θ X) (F
   formed : F.Formed
   sited : Sited T.sigs F.body
   channeled : ∀ h ∈ K.sig.channel, ∃ s, F.Channeled h s
-  implements : ∀ c lam t st, Admits (Θ := Θ) K.sig c t st → K.pre lam c t st → KInvCA st.S →
+  implements : ∀ c lam t st, Admits (Θ := Θ) K.sig c t st → K.pre lam c t st → T.assoc F.name c t st → KInvCA st.S →
     ∃ D A Out O, Implements T E m F ⟨K, lam, c, t, st⟩ D A Out O
 
 /-! ## The third judgment -/
 
 /-- The table on which the entry of a program relies: that of its domain. -/
-def Dom.table (D : Dom Θ X) : Table Θ X := ⟨D.pacts, D.rely⟩
+def Dom.table (D : Dom Θ X) : Table Θ X := ⟨D.pacts, D.rely, D.assoc⟩
 
 /-- The entry of a program whose status has a channel returns as a function with this channel does (B5.1.1–3; B5.9.1): its code is the block of its returns, whose completions are those of the constructs, for the place that the status declares. -/
 def Program.Channeled (P : Program Θ X) : Prop := ∀ t ∈ P.status, ∀ h ∈ t.channel, h.Formed t.shape ∧ ∃ (T : ResultSlot Θ) (body : Plan Θ X), T.auth = t.a ∧ T.place = t.p ∧ P.entry = .block T.ret none body ∧

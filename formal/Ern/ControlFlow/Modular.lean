@@ -180,31 +180,36 @@ theorem admits_legal {K : Pact Θ Empty} {F : Func Θ Empty} {t : Entering} (hk 
   have hp : KPre c (.enter (t.ceded K.sig) F.frame : Demand Θ) st := (enter_checks hk (hF.frame_shape _)).2 h.check
   exact ⟨hp, h.encap _ hp, trivial⟩
 
-/-- What a derived control gives at a prepared call (B4.3, B4.4.2): the function that the machine enters is the verified one of the contract, for the same operands, and the
+/-- What a derived control gives at a prepared call (B4.3, B4.4.2; B6.12.4): the function that the machine enters, named or selected, is the verified one of the contract, its private association holds, for the same operands, and the
 premise of the rule holds in the current state. -/
-theorem call_point {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} (hT : D.pacts = T.pacts) (hv : TableOK T m P)
+theorem call_point {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} (hT : D.pacts = T.pacts ∧ D.assoc = T.assoc) (hv : TableOK T m P)
     (h : HoldsAt D (Ext.empty Θ) m c fr Out b q st) {cl : Call} (hc : q.cur = .run (.call cl)) :
-    ∃ (K : Pact Θ Empty) (F : Func Θ Empty) (t : Entering) (lam : K.Param) (B : D.Fact) (O₁ : Outs D), T.pacts cl.fn = some K ∧ Verified T (Ext.empty Θ) m K F ∧ P.entering q.env cl = some (F, t) ∧
+    ∃ (K : Pact Θ Empty) (F : Func Θ Empty) (t : Entering) (lam : K.Param) (B : D.Fact) (O₁ : Outs D), T.pacts F.name = some K ∧ T.assoc F.name c t st ∧ Verified T (Ext.empty Θ) m K F ∧ P.entering q.env cl = some (F, t) ∧
       Admits (Θ := Θ) K.sig c t st ∧ K.pre lam c t st ∧ (∀ h, K.during lam c t st h → D.due (extend h (layersAt b q.kont))) ∧
       (∀ h, K.halts lam c t st h .trap → D.stops (extend h (layersAt b q.kont)) .trap) ∧
       (∀ i h st', K.sig.Gives t st' i → K.post lam c t st i h st' → K.Settles lam c t st i h st' → D.γ B c (extend h (layersAt b q.kont)) ⟨q.env, q.pay, st'⟩) ∧ Kept D c B ∧ O₁ none = some B ∧
       AcceptsAt D (Ext.empty Θ) m c fr Out O₁ q.kont := by
   obtain ⟨K, A, B, O₁, hK, hp, hok, -, hB, hO, hk⟩ := holdsAt_call h hc
-  obtain ⟨F, hF, hV⟩ := hv _ _ (hT ▸ hK)
-  obtain ⟨t, ht, had, lam, hpre, h₁, h₂, h₃⟩ := hok _ _ hp
-  exact ⟨K, F, t, lam, B, O₁, hT ▸ hK, hV, entering_some.2 ⟨hF, ht, by rw [hV.sig]; exact had.fits⟩, had, hpre, h₁, h₂, h₃, hB, hO, hk⟩
+  obtain ⟨t, ht, ⟨f, hf, hKf, has⟩, had, lam, hpre, h₁, h₂, h₃⟩ := hok _ _ hp
+  obtain ⟨F, hF, hV⟩ := hv _ _ (hT.1 ▸ hKf)
+  obtain rfl := (resolve_some hF).2.1
+  have hs : cl.fn.presents F.sig := by
+    cases hfn : cl.fn with
+    | code => trivial
+    | held d s => rw [hfn] at hK; exact hV.sig.trans hK
+  exact ⟨K, F, t, lam, B, O₁, hT.1 ▸ hKf, hT.2 ▸ has, hV, entering_some.2 ⟨select_some.2 ⟨hf, hF, hs⟩, ht, by rw [hV.sig]; exact had.fits⟩, had, hpre, h₁, h₂, h₃, hB, hO, hk⟩
 
 theorem callersOf_frame {X : Type} {I : Invocation} {k : List (Kont Θ X)} : callersOf (.frame I :: k) = .frame I :: k := rfl
 
 /-- **Each request is legal, and no represented one fails** (B1.2, B2.1.4, B4.3, B4.6.1): the operations of the plans, the O6 of the calls with the actual private frame, the final O4
 and the O7 of the invocations. Only the O7 of the epilogue of the program is apart. The request is examined whether it can be followed by a step or not. -/
-theorem stands_request (hT : D₀.pacts = T.pacts) (hv : TableOK T m P) (hk : KInvCA st.S) (h : Stands T m c D₀ Out₀ os q st) (hu : q.phase.User) {r : Req Θ Empty}
+theorem stands_request (hT : D₀.pacts = T.pacts ∧ D₀.assoc = T.assoc) (hv : TableOK T m P) (hk : KInvCA st.S) (h : Stands T m c D₀ Out₀ os q st) (hu : q.phase.User) {r : Req Θ Empty}
     (hr : request P q = some r) (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) :
     (reqIface (Ext.empty Θ)).Legal c r st ∧ ∀ d, r = .core d → ¬ Fails c d st := by
-  have call : ∀ {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} {cl : Call}, D.pacts = T.pacts → HoldsAt D (Ext.empty Θ) m c fr Out b q st →
+  have call : ∀ {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} {cl : Call}, D.pacts = T.pacts ∧ D.assoc = T.assoc → HoldsAt D (Ext.empty Θ) m c fr Out b q st →
       q.cur = .run (.call cl) → (reqIface (Ext.empty Θ)).Legal c r st ∧ ∀ d, r = .core d → ¬ Fails c d st := by
     intro D fr Out b cl hT h hc
-    obtain ⟨K, F, t, lam, B, O₁, -, hV, hen, had, -⟩ := call_point hT hv h hc
+    obtain ⟨K, F, t, lam, B, O₁, -, -, hV, hen, had, -⟩ := call_point hT hv h hc
     rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨cl', t', h, he, rfl⟩ | ⟨_, _, h, -⟩ <;>
       rw [hc] at h <;> cases h
     rw [hen] at he; cases he
@@ -281,20 +286,20 @@ theorem waits_sent {e : Engaged Θ Empty} {I : Invocation} {k : List (Kont Θ Em
 
 /-- An entry of a callee starts its activation above the caller, which waits (B4.4.2, phase 6; B4.5.1). -/
 theorem enters_stands {K : Pact Θ Empty} {F : Func Θ Empty} {t : Entering} {lam : K.Param} {I : Invocation} {k : List (Kont Θ Empty)} {o : Obs} {w : Edge × Option LVal}
-    (hk : KInvCA st.S) (hV : Verified T (Ext.empty Θ) m K F) (had : Admits (Θ := Θ) K.sig c t st) (hpre : K.pre lam c t st)
+    (hk : KInvCA st.S) (hV : Verified T (Ext.empty Θ) m K F) (had : Admits (Θ := Θ) K.sig c t st) (hpre : K.pre lam c t st) (has : T.assoc F.name c t st)
     (ho : Adm m (.enter (t.ceded F.sig) F.frame : Demand Θ) st o) (hs : Succ c (.enter (t.ceded F.sig) F.frame : Demand Θ) st o w st')
     (hq : q'.cur = .run (F.code st.S.A.length st.S.P.length t)) (he : q'.env = F.env st.S.A.length st.S.P.length t) (hy : q'.pay = none) (hkont : q'.kont = .frame I :: k)
     (hI : Delimits T F ⟨K, lam, c, t, st⟩ I) (hsent : I.sent = false)
     (hw : Waits T m c D₀ Out₀ ⟨K, lam, c, t, st⟩ I k [Rec.of c (.enter (t.ceded F.sig) F.frame) o st st'] os) :
     Stands T m c D₀ Out₀ ((⟨K, lam, c, t, st⟩, [Rec.of c (.enter (t.ceded F.sig) F.frame) o st st']) :: os) q' st' := by
-  obtain ⟨D, A, Out, O, hi⟩ := hV.implements c lam t st had hpre hk
+  obtain ⟨D, A, Out, O, hi⟩ := hV.implements c lam t st had hpre has hk
   refine .body hi rfl (by rw [hkont]; rfl) hI hsent ?_ hw
   unfold HoldsAt; rw [hq, he, hy, hkont]
   exact ⟨A, Out, O, hi.derived, hi.settled, hi.arrives o w st' ho hs, trivial, .refl _⟩
 
 /-- **A successful request keeps the relation** (B1.7, B4.3, B4.6.1), with its operation in each open history: that of a plan, the O6 of a call, the delivery, or the O7 of an
 invocation, after which the caller resumes with the relation of the outcome. -/
-theorem stands_op (hT : D₀.pacts = T.pacts) (hv : TableOK T m P) (hk : KInvCA st.S) (h : Stands T m c D₀ Out₀ os q st) (hu : q.phase.User) {d : Demand Θ}
+theorem stands_op (hT : D₀.pacts = T.pacts ∧ D₀.assoc = T.assoc) (hv : TableOK T m P) (hk : KInvCA st.S) (h : Stands T m c D₀ Out₀ os q st) (hu : q.phase.User) {d : Demand Θ}
     (hr : request P q = some (.core d)) (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) {o : Obs} {w : Edge × Option LVal} (ho : Adm m d st o)
     (hs : Succ c d st o w st') :
     ∃ os', Turns c d (Rec.of c d o st st') st st' os os' ∧ Stands T m c D₀ Out₀ os' (resumeDone P q w.1 w.2) st' := by
@@ -314,21 +319,21 @@ theorem stands_op (hT : D₀.pacts = T.pacts) (hv : TableOK T m P) (hk : KInvCA 
     · exact absurd h (h₁ cl)
     · exact absurd ⟨I, k, h'⟩ (h₂ h)
   -- a call
-  have call : ∀ {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} {cl : Call}, D.pacts = T.pacts → HoldsAt D (Ext.empty Θ) m c fr Out b q st →
+  have call : ∀ {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} {cl : Call}, D.pacts = T.pacts ∧ D.assoc = T.assoc → HoldsAt D (Ext.empty Θ) m c fr Out b q st →
       q.cur = .run (.call cl) → (∀ {e : Engaged Θ Empty} {B : D.Fact} {O₁ : Outs D} {I : Invocation}, I.env = q.env → I.pay = q.pay →
         (∀ h, e.During h → D.due (extend h (layersAt b q.kont))) → (∀ h, e.Halts h .trap → D.stops (extend h (layersAt b q.kont)) .trap) →
         (∀ i h st', e.Gives st' i → e.Post i h st' → D.γ B c (extend h (layersAt b q.kont)) ⟨q.env, q.pay, st'⟩) → Kept D c B → O₁ none = some B →
         AcceptsAt D (Ext.empty Θ) m c fr Out O₁ q.kont → Waits T m c D₀ Out₀ e I q.kont [Rec.of c d o st st'] (logged (Rec.of c d o st st') os)) →
       ∃ os', Turns c d (Rec.of c d o st st') st st' os os' ∧ Stands T m c D₀ Out₀ os' (resumeDone P q w.1 w.2) st' := by
     intro D fr Out b cl hT h hc hwait
-    obtain ⟨K, F, t, lam, B, O₁, hK, hV, hen, had, hpre, h₁, h₂, h₃, hB, hO, hacc⟩ := call_point hT hv h hc
+    obtain ⟨K, F, t, lam, B, O₁, hK, has, hV, hen, had, hpre, h₁, h₂, h₃, hB, hO, hacc⟩ := call_point hT hv h hc
     rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ | ⟨cl', t', h, he, hd⟩ | ⟨_, _, h, -⟩ <;>
       rw [hc] at h <;> cases h
     rw [hen] at he; cases he; cases hd
     refine ⟨_, .opens (e := ⟨K, lam, c, t, st⟩) (F := F) rfl rfl rfl had hpre, ?_⟩
     have hres : resumeDone P q w.1 w.2 = q.call cl (F, t) st.S.nF st.S.A.length st.S.P.length := by rw [hw]; exact ctl_call hu hc hen
     rw [hres]
-    exact enters_stands (I := ⟨st.S.nF, cl.site, cl.fn, t.ceded F.sig, q.env, q.pay, F.delivery st.S.A.length st.S.P.length t, false⟩) (k := q.kont) hk hV had hpre ho hs rfl rfl rfl
+    exact enters_stands (I := ⟨st.S.nF, cl.site, F.name, t.ceded F.sig, q.env, q.pay, F.delivery st.S.A.length st.S.P.length t, false⟩) (k := q.kont) hk hV had hpre has ho hs rfl rfl rfl
       rfl ⟨rfl, rfl, hK, by rw [hV.sig]⟩ rfl (hwait rfl rfl h₁ h₂ (fun i h st' hg hp => h₃ i h st' hg hp.1 hp.2) hB hO hacc)
   cases h with
   | entry h₁ h₂ =>
@@ -474,7 +479,7 @@ theorem stands_halts (h : Stands T m c D₀ Out₀ os q st) (ht : q.cur = .run .
 /-- **What the plan of the current invocation asks is disciplined for its result authority** (B4.6.2), with declared routes, before the request is known to be legal: the operations, the
 units, their ends, those of the deferred actions, and the calls. -/
 theorem stands_heeds {e : Engaged Θ Empty} {h : Past Θ Empty} (hv : TableOK T m P) (hs : Stands T m c D₀ Out₀ ((e, h) :: os) q st) {k : Ask Θ Empty}
-    (hk : q.cur.ask P = some k) {d : Nat × Nat} (hd : d ∈ e.args.dest) : ∃ Rs, Disciplined d.1 (st.S.view c) q.env k Rs := by
+    (hk : q.cur.ask P q.env = some k) {d : Nat × Nat} (hd : d ∈ e.args.dest) : ∃ Rs, Disciplined d.1 (st.S.view c) q.env k Rs := by
   cases hs with
   | @body _ _ F D A Out O I K _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ =>
     subst h₂
@@ -493,10 +498,13 @@ theorem stands_heeds {e : Engaged Θ Empty} {h : Past Θ Empty} (hv : TableOK T 
           exact ⟨Rs, hg _ _ hp⟩
         · exact z.elim
       | call cl =>
-        obtain ⟨K₁, B, hK, -, -, hcl⟩ := hl
-        obtain ⟨F₁, hF₁, hV⟩ := hv _ _ (h₁.pacts ▸ hK)
-        obtain ⟨F₂, hF₂, rfl⟩ := Option.map_eq_some_iff.1 (show (P.resolve cl.fn).map _ = some k from hk)
-        cases hF₁.symm.trans hF₂
+        obtain ⟨K₁, B, -, -, -, hcl⟩ := hl
+        obtain ⟨_, -, ⟨f, hf, hK, -⟩, -⟩ := (hcl (hd' hdis)).1 _ _ hp
+        obtain ⟨F₁, hF₁, hV⟩ := hv _ _ (h₁.pacts.1 ▸ hK)
+        obtain ⟨F₂, hF₂, rfl⟩ := Option.map_eq_some_iff.1 (show (P.select env cl.fn).map _ = some k from hk)
+        obtain ⟨g₁, g₂, -⟩ := select_some.1 hF₂
+        cases hf.symm.trans g₁
+        cases hF₁.symm.trans g₂
         obtain ⟨Rs, hg⟩ := (hcl (hd' hdis)).2 F₁.frame
         exact ⟨Rs, by rw [hV.sig]; exact hg _ _ hp⟩
       | _ => cases hk

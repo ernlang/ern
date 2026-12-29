@@ -35,7 +35,7 @@ def quitting (may : Bool) : Pact Θc Empty where
   post _ c _ st _ _ st' := Settled Θc st c [] (fun _ => False) st'
 
 def pacts₅ (may : Bool) (f : Nat) : Option (Pact Θc Empty) := if f = 1 then some (quitting may) else none
-abbrev table₅ (may : Bool) : Table Θc Empty := ⟨pacts₅ may, fun _ s s' => s' = s⟩
+abbrev table₅ (may : Bool) : Table Θc Empty := { pacts := pacts₅ may, rely := fun _ s s' => s' = s }
 
 /-- The domain of an entry that permits a stop, if `may`. -/
 abbrev stopping (may : Bool) : Dom Θc Empty := domOf (pacts₅ may) (· = []) (fun _ => True) (fun _ _ => may = true) fun _ _ _ _ => True
@@ -62,9 +62,9 @@ theorem quits_codes (h₀ : Calm st₀) : Derives (uses (pacts₅ true) (use₅'
 
 /-- **`quits` is verified against the contract that permits its stop** (B4.3). -/
 theorem quits_verified (m : Mach) : Verified (table₅ true) (Ext.empty Θc) m (quitting true) quits := by
-  refine ⟨rfl, by decide, .trap, nofun, fun c lam t st had hpre hk => ?_⟩
+  refine ⟨rfl, by decide, .trap, nofun, fun c lam t st had hpre _ hk => ?_⟩
   obtain ⟨rfl, hcalm⟩ := hpre
-  refine ⟨uses (pacts₅ true) (use₅' true c st), T₀ st c, one fun _ => False, [], rfl, fun _ _ h => h, quits_codes hcalm, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_,
+  refine ⟨uses (pacts₅ true) (use₅' true c st), T₀ st c, one fun _ => False, [], ⟨rfl, rfl⟩, fun _ _ h => h, quits_codes hcalm, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_,
     fun L h hm hd => hd h hm, fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
   · replace hs : Succ c (.enter [] quits.frame : Demand Θc) st o w st' := hs
     obtain ⟨g₁, g₂, -⟩ := enters (T := fun _ => False) (F := quits) (by decide) (n := 1) rfl rfl (by decide) hcalm hs
@@ -86,7 +86,7 @@ theorem quit_derived (m : Mach) (may : Bool) : Derives (stopping may) (Ext.empty
   rintro L pt ⟨rfl, hsi⟩
   have hsi : Since Θc (b₁ 1) 0 [1] (· = 0) pt.st := hsi
   have hs := hsi.calm
-  refine ⟨⟨[], [], none⟩, rfl, ⟨⟨.refl _, nofun, rfl, rfl⟩, nofun, nofun, ?_, fun s hp => encap_of_no_entry hs.lib hp⟩, (), ⟨rfl, hs⟩, fun _ _ => trivial, fun h hi => hi.1, fun i h st' _ hp _ => ⟨rfl, ?_⟩⟩
+  refine ⟨⟨[], [], none⟩, rfl, ⟨_, rfl, rfl, trivial⟩, ⟨⟨.refl _, nofun, rfl, rfl⟩, nofun, nofun, ?_, fun s hp => encap_of_no_entry hs.lib hp⟩, (), ⟨rfl, hs⟩, fun _ _ => trivial, fun h hi => hi.1, fun i h st' _ hp _ => ⟨rfl, ?_⟩⟩
   · exact enter_check (ps := []) hs (by rw [hsi.stack]; nofun) hsi.top nofun
   · exact since_call (b₁_calm (v := 1) (by decide)).quiet hsi hp nofun fun _ _ h => h.elim
 

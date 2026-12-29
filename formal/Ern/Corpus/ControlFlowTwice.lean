@@ -374,8 +374,8 @@ theorem crosses_code (hG : Given st₀ c r D) (hv : v < 100) (hdst : Destined st
       exact crosses_ends hG o₅ a₅ (by unfold outcomeOf; rw [ite_eq_right hv0]; exact kp₅ 3 (by decide) _ f) _ _ _
 
 /-- **`crosses` is verified against its contract** (B4.3; B5.6.1), for every state of the caller that the contract accepts, on both machines. -/
-theorem crosses_verified {pacts : Nat → Option (Pact Θc Empty)} : Verified ⟨pacts, fun _ s s' => s' = s⟩ (Ext.empty Θc) m crossing crosses := by
-  refine ⟨rfl, crosses_formed, Plan.CallFree.sited (by decide), fun h hh => by cases hh; exact ⟨_, crosses_channeled⟩, fun c v t st had hpre hk => ?_⟩
+theorem crosses_verified {pacts : Nat → Option (Pact Θc Empty)} : Verified { pacts := pacts, rely := fun _ s s' => s' = s } (Ext.empty Θc) m crossing crosses := by
+  refine ⟨rfl, crosses_formed, Plan.CallFree.sited (by decide), fun h hh => by cases hh; exact ⟨_, crosses_channeled⟩, fun c v t st had hpre _ hk => ?_⟩
   obtain ⟨r, D, rfl, hv, hr, hstk, hc, hb, hi⟩ := hpre
   have hd := had.result _ rfl
   have hG : Given st c r D := ⟨hr, hstk, hc, (hd.usable hr.kernel).1, hi, by obtain ⟨_, ⟨⟨y, hy, -⟩⟩, -⟩ := hd.auth; exact lt_of_getElem? hy⟩
@@ -587,7 +587,7 @@ theorem twice_accepted (m : Mach) : SafeAccepted (dom table noResult) (Ext.empty
     obtain ⟨l₁, k₁⟩ := round h₀ (D := 0) (v := 1) (by decide) rfl (by decide)
     refine ⟨_, rfl, l₁, ok, fun o w st₁ _ hs₁ => ⟨trivial, ?_⟩⟩
     obtain ⟨rfl, a₁, p₁, f₁⟩ := k₁ o w st₁ hs₁
-    refine ⟨crossing, _, rfl, rfl, a₁, fun _ => ok, (show crossing.Param from (1 : Nat)), p₁, fun _ => id, fun i h st₂ _ hpost _ => ?_⟩
+    refine ⟨crossing, _, ⟨_, rfl, rfl⟩, rfl, a₁, fun _ => ok, (show crossing.Param from (1 : Nat)), p₁, fun _ => id, fun i h st₂ _ hpost _ => ?_⟩
     have b₁ := f₁ i h st₂ hpost
     obtain ⟨l₂, k₂⟩ := b₁.reads (m := m) (k := 0) (v := 2) (by decide) rfl (by decide)
     refine ⟨_, rfl, l₂, ok, fun o w st₃ ho₃ hs₃ => ⟨trivial, ?_⟩⟩
@@ -595,7 +595,7 @@ theorem twice_accepted (m : Mach) : SafeAccepted (dom table noResult) (Ext.empty
     obtain ⟨l₃, k₃⟩ := round b₁ (D := 1) (v := 0) (by decide) rfl (by decide)
     refine ⟨_, rfl, l₃, ok, fun o w st₄ _ hs₄ => ⟨trivial, ?_⟩⟩
     obtain ⟨rfl, a₄, p₄, f₄⟩ := k₃ o w st₄ hs₄
-    refine ⟨crossing, _, rfl, rfl, a₄, fun _ => ok, (show crossing.Param from (0 : Nat)), p₄, fun _ => id, fun i h st₅ _ hpost _ => ?_⟩
+    refine ⟨crossing, _, ⟨_, rfl, rfl⟩, rfl, a₄, fun _ => ok, (show crossing.Param from (0 : Nat)), p₄, fun _ => id, fun i h st₅ _ hpost _ => ?_⟩
     have b₂ := f₄ i h st₅ hpost
     obtain ⟨l₅, k₅⟩ := b₂.reads (m := m) (k := 1) (v := 7) (by decide) rfl (by decide)
     refine ⟨_, rfl, l₅, ok, fun o w st₆ ho₆ hs₆ => ⟨trivial, ?_⟩⟩

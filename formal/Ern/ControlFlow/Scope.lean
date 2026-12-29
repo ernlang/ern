@@ -388,7 +388,7 @@ theorem op_move {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {
       obtain ⟨hg, hbd, hft⟩ := entering_some.1 ht
       obtain ⟨ph, env, pay, cur, k, n⟩ := q
       simp only at hcur; subst hcur
-      exact .call hu (resolve_some hg).2.2.1 hbd hft
+      exact .call hu (resolve_some (select_some.1 hg).2.1).2.2.1 hbd hft
     · rw [outRel_core hout, show opEvent q st.S o _ = none by simp [opEvent, hcur]]
       refine Eq.subst (motive := fun x => Move Θ X q none x) (ctl_back hu hcur hk).symm ?_
       obtain ⟨ph, env, pay, cur, k', n⟩ := q

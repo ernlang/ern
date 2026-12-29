@@ -378,7 +378,7 @@ theorem recurs (hG : Given st₀ c b x r D) : Derives (dom (use c b x r D st₀)
         have hl : l < st₀.S.P.length := hl
         omega
     have hstk : st.S.stk c ≠ [] := by rw [hB.since.stack]; nofun
-    refine ⟨⟨[(0, .desig b' x)], [], some (r', st₀.S.P.length + 1)⟩, ?_, admits_pair hB.since.calm hstk htop hc hB.cell hA₁ hA₂ ⟨by omega, by omega⟩ hd, (),
+    refine ⟨⟨[(0, .desig b' x)], [], some (r', st₀.S.P.length + 1)⟩, ?_, ⟨_, rfl, rfl, trivial⟩, admits_pair hB.since.calm hstk htop hc hB.cell hA₁ hA₂ ⟨by omega, by omega⟩ hd, (),
       ⟨b', x, r', st₀.S.P.length + 1, rfl, hB.since.calm, ?_, hc, hB.cell, hi, hG.asked.atomic, by omega, hB.holds⟩, ?_, fun h hi => hi.elim, ?_⟩
     · show Call.bound env ((again 10 11).call asks) = _
       simp [Call.bound, Site.call, again, Site.yielded, Site.modeOf, asks, capture, desigsOf, Opd.eval, h13, h15, LVal.desig?]
@@ -546,7 +546,7 @@ theorem verified_of {m : Mach} {F : Func Θa Empty} (hsig : F.sig = asks) (hF : 
       Derives (dom (use c b x r D st₀)) (Ext.empty Θa) m c A (.run (F.code st₀.S.A.length st₀.S.P.length ⟨[(0, .desig b x)], [], some (r, D)⟩)) (one (P₅ st₀ c b r D)) [] ∧
       ∀ o w st, Succ c (.enter [b, r] F.frame : Demand Θa) st₀ o w st → A ⟨F.env st₀.S.A.length st₀.S.P.length ⟨[(0, .desig b x)], [], some (r, D)⟩, none, st⟩) :
     Verified table (Ext.empty Θa) m answers F := by
-  refine ⟨hsig, hF, hsi, nofun, fun c lam t st had hpre hk => ?_⟩
+  refine ⟨hsig, hF, hsi, nofun, fun c lam t st had hpre _ hk => ?_⟩
   obtain ⟨b, x, r, D, hA⟩ := hpre
   obtain rfl := hA.args
   have hG : Given st c b x r D := by
@@ -556,7 +556,7 @@ theorem verified_of {m : Mach} {F : Func Θa Empty} (hsig : F.sig = asks) (hF : 
     rw [yl]; exact (hls x).2 (hA.observed.mem.2 rfl)
   obtain ⟨A, hj, hst⟩ := H hG
   have hced : (⟨[(0, .desig b x)], [], some (r, D)⟩ : Entering).ceded F.sig = [b, r] := by rw [hsig]; rfl
-  refine ⟨dom (use c b x r D st), A, one (P₅ st c b r D), [], rfl, fun _ _ h => h, hj, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
+  refine ⟨dom (use c b x r D st), A, one (P₅ st c b r D), [], ⟨rfl, rfl⟩, fun _ _ h => h, hj, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
     fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
   · refine ⟨⟨_, rfl, (during_iff _).2 fun t _ rc hrc => ?_⟩, hst o w st' (by unfold Engaged.enter at hs; rw [← hced]; exact hs)⟩
     rw [List.mem_singleton.1 hrc]

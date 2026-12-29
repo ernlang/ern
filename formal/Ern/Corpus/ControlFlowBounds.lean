@@ -177,7 +177,7 @@ end
 def tiedTo (F : Func Θc Empty) : Program Θc Empty := based 1 2 deskEnv tiedPlan [F]
 
 /-- **The caller is accepted with every function that is verified against the contract**, since it reads this contract only (B4.3). -/
-theorem tied_accepted {m : Mach} {F : Func Θc Empty} (hn : F.name = 1) (hV : Verified ⟨pacts₄, fun _ s s' => s' = s⟩ (Ext.empty Θc) m freeing F) : SafeAccepted (tops pacts₄) (Ext.empty Θc) m (tiedTo F) := by
+theorem tied_accepted {m : Mach} {F : Func Θc Empty} (hn : F.name = 1) (hV : Verified { pacts := pacts₄, rely := fun _ s s' => s' = s } (Ext.empty Θc) m freeing F) : SafeAccepted (tops pacts₄) (Ext.empty Θc) m (tiedTo F) := by
   have r₁ : (tiedTo F).resolve 1 = some F := by
     unfold Program.resolve
     rw [show ((tiedTo F).funs.filter fun g => decide (g.name = 1)) = [F] by simp [tiedTo, based, hn]]
@@ -194,7 +194,7 @@ theorem tied_accepted {m : Mach} {F : Func Θc Empty} (hn : F.name = 1) (hV : Ve
     refine hV.sited.mono fun f g hg => ?_
     by_cases hf : f = 1
     · subst f; cases hg; exact s₁
-    · rw [show Table.sigs ⟨pacts₄, _⟩ f = none by simp [Table.sigs, pacts₄, hf]] at hg; cases hg
+    · rw [show Table.sigs { pacts := pacts₄, rely := fun _ s s' => s' = s } f = none by simp [Table.sigs, pacts₄, hf]] at hg; cases hg
   · unfold pacts₄ at hK
     split at hK
     · cases hK; subst f; exact ⟨F, r₁, hV⟩
@@ -226,7 +226,7 @@ theorem attach_breaks (m : Mach) : ∃ h σ, Run (Step (tiedTo attach) (Ext.empt
 
 /-- **An actual surviving dependency that the bound omits invalidates the contract** (B4.7.2, "Each outcome's bound must cover actual dependencies"; S1 §79): with a verification of `attach` against the empty
 bound, its caller would be accepted, and an accepted program asks for nothing illegal. -/
-theorem attach_unverified (m : Mach) : ¬ Verified ⟨pacts₄, fun _ s s' => s' = s⟩ (Ext.empty Θc) m freeing attach := by
+theorem attach_unverified (m : Mach) : ¬ Verified { pacts := pacts₄, rely := fun _ s s' => s' = s } (Ext.empty Θc) m freeing attach := by
   intro hV
   obtain ⟨h, σ, hr, ha, -, hn, -⟩ := attach_breaks m
   unfold Asks at ha
@@ -272,11 +272,11 @@ theorem loose_codes (h₀ : Calm st₀) : Derives (uses pacts₄ (use₄ c a q b
   exact ⟨rfl, since_step (wΘ_dd _) h₀.quiet hsi hs trivial hact nofun nofun, fun d hd => hl d ((succ_live hs d).1 hd)⟩
 
 /-- **The function without the O5 is verified against the contract with the empty bound** (B4.7.2). -/
-theorem loose_verified (m : Mach) : Verified ⟨pacts₄, fun _ s s' => s' = s⟩ (Ext.empty Θc) m freeing loose := by
-  refine ⟨rfl, by decide, .skip, nofun, fun c lam t st had hpre hk => ?_⟩
+theorem loose_verified (m : Mach) : Verified { pacts := pacts₄, rely := fun _ s s' => s' = s } (Ext.empty Θc) m freeing loose := by
+  refine ⟨rfl, by decide, .skip, nofun, fun c lam t st had hpre _ hk => ?_⟩
   obtain ⟨a, q, b, x, hT⟩ := hpre
   obtain rfl := hT.args
-  refine ⟨uses pacts₄ (use₄ c a q b x st), N₀ st c a b, one (N₁ st c a b), [], rfl, fun _ _ h => h, loose_codes hT.calm, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_,
+  refine ⟨uses pacts₄ (use₄ c a q b x st), N₀ st c a b, one (N₁ st c a b), [], ⟨rfl, rfl⟩, fun _ _ h => h, loose_codes hT.calm, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_,
     fun L h hm hd => hd h hm, fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
   · replace hs : Succ c (.enter [a, b] loose.frame : Demand Θc) st o w st' := hs
     obtain ⟨g₁, g₂, -⟩ := enters (T := fun _ => False) (F := loose) (by decide) (n := 1) rfl rfl (by decide) hT.calm hs
@@ -305,7 +305,7 @@ def either : Allowance := fun s x => s = .place 2 ∧ (x = .anchor 5 ∨ x = .an
 
 /-- **A bound with alternatives asks for no dependency** (B4.7.2, "Alternative sources in a bound create neither simultaneous authorities nor fictitious O5 requests"): the function that attaches nothing is
 verified against the bound with two sources, by the derivation of the empty bound. -/
-theorem either_loose (m : Mach) : Verified ⟨pacts₄, fun _ s s' => s' = s⟩ (Ext.empty Θc) m (tying.bounded fun _ _ _ _ _ => either) loose :=
+theorem either_loose (m : Mach) : Verified { pacts := pacts₄, rely := fun _ s s' => s' = s } (Ext.empty Θc) m (tying.bounded fun _ _ _ _ _ => either) loose :=
   verified_larger (B := fun _ _ _ _ _ _ _ => False) (fun _ _ _ _ _ _ _ h => h.elim) (loose_verified m)
 
 /-- The transition is an O5. -/
@@ -376,7 +376,7 @@ theorem records_pre : ∀ (h : List (Config (Ctl Θc Empty) × Act Θc Empty)) (
 
 /-- **An undeclared effect on a prefix violates the contract, and no return is needed to tell it** (B4.3, "Prefix effects"; B4.7.2): the relation on the prefixes is that of `attach`, whose defect is in
 the bound of its return; here an operation acts on an old leaf, before any outcome to which a bound would apply. -/
-theorem spill_unverified (m : Mach) : ¬ Verified ⟨pacts₄, fun _ s s' => s' = s⟩ (Ext.empty Θc) m freeing spill := by
+theorem spill_unverified (m : Mach) : ¬ Verified { pacts := pacts₄, rely := fun _ s s' => s' = s } (Ext.empty Θc) m freeing spill := by
   intro hV
   have key : (playing (tiedTo spill) m 0 36 (tiedTo spill).init).map (fun σ => decide (Spills (tiedTo spill) σ ∧ Ready (tiedTo spill) m 0 .none σ ∧ 2 ∈ region σ.st.S 2 ∧
       OptP ((advance (tiedTo spill) 0 .none σ).2.Q 0) (fun q => q.phase = .entry ∧ q.calls = [2]) False)) = some true := by cases m <;> decide +kernel

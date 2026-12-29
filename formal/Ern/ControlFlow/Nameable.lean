@@ -710,15 +710,15 @@ theorem Call.bound_in {env : Env} (he : EnvIn R O env) {c : Call} (hc : ∀ o �
   obtain ⟨vs, hv, h⟩ := Option.bind_eq_some_iff.1 h
   obtain ⟨is, hi, h⟩ := Option.bind_eq_some_iff.1 h
   have h₁ : ∀ v ∈ vs, v.2.Inside R := fun v hv' =>
-    (capture_in he (fun e he => hc e.2 (List.mem_append_left _ (List.mem_map_of_mem he))) hv v hv').2
-  have h₂ := desigsOf_in he (fun o ho => hc o (List.mem_append_right _ (List.mem_append_left _ ho))) hi
+    (capture_in he (fun e he => hc e.2 (List.mem_append_right _ (List.mem_append_left _ (List.mem_map_of_mem he)))) hv v hv').2
+  have h₂ := desigsOf_in he (fun o ho => hc o (List.mem_append_right _ (List.mem_append_right _ (List.mem_append_left _ ho)))) hi
   split at h
   · cases h; exact ⟨h₁, h₂, nofun⟩
   · rename_i d hd
     obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.1 h
     refine ⟨h₁, h₂, fun e he' => ?_⟩
     cases he'
-    exact Opd.Inside.desig he (hc d (List.mem_append_right _ (List.mem_append_right _ (by rw [hd]; exact .head _)))) hu
+    exact Opd.Inside.desig he (hc d (List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _ (by rw [hd]; exact .head _))))) hu
 
 theorem Entering.Inside.ceded {t : Entering} (h : t.Inside R) (g : Sig) : ∀ a ∈ t.ceded g, R.auth a := by
   intro a ha
@@ -1059,10 +1059,15 @@ private theorem inside_rebase (ha : ∀ i, R₀.auth i → R.auth (a + i)) (hp :
     intro _ _ hO hq o ho
     simp only [Call.opds, Call.rebase, List.mem_append, List.mem_map, List.map_map, Function.comp_apply, Option.mem_toList,
       Option.map_eq_some_iff] at ho
-    rcases ho with ⟨e, he, rfl⟩ | ⟨e, he, rfl⟩ | ⟨e, he, rfl⟩
-    · exact opd hO (hq e.2 (List.mem_append_left _ (List.mem_map_of_mem he)))
-    · exact opd hO (hq e (List.mem_append_right _ (List.mem_append_left _ he)))
-    · exact opd hO (hq e (List.mem_append_right _ (List.mem_append_right _ (by simpa using he))))
+    rcases ho with ho | ⟨e, he, rfl⟩ | ⟨e, he, rfl⟩ | ⟨e, he, rfl⟩
+    · have : ∃ e, c.fn.opd? = some e ∧ o = e.rebase a p := by
+        cases hf : c.fn <;> rw [hf] at ho <;> cases ho
+        exact ⟨_, rfl, rfl⟩
+      obtain ⟨e, he, rfl⟩ := this
+      exact opd hO (hq e (List.mem_append_left _ (by simpa using he)))
+    · exact opd hO (hq e.2 (List.mem_append_right _ (List.mem_append_left _ (List.mem_map_of_mem he))))
+    · exact opd hO (hq e (List.mem_append_right _ (List.mem_append_right _ (List.mem_append_left _ he))))
+    · exact opd hO (hq e (List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _ (by simpa using he)))))
 
 theorem Plan.Inside.rebase (ha : ∀ i, R₀.auth i → R.auth (a + i)) (hp : ∀ j, R₀.place j → R.place (p + j)) (hO : O₀.At O a p) :
     ∀ {q : Plan Θ X}, q.Inside R₀ O₀ → (q.rebase a p).Inside R O := fun hq => inside_rebase ha hp hO hq
@@ -1177,7 +1182,7 @@ theorem done_in {P : Program Θ X} {K : List (Kont Θ X)} {q : Ctl Θ X} (hu : q
     · rename_i t f a p ht
       obtain ⟨hl, hpl⟩ := hcall _ _ rfl ht f a p rfl
       have hent := entering_some.1 ht
-      have hg := (resolve_some hent.1).2.2.1
+      have hg := (resolve_some (select_some.1 hent.1).2.1).2.2.1
       have hin := Call.bound_in he hc hent.2.1
       exact .inl ⟨.frame _ :: M, K', rfl, hK, Func.env_in (fun k _ hk => hpl.designate hg hk) hin, nofun, Func.code_in hg hl hpl hin,
         ⟨he, hp, Func.delivery_in hg hpl hin⟩, hk⟩

@@ -990,10 +990,15 @@ def Head.ren : Head Θ X → Head Θ X
   | .fin e => .fin (e.ren f)
   | .ext x os => .ext x (os.map (·.ren f))
 
+/-- A renamed designation of a function: a name of the interface is kept, and an operand is renamed. -/
+def Callee.ren : Callee → Callee
+  | .code g => .code g
+  | .held d s => .held (d.ren f) s
+
 /-- A renamed call: its operands and its destination. The function, its parameters and its site are names of the interface, which
 the renaming of a caller keeps. -/
 def Call.ren (c : Call) : Call :=
-  { c with args := c.args.map fun e => (e.1, e.2.ren f), implicit := c.implicit.map (·.ren f), dest := c.dest.map (·.ren f) }
+  { c with fn := c.fn.ren f, args := c.args.map fun e => (e.1, e.2.ren f), implicit := c.implicit.map (·.ren f), dest := c.dest.map (·.ren f) }
 
 /-- The renamed plan: its names, its registration sites and its scopes (P26). The labels of its blocks are kept. -/
 def Plan.ren : Plan Θ X → Plan Θ X

@@ -660,9 +660,9 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
           have : ∀ y, opd.name? = some y → y ∈ s.fixed := fun y hy => by
             unfold Site.fixed
             rcases hopd with ⟨w, hw, rfl⟩ | ⟨t, hm, rfl⟩ | ⟨t, hm, rfl⟩
-            · exact List.mem_append_left _ (List.mem_filterMap.2 ⟨w, hw, hy⟩)
-            · exact List.mem_append_right _ (List.mem_append_left _ (List.mem_filterMap.2 ⟨t, hm, hy⟩))
-            · exact List.mem_append_right _ (List.mem_append_right _ (List.mem_filterMap.2 ⟨t, by simpa using hm, hy⟩))
+            · exact List.mem_append_right _ (List.mem_append_left _ (List.mem_filterMap.2 ⟨w, hw, hy⟩))
+            · exact List.mem_append_right _ (List.mem_append_right _ (List.mem_append_left _ (List.mem_filterMap.2 ⟨t, hm, hy⟩)))
+            · exact List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _ (List.mem_filterMap.2 ⟨t, by simpa using hm, hy⟩)))
           cases opd with
           | lit => trivial
           | var y' | nth y' _ => exact fun e => hfix (e ▸ this y' rfl)
@@ -866,9 +866,9 @@ theorem Site.names_of {g : Sig} {s : Site Θ Empty} {R : IdSet} (hs : s.Formed g
     · exact List.mem_append_left _ (List.mem_flatMap.2 ⟨w, hw, List.mem_cons_self ..⟩)
     · exact List.mem_append_right _ (List.mem_map_of_mem hw)
   · by_cases hc : Site.modeOf g w = some .copy
-    · have : w.opd ∈ (s.call g).opds := List.mem_append_left _ (by
+    · have : w.opd ∈ (s.call g).opds := List.mem_append_right _ (List.mem_append_left _ (by
         refine List.mem_map.2 ⟨(w.param, Site.yielded g w), List.mem_map.2 ⟨w, hw, rfl⟩, ?_⟩
-        simp only [Site.yielded, hc])
+        simp only [Site.yielded, hc]))
       exact hcall _ this
     · have hr : Site.reserve g w = some (.derive w.opd .observe) := by
         unfold Site.reserve; split

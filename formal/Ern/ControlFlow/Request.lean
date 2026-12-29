@@ -214,13 +214,39 @@ structure Sig where
   endSelf : Bool := false
 deriving DecidableEq, Repr
 
-/-- A call at the end of its preparation (B4.4.2, phase 6): its site, the resolved function, the operands in the textual
+/-- What a call designates (B4.4.1; B6.6.2, step 1; B6.12.1; B6.14.1): a function of the program; or the function that a designation of code selects, presented under the public signature `sig`. The content of a designation of code is the name of the function: it is bound before the preparation, and read again by nothing. -/
+inductive Callee where
+  | code (f : Nat)
+  | held (d : Opd) (sig : Sig)
+deriving DecidableEq, Repr
+
+instance {n : Nat} : OfNat Callee n := ⟨.code n⟩
+instance : Coe Nat Callee := ⟨.code⟩
+
+/-- The name of the designated function, under the bindings of the caller: absent if the operand is unbound or is no designation of code. -/
+def Callee.target (env : Env) : Callee → Option Nat
+  | .code f => some f
+  | .held d _ => (d.eval env).bind LVal.one?
+
+/-- The signature of the function is the one that the site presents (B6.12.1; B6.13.1). A function that is named has its own. -/
+def Callee.presents : Callee → Sig → Prop
+  | .code _, _ => True
+  | .held _ s, g => g = s
+
+instance (f : Callee) (g : Sig) : Decidable (f.presents g) := by cases f <;> unfold Callee.presents <;> infer_instance
+
+/-- The operand that designates the code, if there is one. -/
+def Callee.opd? : Callee → Option Opd
+  | .code _ => none
+  | .held d _ => some d
+
+/-- A call at the end of its preparation (B4.4.2, phase 6): its site, the designated function, the operands in the textual
 order of the site, each with the parameter to which it is associated, the implicit accesses in the declared order, and
 the destination of the result through its fresh authority. A named association changes the parameters of the operands, not
 their order (B4.4.1). -/
 structure Call where
   site : Nat := 0
-  fn : Nat
+  fn : Callee
   args : List (Nat × Opd) := []
   implicit : List Opd := []
   dest : Option Opd := none
@@ -624,8 +650,12 @@ def ScopeDecl.rebase (a p : Nat) (d : ScopeDecl) : ScopeDecl :=
 def ActDecl.rebase (a p : Nat) (d : ActDecl) : ActDecl :=
   { d with prep := d.prep.map fun e => (e.1, e.2.rebase a p), region := d.region.rebase a p }
 
+def Callee.rebase (a p : Nat) : Callee → Callee
+  | .code f => .code f
+  | .held d s => .held (d.rebase a p) s
+
 def Call.rebase (a p : Nat) (c : Call) : Call :=
-  { c with args := c.args.map fun e => (e.1, e.2.rebase a p), implicit := c.implicit.map (·.rebase a p)
+  { c with fn := c.fn.rebase a p, args := c.args.map fun e => (e.1, e.2.rebase a p), implicit := c.implicit.map (·.rebase a p)
            dest := c.dest.map (·.rebase a p) }
 
 def Head.rebase (a p : Nat) : Head Θ X → Head Θ X
@@ -802,10 +832,20 @@ def Program.resolve (P : Program Θ X) (f : Nat) : Option (Func Θ X) :=
   | [g] => if g.Formed then some g else none
   | _ => none
 
-/-- The resolved call of a prepared head under the bindings of its caller (B4.4.1–2). It is absent on a formation error: no
+/-- The function that a call designates under the bindings of its caller (B4.4.1; B6.6.2, step 1; B6.14.1): absent if the designation is no name of a formed function, or if this function has another signature than the one presented. -/
+def Program.select (P : Program Θ X) (env : Env) (f : Callee) : Option (Func Θ X) :=
+  (f.target env).bind fun n => (P.resolve n).bind fun g => if f.presents g.sig then some g else none
+
+@[simp] theorem select_code {P : Program Θ X} {env : Env} {f : Nat} : P.select env (.code f) = P.resolve f := by
+  show (P.resolve f).bind (fun g => if (Callee.code f).presents g.sig then some g else none) = _
+  cases P.resolve f with
+  | none => rfl
+  | some g => exact ite_eq_left trivial
+
+/-- The resolved call of a prepared head under the bindings of its caller (B4.4.1–2). It is absent on a formation error, and on a selection that finds no function: no
 request is formed, which is neither a rejection nor a failure (B1.2). -/
 def Program.entering (P : Program Θ X) (env : Env) (c : Call) : Option (Func Θ X × Entering) :=
-  (P.resolve c.fn).bind fun g => (c.bound env).bind fun t => if t.Fits g.sig then some (g, t) else none
+  (P.select env c.fn).bind fun g => (c.bound env).bind fun t => if t.Fits g.sig then some (g, t) else none
 
 /-- A resolved function is a declared one with this name, and the only one; it is formed. -/
 theorem resolve_some {P : Program Θ X} {f : Nat} {g : Func Θ X} (h : P.resolve f = some g) :
@@ -822,9 +862,22 @@ theorem resolve_some {P : Program Θ X} {f : Nat} {g : Func Θ X} (h : P.resolve
     · cases h
   · cases h
 
+/-- What a selection gives: the function that has the designated name, with the presented signature. -/
+theorem select_some {P : Program Θ X} {env : Env} {f : Callee} {g : Func Θ X} : P.select env f = some g ↔ f.target env = some g.name ∧ P.resolve g.name = some g ∧ f.presents g.sig := by
+  unfold Program.select
+  constructor
+  · intro h
+    obtain ⟨n, hn, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨g', hg, h⟩ := Option.bind_eq_some_iff.1 h
+    split at h
+    · cases h; obtain rfl := (resolve_some hg).2.1; exact ⟨hn, hg, by assumption⟩
+    · cases h
+  · rintro ⟨h₁, h₂, h₃⟩
+    rw [h₁, Option.bind_some, h₂, Option.bind_some, ite_eq_left h₃]
+
 /-- What a resolved call gives (B4.4.1): the function, the bound operands and their agreement with the signature. -/
 theorem entering_some {P : Program Θ X} {env : Env} {c : Call} {t : Func Θ X × Entering} :
-    P.entering env c = some t ↔ P.resolve c.fn = some t.1 ∧ c.bound env = some t.2 ∧ t.2.Fits t.1.sig := by
+    P.entering env c = some t ↔ P.select env c.fn = some t.1 ∧ c.bound env = some t.2 ∧ t.2.Fits t.1.sig := by
   unfold Program.entering
   constructor
   · intro h

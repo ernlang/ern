@@ -371,7 +371,7 @@ theorem facts_open {m : Mach} {σ : Config (Ctl Θc Empty)} (hf : EntryFacts σ)
   have hL : σ.st.L = ⟨[], []⟩ := by
     cases h : σ.st.L with
     | mk r a => rw [h] at hreg har; obtain rfl := List.isEmpty_iff.1 hreg; obtain rfl := List.isEmpty_iff.1 har; rfl
-  have hent : siteCall.entering q.env (outer.call blend.sig) = some (blend, operands) := entering_some.2 ⟨blend_resolved, hb, by decide⟩
+  have hent : siteCall.entering q.env (outer.call blend.sig) = some (blend, operands) := entering_some.2 ⟨select_code.trans blend_resolved, hb, by decide⟩
   obtain ⟨I, -, h⟩ := site_installs (m := m) (wΘ_dd _) outer_formed hi hq hcur hent rfl hL (advance_step (by cases m; exact h₂; exact h₁)) (advance_ctx ..)
     (operands_of_check hsrc) (by rw [hA, hP]; exact represented_of_check hrep)
   rw [hA, hP] at h

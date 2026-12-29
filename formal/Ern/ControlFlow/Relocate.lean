@@ -45,6 +45,8 @@ theorem ScopeDecl.spares_rebase {x : Nat} {d : ScopeDecl} : (d.rebase a p).Spare
   · have := h _ (Option.mem_map_of_mem _ hu); exact this
   · obtain ⟨u', hu', rfl⟩ := Option.map_eq_some_iff.1 (Option.mem_def.1 hu); exact h u' hu'
 
+theorem Callee.opd_rebase {f : Callee} : (f.rebase a p).opd? = f.opd?.map (·.rebase a p) := by cases f <;> rfl
+
 theorem Plan.avoids_rebase {x : Nat} : ∀ {q : Plan Θ X}, (q.rebase a p).Avoids x ↔ q.Avoids x
   | .skip | .trap => Iff.rfl
   | .op h _ q r => by
@@ -66,8 +68,10 @@ theorem Plan.avoids_rebase {x : Nat} : ∀ {q : Plan Θ X}, (q.rebase a p).Avoid
     · obtain ⟨e', he', rfl⟩ := List.mem_map.1 he; exact Opd.avoids_rebase.2 (H e' he')
   | .call c => by
     have : (c.rebase a p).opds = c.opds.map (·.rebase a p) := by
-      simp only [Call.opds, Call.rebase, List.map_append, List.map_map]
-      congr 1; congr 1; cases c.dest <;> rfl
+      simp only [Call.opds, Call.rebase, List.map_append, List.map_map, Callee.opd_rebase]
+      congr 1
+      · cases c.fn.opd? <;> rfl
+      · congr 1; congr 1; cases c.dest <;> rfl
     refine ⟨fun H o ho => Opd.avoids_rebase.1 (H _ (by rw [this]; exact List.mem_map_of_mem ho)), fun H o ho => ?_⟩
     rw [this] at ho; obtain ⟨o', ho', rfl⟩ := List.mem_map.1 ho; exact Opd.avoids_rebase.2 (H o' ho')
 
@@ -172,9 +176,17 @@ theorem Guarded.Formed.rebase {G : Guarded Θ X} (h : G.Formed) : (G.rebase a p)
 
 def Taken.rebase (a p : Nat) (t : Taken) : Taken := { t with opd := t.opd.rebase a p }
 
+theorem Callee.name_rebase {f : Callee} : (f.rebase a p).opd?.bind Opd.name? = f.opd?.bind Opd.name? := by
+  rw [Callee.opd_rebase]
+  cases f.opd? with
+  | none => rfl
+  | some o => exact Opd.name_rebase
+
+theorem Callee.signed_rebase {S : Nat → Option Sig} {f : Callee} {g : Sig} : (f.rebase a p).Signed S g ↔ f.Signed S g := by cases f <;> exact Iff.rfl
+
 /-- The site, placed in the frame. -/
 def Site.rebase (a p : Nat) (s : Site Θ X) : Site Θ X :=
-  { s with args := s.args.map (·.rebase a p), admission := s.admission.map (·.rebase a p), implicit := s.implicit.map (·.rebase a p), dest := s.dest.map (·.rebase a p) }
+  { s with fn := s.fn.rebase a p, args := s.args.map (·.rebase a p), admission := s.admission.map (·.rebase a p), implicit := s.implicit.map (·.rebase a p), dest := s.dest.map (·.rebase a p) }
 
 section
 variable {g : Sig} {s : Site Θ X}
@@ -280,12 +292,12 @@ theorem Site.Formed.rebase (h : s.Formed g) : (s.rebase a p).Formed g := by
   · show (s.dest.map _).isSome = _; rw [Option.isSome_map]; exact h₃
   · rw [Site.internal_rebase]
     unfold Site.fixed at h₅ ⊢
-    rw [himp, hdst, show (s.rebase a p).args = s.args.map (·.rebase a p) from rfl, hnames]; exact h₅
+    rw [show (s.rebase a p).fn = s.fn.rebase a p from rfl, Callee.name_rebase, himp, hdst, show (s.rebase a p).args = s.args.map (·.rebase a p) from rfl, hnames]; exact h₅
   · rw [Site.internal_rebase, Site.evals_rebase]
     intro w hw x hx
     obtain ⟨w', hw', rfl⟩ := List.mem_map.1 hw
     exact ⟨Plan.avoids_rebase.2 (h₆ w' hw' x hx).1, Plan.spares_rebase.2 (h₆ w' hw' x hx).2⟩
-  · rw [Site.evals_rebase, himp, hdst]
+  · rw [Site.evals_rebase, show (s.rebase a p).fn = s.fn.rebase a p from rfl, Callee.name_rebase, himp, hdst]
     intro w hw x hx
     obtain ⟨w', hw', rfl⟩ := List.mem_map.1 hw
     exact Plan.spares_rebase.2 (h₇ w' hw' x hx)
@@ -394,8 +406,8 @@ theorem Sited.rebase {S : Nat → Option Sig} {q : Plan Θ X} (h : Sited S q) : 
     rw [Site.evals_rebase] at hw
     obtain ⟨w', hw', rfl⟩ := List.mem_map.1 hw; exact h w' hw'
   induction h with
-  | site h₁ h₂ h₃ _ ih => rw [Site.plan_rebase]; exact .site h₁ h₂.rebase (Site.unbroken_rebase h₃) (evals ih)
-  | sealed h₁ h₂ h₃ _ ih => rw [Site.sealed_rebase]; exact .sealed h₁ h₂.rebase (Site.separate_rebase h₃) (evals ih)
+  | site h₁ h₂ h₃ _ ih => rw [Site.plan_rebase]; exact .site (Callee.signed_rebase.2 h₁) h₂.rebase (Site.unbroken_rebase h₃) (evals ih)
+  | sealed h₁ h₂ h₃ _ ih => rw [Site.sealed_rebase]; exact .sealed (Callee.signed_rebase.2 h₁) h₂.rebase (Site.separate_rebase h₃) (evals ih)
   | literal h₁ _ _ ih₁ ih₂ =>
     rw [Literal.followed_rebase]
     refine .literal h₁.rebase (fun f hf => ?_) ih₂

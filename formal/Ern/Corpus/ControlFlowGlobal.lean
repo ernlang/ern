@@ -57,7 +57,7 @@ def sets : Pact Θc Empty where
 
 /-- Both functions have this contract. -/
 def pacts₂ (f : Nat) : Option (Pact Θc Empty) := if f = 1 ∨ f = 2 then some sets else none
-abbrev table₂ : Table Θc Empty := ⟨pacts₂, fun _ s s' => s' = s⟩
+abbrev table₂ : Table Θc Empty := { pacts := pacts₂, rely := fun _ s s' => s' = s }
 
 /-- The use of the contract by a call that yields `b` on the leaf `G`. -/
 abbrev use₂ (c b G : Nat) (st₀ : Shared) : Engaged Θc Empty := ⟨sets, (), c, ⟨[], [(b, G)], none⟩, st₀⟩
@@ -141,7 +141,7 @@ theorem global_verified {F : Func Θc Empty} (hsig : F.sig = global) (hF : F.For
     (hsi : Sited table₂.sigs F.body) (henv : ∀ a p b G, F.env a p ⟨[], [(b, G)], none⟩ 10 = some (.desig b G))
     (H : ∀ {st₀ : Shared} {c b G : Nat} {u : Option Nat}, Had st₀ c b G u → Derives (uses pacts₂ (use₂ c b G st₀)) (Ext.empty Θc) m c (G₀ st₀ c b G u)
       (.run (F.code st₀.S.A.length st₀.S.P.length ⟨[], [(b, G)], none⟩)) (one (G₃ st₀ c b G)) []) : Verified table₂ (Ext.empty Θc) m sets F := by
-  refine ⟨hsig, hF, hsi, nofun, fun c lam t st had hpre hk => ?_⟩
+  refine ⟨hsig, hF, hsi, nofun, fun c lam t st had hpre _ hk => ?_⟩
   obtain ⟨b, G, u, hO⟩ := hpre
   obtain rfl := hO.args
   have hG : Had st c b G u := by
@@ -150,7 +150,7 @@ theorem global_verified {F : Func Θc Empty} (hsig : F.sig = global) (hF : F.For
     exact ⟨hO, ⟨hg.lent, hO.cell, hO.leaf⟩, had.check.callerLive⟩
   have hced : (⟨[], [(b, G)], none⟩ : Entering).ceded F.sig = [b] := by rw [hsig]; rfl
   have hdel : ∀ a p, F.delivery a p ⟨[], [(b, G)], none⟩ = none := fun a p => by unfold Func.delivery; rw [hsig]; rfl
-  refine ⟨uses pacts₂ (use₂ c b G st), G₀ st c b G u, one (G₃ st c b G), [], rfl, fun _ _ h => h, H hG, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
+  refine ⟨uses pacts₂ (use₂ c b G st), G₀ st c b G u, one (G₃ st c b G), [], ⟨rfl, rfl⟩, fun _ _ h => h, H hG, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
     fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB h pt hp => ?_⟩
   · replace hs : Succ c (.enter [b] F.frame : Demand Θc) st o w st' := by unfold Engaged.enter at hs; rw [← hced]; exact hs
     obtain ⟨g₁, g₂, g₃⟩ := enters (T := (· = G)) hF (n := 1) (by rw [hfr]; rfl) hlen (fun k hk => by

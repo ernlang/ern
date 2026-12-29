@@ -132,6 +132,7 @@ and the actions that are registered (B3.6.1). The first fields are those of `Fac
 body of a function (B4.3, B4.6.2):
 
 * `pacts`: the table of the resolved contracts. A call of a function without contract has no rule;
+* `assoc`: the private association of each function with the state that it receives (B6.1.1; B6.12.4), which the site of an indirect call checks for the function that it selects;
 * `due`: what the prefix of the operations of the activation owes, on its layers;
 * `stops`: the stops that are permitted at a point, apart from the exhaustion of the stack, which is always permitted (B5.7.1);
 * `guard`: the condition on what the plan asks, with its declared routes, before each request. -/
@@ -143,6 +144,7 @@ structure Dom (Θ : Contracts) (X : Type) where
   Holds : Ob → Prop
   Duty : Nat → X → List LVal → Shared → Out Θ X → Prop
   pacts : Nat → Option (Pact Θ X) := fun _ => none
+  assoc : Nat → Nat → Entering → Shared → Prop := fun _ _ _ _ => True
   due : List (Layer Θ X) → Prop := fun _ => True
   stops : List (Layer Θ X) → Halt → Prop := fun _ _ => True
   guard : Ask Θ X → Routes → Nat → Point → Prop := fun _ _ _ _ => True
@@ -202,10 +204,15 @@ def HeadOK (A : D.Fact) (h : Head Θ X) (x : Option Nat) (post : Edge → Option
     ∀ o w st', Adm m d pt.st o → Succ c d pt.st o w st' →
       ∃ B, post w.1 = some B ∧ D.γ B c (extend [Rec.of c d o pt.st st'] L) ⟨bind pt.env x w.2, pt.pay, st'⟩
 
+/-- The contract that a site relies on (B4.3; B6.12.4): that of the function that it names; or the one that it presents, whose signature is the presented one, for the function that it selects. -/
+def Presented : Callee → Pact Θ X → Prop
+  | .code f, K => D.pacts f = some K
+  | .held _ s, K => K.sig = s
+
 /-- **The premise of a call** (B4.3, DS-B4-1; B4.4.2, phase 6; B4.6.1, step 5), against the contract `K` of its function only. On each represented point, that whose O6 would be refused
 included:
 
-* the operands are bound: anything else is a formation error; they agree with the public signature, each binding holds, and the O6 is legal by its public check
+* the operands are bound: anything else is a formation error; the function that is named or selected has the contract `K`, and its private association holds in this state (B6.12.4; B6.14.1); they agree with the public signature, each binding holds, and the O6 is legal by its public check
   (`Admits`);
 * for some logical parameters, fixed for the invocation, the precondition holds;
 * each prefix of the callee gives a prefix that the caller owes, its operations being appended to the history; and each `trap` of the callee is permitted here. The exhaustion of the
@@ -214,7 +221,7 @@ included:
   bindings and payload and in the suspended layers: the alternatives are all judged, and the caller learns the actual one from its own read. Nothing is
   assumed of the facts that the callee has invalidated. -/
 def CallOK (A : D.Fact) (cl : Call) (K : Pact Θ X) (B : D.Fact) : Prop := ∀ L pt, D.γ A c L pt →
-  ∃ t, cl.bound pt.env = some t ∧ Admits (Θ := Θ) K.sig c t pt.st ∧ ∃ lam, K.pre lam c t pt.st ∧
+  ∃ t, cl.bound pt.env = some t ∧ (∃ f, cl.fn.target pt.env = some f ∧ D.pacts f = some K ∧ D.assoc f c t pt.st) ∧ Admits (Θ := Θ) K.sig c t pt.st ∧ ∃ lam, K.pre lam c t pt.st ∧
     (∀ h, K.during lam c t pt.st h → D.due (extend h L)) ∧ (∀ h, K.halts lam c t pt.st h .trap → D.stops (extend h L) .trap) ∧
     ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → K.Settles lam c t pt.st i h st' → D.γ B c (extend h L) ⟨pt.env, pt.pay, st'⟩
 
@@ -330,7 +337,7 @@ inductive Derives : D.Fact → Code Θ X → Outs D → List D.Ob → Prop where
         (e = none → v = none) ∧ D.γ B c L ⟨pt.env, v, pt.st⟩) →
       Derives A (.run (.exit w e)) Out []
   | trap {A : D.Fact} {Out : Outs D} : Kept D c A → (∀ L pt, D.γ A c L pt → D.stops L .trap) → Derives A (.run .trap) Out []
-  | call {A B : D.Fact} {cl : Call} {K : Pact Θ X} {Out : Outs D} {O : List D.Ob} : Kept D c A → Kept D c B → D.pacts cl.fn = some K → Out none = some B →
+  | call {A B : D.Fact} {cl : Call} {K : Pact Θ X} {Out : Outs D} {O : List D.Ob} : Kept D c A → Kept D c B → Presented D cl.fn K → Out none = some B →
       (Settled D O → CallOK D c A cl K B ∧ ∀ s, Watched D c A (.call cl K.sig s)) → Derives A (.run (.call cl)) Out O
   | edge {A : D.Fact} {w : Option Way} {p q : Plan Θ X} {Out : Outs D} {o : List D.Ob} : Kept D c A →
       Derives A (.run q) Out o → Derives A (.run (.edge w p q)) Out o
@@ -436,7 +443,7 @@ def Last (A : D.Fact) (Out : Outs D) (O : List D.Ob) : Code Θ X → Prop
       ∀ L pt, D.γ A c L pt → ∃ v, (∀ o, e = some o → o.eval pt.env = v ∧ v ≠ none) ∧
         (e = none → v = none) ∧ D.γ B c L ⟨pt.env, v, pt.st⟩
   | .run .trap => ∀ L pt, D.γ A c L pt → D.stops L .trap
-  | .run (.call cl) => ∃ K B, D.pacts cl.fn = some K ∧ Kept D c B ∧ Out none = some B ∧ (Settled D O → CallOK D c A cl K B ∧ ∀ s, Watched D c A (.call cl K.sig s))
+  | .run (.call cl) => ∃ K B, Presented D cl.fn K ∧ Kept D c B ∧ Out none = some B ∧ (Settled D O → CallOK D c A cl K B ∧ ∀ s, Watched D c A (.call cl K.sig s))
   | .run (.edge _ _ q) => Derives D E m c A (.run q) Out O
   | .run (.intro x e) => ∃ B, Kept D c B ∧ Out none = some B ∧
       (Settled D O → ∀ L pt, D.γ A c L pt → ∃ v L', e.eval pt.env = some v ∧
@@ -849,7 +856,7 @@ theorem holdsAt_tau {fr : Prop} {Out : Outs D} {b : List (Layer Θ X)} (hb : Gro
 /-- What the invariant gives at a prepared call (B4.3): the contract of the function, the premise of its rule at this point, and the rest of the evaluation from the fact of the
 continuation. -/
 theorem holdsAt_call {fr : Prop} {Out : Outs D} {b : List (Layer Θ X)} {q : Ctl Θ X} {st : Shared} {cl : Call} (h : HoldsAt D E m c fr Out b q st)
-    (hc : q.cur = .run (.call cl)) : ∃ (K : Pact Θ X) (A B : D.Fact) (O₁ : Outs D), D.pacts cl.fn = some K ∧ D.γ A c (layersAt b q.kont) ⟨q.env, q.pay, st⟩ ∧
+    (hc : q.cur = .run (.call cl)) : ∃ (K : Pact Θ X) (A B : D.Fact) (O₁ : Outs D), Presented D cl.fn K ∧ D.γ A c (layersAt b q.kont) ⟨q.env, q.pay, st⟩ ∧
       CallOK D c A cl K B ∧ (∀ s, Watched D c A (.call cl K.sig s)) ∧ Kept D c B ∧ O₁ none = some B ∧ AcceptsAt D E m c fr Out O₁ q.kont := by
   unfold HoldsAt at h; rw [hc] at h
   obtain ⟨_, _, _, hj, hd, hp, hk⟩ := h
@@ -1089,7 +1096,8 @@ theorem holds_tau {Out : Outs D} {q q' : Ctl Θ X} {st : Shared} (h : Holds D E 
 /-- Without contract, no call is derived. -/
 theorem holds_call {Out : Outs D} {q : Ctl Θ X} {st : Shared} {cl : Call} (hN : ∀ f, D.pacts f = none) (h : Holds D E m c Out q st)
     (hc : q.cur = .run (.call cl)) : False := by
-  obtain ⟨K, _, _, _, hK, -⟩ := holdsAt_call h hc
+  obtain ⟨K, _, _, _, -, hp, hok, -⟩ := holdsAt_call h hc
+  obtain ⟨_, -, ⟨f, -, hK, -⟩, -⟩ := hok _ _ hp
   rw [hN] at hK; cases hK
 
 variable (D) in
@@ -1100,12 +1108,14 @@ def Unbound (P : Program Θ X) : Prop := ∀ f, D.pacts f = none ∨ P.resolve f
 theorem holds_uncalled {P : Program Θ X} {Out : Outs D} {q : Ctl Θ X} {st : Shared} (hN : Unbound D P) (h : Holds D E m c Out q st)
     (hu : q.phase.User) {r : Req Θ X} (hr : request P q = some r) (cl : Call) : q.cur ≠ .run (.call cl) := by
   intro hc
-  obtain ⟨K, _, _, _, hK, -⟩ := holdsAt_call h hc
-  rcases hN cl.fn with h' | h'
+  obtain ⟨K, _, _, _, -, hp, hok, -⟩ := holdsAt_call h hc
+  obtain ⟨_, -, ⟨f, hf, hK, -⟩, -⟩ := hok _ _ hp
+  rcases hN f with h' | h'
   · rw [h'] at hK; cases hK
   · rcases request_user hu hr with ⟨_, _, _, _, h, -⟩ | ⟨-, h, -⟩ | ⟨_, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩ | ⟨_, _, _, h, -⟩ |
       ⟨cl', t, h, he, -⟩ | ⟨_, _, h, -⟩ <;> rw [hc] at h <;> cases h
-    simp [Program.entering, h'] at he
+    obtain ⟨h₁, h₂, -⟩ := select_some.1 (entering_some.1 he).1
+    cases h₁.symm.trans hf; rw [h'] at h₂; cases h₂
 
 theorem holds_ending {Out : Outs D} {q : Ctl Θ X} {st : Shared} (h : Holds D E m c Out q st)
     (hc : q.cur = .run .skip) (he : q.Ending) : False :=
@@ -1290,7 +1300,7 @@ structure Assured (D : Dom Θ X) (E : Ext Θ X) (m : Mach) (P : Program Θ X) (c
 /-- The control is not stuck on a local head (B1.7): without a local step it issues a request, is at a stop, at a call that has a contract, at an exit of the whole plan, or at a
 transfer that leaves its invocation, which has then a fact. -/
 theorem holdsAt_local {P : Program Θ X} {fr : Prop} {Out : Outs D} {b : List (Layer Θ X)} (hb : Grounded b) {q : Ctl Θ X} {st : Shared} (hg : HoldsAt D E m c fr Out b q st)
-    (hu : q.phase.User) (ht : tauStep q = none) : (∃ r, request P q = some r) ∨ q.cur = .run .trap ∨ (∃ cl K, q.cur = .run (.call cl) ∧ D.pacts cl.fn = some K) ∨
+    (hu : q.phase.User) (ht : tauStep q = none) : (∃ r, request P q = some r) ∨ q.cur = .run .trap ∨ (∃ cl K, q.cur = .run (.call cl) ∧ ∃ f, cl.fn.target q.env = some f ∧ D.pacts f = some K) ∨
       (q.kont = [] ∧ (q.cur = .run .skip ∨ ∃ w, q.cur = .leave w)) ∨ ∃ w I k, q.cur = .leave w ∧ q.kont = .frame I :: k ∧ fr ∧ ∃ B, Out (some w) = some B := by
   obtain ⟨ph, env, pay, cur, k, nx⟩ := q
   have ht₀ := ht
@@ -1358,7 +1368,10 @@ theorem holdsAt_local {P : Program Θ X} {fr : Prop} {Out : Outs D} {b : List (L
         | frame I => cases ph <;> first | exact hu.elim | exact .inl ⟨_, rfl⟩
         | _ => cases ht
     | seq | loop | block | edge => cases ht
-    | call cl => obtain ⟨K, _, hK, -⟩ := hl; exact .inr (.inr (.inl ⟨cl, K, rfl, hK⟩))
+    | call cl =>
+      obtain ⟨K, _, -, -, -, hok⟩ := hl
+      obtain ⟨_, -, ⟨f, hf, hK, -⟩, -⟩ := (hok hd).1 _ _ hp
+      exact .inr (.inr (.inl ⟨cl, K, rfl, f, hf, hK⟩))
     | scope d p =>
       have := (tauStep_iff.2 ⟨hu, .inl ⟨d, p, rfl, rfl⟩⟩).symm.trans ht₀
       cases this
@@ -1412,7 +1425,7 @@ theorem holds_assured {P : Program Θ X} (hN : ∀ f, D.pacts f = none) {Out : O
   · rcases holdsAt_local (P := P) (.inl rfl) hg hu ht with h | h | ⟨cl, K, -, h⟩ | h | ⟨_, _, _, -, -, h, -⟩
     · exact .inl h
     · exact .inr (.inl h)
-    · rw [hN] at h; cases h
+    · obtain ⟨_, -, h⟩ := h; rw [hN] at h; cases h
     · exact .inr (.inr h)
     · exact h.elim
   · obtain ⟨ph, env, pay, cur, k, nx⟩ := q

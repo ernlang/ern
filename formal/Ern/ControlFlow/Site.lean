@@ -150,7 +150,7 @@ order; the preparation of the resources of the entry, none by default (B4.4.2, p
 the implicit accesses in the declared order; and the destination of the result. -/
 structure Site (Θ : Contracts) (X : Type) where
   site : Nat := 0
-  fn : Nat
+  fn : Callee
   args : List (Written Θ X) := []
   admission : Option (Plan Θ X) := none
   implicit : List Taken := []
@@ -279,7 +279,7 @@ def Head.opds : Head Θ X → List Opd
   | .fin (.release d) | .fin (.endV d) => [d]
 
 /-- The operands of a call. -/
-def Call.opds (c : Call) : List Opd := c.args.map (·.2) ++ (c.implicit ++ c.dest.toList)
+def Call.opds (c : Call) : List Opd := c.fn.opd?.toList ++ (c.args.map (·.2) ++ (c.implicit ++ c.dest.toList))
 
 /-- The plan reads the name `x` nowhere, its registered actions and its closings included: what `x` designates is out of the reach of
 its names. It says nothing of what a chain of authorities could reach. -/
@@ -318,7 +318,7 @@ namespace Site
 variable (g : Sig) (s : Site Θ X)
 
 /-- The names that the fixed designations and the prepared contents of a site read (B4.4.1). -/
-def fixed : List Nat := s.args.filterMap (·.opd.name?) ++ (s.implicit.filterMap (·.opd.name?) ++ s.dest.toList.filterMap (·.opd.name?))
+def fixed : List Nat := (s.fn.opd?.bind Opd.name?).toList ++ (s.args.filterMap (·.opd.name?) ++ (s.implicit.filterMap (·.opd.name?) ++ s.dest.toList.filterMap (·.opd.name?)))
 
 /-- The formation of a site for the signature `g` (B4.3; B4.4.1; B3.2.1):
 
@@ -332,7 +332,7 @@ def Formed : Prop :=
   ((s.args.map (·.param)).Perm (List.range g.params.length) ∧ s.implicit.length = g.implicit.length ∧ s.dest.isSome = g.result.isSome) ∧
     s.internal.Nodup ∧ (∀ x ∈ s.internal, x ∉ s.fixed) ∧
     (∀ w ∈ s.evals, ∀ x ∈ s.internal, w.eval.Avoids x ∧ w.eval.Spares x) ∧
-    (∀ w ∈ s.evals, ∀ x ∈ s.implicit.filterMap (·.opd.name?) ++ s.dest.toList.filterMap (·.opd.name?), w.eval.Spares x) ∧
+    (∀ w ∈ s.evals, ∀ x ∈ (s.fn.opd?.bind Opd.name?).toList ++ (s.implicit.filterMap (·.opd.name?) ++ s.dest.toList.filterMap (·.opd.name?)), w.eval.Spares x) ∧
     s.evals.Pairwise fun w w' => ∀ x ∈ w.opd.name?, w'.eval.Spares x
 
 instance : Decidable (s.Formed g) := by unfold Formed; infer_instance
@@ -446,12 +446,17 @@ instance : Decidable L.Formed := decidable_of_iff
 
 end Literal
 
+/-- The signature that a site uses for its elaboration (B4.4.1; B6.12.4): the public one of the function that it names, or the one that it presents. -/
+def Callee.Signed (S : Nat → Option Sig) : Callee → Sig → Prop
+  | .code f, g => S f = some g
+  | .held _ s, g => g = s
+
 /-- Every call of a plan is the end of the elaboration of a formed site, for the public signatures `S` of the functions
 (B4.4.1–2), and a literal is a formed one (B5.4.1). It is a derivation, since the plan alone does not say where a site starts: a bare `Plan.call` has none. A site whose operands a transfer can leave while a reservation is due has
 the withdrawals of B4.4.3 and B5.5.3 on this transfer. -/
 inductive Sited (S : Nat → Option Sig) : Plan Θ X → Prop where
-  | site {s : Site Θ X} {g : Sig} : S s.fn = some g → s.Formed g → s.Unbroken g → (∀ w ∈ s.evals, Sited S w.eval) → Sited S (s.plan g)
-  | sealed {s : Site Θ X} {g : Sig} : S s.fn = some g → s.Formed g → Separate (s.early g) → (∀ w ∈ s.evals, Sited S w.eval) → Sited S (s.sealed g)
+  | site {s : Site Θ X} {g : Sig} : s.fn.Signed S g → s.Formed g → s.Unbroken g → (∀ w ∈ s.evals, Sited S w.eval) → Sited S (s.plan g)
+  | sealed {s : Site Θ X} {g : Sig} : s.fn.Signed S g → s.Formed g → Separate (s.early g) → (∀ w ∈ s.evals, Sited S w.eval) → Sited S (s.sealed g)
   | literal {L : Literal Θ X} {C : Plan Θ X} : L.Formed → (∀ f ∈ L.fields, Sited S f.eval) → Sited S C → Sited S (L.followed C)
   | skip : Sited S .skip
   | trap : Sited S .trap

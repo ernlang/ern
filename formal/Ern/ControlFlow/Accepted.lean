@@ -143,7 +143,7 @@ theorem modular_step (hdd : DDSound Θ.ks.toK) (hT : D₀.table = T) (hv : Table
             cases P.status
             · exact .inl rfl
             · exact .inr (.inr rfl)
-          · obtain ⟨os', ht, hst⟩ := stands_op rfl hv hi.kernel hg hu hr hx ho hs
+          · obtain ⟨os', ht, hst⟩ := stands_op ⟨rfl, rfl⟩ hv hi.kernel hg hu hr hx ho hs
             refine ⟨os', ⟨hl', hk', hreg', fun q' hq' => .inl ?_⟩, .own hrec (by have := hrec ▸ ht; exact this)⟩
             rw [hself q' hq']
             have hph := (resume_phase (P := P) hu (request_skip hr hx) (.done w.1 w.2)).1
@@ -239,12 +239,12 @@ structure Modular (T : Table Θ Empty) (P : Program Θ Empty) (c : Nat) (rs : Li
   local_ : tauStep q = none → (∃ r, request P q = some r) ∨ q.cur = .run .trap ∨ (q.kont = [] ∧ (q.cur = .run .skip ∨ ∃ w, q.cur = .leave w))
 
 /-- The user code of a judged control is not stuck on a local head (B1.7, B4.3). -/
-theorem stands_local (hT : D₀.pacts = T.pacts) (hv : TableOK T m P) {os : List (OpenCall Θ)} {q : Ctl Θ Empty} {st : Shared} (h : Stands T m c D₀ Out₀ os q st) (hu : q.phase.User)
+theorem stands_local (hT : D₀.pacts = T.pacts ∧ D₀.assoc = T.assoc) (hv : TableOK T m P) {os : List (OpenCall Θ)} {q : Ctl Θ Empty} {st : Shared} (h : Stands T m c D₀ Out₀ os q st) (hu : q.phase.User)
     (ht : tauStep q = none) : (∃ r, request P q = some r) ∨ q.cur = .run .trap ∨ (q.kont = [] ∧ (q.cur = .run .skip ∨ ∃ w, q.cur = .leave w)) := by
-  have call : ∀ {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} {cl : Call}, D.pacts = T.pacts → HoldsAt D (Ext.empty Θ) m c fr Out b q st →
+  have call : ∀ {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} {cl : Call}, D.pacts = T.pacts ∧ D.assoc = T.assoc → HoldsAt D (Ext.empty Θ) m c fr Out b q st →
       q.cur = .run (.call cl) → ∃ r, request P q = some r := by
     intro D fr Out b cl hT h hc
-    obtain ⟨K, F, t, lam, B, O₁, -, hV, hen, -⟩ := call_point hT hv h hc
+    obtain ⟨K, F, t, lam, B, O₁, -, -, hV, hen, -⟩ := call_point hT hv h hc
     obtain ⟨ph, env, pay, cur, k, nx⟩ := q
     simp only at hc hen; subst hc
     cases ph <;> first | exact hu.elim | exact ⟨_, by simp only [request, hen]; rfl⟩
@@ -316,15 +316,15 @@ theorem stands_named {os : List (OpenCall Θ)} {q : Ctl Θ Empty} {st : Shared} 
 theorem holding_modular (hv : TableOK D₀.table m P) {σ : Config (Ctl Θ Empty)} {rs : List (Rec Θ Empty)} {os : List (OpenCall Θ)} (hi : Holding D₀.table m c D₀ Out₀ σ os)
     (ht : Tracked c rs os) {q : Ctl Θ Empty} (hq : σ.Q c = some q) (hu : q.phase.User) : Modular D₀.table P c rs σ q os := by
   rcases hi.stands q hq with ⟨-, hg⟩ | ⟨h | h | h, -⟩
-  · refine ⟨fun d hr hx => (stands_request rfl hv hi.kernel hg hu hr hx).1, fun d hr => ?_, ?_, stands_frames hg, stands_named hg, ht.actual, stands_during hg, stands_local rfl hv hg hu⟩
+  · refine ⟨fun d hr hx => (stands_request ⟨rfl, rfl⟩ hv hi.kernel hg hu hr hx).1, fun d hr => ?_, ?_, stands_frames hg, stands_named hg, ht.actual, stands_during hg, stands_local ⟨rfl, rfl⟩ hv hg hu⟩
     · by_cases hx : q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = []
       · obtain ⟨ph, env, pay, cur, k, nx⟩ := q
         obtain ⟨h₁, h₂, h₃⟩ := hx
         simp only at h₁ h₂ h₃; subst h₁; subst h₂; subst h₃; cases hr; exact epilogue_not_fails P c σ.st
-      · exact (stands_request rfl hv hi.kernel hg hu hr hx).2 d rfl
+      · exact (stands_request ⟨rfl, rfl⟩ hv hi.kernel hg hu hr hx).2 d rfl
     · rintro ⟨q', r, hq', hr, hrej⟩
       rw [hq] at hq'; cases hq'
-      exact Classical.byContradiction fun hx => hrej (stands_request rfl hv hi.kernel hg hu hr hx).1
+      exact Classical.byContradiction fun hx => hrej (stands_request ⟨rfl, rfl⟩ hv hi.kernel hg hu hr hx).1
   · rw [h] at hu; exact hu.elim
   · rw [h] at hu; exact hu.elim
   · rw [h] at hu; exact hu.elim

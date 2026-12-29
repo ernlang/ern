@@ -74,7 +74,7 @@ def mixing : Pact Θc Empty where
     (∀ a X, (0, LVal.desig a X) ∈ t.args → Leaf st' X none) ∧ (∀ b Y, (2, LVal.desig b Y) ∈ t.args → Leaf st' Y (some v.1)) ∧ ∀ d ∈ t.dest, Leaf st' d.2 (some v.2)
 
 def pacts₃ (f : Nat) : Option (Pact Θc Empty) := if f = 1 then some mixing else if f = 2 then some fiving else none
-abbrev table₃ : Table Θc Empty := ⟨pacts₃, fun _ s s' => s' = s⟩
+abbrev table₃ : Table Θc Empty := { pacts := pacts₃, rely := fun _ s s' => s' = s }
 
 /-! ## The verification of `gives` -/
 
@@ -154,12 +154,12 @@ theorem gives_codes (hG : Given₅ st₀ c r D) : Derives (uses pacts₃ (use₅
 
 /-- `gives` is verified against its contract. -/
 theorem gives_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m fiving gives := by
-  refine ⟨rfl, by decide, .op .skip .skip, nofun, fun c lam t st had hpre hk => ?_⟩
+  refine ⟨rfl, by decide, .op .skip .skip, nofun, fun c lam t st had hpre _ hk => ?_⟩
   obtain ⟨r, D, hB⟩ := hpre
   obtain rfl := hB.args
   have hG : Given₅ st c r D := ⟨hB, had.result _ rfl, had.check.callerLive⟩
   have hDl := hB.cell.lt
-  refine ⟨uses pacts₃ (use₅ c r D st), F₀ st c r D, one (F₂ st c r D), [], rfl, fun _ _ h => h, gives_codes hG, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
+  refine ⟨uses pacts₃ (use₅ c r D st), F₀ st c r D, one (F₂ st c r D), [], ⟨rfl, rfl⟩, fun _ _ h => h, gives_codes hG, settled_nil _, fun _ => rfl, fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm,
     fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB' h pt hp => ?_⟩
   · replace hs : Succ c (.enter [r] gives.frame : Demand Θc) st o w st' := hs
     obtain ⟨g₁, g₂, -⟩ := enters (T := Touched ⟨[], [], some (r, D)⟩) (F := gives) (by decide) (n := 2) rfl rfl (by decide) hB.calm hs
@@ -354,7 +354,7 @@ end
 
 /-- **`mixes` is verified against its contract** (B4.5.2, B4.6.1; B4-O04, O13), for every state and every received contents that the contract admits. -/
 theorem mixes_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m mixing mixes := by
-  refine ⟨rfl, by decide, .seq (.op .skip .skip) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.op .skip .skip))), nofun, fun c lam t st had hpre hk => ?_⟩
+  refine ⟨rfl, by decide, .seq (.op .skip .skip) (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.op .skip .skip))), nofun, fun c lam t st had hpre _ hk => ?_⟩
   obtain ⟨a, X, b, Y, r, D, u, hS⟩ := hpre
   obtain ⟨x, k⟩ := lam
   obtain rfl := hS.args
@@ -370,7 +370,7 @@ theorem mixes_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m mixing m
   have uX := Lent.usable hG.source.lent hk hS.cells.1
   have uY := Lent.usable hG.place.lent hk hS.cells.2.1
   have uD := (hG.dest.usable hk).1
-  refine ⟨uses pacts₃ (useₘ c x k a X b Y r D st), _, one (Mix st c x k a X b Y r D (some x) (some k) (some k) none (some x)), [], rfl, fun _ _ h => h, mixes_codes hG, settled_nil _, fun _ => rfl,
+  refine ⟨uses pacts₃ (useₘ c x k a X b Y r D st), _, one (Mix st c x k a X b Y r D (some x) (some k) (some k) none (some x)), [], ⟨rfl, rfl⟩, fun _ _ h => h, mixes_codes hG, settled_nil _, fun _ => rfl,
     fun o w st' _ hs => ?_, ?_, fun L h hm hd => hd h hm, fun L h hm hd => hd h hm, fun d hd k Rs pt hg => hg d hd, fun B hB' h pt hp => ?_⟩
   · replace hs : Succ c (.enter [a, b, r] mixes.frame : Demand Θc) st o w st' := hs
     obtain ⟨g₁, g₂, g₃⟩ := enters (T := Touched ⟨[(0, .desig a X), (1, .data [k]), (2, .desig b Y)], [], some (r, D)⟩) (F := mixes) (by decide) (n := 4) rfl rfl (by decide) hc₀ hs

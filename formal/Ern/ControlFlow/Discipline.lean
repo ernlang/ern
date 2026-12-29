@@ -129,9 +129,9 @@ inductive Ask (Θ : Contracts) (X : Type) where
   | call (c : Call) (g : Sig) (s : UnitShape)
 
 /-- What the active evaluation asks, if its next step is not local. The O4 and the O7 that end an invocation are those of the protocol, and not of the plan. -/
-def Cur.ask (P : Program Θ X) : Cur Θ X → Option (Ask Θ X)
+def Cur.ask (P : Program Θ X) (env : Env) : Cur Θ X → Option (Ask Θ X)
   | .run (.op h _ _ _) => some (.head h)
-  | .run (.call c) => (P.resolve c.fn).map fun F => .call c F.sig F.frame
+  | .run (.call c) => (P.select env c.fn).map fun F => .call c F.sig F.frame
   | .opening A _ => A.decl.unit.map .unit
   | .close _ _ (.fin e :: _) => some (.head (.fin e))
   | .close _ A [] => A.unit.map .free
@@ -368,7 +368,7 @@ theorem disciplined_spares {S : SC} (hk : KInvCA S) {c r f : Nat} {env : Env} {k
 
 /-- What a control asks is its request (B1.1.7), but the O4 and the O7 of the end of an invocation, and the O7 of the epilogue. -/
 theorem request_ask {P : Program Θ X} {q : Ctl Θ X} (hu : q.phase.User) {r : Req Θ X} (hr : request P q = some r) :
-    (∃ k, q.cur.ask P = some k ∧ k.request q.env = some r) ∨ q.cur = .run .skip := by
+    (∃ k, q.cur.ask P q.env = some k ∧ k.request q.env = some r) ∨ q.cur = .run .skip := by
   rcases request_user hu hr with ⟨hd, x, a, f, h, hreq⟩ | ⟨-, h, -⟩ | ⟨A, p, u, d, h, hau, hreq, rfl⟩ | ⟨w, A, e, t, d, h, hreq, rfl⟩ | ⟨w, A, u, h, hau, rfl⟩ |
     ⟨c, t, h, hent, rfl⟩ | ⟨_, _, h, -⟩
   · exact .inl ⟨.head hd, by rw [h]; rfl, hreq⟩

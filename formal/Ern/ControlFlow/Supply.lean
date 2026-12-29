@@ -564,7 +564,7 @@ theorem supplier_move (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hK : K = [] ∨ 
         have hpart : ∃ v', Part N' q' v' ∧ v'.Room M ∧ v'.dues = ({ q with kont := N } : Ctl Θ Empty).dues := by
           obtain ⟨t, f₁, a₁, p₁, rfl⟩ := Move.called hm hcl hu
           obtain ⟨J, hJ⟩ : ∃ J : Invocation, N' = .frame J :: N := by
-            have : (.frame ⟨f₁, cl.site, cl.fn, t.2.ceded t.1.sig, q.env, q.pay, t.1.delivery a₁ p₁ t.2, false⟩ :: q.kont : List (Kont Θ Empty)) = N' ++ K := hN'
+            have : (.frame ⟨f₁, cl.site, t.1.name, t.2.ceded t.1.sig, q.env, q.pay, t.1.delivery a₁ p₁ t.2, false⟩ :: q.kont : List (Kont Θ Empty)) = N' ++ K := hN'
             rw [hN, ← List.cons_append] at this
             exact ⟨_, (List.append_cancel_right this).symm⟩
           subst hJ
@@ -1102,7 +1102,7 @@ theorem site_supplies {g : Sig} {s : Site Θ Empty} {K : List (Kont Θ Empty)} {
   refine ⟨I, hI, fun {s h₀} hr => ?_⟩
   subst hsig
   obtain ⟨hres, hbd, hfit⟩ := entering_some.1 hent
-  have hF := (resolve_some hres).2.2.1
+  have hF := (resolve_some (select_some.1 hres).2.1).2.2.1
   obtain ⟨g₁, g₂, g₃, -, -, -⟩ := site_given hs hi hq hcur hbd hfit
   have hin : t.Inside (upTo σ.st.S.A.length σ.st.S.P.length) := by
     have given : ∀ {md a p}, Given σ.st.S f N md a p → a < σ.st.S.A.length ∧ p < σ.st.S.P.length := fun h => by

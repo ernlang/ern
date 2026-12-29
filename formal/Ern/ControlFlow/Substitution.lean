@@ -54,11 +54,16 @@ theorem resolve_implementing {P : Program Θ X} {f : Nat} {F F' : Func Θ X} (hr
       exact ite_eq_right fun h => hg (this.symm.trans h)
     rw [this]; rfl
 
+theorem Callee.Signed.mono {S S' : Nat → Option Sig} (h : ∀ f g, S f = some g → S' f = some g) {f : Callee} {g : Sig} (hf : f.Signed S g) : f.Signed S' g := by
+  cases f with
+  | code f => exact h f g hf
+  | held => exact hf
+
 /-- A site that is formed for signatures is formed for every extension of them (B4.4.1). -/
 theorem Sited.mono {S S' : Nat → Option Sig} (h : ∀ f g, S f = some g → S' f = some g) {p : Plan Θ X} (hp : Sited S p) : Sited S' p := by
   induction hp with
-  | site h₁ h₂ h₃ _ ih => exact .site (h _ _ h₁) h₂ h₃ ih
-  | sealed h₁ h₂ h₃ _ ih => exact .sealed (h _ _ h₁) h₂ h₃ ih
+  | site h₁ h₂ h₃ _ ih => exact .site (h₁.mono h) h₂ h₃ ih
+  | sealed h₁ h₂ h₃ _ ih => exact .sealed (h₁.mono h) h₂ h₃ ih
   | literal h₁ _ _ ih₁ ih₂ => exact .literal h₁ ih₁ ih₂
   | skip => exact .skip
   | trap => exact .trap
@@ -119,8 +124,8 @@ theorem substitution {D : Dom Θ X} {E : Ext Θ X} {m : Mach} {P : Program Θ X}
 follow from the legality of the steps of the body. -/
 theorem verified_eligible {T : Table Θ X} {E : Ext Θ X} {m : Mach} {K : Pact Θ X} {F : Func Θ X} (h : Verified T E m K F) (x : Eligibility) :
     Verified T E m { K with eligible := x } F := by
-  refine ⟨h.sig, h.formed, h.sited, h.channeled, fun c lam t st h₁ h₂ h₃ => ?_⟩
-  obtain ⟨D, A, Out, O, hi⟩ := h.implements c lam t st h₁ h₂ h₃
+  refine ⟨h.sig, h.formed, h.sited, h.channeled, fun c lam t st h₁ h₂ h₀ h₃ => ?_⟩
+  obtain ⟨D, A, Out, O, hi⟩ := h.implements c lam t st h₁ h₂ h₀ h₃
   exact ⟨D, A, Out, O, hi.pacts, hi.rely, hi.derived, hi.settled, hi.closed, hi.arrives, hi.owes, hi.during, hi.halts, hi.guard, hi.ends⟩
 
 /-- The decision on the eligibility of the function that the name `f` resolves to (OB-C07), for the declaration `x` and the rule `τ` of the types. -/

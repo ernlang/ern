@@ -39,8 +39,8 @@ theorem Pact.Settles.larger {K : Pact Θ X} {B : Reply → K.Param → Nat → E
 theorem Verified.outcomes {T : Table Θ X} {E : Ext Θ X} {m : Mach} {K : Pact Θ X} {F : Func Θ X} {Q : K.Param → Nat → Entering → Shared → Reply → Past Θ X → Shared → Prop}
     {B : Reply → K.Param → Nat → Entering → Shared → Allowance} (h : Verified T E m K F)
     (hQ : ∀ lam c t st, K.pre lam c t st → ∀ i h st', K.post lam c t st i h st' → K.Settles lam c t st i h st' → Q lam c t st i h st' ∧ (K.bounded B).Settles lam c t st i h st') : Verified T E m { K with post := Q, bound := B } F := by
-  refine ⟨h.sig, h.formed, h.sited, h.channeled, fun c lam t st h₁ h₂ h₃ => ?_⟩
-  obtain ⟨D, A, Out, O, hi⟩ := h.implements c lam t st h₁ h₂ h₃
+  refine ⟨h.sig, h.formed, h.sited, h.channeled, fun c lam t st h₁ h₂ h₀ h₃ => ?_⟩
+  obtain ⟨D, A, Out, O, hi⟩ := h.implements c lam t st h₁ h₂ h₀ h₃
   have leaves : ∀ {hist : Past Θ X} {st₁ : Shared}, (⟨K, lam, c, t, st⟩ : Engaged Θ X).Leaves hist st₁ → (⟨{ K with post := Q, bound := B }, lam, c, t, st⟩ : Engaged Θ X).Leaves hist st₁ :=
     fun h => ⟨h.1, fun o w st' hs => let ⟨i, hg, hp⟩ := h.2 o w st' hs; ⟨i, hg, hQ _ _ _ _ h₂ _ _ _ hp.1 hp.2⟩⟩
   have ends : ∀ (dl : Option Delivery) (hist : Past Θ X) (pt : Point),

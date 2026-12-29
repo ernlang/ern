@@ -233,9 +233,16 @@ def fitting (S : Nat → Bool) : (Option Way → Bool) → Plan (capΘ at4 sat e
   | _, .loop _ => false
   | A, .block ℓ _ p => A none && fitting S (fun | none => true | some w => decide (w.target = ℓ) || A (some w)) p
   | A, .exit w _ => A (some w)
-  | A, .call cl => A none && S cl.fn
+  | A, .call cl => A none && match cl.fn with | .code f => S f | .held _ _ => false
   | A, .edge _ _ q => fitting S A q
   | A, .scope _ p => fitting S A p
+
+theorem calls_fits {S : Nat → Bool} {S' : Nat → Prop} (hS : ∀ f, S f = true → S' f) {fn : Callee} (h : (match fn with | .code f => S f | .held _ _ => false) = true) : Calls₀ S' fn := by
+  cases fn with
+  | code f => exact hS f h
+  | held => cases h
+
+theorem calls_rebase {S : Nat → Prop} {a b : Nat} {fn : Callee} : Calls₀ S (fn.rebase a b) ↔ Calls₀ S fn := by cases fn <;> exact Iff.rfl
 
 theorem fitting_fits {S : Nat → Bool} {S' : Nat → Prop} (hS : ∀ f, S f = true → S' f) : ∀ (p : Plan (capΘ at4 sat ends) Empty) {A : Option Way → Bool}, fitting S A p = true → Fits S' A p
   | .skip, _, h | .intro _ _, _, h | .register _ _, _, h | .exit _ _, _, h => h
@@ -246,7 +253,7 @@ theorem fitting_fits {S : Nat → Bool} {S' : Nat → Prop} (hS : ∀ f, S f = t
   | .seq p q, _, h | .cond _ p q, _, h => by simp only [fitting, Bool.and_eq_true] at h; exact ⟨fitting_fits hS p h.1, fitting_fits hS q h.2⟩
   | .loop _, _, h => by cases h
   | .block _ _ p, _, h => by simp only [fitting, Bool.and_eq_true] at h; exact ⟨h.1, fitting_fits hS p h.2⟩
-  | .call _, _, h => by simp only [fitting, Bool.and_eq_true] at h; exact ⟨h.1, hS _ h.2⟩
+  | .call _, _, h => by simp only [fitting, Bool.and_eq_true] at h; exact ⟨h.1, calls_fits hS h.2⟩
   | .edge _ _ q, _, h | .scope _ q, _, h => fitting_fits hS q h
 
 section
@@ -630,7 +637,7 @@ def acting (κ : Watching (capΘ at4 sat ends) → Call → Trial at4 sat ends �
 /-- The evaluation of a call by its activation (`inl`). -/
 def call : Nat → Watching (capΘ at4 sat ends) → Call → Trial at4 sat ends → Trial at4 sat ends
   | 0, _, _, _ => fun _ _ => .leaf false
-  | k + 1, W, cl, Q => fun L pt => match cl.bound pt.env, tbl.find? fun F => decide (F.name = cl.fn) with
+  | k + 1, W, cl, Q => fun L pt => match cl.bound pt.env, tbl.find? fun F => decide (cl.fn = .code F.name) with
     | some t, some F => force t fun t => guard (admitting F.sig t pt.st && W.okay (.call cl F.sig []) (W.routes (.call cl F.sig [])) pt) <| acting Δ tbl N (call k) F t pt.st fun i h st' => guard (more F t pt.st i h st') <| Q (extend h L) ⟨pt.env, pt.pay, st'⟩
     | _, _ => .leaf false
 
@@ -714,8 +721,7 @@ theorem call_sound (htbl : ∀ F ∈ tbl, P.resolve F.name = some F) (hr : ∀ f
       simp only [Verdicts.all_guard, Bool.and_eq_true] at h
       have hF' := List.find?_some hF
       have hres := htbl F (List.mem_of_find?_eq_some hF)
-      rw [of_decide_eq_true hF'] at hres
-      refine ⟨t, F, ht, hres, admitting_admits h.1.1, fun s r hr' => ?_, ?_⟩
+      refine ⟨t, F, ht, ⟨of_decide_eq_true hF', hres⟩, admitting_admits h.1.1, fun s r hr' => ?_, ?_⟩
       · rw [hW]; exact call_any (W.okay_ok h.1.2 r hr') s
       · refine acting_act (known_resolved htbl) (call_sound htbl hr hm k (watch Δ F t pt.st) (hr F.name _ _)) (fun i h' st' hh => ?_) h.2
         · simp only [Verdicts.all_guard] at hh
@@ -733,7 +739,7 @@ theorem fits_rebase {S : Nat → Prop} {a b : Nat} : ∀ (p : Plan (capΘ at4 sa
   | .seq p q, _, h | .cond _ p q, _, h => ⟨fits_rebase p h.1, fits_rebase q h.2⟩
   | .loop _, _, h => h.elim
   | .block _ _ p, _, h => ⟨h.1, fits_rebase p h.2⟩
-  | .call _, _, h => ⟨h.1, h.2⟩
+  | .call _, _, h => ⟨h.1, calls_rebase.2 h.2⟩
   | .edge _ _ q, _, h | .scope _ q, _, h => fits_rebase q h
 
 omit [∀ e p k, Decidable (ends e p k)] [∀ p ls s, Decidable (sat p ls s)] in

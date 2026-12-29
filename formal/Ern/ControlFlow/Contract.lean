@@ -189,5 +189,7 @@ variable (Θ X) in
 structure Table where
   pacts : Nat → Option (Pact Θ X) := fun _ => none
   rely : Nat → Shared → Shared → Prop
+  /-- The private association of a function with the operands and the state of its entry (B6.1.1; B6.12.4): what its code relies on beyond the public condition. It is checked where the function is selected, and it is no part of the interface. -/
+  assoc : Nat → Nat → Entering → Shared → Prop := fun _ _ _ _ => True
 
 end Ern.ControlFlow

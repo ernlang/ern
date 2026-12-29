@@ -167,7 +167,7 @@ current one of `c`, its request is asked by its plan, and is disciplined for som
 plan, so this excludes them. Nothing is said of the other steps. -/
 def Heeds (P : Program Θ Empty) (c r f : Nat) (σ : Config (Ctl Θ Empty)) (a : Act Θ Empty) : Prop :=
   a.ctx = c → (σ.st.S.view c).top = f → ∀ q d, σ.Q c = some q → request P q = some (.core d) →
-    ∃ k Rs, q.cur.ask P = some k ∧ k.request q.env = some (.core d) ∧ Disciplined r (σ.st.S.view c) q.env k Rs
+    ∃ k Rs, q.cur.ask P q.env = some k ∧ k.request q.env = some (.core d) ∧ Disciplined r (σ.st.S.view c) q.env k Rs
 
 /-- A frame that is in a stack after a step was in it before, unless this step creates it (S1 §72, §73; B2.9.1). -/
 theorem stack_before {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hk : KInvCA σ.st.S) (h : Step P (Ext.empty Θ) m σ a (.running σ')) {e : Nat} (he : f ∈ σ'.st.S.stk e)

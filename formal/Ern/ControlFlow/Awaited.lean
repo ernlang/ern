@@ -163,7 +163,7 @@ theorem awaited_step (hdd : DDSound Θ.ks.toK) (hv : TableOK D₀.table m P) {σ
         obtain ⟨cl, t, h₁, h₂, -, h₃⟩ := (resume_frames hu hr hx).1 _ rfl σ.st.S o
         exact ⟨cl, t, h₁, h₂, by rw [hres, hwr]; exact h₃⟩
       obtain ⟨cl, t, hcl, hen, hq'c⟩ := hcur
-      have hfr : framesOf q'.kont = ⟨σ.st.S.nF, cl.site, cl.fn, t.2.ceded t.1.sig, q.env, q.pay, t.1.delivery σ.st.S.A.length σ.st.S.P.length t.2, false⟩ :: framesOf q.kont := by
+      have hfr : framesOf q'.kont = ⟨σ.st.S.nF, cl.site, t.1.name, t.2.ceded t.1.sig, q.env, q.pay, t.1.delivery σ.st.S.A.length σ.st.S.P.length t.2, false⟩ :: framesOf q.kont := by
         rw [hq'c]; rfl
       refine List.forall_mem_cons.2 ⟨fun d hd hun => ?_, fun y hy d hd hun => ?_⟩
       · -- the new invocation

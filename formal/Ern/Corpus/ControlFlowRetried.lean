@@ -55,7 +55,7 @@ def lateRoute : Program Θk Empty := calls [(40, leaf)] (steps [once (.write (.v
 
 /-- What the control of the function asks is disciplined for its result authority 5, with the routes that an acceptance declares for its plan (B3.2.2; B4.6.2). -/
 def Obeyed (P : Program Θk Empty) (σ : Config (Ctl Θk Empty)) : Prop :=
-  OptP (σ.Q 0) (fun q => OptP (q.cur.ask P) (fun k => Disciplined 5 (σ.st.S.view 0) q.env k ((slotted fun _ => partsAt 70 : Declared Θk).routes 40 6 6 k)) False) False
+  OptP (σ.Q 0) (fun q => OptP (q.cur.ask P q.env) (fun k => Disciplined 5 (σ.st.S.view 0) q.env k ((slotted fun _ => partsAt 70 : Declared Θk).routes 40 6 6 k)) False) False
 
 instance (P : Program Θk Empty) (σ : Config (Ctl Θk Empty)) : Decidable (Obeyed P σ) := by unfold Obeyed; infer_instance
 

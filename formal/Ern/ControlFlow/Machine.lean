@@ -184,7 +184,7 @@ first root authority and `p` its first place. The caller is suspended with its b
 continuations; the activations keep the counter of the context, so those of the callee are new. -/
 def Ctl.call (q : Ctl Θ X) (c : Call) (t : Func Θ X × Entering) (f a p : Nat) : Ctl Θ X :=
   { q with env := t.1.env a p t.2, pay := none, cur := .run (t.1.code a p t.2),
-           kont := .frame ⟨f, c.site, c.fn, t.2.ceded t.1.sig, q.env, q.pay, t.1.delivery a p t.2, false⟩ :: q.kont }
+           kont := .frame ⟨f, c.site, t.1.name, t.2.ceded t.1.sig, q.env, q.pay, t.1.delivery a p t.2, false⟩ :: q.kont }
 
 /-- The control after a request of a completed invocation (B4.6.1, steps 3 to 5): the delivery is done, and the O7 is the next
 step; or the frame is left, and the caller resumes where it was suspended. -/

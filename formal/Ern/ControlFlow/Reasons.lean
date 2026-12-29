@@ -173,9 +173,9 @@ private theorem env_aside {g : Func Θ Empty} (hr : g.sig.result = some s) {a p 
 theorem renders_start (hdd : DDSound Θ.ks.toK) {g : Func Θ Empty} (hg : g.Channeled h s) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} {q : Ctl Θ Empty} {cl : Call} {t : Entering} {B : List Nat}
     (hl : ControlLive σ) (hk : KInvCA σ.st.S) (hn : NamesExisting σ) (hq : σ.Q a.ctx = some q) (hu : q.phase.User) (hcur : q.cur = .run (.call cl)) (hent : P.entering q.env cl = some (g, t))
     (hstk : σ.st.S.stk a.ctx = q.calls ++ B) (hst : ∀ t, P.status = some t → t.p < σ.st.S.P.length ∧ t.d < σ.st.S.P.length) (hstep : Step P (Ext.empty Θ) m σ a (.running σ')) :
-    Renders (g.slotAt σ.st.S.A.length σ.st.S.P.length) h s P a.ctx ⟨σ.st.S.nF, cl.site, cl.fn, t.ceded g.sig, q.env, q.pay, g.delivery σ.st.S.A.length σ.st.S.P.length t, false⟩ q.kont B 0 none σ' := by
-  have hent' : P.resolve cl.fn = some g ∧ cl.bound q.env = some t ∧ t.Fits g.sig := entering_some.1 hent
-  obtain ⟨hgm, -, hform, -⟩ := resolve_some hent'.1
+    Renders (g.slotAt σ.st.S.A.length σ.st.S.P.length) h s P a.ctx ⟨σ.st.S.nF, cl.site, g.name, t.ceded g.sig, q.env, q.pay, g.delivery σ.st.S.A.length σ.st.S.P.length t, false⟩ q.kont B 0 none σ' := by
+  have hent' : P.select q.env cl.fn = some g ∧ cl.bound q.env = some t ∧ t.Fits g.sig := entering_some.1 hent
+  obtain ⟨hgm, -, hform, -⟩ := resolve_some (select_some.1 hent'.1).2.1
   have hk' : KInvCA σ'.st.S := run_kInvCA (Ext.empty_lawful m) hdd (.cons hstep (.nil _)) hk
   have hl' := controlLive_step (Ext.empty_lawful m) hl hstep
   have ht₀ : tauStep q = none := by obtain ⟨ph, env, pay, cur, k, n⟩ := q; simp only at hcur hu; subst hcur; cases ph <;> first | exact hu.elim | rfl
@@ -494,7 +494,7 @@ theorem scope_run {hist : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Co
 theorem call_renders (hP : InitContract P) (hg : P.Grounded) (hstat : P.StatusIn) {hist : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)}
     (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) hist (.running σ)) {a : Act Θ Empty} (hstep : Step P (Ext.empty Θ) m σ a (.running σ')) {q : Ctl Θ Empty} (hq : σ.Q a.ctx = some q) (hu : q.phase.User)
     {cl : Call} (hcur : q.cur = .run (.call cl)) {g : Func Θ Empty} {t : Entering} (hent : P.entering q.env cl = some (g, t)) (hc : g.Channeled h s) :
-    ∃ B, Renders (g.slotAt σ.st.S.A.length σ.st.S.P.length) h s P a.ctx ⟨σ.st.S.nF, cl.site, cl.fn, t.ceded g.sig, q.env, q.pay, g.delivery σ.st.S.A.length σ.st.S.P.length t, false⟩ q.kont B 0 none σ' := by
+    ∃ B, Renders (g.slotAt σ.st.S.A.length σ.st.S.P.length) h s P a.ctx ⟨σ.st.S.nF, cl.site, g.name, t.ceded g.sig, q.env, q.pay, g.delivery σ.st.S.A.length σ.st.S.P.length t, false⟩ q.kont B 0 none σ' := by
   have hi := init_contentInv hP
   have hc0 : a.ctx = 0 := Decidable.byContradiction fun hne => by rw [run_alone hr σ (.inl rfl) _ hne] at hq; cases hq
   have hq0 : σ.Q 0 = some q := hc0 ▸ hq

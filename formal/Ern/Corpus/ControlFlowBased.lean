@@ -114,7 +114,7 @@ theorem based_items (hv : v < 100) (hF : (shell n).Formed) (hfr : (shell n).fram
 
 /-- **The acceptance of such a program** (B1.7, B4.3), whatever the stops `W` that its entry permits; `tops` permits none. -/
 theorem based_accepted {m : Mach} {pacts : Nat → Option (Pact Θc Empty)} {W : List (Layer Θc Empty) → Halt → Prop} {A C : Point → Prop} (hv : v < 100) (hsi : (based v n env p fs).Sited)
-    (hver : ∀ f K, pacts f = some K → ∃ F, (based v n env p fs).resolve f = some F ∧ Verified ⟨pacts, fun _ s s' => s' = s⟩ (Ext.empty Θc) m K F)
+    (hver : ∀ f K, pacts f = some K → ∃ F, (based v n env p fs).resolve f = some F ∧ Verified { pacts := pacts, rely := fun _ s s' => s' = s } (Ext.empty Θc) m K F)
     (hent : Legal 0 (.bootEnter [1] (List.replicate (n + 1) (none, 0)) : Demand Θc) (b₁ v)) (hA : A ⟨env, none, b₂ v n⟩)
     (hj : Derives (domOf pacts (· = []) (fun _ => True) W fun _ _ _ _ => True) (Ext.empty Θc) m 0 A (.run p) (one C) []) (hC : ∀ pt, C pt → ∃ T, Since Θc (b₁ v) 0 [1] T pt.st) :
     SafeAccepted (domOf pacts (· = []) (fun _ => True) W fun _ _ _ _ => True) (Ext.empty Θc) m (based v n env p fs) := by

@@ -52,6 +52,11 @@ def alone : Option Way → Bool
   | none => true
   | some _ => false
 
+/-- The call names a function of `S`. A designation of code that is read in the state is outside this tool. -/
+def Calls₀ (S : Nat → Prop) : Callee → Prop
+  | .code f => S f
+  | .held _ _ => False
+
 variable (S : Nat → Prop) in
 /-- The plan is one of those of this tool, with its exits among `A`: no repetition and no extension head, and each function that it calls is in `S`. -/
 def Fits : (Option Way → Bool) → Plan Θ Empty → Prop
@@ -63,7 +68,7 @@ def Fits : (Option Way → Bool) → Plan Θ Empty → Prop
   | _, .loop _ => False
   | A, .block ℓ _ p => A none = true ∧ Fits (fun | none => true | some w => decide (w.target = ℓ) || A (some w)) p
   | A, .exit w _ => A (some w) = true
-  | A, .call cl => A none = true ∧ S cl.fn
+  | A, .call cl => A none = true ∧ Calls₀ S cl.fn
   | A, .edge _ _ q => Fits A q
   | A, .scope _ p => Fits A p
 
@@ -129,6 +134,11 @@ theorem outs_of {A : Option Way → Bool} {q : Option Way → Fact Θ} {w : Opti
 /-- What a function of the table is known by. -/
 abbrev Known (pacts : Nat → Option (Pact Θ Empty)) (f : Nat) : Prop := (pacts f).isSome = true
 
+theorem calls_known {pacts : Nat → Option (Pact Θ Empty)} {fn : Callee} (h : Calls₀ (Known pacts) fn) : ∃ f, fn = .code f ∧ ∃ K, pacts f = some K := by
+  cases fn with
+  | code f => exact ⟨f, rfl, Option.isSome_iff_exists.1 h⟩
+  | held => exact h.elim
+
 private abbrev never : Fact Θ := fun _ _ => False
 
 /-- From a fact without point, every plan of the tool is derived. -/
@@ -150,8 +160,8 @@ theorem false_derives : ∀ (p : Plan Θ Empty) (A : Option Way → Bool) (q : O
         exact ⟨_, outs_of ((Bool.or_eq_true_iff.1 h).resolve_left (by simpa using hw)), fun _ _ h => h.elim⟩
   | .exit w e, A, q, hf => .exit (B := q (some w)) (kept _) (kept _) (outs_of hf) fun _ _ h => h.elim
   | .call cl, A, q, hf => by
-      obtain ⟨K, hK⟩ := Option.isSome_iff_exists.1 hf.2
-      exact .call (B := q none) (O := []) (kept _) (kept _) hK (outs_of hf.1) fun _ => ⟨fun _ _ h => h.elim, fun _ => ⟨[], fun _ _ h => h.elim⟩⟩
+      obtain ⟨f, hfn, K, hK⟩ := calls_known hf.2
+      exact .call (B := q none) (O := []) (K := K) (kept _) (kept _) (by rw [hfn]; exact hK) (outs_of hf.1) fun _ => ⟨fun _ _ h => h.elim, fun _ => ⟨[], fun _ _ h => h.elim⟩⟩
   | .edge _ _ p₂, A, q, hf => .edge (kept _) (false_derives p₂ A q hf)
   | .intro x e, A, q, hf => .intro (B := q none) (O := []) (kept _) (kept _) (outs_of hf) fun _ _ _ h => h.elim
   | .register a p₁, A, q, hf => .register (B := q none) (O := []) (kept _) (kept _) (outs_of hf) fun _ _ _ h => h.elim
@@ -169,7 +179,7 @@ theorem false_closes {w : Option Way} {d : ScopeDecl} {A : Option Way → Bool} 
 
 variable (pacts W m c) in
 /-- The reading of a call by the contract of its function (B4.3): `CallOK`, for a contract that permits no `trap`. -/
-def byPact (cl : Call) (Q : Fact Θ) : Fact Θ := fun L pt => ∃ K t, pacts cl.fn = some K ∧ cl.bound pt.env = some t ∧ Admits (Θ := Θ) K.sig c t pt.st ∧ (∀ s, W.ok c (.call cl K.sig s) (W.routes (.call cl K.sig s)) pt) ∧
+def byPact (cl : Call) (Q : Fact Θ) : Fact Θ := fun L pt => ∃ K t, (∃ f, cl.fn = .code f ∧ pacts f = some K) ∧ cl.bound pt.env = some t ∧ Admits (Θ := Θ) K.sig c t pt.st ∧ (∀ s, W.ok c (.call cl K.sig s) (W.routes (.call cl K.sig s)) pt) ∧
   ∃ lam, K.pre lam c t pt.st ∧ (∀ h, ¬ K.halts lam c t pt.st h .trap) ∧ ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → K.Settles lam c t pt.st i h st' → Q (extend h L) ⟨pt.env, pt.pay, st'⟩
 
 /-- **The judgment derives each code from its precondition** (B1.7). -/
@@ -217,13 +227,13 @@ theorem wp_derives : ∀ n, (∀ (p : Plan Θ Empty) (A : Option Way → Bool) (
           simp only [hw, ite_false] at hp; exact hp
       | exit w e => exact .exit (kept _) (kept (q (some w))) (outs_of hf) fun L pt ⟨v, h₁, h₂, h₃⟩ => ⟨v, h₁, h₂, h₃⟩
       | call cl =>
-        obtain ⟨K, hK⟩ := Option.isSome_iff_exists.1 hf.2
-        refine .call (B := q none) (O := []) (K := K) (kept _) (kept _) hK (outs_of hf.1) fun _ => ⟨?_, fun s => ⟨W.routes (.call cl K.sig s), ?_⟩⟩
-        · rintro L pt ⟨K', t, hK', h₁, h₂, -, lam, h₃, h₄, h₅⟩
-          cases hK.symm.trans hK'
-          exact ⟨t, h₁, h₂, lam, h₃, fun _ _ => trivial, fun h hh => absurd hh (h₄ h), h₅⟩
-        · rintro L pt ⟨K', t, hK', -, -, h₂, -⟩
-          cases hK.symm.trans hK'
+        obtain ⟨f, hfn, K, hK⟩ := calls_known hf.2
+        refine .call (B := q none) (O := []) (K := K) (kept _) (kept _) (by rw [hfn]; exact hK) (outs_of hf.1) fun _ => ⟨?_, fun s => ⟨W.routes (.call cl K.sig s), ?_⟩⟩
+        · rintro L pt ⟨K', t, ⟨f', hfn', hK'⟩, h₁, h₂, -, lam, h₃, h₄, h₅⟩
+          cases hfn.symm.trans hfn'; cases hK.symm.trans hK'
+          exact ⟨t, h₁, ⟨f, by rw [hfn]; rfl, hK, trivial⟩, h₂, lam, h₃, fun _ _ => trivial, fun h hh => absurd hh (h₄ h), h₅⟩
+        · rintro L pt ⟨K', t, ⟨f', hfn', hK'⟩, -, -, h₂, -⟩
+          cases hfn.symm.trans hfn'; cases hK.symm.trans hK'
           exact h₂ s
       | edge _ _ p₂ => exact .edge (kept _) (ihr p₂ A q hf)
       | intro x e => exact .intro (O := []) (kept _) (kept (q none)) (outs_of hf) fun _ L pt ⟨v, L', h₁, h₂, h₃⟩ => ⟨v, L', h₁, h₂, h₃⟩
@@ -296,8 +306,8 @@ theorem implements_of_wp {pacts : Nat → Option (Pact Θ Empty)} {W : Watching 
     (hf : Fits (Known pacts) alone (F.code e.auth e.place e.args))
     (hw : ∀ o w st, Adm m (e.enter F) e.st o → Succ e.ctx (e.enter F) e.st o w st →
       wp (byPact pacts W e.ctx) W m e.ctx (Known pacts) n (.run (F.code e.auth e.place e.args)) (ends F e m) [.entered [Rec.of e.ctx (e.enter F) o e.st st]] ⟨F.env e.auth e.place e.args, none, st⟩) :
-    ∃ D A Out O, Implements ⟨pacts, fun _ s s' => s' = s⟩ (Ext.empty Θ) m F e D A Out O := by
-  refine ⟨dom pacts W, _, _, [], rfl, fun _ _ h => h, (wp_derives n).1 _ alone (ends F e m) hf, (fun _ h => nomatch h), fun _ => rfl, hw, fun _ _ _ _ => trivial, fun _ h _ _ => hdur h, (fun _ _ _ h => h.elim),
+    ∃ D A Out O, Implements { pacts := pacts, rely := fun _ s s' => s' = s } (Ext.empty Θ) m F e D A Out O := by
+  refine ⟨dom pacts W, _, _, [], ⟨rfl, rfl⟩, fun _ _ h => h, (wp_derives n).1 _ alone (ends F e m) hf, (fun _ h => nomatch h), fun _ => rfl, hw, fun _ _ _ _ => trivial, fun _ h _ _ => hdur h, (fun _ _ _ h => h.elim),
     fun d hd' k Rs pt h => h d.1 (hd d hd'), fun B hB h pt hp => ?_⟩
   obtain ⟨-, rfl⟩ := outs_some hB
   obtain ⟨h', hL, hp⟩ := hp

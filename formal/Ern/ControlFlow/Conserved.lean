@@ -6,7 +6,8 @@ import Ern.ControlFlow.Capacity
 # The programs without status, without channel and without exhaustion (B1.6; B4.3; B5.7.1; B5.9.1)
 
 An entry that declares no status and a contract without a channel keep the statements that they had before these forms, and so does a stop that is an executed `trap`. Each theorem of this module is the special case of the one that it names, with the text of this domain.
-`modular_resumes_plain`, `modular_covered_plain` and `located_plain` are next to theirs. The theorems `*_unread` keep the statements that the transitions had before the read of a pointer field.
+`modular_resumes_plain`, `modular_covered_plain` and `located_plain` are next to theirs. The theorems `*_unread` keep the statements that the transitions had before the read of a pointer field,
+and the theorems `*_named` those of a call that names its function, under a table without private association.
 -/
 
 namespace Ern.ControlFlow
@@ -123,15 +124,37 @@ section
 variable {T : Table Θ Empty} {m : Mach} {c : Nat} {D₀ : Dom Θ Empty} {Out₀ : Outs D₀} {P : Program Θ Empty} {os : List (OpenCall Θ)} {q q' : Ctl Θ Empty} {st st' : Shared}
 
 /-- `call_point` (B4.3), for a contract without a channel: the only outcome is the return. -/
-theorem call_point_returned {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} (hT : D.pacts = T.pacts) (hv : TableOK T m P)
-    (h : HoldsAt D (Ext.empty Θ) m c fr Out b q st) {cl : Call} (hc : q.cur = .run (.call cl)) (hch : ∀ K, T.pacts cl.fn = some K → K.sig.channel = none) :
-    ∃ (K : Pact Θ Empty) (F : Func Θ Empty) (t : Entering) (lam : K.Param) (B : D.Fact) (O₁ : Outs D), T.pacts cl.fn = some K ∧ Verified T (Ext.empty Θ) m K F ∧ P.entering q.env cl = some (F, t) ∧
+theorem call_point_returned {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} (hT : D.pacts = T.pacts ∧ D.assoc = T.assoc) (hv : TableOK T m P)
+    (h : HoldsAt D (Ext.empty Θ) m c fr Out b q st) {cl : Call} (hc : q.cur = .run (.call cl)) (hch : ∀ f K, cl.fn.target q.env = some f → T.pacts f = some K → K.sig.channel = none) :
+    ∃ (K : Pact Θ Empty) (F : Func Θ Empty) (t : Entering) (lam : K.Param) (B : D.Fact) (O₁ : Outs D), T.pacts F.name = some K ∧ T.assoc F.name c t st ∧ Verified T (Ext.empty Θ) m K F ∧ P.entering q.env cl = some (F, t) ∧
       Admits (Θ := Θ) K.sig c t st ∧ K.pre lam c t st ∧ (∀ h, K.during lam c t st h → D.due (extend h (layersAt b q.kont))) ∧
       (∀ h, K.halts lam c t st h .trap → D.stops (extend h (layersAt b q.kont)) .trap) ∧
       (∀ h st', K.post lam c t st .returned h st' → K.Settles lam c t st .returned h st' → D.γ B c (extend h (layersAt b q.kont)) ⟨q.env, q.pay, st'⟩) ∧ Kept D c B ∧ O₁ none = some B ∧
       AcceptsAt D (Ext.empty Θ) m c fr Out O₁ q.kont :=
-  have ⟨K, F, t, lam, B, O₁, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉⟩ := call_point hT hv h hc
-  ⟨K, F, t, lam, B, O₁, h₁, h₂, h₃, h₄, h₅, h₆, h₇, fun h st' => h₈ _ h st' ((Sig.gives_plain (hch K h₁)).2 rfl), h₉⟩
+  have ⟨K, F, t, lam, B, O₁, h₁, h₀, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉⟩ := call_point hT hv h hc
+  ⟨K, F, t, lam, B, O₁, h₁, h₀, h₂, h₃, h₄, h₅, h₆, h₇, fun h st' => h₈ _ h st' ((Sig.gives_plain (hch _ K (select_some.1 (entering_some.1 h₃).1).1 h₁)).2 rfl), h₉⟩
+
+/-- `entering_some` (B4.4.1–2), for a call that names its function. -/
+theorem entering_some_named {env : Env} {cl : Call} {f : Nat} (hf : cl.fn = .code f) {x : Func Θ X × Entering} {P : Program Θ X} :
+    P.entering env cl = some x ↔ P.resolve f = some x.1 ∧ cl.bound env = some x.2 ∧ x.2.Fits x.1.sig := by rw [entering_some, hf, select_code]
+
+/-- `CallOK` (B4.3, DS-B4-1), for a call that names its function: without a private association, the premise is the one on the operands, on the public condition and on the outcomes. -/
+theorem callOK_named {D : Dom Θ X} {A B : D.Fact} {cl : Call} {f : Nat} (hf : cl.fn = .code f) {K : Pact Θ X} (hK : D.pacts f = some K) (ha : ∀ g c t st, D.assoc g c t st) :
+    CallOK D c A cl K B ↔ ∀ L pt, D.γ A c L pt → ∃ t, cl.bound pt.env = some t ∧ Admits (Θ := Θ) K.sig c t pt.st ∧ ∃ lam, K.pre lam c t pt.st ∧
+      (∀ h, K.during lam c t pt.st h → D.due (extend h L)) ∧ (∀ h, K.halts lam c t pt.st h .trap → D.stops (extend h L) .trap) ∧
+      ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → K.Settles lam c t pt.st i h st' → D.γ B c (extend h L) ⟨pt.env, pt.pay, st'⟩ :=
+  forall₃_congr fun L pt _ => exists_congr fun t => and_congr_right fun _ => ⟨fun h => h.2, fun h => ⟨⟨f, by rw [hf]; rfl, hK, ha ..⟩, h⟩⟩
+
+/-- `call_point` (B4.3; B4.4.2, phase 6), for a call that names its function: the contract is the one of this name. -/
+theorem call_point_named {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Layer Θ Empty)} (hT : D.pacts = T.pacts) (ha : D.assoc = T.assoc) (hv : TableOK T m P)
+    (h : HoldsAt D (Ext.empty Θ) m c fr Out b q st) {cl : Call} (hc : q.cur = .run (.call cl)) {f : Nat} (hf : cl.fn = .code f) :
+    ∃ (K : Pact Θ Empty) (F : Func Θ Empty) (t : Entering) (lam : K.Param) (B : D.Fact) (O₁ : Outs D), T.pacts f = some K ∧ Verified T (Ext.empty Θ) m K F ∧ P.entering q.env cl = some (F, t) ∧
+      Admits (Θ := Θ) K.sig c t st ∧ K.pre lam c t st ∧ (∀ h, K.during lam c t st h → D.due (extend h (layersAt b q.kont))) ∧
+      (∀ h, K.halts lam c t st h .trap → D.stops (extend h (layersAt b q.kont)) .trap) ∧
+      (∀ i h st', K.sig.Gives t st' i → K.post lam c t st i h st' → K.Settles lam c t st i h st' → D.γ B c (extend h (layersAt b q.kont)) ⟨q.env, q.pay, st'⟩) ∧ Kept D c B ∧ O₁ none = some B ∧
+      AcceptsAt D (Ext.empty Θ) m c fr Out O₁ q.kont :=
+  have ⟨K, F, t, lam, B, O₁, h₁, _, h₂, h₃, h₄⟩ := call_point ⟨hT, ha⟩ hv h hc
+  ⟨K, F, t, lam, B, O₁, by have h := ((entering_some_named hf).1 h₃).1; rwa [show F.name = f from (resolve_some h).2.1] at h₁, h₂, h₃, h₄⟩
 
 /-- `waits_resume` (B4.3; B4.6.1), likewise. -/
 theorem waits_resume_returned {e : Engaged Θ Empty} {I : Invocation} {k : List (Kont Θ Empty)} {h : Past Θ Empty} (hch : e.pact.sig.channel = none) (hw : Waits T m c D₀ Out₀ e I k h os)

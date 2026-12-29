@@ -56,7 +56,7 @@ def Act (κ : Watching Θ → Call → Fact Θ → Fact Θ) (F : Func Θ Empty) 
 /-- The reading of a call by the activation that it opens, up to `k` nested ones. -/
 def inl : Nat → Watching Θ → Call → Fact Θ → Fact Θ
   | 0, _, _, _ => fun _ _ => False
-  | k + 1, W, cl, Q => fun L pt => ∃ t F, cl.bound pt.env = some t ∧ P.resolve cl.fn = some F ∧ Admits (Θ := Θ) F.sig 0 t pt.st ∧ (∀ s, W.ok 0 (.call cl F.sig s) (W.routes (.call cl F.sig s)) pt) ∧
+  | k + 1, W, cl, Q => fun L pt => ∃ t F, cl.bound pt.env = some t ∧ (cl.fn = .code F.name ∧ P.resolve F.name = some F) ∧ Admits (Θ := Θ) F.sig 0 t pt.st ∧ (∀ s, W.ok 0 (.call cl F.sig s) (W.routes (.call cl F.sig s)) pt) ∧
       Act P m Δ (inl k) F t pt.st fun i h st' => Extra Δ F t pt.st i h st' ∧ Q (extend h L) ⟨pt.env, pt.pay, st'⟩
 
 /-- **The exact contract** of `F` (B4.3). -/
@@ -115,18 +115,18 @@ theorem joins {J : Type} {k₀ : Nat} {k : J → Nat} {W : Watching Θ} : Joins 
       | succ k' =>
         rw [hk] at this
         obtain ⟨t', F', g₁, g₂, -, -, g₅⟩ := this
-        cases h₁.symm.trans g₁; cases h₂.symm.trans g₂
+        cases h₁.symm.trans g₁; obtain rfl : F = F' := by have := h₂.1.symm.trans g₂.1; simp only [Callee.code.injEq] at this; have h := h₂.2; rw [this] at h; exact Option.some.inj (h.symm.trans g₂.2)
         exact ⟨k', g₅⟩
     have hpre : ∃ k, Act P m Δ (inl P m Δ k) F t pt.st (Extra Δ F t pt.st) := ⟨k₀, act_mono (inl_mono k₀) (fun _ _ _ h => h.1) h₅⟩
     have hpost : ∀ i h st', (∀ k R, Act P m Δ (inl P m Δ k) F t pt.st R → R i h st') → Q₁ (extend h L) ⟨pt.env, pt.pay, st'⟩ := fun i h st' hp =>
       hQ _ _ (hp _ _ h₅).2 fun j => let ⟨k', g⟩ := hj j; (hp k' _ g).2
-    refine ⟨pact P m Δ F, t, by unfold pactsOf; rw [h₂]; rfl, h₁, by rw [pact_sig]; exact h₃, fun s => by rw [pact_sig]; exact h₄ s, ?_⟩
+    refine ⟨pact P m Δ F, t, ⟨F.name, h₂.1, by unfold pactsOf; rw [h₂.2]; rfl⟩, h₁, by rw [pact_sig]; exact h₃, fun s => by rw [pact_sig]; exact h₄ s, ?_⟩
     exact ⟨(), ⟨rfl, hpre⟩, fun _ => id, fun i h st' _ hp _ => hpost i h st' hp⟩
 
 /-- **Each function is verified against its exact contract** (B4.3; B4.7.2; B5.6.4), its bound included. -/
-theorem pact_verified {F : Func Θ Empty} (hF : F.Formed) (hs : Sited (Table.sigs ⟨pactsOf P m Δ, fun _ s s' => s' = s⟩) F.body) (hch : ∀ h ∈ F.sig.channel, ∃ s, F.Channeled h s)
-    (hfit : ∀ a p t, Fits (Known (pactsOf P m Δ)) alone (F.code a p t)) : Verified ⟨pactsOf P m Δ, fun _ s s' => s' = s⟩ (Ext.empty Θ) m (pact P m Δ F) F := by
-  refine ⟨(pact_sig F).symm, hF, hs, by rw [pact_sig]; exact hch, fun c lam t st had hpre hk => ?_⟩
+theorem pact_verified {F : Func Θ Empty} (hF : F.Formed) (hs : Sited (Table.sigs { pacts := pactsOf P m Δ, rely := fun _ s s' => s' = s }) F.body) (hch : ∀ h ∈ F.sig.channel, ∃ s, F.Channeled h s)
+    (hfit : ∀ a p t, Fits (Known (pactsOf P m Δ)) alone (F.code a p t)) : Verified { pacts := pactsOf P m Δ, rely := fun _ s s' => s' = s } (Ext.empty Θ) m (pact P m Δ F) F := by
+  refine ⟨(pact_sig F).symm, hF, hs, by rw [pact_sig]; exact hch, fun c lam t st had hpre _ hk => ?_⟩
   have hS : (fun f => (P.resolve f).isSome = true) = Known (pactsOf P m Δ) := by funext f; unfold Known pactsOf; rw [Option.isSome_map]
   have hform : ∀ h ∈ F.sig.channel, ∀ s ∈ F.sig.result, h.Formed s := fun h hh s hs => by
     obtain ⟨s', hc⟩ := hch h hh
@@ -188,7 +188,7 @@ def boots (A : Fact Θ) : Nat → Shared → Prop
   | r + 1, st => ∀ src rg md, P.prep[P.prep.length - (r + 1)]? = some (src, rg, md) → Legal 0 (.bootDerive src rg md : Demand Θ) st ∧ ∀ o w st', Succ 0 (.bootDerive src rg md : Demand Θ) st o w st' → boots A r st'
 
 /-- **A program whose start and entry have their precondition is accepted** (B1.7; B4.3), against contracts that its functions implement. The formation of the program and of its sites is apart. -/
-theorem accepted_by {pacts : Nat → Option (Pact Θ Empty)} {W : Watching Θ} (hW : ∀ t ∈ P.status, t.r ∈ W.dest) (hP : InitContract P) (hs : P.Sited) (hver : ∀ f K, pacts f = some K → ∃ F, P.resolve f = some F ∧ Verified ⟨pacts, fun _ s s' => s' = s⟩ (Ext.empty Θ) m K F)
+theorem accepted_by {pacts : Nat → Option (Pact Θ Empty)} {W : Watching Θ} (hW : ∀ t ∈ P.status, t.r ∈ W.dest) (hP : InitContract P) (hs : P.Sited) (hver : ∀ f K, pacts f = some K → ∃ F, P.resolve f = some F ∧ Verified { pacts := pacts, rely := fun _ s s' => s' = s } (Ext.empty Θ) m K F)
     (hch : P.Channeled) (hentry : Fits (Known pacts) alone P.entry) {n : Nat} (h : boots P (wp (byPact pacts W 0) W m 0 (Known pacts) n (.run P.entry) (finish P)) P.prep.length P.initShared) : SafeAccepted (dom pacts W) (Ext.empty Θ) m P := by
   let A : Fact Θ := wp (byPact pacts W 0) W m 0 (Known pacts) n (.run P.entry) (finish P)
   refine ⟨hP, hs, hver, ⟨fun n _ pt => pt.env = (fun _ => none) ∧ pt.pay = none ∧ n ≤ P.prep.length ∧ boots P A (P.prep.length - n) pt.st, A, finish P none, outs alone (finish P), [], ⟨?_, ?_, ?_, ?_, ?_⟩,
@@ -216,7 +216,7 @@ theorem accepted (hP : InitContract P) (hs : P.Sited) (hfun : ∀ f F, P.resolve
     (h : boots P (wp (inl P m Δ k (watchEntry P Δ)) (watchEntry P Δ) m 0 (fun f => (P.resolve f).isSome = true) n (.run P.entry) (finish P)) P.prep.length P.initShared) :
     SafeAccepted (dom (pactsOf P m Δ) (watchEntry P Δ)) (Ext.empty Θ) m P := by
   have hS : (fun f => (P.resolve f).isSome = true) = Known (pactsOf P m Δ) := by funext f; unfold Known pactsOf; rw [Option.isSome_map]
-  have hsigs : Table.sigs ⟨pactsOf P m Δ, fun _ s s' => s' = s⟩ = P.sigs := by
+  have hsigs : Table.sigs { pacts := pactsOf P m Δ, rely := fun _ s s' => s' = s } = P.sigs := by
     funext f; show ((P.resolve f).map _).map _ = _; rw [Option.map_map]; unfold Program.sigs
     exact congrArg (fun g => (P.resolve f).map g) (funext fun F => pact_sig F)
   have hboots : ∀ r st, boots P (wp (inl P m Δ k (watchEntry P Δ)) (watchEntry P Δ) m 0 (fun f => (P.resolve f).isSome = true) n (.run P.entry) (finish P)) r st → boots P (wp (byPact (pactsOf P m Δ) (watchEntry P Δ) 0) (watchEntry P Δ) m 0 (Known (pactsOf P m Δ)) n (.run P.entry) (finish P)) r st := fun r => by

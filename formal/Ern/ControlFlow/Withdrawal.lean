@@ -64,7 +64,7 @@ theorem Site.guarded_formed {g : Sig} {s : Site Θ Empty} (hs : s.Formed g) (hse
       have hfix := hs.2.2.1 z hz
       cases ho : w.opd with
       | lit => trivial
-      | var y | nth y _ => exact fun e => hfix (List.mem_append_left _ (List.mem_filterMap.2 ⟨w, hw, by rw [ho, ← e]; rfl⟩))
+      | var y | nth y _ => exact fun e => hfix (List.mem_append_right _ (List.mem_append_left _ (List.mem_filterMap.2 ⟨w, hw, by rw [ho, ← e]; rfl⟩)))
   · have hw : .eval w ∈ s.early g := hw
     refine hs.2.2.2.1 w ?_ x hx
     rcases List.mem_append.1 hw with h | h

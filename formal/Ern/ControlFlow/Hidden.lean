@@ -558,7 +558,7 @@ theorem ctl_step (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Emp
           any_goals (rw [hcur] at h; cases h)
           rw [hent] at hent'; cases hent'; cases hd
           rw [hres] at hr'; cases hr'
-          have hg := resolve_some (entering_some.1 hent).1
+          have hg := resolve_some (select_some.1 (entering_some.1 hent).1).2.1
           have he := enterEffC_effect hpre
           have hA' : out.st.S.A.length = σ.st.S.A.length + t.1.parts.length := by rw [hS, ← Func.roots hg.2.2.1]; exact he.auths
           have hP' : out.st.S.P.length = σ.st.S.P.length + t.1.frame.length := by

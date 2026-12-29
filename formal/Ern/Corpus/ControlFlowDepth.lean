@@ -113,7 +113,7 @@ theorem opens_more {q : CtlA} (hq : Opens k q) : Leads m q fun q' => ∃ I v, I.
   -- the O6 of the nested call
   have hen : ∀ env' : Env, env' 13 = some (.desig S₁.A.length x) → env' 15 = some (.desig S₂.A.length (p + 1)) →
       PR.entering env' ((again 10 11).call asks) = some (probe, ⟨[(0, .desig S₁.A.length x)], [], some (S₂.A.length, p + 1)⟩) := fun env' h13 h15 =>
-    entering_some.2 ⟨probe_resolved, by simp [Call.bound, Site.call, again, Site.yielded, Site.modeOf, asks, capture, desigsOf, Opd.eval, h13, h15, LVal.desig?],
+    entering_some.2 ⟨select_code.trans probe_resolved, by simp [Call.bound, Site.call, again, Site.yielded, Site.modeOf, asks, capture, desigsOf, Opd.eval, h13, h15, LVal.desig?],
       ⟨show [0].Perm [0] from .refl _, fun v hv => by rw [List.mem_singleton.1 hv]; exact rfl, rfl, rfl⟩⟩
   have hent := hen (ControlFlow.bind (ControlFlow.bind env (some 13) (some (.desig S₁.A.length x))) (some 15) (some (.desig S₂.A.length (p + 1)))) rfl rfl
   show Leads m ⟨.entry, ControlFlow.bind (ControlFlow.bind env (some 13) (some (.desig S₁.A.length x))) (some 15) (some (.desig S₂.A.length (p + 1))), none,
@@ -166,7 +166,7 @@ theorem starts_deep {m : Mach} : Leads m bootCtl fun q => ∃ k, Pile rest 0 k �
   refine .tau rfl ?_
   have hen : ∀ env' : Env, env' 13 = some (.desig S₁.A.length 0) → env' 15 = some (.desig S₂.A.length 1) →
       PR.entering env' ((again 10 11).call asks) = some (probe, ⟨[(0, .desig S₁.A.length 0)], [], some (S₂.A.length, 1)⟩) := fun env' h13 h15 =>
-    entering_some.2 ⟨probe_resolved, by simp [Call.bound, Site.call, again, Site.yielded, Site.modeOf, asks, capture, desigsOf, Opd.eval, h13, h15, LVal.desig?],
+    entering_some.2 ⟨select_code.trans probe_resolved, by simp [Call.bound, Site.call, again, Site.yielded, Site.modeOf, asks, capture, desigsOf, Opd.eval, h13, h15, LVal.desig?],
       ⟨show [0].Perm [0] from .refl _, fun v hv => by rw [List.mem_singleton.1 hv]; exact rfl, rfl, rfl⟩⟩
   have hent := hen (ControlFlow.bind (ControlFlow.bind PR.entryEnv (some 13) (some (.desig S₁.A.length 0))) (some 15) (some (.desig S₂.A.length 1))) rfl rfl
   show Leads m ⟨.entry, ControlFlow.bind (ControlFlow.bind PR.entryEnv (some 13) (some (.desig S₁.A.length 0))) (some 15) (some (.desig S₂.A.length 1)), none,

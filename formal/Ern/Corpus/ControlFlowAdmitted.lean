@@ -171,7 +171,7 @@ theorem m_call : Derives top (Ext.empty Θa) m 0 M₂ (.run (.call ((again 10 11
   obtain ⟨htop, hf⟩ := hB.mem
   obtain ⟨hc, hi⟩ := hB.look
   have hstk : st.S.stk 0 ≠ [] := by rw [hB.since.stack]; nofun
-  refine ⟨⟨[(0, .desig b' 0)], [], some (r', 1)⟩, ?_, admits_pair hB.since.calm hstk htop hc hB.cell hA₁ hA₂ ⟨by omega, by omega⟩ hd, (),
+  refine ⟨⟨[(0, .desig b' 0)], [], some (r', 1)⟩, ?_, ⟨_, rfl, rfl, trivial⟩, admits_pair hB.since.calm hstk htop hc hB.cell hA₁ hA₂ ⟨by omega, by omega⟩ hd, (),
     ⟨b', 0, r', 1, rfl, hB.since.calm, ?_, hc, hB.cell, hi, rfl, by decide, hB.holds⟩, fun _ _ => trivial, fun h hi => hi.elim, ?_⟩
   · show Call.bound env ((again 10 11).call asks) = _
     simp [Call.bound, Site.call, again, Site.yielded, Site.modeOf, asks, capture, desigsOf, Opd.eval, h13, h15, LVal.desig?]

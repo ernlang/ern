@@ -327,7 +327,7 @@ theorem call_closed {P : Program Θ Empty} {m : Mach} {s : UnitShape} {h : Chann
     (hent : P.entering q.env cl = some (g, t)) (hc : g.Channeled h s) (hord : Ordinary Θ (σ.st.S.P.length + g.place g.stage + h.disc))
     (hr₁ : Run (Step P (Ext.empty Θ) m) (.running σ₁) h₁ (.running σ₂)) (hr₂ : Run (Step P (Ext.empty Θ) m) (.running σ₂) h₂ st) :
     let T := g.slotAt σ.st.S.A.length σ.st.S.P.length
-    let I : Invocation := ⟨σ.st.S.nF, cl.site, cl.fn, t.ceded g.sig, q.env, q.pay, g.delivery σ.st.S.A.length σ.st.S.P.length t, false⟩
+    let I : Invocation := ⟨σ.st.S.nF, cl.site, g.name, t.ceded g.sig, q.env, q.pay, g.delivery σ.st.S.A.length σ.st.S.P.length t, false⟩
     (∀ x ∈ h₁, ∃ q', x.1.Q a.ctx = some q' ∧ ∃ N, q'.kont = N ++ .frame I :: q.kont) →
       ∀ {q₂ : Ctl Θ Empty} {w : Way} {N : List (Kont Θ Empty)}, σ₂.Q a.ctx = some q₂ → q₂.cur = .leave w → w.target = T.ret → q₂.kont = N ++ .frame I :: q.kont → (∀ κ ∈ N, ¬ κ.Apart) →
         ∃ B J, Renders T h s P a.ctx I q.kont B (discriminations T h a.ctx h₁) (some w) σ₂ ∧ q₂.kont = J ++ .block w.target none :: .frame I :: q.kont ∧ (ids J).Nodup ∧
