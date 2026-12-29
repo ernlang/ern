@@ -10,7 +10,8 @@ import Ern.ControlFlow.Outcomes
 * `accepted_restores`: each actual return of such an invocation gives both, an error included;
 * `CanInvoke`: the invocability of a callable at a site, on the successive states of its preparation (B6.7.3); `blocked`, `accepted_invokes`: a refused request prevents it, and each invocation of an accepted program has it in its own states;
 * `released_breaks`, `reinstalled`, `unfilled_breaks`: the O3 of a required capture, its reinstallation, and a part that is extracted (B6.7.2);
-* `consumed`: the installation of a consumed instance (B6.8.1); `discharged_by_field`: T1 at each field (B6.8.2–3); `accepted_ends_nothing_due`: no passive end abandons a duty (B6.8.4).
+* `consumed`: the installation of a consumed instance (B6.8.1); `discharged_by_field`: T1 at each field (B6.8.2–3); `accepted_ends_nothing_due`: no passive end abandons a duty (B6.8.4);
+* `Terminable`, `terminated`: the terminator of an environment with a duty, and its availability (B6.8.2); `Exported`: what a later part on the transmission reads (B6.15.2).
 -/
 
 namespace Ern.ControlFlow
@@ -274,9 +275,45 @@ theorem Relinquished.field {B : Allowance} {g : Sig} {t : Entering} {p : Nat} {s
   obtain ⟨o, hc, h₁⟩ := hR.settled r (up hw hf hr) hb
   exact ⟨o, hc, fun q hq => ⟨h₁ q hq, fun hi => (hR.returned hi).1 r q (up hw hf hr) hb (hq ▸ hc)⟩⟩
 
+/-! ### The terminator (B6.8.2) -/
+
 variable (Θ) in
-/-- The termination contracts do not distinguish the boundaries nor the contexts (B2.3.2): a value whose end one boundary refuses is refused at each. -/
-def EvenEnds : Prop := ∀ (c c' : Nat) (st : Shared) (r : Nat) (k k' : Boundary), Θ.EndAdmissible ⟨c, st⟩ (partAt st r) k → Θ.EndAdmissible ⟨c', st⟩ (partAt st r) k'
+/-- An instance of the environment can bear a duty: the value is whole and a part of it, or a storage that it owns, owes its end. A derived access that it holds does not give it the duty of the owner of its referent (B6.8.2). -/
+def Environment.Burdened (E : Environment) : Prop := ∃ st q r, E.Whole Θ st q ∧ Belongs st.S q r ∧ Owing Θ st r
+
+/-- **The terminator of an anonymous environment** (B6.8.2; B5.6.4): a function of the table whose receiver is this environment, consumed by an `end self` signature. Its verification contains T1 at every outcome (`Pact.Settles`). -/
+structure Terminator (T : Table Θ X) (E : Environment) (f : Nat) (C : Callable Θ X) : Prop where
+  pact : T.pacts f = some C.contract
+  env : C.env = E
+  ends : C.sig.endSelf = true
+
+/-- **The availability of the terminator** (B6.8.2), which is checked before the closure is used: an anonymous environment that can bear a duty has one. A named state can have a separate terminator, and an environment without duty needs none. -/
+def Terminable (T : Table Θ X) (E : Environment) : Prop := E.Burdened Θ → ∃ f C, Terminator T E f C
+
+/-- An environment that can bear a duty, and that only functions without `end self` receive, is not terminable: the calls that do not consume it cannot supply its end. -/
+theorem unterminated {T : Table Θ X} {E : Environment} (hb : E.Burdened Θ) (hn : ∀ f (C : Callable Θ X), T.pacts f = some C.contract → C.env = E → C.sig.endSelf = false) : ¬ Terminable T E := fun h => by
+  obtain ⟨f, C, ht⟩ := h hb
+  have := hn f C ht.pact ht.env
+  rw [ht.ends] at this; cases this
+
+/-- **The terminator discharges each duty of the environment that it receives** (B6.8.2–3; B5.6.4), at each of its actual returns in an accepted program: T1 on the actual operations of the invocation, for the actual outcome. A prefix that does not return gives nothing. -/
+theorem terminated {D : Dom Θ Empty} {m : Mach} {P : Program Θ Empty} (hS : SafeAccepted D (Ext.empty Θ) m P) {E : Environment} {C : Callable Θ Empty} {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)}
+    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op 0 (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty}
+    {I : Invocation} {k : List (Kont Θ Empty)} (hq : σ.Q 0 = some q) (hk : q.kont = .frame I :: k) (ht : Terminator D.table E I.fn C) :
+    ∃ (lam : C.Param) (t : Entering) (st : Shared) (past : Past Θ Empty) (r : Nat) (i : Reply), st.S.nF = I.frame ∧ t.receiver = some r ∧ C.sig.Gives t σ'.st i ∧ Relinquished (C.bound i lam 0 t st) C.sig t r st i past σ'.st := by
+  obtain ⟨lam, t, st, past, r, i, h₁, -, -, -, h₂, h₃, -, h₄⟩ := accepted_relinquished hS hr hs hq hk (K := C.contract) ht.pact ht.ends
+  exact ⟨lam, t, st, _, r, i, h₁, h₂, h₃, h₄⟩
+
+/-! ### The passive ends (B6.8.4) -/
+
+/-- A boundary that ends a value or a storage without a consumer (B2.3.2; B6.8.4): O12, O13 and O7. The O3 of an authority is another one: it bears on the responsibility of a carrier. -/
+def Boundary.Passive : Boundary → Prop
+  | .endV _ | .free _ | .exit => True
+  | .release _ => False
+
+variable (Θ) in
+/-- The termination contracts do not distinguish the passive boundaries nor the contexts (B2.3.2): a value whose end one of them admits is due at no boundary. -/
+def EvenEnds : Prop := ∀ (c c' : Nat) (st : Shared) (r : Nat) (k k' : Boundary), k.Passive → Θ.EndAdmissible ⟨c, st⟩ (partAt st r) k → Θ.EndAdmissible ⟨c', st⟩ (partAt st r) k'
 
 /-- The boundary of an end of storage or of a value (B2.3.2). -/
 def Demand.boundary : Demand Θ → Option Boundary
@@ -293,6 +330,25 @@ theorem accepted_ends_nothing_due {D : Dom Θ Empty} {m : Mach} {P : Program Θ 
   have h := accepted_ends hS hr hq hd
   have key : Θ.EndAdmissible ⟨c, σ.st⟩ (partAt σ.st r) k := by
     cases d <;> cases hk <;> exact h r (List.mem_range.2 hl) he
-  exact ⟨key, fun hev ⟨_, c', k', hn⟩ => hn (hev _ _ _ _ _ _ key)⟩
+  exact ⟨key, fun hev ⟨_, c', k', hn⟩ => hn (hev _ _ _ _ _ _ (by cases d <;> cases hk <;> trivial) key)⟩
+
+/-! ## What a later part reads (B6.15.2) -/
+
+/-- **What a callable exports to a part on the concurrent transmission** (B6.15.2), at an instance and for a context. The declared eligibility, the dependences that the instance has, the exercise of its rights by the current frame and the capability of the context (S2 C43) are four data: none is deduced from another, and no transmission, wait or
+publication is in them. -/
+structure Exported where
+  eligible : Eligibility
+  actual : Dependence → Prop
+  footprint : Nat → Prop
+  exercised : Nat → Mode → Prop
+  capable : Nat → Mode → Prop
+
+/-- The data of the instance at `q` (B6.15.2): the captures, the holders and the owners, the anchors, the duties and the pins are in `actual`; the prefix effects, the transmission and the restitution are the relations of the contract. -/
+def Callable.exported (C : Callable Θ X) (reg : SyncReg) (c : Nat) (st : Shared) (q : Nat) : Exported where
+  eligible := C.eligible
+  actual := Actual Θ st (.place q)
+  footprint l := ∃ r, Belongs st.S q r ∧ l ∈ region st.S r
+  exercised a m := (∃ r, Belongs st.S q r ∧ HeldBy st.S a r) ∧ (st.S.view c).ExercisableAt a m
+  capable a m := (∃ r, Belongs st.S q r ∧ HeldBy st.S a r) ∧ CapAttr st.S reg c a m
 
 end Ern.ControlFlow

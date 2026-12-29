@@ -6,12 +6,13 @@ import Ern.ControlFlow.Selection
 
 `specs/ERN_Control_Flow_Specification_v0.md`, B6.14.1, B6.6.2 and B6.12.4, on both machines. The entry checks an index, reads the entry of a table, prepares its operand, and calls the function that the entry has selected.
 
-* `chosen_runs`, `beyond_runs`: the two entries, and an index that is not below the length;
+* `chosen_first`, `chosen_second`, `beyond_runs`: the two entries, and an index that is not below the length;
 * `replaced_runs`: the entry of the table is replaced during the preparation, and the call enters the function that was read first; `renewed_runs`: a new designation reads the new entry;
 * `stale_refused`: a selection kept as an authority on the entry, whose support has been ended by the replacement; `early_refused`: the same authority, still held, prevents the replacement, before any entry;
 * `absent_silent`, `absent_refused`: an entry that names no function: the call has no request, the kernel rejects nothing, and no table of contracts makes the program acceptable;
 * `foreign_silent`: an entry whose function has another signature than the one that the site presents;
-* `chosen_kept`: `selection_kept` on this site.
+* `site_formed`, `replaced_kept`: the formation of the site, and `selection_kept` on it: the preparation that replaces the entry does not change the function that is selected;
+* `mismatched_refused`: two functions with one signature, and the state of the other one.
 
 This is a test module: no model module imports it.
 -/
@@ -116,6 +117,24 @@ theorem foreign_silent (m : Mach) : Walked (foreign) m [.enter [] 7, .write 0 0 
       .derive 4 6 .modify] fun σ => Paths.pending foreign σ = none ∧ standing σ = some (.entry, [1, 0], 0) := by
   refine walked 43 [] ?_
   decide +kernel
+
+/-! ## The identity of the selection (B6.6.2, step 1) -/
+
+/-- The site is formed, whether its preparation does nothing or replaces the entry that was read. -/
+theorem site_formed : (site .skip).Formed (put 61 7).sig ∧ (site (once (.write (.var 4) (datum 62)))).Formed (put 61 7).sig := by decide
+
+/-- **The function that was selected first stays selected** while the preparation replaces the entry (`selection_kept`), on every prefix of the site, from any state where the entry has been bound to the name of the function 61. -/
+theorem replaced_kept {m : Mach} {σ : Config (Ctl Θk Empty)} {q : Ctl Θk Empty} {z : RunState (Ctl Θk Empty)} {h : List (Config (Ctl Θk Empty) × Act Θk Empty)} (hr : Run (Step replaced (Ext.empty Θk) m) (.running σ) h z) (hσ : ControlLive σ) (hq : σ.Q 0 = some q)
+    (hu : q.phase.User) (hc : q.cur = .run ((site (once (.write (.var 4) (datum 62)))).plan (put 61 7).sig)) (he : q.env 50 = some (.data [61])) :
+    ((∀ x ∈ h, ∀ q', x.1.Q 0 = some q' → Level q.kont q' → replaced.select q'.env (.held (.var 50) (put 61 7).sig) = some (put 61 7)) ∧
+      ∀ q', ctlAt 0 z = some q' → Level q.kont q' → replaced.select q'.env (.held (.var 50) (put 61 7).sig) = some (put 61 7)) ∨
+    ∃ h₁ h₂ σ₁ q₁, h = h₁ ++ h₂ ∧ Run (Step replaced (Ext.empty Θk) m) (.running σ) h₁ (.running σ₁) ∧ σ₁.Q 0 = some q₁ ∧ Beyond q.kont q₁ ∧
+      ∀ x ∈ h₁, ∀ q', x.1.Q 0 = some q' → Level q.kont q' → replaced.select q'.env (.held (.var 50) (put 61 7).sig) = some (put 61 7) := by
+  have hres : replaced.resolve 61 = some (put 61 7) := by
+    have hf : (put 61 7).Formed := by decide
+    unfold Program.resolve; simp [replaced, table, scene, put, peek]; exact hf
+  refine selection_kept (Ext.empty_lawful m) (s := site (once (.write (.var 4) (datum 62)))) site_formed.2 hr hσ hq hu (.inr hc) ?_
+  exact select_some.2 ⟨by simp [Callee.target, site, Opd.eval, he, LVal.one?]; rfl, hres, rfl⟩
 
 /-! ## The acceptance (B6.12.4; B6.14.1) -/
 

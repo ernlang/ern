@@ -1,5 +1,6 @@
 import Ern.Corpus.ControlFlowScenes
 import Ern.ControlFlow.Callable
+import Ern.ControlFlow.Interrupt
 
 /-!
 # Control flow corpus: the environment of a deferred action (test module)
@@ -13,7 +14,8 @@ import Ern.ControlFlow.Callable
 * `ended_refused`, `ended_after`: the end of the environment before the selected use, and after it;
 * `younger_refused`, `older_runs`: a more recent action that consumes the environment before the read of an older one, and the other order;
 * `recovered_skips`: an error that the body handles does not select the `errdefer`;
-* `stopped_owes`: a `trap` runs no action: the duty is still due in the state of the stop.
+* `stopped_owes`: a `trap` runs no action: the duty is still due in the state of the stop;
+* `laws_together`: the hypotheses of the model on the termination contracts hold together, for contracts where a duty exists.
 
 This is a test module: no model module imports it.
 -/
@@ -159,5 +161,26 @@ theorem stopped_owes (m : Mach) : Walked (stopping) m (Scenes.opening 7 ++ [.wri
       .move 9 11 10 12]) fun σ => Paths.pending stopping σ = none ∧ (σ.Q 0).any (fun q => match q.cur with | .run .trap => true | _ => false) = true ∧ dueAt σ.st 12 = true := by
   refine walked 40 [] ?_
   decide +kernel
+
+/-! ## The hypotheses on the termination contracts (B2.3.2) -/
+
+/-- A value owes its end as long as one of its leaves contains 99, at each boundary that has no consumer. -/
+def dueContents : EndPoint → EndPart → Boundary → Prop
+  | _, .place _ ls, .endV _ | _, .place _ ls, .free _ | _, .place _ ls, .exit => ∀ l ∈ ls.map (·.2), l ≠ some 99
+  | _, _, _ => True
+
+/-- The contracts of the witnesses with these duties. -/
+abbrev Θe : Contracts := capΘ [2] (fun _ _ _ => True) dueContents
+
+/-- A place whose only leaf contains 99. -/
+def owedAt : Shared := ⟨{ C := [⟨[0], .live, none⟩], nF := 1, P := [⟨none, .frame 0, 0⟩], I := fun _ => .init, A := [], D := fun _ => [], dead := fun _ => false, pins := [] }, fun _ => some 99, ⟨[], []⟩⟩
+
+/-- **The hypotheses are true together** (`ByContents`, `EvenEnds`, `ReservationsEnd`), and a duty exists for them: the conclusions that use them are not empty. -/
+theorem laws_together : ByContents Θe ∧ EvenEnds Θe ∧ ReservationsEnd Θe ∧ Owing Θe owedAt 0 := by
+  refine ⟨fun e e' q q' ls ls' k hp => ?_, fun c c' st r k k' hk h => ?_, fun _ _ => trivial, ?_⟩
+  · cases k <;> first | exact ⟨fun h l hl => h l (hp.mem_iff.2 hl), fun h l hl => h l (hp.mem_iff.1 hl)⟩ | exact .rfl
+  · cases k <;> first | exact hk.elim | (cases k' <;> first | exact h | trivial)
+  · refine ⟨by decide +kernel, 0, .exit, fun h => ?_⟩
+    exact h (some 99) (by decide +kernel) rfl
 
 end Ern.Corpus.ControlFlow.Deferred

@@ -1,6 +1,7 @@
 import Ern.ControlFlow.Outcomes
 import Ern.ControlFlow.Located
 import Ern.ControlFlow.Capacity
+import Ern.ControlFlow.Reasons
 
 /-!
 # The programs without status, without channel and without exhaustion (B1.6; B4.3; B5.7.1; B5.9.1)
@@ -155,6 +156,64 @@ theorem call_point_named {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List
       AcceptsAt D (Ext.empty Θ) m c fr Out O₁ q.kont :=
   have ⟨K, F, t, lam, B, O₁, h₁, _, h₂, h₃, h₄⟩ := call_point ⟨hT, ha⟩ hv h hc
   ⟨K, F, t, lam, B, O₁, by have h := ((entering_some_named hf).1 h₃).1; rwa [show F.name = f from (resolve_some h).2.1] at h₁, h₂, h₃, h₄⟩
+
+/-! The other statements on the calls of a plan (B4.3; B4.6), for a call that names its function, and for a table without private association: `trivial` is then the association of every entry. -/
+
+/-- `holdsAt_call` (B4.3), for a call that names its function. -/
+theorem holdsAt_call_named {D : Dom Θ X} {E : Ext Θ X} {fr : Prop} {Out : Outs D} {b : List (Layer Θ X)} {q : Ctl Θ X} {cl : Call} {f : Nat} (hf : cl.fn = .code f) (h : HoldsAt D E m c fr Out b q st) (hc : q.cur = .run (.call cl)) :
+    ∃ (K : Pact Θ X) (A B : D.Fact) (O₁ : Outs D), D.pacts f = some K ∧ D.γ A c (layersAt b q.kont) ⟨q.env, q.pay, st⟩ ∧ CallOK D c A cl K B ∧ (∀ s, Watched D c A (.call cl K.sig s)) ∧ Kept D c B ∧ O₁ none = some B ∧ AcceptsAt D E m c fr Out O₁ q.kont := by
+  obtain ⟨K, A, B, O₁, h₁, h₂⟩ := holdsAt_call h hc
+  rw [hf] at h₁
+  exact ⟨K, A, B, O₁, h₁, h₂⟩
+
+/-- `holdsAt_local` (B1.7; B4.3), for a call that names its function. -/
+theorem holdsAt_local_named {D : Dom Θ X} {E : Ext Θ X} {P : Program Θ X} {fr : Prop} {Out : Outs D} {b : List (Layer Θ X)} (hb : Grounded b) {q : Ctl Θ X} (hg : HoldsAt D E m c fr Out b q st) (hu : q.phase.User) (ht : tauStep q = none)
+    (hn : ∀ cl, q.cur = .run (.call cl) → ∃ f, cl.fn = .code f) : (∃ r, request P q = some r) ∨ q.cur = .run .trap ∨ (∃ cl f K, q.cur = .run (.call cl) ∧ cl.fn = .code f ∧ D.pacts f = some K) ∨
+      (q.kont = [] ∧ (q.cur = .run .skip ∨ ∃ w, q.cur = .leave w)) ∨ ∃ w I k, q.cur = .leave w ∧ q.kont = .frame I :: k ∧ fr ∧ ∃ B, Out (some w) = some B := by
+  refine (holdsAt_local (P := P) hb hg hu ht).imp_right (Or.imp_right (Or.imp_left ?_))
+  rintro ⟨cl, K, h₁, f, h₂, h₃⟩
+  obtain ⟨g, hg⟩ := hn cl h₁
+  rw [hg] at h₂; cases h₂
+  exact ⟨cl, f, K, h₁, hg, h₃⟩
+
+/-- What a plan asks at a call that names its function does not depend on the bindings (B4.4.1). -/
+theorem ask_named {P : Program Θ X} {cur : Cur Θ X} (hn : ∀ cl, cur = .run (.call cl) → ∃ f, cl.fn = .code f) (env env' : Env) : cur.ask P env = cur.ask P env' := by
+  cases cur with
+  | run p =>
+    cases p with
+    | call cl =>
+      obtain ⟨f, hf⟩ := hn cl rfl
+      show (P.select env cl.fn).map _ = (P.select env' cl.fn).map _
+      rw [hf, select_code, select_code]
+    | _ => rfl
+  | close w A t => cases t with
+    | nil => rfl
+    | cons x t => cases x <;> rfl
+  | _ => rfl
+
+/-- `stands_local` (B1.7; B4.3), for tables with the same associations. -/
+theorem stands_local_named (hT : D₀.pacts = T.pacts) (ha : D₀.assoc = T.assoc) (hv : TableOK T m P) (h : Stands T m c D₀ Out₀ os q st) (hu : q.phase.User) (ht : tauStep q = none) :
+    (∃ r, request P q = some r) ∨ q.cur = .run .trap ∨ (q.kont = [] ∧ (q.cur = .run .skip ∨ ∃ w, q.cur = .leave w)) := stands_local ⟨hT, ha⟩ hv h hu ht
+
+/-- `stands_request` (B4.3; B4.6), likewise. -/
+theorem stands_request_named (hT : D₀.pacts = T.pacts) (ha : D₀.assoc = T.assoc) (hv : TableOK T m P) (hk : KInvCA st.S) (h : Stands T m c D₀ Out₀ os q st) (hu : q.phase.User) {r : Req Θ Empty} (hr : request P q = some r)
+    (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) : (reqIface (Ext.empty Θ)).Legal c r st ∧ ∀ d, r = .core d → ¬ Fails c d st := stands_request ⟨hT, ha⟩ hv hk h hu hr hx
+
+/-- `stands_op` (B4.3; B4.6), likewise. -/
+theorem stands_op_named (hT : D₀.pacts = T.pacts) (ha : D₀.assoc = T.assoc) (hv : TableOK T m P) (hk : KInvCA st.S) (h : Stands T m c D₀ Out₀ os q st) (hu : q.phase.User) {d : Demand Θ} (hr : request P q = some (.core d))
+    (hx : ¬ (q.phase = .entry ∧ q.cur = .run .skip ∧ q.kont = [])) {o : Obs} {w : Edge × Option LVal} (ho : Adm m d st o) (hs : Succ c d st o w st') :
+    ∃ os', Turns c d (Rec.of c d o st st') st st' os os' ∧ Stands T m c D₀ Out₀ os' (resumeDone P q w.1 w.2) st' := stands_op ⟨hT, ha⟩ hv hk h hu hr hx ho hs
+
+/-- `enters_stands` (B4.3; B4.5.1), without private association. -/
+theorem enters_stands_named {K : Pact Θ Empty} {F : Func Θ Empty} {t : Entering} {lam : K.Param} {I : Invocation} {k : List (Kont Θ Empty)} {o : Obs} {w : Edge × Option LVal} (ha : ∀ f c t st, T.assoc f c t st)
+    (hk : KInvCA st.S) (hV : Verified T (Ext.empty Θ) m K F) (had : Admits (Θ := Θ) K.sig c t st) (hpre : K.pre lam c t st) (ho : Adm m (.enter (t.ceded F.sig) F.frame : Demand Θ) st o) (hs : Succ c (.enter (t.ceded F.sig) F.frame : Demand Θ) st o w st')
+    (hq : q'.cur = .run (F.code st.S.A.length st.S.P.length t)) (he : q'.env = F.env st.S.A.length st.S.P.length t) (hy : q'.pay = none) (hkont : q'.kont = .frame I :: k) (hI : Delimits T F ⟨K, lam, c, t, st⟩ I) (hsent : I.sent = false)
+    (hw : Waits T m c D₀ Out₀ ⟨K, lam, c, t, st⟩ I k [Rec.of c (.enter (t.ceded F.sig) F.frame) o st st'] os) :
+    Stands T m c D₀ Out₀ ((⟨K, lam, c, t, st⟩, [Rec.of c (.enter (t.ceded F.sig) F.frame) o st st']) :: os) q' st' := enters_stands hk hV had hpre (ha ..) ho hs hq he hy hkont hI hsent hw
+
+/-- `call_renders` (B5.6.1), for a call that names its function: the name that the frame records is this one. The invocation of `renders_start` is the same. -/
+theorem entered_named {cl : Call} {f : Nat} (hf : cl.fn = .code f) {env : Env} {g : Func Θ Empty} {t : Entering} (hent : P.entering env cl = some (g, t)) : g.name = f :=
+  (resolve_some ((entering_some_named hf).1 hent).1).2.1
 
 /-- `waits_resume` (B4.3; B4.6.1), likewise. -/
 theorem waits_resume_returned {e : Engaged Θ Empty} {I : Invocation} {k : List (Kont Θ Empty)} {h : Past Θ Empty} (hch : e.pact.sig.channel = none) (hw : Waits T m c D₀ Out₀ e I k h os)
