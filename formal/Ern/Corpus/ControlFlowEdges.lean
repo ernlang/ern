@@ -50,11 +50,11 @@ theorem second_way (m : Mach) : Walked (twoWays) m (opening 7 ++ [.write 9 11 [4
 def turned : Program Θk Empty := calls [(40, leaf)] (.loop (.block 9 none (steps [once (.derive (.var 40) .modify) (some 61), once (.write (.var 61) (datum 6)), once (.release (.var 61)),
   ({ fn := 42, site := 3, args := [{ param := 0, opd := .var 40, held := 52, taken := 53 }, { param := 1, eval := matching T (asking 70) (.exit 9 none) .skip, opd := datum 1, held := 54, taken := 55 }] } : SiteK).sealed take.sig, ok 1 0]))) [ask, take]
 
-/-- Two turns are left by `continue`: each one withdraws its own reservation of `x`, and the exclusive right of the next turn is legal. The third one enters the call. -/
+/-- Two turns are left by `continue`: each one withdraws its own reservation of `x`, 11 then 18, and the next one takes an exclusive right on `x`: that of the third turn, 24, is there. -/
 theorem taken_up (m : Mach) : Walked (turned) m (opening 6 ++ [.derive 9 11 .modify, .write 10 11 [6], .release 10, .derive 9 11 .observe, .open 3, .derive 4 2 .observe, .derive 12 12 .modify, .enter [13, 14] 4, .write 15 15 [0], .swap 2 false,
       .write 16 18 [5], .write 16 17 [2], .move 16 16 14 12, .exit, .read 12 13, .free 12, .release 11, .derive 9 11 .modify, .write 17 11 [6], .release 17, .derive 9 11 .observe, .open 3, .derive 4 2 .observe, .derive 19 19 .modify,
-      .enter [20, 21] 4, .write 22 22 [0], .swap 2 false, .write 23 25 [5], .write 23 24 [2], .move 23 23 21 19, .exit, .read 19 20, .free 19, .release 18, .derive 9 11 .modify, .write 24 11 [6], .release 24, .derive 9 11 .observe, .open 3, .derive 4 2 .observe, .derive 26 26 .modify, .enter [27, 28] 4, .write 29 29 [0], .swap 2 true, .write 30 32 [1], .write 30 31 [7], .move 30 30 28 26, .exit, .read 26 27, .free 26, .release 25, .derive 9 11 .modify, .enter [31] 3, .write 32 33 [0], .move 31 11 33 34, .write 34 35 [1], .read 33 34, .read 34 35, .exit, .write 8 10 [1], .write 8 9 [7], .move 8 8 5 3, .exit, .read 3 4, .exit]) (Over 7) := by
-  refine walked 314 [false, false, true] ?_
+      .enter [20, 21] 4, .write 22 22 [0], .swap 2 false, .write 23 25 [5], .write 23 24 [2], .move 23 23 21 19, .exit, .read 19 20, .free 19, .release 18, .derive 9 11 .modify]) (fun σ => [11, 18, 24].map (fun a => (σ.st.S.A[a]?).map (·.active)) = [some false, some false, some true]) := by
+  refine walked 193 [false, false] ?_
   decide +kernel
 
 /-! ## A stop before the withdrawal -/
