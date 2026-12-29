@@ -107,8 +107,6 @@ def front : Front where
 theorem finish_channeled : finish.Channeled channel charge := ⟨rfl, rfl, by decide, by decide, .seq (apart_rends (by decide) trivial) (.cond (gives_rends (by decide))
   (chained_rends (l := [once (.write (.lit (.desig 1 2)) (datum 0)), once (.follow (.lit (.desig 1 3)) leaf) (some 31), once (.write (.var 31) (datum 1)), once (.release (.var 31))]) (by decide) (gives_rends (by decide))))⟩
 
-theorem finish_serves : ∀ k < 2, ∀ C ∈ finishing.cases[k]?, C.Serves finish (offered offers) anyTie sheet := by decide +kernel
-
 theorem agreed : Agreed offers anyTie where
   formed := by decide +kernel
   channeled := by
@@ -116,10 +114,7 @@ theorem agreed : Agreed offers anyTie where
     cases List.mem_singleton.1 ho
     cases hh
     exact ⟨_, finish_channeled⟩
-  serves := by
-    intro o ho k C hC
-    cases List.mem_singleton.1 ho
-    exact finish_serves k (lt_of_getElem? hC) C hC
+  serves := by decide +kernel
 
 theorem program_formed : InitContract program := init_of rfl fun _ => rfl
 
@@ -154,10 +149,10 @@ theorem entry_passes : front.Passes program (offered offers) anyTie := by decide
 
 /-- **The program is accepted against the public contract of `finish`** (B1.7; B4.3; B5.6.4; B6.8), on both machines. -/
 theorem closing_accepted (m : Mach) : SafeAccepted (Straight.owing (entryOwing offers fun _ _ _ _ => True)) (Ext.empty Θf) m program :=
-  accepted_by_terms (E := front) agreed (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial) program_formed program_sited rfl ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ entry_passes
+  accepted_by_terms (E := front) agreed (plain_bound (by decide)) program_formed program_sited rfl ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ entry_passes
 
 /-- **The conformity of `finish`, for each instance of the parameters** (B4.3; B5.6.4), T1 included. -/
-theorem finish_conforms (m : Mach) : Conforms offers (fun _ _ _ _ => True) m { F := finish, T := finishing, sheets := fun _ => sheet } := agreed.conforms (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial) (.head _)
+theorem finish_conforms (m : Mach) : Conforms offers (fun _ _ _ _ => True) m { F := finish, T := finishing, sheets := fun _ => sheet } := agreed.conforms (plain_bound (by decide)) (.head _)
 
 /-- The schema of the environment (B6.3.1; B6.7.1): the file, whose end is due, and the link. -/
 def fields : Stock := { shape := pair, grants := [{ part := 2, mode := .modify, target := leaf }], dues := [1] }

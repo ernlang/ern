@@ -457,11 +457,11 @@ def names (T : Terms) (f : Nat) : Callee → Prop
 
 instance (T : Terms) (f : Nat) (fn : Callee) : Decidable (names T f fn) := by cases fn <;> unfold names <;> infer_instance
 
-/-- The data after the call. -/
+/-- The data after the call: the contents that the case does not change are as before, known or not. -/
 def Run.after (R : Run) (H : Hint) (C : Case) : Run where
   p := R.p.resume C.q C.q' H.ia H.iq
   V := (List.range R.p.P.length).map fun r => match rank (H.iq.getD · 0) 0 C.q.P.length r with
-    | some k => (C.V'.getD k none).map H.code
+    | some k => if k ∈ C.eff then (C.V'.getD k none).map H.code else R.V.getD r none
     | none => R.V.getD r none
   env := R.env
   units := R.units
@@ -676,13 +676,16 @@ theorem call_sound (hW : Owes W G r B c) {R R' : Run} {cl : Call} (ha : G.call R
               rw [away hx fun k hk => rank_none hrk k hk (Nat.zero_le _)]; exact h₄ x hx hl
             | some k =>
               obtain ⟨g₁, -, rfl⟩ := rank_some hrk
+              dsimp only
+              by_cases hke : k ∈ C.eff
+              case neg => rw [ite_eq_right hke, show st'.V (r.q (H.iq.getD k 0)) = pt.st.V (r.q (H.iq.getD k 0)) from hkept k g₁ hke]; exact h₄ _ hx hl
+              rw [ite_eq_left hke]
               have hlk : isLeaf C.q'.P k := by
                 rw [hq']
                 have := (h₃.fit.leaf hx).2 hl
                 rw [← hPe] at this
                 exact (hseen.leaf g₁).1 this
               have := hcont k (by rw [hq']; exact g₁) hlk
-              dsimp only
               cases hcv : C.V'.getD k none with
               | none => rw [hcv] at this; exact this
               | some v => rw [hcv] at this; exact this
@@ -726,11 +729,11 @@ def Stage.opens (G : Stage) (R : Run) (u : UnitDecl) : Option (Run × Nat) :=
       else none
   else none
 
-/-- **The O13 of the unit** whose root is the role `k` and whose root authority is the role `i` (B2.1.5): it owes no end. -/
-def Stage.shuts (G : Stage) (R : Run) (k i : Nat) : Option Run :=
-  if (R.p.releasesUnit k i ∧ R.duties = []) ∧ i ∈ R.units ∧ (∀ x < R.p.P.length, R.p.unit k x → G.m ≤ x ∧ (isLeaf R.p.P x → R.V.getD x none ≠ some 49)) ∧ ∀ d ∈ G.dest, R.p.witnesses [⟨.access i [k] .modify, []⟩] d then
+/-- **The O13 of the unit** whose root is the role `k` and whose root authority is the role `i`, which the place designated by `o` holds (B2.1.5): it owes no end. -/
+def Stage.shuts (G : Stage) (R : Run) (o : Opd) (k i : Nat) : Option Run :=
+  if Opd.All (inside G.n) o = true then ((o.eval (look R.env)).bind LVal.desig?).bind fun t => if (R.p.releasesUnit k i ∧ R.duties = []) ∧ i ∈ R.units ∧ (∀ x < R.p.P.length, R.p.unit k x → G.m ≤ x ∧ (isLeaf R.p.P x → R.V.getD x none ≠ some 49)) ∧ ∀ d ∈ G.dest, R.p.witnesses [⟨.access i [k] .modify, [t.1]⟩] d then
     some { R with p := R.p.free k i, V := (List.range R.p.P.length).map fun x => if R.p.unit k x then none else R.V.getD x none, last := none }
-  else none
+  else none else none
 
 theorem look_append {e : Names} : ∀ (l : List (Nat × LVal)) (y : Nat), look (l.reverse ++ e) y = install (look e) l y
   | [], _ => rfl
@@ -875,25 +878,33 @@ theorem opens_sound (hW : Owes W G r B c) {R R' : Run} {u : UnitDecl} {d : Scope
     · cases ha
   · cases ha
 
-theorem shuts_sound (hW : Owes W G r B c) {R R' : Run} {k i o : Nat} (ha : G.shuts R k i = some R') : Freeing W c ⟨r.q k, r.a i, o⟩ (At r c G.n B R) (At r c G.n B R') := by
+theorem shuts_sound (hW : Owes W G r B c) {R R' : Run} {u : Opd} {k i o : Nat} (ha : G.shuts R u k i = some R') : Freeing W c ⟨r.q k, r.a i, o⟩ (At r c G.n B R) (At r c G.n B R') := by
   unfold Stage.shuts at ha
+  split at ha
+  case isFalse => cases ha
+  rename_i hl
+  obtain ⟨t, ht, ha⟩ := Option.bind_eq_some_iff.1 ha
   split at ha
   · rename_i hc
     cases ha
     obtain ⟨⟨hrel, hdu⟩, hi, hown, hdis⟩ := hc
-    refine ⟨⟨[[]], fun l pt hat => ?_⟩, fun l pt hat => ?_⟩
+    refine ⟨⟨[[onOpd (LVal.on r) u]], fun l pt hat => ?_⟩, fun l pt hat => ?_⟩
     · obtain ⟨-, α, h₁, h₂, h₃, -, h₅, -, -, -, h₉⟩ := hat
       intro e he
       rw [hW.dest] at he
       obtain ⟨d', hd', rfl⟩ := Option.map_eq_some_iff.1 he
       have hw := h₃.fit.witnesses (ν := r.v) h₃.kernel (hdis d' hd')
       rw [h₁ d' (hW.low d' hd')] at hw
-      refine ⟨[⟨.access (r.a i) [r.q k] .modify, []⟩], rfl, fun q hq => ⟨fun u hu => ?_, fun u hu => ?_, by cases hq; exact fun h => h.elim id id⟩⟩
+      have hr : routeOf pt.env [onOpd (LVal.on r) u] = some [α t.1] := by
+        rw [opd_agree (φ := LVal.on r) (ψ := LVal.on ⟨α, r.q, r.v⟩) (P := inside G.n) (fun v hv => (on_agree h₁ hv).symm) hl]
+        unfold routeOf desigsOf
+        rw [desig_on h₅, ht]; rfl
+      refine ⟨[⟨.access (r.a i) [r.q k] .modify, [α t.1]⟩], (by show (routeOf pt.env [onOpd (LVal.on r) u]).bind _ = _; rw [hr]; rfl), fun q hq => ⟨fun u hu => ?_, fun u hu => ?_, by cases hq; exact fun h => h.elim id id⟩⟩
       all_goals
         cases List.mem_singleton.1 hu
-        have := hw (Use.on ⟨α, r.q, r.v⟩ ⟨.access i [k] .modify, []⟩) (.head _)
-        rw [show Use.on ⟨α, r.q, r.v⟩ ⟨.access i [k] .modify, []⟩ = ⟨.access (r.a i) [r.q k] .modify, []⟩ from by
-          show (⟨.access (α i) [r.q k] .modify, []⟩ : Use) = _
+        have := hw (Use.on ⟨α, r.q, r.v⟩ ⟨.access i [k] .modify, [t.1]⟩) (.head _)
+        rw [show Use.on ⟨α, r.q, r.v⟩ ⟨.access i [k] .modify, [t.1]⟩ = ⟨.access (r.a i) [r.q k] .modify, [α t.1]⟩ from by
+          show (⟨.access (α i) [r.q k] .modify, [α t.1]⟩ : Use) = _
           rw [(h₉.2 i hi).2]] at this
       · exact this.1
       · exact this.2
@@ -972,7 +983,7 @@ def Stage.exec (G : Stage) : Nat → Plan Θf Empty → Run → Option (Option W
     | .edge _ _ q => G.exec n q R
     | .scope d p => match d.unit with
       | none => (G.exec n p R).bind fun x => (G.fins (closing d none x.1) x.2).map fun R' => (x.1, { R' with env := without R'.env d.names })
-      | some u => (G.opens R u).bind fun y => (G.exec n p y.1).bind fun x => (G.fins (closing d (some ⟨0, 0, 0⟩) x.1) x.2).bind fun R' => (G.shuts R' R.p.P.length R.p.A.length).map fun R' => (x.1, { R' with env := without R'.env d.names })
+      | some u => (G.opens R u).bind fun y => (G.exec n p y.1).bind fun x => (G.fins (closing d (some ⟨0, 0, 0⟩) x.1) x.2).bind fun R' => (G.shuts R' u.owner R.p.P.length R.p.A.length).map fun R' => (x.1, { R' with env := without R'.env d.names })
     | .call cl => (G.call R cl).map (none, ·)
     | _ => none
 

@@ -19,17 +19,32 @@ structure Offer where
   F : Func Θf Empty
   T : Terms
   sheets : Nat → Sheet := fun _ => {}
+  /-- What the private association of the function gives (B6.12.4): the contents of these parts of the receiver, whose shape is `shape`. The public contract says nothing of them. -/
+  shape : UnitShape := leaf
+  keys : List (Nat × Nat) := []
 
 /-- The contracts of the functions `os`, by their names. An ambiguous name has none. -/
 def offered (os : List Offer) (f : Nat) : Option Terms := match os.filter fun o => decide (o.F.name = f) with
   | [o] => some o.T
   | _ => none
 
+/-- The case with what the private association adds. -/
+def Offer.knows (o : Offer) (C : Case) : Case := { C with V := o.keys.foldl (fun V x => match C.t.receiver.bind fun e => o.shape.locate C.q.P e x.1 with | some l => V.set l (some x.2) | none => V) C.V }
+
+/-- **The private association of the function with the state that it receives** (B6.1.1–2; B6.12.4): the parts of the receiver have the contents that it needs. -/
+def Offer.Keyed (o : Offer) (t : Entering) (st : Shared) : Prop := ∀ x ∈ o.keys, ∃ e, t.receiver = some e ∧ ∃ l, o.shape.locate st.S.P e x.1 = some l ∧ st.V l = some x.2
+
+/-- The function passes the check in each case of its contract, with what its association gives. -/
+def Offer.Holds (o : Offer) (terms : Nat → Option Terms) (ties : Nat → Entering → Pat → List (Option Nat) → Bool) : Prop :=
+  (∀ k < o.T.cases.length, ∀ C ∈ o.T.cases[k]?, (o.knows C).Serves o.F terms ties (o.sheets k) ∧ ∀ e ∈ C.t.receiver, e < C.q.P.length) ∧ ∀ x ∈ o.keys, x.2 < 50
+
+instance (o : Offer) (terms : Nat → Option Terms) (ties : Nat → Entering → Pat → List (Option Nat) → Bool) : Decidable (o.Holds terms ties) := by unfold Offer.Holds; infer_instance
+
 /-- What the functions `os` need of each other: they are formed, with the signatures of their contracts, and their cases pass the check. -/
 structure Agreed (os : List Offer) (ties : Nat → Entering → Pat → List (Option Nat) → Bool) : Prop where
   formed : ∀ o ∈ os, o.F.Formed ∧ o.F.sig = o.T.sig
   channeled : ∀ o ∈ os, ∀ h ∈ o.F.sig.channel, ∃ s, o.F.Channeled h s
-  serves : ∀ o ∈ os, ∀ (k : Nat) (C : Case), o.T.cases[k]? = some C → C.Serves o.F (offered os) ties (o.sheets k)
+  serves : ∀ o ∈ os, o.Holds (offered os) ties
 
 /-- The table of the public contracts. -/
 def tabled (os : List Offer) (assoc : Nat → Nat → Entering → Shared → Prop) : Table Θf Empty := { pacts := fun f => (offered os f).map Terms.pact, rely := fun _ s s' => s' = s, assoc := assoc }
@@ -82,22 +97,118 @@ def Shows (ties : Nat → Entering → Pat → List (Option Nat) → Bool) (asso
 
 theorem tabled_ok (h : Shows ties assoc) : Tabled (tabled os assoc) (offered os) ties := ⟨fun f K hK => by show (offered os f).map _ = _; rw [hK]; rfl, h, fun _ _ _ h => h⟩
 
-/-- **The conformity to a public contract, for each instance of its parameters** (B4.3): the function implements it from every state that satisfies the public condition of the O6 and the precondition. -/
-def Conforms (os : List Offer) (assoc : Nat → Nat → Entering → Shared → Prop) (m : Mach) (o : Offer) : Prop := ∀ (lam : Nat × Sense) (c : Nat) (t : Entering) (st : Shared), Admits (Θ := Θf) o.T.sig c t st → o.T.pact.pre lam c t st →
+/-- The associations `assoc` are what the sites show, and give what the functions need. -/
+structure Bound (os : List Offer) (ties : Nat → Entering → Pat → List (Option Nat) → Bool) (assoc : Nat → Nat → Entering → Shared → Prop) : Prop where
+  shows : Shows ties assoc
+  keyed : ∀ o ∈ os, ∀ c t st, assoc o.F.name c t st → o.Keyed t st
+
+/-- Without a private condition, every association holds. -/
+theorem plain_bound (h : ∀ o ∈ os, o.keys = []) : Bound os ties fun _ _ _ _ => True := ⟨fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial, fun o ho _ _ _ _ x hx => by rw [h o ho] at hx; cases hx⟩
+
+/-- The associations of the functions `os`, and what the sites check. -/
+def bonds (os : List Offer) (f _ : Nat) (t : Entering) (st : Shared) : Prop := ∀ o ∈ os, o.F.name = f → o.Keyed t st
+
+def tieOf (o : Offer) (t : Entering) (p : Pat) (V : List (Option Nat)) (x : Nat × Nat) : Bool := match t.receiver.bind fun e => if e < p.P.length then o.shape.locate p.P e x.1 else none with
+  | some l => decide (x.2 < 50 ∧ isLeaf p.P l ∧ V.getD l none = some x.2)
+  | none => false
+
+def tied (os : List Offer) (f : Nat) (t : Entering) (p : Pat) (V : List (Option Nat)) : Bool := os.all fun o => decide (o.F.name ≠ f) || o.keys.all (tieOf o t p V)
+
+theorem keyed_bound : Bound os (tied os) (bonds os) := by
+  refine ⟨fun r f c t p V α st hν ht hh hV o ho hn x hx => ?_, fun o ho c t st h => h o ho rfl⟩
+  have h := List.all_eq_true.1 ht o ho
+  rw [Bool.or_eq_true, decide_eq_true_eq] at h
+  have h := List.all_eq_true.1 (h.resolve_left fun e => e hn) x hx
+  unfold tieOf at h
+  split at h
+  · rename_i l hl
+    obtain ⟨h₁, h₂, h₃⟩ := of_decide_eq_true h
+    obtain ⟨e, he, hl⟩ := Option.bind_eq_some_iff.1 hl
+    split at hl
+    · rename_i hlt
+      obtain ⟨g₁, g₂⟩ := hh.fit.sites.locate hh.fit.order hlt (s := o.shape) _ x.1 (Nat.lt_succ_self _)
+      have := hV l (g₂ l hl) h₂
+      rw [h₃] at this
+      exact ⟨r.q e, by rw [Entering.receiver_on, he]; rfl, r.q l, by rw [g₁, hl]; rfl, by rw [this, hν.lit h₁]⟩
+    · cases hl
+  · cases h
+
+/-- What the association gives completes the contents of the case. -/
+theorem Offer.known {o : Offer} {C : Case} {r : Sense} {g : Sig} {c : Nat} {t : Entering} {st : Shared} (ho : Offered C r g c t st) (hk : o.Keyed t st) (hr : ∀ e ∈ C.t.receiver, e < C.q.P.length) (hl : ∀ x ∈ o.keys, x.2 < 50) : Offered (o.knows C) r g c t st := by
+  have hs : Sites C.q.P r.q st.S.P := (show (entry st.S c (t.ceded g)).P = st.S.P from List.append_nil _) ▸ ho.seen.sites
+  have hrec : t.receiver = C.t.receiver.map r.q := by rw [ho.args, Entering.receiver_on]
+  have key : ∀ (l : List (Nat × Nat)) (V : List (Option Nat)), (∀ x ∈ l, x ∈ o.keys) → Contents C.q r.q r.v V st →
+      Contents C.q r.q r.v (l.foldl (fun V x => match C.t.receiver.bind fun e => o.shape.locate C.q.P e x.1 with | some l => V.set l (some x.2) | none => V) V) st := by
+    intro l
+    induction l with
+    | nil => exact fun _ _ h => h
+    | cons x l ih =>
+      intro V hx hV
+      refine ih _ (fun y hy => hx y (.tail _ hy)) ?_
+      dsimp only
+      split
+      · rename_i l' hl'
+        obtain ⟨e, he, hl'⟩ := Option.bind_eq_some_iff.1 hl'
+        obtain ⟨g₁, g₂⟩ := hs.locate ho.seen.order (hr e he) (s := o.shape) _ x.1 (Nat.lt_succ_self _)
+        obtain ⟨e', he', m, hm, hv⟩ := hk x (hx x (.head _))
+        rw [hrec, he] at he'
+        cases he'
+        rw [g₁, hl'] at hm
+        cases hm
+        intro k hk' hkl
+        by_cases e : k = l'
+        · subst e
+          rcases Nat.lt_or_ge k V.length with hlt | hge
+          · rw [List.getD_eq_getElem?_getD, List.getElem?_set_self hlt]
+            show st.V (r.q k) = some (r.v x.2)
+            rw [ho.reads.lit (hl x (hx x (.head _)))]; exact hv
+          · rw [List.set_eq_of_length_le hge]; exact hV k hk' hkl
+        · rw [List.getD_eq_getElem?_getD, List.getElem?_set_ne (Ne.symm e), ← List.getD_eq_getElem?_getD]; exact hV k hk' hkl
+      · exact hV
+  exact ⟨ho.args, ho.seen, ho.calm, ho.live, ho.yielded, key o.keys C.V (fun _ h => h) ho.contents, ho.reads, ho.sums, ho.near, ho.homes⟩
+
+/-- **The conformity to a public contract, for each instance of its parameters** (B4.3; B6.12.4): the function implements it from every state that satisfies the public condition of the O6, the precondition and its private association. -/
+def Conforms (os : List Offer) (assoc : Nat → Nat → Entering → Shared → Prop) (m : Mach) (o : Offer) : Prop := ∀ (lam : Nat × Sense) (c : Nat) (t : Entering) (st : Shared), Admits (Θ := Θf) o.T.sig c t st → o.T.pact.pre lam c t st → assoc o.F.name c t st →
   ∃ D A Out O, Implements (tabled os assoc) (Ext.empty Θf) m o.F ⟨o.T.pact, lam, c, t, st⟩ D A Out O
 
-theorem Agreed.conforms (ha : Agreed os ties) (hshow : Shows ties assoc) {o : Offer} (ho : o ∈ os) : Conforms os assoc m o := fun _ _ _ _ hadm hpre =>
-  Terms.implements (tabled_ok hshow) (ha.formed o ho).2 (ha.serves o ho) hadm hpre
+theorem Agreed.conforms (ha : Agreed os ties) (hb : Bound os ties assoc) {o : Offer} (ho : o ∈ os) : Conforms os assoc m o := fun lam c t st hadm hpre has => by
+  obtain ⟨C, hC, hoff⟩ := hpre
+  obtain ⟨hall, h₃⟩ := ha.serves o ho
+  obtain ⟨h₁, h₂⟩ := hall _ (lt_of_getElem? hC) C hC
+  -- the contract whose cases have the private contents
+  let T' : Terms := ⟨o.T.sig, o.T.cases.map o.knows⟩
+  have hget : ∀ {k : Nat} {C' : Case}, T'.cases[k]? = some C' → ∃ C₀, o.T.cases[k]? = some C₀ ∧ C' = o.knows C₀ := fun {k C'} h => by
+    have h : (o.T.cases.map o.knows)[k]? = some C' := h
+    rw [List.getElem?_map] at h
+    obtain ⟨C₀, h₀, e⟩ := Option.map_eq_some_iff.1 h; exact ⟨C₀, h₀, e.symm⟩
+  obtain ⟨D, A, Out, O, hi⟩ := Terms.implements (T' := T') (m := m) (tabled_ok hb.shows) (ha.formed o ho).2 (sheets := o.sheets) (fun k C' hC' => by
+    obtain ⟨C₀, h₀, rfl⟩ := hget hC'; exact (hall k (lt_of_getElem? h₀) C₀ h₀).1) (lam := lam) hadm ⟨o.knows C, by show (o.T.cases.map _)[lam.1]? = _; rw [List.getElem?_map, hC]; rfl, Offer.known hoff (hb.keyed o ho c t st has) h₂ h₃⟩
+  -- the relations of this contract are the public ones
+  have hbd : ∀ i, T'.pact.bound i lam c t st = o.T.pact.bound i lam c t st := fun i => funext fun s => funext fun x => propext ⟨fun ⟨C', hC', h⟩ => by obtain ⟨C₀, h₀, rfl⟩ := hget hC'; exact ⟨C₀, h₀, h⟩,
+    fun ⟨C₀, h₀, h⟩ => ⟨o.knows C₀, by show (o.T.cases.map _)[lam.1]? = _; rw [List.getElem?_map, Option.mem_def.1 h₀]; rfl, h⟩⟩
+  have key : ∀ h st₁, (⟨T'.pact, lam, c, t, st⟩ : Engaged Θf Empty).Leaves h st₁ → (⟨o.T.pact, lam, c, t, st⟩ : Engaged Θf Empty).Leaves h st₁ := fun h st₁ hl => ⟨hl.1, fun ob w st' hsu => by
+    obtain ⟨i, g₁, ⟨C', hC', g₂, g₃, hr⟩, g₄⟩ := hl.2 ob w st' hsu
+    obtain ⟨C₀, h₀, rfl⟩ := hget hC'
+    refine ⟨i, g₁, ⟨C₀, h₀, g₂, g₃, hr.left, hr.live, hr.contents, hr.reads, hr.kept, hr.prefixes⟩, ?_⟩
+    show Covers Θf (o.T.pact.bound i lam c t st) st st' ∧ (o.T.sig.endSelf = true → ∃ p, t.receiver = some p ∧ Relinquished (o.T.pact.bound i lam c t st) o.T.sig t p st i _ st')
+    rw [← hbd i]; exact g₄⟩
+  refine ⟨D, A, Out, O, hi.pacts, hi.rely, hi.derived, hi.settled, hi.closed, hi.arrives, hi.owes, fun L h hm hd C₀ h₀ => hi.during L h hm hd (o.knows C₀) (by show (o.T.cases.map _)[lam.1]? = _; rw [List.getElem?_map, Option.mem_def.1 h₀]; rfl), fun L h hm hd => hi.halts L h hm hd, hi.guard, fun B hB h pt hp => ?_⟩
+  have := hi.ends B hB h pt hp
+  show match o.F.delivery st.S.A.length st.S.P.length t with | none => _ | some v => _
+  change (match o.F.delivery st.S.A.length st.S.P.length t with | none => _ | some v => _) at this
+  split at this
+  · exact key _ _ this
+  · obtain ⟨g₁, N, g₂, g₃, g₄⟩ := this
+    exact ⟨g₁, N, g₂, g₃, fun h' pt' hp' => key _ _ (g₄ h' pt' hp')⟩
 
 /-- **Each function is verified against its public contract** (B4.3). -/
-theorem Agreed.verified (ha : Agreed os ties) (hshow : Shows ties assoc) (hP : P.funs = os.map (·.F)) (hs : P.Sited) {f : Nat} {K : Pact Θf Empty} (hK : (tabled os assoc).pacts f = some K) :
+theorem Agreed.verified (ha : Agreed os ties) (hb : Bound os ties assoc) (hP : P.funs = os.map (·.F)) (hs : P.Sited) {f : Nat} {K : Pact Θf Empty} (hK : (tabled os assoc).pacts f = some K) :
     ∃ F, P.resolve f = some F ∧ Verified (tabled os assoc) (Ext.empty Θf) m K F := by
   obtain ⟨T, hT, rfl⟩ := Option.map_eq_some_iff.1 (show (offered os f).map Terms.pact = some K from hK)
   obtain ⟨o, ho, hn, rfl, hfil⟩ := offered_some hT
   obtain ⟨h₁, h₂⟩ := ha.formed o ho
-  refine ⟨o.F, by rw [offered_resolve hP ha, hfil], h₂, h₁, ?_, fun h hh => ha.channeled o ho h (by rw [h₂]; exact hh), fun c lam t st hadm hpre _ _ => ?_⟩
-  · rw [offered_sigs hP ha]; exact hs.2 o.F (by rw [hP]; exact List.mem_map.2 ⟨o, ho, rfl⟩)
-  · exact Terms.implements (tabled_ok hshow) h₂ (fun k C hC => ha.serves o ho k C hC) hadm hpre
+  refine ⟨o.F, by rw [offered_resolve hP ha, hfil], h₂, h₁, ?_, fun h hh => ha.channeled o ho h (by rw [h₂]; exact hh), fun c lam t st hadm hpre has _ => ha.conforms hb ho lam c t st hadm hpre has⟩
+  rw [offered_sigs hP ha]; exact hs.2 o.F (by rw [hP]; exact List.mem_map.2 ⟨o, ho, rfl⟩)
 
 /-! ## Pieces of the programs -/
 
@@ -271,7 +382,7 @@ theorem boot_exits {st : Shared} (h : Legal 0 (.exit : Demand Θf) st) (hL : st.
 def entryOwing (os : List Offer) (assoc : Nat → Nat → Entering → Shared → Prop) : Owing Θf := { pacts := (tabled os assoc).pacts, assoc := assoc }
 
 /-- **A program whose functions keep their public contracts, and whose entry passes its check, is accepted** (B1.7; B4.3). -/
-theorem accepted_by_terms (ha : Agreed os ties) (hshow : Shows ties assoc) (hP : InitContract P) (hs : P.Sited) (hfun : P.funs = os.map (·.F)) (h₀ : (P.statics = [] ∧ P.params = [] ∧ ∀ x, P.entryEnv x = look E.names x) ∧ P.prep = [] ∧ P.status = none)
+theorem accepted_by_terms (ha : Agreed os ties) (hb : Bound os ties assoc) (hP : InitContract P) (hs : P.Sited) (hfun : P.funs = os.map (·.F)) (h₀ : (P.statics = [] ∧ P.params = [] ∧ ∀ x, P.entryEnv x = look E.names x) ∧ P.prep = [] ∧ P.status = none)
     (hE : E.Passes P (offered os) ties) : SafeAccepted (owing (entryOwing os assoc)) (Ext.empty Θf) m P := by
   obtain ⟨⟨hu, hl, hn⟩, ⟨hsim, hplain⟩, hpath⟩ := hE
   obtain ⟨h₀, hprep, hstat⟩ := h₀
@@ -285,7 +396,7 @@ theorem accepted_by_terms (ha : Agreed os ties) (hshow : Shows ties assoc) (hP :
     obtain ⟨hra, hrq⟩ : (∀ i, r.a i = i) ∧ ∀ i, r.q i = i := entrySense_same h₀.1
     have hzero : P.initShared.S.P.length = 0 := by unfold Program.initShared; rw [h₀.1]; rfl
     have hW : Owes (entryOwing os assoc) (E.stage (offered os) ties) r (some ⟨alone₀, nowhere, P.initShared⟩) 0 := by
-      refine ⟨rfl, nofun, fun h => ⟨fun _ b hb => ?_, fun _ => trivial⟩, fun b hb => ?_, ⟨plainCodes_reads, nofun, fun q i _ => by rw [hrq, hrq]⟩, nofun, (tabled_ok hshow).pacts, fun f t p V α st h₁ h₂ h₃ => hshow r f 0 t p V α st plainCodes_reads h₁ h₂ h₃⟩
+      refine ⟨rfl, nofun, fun h => ⟨fun _ b hb => ?_, fun _ => trivial⟩, fun b hb => ?_, ⟨plainCodes_reads, nofun, fun q i _ => by rw [hrq, hrq]⟩, nofun, (tabled_ok hb.shows).pacts, fun f t p V α st h₁ h₂ h₃ => hb.shows r f 0 t p V α st plainCodes_reads h₁ h₂ h₃⟩
       · cases hb; intro x _ l hl; have hl : l < P.initShared.S.P.length := hl; omega
       · cases hb; exact ⟨rfl, rfl⟩
     have hsame : onPlan (LVal.on r) P.entry = P.entry := by
@@ -297,11 +408,11 @@ theorem accepted_by_terms (ha : Agreed os ties) (hshow : Shows ties assoc) (hP :
     have hTri := exec_sound (mc := m) (c := 0) (b := false) (ds := []) hW _ hex
     rw [hsame] at hTri
     have hfrag : Frag (entryOwing os assoc) (·.isNone) P.entry := by
-      have := simple_frag (W := entryOwing os assoc) (tabled_ok (assoc := assoc) hshow).pacts (φ := LVal.on r) _ _ hsim
+      have := simple_frag (W := entryOwing os assoc) (tabled_ok (assoc := assoc) hb.shows).pacts (φ := LVal.on r) _ _ hsim
       rwa [hsame] at this
     let B₀ : Nat → (owing (entryOwing os assoc)).Fact := fun _ => ⟨fun L pt => L = [] ∧ pt = ⟨fun _ => none, none, P.initShared⟩, fun _ _ h _ hm => by rw [h.1] at hm; cases hm⟩
     let C : (owing (entryOwing os assoc)).Fact := under (entryOwing os assoc) false [] (At r 0 (E.stage (offered os) ties).n (some ⟨alone₀, nowhere, P.initShared⟩) R)
-    refine ⟨hP, hs, fun f K hK => ha.verified hshow hfun hs hK, ⟨B₀, _, C, _, [], ⟨⟨rfl, rfl⟩, fun n => Straight.kept _ [], fun n src rg md h => ?_, fun pt hp => ?_, ?_⟩, hTri _ hfrag, fun C' hC => ?_, fun w => rfl, nofun⟩, ?_, ?_⟩
+    refine ⟨hP, hs, fun f K hK => ha.verified hb hfun hs hK, ⟨B₀, _, C, _, [], ⟨⟨rfl, rfl⟩, fun n => Straight.kept _ [], fun n src rg md h => ?_, fun pt hp => ?_, ?_⟩, hTri _ hfrag, fun C' hC => ?_, fun w => rfl, nofun⟩, ?_, ?_⟩
     · rw [hprep] at h; cases h
     · obtain ⟨-, rfl⟩ := hp
       obtain ⟨⟨hk, -, -⟩, -⟩ := init_contentInv hP
@@ -351,12 +462,9 @@ def atCall (f : Nat) (σ : Config (Ctl Θf Empty)) : Bool := match σ.Q 0 with
 def Entered (P : Program Θf Empty) (m : Mach) (T : Terms) (φ : Shared → Prop) : Prop := ∃ h σ t lam, Ern.ControlFlow.Run (Step P (Ext.empty _) m) (.running P.init) h (.running σ) ∧ T.pact.pre lam 0 t σ.st ∧ φ σ.st
 
 /-- The precondition of each call of an accepted program holds at the O6 that its execution reaches (B1.7; B4.3). -/
-theorem entered_at {P : Program Θf Empty} {m : Mach} {D : Dom Θf Empty} (hS : SafeAccepted D (Ext.empty Θf) m P) {f : Nat} {T : Terms} (hK : D.pacts f = some T.pact) (n : Nat) (a : List Bool) {φ : Shared → Prop} [DecidablePred φ]
-    (h : ((Paths.walk P .typed n a P.init []).map fun t => atCall f t.2 && decide (φ t.2.st)) = some true) : Entered P m T φ := by
-  obtain ⟨⟨l, σ⟩, h₁, h₂⟩ := Option.map_eq_some_iff.1 h
-  obtain ⟨h₂, h₃⟩ := Bool.and_eq_true_iff.1 h₂
-  have hr := Ern.Corpus.ControlFlow.runs_run (Paths.runs_any m (Paths.walk_spec h₁).1)
-  rw [(Paths.walk_spec h₁).2.2] at hr
+theorem enters {P : Program Θf Empty} {m : Mach} {D : Dom Θf Empty} (hS : SafeAccepted D (Ext.empty Θf) m P) {h : List (Config (Ctl Θf Empty) × Act Θf Empty)} {σ : Config (Ctl Θf Empty)} (hr : Ern.ControlFlow.Run (Step P (Ext.empty _) m) (.running P.init) h (.running σ))
+    {f : Nat} {T : Terms} (hK : D.pacts f = some T.pact) {φ : Shared → Prop} [DecidablePred φ] (hc : (atCall f σ && decide (φ σ.st)) = true) : Entered P m T φ := by
+  obtain ⟨h₂, h₃⟩ := Bool.and_eq_true_iff.1 hc
   unfold atCall at h₂
   split at h₂
   · rename_i q hq
@@ -369,5 +477,13 @@ theorem entered_at {P : Program Θf Empty} {m : Mach} {D : Dom Θf Empty} (hS : 
       exact ⟨_, σ, t, lam, hr, hpre, of_decide_eq_true h₃⟩
     · cases h₂
   · cases h₂
+
+/-- The same after `n` transitions from the start. -/
+theorem entered_at {P : Program Θf Empty} {m : Mach} {D : Dom Θf Empty} (hS : SafeAccepted D (Ext.empty Θf) m P) {f : Nat} {T : Terms} (hK : D.pacts f = some T.pact) (n : Nat) (a : List Bool) {φ : Shared → Prop} [DecidablePred φ]
+    (h : ((Paths.walk P .typed n a P.init []).map fun t => atCall f t.2 && decide (φ t.2.st)) = some true) : Entered P m T φ := by
+  obtain ⟨⟨l, σ⟩, h₁, h₂⟩ := Option.map_eq_some_iff.1 h
+  have hr := Ern.Corpus.ControlFlow.runs_run (Paths.runs_any m (Paths.walk_spec h₁).1)
+  rw [(Paths.walk_spec h₁).2.2] at hr
+  exact enters hS hr hK h₂
 
 end Ern.Corpus.ControlFlow.Roles

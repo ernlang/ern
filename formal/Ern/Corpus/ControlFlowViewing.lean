@@ -126,17 +126,10 @@ def front : Front where
 def anyTie : Nat → Entering → Pat → List (Option Nat) → Bool := fun _ _ _ _ => true
 def offers : List Offer := [{ F := look, T := looking, sheets := sheets }]
 
-/-- The active authorities that places hold, with their origin, their leaves and their holder. -/
-def held (st : Shared) : List (Nat × Option Nat × List Nat × Nat) := (List.range st.S.A.length).filterMap fun a => (st.S.A[a]?).bind fun y => match y.holder with
-  | .place q => if y.active then some (a, y.origin, y.footprint, q) else none
-  | .frame _ => none
-
 /-! ## The formation -/
 
 theorem look_channeled : look.Channeled twoWay pair := ⟨rfl, rfl, by decide, by decide, .seq (apart_rends (by decide) trivial) (.cond
   (chained_rends (l := [once (.pure (.field 1) [.var 10]) (some 31), once (.follow (.var 31) leaf) (some 32), once (.derive (.var 32) .observe) (some 33)]) (by decide) (gives_rends (by decide))) (gives_rends (by decide)))⟩
-
-theorem look_serves : ∀ k < 4, ∀ C ∈ looking.cases[k]?, C.Serves look (offered offers) anyTie (sheets k) := by decide +kernel
 
 theorem agreed : Agreed offers anyTie where
   formed := by decide +kernel
@@ -145,10 +138,7 @@ theorem agreed : Agreed offers anyTie where
     cases List.mem_singleton.1 ho
     cases hh
     exact ⟨_, look_channeled⟩
-  serves := by
-    intro o ho k C hC
-    cases List.mem_singleton.1 ho
-    exact look_serves k (lt_of_getElem? hC) C hC
+  serves := by decide +kernel
 
 theorem program_formed : InitContract program := init_of rfl fun _ => rfl
 
@@ -177,10 +167,10 @@ theorem entry_passes : front.Passes program (offered offers) anyTie := by decide
 
 /-- **The program is accepted against the public contract of `look`** (B1.7; B4.3; B6.6.3; B6.9; B6.10), on both machines. -/
 theorem viewing_accepted (m : Mach) : SafeAccepted (Straight.owing (entryOwing offers fun _ _ _ _ => True)) (Ext.empty Θf) m program :=
-  accepted_by_terms (E := front) agreed (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial) program_formed program_sited rfl ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ entry_passes
+  accepted_by_terms (E := front) agreed (plain_bound (by decide)) program_formed program_sited rfl ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ entry_passes
 
 /-- **The conformity of `look`, for each instance of the parameters** (B4.3; B6.6.3, first row; B6.9.4). -/
-theorem look_conforms (m : Mach) : Conforms offers (fun _ _ _ _ => True) m { F := look, T := looking, sheets := sheets } := agreed.conforms (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial) (.head _)
+theorem look_conforms (m : Mach) : Conforms offers (fun _ _ _ _ => True) m { F := look, T := looking, sheets := sheets } := agreed.conforms (plain_bound (by decide)) (.head _)
 
 /-- **An error declares no retention** (B6.9.4): the bound of its cases covers no dependence. -/
 theorem error_retains_nothing : ∀ C ∈ looking.cases, C.i = .failure → C.rets = [] := by decide +kernel

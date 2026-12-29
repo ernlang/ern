@@ -3,7 +3,7 @@ import Ern.Corpus.ControlFlowPlayed
 /-!
 # Control flow corpus: the public condition of a call on roles (test module)
 
-* `Fit.hasShape`, `Fit.locate`: the shape of a role and its elements are those of the pattern (S1 §63.2);
+* `Sites.locate`: the elements of a role are those of the pattern (S1 §63.2);
 * `Fit.reached`: what the callee can exercise is a role, and the pattern says so (S1 §43): the origin of a parameter is hidden if the pattern hides it (S1 §72.3);
 * `Fit.admits`: the operands of a site satisfy the public condition of the O6 (`Admits`), if the pattern of the site does.
 
@@ -18,50 +18,6 @@ section
 variable {P Q : List Place} {π : Nat → Nat} {s : UnitShape}
 
 /-! ## The shapes -/
-
-theorem laid_parent_old {q : Nat} (hq : q < P.length) : parentOf (s.laid P) q = parentOf P q := by
-  unfold parentOf UnitShape.laid
-  rw [List.getElem?_append_left (by simpa using hq), List.getElem?_map]
-  cases P[q]? <;> rfl
-
-theorem laid_parent {q : Nat} : parentOf (s.laid P) q = parentOf (grafts P (.frame 0) s) q := by
-  rcases old_or_new P.length q with h | ⟨i, rfl⟩
-  · rw [laid_parent_old h, grafts_parent_old h]
-  · rw [grafts_parent_new]
-    unfold parentOf UnitShape.laid UnitShape.at UnitShape.up
-    rw [List.getElem?_append_right (by simp), List.length_map, Nat.add_sub_cancel_left, List.getElem?_map, List.getElem?_map]
-    cases s[i]? <;> rfl
-
-theorem oneRoot_upward (hs : s.OneRoot) : Upward s := fun i hi j hj => by
-  have := hs.2 i (List.mem_range.2 hi)
-  unfold UnitShape.up at hj
-  rw [Option.mem_def.1 hj] at this; exact this
-
-theorem Sites.laid (h : Sites P π Q) (hb : ∀ q r, parentOf Q q = some r → r < q) (hs : s.OneRoot) : Sites (s.laid P) (onto π P.length Q.length) (s.laid Q) := by
-  have := h.extend hb (.frame 0) (.frame 0) (oneRoot_upward hs)
-  have l₁ : (s.laid P).length = (grafts P (.frame 0) s).length := by rw [laid_len, grafts_len]
-  have l₂ : (s.laid Q).length = (grafts Q (.frame 0) s).length := by rw [laid_len, grafts_len]
-  exact ⟨fun q hq => by rw [l₂]; exact this.len q (l₁ ▸ hq), fun q hq r hr => this.inj q (l₁ ▸ hq) r (l₁ ▸ hr), fun q r e => this.down q r (laid_parent.symm.trans e), fun q hq => by rw [laid_parent, laid_parent]; exact this.parent q (l₁ ▸ hq),
-    fun r q hq e => by rw [l₁] at hq ⊢; exact this.kids r q hq (laid_parent.symm.trans e)⟩
-
-theorem laid_order (h : Sites P π Q) (ho : ∀ q r t, parentOf P q = some t → parentOf P r = some t → q < r → π q < π r) : ∀ q r t, parentOf (s.laid P) q = some t → parentOf (s.laid P) r = some t → q < r →
-    onto π P.length Q.length q < onto π P.length Q.length r := fun q r t e e' hqr => by
-  rcases old_or_new P.length r with hr | ⟨j, rfl⟩
-  · have hq : q < P.length := Nat.lt_trans hqr hr
-    rw [laid_parent_old hq] at e; rw [laid_parent_old hr] at e'
-    rw [onto_old hq, onto_old hr]; exact ho q r t e e' hqr
-  · rw [onto_new]
-    rcases old_or_new P.length q with hq | ⟨i, rfl⟩
-    · rw [onto_old hq]; have := h.len q hq; omega
-    · rw [onto_new]; omega
-
-/-- A role has the shape that its place has in the pattern. -/
-theorem Sites.hasShape (h : Sites P π Q) (hb : ∀ q r, parentOf Q q = some r → r < q) (ho : ∀ q r t, parentOf P q = some t → parentOf P r = some t → q < r → π q < π r) {q : Nat} (hq : q < P.length) (hs : HasShape P q s) : HasShape Q (π q) s := by
-  refine ⟨hs.1, ?_⟩
-  have hpos : 0 < s.length := List.length_pos_iff.2 hs.1.1
-  have := (h.laid hb hs.1).sameShape (laid_down hs.1 hb) (laid_order h ho) (a := q) (b := P.length) (by rw [laid_len]; omega) (by rw [laid_len]; omega) hs.2
-  rw [onto_old hq, show onto π P.length Q.length P.length = Q.length from onto_new (i := 0)] at this
-  exact this
 
 /-- The element `i` of a role is the image of that of the pattern (S1 §40). -/
 theorem Sites.locate (h : Sites P π Q) (ho : ∀ q r t, parentOf P q = some t → parentOf P r = some t → q < r → π q < π r) {d : Nat} (hd : d < P.length) : ∀ n i, i < n → s.locate Q (π d) i = (s.locate P d i).map π ∧ ∀ x, s.locate P d i = some x → x < P.length

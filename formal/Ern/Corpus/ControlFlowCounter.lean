@@ -80,21 +80,16 @@ def anyTie : Nat → Entering → Pat → List (Option Nat) → Bool := fun _ _ 
 
 /-! ## The acceptance -/
 
-theorem bump_serves : ∀ k < 1, ∀ C ∈ bumping.cases[k]?, C.Serves bump (offered offers) anyTie {} := by decide +kernel
-
 theorem agreed : Agreed offers anyTie where
   formed := by decide +kernel
   channeled := by
     intro o ho h hh
     cases List.mem_singleton.1 ho
     cases hh
-  serves := by
-    intro o ho k C hC
-    cases List.mem_singleton.1 ho
-    exact bump_serves k (lt_of_getElem? hC) C hC
+  serves := by decide +kernel
 
 /-- **The conformity of `bump`, for each instance of the parameters** (B4.3; B6.6.3, fourth row): any environment and any counter of any state that contains the pattern, with any contents whose sum is a scalar. -/
-theorem bump_conforms (m : Mach) : Conforms offers (fun _ _ _ _ => True) m { F := bump, T := bumping } := agreed.conforms (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial) (.head _)
+theorem bump_conforms (m : Mach) : Conforms offers (fun _ _ _ _ => True) m { F := bump, T := bumping } := agreed.conforms (plain_bound (by decide)) (.head _)
 
 theorem program_formed : InitContract program := init_of rfl fun _ => rfl
 
@@ -128,7 +123,7 @@ theorem entry_passes : front.Passes program (offered offers) anyTie := by decide
 
 /-- **The program is accepted against the public contract of `bump`** (B1.7; B4.3; B6.6), on both machines. -/
 theorem counter_accepted (m : Mach) : SafeAccepted (Straight.owing (entryOwing offers fun _ _ _ _ => True)) (Ext.empty Θf) m program :=
-  accepted_by_terms (E := front) agreed (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial) program_formed program_sited rfl ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ entry_passes
+  accepted_by_terms (E := front) agreed (plain_bound (by decide)) program_formed program_sited rfl ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ entry_passes
 
 /-- **Each return of `bump` leaves the environment whole, with what a next use asks** (B6.7.1), in every execution of the program. -/
 theorem counter_restores {m : Mach} {h : List (Config (Ctl Θf Empty) × Act Θf Empty)} {σ σ' : Config (Ctl Θf Empty)} (hr : Ern.ControlFlow.Run (Step program (Ext.empty Θf) m) (.running program.init) h (.running σ))

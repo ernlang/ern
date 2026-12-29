@@ -270,6 +270,9 @@ import Ern.Corpus.ControlFlowKernel
 import Ern.Corpus.ControlFlowLineage
 import Ern.Corpus.ControlFlowLiteral
 import Ern.Corpus.ControlFlowLoops
+import Ern.Corpus.ControlFlowMaking
+import Ern.Corpus.ControlFlowMakingBuilt
+import Ern.Corpus.ControlFlowMakingPaths
 import Ern.Corpus.ControlFlowMixed
 import Ern.Corpus.ControlFlowOccurrences
 import Ern.Corpus.ControlFlowOpened
@@ -323,6 +326,8 @@ import Ern.Corpus.ControlFlowStops
 import Ern.Corpus.ControlFlowStored
 import Ern.Corpus.ControlFlowStraight
 import Ern.Corpus.ControlFlowStructured
+import Ern.Corpus.ControlFlowTables
+import Ern.Corpus.ControlFlowTablesPaths
 import Ern.Corpus.ControlFlowTerms
 import Ern.Corpus.ControlFlowTogether
 import Ern.Corpus.ControlFlowTrial

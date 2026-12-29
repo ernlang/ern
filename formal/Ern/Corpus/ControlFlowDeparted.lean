@@ -313,12 +313,19 @@ def Pat.staysSite (p q : Pat) (k : Nat) (y : Place) : Prop := (q.P[k]? = some y 
 
 instance (p q : Pat) (k : Nat) (y : Place) : Decidable (p.staysSite q k y) := by unfold Pat.staysSite; infer_instance
 
-/-- The place `k` of `p` is a root of the frame, or a part of one, without dependence. -/
-def Pat.endsSite (p q : Pat) (k : Nat) : Prop := (∀ y ∈ p.P[k]?, y.owner = .frame 1) ∧ p.s.D k = [] ∧ ∀ t ∈ parentOf p.P k, q.P.length ≤ t
+/-- The owner is the frame, or a place that does not remain among the first `n` ones. -/
+def goneFrom (n : Nat) : Holder → Prop
+  | .frame f => f = 1
+  | .place t => n ≤ t
+
+instance (n : Nat) (h : Holder) : Decidable (goneFrom n h) := by cases h <;> unfold goneFrom <;> infer_instance
+
+/-- The place `k` of `p` is a root of the frame, or a part of one, or it is in a storage that a place of the frame has owned; it has no dependence. -/
+def Pat.endsSite (p q : Pat) (k : Nat) : Prop := (∀ y ∈ p.P[k]?, goneFrom q.P.length y.owner) ∧ p.s.D k = [] ∧ ∀ t ∈ parentOf p.P k, q.P.length ≤ t
 
 instance (p q : Pat) (k : Nat) : Decidable (p.endsSite q k) := by unfold Pat.endsSite; infer_instance
 
-/-- The places of `q` are the first ones of `p`, and are not of the frame; the other ones are of the frame. -/
+/-- The places of `q` are the first ones of `p`, and are not of the frame; the other ones are of the frame, or of its storages. -/
 def Pat.leavesSites (p q : Pat) : Prop := (q.P.length ≤ p.P.length ∧ ∀ k < q.P.length, ∀ y ∈ p.P[k]?, p.staysSite q k y) ∧ ∀ k < p.P.length, q.P.length ≤ k → p.endsSite q k
 
 instance (p q : Pat) : Decidable (p.leavesSites q) := by unfold Pat.leavesSites; infer_instance
@@ -609,9 +616,21 @@ theorem Here.leave (h : Here p α π st c) (hs : Succ c (.exit : Demand Θf) st 
         obtain ⟨n₁, n₂, -⟩ := h₄ k hk' hge
         obtain ⟨z', hz', -, hi, -⟩ := hf.spot k _ (List.getElem?_eq_getElem hk')
         cases hz.symm.trans hz'
-        rw [n₁ _ (List.getElem?_eq_getElem hk')] at hi
-        have hi : z.owner = .frame (st.S.view c).top := hi
-        refine ⟨hne, fun k' _ e => (by rw [hi] at e; cases e), fun x hx => ?_⟩
+        have n₁ := n₁ _ (List.getElem?_eq_getElem hk')
+        refine ⟨hne, fun k' hk₀ e => ?_, fun x hx => ?_⟩
+        · cases ho : (p.P[k]).owner with
+          | frame n =>
+            rw [ho] at hi n₁
+            obtain rfl : n = 1 := n₁
+            have hi : z.owner = .frame (st.S.view c).top := hi
+            rw [hi] at e; cases e
+          | place t =>
+            rw [ho] at hi n₁
+            have hi : z.owner = .place (π t) := hi
+            rw [hi] at e
+            have := hf.injP t (hf.owners k t _ (List.getElem?_eq_getElem hk') ho) k' (hlen hk₀) (by injection e)
+            have n₁ : q.P.length ≤ t := n₁
+            omega
         rw [(eC _ (by rw [hP]; exact hr)).2.1, hD] at hx
         obtain ⟨x₀, hx₀, -⟩ := List.mem_map.1 hx
         obtain ⟨i, hi', -⟩ := ((hf.deps k hk').1 _).1 hx₀

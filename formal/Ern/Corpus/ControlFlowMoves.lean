@@ -675,14 +675,14 @@ theorem Here.pointee (h : Here p α π st c) {x q : Nat} (hp : p.points x q leaf
   · refine (hasShape_iff (parents_before h.kernel.1.1.2) (hf.lenP q hq)).2 ⟨by decide, shaped_leaf ((hf.leaf hq).2 (leaf_of hl)) (hf.lenP q hq)⟩
 
 /-- **The read of a pointer field on roles** (B6.3.5; B3.9.1): it gives the authority of the role that the leaf holds and the place that it designates. -/
-theorem Here.follow (h : Here p α π st c) {i q x t : Nat} (hp : p.reads i q) (hx : p.points x t leaf) (hh : (p.A[x]?).map (fun y => (y.origin.isSome, y.holder)) = some (true, .place q)) :
-    Legal c (.follow (α i) (π q) leaf : Demand Θf) st ∧
-      ∀ m o w st', Adm m (.follow (α i) (π q) leaf : Demand Θf) st o → Succ c (.follow (α i) (π q) leaf : Demand Θf) st o w st' → w = (.normal, some (.desig (α x) (π t))) ∧ Here p α π st' c ∧ st' = st := by
+theorem Here.follow (h : Here p α π st c) {i q x t : Nat} {s : UnitShape} (hp : p.reads i q) (hx : p.Inner x) (ha : ∀ y ∈ p.A[x]?, y.active = true) (hpt : ControlFlow.pointee st.S s (α x) = some (π t)) (hh : (p.A[x]?).map (fun y => (y.origin.isSome, y.holder)) = some (true, .place q)) :
+    Legal c (.follow (α i) (π q) s : Demand Θf) st ∧
+      ∀ m o w st', Adm m (.follow (α i) (π q) s : Demand Θf) st o → Succ c (.follow (α i) (π q) s : Demand Θf) st o w st' → w = (.normal, some (.desig (α x) (π t))) ∧ Here p α π st' c ∧ st' = st := by
   obtain ⟨y, hy, e⟩ := Option.map_eq_some_iff.1 hh
   simp only [Prod.mk.injEq] at e
   obtain ⟨yo, yh⟩ := e
-  have ya : y.active = true := by have := hx.2.2.1; rw [hy] at this; exact this.1
-  obtain ⟨z, hz, hza, hr⟩ := h.fit.row x y hx.1.1 hy
+  have ya : y.active = true := ha y hy
+  obtain ⟨z, hz, hza, hr⟩ := h.fit.row x y hx.1 hy
   obtain ⟨-, h₂, -, h₄, -⟩ := hr ya
   rw [yh] at h₄
   have h₄ : z.holder = .place (π q) := h₄
@@ -703,8 +703,8 @@ theorem Here.follow (h : Here p α π st c) {i q x t : Nat} (hp : p.reads i q) (
   have hsh := hs.1
   cases o with
   | content vs =>
-    show (Edge.normal, some (followed st.S (π q) leaf vs)) = _
-    rw [follow_stored h.stored.1.storedUnique hc hheld (h.pointee hx)]
+    show (Edge.normal, some (followed st.S (π q) s vs)) = _
+    rw [follow_stored h.stored.1.storedUnique hc hheld hpt]
   | _ => exact hsh.elim
 
 /-- No active authority of the pattern is held by the place `q`. -/

@@ -56,6 +56,7 @@ inductive WOp where
   | isZero
   | field (i : Nat)
   | at (n : Nat)
+  | slot (n k : Nat)
   | below (n : Nat)
 deriving DecidableEq, Repr
 
@@ -75,7 +76,7 @@ instance (τ : WTy) (v : LVal) : Decidable (wLocalOK τ v) := by
 def wPureDom : WOp → List LVal → Prop
   | .pair, [.data [_], .data [_]] | .plus, [.data [_], .data [_]] => True
   | .isZero, [.data [_]] | .below _, [.data [_]] | .field _, [.desig _ _] => True
-  | .at n, [.desig _ _, .data [i]] => i < n
+  | .at n, [.desig _ _, .data [i]] | .slot n _, [.desig _ _, .data [i]] => i < n
   | _, _ => False
 
 instance (f : WOp) (vs : List LVal) : Decidable (wPureDom f vs) := by
@@ -89,6 +90,7 @@ def wPureFn : WOp → List LVal → LVal
   | .below n, [.data [a]] => .data [if a < n then 1 else 0]
   | .field i, [.desig a p] => .desig a (p + i)
   | .at _, [.desig a p, .data [i]] => .desig a (p + 1 + i)
+  | .slot _ k, [.desig a p, .data [i]] => .desig a (p + (1 + i * k))
   | _, _ => .data []
 
 /-- The protocol of the resources of the witnesses (B2.3.2; B5.6.4; B6.8.3): the O10 of 0 on each leaf of the value discharges its duty. Another operation, and the O10 of another content, discharge nothing. -/
@@ -117,7 +119,7 @@ abbrev capΘ (at4 : List Nat) (sat : Sat)
   pureTy f := match f with
     | .pair => some 2
     | .plus | .isZero | .below _ => some 1
-    | .field _ | .at _ => none
+    | .field _ | .at _ | .slot _ _ => none
   Valid _ v := v < 100
   RawOK _ _ := True
   ModOp := Unit

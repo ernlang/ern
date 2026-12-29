@@ -72,6 +72,90 @@ theorem chained_rends {A : Option Way → Prop} : ∀ {l : List (Plan Θf Empty)
   | [q], _, hl, hp => .seq (apart_rends (hl q (.head _)) trivial) hp
   | q :: r :: l, _, hl, hp => .seq (apart_rends (hl q (.head _)) trivial) (chained_rends (l := r :: l) (fun x hx => hl x (.tail _ hx)) hp)
 
+/-- The stages of a protocol, then what follows them. -/
+theorem staging_rends {A : Option Way → Prop} {C : Plan Θf Empty} (hC : Rends T h s A C) : ∀ {l : List (SiteStage Θf Empty)}, (∀ t ∈ l, Rends T h s (outcome True A) t.plan) → Rends T h s A (staging l C)
+  | [], _ => hC
+  | t :: _, hl => .seq (hl t (.head _)) (staging_rends hC fun x hx => hl x (.tail _ hx))
+
+/-- The evaluation of a value that a match consumes has the formation of its evaluation and of its branches. -/
+theorem scrutinee_sited {S : Nat → Option Sig} {u : Scrutinee Θf Empty} {p q : Plan Θf Empty} (he : Sited S u.eval) (hp : Sited S p) (hq : Sited S q) : Sited S (u.plan p q) :=
+  .scope (.seq he (.seq (.op .skip .skip) (.seq (.op .skip .skip) (.cond hp hq))))
+
 end
+
+/-! ## The executions in parts -/
+
+open Ern.Corpus.ControlFlow.Paths in
+/-- An execution of the machine `m` from the start of `P`, whose operations are `l`, leads to `σ`. -/
+def Traced (P : Program Θf Empty) (m : Mach) (l : List Event) (σ : Config (Ctl Θf Empty)) : Prop := ∃ h, Ern.ControlFlow.Run (Step P (Ext.empty _) m) (.running P.init) h (.running σ) ∧ eventsOf h = l
+
+/-- The configuration after `n` transitions of context 0. -/
+def stepped (P : Program Θf Empty) (n : Nat) (σ : Config (Ctl Θf Empty)) : Config (Ctl Θf Empty) := after P σ (Paths.schedule P n [] σ)
+
+/-- The same given to the continuation `k`, each state being evaluated before the next one: nothing is checked on the way. -/
+def leap {β : Type} (P : Program Θf Empty) : Nat → Config (Ctl Θf Empty) → (Config (Ctl Θf Empty) → β) → β
+  | 0, σ, k => k σ
+  | n + 1, σ, k => force (advance P 0 (Paths.foresee P σ []).1 σ).2.st fun st => leap P n ⟨(advance P 0 (Paths.foresee P σ []).1 σ).2.Q, st⟩ k
+
+section
+variable {P : Program Θf Empty} {m : Mach} {l l' : List Paths.Event} {σ : Config (Ctl Θf Empty)}
+
+theorem stepped_succ {n : Nat} : stepped P (n + 1) σ = stepped P n (advance P 0 (Paths.foresee P σ []).1 σ).2 := by
+  have h : (Paths.foresee P σ []).2 = [] := by unfold Paths.foresee; split <;> first | rfl | (split <;> rfl)
+  show after P σ ((0, _) :: Paths.schedule P n (Paths.foresee P σ []).2 _) = _
+  rw [h]; rfl
+
+theorem stepped_add {b : Nat} : ∀ {a : Nat} {σ : Config (Ctl Θf Empty)}, stepped P b (stepped P a σ) = stepped P (a + b) σ
+  | 0, σ => by rw [Nat.zero_add]; rfl
+  | a + 1, σ => by rw [show a + 1 + b = (a + b) + 1 by omega, stepped_succ, stepped_succ]; exact stepped_add
+
+theorem leap_eq {β : Type} {k : Config (Ctl Θf Empty) → β} : ∀ {n : Nat} {σ : Config (Ctl Θf Empty)}, leap P n σ k = k (stepped P n σ)
+  | 0, _ => rfl
+  | n + 1, σ => by
+    unfold leap
+    rw [Force.eq, stepped_succ]
+    exact leap_eq (n := n)
+
+theorem Traced.start : Traced P m [] (stepped P 0 P.init) := ⟨[], .nil _, rfl⟩
+
+/-- The next `n` transitions, with their operations: the first `N` ones are not checked again. -/
+theorem Traced.next {N : Nat} (h : Traced P m l (stepped P N P.init)) (n : Nat) (hw : leap P N P.init (fun σ => (Paths.walk P .typed n [] σ []).map (·.1.reverse)) = some l') : Traced P m (l ++ l') (stepped P (N + n) P.init) := by
+  rw [leap_eq] at hw
+  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hw
+  obtain ⟨h₀, hr, hl⟩ := h
+  obtain ⟨h₁, h₂, h₃⟩ := Paths.walk_spec hx
+  have hr' := runs_run (Paths.runs_any m h₁)
+  rw [show after P _ _ = stepped P n (stepped P N P.init) from rfl, stepped_add] at hr'
+  refine ⟨_, hr.append hr', ?_⟩
+  rw [h₂, ← hl]; exact List.filterMap_append
+
+/-- The property of the state that is reached. -/
+theorem Traced.walked {N : Nat} (h : Traced P m l (stepped P N P.init)) {φ : Config (Ctl Θf Empty) → Prop} [DecidablePred φ] (hφ : leap P N P.init (fun σ => decide (φ σ)) = true) : Paths.Walked P m l φ :=
+  let ⟨h₀, hr, hl⟩ := h; ⟨h₀, _, hr, hl, of_decide_eq_true (by rwa [leap_eq] at hφ)⟩
+
+/-- The last `n` transitions, with the property of the state that they reach. -/
+theorem Traced.last {N : Nat} (h : Traced P m l (stepped P N P.init)) (n : Nat) {φ : Config (Ctl Θf Empty) → Prop} [DecidablePred φ] (hw : leap P N P.init (fun σ => (Paths.walk P .typed n [] σ []).map fun t => (t.1.reverse, decide (φ t.2))) = some (l', true)) : Paths.Walked P m (l ++ l') φ := by
+  rw [leap_eq] at hw
+  obtain ⟨x, hx, e⟩ := Option.map_eq_some_iff.1 hw
+  obtain ⟨rfl, hφ⟩ := Prod.mk.inj e
+  obtain ⟨h₀, hr, hl⟩ := h
+  obtain ⟨h₁, h₂, h₃⟩ := Paths.walk_spec hx
+  have hr' := runs_run (Paths.runs_any m h₁)
+  rw [h₃] at hr'
+  exact ⟨_, x.2, hr.append hr', by rw [h₂, ← hl]; exact List.filterMap_append, of_decide_eq_true hφ⟩
+
+/-- The precondition of a call that is reached (B1.7; B4.3). -/
+theorem Traced.entered {N : Nat} (h : Traced P m l (stepped P N P.init)) {D : Dom Θf Empty} (hS : SafeAccepted D (Ext.empty Θf) m P) {f : Nat} {T : Terms} (hK : D.pacts f = some T.pact) {φ : Shared → Prop} [DecidablePred φ]
+    (hc : leap P N P.init (fun σ => atCall f σ && decide (φ σ.st)) = true) : Entered P m T φ :=
+  let ⟨_, hr, _⟩ := h; enters hS hr hK (by rwa [leap_eq] at hc)
+
+end
+
+/-! ## The relations in a state -/
+
+/-- The active authorities that places hold, with their origin, their leaves and their holder. -/
+def held (st : Shared) : List (Nat × Option Nat × List Nat × Nat) := (List.range st.S.A.length).filterMap fun a => (st.S.A[a]?).bind fun y => match y.holder with
+  | .place q => if y.active then some (a, y.origin, y.footprint, q) else none
+  | .frame _ => none
 
 end Ern.Corpus.ControlFlow.Roles

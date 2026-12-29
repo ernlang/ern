@@ -44,6 +44,7 @@ def pureOn (K : Known) : WOp → List LVal → Option LVal
   | .below n, [.data [x]] => if x < 50 then some (.data [if x < n then 1 else 0]) else none
   | .field i, [.desig a q] => if K.next q i then some (.desig a (q + i)) else none
   | .at n, [.desig a q, .data [i]] => if i < n ∧ i < 50 ∧ K.next q (1 + i) then some (.desig a (q + 1 + i)) else none
+  | .slot n k, [.desig a q, .data [i]] => if i < n ∧ i < 50 ∧ K.next q (1 + i * k) then some (.desig a (q + (1 + i * k))) else none
   | _, _ => none
 
 /-- The contents after an O4 (S1 §63.2). -/
@@ -62,13 +63,89 @@ def Pat.rooted (p : Pat) (k : Nat) : Prop := (∀ u < p.ext, p.s.org u = none) �
 
 instance (p : Pat) (k : Nat) : Decidable (p.rooted k) := by unfold Pat.rooted; infer_instance
 
+section
+variable {P Q : List Place} {π : Nat → Nat} {s : UnitShape}
+
+/-! ## The shapes -/
+
+theorem laid_parent_old {q : Nat} (hq : q < P.length) : parentOf (s.laid P) q = parentOf P q := by
+  unfold parentOf UnitShape.laid
+  rw [List.getElem?_append_left (by simpa using hq), List.getElem?_map]
+  cases P[q]? <;> rfl
+
+theorem laid_parent {q : Nat} : parentOf (s.laid P) q = parentOf (grafts P (.frame 0) s) q := by
+  rcases old_or_new P.length q with h | ⟨i, rfl⟩
+  · rw [laid_parent_old h, grafts_parent_old h]
+  · rw [grafts_parent_new]
+    unfold parentOf UnitShape.laid UnitShape.at UnitShape.up
+    rw [List.getElem?_append_right (by simp), List.length_map, Nat.add_sub_cancel_left, List.getElem?_map, List.getElem?_map]
+    cases s[i]? <;> rfl
+
+theorem oneRoot_upward (hs : s.OneRoot) : Upward s := fun i hi j hj => by
+  have := hs.2 i (List.mem_range.2 hi)
+  unfold UnitShape.up at hj
+  rw [Option.mem_def.1 hj] at this; exact this
+
+theorem Sites.laid (h : Sites P π Q) (hb : ∀ q r, parentOf Q q = some r → r < q) (hs : s.OneRoot) : Sites (s.laid P) (onto π P.length Q.length) (s.laid Q) := by
+  have := h.extend hb (.frame 0) (.frame 0) (oneRoot_upward hs)
+  have l₁ : (s.laid P).length = (grafts P (.frame 0) s).length := by rw [laid_len, grafts_len]
+  have l₂ : (s.laid Q).length = (grafts Q (.frame 0) s).length := by rw [laid_len, grafts_len]
+  exact ⟨fun q hq => by rw [l₂]; exact this.len q (l₁ ▸ hq), fun q hq r hr => this.inj q (l₁ ▸ hq) r (l₁ ▸ hr), fun q r e => this.down q r (laid_parent.symm.trans e), fun q hq => by rw [laid_parent, laid_parent]; exact this.parent q (l₁ ▸ hq),
+    fun r q hq e => by rw [l₁] at hq ⊢; exact this.kids r q hq (laid_parent.symm.trans e)⟩
+
+theorem laid_order (h : Sites P π Q) (ho : ∀ q r t, parentOf P q = some t → parentOf P r = some t → q < r → π q < π r) : ∀ q r t, parentOf (s.laid P) q = some t → parentOf (s.laid P) r = some t → q < r →
+    onto π P.length Q.length q < onto π P.length Q.length r := fun q r t e e' hqr => by
+  rcases old_or_new P.length r with hr | ⟨j, rfl⟩
+  · have hq : q < P.length := Nat.lt_trans hqr hr
+    rw [laid_parent_old hq] at e; rw [laid_parent_old hr] at e'
+    rw [onto_old hq, onto_old hr]; exact ho q r t e e' hqr
+  · rw [onto_new]
+    rcases old_or_new P.length q with hq | ⟨i, rfl⟩
+    · rw [onto_old hq]; have := h.len q hq; omega
+    · rw [onto_new]; omega
+
+/-- A role has the shape that its place has in the pattern. -/
+theorem Sites.hasShape (h : Sites P π Q) (hb : ∀ q r, parentOf Q q = some r → r < q) (ho : ∀ q r t, parentOf P q = some t → parentOf P r = some t → q < r → π q < π r) {q : Nat} (hq : q < P.length) (hs : HasShape P q s) : HasShape Q (π q) s := by
+  refine ⟨hs.1, ?_⟩
+  have hpos : 0 < s.length := List.length_pos_iff.2 hs.1.1
+  have := (h.laid hb hs.1).sameShape (laid_down hs.1 hb) (laid_order h ho) (a := q) (b := P.length) (by rw [laid_len]; omega) (by rw [laid_len]; omega) hs.2
+  rw [onto_old hq, show onto π P.length Q.length P.length = Q.length from onto_new (i := 0)] at this
+  exact this
+
+end
+
+/-- The role `x` is on the place `q`, which has the shape `s`: what a pointer field of this shape designates (B6.3.5). -/
+def Pat.aims (p : Pat) (x q : Nat) (s : UnitShape) : Prop := p.Inner x ∧ q < p.P.length ∧ (match p.A[x]? with
+  | some y => y.active = true ∧ ∀ l < p.P.length, l ∈ y.footprint ↔ l ∈ footprint p.P q
+  | none => False) ∧ HasShape p.P q s
+
+instance (p : Pat) (x q : Nat) (s : UnitShape) : Decidable (p.aims x q s) := by
+  unfold Pat.aims
+  refine @instDecidableAnd _ _ _ (@instDecidableAnd _ _ _ (@instDecidableAnd _ _ ?_ _))
+  split <;> infer_instance
+
+/-- The place that the authority of a role designates is that of the pattern (B6.3.4–5). -/
+theorem Here.aimed {p : Pat} {α π : Nat → Nat} {st : Shared} {c : Nat} (h : Here p α π st c) {x q : Nat} {s : UnitShape} (hp : p.aims x q s) : ControlFlow.pointee st.S s (α x) = some (π q) := by
+  obtain ⟨hx, hq, hm, hsh⟩ := hp
+  have hf := h.fit
+  obtain ⟨y, hy⟩ : ∃ y, p.A[x]? = some y := ⟨_, List.getElem?_eq_getElem hx.2⟩
+  rw [hy] at hm
+  obtain ⟨ya, hm⟩ := hm
+  obtain ⟨z, hz, hza, hr⟩ := hf.row x y hx.1 hy
+  obtain ⟨-, -, -, -, -, h₆⟩ := hr ya
+  refine (pointee_iff h.kernel.1.1.2 hz).2 ⟨hf.lenP q hq, fun l => ?_, hf.sites.hasShape (parents_before h.kernel.1.1.2) hf.order hq hsh⟩
+  refine (h₆ l).trans (Iff.trans ?_ (hf.region h.kernel hq).symm)
+  constructor
+  · rintro ⟨k, h₁, h₂, rfl⟩; exact ⟨k, (hm k h₂).1 h₁, rfl⟩
+  · rintro ⟨k, h₁, rfl⟩; exact ⟨k, (hm k (region_lt h₁)).2 h₁, region_lt h₁, rfl⟩
+
 /-- **A request on roles.** -/
 def next (K : Known) (p : Pat) (V : List (Option Nat)) : Demand Θf → Option Move
   | .pure f vs => (pureOn K f vs).bind fun v => if Projects p.P vs v ∧ ∀ u ∈ vs.flatMap LVal.designs, u.2 < p.P.length then some ⟨p, V, some v, []⟩ else none
   | .readV i q => if p.reads i q then (V.getD q none).map fun v => ⟨p, V, some (.data [v]), []⟩ else none
-  | .follow i q s => if s = leaf ∧ p.reads i q then
+  | .follow i q s => if p.reads i q then
       ((List.range p.A.length).find? fun x => decide ((p.A[x]?).map (fun y => (y.origin.isSome, y.holder)) = some (true, .place q) ∧ p.s.Active x)).bind fun x =>
-        ((List.range p.P.length).find? fun t => decide (p.points x t leaf)).map fun t => ⟨p, V, some (.desig x t), []⟩ else none
+        ((List.range p.P.length).find? fun t => decide (p.aims x t s)).map fun t => ⟨p, V, some (.desig x t), []⟩ else none
   | .write i q [v] => if p.writes i q ∧ V.length = p.P.length then some ⟨p.filled q, V.set q (some v), none, [q]⟩ else none
   | .derive i q m => if p.derives i q m then some ⟨p.derive i q m, V, some (.desig p.A.length q), []⟩ else none
   | .release i => if p.releases i then some ⟨p.release i, V, none, []⟩ else none
@@ -129,6 +206,13 @@ theorem pureOn_sound (hK : Knows K π ν) {f : WOp} {vs : List LVal} {v : LVal} 
       refine ⟨by show ν i < n; rw [hK.reads.lit hq.2.1]; exact hq.1, trivial, ?_⟩
       show LVal.desig (α a) (π q + 1 + ν i) = .desig (α a) (π (q + 1 + i))
       rw [hK.reads.lit hq.2.1, Nat.add_assoc, Nat.add_assoc q, hK.near q (1 + i) hq.2.2]
+    · cases h
+  · split at h
+    · rename_i n k a q i hq
+      cases h
+      refine ⟨by show ν i < n; rw [hK.reads.lit hq.2.1]; exact hq.1, trivial, ?_⟩
+      show LVal.desig (α a) (π q + (1 + ν i * k)) = .desig (α a) (π (q + (1 + i * k)))
+      rw [hK.reads.lit hq.2.1, hK.near q (1 + i * k) hq.2.2]
     · cases h
   · cases h
 
@@ -324,13 +408,12 @@ theorem next_sound (h : Here p α π st c) (hV : Contents p π ν V st) (hK : Kn
     simp only [next] at hn
     split at hn
     · rename_i hp
-      obtain ⟨rfl, hp⟩ := hp
       obtain ⟨x, hx, hn⟩ := Option.bind_eq_some_iff.1 hn
       obtain ⟨t, ht, e⟩ := Option.map_eq_some_iff.1 hn
       cases e
       have hx' : ((p.A[x]?).map (fun y => (y.origin.isSome, y.holder)) = some (true, .place q)) ∧ p.s.Active x := by simpa using List.find?_some hx
-      have ht' : p.points x t leaf := by simpa using List.find?_some ht
-      obtain ⟨h₁, h₂⟩ := h.follow hp ht' hx'.1
+      have ht' : p.aims x t s := by simpa using List.find?_some ht
+      obtain ⟨h₁, h₂⟩ := h.follow (s := s) hp ht'.1 (fun y hy => (by have h := ht'.2.2.1; rw [Option.mem_def.1 hy] at h; exact h.1 : y.active = true)) (h.aimed ht') hx'.1
       refine ⟨h₁, trivial, fun m' o w st' ho hs => ?_⟩
       obtain ⟨hw, hh, rfl⟩ := h₂ m' o w st' ho hs
       exact ⟨α, fun _ _ => rfl, Nat.le_refl _, hw, h, hV, fun _ _ _ => rfl, fun hW => hW, rfl⟩

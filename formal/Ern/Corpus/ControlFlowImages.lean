@@ -118,13 +118,13 @@ def Opd.All (P : LVal → Bool) : Opd → Bool
 def endAll (P : LVal → Bool) : EndOp → Bool
   | .release d | .endV d => Opd.All P d
 
-def scopeAll (P : LVal → Bool) (d : ScopeDecl) : Bool := d.unit.isNone && d.ends.all fun e => endAll P e.2
+def scopeAll (P : LVal → Bool) (d : ScopeDecl) : Bool := (match d.unit with | none => true | some u => Opd.All P u.prov && Opd.All P u.owner) && d.ends.all fun e => endAll P e.2
 
 def callAll (P : LVal → Bool) (c : Call) : Bool := (match c.fn with | .code _ => true | .held d _ => Opd.All P d) && c.args.all (fun e => Opd.All P e.2) && c.implicit.all (Opd.All P) && c.dest.all (Opd.All P)
 
 def headAll (P : LVal → Bool) (h : Head Θ X) : Bool := (match h with | .value _ v => P v | _ => true) && h.opds.all (Opd.All P)
 
-/-- The literals of the plan satisfy `P`; it has no unit and no deferred action. -/
+/-- The literals of the plan satisfy `P`; it has no deferred action. -/
 def planAll (P : LVal → Bool) : Plan Θ X → Bool
   | .skip | .trap => true
   | .op h _ q r => headAll P h && planAll P q && planAll P r
@@ -167,7 +167,14 @@ theorem head_agree {hd : Head Θ X} (hh : headAll P hd = true) : onHead φ hd = 
 theorem scope_agree {d : ScopeDecl} (hd : scopeAll P d = true) : onScope φ d = onScope ψ d := by
   unfold scopeAll at hd
   rw [Bool.and_eq_true] at hd
-  have hu : d.unit = none := by simpa using hd.1
+  have hu : (d.unit.map fun u => { u with prov := onOpd φ u.prov, owner := onOpd φ u.owner }) = d.unit.map fun u => { u with prov := onOpd ψ u.prov, owner := onOpd ψ u.owner } := by
+    cases e : d.unit with
+    | none => rfl
+    | some u =>
+      rw [e] at hd
+      obtain ⟨h₁, h₂⟩ := Bool.and_eq_true_iff.1 hd.1
+      simp only [Option.map_some]
+      rw [opd_agree h h₁, opd_agree h h₂]
   unfold onScope
   rw [hu]
   congr 1
