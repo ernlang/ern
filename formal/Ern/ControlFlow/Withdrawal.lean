@@ -130,8 +130,8 @@ theorem no_replacement (hG : G.Formed) {h : List (Config (Ctl Θ Empty) × Act �
       simp only [List.length_map] at h₁
       have h₁ : (framesOf K').length = (framesOf K).length := h₁
       exact List.eq_nil_of_length_eq_zero (by omega)
-    rw [over_calls hM, hcur] at hc
-    exact hc.2.1 y hy rfl
+    rw [hcur] at hc
+    exact hc.2.1 y (by rw [over_calls hM]; exact hy) rfl
 
 /-- **A request of the activation designates no due reservation** (B5.5.2), before the boundary: neither as an operand, nor as an anchor, nor through what a nested call receives. -/
 theorem early_request (hG : G.Formed) (hn : G.Names (upTo N M)) {done l : List (SiteStage Θ Empty)} {au : List (Nat × Nat)} {v : Env} {σ : Config (Ctl Θ Empty)}
@@ -161,9 +161,10 @@ theorem early_request (hG : G.Formed) (hn : G.Names (upTo N M)) {done l : List (
       cases κ <;> simp only [Kont.bare, reduceCtorEq, false_and] at hk
       cases ph <;> first | exact hu.elim | cases hr
   | inside hin =>
-    rcases hin.request hu hr with ⟨d', hd, h | ⟨_, _, _, -, -, h, -⟩⟩ | ⟨hx, I, k', hk'', -⟩ | ⟨t, ht, -⟩
+    rcases hin.request hu hr with ⟨d', hd, h | ⟨_, _, _, -, -, h, -⟩ | h⟩ | ⟨hx, I, k', hk'', -⟩ | ⟨t, ht, -⟩
     · cases hd; exact h.not_designates hhid
     · exact h.elim
+    · exact (h.none fun _ h => h).elim
     · have := hx.2.1; rw [hk''] at this; cases this
     · obtain ⟨M', K', hk, hb, -⟩ := hin
       have h₁ := ht.2.2.2
@@ -173,7 +174,7 @@ theorem early_request (hG : G.Formed) (hn : G.Names (upTo N M)) {done l : List (
     simp only at hcur he'; subst hcur
     have hreq : h.request env = some (.core d) := by cases ph <;> first | exact hu.elim | exact hr
     have hmem : (.ask h x : SiteStage Θ Empty) ∈ G.stages := by rw [hi.stages]; simp
-    have h₁ : h.Inside (upTo N M) .none := (hn _ hmem).1
+    have h₁ : h.Inside (upTo N M) .none := Head.Owned.plain (hn _ hmem).1
     have h₂ := h₁.mono hold
     have hin : h.Inside (shownBut σ.st.S au) (G.own v) := by
       refine ⟨fun o' ho' => (h₂.opds o' ho').owned fun z hz => ?_, h₂.lits, h₂.honest⟩

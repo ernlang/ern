@@ -39,7 +39,7 @@ def Takes (t : SiteStage Θ X) (x : Nat) (o : Opd) (md : Mode) : Prop := t = .as
 def EndsName (t : SiteStage Θ X) (x : Nat) : Prop := t = .ask (.release (.var x)) none
 
 /-- What the evaluation of the operands of a site leaves alone: its internal names, with the values `v`. -/
-def Site.own (s : Site Θ X) (v : Env) : Own := ⟨s.internal, v, fun _ => False⟩
+def Site.own (s : Site Θ X) (v : Env) : Own := ⟨s.internal, v, fun _ => False, fun _ => False⟩
 
 /-- Every stage that takes an authority before the evaluation of an operand takes an `Observe` (B4.4.1, B4.4.3): the replacements and
 the authority of the result come after the last operand. -/
@@ -167,10 +167,12 @@ theorem Opd.Inside.owned {R : IdSet} {O : Own} {o : Opd} (h : o.Inside R .none) 
   | lit => exact h
   | var y | nth y => exact fun hy => hn y hy rfl
 
-/-- A plan that neither reads nor binds the owned names is in the same set for their owner. -/
-theorem Plan.Inside.owned {X : Type} {R : IdSet} {O : Own} : ∀ {p : Plan Θ X}, p.Inside R .none →
-    (∀ x ∈ O.names, p.Avoids x ∧ p.Spares x) → p.Inside R O := by
-  have scope : ∀ {d : ScopeDecl}, d.Inside R .none → (∀ x ∈ O.names, d.Avoids x ∧ d.Spares x) → d.Inside R O := fun h hn =>
+/-- A mute head whose exempt operands are those of nobody is in the set. -/
+theorem Head.Owned.plain {X : Type} {R : IdSet} {h : Head Θ X} (hh : h.Inside R .none ∨ h.Owned R .none) : h.Inside R .none :=
+  hh.elim id fun hh => hh.1.inside fun o ho => (hh.2 o ho).resolve_right id
+
+private theorem inside_owned {X : Type} {R : IdSet} {p : Plan Θ X} : ∀ {O : Own}, p.Inside R .none → (∀ x ∈ O.names, p.Avoids x ∧ p.Spares x) → p.Inside R O := by
+  have scope : ∀ {O : Own} {d : ScopeDecl}, d.Inside R .none → (∀ x ∈ O.names, d.Avoids x ∧ d.Spares x) → d.Inside R O := fun h hn =>
     ⟨h.parts, fun u hu => .inr (((h.unit u hu).resolve_left id).imp (fun h => h.owned fun x hx => ((hn x hx).1.1 u hu).1)
         fun h => h.owned fun x hx => ((hn x hx).1.1 u hu).2),
       fun e he => by
@@ -178,11 +180,12 @@ theorem Plan.Inside.owned {X : Type} {R : IdSet} {O : Own} : ∀ {p : Plan Θ X}
         have h₂ := fun x hx => (hn x hx).1.2 e he
         cases h' : e.2 <;> rw [h'] at h₁ h₂ <;> exact Opd.Inside.owned h₁ h₂,
       fun x hx => (hn x hx).2⟩
-  intro p
   induction p with
   | skip | trap => exact fun _ _ => trivial
   | op h x q r iq ir =>
-    exact fun hp hn => ⟨⟨fun o ho => (hp.1.opds o ho).owned fun x hx => (hn x hx).1.1 o ho, hp.1.lits, hp.1.honest⟩,
+    intro O hp hn
+    have hh := Head.Owned.plain hp.1
+    exact ⟨.inl ⟨fun o ho => (hh.opds o ho).owned fun x hx => (hn x hx).1.1 o ho, hh.lits, hh.honest⟩,
       fun y hy => (hn y hy).2.1, iq hp.2.2.1 fun x hx => ⟨(hn x hx).1.2.1, (hn x hx).2.2.1⟩,
       ir hp.2.2.2 fun x hx => ⟨(hn x hx).1.2.2, (hn x hx).2.2.2⟩⟩
   | seq q r iq ir | edge _ q r iq ir =>
@@ -198,6 +201,10 @@ theorem Plan.Inside.owned {X : Type} {R : IdSet} {O : Own} : ∀ {p : Plan Θ X}
     exact fun hp hn => ⟨fun e he => ⟨fun hy => (hn _ hy).2.1.1 (List.mem_map_of_mem he), (hp.1 e he).2.owned fun x hx => (hn x hx).1.1 e he⟩,
       scope hp.2.1 fun x hx => ⟨(hn x hx).1.2.1, (hn x hx).2.1.2⟩, iq hp.2.2 fun x hx => ⟨(hn x hx).1.2.2, (hn x hx).2.2⟩⟩
   | call cl => exact fun hp hn o ho => (hp o ho).owned fun x hx => (hn x hx).1 o ho
+
+/-- A plan that neither reads nor binds the owned names is in the same set for their owner. -/
+theorem Plan.Inside.owned {X : Type} {R : IdSet} {O : Own} : ∀ {p : Plan Θ X}, p.Inside R .none →
+    (∀ x ∈ O.names, p.Avoids x ∧ p.Spares x) → p.Inside R O := fun h hn => inside_owned h hn
 
 /-! ## One transition -/
 
@@ -558,9 +565,10 @@ theorem site_inv_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Si
         rcases heff with e | ⟨d, o, hr, hsucc⟩
         · rw [e]; exact hi.taken
         · refine taken_step hi.kernel hsucc ?_ hf (fun _ p b _ t ht x o md htk => early_observes hi.stages (htk ▸ ht)) hi.taken
-          rcases hin.request hu hr with ⟨d', hd, h | ⟨_, _, _, -, -, h, -⟩⟩ | ⟨hx, I, k', hk'', -⟩ | ⟨t, ht, -⟩
+          rcases hin.request hu hr with ⟨d', hd, h | ⟨_, _, _, -, -, h, -⟩ | h⟩ | ⟨hx, I, k', hk'', -⟩ | ⟨t, ht, -⟩
           · cases hd; exact h
           · exact h.elim
+          · exact (h.none fun _ h => h).elim
           · have := hx.2.1; rw [hk''] at this; cases this
           · exact absurd ht.2.2.2 hkne
       · -- the evaluation is over
@@ -793,7 +801,7 @@ theorem site_run (hP : P.Local) (hdd : DDSound Θ.ks.toK) {g : Sig} {s : Site Θ
 
 theorem over_none : ∀ {k : List (Kont Θ Empty)}, (Own.none.over k) = .none
   | [] => rfl
-  | κ :: k => by cases κ <;> first | rfl | exact over_none (k := k)
+  | κ :: k => by cases κ <;> first | rfl | exact over_none (k := k) | exact congrArg Own.strict (over_none (k := k))
 
 /-- The elaboration of a site names what its operands name (B4.4.1–2). -/
 theorem Site.names_of {g : Sig} {s : Site Θ Empty} {R : IdSet} (hs : s.Formed g) (h : (s.plan g).Inside R .none) : s.Names R := by
@@ -804,7 +812,7 @@ theorem Site.names_of {g : Sig} {s : Site Θ Empty} {R : IdSet} (hs : s.Formed g
     | nil => exact fun h => ⟨nofun, h⟩
     | cons t l ih => exact fun h => ⟨List.forall_mem_cons.2 ⟨h.1, (ih h.2).1⟩, (ih h.2).2⟩
   obtain ⟨hst, hcall⟩ := key h
-  have hask : ∀ {o md x}, (.ask (.derive o md) x : SiteStage Θ Empty) ∈ s.stages g → o.Inside R .none := fun hm => (hst _ hm).1.opds _ (.head _)
+  have hask : ∀ {o md x}, (.ask (.derive o md) x : SiteStage Θ Empty) ∈ s.stages g → o.Inside R .none := fun hm => (Head.Owned.plain (hst _ hm).1).opds _ (.head _)
   have hzip : ∀ {t}, t ∈ s.implicit → ∃ md, (t, md) ∈ s.implicit.zip g.implicit := by
     have := hs.1.2.1
     generalize s.implicit = l at this ⊢

@@ -432,12 +432,16 @@ theorem ctl_step (hP : P.Local) {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Emp
       rcases hi.request hu hr with ⟨d', hd, hin⟩ | ⟨hx, -⟩ | ⟨t, ht, hd⟩
       · cases hd
         have hnew : PayIn (shown out.st.S HA HP) (result σ.st.S d o).2 := by
-          refine result_in (hin.imp (fun h => ?_) fun ⟨A, p, u, _, _, _, h⟩ => ?_) hpre o (fun b h₁ h₂ => ⟨by rw [hS]; exact h₂, fun hn =>
-            absurd (hA b hn) (Nat.not_lt.2 h₁)⟩) (fun b h₁ h₂ => ⟨by rw [hS]; exact h₂, fun hn => absurd (hPl b hn) (Nat.not_lt.2 h₁)⟩)
-          · exact h.mono (shown_le hc)
-          · obtain ⟨t, -, h⟩ := Option.bind_eq_some_iff.1 h
+          have use : ((d.Inside (shown out.st.S HA HP)) ∨ ∃ pr ow s, d = .alloc pr ow s) → PayIn (shown out.st.S HA HP) (result σ.st.S d o).2 := fun h =>
+            result_in h hpre o (fun b h₁ h₂ => ⟨by rw [hS]; exact h₂, fun hn =>
+              absurd (hA b hn) (Nat.not_lt.2 h₁)⟩) (fun b h₁ h₂ => ⟨by rw [hS]; exact h₂, fun hn => absurd (hPl b hn) (Nat.not_lt.2 h₁)⟩)
+          rcases hin with h | ⟨A, p, u, _, _, _, h⟩ | ⟨_, _, hd, _, _, _, -, -, -, hw, -, h⟩
+          · exact use (.inl (h.mono (shown_le hc)))
+          · refine use (.inr ?_)
+            obtain ⟨t, -, h⟩ := Option.bind_eq_some_iff.1 h
             obtain ⟨t', -, rfl⟩ := Option.map_eq_some_iff.1 h
             exact ⟨_, _, _, rfl⟩
+          · exact hw.1.result h _ _
         have key := done_in (P := P) (e := res.1) (res := res.2) hu hi (shown_le hc) (by rw [hres]; exact hnew) ?_ ?_
         · exact key.imp_left fun h => ⟨resumeDone_begun hu _ _, h⟩
         · intro A p u hcur hau a r hr' i hi'
@@ -548,9 +552,10 @@ theorem OthersIn.asks {R : IdSet} {σ : Config (Ctl Θ Empty)} (h : OthersIn R c
   all_goals first
     | (cases h; exact .inl trivial)
     | (have hu : q.phase.User := by first | exact hu | (rw [hp]; trivial)
-       rcases (hin hu).request hu hr with ⟨d', hd, h | ⟨_, _, _, -, -, h, -⟩⟩ | ⟨hx, -⟩ | ⟨t, -, h⟩
+       rcases (hin hu).request hu hr with ⟨d', hd, h | ⟨_, _, _, -, -, h, -⟩ | h⟩ | ⟨hx, -⟩ | ⟨t, -, h⟩
        · cases hd; exact .inl h
        · exact h.elim
+       · exact (h.none fun _ h => h).elim
        · exact absurd rfl hx.1
        · cases h; exact .inr ⟨t.toDelivery, rfl⟩)
 

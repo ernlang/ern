@@ -84,7 +84,7 @@ structure Formed : Prop where
 def Names (R : IdSet) : Prop := ∀ t ∈ G.stages, t.plan.Inside R .none
 
 /-- What its evaluations leave alone: its internal names, with their values. -/
-def own (v : Env) : Own := ⟨G.names, v, fun _ => False⟩
+def own (v : Env) : Own := ⟨G.names, v, fun _ => False, fun _ => False⟩
 
 /-- The activation of its region, opened with the identity `i`. -/
 def act (i : Nat) : Activation Θ X := { id := i, decl := G.region }
@@ -163,8 +163,8 @@ structure LeavingInv (G : Guarded Θ Empty) (c i : Nat) (K : List (Kont Θ Empty
   bounded : ∀ e ∈ au, e.2 < σ.st.S.A.length
   taken : ∀ e ∈ rest, e.1 ∈ G.names ∧ ∃ p, v e.1 = some (.desig e.2 p) ∧ Outstanding σ.st.S f e.2 p
 
-/-- The activation that evaluates above continuations without open call owns what the one at their end owns. -/
-theorem over_calls {O : Own} : ∀ {M : List (Kont Θ Empty)}, framesOf M = [] → O.over M = O
+/-- The activation that evaluates above continuations without open call owns the names of the one at their end. -/
+theorem over_calls {O : Own} : ∀ {M : List (Kont Θ Empty)}, framesOf M = [] → (O.over M).names = O.names
   | [], _ => rfl
   | κ :: M, h => by
     cases κ with
@@ -228,7 +228,7 @@ theorem due_other {xs : List Nat} {n c : Nat} {l : List Nat} {σ : Config (Ctl �
 
 /-- What an evaluation of the protocol performs changes no due reservation (B5.5.1–2): it designates none of them, and binds no internal name at the depth of the protocol. -/
 theorem due_inside {xs : List Nat} {c : Nat} {K : List (Kont Θ Empty)} {au : List (Nat × Nat)} {v : Env} {σ : Config (Ctl Θ Empty)} {a : Act Θ Empty} {q : Ctl Θ Empty}
-    (hq : σ.Q c = some q) (hin : q.Inside (shownBut σ.st.S au) ⟨xs, v, fun _ => False⟩ K)
+    (hq : σ.Q c = some q) (hin : q.Inside (shownBut σ.st.S au) ⟨xs, v, fun _ => False, fun _ => False⟩ K)
     (hd : ∀ d r o ls k, a = .op d (.core r) o ls k → d = c → ∀ e ∈ au, ¬ r.Designates e.2) : dueAfter xs (framesOf K).length c (au.map (·.2)) (σ, a) = au.map (·.2) := by
   refine dueAfter_none (fun b hb hm => ?_) ?_
   · obtain ⟨e, he, rfl⟩ := List.mem_map.1 hb
@@ -252,8 +252,8 @@ theorem due_inside {xs : List Nat} {c : Nat} {K : List (Kont Θ Empty)} {au : Li
             rw [hk, framesOf_append, List.length_append] at hdp
             simp only [List.length_map] at h₁
             exact List.eq_nil_of_length_eq_zero (by omega)
-          rw [over_calls hM, hcur] at hc
-          exact hc.2.1 _ hy rfl
+          rw [hcur] at hc
+          exact hc.2.1 _ (by rw [over_calls hM]; exact hy) rfl
         · rfl
       · rfl
     · rfl
@@ -425,9 +425,10 @@ theorem early_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (hn 
         have hf : f ∈ σ'.st.S.frames := SC.mem_frames_of (c := a.ctx) (by rw [hstk']; exact (rest hin').2)
         -- the request of the evaluation designates no reservation
         have hdes : ∀ d, request P (⟨ph, env, pay, cur, k, n⟩ : Ctl Θ Empty) = some (.core d) → ∀ e ∈ au, ¬ d.Designates e.2 := fun d hr e he' => by
-          rcases hin.request hu hr with ⟨d', hd, h | ⟨_, _, _, -, -, h, -⟩⟩ | ⟨hx, I, k', hk'', -⟩ | ⟨t, ht, -⟩
+          rcases hin.request hu hr with ⟨d', hd, h | ⟨_, _, _, -, -, h, -⟩ | h⟩ | ⟨hx, I, k', hk'', -⟩ | ⟨t, ht, -⟩
           · cases hd; exact h.not_designates (hhid e he')
           · exact h.elim
+          · exact (h.none fun _ h => h).elim
           · have := hx.2.1; rw [hk''] at this; cases this
           · exact absurd ht.2.2.2 hkne
         have hways' : q'.WaysIn (· ∈ w.eval.ways) (.seq (staging l G.rest) :: .scope (G.act i) :: K) := by
@@ -545,7 +546,7 @@ theorem early_step (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hG : G.Formed) (hn 
         refine (List.nodup_append.1 h₁).2.2 _ h₃ y ?_ hey
         rcases hform with h | h <;> cases h <;> simp [SiteStage.makes]
       have hin : hd.Inside (shownBut σ.st.S au) (G.own v) := by
-        have h₁ : hd.Inside (upTo N M) .none := (hn _ hmem).1
+        have h₁ : hd.Inside (upTo N M) .none := Head.Owned.plain (hn _ hmem).1
         have h₂ := h₁.mono hold
         refine ⟨fun o' ho' => (h₂.opds o' ho').owned fun z hz => ?_, h₂.lits, h₂.honest⟩
         rcases hform with h | h <;> cases h <;> rw [List.mem_singleton.1 ho'] <;> exact hav z hz

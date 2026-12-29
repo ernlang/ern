@@ -329,7 +329,7 @@ structure Supplier (R : Reserve) (au : Nat → Nat) (M c f : Nat) (K : List (Kon
   live : ControlLive σ
   kernel : KInvCA σ.st.S
   apart : UnitsApart σ
-  names : AllIn (shown σ.st.S (fun b => ∃ x, R.Has x ∧ b = au x) R.Has) c ⟨[], fun _ => none, (·.Uses R)⟩ K σ
+  names : AllIn (shown σ.st.S (fun b => ∃ x, R.Has x ∧ b = au x) R.Has) c ⟨[], fun _ => none, (·.Uses R), fun _ => False⟩ K σ
   places : ∀ x, R.Has x → Local σ.st.S f (au x) x ∧ isLeaf σ.st.S.P x
   init : σ.st.S.I R.prov = .init
   part : ∃ q N v, σ.Q c = some q ∧ q.phase.User ∧ q.kont = N ++ K ∧ Part N q v ∧ v.Room M ∧
@@ -498,7 +498,7 @@ theorem supplier_move (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hK : K = [] ∨ 
       · exact absurd ⟨by rw [h₂] at hN; rw [h₂, (List.append_eq_nil_iff.1 hN.symm).2], h₁⟩ hend
     have hstk := stack_part hi.live hi.kernel h hq hu hq' hu' hN hN' hB
     have hf' : f ∈ σ'.st.S.frames := SC.mem_frames_of (c := a.ctx) (by rw [hstk]; simp)
-    have hnames : AllIn (shown σ'.st.S (fun b => ∃ x, R.Has x ∧ b = au x) R.Has) a.ctx ⟨[], fun _ => none, (·.Uses R)⟩ K σ' := by
+    have hnames : AllIn (shown σ'.st.S (fun b => ∃ x, R.Has x ∧ b = au x) R.Has) a.ctx ⟨[], fun _ => none, (·.Uses R), fun _ => False⟩ K σ' := by
       rcases allIn_step hP h hHA hHP hi.names with h | ⟨-, q₁, hq₁, hne, hbare, hc⟩
       · exact h
       · exfalso
@@ -513,9 +513,11 @@ theorem supplier_move (hP : P.Local) (hdd : DDSound Θ.ks.toK) (hK : K = [] ∨ 
           exact Move.stays hm hc hN hu
     -- the request of the control, in the shown identities
     have asked : ∀ {d : Demand Θ}, request P q = some (.core d) → d.Inside (shown σ.st.S (fun b => ∃ x, R.Has x ∧ b = au x) R.Has) ∨
-        q.OwnUnit ⟨[], fun _ => none, (·.Uses R)⟩ d := fun {d} hr => by
-      rcases ((hi.names.own q hq).2 hu).request hu hr with ⟨d', hd, h⟩ | ⟨⟨hne, hbare, hc⟩, -⟩ | ⟨t, ⟨-, -, h₁, h₂⟩, -⟩
-      · cases hd; exact h
+        q.OwnUnit ⟨[], fun _ => none, (·.Uses R), fun _ => False⟩ d := fun {d} hr => by
+      rcases ((hi.names.own q hq).2 hu).request hu hr with ⟨d', hd, h | h | h⟩ | ⟨⟨hne, hbare, hc⟩, -⟩ | ⟨t, ⟨-, -, h₁, h₂⟩, -⟩
+      · cases hd; exact .inl h
+      · cases hd; exact .inr h
+      · exact (h.none fun _ h => h).elim
       rotate_left
       · exact absurd ⟨by rw [h₂]; rw [h₂] at hN; exact (List.append_eq_nil_iff.1 hN.symm).2.symm, h₁⟩ hend
       · exfalso
@@ -764,7 +766,7 @@ theorem supplier_load (h : Supplier R au M c f K σ) : ∃ q N v, σ.Q c = some 
 /-- **The provider of an activation at the start of a plan** (B2.1.4), the entry of a program for `K = []`: the internal places are in place, the provider is `Init`,
 the slots hold nothing, and no control names these places. Nothing is asked of the future: neither margin, nor success, nor legality. -/
 theorem supplier_entry {p : Plan Θ Empty} (hl : ControlLive σ) (hk : KInvCA σ.st.S) (hap : UnitsApart σ)
-    (hnames : AllIn (shown σ.st.S (fun b => ∃ x, R.Has x ∧ b = au x) R.Has) c ⟨[], fun _ => none, (·.Uses R)⟩ K σ)
+    (hnames : AllIn (shown σ.st.S (fun b => ∃ x, R.Has x ∧ b = au x) R.Has) c ⟨[], fun _ => none, (·.Uses R), fun _ => False⟩ K σ)
     (hpl : ∀ x, R.Has x → Local σ.st.S f (au x) x ∧ isLeaf σ.st.S.P x) (hin : σ.st.S.I R.prov = .init) (hempty : ∀ x, ¬ Supplied R σ.st.S.flat x)
     {q : Ctl Θ Empty} (hq : σ.Q c = some q) (hu : q.phase.User) (hcur : q.cur = .run p) (hkt : q.kont = K) (hstk : ∃ B, σ.st.S.stk c = f :: B) :
     Supplier R au p.peak c f K σ := by
@@ -777,7 +779,8 @@ theorem supplier_entry {p : Plan Θ Empty} (hl : ControlLive σ) (hk : KInvCA σ
 private theorem over_frames : ∀ {M : List (Kont Θ Empty)} {O : Own}, framesOf M ≠ [] → O.over M = .none
   | [], _, h => absurd rfl h
   | .frame _ :: _, _, _ => rfl
-  | .seq _ :: M, _, h | .loop _ :: M, _, h | .block _ _ :: M, _, h | .scope _ :: M, _, h | .closing .. :: M, _, h => over_frames (M := M) h
+  | .seq _ :: M, _, h | .loop _ :: M, _, h | .block _ _ :: M, _, h | .scope _ :: M, _, h => over_frames (M := M) h
+  | .closing .. :: M, _, h => congrArg Own.strict (over_frames (M := M) h)
 
 /-- **The automatic O14 of an activation are legal and do not fail** (S1 §71; B2.1.4, B4.5.3), on every prefix of its body, whatever the depth of the calls
 and the contexts that act. The capacity contract is that of the provider of this activation, and the bound `M` is that of its own plan: the units of its
@@ -809,7 +812,7 @@ theorem supplier_alloc (hi : Supplier R au M c f K σ) {cap : Nat} (hcap : Capac
     simp only [Demand.alloc.injEq] at hd; exact hd
   rw [hcur] at hc
   -- the unit is one of the activation, which is the current one
-  have huse : (Own.over ⟨[], fun _ => none, (·.Uses R)⟩ M').unit u := by
+  have huse : (Own.over ⟨[], fun _ => none, (·.Uses R), fun _ => False⟩ M').unit u := by
     rcases hc.1.decl.unit u hau with h | ⟨h, -⟩
     · exact h
     · have := (Opd.Inside.desig he h ht).2
@@ -821,11 +824,11 @@ theorem supplier_alloc (hi : Supplier R au M c f K σ) {cap : Nat} (hcap : Capac
   subst hlen
   have hNf : framesOf N = [] := Classical.byContradiction fun h => by rw [over_frames h] at huse; exact huse
   have huse : u.Uses R := by
-    have key : ∀ {N : List (Kont Θ Empty)}, framesOf N = [] → Own.over ⟨[], fun _ => none, (·.Uses R)⟩ N = ⟨[], fun _ => none, (·.Uses R)⟩ := by
+    have key : ∀ {N : List (Kont Θ Empty)}, framesOf N = [] → Own.over ⟨[], fun _ => none, (·.Uses R), fun _ => False⟩ N = ⟨[], fun _ => none, (·.Uses R), fun _ => False⟩ := by
       intro N h
       induction N with
       | nil => rfl
-      | cons κ N ih => cases κ <;> first | exact ih h | cases h
+      | cons κ N ih => cases κ <;> first | exact ih h | exact congrArg Own.strict (ih h) | cases h
     rw [key hNf] at huse; exact huse
   have hv' : v = { q with kont := N } := by
     cases hv with
@@ -886,7 +889,7 @@ def Func.reserve (F : Func Θ Empty) (p : Nat) : Reserve := ⟨p, (List.range F.
 /-- The hygiene of a function (B2.1.4, B4.5.3), on its body alone: it names no internal place of its frame, in its operands, branches, preparations,
 deferred bodies and lists of ends; only the units of its scopes use them. -/
 def Func.Tidy (F : Func Θ Empty) : Prop :=
-  F.body.Inside ⟨fun i => 1 + F.schema.slots ≤ i ∧ i < F.parts.length, fun j => 1 + F.schema.slots ≤ j ∧ j < F.frame.length⟩ ⟨[], fun _ => none, (·.Uses (F.reserve 0))⟩
+  F.body.Inside ⟨fun i => 1 + F.schema.slots ≤ i ∧ i < F.parts.length, fun j => 1 + F.schema.slots ≤ j ∧ j < F.frame.length⟩ ⟨[], fun _ => none, (·.Uses (F.reserve 0)), fun _ => False⟩
 
 instance decDesigAt (o : Opd) (p : Nat) : Decidable (∃ a, o = .lit (.desig a p)) := match o with
   | .lit (.desig a q) => if h : q = p then isTrue ⟨a, by rw [h]⟩ else isFalse fun ⟨_, e⟩ => h (by cases e; rfl)
@@ -899,7 +902,8 @@ instance decDesigIn (o : Opd) (l : List Nat) : Decidable (∃ a p, p ∈ l ∧ o
 instance decUses (R : Reserve) (u : UnitDecl) : Decidable (u.Uses R) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
 instance Func.decTidy [∀ h : Head Θ Empty, Decidable h.Honest] (F : Func Θ Empty) : Decidable F.Tidy :=
-  haveI : DecidablePred (Own.mk [] (fun _ => none) (·.Uses (F.reserve 0))).unit := fun u => inferInstanceAs (Decidable (u.Uses (F.reserve 0)))
+  haveI : DecidablePred (Own.mk [] (fun _ => none) (·.Uses (F.reserve 0)) (fun _ => False)).unit := fun u => inferInstanceAs (Decidable (u.Uses (F.reserve 0)))
+  haveI : DecidablePred (Own.mk [] (fun _ => none) (·.Uses (F.reserve 0)) (fun _ => False)).op := fun _ => isFalse id
   haveI : DecidablePred (IdSet.mk (fun i => 1 + F.schema.slots ≤ i ∧ i < F.parts.length) fun j => 1 + F.schema.slots ≤ j ∧ j < F.frame.length).auth := fun i =>
     inferInstanceAs (Decidable (1 + F.schema.slots ≤ i ∧ i < F.parts.length))
   haveI : DecidablePred (IdSet.mk (fun i => 1 + F.schema.slots ≤ i ∧ i < F.parts.length) fun j => 1 + F.schema.slots ≤ j ∧ j < F.frame.length).place := fun j =>
@@ -1006,10 +1010,10 @@ theorem supplier_start (hF : F.Formed) (ht : F.Tidy) {a p : Nat} {I : Invocation
     · have hb : b < a := hb; omega
     · obtain ⟨i, -, rfl⟩ := Func.has_reserve.1 h; have hx : p + i < p := hx; omega
   have hbody : (Plan.block F.schema.ret none (F.body.rebase a p)).Inside (shown σ.st.S (fun b => ∃ x, (F.reserve p).Has x ∧ b = a + (x - p)) (F.reserve p).Has)
-      ⟨[], fun _ => none, (·.Uses (F.reserve p))⟩ := by
+      ⟨[], fun _ => none, (·.Uses (F.reserve p)), fun _ => False⟩ := by
     refine ⟨fun _ h => (nomatch h), Plan.Inside.rebase (R₀ := ⟨fun i => 1 + F.schema.slots ≤ i ∧ i < F.parts.length, fun j => 1 + F.schema.slots ≤ j ∧ j < F.frame.length⟩)
-      (O₀ := ⟨[], fun _ => none, (·.Uses (F.reserve 0))⟩) (O := ⟨[], fun _ => none, (·.Uses (F.reserve p))⟩)
-      (fun i h => hshA i h.1 h.2) (fun j h => hshP j h.1 h.2) ⟨rfl, fun u hu => ?_⟩ ht⟩
+      (O₀ := ⟨[], fun _ => none, (·.Uses (F.reserve 0)), fun _ => False⟩) (O := ⟨[], fun _ => none, (·.Uses (F.reserve p)), fun _ => False⟩)
+      (fun i h => hshA i h.1 h.2) (fun j h => hshP j h.1 h.2) ⟨rfl, fun u hu => ?_, fun _ h => False.elim h⟩ ht⟩
     obtain ⟨⟨a₁, h₁⟩, ⟨a₂, o, ho, h₂⟩, h₃⟩ := hu
     refine ⟨⟨a + a₁, by rw [h₁]; rfl⟩, ⟨a + a₂, p + o, ?_, by rw [h₂]; rfl⟩, h₃⟩
     obtain ⟨i, hi', rfl⟩ := List.mem_map.1 ho
