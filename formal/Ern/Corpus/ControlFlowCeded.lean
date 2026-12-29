@@ -66,18 +66,27 @@ def Pat.cedesDeps (p q : Pat) (ia iq : List Nat) : Prop := (∀ k < q.P.length, 
 set_option synthInstance.maxSize 1000 in
 instance (p q : Pat) (ia iq : List Nat) : Decidable (p.cedesDeps q ia iq) := by unfold Pat.cedesDeps; infer_instance
 
+/-- With other contexts: what is given is not yielded to one of them, and no external role descends from what is given. -/
+def Pat.cedesFree (p q : Pat) (ia : List Nat) : Prop := (q.solo = true → p.solo = true) ∧ (q.solo = false → (∀ j < q.A.length, q.ext ≤ j → ¬ p.Lent (ia.getD j 0)) ∧ ∀ o < q.ext, ∀ j < q.A.length, q.ext ≤ j → ia.getD j 0 ∉ p.s.ancs (ia.getD o 0))
+
+instance (p q : Pat) (ia : List Nat) : Decidable (p.cedesFree q ia) := by unfold Pat.cedesFree; infer_instance
+
 /-- **The pattern `q` is the part of `p` that the site gives with the authorities `ys`.** -/
-def Pat.cedes (p q : Pat) (ys ia iq : List Nat) : Prop := p.chosen q ia ∧ p.cedesSites q iq ∧ p.cedesRows q ys ia iq ∧ p.cedesDeps q ia iq
+def Pat.cedes (p q : Pat) (ys ia iq : List Nat) : Prop := p.cedesFree q ia ∧ p.chosen q ia ∧ p.cedesSites q iq ∧ p.cedesRows q ys ia iq ∧ p.cedesDeps q ia iq
 
 instance (p q : Pat) (ys ia iq : List Nat) : Decidable (p.cedes q ys ia iq) := by unfold Pat.cedes; infer_instance
 
 /-- **The callee sees its pattern** (S1 §72; B4.3; B4.5.1): the state after an O6 that yields these authorities, without any private place, contains it. -/
 theorem Here.cede (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes q ys ia iq) : Fit q (fun j => α (ia.getD j 0)) (fun k => π (iq.getD k 0)) (entry st.S c (ys.map α)) c := by
-  obtain ⟨h₁, ⟨s₁, s₂, s₃, s₄⟩, ⟨r₁, r₂, r₃, r₄, r₅⟩, d₁, d₂⟩ := hp
+  obtain ⟨⟨hs₁, hs₂⟩, h₁, ⟨s₁, s₂, s₃, s₄⟩, ⟨r₁, r₂, r₃, r₄, r₅⟩, d₁, d₂⟩ := hp
   have hk := h.kernel
   have hf := h.fit
   have hw : WF3 st.S.flat := hk.1.1.2
-  obtain ⟨B, hB⟩ := live_stack h.live h.alone
+  obtain ⟨B, hB⟩ := running_stack hk h.live
+  have free : ∀ {j}, q.Inner j → ¬ p.Lent (ia.getD j 0) := fun {j} hj => by
+    cases hs : q.solo with
+    | true => exact Pat.unlent (hs₁ hs) _
+    | false => exact (hs₂ hs).1 j hj.2 hj.1
   have hc : st.S.stk c ≠ [] := by rw [hB]; nofun
   have hP : (entry st.S c (ys.map α)).P = st.S.P := List.append_nil _
   have hlA : (entry st.S c (ys.map α)).A.length = st.S.A.length := by show (mapI _ 0 st.S.A ++ []).length = _; simp [length_mapI]
@@ -119,6 +128,23 @@ theorem Here.cede (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes q 
         exact s₄ t ht (fun k' hk' e'' => hn k' hk' (by rw [e''])) _ (List.getElem?_eq_getElem ht) k hk₀ (by rw [this]; exact ho)
     · exact (hf.apart r z hz fun t ht e => hin ⟨t, ht, e⟩).2.1 _ (hiq hk₀) e
   exact {
+    base := fun hb o ho j hj hm => by
+      have hin : p.Inner (ia.getD j 0) := ⟨(r₂ j hj.2 hj.1).1, (h₁ j hj.2).1⟩
+      obtain ⟨g₁, g₂⟩ := r₁ o ho
+      have hio := (h₁ o g₁).1
+      have hm : α (ia.getD j 0) ∈ st.S.flat.ancs (α (ia.getD o 0)) := by
+        have e : (entry st.S c (ys.map α)).flat.ancs (α (ia.getD o 0)) = _ := ancs_prefix (t := st.S.flat) (t' := (entry st.S c (ys.map α)).flat) (fun i hi => by
+          unfold S3.org
+          rw [show (entry st.S c (ys.map α)).flat.A[i]? = _ from hA hi]
+          show ((st.S.A[i]?).map _).bind _ = (st.S.A[i]?).bind _
+          cases st.S.A[i]? with
+          | none => rfl
+          | some y => simp only [Option.map_some, Option.bind_some]; split <;> rfl) (hf.lenA _ hio)
+        rw [e] at hm; exact hm
+      by_cases he : ia.getD o 0 < p.ext
+      · exact hf.ext_chain hk he hin hm
+      · obtain ⟨y, hy, ya⟩ := g₂.resolve_left he
+        exact (hs₂ hb).2 o ho j hj.2 hj.1 ((hf.ancs hk _ _ (Nat.lt_succ_self _) (Nat.le_of_not_lt he) y hy ya _ hin).1 hm)
     down := ⟨fun j x hx => by
         have hj : j < q.A.length := by unfold S3.org at hx; obtain ⟨y, hy, -⟩ := Option.bind_eq_some_iff.1 hx; exact lt_of_getElem? hy
         by_cases hx' : j < q.ext
@@ -157,7 +183,7 @@ theorem Here.cede (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes q 
         obtain ⟨rfl, hm⟩ := m₇ ya
         dsimp only
         rw [ite_eq_left ((hys hil).2 hm)]
-        exact ⟨k₁.trans m₅, horg, fun n e => by cases e; rfl, by rw [etop]; rfl, hol, hfp⟩
+        exact ⟨k₁.trans m₅, horg, fun n e => .inl (by cases e; rfl), by rw [etop]; rfl, hol, hfp⟩
       | place t =>
         rw [hh] at m₇
         obtain ⟨ht, hm⟩ := m₇
@@ -264,12 +290,12 @@ theorem Here.cede (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes q 
             exact n₁ t' ht' j hj.2 hj.1 (hf.injA t' (k₅ t' ht') _ (h₁ j hj.2).1 (e'.trans e))
           · exact n₃ k hk₀ ((image_place k₄ hf (hiq hk₀) (fun r e => hf.holders i r x hi.1 hx e) k₃).1 e)
         · obtain ⟨n₁, n₂, n₃⟩ := hf.shut b y hy ya hout
-          refine ⟨fun t ht j hj => n₁ t ht _ ⟨(r₂ j hj.2 hj.1).1, (h₁ j hj.2).1⟩, fun e => ?_, fun k hk₀ => n₃ _ (hiq hk₀)⟩
+          refine ⟨fun t ht j hj e => free hj (n₁ t ht _ ⟨(r₂ j hj.2 hj.1).1, (h₁ j hj.2).1⟩ e), fun e => ?_, fun k hk₀ => n₃ _ (hiq hk₀)⟩
           obtain ⟨i, hi, rfl⟩ := List.mem_map.1 e
           exact hout i (r₅ i hi) rfl
       obtain ⟨n₁, n₂, n₃⟩ := key
       rw [ite_eq_right n₂, etop]
-      refine ⟨n₁, fun e => ?_, n₃⟩
+      refine ⟨fun t ht j hj e => absurd e (n₁ t ht j hj), fun e => ?_, n₃⟩
       have hl := hw.holders b y hy ya
       rw [e] at hl; exact Nat.lt_irrefl _ (hw.frames.2.2 _ hl)
     apart := fun r z hz hn => by
@@ -282,8 +308,8 @@ theorem Here.cede (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes q 
       · obtain ⟨t, ht, rfl⟩ := hin
         obtain ⟨a₁, a₂⟩ := hf.deps t ht
         obtain ⟨i, hi, e'⟩ := (a₁ x).1 hx
-        exact d₂ t ht (fun k hk₀ e'' => hn k hk₀ (by rw [e''])) i hi j hj.2 hj.1 (hf.injA i (a₂ i hi) _ hin'.2 (e'.trans e))
-      · exact (hf.apart r z hz fun t ht e => hin ⟨t, ht, e⟩).2.2 x hx _ hin' e }
+        exact (d₂ t ht (fun k hk₀ e'' => hn k hk₀ (by rw [e''])) i hi j hj.2 hj.1 (hf.injA i (a₂ i hi) _ hin'.2 (e'.trans e))).elim
+      · exact absurd ((hf.apart r z hz fun t ht e => hin ⟨t, ht, e⟩).2.2 x hx _ hin' e) (free hj) }
 
 end
 

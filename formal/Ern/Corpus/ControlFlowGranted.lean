@@ -67,7 +67,12 @@ theorem Fit.reached (h : Fit p α π S c) (hk : KInvCA S) {m : Mode} {x : Nat} (
       cases (show S.A[α i]? = some y from hy).symm.trans h₁
       obtain ⟨k₁, -, k₃, k₄, -⟩ := h₃ (h₂.symm.trans ya)
       cases hzh : z.holder with
-      | frame n => obtain rfl := k₃ n hzh; exact .base hz (h₂.symm.trans ya) (k₁ ▸ hm) hzh
+      | frame n =>
+        obtain rfl : n = 1 := Decidable.byContradiction fun hn => by
+          rw [hzh] at k₄
+          have k₄ : y.holder ≠ .frame (S.view c).top := by simpa [Image, hn] using k₄
+          exact k₄ hh
+        exact .base hz (h₂.symm.trans ya) (k₁ ▸ hm) hzh
       | place q => rw [hzh, hh] at k₄; cases (show Holder.frame _ = .place _ from k₄)
     · exact absurd hh (h.shut x y hy ya ho).2.1
   | @held x r b m y hy ya hm hh _ hl ih =>
@@ -102,7 +107,7 @@ theorem Fit.reached (h : Fit p α π S c) (hk : KInvCA S) {m : Mode} {x : Nat} (
       have hzh : z.holder = .place k := (image_place (st := ⟨S, fun _ => none, ⟨[], []⟩⟩) k₄ h hk' (fun r e => h.holders i r z hi.1 hz e) k₃).1 hh
       refine .held hz (h₂.symm.trans ya) (k₁ ▸ hm) hzh hej fun l hl' => ?_
       have := hl (π l) ((h.region hk hk').2 ⟨l, hl', rfl⟩)
-      rw [show effective (S.view c) (α j) (π l) = effective S.flat (α j) (π l) from rfl, h.eff hk hj (region_lt hl')] at this
+      rw [show effective (S.view c) (α j) (π l) = effective S.flat (α j) (π l) from rfl, h.eff_own hk hej hj (region_lt hl')] at this
       exact this
     · exact absurd hh ((h.shut x y hy ya ho).2.2 k hk')
 
@@ -186,7 +191,7 @@ theorem Here.admits (h : Here p α π st c) {q : Pat} {ia iq : List Nat} {ν : N
   have hk := h.kernel
   have hf := h.fit
   have hw : WF3 st.S.flat := hk.1.1.2
-  obtain ⟨B, hB⟩ := live_stack h.live h.alone
+  obtain ⟨B, hB⟩ := running_stack h.kernel h.live
   have hstk : st.S.stk c ≠ [] := by rw [hB]; nofun
   -- each binding in the state
   have bind : ∀ b ∈ t.bindings g, (HeldAuth st.S (α b.auth) (st.S.view c).top b.mode ((st.S.A[α b.auth]?).elim [] (·.footprint)) ∧ ∀ l, l ∈ (st.S.A[α b.auth]?).elim [] (·.footprint) ↔ l ∈ region st.S (π b.place)) ∧ b.place < p.P.length ∧ ∀ s ∈ b.shape, HasShape st.S.P (π b.place) s := fun b hm => by

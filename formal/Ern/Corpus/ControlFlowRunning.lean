@@ -26,6 +26,7 @@ theorem Fit.congr {p : Pat} {α π α' π' : Nat → Nat} {S : SC} {c : Nat} (h 
     have : parentOf p.P q = some t := by unfold parentOf; rw [hq]; exact ht
     exact Nat.lt_trans (h.down.2 q t this) (lt_of_getElem? hq)
   exact {
+    base := fun hb o ho i hi => by rw [ha i hi.2, ha o (h.extern o ho).1]; exact h.base hb o ho i hi
     down := h.down
     lenA := fun i hi => by rw [ha i hi]; exact h.lenA i hi
     injA := fun i hi j hj e => h.injA i hi j hj (by rw [← ha i hi, ← ha j hj]; exact e)
@@ -230,12 +231,13 @@ theorem Here.leaves (h : Here p α π st c) (hw : Within q α₀ π₀ c st₀ p
     (hq : q'.P.length = q.P.length ∧ q'.ext = q.ext ∧ q.A.length ≤ q'.A.length ∧ (∀ j < q.A.length, ia.getD j 0 = j) ∧ ∀ j < q'.A.length, q.A.length ≤ j → q.A.length ≤ ia.getD j 0) :
     Left q q' α₀ π₀ (fun j => α (ia.getD j 0)) c st₀ st' := by
   obtain ⟨hq₁, hq₂, hq₃, hq₄, hq₅⟩ := hq
+  have hsolo : p.solo = true := hp.1.1
   obtain ⟨B, hB⟩ := live_stack hlive hc.alone
   have hstk : st.S.stk c = st₀.S.nF :: (st₀.S.view c).top :: B := by rw [hw.stacks, ite_eq_left rfl, hB]
   obtain ⟨hP, hdd, hI, hpn, hnF, hlA, hL, hstk', hus, hD, hA, hV⟩ := exit_facts h.kernel hs hstk
   have hfit := h.leave hs hstk hp
-  obtain ⟨k₁, ⟨⟨k₂, k₃⟩, k₄⟩, ⟨k₅, k₆, k₇, k₈⟩, k₉⟩ := hp
-  have hsp := h.exit_spares hs hstk
+  obtain ⟨-, k₁, ⟨⟨k₂, k₃⟩, k₄⟩, ⟨k₅, k₆, k₇, k₈⟩, k₉⟩ := hp
+  have hsp := h.exit_spares hsolo hs hstk
   have hr₀ : ∀ {k}, k < p.P.length → π k < st₀.S.P.length → k < q.P.length := fun {k} hk e => Nat.lt_of_not_le fun hge => by have := hw.new.2 k hk hge; omega
   have active : ∀ {b}, st'.S.flat.Active b → st.S.flat.Active b := fun {b} ⟨y, hy, ya⟩ => by
     rw [show st'.S.flat.A[b]? = _ from hA b] at hy
@@ -271,7 +273,7 @@ theorem Here.leaves (h : Here p α π st c) (hw : Within q α₀ π₀ c st₀ p
     by_cases e : d = c
     · subst e; rw [ite_eq_left rfl, hB]
     · rw [ite_eq_right e, ite_eq_right e]
-  · refine ⟨Quiet.succ_kernel (show DDSound Θf.ks.toK from fun _ _ h => h.elim) h.kernel hs, hL.trans h.lib, fun d hd => by rw [hstk' d, ite_eq_right hd]; exact h.alone d hd, storedInv_preserved h.kernel h.stored.2 h.stored.1 hs, fun x hx l hl => ?_, fun r hr x hx => ?_⟩
+  · refine ⟨Quiet.succ_kernel (show DDSound Θf.ks.toK from fun _ _ h => h.elim) h.kernel hs, hL.trans h.lib, fun d hd => by rw [hstk' d, ite_eq_right hd]; exact h.alone hsolo d hd, storedInv_preserved h.kernel h.stored.2 h.stored.1 hs, fun x hx l hl => ?_, fun r hr x hx => ?_⟩
     · rw [hpn] at hx; rw [hP]; exact h.pinned.1 x hx l hl
     · rw [hP] at hr
       rw [hD] at hx
@@ -284,11 +286,11 @@ theorem Here.leaves (h : Here p α π st c) (hw : Within q α₀ π₀ c st₀ p
           · refine (h.fit.outlasts h.kernel hstk nofun fun hie => ?_).2 ((k₉ k hlt).1 i hi).1
             obtain ⟨y, hy⟩ : ∃ y, p.A[i]? = some y := ⟨_, List.getElem?_eq_getElem ((h.fit.deps k hk).2 i hi)⟩
             obtain ⟨z, hz, hza, -⟩ := h.fit.row i y hie hy
-            obtain ⟨v, hv, va⟩ := h.pinned.2 _ hr _ hx₀
+            obtain ⟨v, hv, va⟩ := h.pinned.2 hsolo _ hr _ hx₀
             cases (show st.S.A[α i]? = some v from hv).symm.trans hz
             exact ⟨y, hy, hza.symm.trans va⟩
           · rw [(k₄ k hk hge).2.1] at hi; cases hi
-        · exact h.fit.outside_survives h.kernel hstk nofun (h.pinned.2 r hr x₀ hx₀) fun i hi => (h.fit.apart r _ (List.getElem?_eq_getElem hr) fun k hk e => hin ⟨k, hk, e⟩).2.2 x₀ hx₀ i hi
+        · exact h.fit.outside_survives h.kernel hstk nofun (h.pinned.2 hsolo r hr x₀ hx₀) fun i hi e => Pat.unlent hsolo i ((h.fit.apart r _ (List.getElem?_eq_getElem hr) fun k hk e => hin ⟨k, hk, e⟩).2.2 x₀ hx₀ i hi e)
       unfold firstSurv
       rw [List.find?_cons_of_pos (by simpa using hsv)]
       exact (exit_active hs _).2 hsv

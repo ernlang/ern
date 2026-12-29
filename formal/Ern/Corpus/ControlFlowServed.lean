@@ -42,11 +42,12 @@ theorem Here.anchored (h : Here p α π st c) {f g : Nat} {rest : List Nat} (hst
   have hw : WF3 st.S.flat := hkk.1.1.2
   have hf := h.fit
   have htop : (st.S.view c).top = f := SC.view_top hstk
+  have hsolo : p.solo = true := hr.1
   obtain ⟨z, g', hz, za, zo, hg, hm⟩ := anchor_active hkk ha
   have hh₀ : st.S.flat.org (st.S.flat.effAnchor (α k)) = none := effAnchor_root hw (α k)
   -- the root is not a role of the callee
   have hout : Outside p α (st.S.flat.effAnchor (α k)) := by
-    obtain ⟨hx, t, ht, hte⟩ := hr
+    obtain ⟨-, hx, t, ht, hte⟩ := hr
     have hta : α t ∈ α k :: st.S.flat.ancs (α k) := by
       rcases List.mem_cons.1 ht with rfl | ht
       · exact .head _
@@ -59,7 +60,7 @@ theorem Here.anchored (h : Here p α π st c) {f g : Nat} {rest : List Nat} (hst
         exact (hf.anc_image (fun b y t hy ho => ⟨hw.origins b y t hy ho, fun ya => (hkk.1.2.1.1.2.1 b y t hy ho).elim fun v hv => ⟨v, hv.1, hv.2.2.2 ya⟩⟩) hx _ k (Nat.lt_succ_self _) hke ⟨y, hy, h₂.symm.trans va⟩ t ht).1
     rcases chain_linear _ (α k) (Nat.lt_succ_self _) _ (List.mem_cons.2 (effAnchor_mem st.S.flat (α k))) (α t) hta with e | hm' | hm'
     · rw [e]; exact hf.outside_ext hte
-    · exact hf.outside_chain hkk _ (α t) (Nat.lt_succ_self _) (hf.extern t hte).2 (hf.outside_ext hte) _ hm'
+    · exact hf.outside_chain hsolo hkk _ (α t) (Nat.lt_succ_self _) (hf.extern t hte).2 (hf.outside_ext hte) _ hm'
     · rw [show Access.chain st.S.flat.org (st.S.flat.effAnchor (α k)) = [] from chain_none hh₀] at hm'; cases hm'
   have hne : g' ≠ f := by
     obtain ⟨-, h₂, h₃⟩ := hf.shut _ z hz za hout
@@ -75,10 +76,10 @@ theorem Here.anchored (h : Here p α π st c) {f g : Nat} {rest : List Nat} (hst
   -- one live context
   have h₀ : c = 0 := Classical.byContradiction fun hne => by
     have := hkk.1.1.1.nonempty 0 (live_zero hkk)
-    exact this (h.alone 0 fun e => hne e.symm)
+    exact this (h.alone hsolo 0 fun e => hne e.symm)
   subst h₀
   have hs : st.S.Sole := by
-    refine ⟨?_, fun d hd => Classical.byContradiction fun hne => hkk.1.1.1.nonempty d hd (h.alone d hne)⟩
+    refine ⟨?_, fun d hd => Classical.byContradiction fun hne => hkk.1.1.1.nonempty d hd (h.alone hsolo d hne)⟩
     have := hkk.1.1.1.initial
     cases h : st.S.C[0]? with
     | none => rw [h] at this; exact this.elim
@@ -513,7 +514,7 @@ theorem closes_leaves (hf : F.sig = T'.sig) (ho : Offered C r T'.sig c t st₀) 
     rw [ho.args, Entering.ceded_on] at ha
     obtain ⟨i, hi, rfl⟩ := List.mem_map.1 ha
     exact ⟨i, hop.1.2.2.2 i (hf ▸ hi), rfl⟩
-  refine ⟨hh.exits hstk fun k hk hp hl e => hown k hk hp ((hV.due ho.reads hk hl).1 e), fun o w st' hx => ?_⟩
+  refine ⟨hh.exits hdep.1.1 hstk fun k hk hp hl e => hown k hk hp ((hV.due ho.reads hk hl).1 e), fun o w st' hx => ?_⟩
   have hx : Succ c (.exit : Demand Θf) pt.st o w st' := hx
   have hia : ∀ j, (List.range C.q.A.length ++ S.ex).getD j 0 = if j < C.q.A.length then j else S.ex.getD (j - C.q.A.length) 0 := fun j => by
     rw [List.getD_eq_getElem?_getD]
@@ -529,7 +530,7 @@ theorem closes_leaves (hf : F.sig = T'.sig) (ho : Offered C r T'.sig c t st₀) 
   have hVold : ∀ {l}, l < st₀.S.P.length → st'.V l = pt.st.V l := fun {l} hl => hVx l fun _ _ hfr => by
     obtain ⟨k, hk, e, hp⟩ := hh.fit.framed (by rw [htop]; exact hfr)
     rcases Nat.lt_or_ge k C.q.P.length with hlt | hge
-    · obtain ⟨-, hs₁⟩ := hdep.2.1.1
+    · obtain ⟨-, hs₁⟩ := hdep.2.2.1.1
       have := (hs₁ k (by rw [z₁]; exact hlt) _ (List.getElem?_eq_getElem hk)).2.1
       exact this (pframe_iff.2 hp)
     · subst e; exact absurd hl (Nat.not_lt.2 (hw.new.2 k hk hge))

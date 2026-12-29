@@ -157,7 +157,10 @@ theorem stocks_whole (hf : Fit p α π (entry st.S c ps) c) (hk : KInvCA st.S) (
       obtain ⟨-, h₂, h₃, h₄, -⟩ := hr za
       have hh : z.holder = .place k := by
         cases hzh : z.holder with
-        | frame n => rw [hzh, yh] at h₄; obtain rfl := h₃ n hzh; cases (show Holder.place _ = .frame _ from h₄)
+        | frame n =>
+          rcases h₃ n hzh with rfl | ⟨-, f, e⟩
+          · rw [hzh, yh] at h₄; cases (show Holder.place _ = .frame _ from h₄)
+          · rw [yh] at e; cases e
         | place t =>
           rw [hzh, yh] at h₄
           have h₄ : Holder.place (π k) = .place (π t) := h₄

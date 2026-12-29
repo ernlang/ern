@@ -226,7 +226,7 @@ def foreign : Authority := ⟨.modify, none, [], .frame 0, true⟩
 /-! ## The entry (B1.6) -/
 
 /-- The entry receives nothing. -/
-def alone₀ : Case := { q := ⟨0, [], [], [], [], []⟩, V := [], t := ⟨[], [], none⟩, q' := ⟨0, [], [], [], [], []⟩, V' := [] }
+def alone₀ : Case := { q := ⟨0, [], [], [], [], [], true⟩, V := [], t := ⟨[], [], none⟩, q' := ⟨0, [], [], [], [], [], true⟩, V' := [] }
 
 /-- What is private to the check of an entry: the shape of its frame, its names, and the cases of its sites. -/
 structure Front where
@@ -242,7 +242,7 @@ def Front.stage (E : Front) (terms : Nat → Option Terms) (ties : Nat → Enter
 /-- **The check of an entry**: its path ends normally, and no content of its frame owes its end there. -/
 def Front.Passes (E : Front) (P : Program Θf Empty) (terms : Nat → Option Terms) (ties : Nat → Entering → Pat → List (Option Nat) → Bool) : Prop :=
   (Upward E.shape ∧ P.locals = E.shape.at 0 ∧ (∀ e ∈ E.names, inside (tops E.shape).length e.2 = true ∧ plainLit e.2 = true)) ∧ (simple terms (·.isNone) P.entry = true ∧ planAll plainLit P.entry = true) ∧
-  OptP ((E.stage terms ties).exec E.sheet.fuel P.entry E.start) (fun x => x.1 = none ∧ ∀ k < x.2.p.P.length, x.2.p.s.pframe k = some 1 → x.2.V.getD k none ≠ some 49) False
+  OptP ((E.stage terms ties).exec E.sheet.fuel P.entry E.start) (fun x => x.1 = none ∧ x.2.p.solo = true ∧ ∀ k < x.2.p.P.length, x.2.p.s.pframe k = some 1 → x.2.V.getD k none ≠ some 49) False
 
 instance (E : Front) (P : Program Θf Empty) (terms : Nat → Option Terms) (ties : Nat → Entering → Pat → List (Option Nat) → Bool) : Decidable (E.Passes P terms ties) := by
   unfold Front.Passes Upward; infer_instance
@@ -317,6 +317,7 @@ theorem front_at (hP : InitContract P) (h₀ : P.statics = [] ∧ P.params = [] 
     exact ⟨g₁, ⟨encap_of_no_entry rfl (Guarded.ok_iff.1 hk).1, trivial⟩, hk, g₄, g₅, rfl⟩
   obtain ⟨⟨hk, hal, hst'⟩, -⟩ := init_contentInv hP
   have hq : Fit alone₀.q (fun _ => 0) (fun _ => 0) (entry P.initShared.S 0 []) 0 := {
+    base := nofun
     down := ⟨fun i o h => by simp [alone₀, S3.org, Pat.s] at h, fun q r h => by simp [alone₀, parentOf] at h⟩
     lenA := fun i hi => absurd hi (Nat.not_lt_zero _)
     injA := fun i hi => absurd hi (Nat.not_lt_zero _)
@@ -394,7 +395,7 @@ theorem accepted_by_terms (ha : Agreed os ties) (hb : Bound os ties assoc) (hP :
   | some x =>
     rw [hex] at hpath
     obtain ⟨w, R⟩ := x
-    obtain ⟨rfl, hown⟩ : w = none ∧ _ := hpath
+    obtain ⟨rfl, hsolo, hown⟩ : w = none ∧ R.p.solo = true ∧ _ := hpath
     let r : Sense := entrySense P
     obtain ⟨hra, hrq⟩ : (∀ i, r.a i = i) ∧ ∀ i, r.q i = i := entrySense_same h₀.1
     have hzero : P.initShared.S.P.length = 0 := by unfold Program.initShared; rw [h₀.1]; rfl
@@ -431,7 +432,7 @@ theorem accepted_by_terms (ha : Agreed os ties) (hb : Bound os ties assoc) (hP :
       have hstk : pt.st.S.stk 0 = P.initShared.S.nF :: 0 :: [] := by
         have := hw.stacks 0
         rw [ite_eq_left rfl, show P.initShared.S.stk 0 = [0] by unfold Program.initShared; rw [h₀.1]; rfl] at this; exact this
-      exact boot_exits (hh.exits hstk fun k hk hp hlf e => hown k hk hp ((hV.due plainCodes_reads hk hlf).1 e)) hh.lib
+      exact boot_exits (hh.exits hsolo hstk fun k hk hp hlf e => hown k hk hp ((hV.due plainCodes_reads hk hlf).1 e)) hh.lib
     · exact (Option.some.inj ((out_at (w := none) rfl).symm.trans hC)).symm
     · rw [hstat]; exact nofun
     · unfold Program.Channeled; rw [hstat]; exact nofun

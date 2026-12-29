@@ -20,7 +20,8 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
 
 /-! ## The patterns -/
 
-/-- A finite pattern of roles. The first `ext` authorities are external: only their activity is known, and they are the origins of others. The frame 1 is the current one; a place that the frame 0 owns is external: a frame or a place outside the pattern owns it. -/
+/-- A finite pattern of roles. The first `ext` authorities are external: only their activity is known, and they are the origins of others. The frame 1 is the current one; a place that the frame 0 owns is external: a frame or a place outside the pattern owns it. If `solo` is false, other contexts can have
+frames, and an active authority that a frame other than 1 holds is a yielded one (`Lent`). -/
 structure Pat where
   ext : Nat
   A : List Authority
@@ -28,6 +29,7 @@ structure Pat where
   I : List InitSt
   D : List (List Nat)
   dead : List Bool
+  solo : Bool := true
 deriving DecidableEq
 
 /-- The state that the pattern alone makes. -/
@@ -46,6 +48,21 @@ def Pat.Inner (p : Pat) (i : Nat) : Prop := p.ext ≤ i ∧ i < p.A.length
 
 instance (p : Pat) (i : Nat) : Decidable (p.Inner i) := by unfold Pat.Inner; infer_instance
 
+/-- The frame of a holder. -/
+def _root_.Ern.MemoryModel.Access.Holder.frame? : Holder → Option Nat
+  | .frame n => some n
+  | .place _ => none
+
+/-- The authority is active and a frame of another context holds it (B7.3): what others derive from it, or attach to it, is outside the pattern. -/
+def Pat.Lent (p : Pat) (i : Nat) : Prop := p.solo = false ∧ OptP (p.A[i]?) (fun y => y.active = true ∧ ∃ n ∈ y.holder.frame?, n ≠ 1) False
+
+instance (p : Pat) (i : Nat) : Decidable (p.Lent i) := by unfold Pat.Lent; infer_instance
+
+/-- An authority outside the pattern can descend from the role: it is a yielded one, or an origin of a yielded one. -/
+def Pat.Open (p : Pat) (i : Nat) : Prop := ∃ j < p.A.length, p.Lent j ∧ (j = i ∨ i ∈ p.s.ancs j)
+
+instance (p : Pat) (i : Nat) : Decidable (p.Open i) := by unfold Pat.Open; infer_instance
+
 /-- The owner or the holder `h` of a role is `h'` in the state, whose current frame is `f`. -/
 def Image (π : Nat → Nat) (f : Nat) : Holder → Holder → Prop
   | .frame n, h' => if n = 1 then h' = .frame f else h' ≠ .frame f
@@ -61,8 +78,10 @@ structure Fit (p : Pat) (α π : Nat → Nat) (S : SC) (c : Nat) : Prop where
   injP : ∀ q < p.P.length, ∀ r < p.P.length, π q = π r → q = r
   /-- The external authorities are active, whatever they are. -/
   extern : ∀ i < p.ext, i < p.A.length ∧ S.flat.Active (α i)
+  /-- No external one descends from a role. -/
+  base : p.solo = false → ∀ o < p.ext, ∀ i, p.Inner i → α i ∉ S.flat.ancs (α o)
   /-- The other ones have the activity of their role, and, if they are active, its mode, its origin, its holder and its leaves. -/
-  row : ∀ i y, p.ext ≤ i → p.A[i]? = some y → ∃ z, S.A[α i]? = some z ∧ z.active = y.active ∧ (y.active = true → z.mode = y.mode ∧ z.origin = y.origin.map α ∧ (∀ n, y.holder = .frame n → n = 1) ∧ Image π (S.view c).top y.holder z.holder ∧
+  row : ∀ i y, p.ext ≤ i → p.A[i]? = some y → ∃ z, S.A[α i]? = some z ∧ z.active = y.active ∧ (y.active = true → z.mode = y.mode ∧ z.origin = y.origin.map α ∧ (∀ n, y.holder = .frame n → n = 1 ∨ p.solo = false ∧ ∃ f, z.holder = .frame f) ∧ Image π (S.view c).top y.holder z.holder ∧
     (∀ o, y.origin = some o → o < p.A.length) ∧ ∀ l, l ∈ z.footprint ↔ ∃ k ∈ y.footprint, k < p.P.length ∧ π k = l)
   /-- The places have the parent and the owner of their role. -/
   spot : ∀ q r, p.P[q]? = some r → ∃ z, S.P[π q]? = some z ∧ z.parent = r.parent.map π ∧ Image π (S.view c).top r.owner z.owner ∧ S.dead (π q) = p.s.dead q ∧
@@ -75,10 +94,10 @@ structure Fit (p : Pat) (α π : Nat → Nat) (S : SC) (c : Nat) : Prop where
   init : ∀ q < p.P.length, isLeaf p.P q → S.I (π q) = p.s.I q
   deps : ∀ q < p.P.length, (∀ x, x ∈ S.D (π q) ↔ ∃ k ∈ p.s.D q, α k = x) ∧ ∀ k ∈ p.s.D q, k < p.A.length
   pins : ∀ q < p.P.length, S.flat.pin (π q) = false
-  /-- An active authority that is no inner role derives from none, and is held neither by the current frame nor by a place of the pattern. -/
-  shut : ∀ b y, S.A[b]? = some y → y.active = true → (∀ i, p.Inner i → b ≠ α i) → (∀ o, y.origin = some o → ∀ i, p.Inner i → o ≠ α i) ∧ y.holder ≠ .frame (S.view c).top ∧ ∀ q < p.P.length, y.holder ≠ .place (π q)
-  /-- A place outside, usable or not, is owned neither by the current frame nor by a place of the pattern, and depends on no inner role. -/
-  apart : ∀ r z, S.P[r]? = some z → (∀ q < p.P.length, r ≠ π q) → z.owner ≠ .frame (S.view c).top ∧ (∀ q < p.P.length, z.owner ≠ .place (π q)) ∧ ∀ x ∈ S.D r, ∀ i, p.Inner i → x ≠ α i
+  /-- An active authority that is no inner role derives from none, but from a yielded one, and is held neither by the current frame nor by a place of the pattern. -/
+  shut : ∀ b y, S.A[b]? = some y → y.active = true → (∀ i, p.Inner i → b ≠ α i) → (∀ o, y.origin = some o → ∀ i, p.Inner i → o = α i → p.Lent i) ∧ y.holder ≠ .frame (S.view c).top ∧ ∀ q < p.P.length, y.holder ≠ .place (π q)
+  /-- A place outside, usable or not, is owned neither by the current frame nor by a place of the pattern, and depends on no inner role, but on a yielded one. -/
+  apart : ∀ r z, S.P[r]? = some z → (∀ q < p.P.length, r ≠ π q) → z.owner ≠ .frame (S.view c).top ∧ (∀ q < p.P.length, z.owner ≠ .place (π q)) ∧ ∀ x ∈ S.D r, ∀ i, p.Inner i → x = α i → p.Lent i
 
 section
 variable {p : Pat} {α π : Nat → Nat} {S : SC} {c : Nat}
@@ -230,21 +249,29 @@ theorem Fit.outside_ext (h : Fit p α π S c) {i : Nat} (hi : i < p.ext) : Outsi
   have := h.injA i (h.extern i hi).1 j hj.2 e
   have := hj.1; omega
 
-/-- The origins of an active authority outside are outside (B4.3): no inner role is above it. -/
-theorem Fit.outside_chain (h : Fit p α π S c) (hk : KInvCA S) : ∀ n b, b < n → S.flat.Active b → Outside p α b → ∀ x ∈ S.flat.ancs b, Outside p α x
-  | 0, _, hn, _, _, _, _ => absurd hn (Nat.not_lt_zero _)
-  | n + 1, b, hn, ha, ho, x, hx => by
-    obtain ⟨o, h₁, h₂, h₃⟩ := mem_chain hx
-    have hoa : S.flat.Active o := I2.ancs_active hk.1.2.1.1.2.1 ha o (by unfold S3.ancs; rw [chain_cons h₁ h₂]; exact .head _)
-    obtain ⟨y, hy, ya⟩ := ha
-    have hyo : y.origin = some o := by have := h₁; unfold S3.org at this; rw [hy] at this; exact this
-    have hout : Outside p α o := (h.shut b y hy ya ho).1 o hyo
-    rcases h₃ with rfl | h₃
-    · exact hout
-    · exact h.outside_chain hk n o (by omega) hoa hout x h₃
-
 theorem Pat.org_row {p : Pat} {i : Nat} {y : Authority} (hy : p.A[i]? = some y) : p.s.org i = y.origin := by
   unfold S3.org; rw [show p.s.A[i]? = some y from hy]; rfl
+
+/-- An external role is active, outside, and descends from no role. -/
+theorem Fit.ext_chain (h : Fit p α π S c) (hk : KInvCA S) {o : Nat} (ho : o < p.ext) {i : Nat} (hi : p.Inner i) : α i ∉ S.flat.ancs (α o) := by
+  cases hs : p.solo with
+  | false => exact h.base hs o ho i hi
+  | true =>
+    have key : ∀ n b, b < n → S.flat.Active b → Outside p α b → α i ∉ S.flat.ancs b := by
+      intro n
+      induction n with
+      | zero => exact fun b hn => absurd hn (Nat.not_lt_zero _)
+      | succ n ih =>
+        intro b hn ha hout hx
+        obtain ⟨x, h₁, h₂, h₃⟩ := mem_chain hx
+        have hxa : S.flat.Active x := I2.ancs_active hk.1.2.1.1.2.1 ha x (by unfold S3.ancs; rw [chain_cons h₁ h₂]; exact .head _)
+        obtain ⟨y, hy, ya⟩ := ha
+        have hyo : y.origin = some x := by have := h₁; unfold S3.org at this; rw [hy] at this; exact this
+        have hn : ∀ j, p.Inner j → x ≠ α j := fun j hj e => by have := ((h.shut b y hy ya hout).1 x hyo j hj e).1; rw [hs] at this; cases this
+        rcases h₃ with e | h₃
+        · exact hn i hi e.symm
+        · exact ih x (by omega) hxa hn h₃
+    exact key _ _ (Nat.lt_succ_self _) (h.extern o ho).2 (h.outside_ext ho)
 
 /-- The active origins that an inner role has among the inner roles are those of the pattern. -/
 theorem Fit.ancs (h : Fit p α π S c) (hk : KInvCA S) : ∀ n i, i < n → p.ext ≤ i → ∀ y, p.A[i]? = some y → y.active = true → ∀ j, p.Inner j → (α j ∈ S.flat.ancs (α i) ↔ j ∈ p.s.ancs i)
@@ -279,11 +306,51 @@ theorem Fit.ancs (h : Fit p α π S c) (hk : KInvCA S) : ∀ n i, i < n → p.ex
           rw [show S.flat.A[α o]? = some z' from hz'] at hz''; cases hz''
           exact hza'.symm.trans ha''
         exact h.ancs hk n o (by omega) hx y' hy' ya' j hj
-      · refine ⟨fun hm => absurd rfl (h.outside_chain hk _ _ (Nat.lt_succ_self _) hoact (h.outside_ext (Nat.lt_of_not_le hx)) _ hm j hj), fun hm => ?_⟩
+      · refine ⟨fun hm => absurd hm (h.ext_chain hk (Nat.lt_of_not_le hx) hj), fun hm => ?_⟩
         have := chain_lt hm; have := hj.1; omega
 
-/-- **The effective mode of an inner role on a leaf of the pattern is the one of the pattern** (S1 §43): no authority outside derives from it. -/
-theorem Fit.eff (h : Fit p α π S c) (hk : KInvCA S) {i k : Nat} (hi : p.Inner i) (hq : k < p.P.length) : effective S.flat (α i) (π k) = effective p.s i k := by
+/-- **An active authority outside descends from a role only through a yielded one** (B4.3; B7.3), which covers its leaves with at least its mode. -/
+theorem Fit.outside_lent (h : Fit p α π S c) (hk : KInvCA S) {i : Nat} (hi : p.Inner i) : ∀ n b, b < n → ∀ y, S.A[b]? = some y → y.active = true → Outside p α b → α i ∈ S.flat.ancs b →
+    ∃ j, p.Inner j ∧ p.Lent j ∧ (j = i ∨ i ∈ p.s.ancs j) ∧ OptP (S.A[α j]?) (fun z => z.active = true ∧ y.mode.le z.mode ∧ ∀ l ∈ y.footprint, l ∈ z.footprint) False
+  | 0, _, hn, _, _, _, _, _ => absurd hn (Nat.not_lt_zero _)
+  | n + 1, b, hn, y, hy, ya, hout, hx => by
+    obtain ⟨o, h₁, h₂, h₃⟩ := mem_chain hx
+    have hyo : y.origin = some o := by have := h₁; unfold S3.org at this; rw [show S.flat.A[b]? = some y from hy] at this; exact this
+    obtain ⟨z, hz, hm, hf, za⟩ := hk.1.2.1.1.2.1 b y o hy hyo
+    have za := za ya
+    rcases inside_or p α o with ⟨j, hj, rfl⟩ | hoo
+    · refine ⟨j, hj, (h.shut b y hy ya hout).1 _ hyo j hj rfl, ?_, by rw [show S.A[α j]? = some z from hz]; exact ⟨za, hm, hf⟩⟩
+      rcases h₃ with e | h₃
+      · exact .inl (h.injA j hj.2 i hi.2 e.symm)
+      · obtain ⟨v, hv⟩ : ∃ v, p.A[j]? = some v := ⟨_, List.getElem?_eq_getElem hj.2⟩
+        obtain ⟨z', hz', hza', -⟩ := h.row j v hj.1 hv
+        cases (show S.A[α j]? = some z from hz).symm.trans hz'
+        exact .inr ((h.ancs hk _ j (Nat.lt_succ_self _) hj.1 v hv (hza'.symm.trans za) i hi).1 h₃)
+    · obtain ⟨j, h₄, h₅, h₆, h₇⟩ := h.outside_lent hk hi n o (by omega) z hz za hoo (h₃.resolve_left fun e => hoo i hi e.symm)
+      refine ⟨j, h₄, h₅, h₆, ?_⟩
+      cases hv : S.A[α j]? with
+      | none => rw [hv] at h₇; exact h₇
+      | some v =>
+        rw [hv] at h₇
+        exact ⟨h₇.1, by have := h₇.2.1; revert hm this; cases y.mode <;> cases z.mode <;> cases v.mode <;> simp [Mode.le], fun l hl => h₇.2.2 l (hf l hl)⟩
+
+theorem Fit.outside_open (h : Fit p α π S c) (hk : KInvCA S) {b : Nat} (hb : S.flat.Active b) (hout : Outside p α b) {i : Nat} (hi : p.Inner i) (hm : α i ∈ S.flat.ancs b) : p.Open i := by
+  obtain ⟨y, hy, ya⟩ := hb
+  obtain ⟨j, h₁, h₂, h₃, -⟩ := h.outside_lent hk hi _ b (Nat.lt_succ_self _) y hy ya hout hm
+  exact ⟨j, h₁.2, h₂, h₃⟩
+
+/-- In a pattern without other context, no role is yielded, and none is open. -/
+theorem Pat.unlent {p : Pat} (hs : p.solo = true) (i : Nat) : ¬ p.Lent i := fun h => by have := h.1; rw [hs] at this; cases this
+
+
+theorem Pat.closed {p : Pat} (hs : p.solo = true) (i : Nat) : ¬ p.Open i := fun ⟨_, _, h, _⟩ => by have := h.1; rw [hs] at this; cases this
+
+/-- The origins of an active authority outside are outside (B4.3), if there is no other context: no inner role is above it. -/
+theorem Fit.outside_chain (h : Fit p α π S c) (hs : p.solo = true) (hk : KInvCA S) (n b : Nat) (_ : b < n) (hb : S.flat.Active b) (hout : Outside p α b) : ∀ x ∈ S.flat.ancs b, Outside p α x :=
+  fun _ hx i hi e => Pat.closed hs i (h.outside_open hk hb hout hi (e ▸ hx))
+
+/-- **The effective mode of an inner role on a leaf of the pattern is the one of the pattern** (S1 §43), if it is not a yielded one: what derives from it outside does so through a yielded role, which is in the pattern. -/
+theorem Fit.eff (h : Fit p α π S c) (hk : KInvCA S) {i k : Nat} (hi : p.Inner i) (hl : p.Lent i → OptP (p.A[i]?) (fun y => y.mode = .observe) False) (hq : k < p.P.length) : effective S.flat (α i) (π k) = effective p.s i k := by
   obtain ⟨y, hy⟩ : ∃ y, p.A[i]? = some y := ⟨_, List.getElem?_eq_getElem hi.2⟩
   obtain ⟨z, hz, hza, hr⟩ := h.row i y hi.1 hy
   unfold effective
@@ -291,34 +358,81 @@ theorem Fit.eff (h : Fit p α π S c) (hk : KInvCA S) {i k : Nat} (hi : p.Inner 
   show (if z.active = true ∧ π k ∈ z.footprint then _ else none) = if y.active = true ∧ k ∈ y.footprint then _ else none
   by_cases ya : y.active = true
   · obtain ⟨hm, -, -, -, -, hf⟩ := hr ya
-    have hmem : π k ∈ z.footprint ↔ k ∈ y.footprint := (hf _).trans ⟨fun ⟨k', h₁, h₂, h₃⟩ => h.injP k' h₂ k hq h₃ ▸ h₁, fun h₁ => ⟨k, h₁, hq, rfl⟩⟩
-    have hds : ∀ m, m ∈ descModes S.flat (α i) (π k) ↔ m ∈ descModes p.s i k := by
-      intro m
-      rw [Access.mem_descModes, Access.mem_descModes]
-      constructor
-      · rintro ⟨b, w, hw, wa, wl, hb, rfl⟩
-        rcases inside_or p α b with ⟨j, hj, rfl⟩ | hout
-        · obtain ⟨y', hy'⟩ : ∃ y', p.A[j]? = some y' := ⟨_, List.getElem?_eq_getElem hj.2⟩
-          obtain ⟨z', hz', hza', hr'⟩ := h.row j y' hj.1 hy'
-          cases (show S.flat.A[α j]? = some z' from hz').symm.trans hw
-          have ya' : y'.active = true := hza'.symm.trans wa
-          obtain ⟨hm', -, -, -, -, hf'⟩ := hr' ya'
-          obtain ⟨k', h₁, h₂, h₃⟩ := (hf' _).1 wl
-          exact ⟨j, y', hy', ya', h.injP k' h₂ k hq h₃ ▸ h₁, (h.ancs hk _ j (Nat.lt_succ_self _) hj.1 y' hy' ya' i hi).1 hb, hm'.symm⟩
-        · exact absurd rfl (h.outside_chain hk _ b (Nat.lt_succ_self _) ⟨w, hw, wa⟩ hout _ hb i hi)
-      · rintro ⟨j, y', hy', ya', hk', hj, rfl⟩
-        have hj' : p.Inner j := ⟨Nat.le_of_lt (Nat.lt_of_le_of_lt hi.1 (chain_lt hj)), lt_of_getElem? hy'⟩
-        obtain ⟨z', hz', hza', hr'⟩ := h.row j y' hj'.1 hy'
+    have hmem : ∀ {j : Nat} {y' z' : Authority}, (∀ l, l ∈ z'.footprint ↔ ∃ k ∈ y'.footprint, k < p.P.length ∧ π k = l) → (π k ∈ z'.footprint ↔ k ∈ y'.footprint) := fun hf => (hf _).trans ⟨fun ⟨k', h₁, h₂, h₃⟩ => h.injP k' h₂ k hq h₃ ▸ h₁, fun h₁ => ⟨k, h₁, hq, rfl⟩⟩
+    -- the descendants of the pattern are descendants
+    have back : ∀ m, m ∈ descModes p.s i k → m ∈ descModes S.flat (α i) (π k) := by
+      intro m hm
+      rw [Access.mem_descModes] at hm ⊢
+      obtain ⟨j, y', hy', ya', hk', hj, rfl⟩ := hm
+      have hj' : p.Inner j := ⟨Nat.le_of_lt (Nat.lt_of_le_of_lt hi.1 (chain_lt hj)), lt_of_getElem? hy'⟩
+      obtain ⟨z', hz', hza', hr'⟩ := h.row j y' hj'.1 hy'
+      obtain ⟨hm', -, -, -, -, hf'⟩ := hr' ya'
+      exact ⟨α j, z', hz', hza'.trans ya', (hmem (j := j) hf').2 hk', (h.ancs hk _ j (Nat.lt_succ_self _) hj'.1 y' hy' ya' i hi).2 hj, hm'⟩
+    -- the others are below a yielded one, whose mode is at least theirs
+    have forth : ∀ m, m ∈ descModes S.flat (α i) (π k) → m ∈ descModes p.s i k ∨ (∃ m', m.le m' ∧ m' ∈ descModes p.s i k) ∨ (y.mode = .observe ∧ m = .observe) := by
+      intro m hm₀
+      rw [Access.mem_descModes] at hm₀
+      obtain ⟨b, w, hw, wa, wl, hb, rfl⟩ := hm₀
+      rcases inside_or p α b with ⟨j, hj, rfl⟩ | hout
+      · obtain ⟨y', hy'⟩ : ∃ y', p.A[j]? = some y' := ⟨_, List.getElem?_eq_getElem hj.2⟩
+        obtain ⟨z', hz', hza', hr'⟩ := h.row j y' hj.1 hy'
+        cases (show S.flat.A[α j]? = some z' from hz').symm.trans hw
+        have ya' : y'.active = true := hza'.symm.trans wa
         obtain ⟨hm', -, -, -, -, hf'⟩ := hr' ya'
-        exact ⟨α j, z', hz', hza'.trans ya', (hf' _).2 ⟨k, hk', hq, rfl⟩, (h.ancs hk _ j (Nat.lt_succ_self _) hj'.1 y' hy' ya' i hi).2 hj, hm'⟩
+        exact .inl (Access.mem_descModes.2 ⟨j, y', hy', ya', (hmem (j := j) hf').1 wl, (h.ancs hk _ j (Nat.lt_succ_self _) hj.1 y' hy' ya' i hi).1 hb, hm'.symm⟩)
+      · obtain ⟨j, hj, hjl, hji, hjr⟩ := h.outside_lent hk hi _ b (Nat.lt_succ_self _) w hw wa hout hb
+        obtain ⟨y', hy'⟩ : ∃ y', p.A[j]? = some y' := ⟨_, List.getElem?_eq_getElem hj.2⟩
+        obtain ⟨z', hz', hza', hr'⟩ := h.row j y' hj.1 hy'
+        rw [hz'] at hjr
+        obtain ⟨za', hle, hsub⟩ := hjr
+        have ya' : y'.active = true := hza'.symm.trans za'
+        obtain ⟨hm', -, -, -, -, hf'⟩ := hr' ya'
+        rcases hji with rfl | hji
+        · cases hy.symm.trans hy'
+          have ho := hl hjl
+          rw [hy] at ho
+          have ho : y.mode = .observe := ho
+          rw [hm', ho] at hle
+          exact .inr (.inr ⟨ho, by revert hle; cases w.mode <;> simp [Mode.le]⟩)
+        · exact .inr (.inl ⟨y'.mode, hm' ▸ hle, Access.mem_descModes.2 ⟨j, y', hy', ya', (hmem (j := j) hf').1 (hsub _ wl), hji, rfl⟩⟩)
     have he : effOf z.mode (descModes S.flat (α i) (π k)) = effOf y.mode (descModes p.s i k) := by
-      unfold effOf
-      have h₁ : descModes S.flat (α i) (π k) = [] ↔ descModes p.s i k = [] := by
-        rw [List.eq_nil_iff_forall_not_mem, List.eq_nil_iff_forall_not_mem]; exact forall_congr' fun m => not_congr (hds m)
-      simp only [h₁, hds, hm]
-    simp only [hza, ya, hmem, he]
+      have h₂ : Mode.modify ∈ descModes S.flat (α i) (π k) ↔ Mode.modify ∈ descModes p.s i k := by
+        refine ⟨fun hx => ?_, fun hx => back _ hx⟩
+        rcases forth _ hx with h' | ⟨m', h', h''⟩ | ⟨-, h'⟩
+        · exact h'
+        · cases m' with
+          | modify => exact h''
+          | observe => simp [Mode.le] at h'
+        · cases h'
+      by_cases h₀ : descModes p.s i k = []
+      · by_cases h₁ : descModes S.flat (α i) (π k) = []
+        · rw [h₀, h₁, hm]
+        · obtain ⟨m, hm₀⟩ := List.exists_mem_of_ne_nil _ h₁
+          rcases forth _ hm₀ with h' | ⟨m', -, h'⟩ | ⟨h', -⟩
+          · rw [h₀] at h'; cases h'
+          · rw [h₀] at h'; cases h'
+          · unfold effOf
+            rw [ite_eq_right h₁, ite_eq_right (fun h => by have := h₂.1 h; rw [h₀] at this; cases this), ite_eq_left h₀, h']
+      · have h₁ : descModes S.flat (α i) (π k) ≠ [] := fun e => by
+          obtain ⟨m, hm₀⟩ := List.exists_mem_of_ne_nil _ h₀
+          have := back _ hm₀; rw [e] at this; cases this
+        unfold effOf
+        rw [ite_eq_right h₁, ite_eq_right h₀]
+        simp only [h₂]
+    simp only [hza, ya, hmem (j := i) hf, he]
   · have : z.active ≠ true := fun e => ya (hza.symm.trans e)
     simp [this, ya]
+
+/-- What is exercised in the pattern is not a yielded role. -/
+theorem Pat.exercised_own {p : Pat} {i : Nat} {m : Mode} (h : p.s.ExercisableAt i m) : ¬ p.Lent i := fun hl => by
+  have hl := hl.2
+  cases h with
+  | base hy _ _ hh => rw [show p.A[i]? = some _ from hy] at hl; obtain ⟨-, n, hn, hne⟩ := hl; rw [hh] at hn; cases hn; exact hne rfl
+  | held hy _ _ hh => rw [show p.A[i]? = some _ from hy] at hl; obtain ⟨-, n, hn, -⟩ := hl; rw [hh] at hn; cases hn
+
+/-- The same for a role that is exercised. -/
+theorem Fit.eff_own (h : Fit p α π S c) (hk : KInvCA S) {i k : Nat} {m : Mode} (hx : p.s.ExercisableAt i m) (hi : p.Inner i) (hq : k < p.P.length) : effective S.flat (α i) (π k) = effective p.s i k :=
+  h.eff hk hi (fun hl => absurd hl (Pat.exercised_own hx)) hq
 
 /-- **An inner role is exercised in the state if it is in the pattern** (S1 §43; B6.6.3), through the same holders. -/
 theorem Fit.exercised (h : Fit p α π S c) (hk : KInvCA S) {i : Nat} {m : Mode} (hx : p.s.ExercisableAt i m) (hi : p.ext ≤ i) (hin : ∀ b, p.s.ExercisableAt b m → p.ext ≤ b) : (S.view c).ExercisableAt (α i) m := by
@@ -336,7 +450,7 @@ theorem Fit.exercised (h : Fit p α π S c) (hk : KInvCA S) {i : Nat} {m : Mode}
     have hbl : b < p.A.length := by cases hb <;> exact lt_of_getElem? ‹_›
     refine .held hz (hza.trans ya) (h₁ ▸ hm) h₂ (ih hbi hin) fun l hl => ?_
     obtain ⟨k, hk', rfl⟩ := (h.region hk (h.holders a q y hi hy hh)).1 hl
-    rw [show effective (S.view c) (α b) (π k) = _ from h.eff hk ⟨hbi, hbl⟩ (region_lt hk')]
+    rw [show effective (S.view c) (α b) (π k) = _ from h.eff_own hk hb ⟨hbi, hbl⟩ (region_lt hk')]
     exact hall k hk'
 
 /-- The right on a role (S1 §43), with the authority that gives it. -/
@@ -346,7 +460,7 @@ theorem Fit.grounds (h : Fit p α π S c) (hk : KInvCA S) {m : Mode} (hin : ∀ 
   have hgl : g < p.A.length := List.mem_range.1 h₁
   refine ⟨List.mem_range.2 (h.lenA g hgl), h.exercised hk h₂ hgi hin, fun l hl => ?_⟩
   obtain ⟨k, hk', rfl⟩ := (h.region hk hq).1 hl
-  rw [show effective (S.view c) (α g) (π k) = _ from h.eff hk ⟨hgi, hgl⟩ (region_lt hk')]
+  rw [show effective (S.view c) (α g) (π k) = _ from h.eff_own hk h₂ ⟨hgi, hgl⟩ (region_lt hk')]
   exact h₃ k hk'
 
 theorem Fit.right (h : Fit p α π S c) (hk : KInvCA S) {m : Mode} (hin : ∀ b, p.s.ExercisableAt b m → p.ext ≤ b) {q : Nat} (hq : q < p.P.length) (hr : HasRight p.s m q) : HasRight (S.view c) m (π q) := by

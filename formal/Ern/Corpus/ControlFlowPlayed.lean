@@ -58,8 +58,8 @@ def Pat.bare (p : Pat) (a : Nat) : Prop := ∀ q < p.P.length, ∀ r ∈ p.P[q]?
 
 instance (p : Pat) (a : Nat) : Decidable (p.bare a) := by unfold Pat.bare; infer_instance
 
-/-- The chain of the role goes through an external one: its root is not of the callee. -/
-def Pat.rooted (p : Pat) (k : Nat) : Prop := (∀ u < p.ext, p.s.org u = none) ∧ ∃ t ∈ k :: p.s.ancs k, t < p.ext
+/-- The chain of the role goes through an external one: its root is not of the callee. No other context has a frame. -/
+def Pat.rooted (p : Pat) (k : Nat) : Prop := p.solo = true ∧ (∀ u < p.ext, p.s.org u = none) ∧ ∃ t ∈ k :: p.s.ancs k, t < p.ext
 
 instance (p : Pat) (k : Nat) : Decidable (p.rooted k) := by unfold Pat.rooted; infer_instance
 
@@ -346,8 +346,9 @@ theorem next_sound (h : Here p α π st c) (hV : Contents p π ν V st) (hK : Kn
       have hk := h.kernel
       have hfar : p.s.pframe b = some 1 ∨ ∀ k < p.A.length, p.bears a k → EffAnchorOKC st.S (α k) (st.S.flat.pframe (π b)) := hfr.imp id fun ⟨e, hr⟩ k hk' hb => by
         refine hout b e k hk' (hr k hk' hb) ?_
+        have hb' := hb
         obtain ⟨q, hq, -, hb | ⟨hx, y, hy, ya, -⟩⟩ := hb
-        · exact h.pinned.2 _ (hf.lenP q hq) _ (((hf.deps q hq).1 _).2 ⟨k, hb, rfl⟩)
+        · exact h.pinned.2 (hr k hk' hb').1 _ (hf.lenP q hq) _ (((hf.deps q hq).1 _).2 ⟨k, hb, rfl⟩)
         · obtain ⟨z, h₁, h₂, -⟩ := hf.row k y hx hy
           exact ⟨z, h₁, h₂.trans ya⟩
       refine ⟨h.shift_legal hp hfar, fun l _ => ordinaryF l, fun m' o w st' _ hs => ?_⟩

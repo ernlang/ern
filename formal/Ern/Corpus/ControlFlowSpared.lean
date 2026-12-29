@@ -92,7 +92,10 @@ theorem Here.release_spares (h : Here p α π st c) {i : Nat} (hi : p.Inner i) (
   rw [hS]
   refine ite_eq_right (show ¬ z.holder = .place r from fun e => ?_)
   cases hh : y.holder with
-  | frame n => rw [hh, e] at h₄; obtain rfl := h₃ n hh; cases (show Holder.place r = .frame _ from h₄)
+  | frame n =>
+    rcases h₃ n hh with rfl | ⟨-, f, e'⟩
+    · rw [hh, e] at h₄; cases (show Holder.place r = .frame _ from h₄)
+    · rw [e] at e'; cases e'
   | place q => rw [hh, e] at h₄; cases (show Holder.place r = .place (π q) from h₄); exact hn q (h.fit.holders i q y hi.1 hy hh) rfl
 
 theorem Here.write_spares (h : Here p α π st c) {a q v : Nat} (hq : q < p.P.length) (hl : footprint p.P q = [q]) (hs : Succ c (.write a (π q) [v] : Demand Θf) st o w st') : Spares p α π st st' := by

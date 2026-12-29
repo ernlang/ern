@@ -75,7 +75,7 @@ def sameDue (q : Pat) (V V' : List (Option Nat)) (k : Nat) : Prop := ∀ t ∈ f
 instance (q : Pat) (V V' : List (Option Nat)) (k : Nat) : Decidable (sameDue q V V' k) := by unfold sameDue; infer_instance
 
 /-- **The retentions declare all that is not the same** on the roles. -/
-def Pat.covered (q q' : Pat) (V V' : List (Option Nat)) (Rs : List Retention) : Prop := q'.P = q.P ∧ (q'.ext = q.ext ∧ q.A.length ≤ q'.A.length ∧ ∀ u < q.ext, q.s.org u = none) ∧ (∀ k < q.P.length, q'.s.dead k = q.s.dead k) ∧
+def Pat.covered (q q' : Pat) (V V' : List (Option Nat)) (Rs : List Retention) : Prop := (q.solo = true ∧ q'.solo = true) ∧ q'.P = q.P ∧ (q'.ext = q.ext ∧ q.A.length ≤ q'.A.length ∧ ∀ u < q.ext, q.s.org u = none) ∧ (∀ k < q.P.length, q'.s.dead k = q.s.dead k) ∧
   (∀ j < q'.A.length, q'.ext ≤ j → ∀ y ∈ q'.A[j]?, y.active = true → ∀ k < q'.P.length, y.holder = .place k → q.sameHold q' j k ∨ ∃ R ∈ Rs, R.site = k ∧ q.declares q' R j y.footprint) ∧
   (∀ k < q'.P.length, ∀ j ∈ q'.s.D k, (j < q.A.length ∧ j ∈ q.s.D k ∧ (j < q.ext ∨ q'.s.Active j)) ∨ ∃ R ∈ Rs, R.site = k ∧ (R.fresh = true ∧ q.A.length ≤ j ∨ j < q.A.length ∧ j ∈ R.rights)) ∧
   ∀ k < q'.P.length, isLeaf q'.P k → V'.getD k none = some 49 → sameDue q V V' k ∨ ∃ R ∈ Rs, R.site = k ∧ R.duty = true
@@ -87,7 +87,7 @@ section
 variable {q q' : Pat} {α π α' ν : Nat → Nat} {st st' : Shared} {c : Nat} {V V' : List (Option Nat)} {Rs : List Retention} {ps : List Nat}
 
 /-- What an active authority that is no role derives from is the same after the call. -/
-theorem Left.ancs (hl : Left q q' α π α' c st st') (hk : KInvCA st.S) (hf : Fit q α π (entry st.S c ps) c) (hc : st.S.stk c ≠ []) (hps : ∀ a ∈ ps, ∃ i, q.Inner i ∧ a = α i) : ∀ n b, b < n → st.S.flat.Active b → Outside q α b → st'.S.flat.ancs b = st.S.flat.ancs b
+theorem Left.ancs (hl : Left q q' α π α' c st st') (hsq : q.solo = true) (hk : KInvCA st.S) (hf : Fit q α π (entry st.S c ps) c) (hc : st.S.stk c ≠ []) (hps : ∀ a ∈ ps, ∃ i, q.Inner i ∧ a = α i) : ∀ n b, b < n → st.S.flat.Active b → Outside q α b → st'.S.flat.ancs b = st.S.flat.ancs b
   | 0, _, hn, _, _ => absurd hn (Nat.not_lt_zero _)
   | n + 1, b, hn, ⟨y, hy, ya⟩, ho => by
     have hy : st.S.A[b]? = some y := hy
@@ -104,7 +104,7 @@ theorem Left.ancs (hl : Left q q' α π α' c st st') (hk : KInvCA st.S) (hf : F
       have hat : st.S.flat.Active t := (hk.1.2.1.1.2.1 b y t hy hyo).elim fun v hv => ⟨v, hv.1, hv.2.2.2 ya⟩
       have hn : b ∉ ps := fun e => by obtain ⟨i, hi, e⟩ := hps b e; exact ho i hi e
       have hs := (hf.shut b y ((entered_get (lt_of_getElem? hy)).trans (by rw [hy, Option.map_some, ite_eq_right hn])) ya ho).1 t hyo
-      rw [hl.ancs hk hf hc hps n t (by omega) hat fun i hi e => hs i hi e]
+      rw [hl.ancs hsq hk hf hc hps n t (by omega) hat fun i hi e => Pat.unlent hsq i (hs i hi e)]
 
 /-- The places that existed before the call keep their relations of part and of ownership. -/
 theorem Left.belongs (hl : Left q q' α π α' c st st') (hk : KInvCA st.S) {u r : Nat} (hu : u < st.S.P.length) (h : Belongs st'.S u r) : Belongs st.S u r ∧ r < st.S.P.length := by
@@ -190,7 +190,7 @@ theorem owing_iff {st : Shared} {r : Nat} : Owing Θf st r ↔ st.S.flat.Usable 
 theorem Left.stays (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : st.S.stk c ≠ []) (hf : Fit q α π (entry st.S c ps) c) (hps : ∀ a ∈ ps, ∃ i, q.Inner i ∧ a = α i) (hν : Reads ν) (hV : Contents q π ν V st) (hV' : Contents q' π ν V' st')
     (hcv : q.covered q' V V' Rs) : (∀ d, st'.S.Live d → st.S.Live d) ∧
     ∀ u r x, Outlives st st' (.place u) → Belongs st'.S u r → OwnDep Θf st' r x → (Seat Θf st u r x ∧ ∀ a, x = .anchor a → st'.S.flat.Active a) ∨ Allowed (allowed Rs α π st) st'.S u r x := by
-  obtain ⟨c₁, ⟨c₂, c₂', c₇⟩, c₃, c₄, c₅, c₆⟩ := hcv
+  obtain ⟨⟨hsq, hsq'⟩, c₁, ⟨c₂, c₂', c₇⟩, c₃, c₄, c₅, c₆⟩ := hcv
   have hw : WF3 st.S.flat := hk.kernel.1.1.2
   have hw' : WF3 st'.S.flat := hl.calm.kernel.1.1.2
   have hc' : st'.S.stk c ≠ [] := by rw [hl.stacks]; exact hc
@@ -210,7 +210,7 @@ theorem Left.stays (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : st
       rw [eA, hy] at e₁; cases e₁
       obtain ⟨-, -, k₃, k₄, -, k₆⟩ := e₃ (e₂.symm.trans ya)
       cases hh : z.holder with
-      | frame n => rw [hh, yh] at k₄; obtain rfl := k₃ n hh; cases (show Holder.place r = .frame _ from k₄)
+      | frame n => rw [hh, yh] at k₄; obtain rfl := (k₃ n hh).resolve_right fun h => (by rw [hsq'] at h; cases h.1); cases (show Holder.place r = .frame _ from k₄)
       | place k => rw [hh, yh] at k₄; cases (show Holder.place r = .place (π k) from k₄); exact .inr ⟨j, k, z, hj, rfl, hq.holders j k z hj.1 hz hh, rfl, hz, e₂.symm.trans ya, hh, k₆⟩
     · refine .inl ?_
       have ha : a < st.S.A.length := Nat.lt_of_not_le fun hge => by obtain ⟨j, hj, e⟩ := hl.only a hge ⟨y, hy, ya⟩; exact hout j hj e
@@ -291,7 +291,7 @@ theorem Left.stays (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : st
         rw [erow (hα (Nat.lt_trans g₂ s₁))] at hy
         obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.1 hy
         exact ⟨v, hv, by split at ya <;> exact ya⟩
-      rw [hl.ancs hk.kernel hf hc hps _ _ (Nat.lt_succ_self _) hat (hf.outside_ext hte)] at hx
+      rw [hl.ancs hsq hk.kernel hf hc hps _ _ (Nat.lt_succ_self _) hat (hf.outside_ext hte)] at hx
       exact chain_trans (fun i t ho => (by unfold S3.org at ho; obtain ⟨y, hy, e⟩ := Option.bind_eq_some_iff.1 ho; exact hw.origins i y t hy e)) _ _ (Nat.lt_succ_self _) _ g₁ _ hx
   -- what was usable before
   have usable : ∀ {r}, st'.S.flat.Usable r → r < st.S.P.length → st.S.flat.Usable r := fun {r} hu => by
@@ -369,7 +369,7 @@ theorem Left.stays (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : st
         rw [erow (hα g₁)] at hy
         obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.1 hy
         exact ⟨v, hv, by split at ya <;> exact ya⟩
-      rwa [hl.ancs hk.kernel hf hc hps _ _ (Nat.lt_succ_self _) hat (hf.outside_ext hte)] at hx
+      rwa [hl.ancs hsq hk.kernel hf hc hps _ _ (Nat.lt_succ_self _) hat (hf.outside_ext hte)] at hx
   cases x with
   | holds a =>
     obtain ⟨y, hy, ya, yh⟩ := hx
@@ -381,7 +381,7 @@ theorem Left.stays (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : st
   | origin x =>
     obtain ⟨a, y, hy, ya, yh, hx⟩ := hx
     rcases held hy ya yh hr with ⟨ho, hy₀, -⟩ | ⟨j, k, z, hj, rfl, hk₀, e, hz, za, hh, -⟩
-    · exact .inl ⟨⟨hb₀, ⟨a, y, hy₀, ya, yh, by rwa [hl.ancs hk.kernel hf hc hps _ _ (Nat.lt_succ_self _) ⟨y, hy₀, ya⟩ ho] at hx⟩, nofun⟩, nofun⟩
+    · exact .inl ⟨⟨hb₀, ⟨a, y, hy₀, ya, yh, by rwa [hl.ancs hsq hk.kernel hf hc hps _ _ (Nat.lt_succ_self _) ⟨y, hy₀, ya⟩ ho] at hx⟩, nofun⟩, nofun⟩
     · rcases holds hj hk₀ hz za hh e with ⟨y₀, g₁, g₂, g₃, -, -, g₅⟩ | ⟨R, hR, g₁, -, g₃, -⟩
       · exact .inl ⟨⟨hb₀, ⟨_, y₀, g₁, g₂, g₃, g₅ x hx⟩, nofun⟩, nofun⟩
       · exact .inr (decl rfl ⟨R, hR, by rw [g₁], g₃ x hx⟩)
@@ -427,7 +427,7 @@ theorem Left.stays (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : st
       rw [(hl.spares.cells r hr hn).1] at hx
       obtain ⟨y, hy, ya⟩ := hk.pinned.2 r hr a hx
       have hpl : (entry st.S c ps).P[r]? = some st.S.P[r] := by rw [hPe]; exact List.getElem?_eq_getElem hr
-      have ho : Outside q α a := fun i hi => (hf.apart r _ hpl hn).2.2 a (by rw [show (entry st.S c ps).D r = st.S.D r from ite_eq_right (show ¬ st.S.P.length ≤ r by omega)]; exact hx) i hi
+      have ho : Outside q α a := fun i hi e => Pat.unlent hsq i ((hf.apart r _ hpl hn).2.2 a (by rw [show (entry st.S c ps).D r = st.S.D r from ite_eq_right (show ¬ st.S.P.length ≤ r by omega)]; exact hx) i hi e)
       obtain ⟨y', g₁, g₂, -⟩ := hl.spares.rows a y hy ho
       exact .inl ⟨⟨hb₀, hx, fun _ e => by cases e; exact ⟨y, hy, ya⟩⟩, fun _ e => by cases e; exact ⟨y', g₁, g₂.trans ya⟩⟩
   | duty v =>

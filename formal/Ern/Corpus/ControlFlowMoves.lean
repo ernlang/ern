@@ -128,16 +128,18 @@ end
 
 /-! ## The state of an activation -/
 
-/-- The state contains the pattern, and it is one of a running activation: the invariants hold, no library entry is open, the current frame is live, its context is the only one with a frame, and each pin is on places that exist. -/
+/-- The state contains the pattern, and it is one of a running activation: the invariants hold, no library entry is open, the current frame is live, its context is the only one with a frame if the pattern says so, and each pin is on places that exist. -/
 structure Here (p : Pat) (α π : Nat → Nat) (st : Shared) (c : Nat) : Prop where
   fit : Fit p α π st.S c
   kernel : KInvCA st.S
   lib : st.L = ⟨[], []⟩
   live : (st.S.view c).top ∈ st.S.frames
-  alone : ∀ d, d ≠ c → st.S.stk d = []
+  alone : p.solo = true → ∀ d, d ≠ c → st.S.stk d = []
   stored : StoredInv Θf st ∧ HeldAtLeaf st.S
-  /-- What is pinned exists, and each dependence of a place, usable or not, is active. -/
-  pinned : (∀ x ∈ st.S.pins, ∀ l ∈ x.leaves, l < st.S.P.length) ∧ ∀ r < st.S.P.length, ∀ x ∈ st.S.D r, st.S.flat.Active x
+  /-- What is pinned exists, and each dependence of a place, usable or not, is active, if the context is the only one. -/
+  pinned : (∀ x ∈ st.S.pins, ∀ l ∈ x.leaves, l < st.S.P.length) ∧ (p.solo = true → ∀ r < st.S.P.length, ∀ x ∈ st.S.D r, st.S.flat.Active x)
+  /-- The dependences are authorities of the state. -/
+  known : ∀ r < st.S.P.length, ∀ x ∈ st.S.D r, x < st.S.A.length
 
 theorem live_stack {S : SC} {c : Nat} (h : (S.view c).top ∈ S.frames) (ha : ∀ d, d ≠ c → S.stk d = []) : ∃ B, S.stk c = (S.view c).top :: B := by
   have hl : S.Live c := Decidable.byContradiction fun hn => by rw [SC.view_top_dead hn] at h; exact SC.noFrame_not_mem h
@@ -148,9 +150,16 @@ theorem live_stack {S : SC} {c : Nat} (h : (S.view c).top ∈ S.frames) (ha : �
   | nil => rw [hs] at hd; cases hd
   | cons f B => exact ⟨B, by rw [SC.view_top hs]⟩
 
-theorem Here.above {p : Pat} {α π : Nat → Nat} {st : Shared} {c : Nat} (h : Here p α π st c) : Topmost st.S (st.S.view c).top :=
-  have ⟨_, hB⟩ := live_stack h.live h.alone
-  topmost_alone h.kernel hB h.alone
+/-- The stack of a live context starts with its current frame. -/
+theorem running_stack {S : SC} {c : Nat} (hk : KInvCA S) (h : (S.view c).top ∈ S.frames) : ∃ B, S.stk c = (S.view c).top :: B := by
+  have hl : S.Live c := Decidable.byContradiction fun hn => by rw [SC.view_top_dead hn] at h; exact SC.noFrame_not_mem h
+  cases hs : S.stk c with
+  | nil => exact absurd hs (hk.1.1.1.nonempty c hl)
+  | cons f B => exact ⟨B, by rw [SC.view_top hs]⟩
+
+theorem Here.above {p : Pat} {α π : Nat → Nat} {st : Shared} {c : Nat} (h : Here p α π st c) (hs : p.solo = true) : Topmost st.S (st.S.view c).top :=
+  have ⟨_, hB⟩ := running_stack h.kernel h.live
+  topmost_alone h.kernel hB (h.alone hs)
 
 /-- The operations that open and close no frame, create and end no context, and read no mutex. -/
 def Inward : Demand Θf → Prop
@@ -171,14 +180,15 @@ theorem succ_set {d : Demand Θf} (hs : Succ c d st o w st') (hd : Inward d) : �
 theorem auths_grow {d : Demand Θf} (hs : Succ c d st o w st') : st.S.A.length ≤ st'.S.A.length := (lrun_counted (succ_trace hs).restricted.run).1.auths
 
 theorem Here.next (h : Here p α π st c) {d : Demand Θf} (hs : Succ c d st o w st') (hd : Inward d) :
-    KInvCA st'.S ∧ st'.L = ⟨[], []⟩ ∧ (st'.S.view c).top = (st.S.view c).top ∧ st'.S.frames = st.S.frames ∧ (st'.S.view c).top ∈ st'.S.frames ∧ (∀ d, d ≠ c → st'.S.stk d = []) ∧ (StoredInv Θf st' ∧ HeldAtLeaf st'.S) ∧ (∀ x ∈ st'.S.pins, ∀ l ∈ x.leaves, l < st'.S.P.length) ∧ ∀ r < st'.S.P.length, ∀ x ∈ st'.S.D r, st.S.flat.Active x := by
+    KInvCA st'.S ∧ st'.L = ⟨[], []⟩ ∧ (st'.S.view c).top = (st.S.view c).top ∧ st'.S.frames = st.S.frames ∧ (st'.S.view c).top ∈ st'.S.frames ∧ (p.solo = true → ∀ d, d ≠ c → st'.S.stk d = []) ∧ (StoredInv Θf st' ∧ HeldAtLeaf st'.S) ∧ ((∀ x ∈ st'.S.pins, ∀ l ∈ x.leaves, l < st'.S.P.length) ∧ (p.solo = true → ∀ r < st'.S.P.length, ∀ x ∈ st'.S.D r, st.S.flat.Active x)) ∧
+      ∀ r < st'.S.P.length, ∀ x ∈ st'.S.D r, x < st'.S.A.length := by
   obtain ⟨t, hS⟩ := succ_set hs hd
   have hk' : KInvCA st'.S := Quiet.succ_kernel (show DDSound Θf.ks.toK from fun _ _ h => h.elim) h.kernel hs
   have hlv : st.S.Live c := live_top h.live
   have htop : (st'.S.view c).top = (st.S.view c).top := by rw [hS]; exact view_top_kept hlv
   have hfr : st'.S.frames = st.S.frames := by rw [hS]; rfl
   obtain ⟨h₁, h₂⟩ := h.stored
-  refine ⟨hk', hs.2.2.2.2.1.trans (by cases d <;> first | exact hd.elim | exact h.lib), htop, hfr, by rw [htop, hfr]; exact h.live, fun d hd' => by rw [hS]; exact h.alone d hd', storedInv_preserved h.kernel h₂ h₁ hs, ?_⟩
+  refine ⟨hk', hs.2.2.2.2.1.trans (by cases d <;> first | exact hd.elim | exact h.lib), htop, hfr, by rw [htop, hfr]; exact h.live, fun hb d hd' => by rw [hS]; exact h.alone hb d hd', storedInv_preserved h.kernel h₂ h₁ hs, ?_⟩
   have hl := (succ_extends hs).len
   obtain ⟨hpre, -, -, hS'⟩ := kout_ok hs.1 hs.2.2.1
   have hpn : st'.S.pins = st.S.pins := by
@@ -239,7 +249,8 @@ theorem Here.next (h : Here p α π st c) {d : Demand Θf} (hs : Succ c d st o w
       split at hx
       · cases hx
       · exact .inl ⟨r, by omega, hx⟩
-  exact ⟨fun x hx l hl' => Nat.lt_of_lt_of_le (h.pinned.1 x (hpn ▸ hx) l hl') hl, fun r hr x hx => (hD r x hx hr).elim (fun ⟨r', hr', hx⟩ => h.pinned.2 r' hr' x hx) id⟩
+  exact ⟨⟨fun x hx l hl' => Nat.lt_of_lt_of_le (h.pinned.1 x (hpn ▸ hx) l hl') hl, fun hb r hr x hx => (hD r x hx hr).elim (fun ⟨r', hr', hx⟩ => h.pinned.2 hb r' hr' x hx) id⟩,
+    fun r hr x hx => Nat.lt_of_lt_of_le ((hD r x hx hr).elim (fun ⟨r', hr', hx⟩ => h.known r' hr' x hx) fun ⟨y, hy, _⟩ => lt_of_getElem? hy) (auths_grow hs)⟩
 
 /-! ## The pattern after an operation that keeps the places -/
 
@@ -247,19 +258,20 @@ theorem Here.next (h : Here p α π st c) {d : Demand Θf} (hs : Succ c d st o w
 theorem Fit.remake (h : Fit p α π st.S c) {p' : Pat} {α' : Nat → Nat} {S' : SC} (hP : S'.P = st.S.P) (hfr : S'.frames = st.S.frames) (htop : (S'.view c).top = (st.S.view c).top) (hdd : S'.dead = st.S.dead) (hpn : S'.pins = st.S.pins)
     (hp : p'.P = p.P) (hd : p'.dead = p.dead)
     (down : ∀ i o, p'.s.org i = some o → o < i) (lenA : ∀ i < p'.A.length, α' i < S'.A.length) (injA : ∀ i < p'.A.length, ∀ j < p'.A.length, α' i = α' j → i = j) (extern : ∀ i < p'.ext, i < p'.A.length ∧ S'.flat.Active (α' i))
-    (row : ∀ i y, p'.ext ≤ i → p'.A[i]? = some y → ∃ z, S'.A[α' i]? = some z ∧ z.active = y.active ∧ (y.active = true → z.mode = y.mode ∧ z.origin = y.origin.map α' ∧ (∀ n, y.holder = .frame n → n = 1) ∧ Image π (st.S.view c).top y.holder z.holder ∧
+    (base : p'.solo = false → ∀ o < p'.ext, ∀ i, p'.Inner i → α' i ∉ S'.flat.ancs (α' o))
+    (row : ∀ i y, p'.ext ≤ i → p'.A[i]? = some y → ∃ z, S'.A[α' i]? = some z ∧ z.active = y.active ∧ (y.active = true → z.mode = y.mode ∧ z.origin = y.origin.map α' ∧ (∀ n, y.holder = .frame n → n = 1 ∨ p'.solo = false ∧ ∃ f, z.holder = .frame f) ∧ Image π (st.S.view c).top y.holder z.holder ∧
       (∀ o, y.origin = some o → o < p'.A.length) ∧ ∀ l, l ∈ z.footprint ↔ ∃ k ∈ y.footprint, k < p.P.length ∧ π k = l))
     (holders : ∀ (i q : Nat) (y : Authority), p'.ext ≤ i → p'.A[i]? = some y → y.holder = .place q → q < p.P.length)
     (init : ∀ q < p.P.length, isLeaf p.P q → S'.I (π q) = p'.s.I q) (deps : ∀ q < p.P.length, (∀ x, x ∈ S'.D (π q) ↔ ∃ k ∈ p'.s.D q, α' k = x) ∧ ∀ k ∈ p'.s.D q, k < p'.A.length)
-    (shut : ∀ b y, S'.A[b]? = some y → y.active = true → (∀ i, p'.Inner i → b ≠ α' i) → (∀ o, y.origin = some o → ∀ i, p'.Inner i → o ≠ α' i) ∧ y.holder ≠ .frame (st.S.view c).top ∧ ∀ q < p.P.length, y.holder ≠ .place (π q))
-    (apart : ∀ r < st.S.P.length, (∀ q < p.P.length, r ≠ π q) → ∀ x ∈ S'.D r, ∀ i, p'.Inner i → x ≠ α' i) : Fit p' α' π S' c := by
+    (shut : ∀ b y, S'.A[b]? = some y → y.active = true → (∀ i, p'.Inner i → b ≠ α' i) → (∀ o, y.origin = some o → ∀ i, p'.Inner i → o = α' i → p'.Lent i) ∧ y.holder ≠ .frame (st.S.view c).top ∧ ∀ q < p.P.length, y.holder ≠ .place (π q))
+    (apart : ∀ r < st.S.P.length, (∀ q < p.P.length, r ≠ π q) → ∀ x ∈ S'.D r, ∀ i, p'.Inner i → x = α' i → p'.Lent i) : Fit p' α' π S' c := by
   have hF : ∀ f, f ∈ S'.flat.F ↔ f ∈ st.S.flat.F := fun f => by show f ∈ S'.frames ↔ f ∈ st.S.frames; rw [hfr]
   have hu : ∀ {q}, S'.flat.Usable q ↔ st.S.flat.Usable q := fun {q} => S3.Usable.congr hP hfr hdd
   have hpf : ∀ q, S'.flat.pframe q = st.S.flat.pframe q := fun q => S3.pframe_congr hP q
   have hs : p'.s.dead = p.s.dead := by funext q; show p'.dead.getD q false = _; rw [hd]; rfl
   exact {
     down := ⟨down, by rw [hp]; exact h.down.2⟩
-    lenA, injA, extern
+    lenA, injA, extern, base
     lenP := by rw [hp, hP]; exact h.lenP
     injP := by rw [hp]; exact h.injP
     row := by rw [hp, htop]; exact row
@@ -285,6 +297,9 @@ theorem Fit.remake (h : Fit p α π st.S c) {p' : Pat} {α' : Nat → Nat} {S' :
       intro r z hz hn
       obtain ⟨h₁, h₂, -⟩ := h.apart r z hz hn
       exact ⟨h₁, h₂, apart r (lt_of_getElem? hz) hn⟩ }
+
+theorem ancs_same {S S' : SC} (h : ∀ i, S'.flat.org i = S.flat.org i) : S'.flat.ancs = S.flat.ancs := by
+  funext x; unfold S3.ancs; rw [show S'.flat.org = S.flat.org from funext h]
 
 /-! ## The derivation (S1 §60) -/
 
@@ -312,7 +327,7 @@ theorem Here.derive (h : Here p α π st c) {i q : Nat} {m : Mode} (hp : p.deriv
   have hreg := fun {l} => hf.region h.kernel hq (l := l)
   refine ⟨derive_ok h.kernel h.lib h.live (hf.usable h.live hu) (hf.exercised h.kernel he hi.1 (in_ext hin)) fun l hl => ?_, fun o w st' hs => ?_⟩
   · obtain ⟨k, hk, rfl⟩ := hreg.1 hl
-    rw [hf.eff h.kernel hi (region_lt hk)]; exact hm k hk
+    rw [hf.eff_own h.kernel he hi (region_lt hk)]; exact hm k hk
   · obtain ⟨hk', hL', htop, hfr, hlv, hab, hst⟩ := h.next hs trivial
     obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
     have hS : st'.S = st.S.set (deriveEff (st.S.view c) (α i) (region st.S (π q)) m) := hS
@@ -323,10 +338,11 @@ theorem Here.derive (h : Here p α π st c) {i q : Nat} {m : Mode} (hp : p.deriv
     have act : ∀ {b}, st.S.flat.Active b → st'.S.flat.Active b := fun ⟨y, hy, ya⟩ => ⟨y, (old (lt_of_getElem? hy)).trans hy, ya⟩
     have oldP : ∀ {j}, j < p.A.length → (p.derive i q m).A[j]? = p.A[j]? := fun hj => List.getElem?_append_left hj
     have lenP : (p.derive i q m).A.length = p.A.length + 1 := by simp [Pat.derive]
+    have lentD : ∀ {j}, j < p.A.length → p.Lent j → (p.derive i q m).Lent j := fun hj h => ⟨h.1, by rw [oldP hj]; exact h.2⟩
     have hαo : ∀ {j}, j < p.A.length → grow α p.A.length st.S.A.length j < st.S.A.length := fun hj => by rw [grow_old hj]; exact hf.lenA _ hj
-    refine ⟨?_, ⟨?_, hk', hL', hlv, hab, hst.1, hst.2.1, fun r hr x hx => act (hst.2.2 r hr x hx)⟩, hs.2.2.2.1⟩
+    refine ⟨?_, ⟨?_, hk', hL', hlv, hab, hst.1, ⟨hst.2.1.1, fun hb r hr x hx => act (hst.2.1.2 hb r hr x hx)⟩, hst.2.2⟩, hs.2.2.2.1⟩
     · rw [hs.2.2.2.2.2, grow_new]; rfl
-    · refine hf.remake (p' := p.derive i q m) (by rw [hS]; rfl) hfr htop (by rw [hS]; rfl) (by rw [hS]; rfl) rfl rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+    · refine hf.remake (p' := p.derive i q m) (by rw [hS]; rfl) hfr htop (by rw [hS]; rfl) (by rw [hS]; rfl) rfl rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
       · intro j x hx
         have hj : j < p.A.length + 1 := by
           unfold S3.org at hx
@@ -356,6 +372,17 @@ theorem Here.derive (h : Here p α π st c) {i q : Nat} {m : Mode} (hp : p.deriv
       · intro j hj
         obtain ⟨h₁, h₂⟩ := hf.extern j hj
         exact ⟨by rw [lenP]; omega, by rw [grow_old h₁]; exact act h₂⟩
+      · intro hb o ho j hj
+        obtain ⟨h₁, h₂⟩ := hf.extern o ho
+        have hlo := hf.lenA o h₁
+        have e : st'.S.flat.ancs (α o) = st.S.flat.ancs (α o) := by
+          rw [show st'.S.flat.ancs = (st.S.flat.addAuth ⟨m, some (α i), region st.S (π q), .frame (st.S.view c).top, true⟩).ancs by rw [hS]; rfl]
+          exact ancs_addAuth_lt hlo
+        rw [grow_old h₁, e]
+        by_cases ej : j = p.A.length
+        · subst ej; rw [grow_new]; intro hm; have := chain_lt hm; omega
+        · have hj' : j < p.A.length := by have := hj.2; rw [lenP] at this; omega
+          rw [grow_old hj']; exact hf.base hb o ho j ⟨hj.1, hj'⟩
       · intro j y hj hy
         by_cases e : j = p.A.length
         · subst e
@@ -363,7 +390,7 @@ theorem Here.derive (h : Here p α π st c) {i q : Nat} {m : Mode} (hp : p.deriv
             rw [show (p.derive i q m).A[p.A.length]? = some ⟨m, some i, footprint p.P q, .frame 1, true⟩ from by show (p.A ++ [_])[p.A.length]? = _; simp] at hy
             exact (Option.some.inj hy).symm
           subst this
-          refine ⟨⟨m, some (α i), region st.S (π q), .frame (st.S.view c).top, true⟩, by rw [grow_new, hA]; simp, rfl, fun _ => ⟨rfl, ?_, fun n e => by cases e; rfl, ?_, fun o' e => (by cases e; rw [lenP]; have := hi.2; omega), fun l => ?_⟩⟩
+          refine ⟨⟨m, some (α i), region st.S (π q), .frame (st.S.view c).top, true⟩, by rw [grow_new, hA]; simp, rfl, fun _ => ⟨rfl, ?_, fun n e => .inl (by cases e; rfl), ?_, fun o' e => (by cases e; rw [lenP]; have := hi.2; omega), fun l => ?_⟩⟩
           · show some (α i) = some (grow _ _ _ i); rw [grow_old hi.2]
           · show (if 1 = 1 then _ else _); rw [ite_eq_left rfl]
           · exact hreg.trans ⟨fun ⟨k, h₁, h₂⟩ => ⟨k, h₁, region_lt h₁, h₂⟩, fun ⟨k, h₁, _, h₂⟩ => ⟨k, h₁, h₂⟩⟩
@@ -403,24 +430,24 @@ theorem Here.derive (h : Here p α π st c) {i q : Nat} {m : Mode} (hp : p.deriv
           have : x < b := hw.origins b y x hy hx
           omega
         · have hj' : j < p.A.length := by have := hj.2; rw [lenP] at this; omega
-          rw [grow_old hj'] at e; exact h₁ x hx j ⟨hj.1, hj'⟩ e
+          rw [grow_old hj'] at e; exact lentD hj' (h₁ x hx j ⟨hj.1, hj'⟩ e)
       · intro r hr hn x hx j hj e
         rw [show st'.S.D = st.S.D by rw [hS]; rfl] at hx
-        have hxl : x < st.S.A.length := (let ⟨_, hy, _⟩ := h.pinned.2 r hr x hx; lt_of_getElem? hy)
+        have hxl : x < st.S.A.length := h.known r hr x hx
         by_cases ej : j = p.A.length
         · subst ej; rw [grow_new] at e; omega
         · have hj' : j < p.A.length := by have := hj.2; rw [lenP] at this; omega
           rw [grow_old hj'] at e
-          exact (hf.apart r _ (List.getElem?_eq_getElem hr) hn).2.2 x hx j ⟨hj.1, hj'⟩ e
+          exact lentD hj' ((hf.apart r _ (List.getElem?_eq_getElem hr) hn).2.2 x hx j ⟨hj.1, hj'⟩ e)
 
 /-! ## The operations that change one authority in place (S1 §62, §65) -/
 
 /-- The authority `i` takes the record `y'`, with the mode, the origin and the leaves that it had; the places are the same. -/
 theorem Fit.touch (h : Fit p α π st.S c) {i : Nat} (hi : p.Inner i) {y y' z z' : Authority} (hy : p.A[i]? = some y) (hz : st.S.A[α i]? = some z) (hy' : y'.mode = y.mode ∧ y'.origin = y.origin ∧ y'.footprint = y.footprint)
     (hz' : z'.mode = z.mode ∧ z'.origin = z.origin ∧ z'.footprint = z.footprint) (ha : z'.active = y'.active) (haa : y'.active = true → y.active = true)
-    (hh : y'.active = true → (∀ n, y'.holder = .frame n → n = 1) ∧ Image π (st.S.view c).top y'.holder z'.holder) (hl : ∀ q, y'.holder = .place q → q < p.P.length)
+    (hh : y'.active = true → (∀ n, y'.holder = .frame n → n = 1 ∨ p.solo = false ∧ ∃ f, z'.holder = .frame f) ∧ Image π (st.S.view c).top y'.holder z'.holder) (hl : ∀ q, y'.holder = .place q → q < p.P.length)
     {S' : SC} (hA : S'.A = st.S.A.set (α i) z') (hP : S'.P = st.S.P) (hfr : S'.frames = st.S.frames) (htop : (S'.view c).top = (st.S.view c).top) (hdd : S'.dead = st.S.dead) (hpn : S'.pins = st.S.pins)
-    {p' : Pat} (hpA : p'.A = p.A.set i y') (hpP : p'.P = p.P) (hpd : p'.dead = p.dead) (hpe : p'.ext = p.ext)
+    {p' : Pat} (hpA : p'.A = p.A.set i y') (hpP : p'.P = p.P) (hpd : p'.dead = p.dead) (hpe : p'.ext = p.ext) (hps : p'.solo = p.solo) (hln : p.Lent i → p'.Lent i)
     (init : ∀ q < p.P.length, isLeaf p.P q → S'.I (π q) = p'.s.I q) (deps : ∀ q < p.P.length, (∀ x, x ∈ S'.D (π q) ↔ ∃ k ∈ p'.s.D q, α k = x) ∧ ∀ k ∈ p'.s.D q, k < p.A.length)
     (apart : ∀ r < st.S.P.length, (∀ q < p.P.length, r ≠ π q) → ∀ x ∈ S'.D r, x ∈ st.S.D r) : Fit p' α π S' c := by
   have len : p'.A.length = p.A.length := by rw [hpA]; simp
@@ -429,7 +456,11 @@ theorem Fit.touch (h : Fit p α π st.S c) {i : Nat} (hi : p.Inner i) {y y' z z'
   have new : S'.A[α i]? = some z' := by rw [hA, List.getElem?_set_self (h.lenA i hi.2)]
   have oldP : ∀ {j}, j ≠ i → p'.A[j]? = p.A[j]? := fun hj => by rw [hpA, List.getElem?_set_ne (Ne.symm hj)]
   have newP : p'.A[i]? = some y' := by rw [hpA, List.getElem?_set_self hi.2]
-  refine h.remake hP hfr htop hdd hpn hpP hpd ?_ ?_ ?_ ?_ ?_ ?_ init (fun q hq => by rw [len]; exact deps q hq) ?_ fun r hr hn x hx j hj => ?_
+  have lent : ∀ {j}, p.Lent j → p'.Lent j := fun {j} hl => by
+    by_cases e : j = i
+    · subst e; exact hln hl
+    · exact ⟨hps.trans hl.1, by rw [oldP e]; exact hl.2⟩
+  refine h.remake hP hfr htop hdd hpn hpP hpd ?_ ?_ ?_ ?_ ?_ ?_ ?_ init (fun q hq => by rw [len]; exact deps q hq) ?_ fun r hr hn x hx j hj => ?_
   · intro j x hx
     refine h.down.1 j x ?_
     unfold S3.org at hx ⊢
@@ -446,6 +477,13 @@ theorem Fit.touch (h : Fit p α π st.S c) {i : Nat} (hi : p.Inner i) {y y' z z'
     intro j hj
     obtain ⟨h₁, w, hw, wa⟩ := h.extern j hj
     exact ⟨h₁, w, (old fun e => by have := h.injA j h₁ i hi.2 e; have := hi.1; omega).trans hw, wa⟩
+  · rw [hpe, hps]
+    have e : S'.flat.ancs = st.S.flat.ancs := ancs_same fun b => by
+      unfold S3.org
+      by_cases hb : b = α i
+      · subst hb; rw [show S'.flat.A[α i]? = some z' from new, show st.S.flat.A[α i]? = some z from hz]; exact hz'.2.1
+      · rw [show S'.flat.A[b]? = st.S.flat.A[b]? from old hb]
+    rw [e]; exact fun hb o ho j hj => h.base hb o ho j ⟨hpe ▸ hj.1, len ▸ hj.2⟩
   · rw [hpe, len]
     intro j x hj hx
     by_cases e : j = i
@@ -455,10 +493,10 @@ theorem Fit.touch (h : Fit p α π st.S c) {i : Nat} (hi : p.Inner i) {y y' z z'
       obtain ⟨w, hw, -, hr⟩ := h.row j y hj hy
       cases hz.symm.trans hw
       obtain ⟨h₁, h₂, -, -, h₅, h₆⟩ := hr (haa hya)
-      exact ⟨by rw [hz'.1, hy'.1, h₁], by rw [hz'.2.1, hy'.2.1, h₂], (hh hya).1, (hh hya).2, by rw [hy'.2.1]; exact h₅, by rw [hz'.2.2, hy'.2.2]; exact h₆⟩
+      exact ⟨by rw [hz'.1, hy'.1, h₁], by rw [hz'.2.1, hy'.2.1, h₂], by rw [hps]; exact (hh hya).1, (hh hya).2, by rw [hy'.2.1]; exact h₅, by rw [hz'.2.2, hy'.2.2]; exact h₆⟩
     · rw [oldP e] at hx
       obtain ⟨w, hw, h₁⟩ := h.row j x hj hx
-      exact ⟨w, (old fun e' => e (h.injA j (lt_of_getElem? hx) i hi.2 e')).trans hw, h₁⟩
+      exact ⟨w, (old fun e' => e (h.injA j (lt_of_getElem? hx) i hi.2 e')).trans hw, by rw [hps]; exact h₁⟩
   · rw [hpe]
     intro j q x hj hx hq
     by_cases e : j = i
@@ -468,16 +506,17 @@ theorem Fit.touch (h : Fit p α π st.S c) {i : Nat} (hi : p.Inner i) {y y' z z'
     have hn' : ∀ j, p.Inner j → b ≠ α j := fun j hj => hn j ⟨hpe ▸ hj.1, len ▸ hj.2⟩
     rw [old (hn' i hi)] at hb
     obtain ⟨h₁, h₂⟩ := h.shut b x hb hxa hn'
-    exact ⟨fun o' ho j hj => h₁ o' ho j ⟨hpe ▸ hj.1, len ▸ hj.2⟩, h₂⟩
-  · exact (h.apart r _ (List.getElem?_eq_getElem hr) hn).2.2 x (apart r hr hn x hx) j ⟨hpe ▸ hj.1, len ▸ hj.2⟩
+    exact ⟨fun o' ho j hj e => lent (h₁ o' ho j ⟨hpe ▸ hj.1, len ▸ hj.2⟩ e), h₂⟩
+  · exact fun e => lent ((h.apart r _ (List.getElem?_eq_getElem hr) hn).2.2 x (apart r hr hn x hx) j ⟨hpe ▸ hj.1, len ▸ hj.2⟩ e)
 
 /-- The holder of a role is a role: the place that holds an authority of the pattern is the one that the pattern says. -/
-theorem image_place {h h' : Holder} (hi : Image π (st.S.view c).top h h') (hf : Fit p α π st.S c) {q : Nat} (hq : q < p.P.length) (hl : ∀ r, h = .place r → r < p.P.length) (hn : ∀ n, h = .frame n → n = 1) : h' = .place (π q) ↔ h = .place q := by
+theorem image_place {h h' : Holder} (hi : Image π (st.S.view c).top h h') (hf : Fit p α π st.S c) {q : Nat} (hq : q < p.P.length) (hl : ∀ r, h = .place r → r < p.P.length) (hn : ∀ n, h = .frame n → n = 1 ∨ p.solo = false ∧ ∃ f, h' = .frame f) : h' = .place (π q) ↔ h = .place q := by
   cases h with
   | frame n =>
-    obtain rfl := hn n rfl
-    have hi : h' = .frame (st.S.view c).top := hi
-    rw [hi]; exact ⟨nofun, nofun⟩
+    rcases hn n rfl with rfl | ⟨-, f, e⟩
+    · have hi : h' = .frame (st.S.view c).top := hi
+      rw [hi]; exact ⟨nofun, nofun⟩
+    · rw [e]; exact ⟨nofun, nofun⟩
   | place r =>
     have hi : h' = .place (π r) := hi
     rw [hi]
@@ -496,7 +535,7 @@ def Pat.release (p : Pat) (i : Nat) : Pat := match p.A[i]? with
 /-- The condition on the pattern: the role is active and derived, and held by the frame or by a place that it can modify; no other one derives from it, and no other place depends on it. -/
 def Pat.releases (p : Pat) (i : Nat) : Prop := p.Inner i ∧ p.D.length = p.P.length ∧ (match p.A[i]? with
     | some y => y.active = true ∧ y.origin ≠ none ∧ (match y.holder with
-        | .frame _ => True
+        | .frame n => n = 1
         | .place q => HasRight p.s .modify q) ∧ ∀ q < p.P.length, i ∈ p.D.getD q [] → y.holder = .place q
     | none => False) ∧ (∀ j < p.A.length, i ∈ p.s.ancs j → ¬ p.s.Active j) ∧ ∀ b < p.A.length, p.s.ExercisableAt b .modify → p.ext ≤ b
 
@@ -519,10 +558,16 @@ theorem Here.release (h : Here p α π st c) {i : Nat} (hp : p.releases i) : Leg
   obtain ⟨z, hz, hza, hr⟩ := hf.row i y hi.1 hy
   obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆⟩ := hr ya
   have hw : WF3 st.S.flat := h.kernel.1.1.2
+  have hn : ¬ p.Lent i := fun hl => by
+    have := hl.2; rw [hy] at this
+    obtain ⟨-, n, h₁, h₂⟩ := this
+    cases hh : y.holder with
+    | frame n' => rw [hh] at h₁ yh; cases h₁; exact h₂ yh
+    | place => rw [hh] at h₁; cases h₁
   refine ⟨release_ok h.lib hz (hza.trans ya) (by rw [h₂]; cases ho : y.origin <;> simp_all) ?_ (fun b hb hba => ?_) (fun q hq ha => ?_) h.live, fun o w st' hs => ?_⟩
   · cases hh : y.holder with
     | frame n =>
-      rw [hh] at h₄; obtain rfl := h₃ n hh
+      rw [hh] at h₄ yh; obtain rfl : n = 1 := yh
       have h₄ : z.holder = .frame (st.S.view c).top := h₄
       rw [h₄]; rfl
     | place q =>
@@ -536,7 +581,11 @@ theorem Here.release (h : Here p α π st c) {i : Nat} (hp : p.releases i) : Leg
       cases (show st.S.flat.A[α j]? = some v from hv).symm.trans hv'
       have xa : x.active = true := hva.symm.trans va'
       exact hdesc j hj.2 ((hf.ancs h.kernel _ j (Nat.lt_succ_self _) hj.1 x hx xa i hi).1 hba) ⟨x, hx, xa⟩
-    · exact hf.outside_chain h.kernel _ b (Nat.lt_succ_self _) hb hout _ hba i hi rfl
+    · obtain ⟨j, hj, hl, e | hm⟩ := hf.outside_open h.kernel hb hout hi hba
+      · subst e; exact hn hl
+      · obtain ⟨x, hx⟩ : ∃ x, p.A[j]? = some x := ⟨_, List.getElem?_eq_getElem hj⟩
+        refine hdesc j hj hm ⟨x, hx, ?_⟩
+        have := hl.2; rw [hx] at this; exact this.1
   · by_cases hq' : ∃ k < p.P.length, q = π k
     · obtain ⟨k, hk, rfl⟩ := hq'
       obtain ⟨e, hlt⟩ := hf.deps k hk
@@ -544,15 +593,16 @@ theorem Here.release (h : Here p α π st c) {i : Nat} (hp : p.releases i) : Leg
       have := hf.injA x (hlt x hx) i hi.2 hxe
       subst this
       exact (image_place h₄ hf hk (fun r e => hf.holders x r y hi.1 hy e) h₃).2 (yq k hk hx)
-    · exact absurd rfl ((hf.apart q _ (List.getElem?_eq_getElem hq.lt) fun k hk e => hq' ⟨k, hk, e⟩).2.2 _ ha i hi)
+    · exact absurd ((hf.apart q _ (List.getElem?_eq_getElem hq.lt) fun k hk e => hq' ⟨k, hk, e⟩).2.2 _ ha i hi rfl) hn
   · obtain ⟨hk', hL', htop, hfr, hlv, hab, hst⟩ := h.next hs trivial
     obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
     have hS : st'.S = st.S.set (releaseEff (st.S.view c) (α i)) := hS
     rw [releaseEff_eq (show (st.S.view c).A[α i]? = some z from hz)] at hS
     have hpr : p.release i = { p with A := p.A.set i { y with active := false }, D := p.D.mapIdx fun q l => if y.holder = .place q then l.filter (· ≠ i) else l } := by unfold Pat.release; rw [hy]
     have hDS : ∀ q, st'.S.D q = if z.holder = .place q then (st.S.D q).filter (· != α i) else st.S.D q := fun q => by rw [hS]; rfl
-    have cl : ∀ r < st'.S.P.length, ∀ x ∈ st'.S.D r, st'.S.flat.Active x := fun r hr x hx => by
-      obtain ⟨v, hv, va⟩ := hst.2.2 r hr x hx
+    have hsl : (p.release i).solo = p.solo := by rw [hpr]
+    have cl : p.solo = true → ∀ r < st'.S.P.length, ∀ x ∈ st'.S.D r, st'.S.flat.Active x := fun hb r hr x hx => by
+      obtain ⟨v, hv, va⟩ := hst.2.1.2 hb r hr x hx
       have hne : x ≠ α i := fun e => by
         subst e
         rw [hDS] at hx
@@ -571,11 +621,11 @@ theorem Here.release (h : Here p α π st c) {i : Nat} (hp : p.releases i) : Leg
             · exact (List.mem_filter.1 hx).1
             · exact hx
           have hr : r < st.S.P.length := by rw [hS] at hr; exact hr
-          exact (hf.apart r _ (List.getElem?_eq_getElem hr) fun k hk e => hin' ⟨k, hk, e⟩).2.2 _ hx i hi rfl
+          exact hn ((hf.apart r _ (List.getElem?_eq_getElem hr) fun k hk e => hin' ⟨k, hk, e⟩).2.2 _ hx i hi rfl)
       exact ⟨v, by rw [hS]; show (st.S.A.set (α i) _)[x]? = _; rw [List.getElem?_set_ne (Ne.symm hne)]; exact hv, va⟩
-    refine ⟨hs.2.2.2.2.2, ⟨?_, hk', hL', hlv, hab, hst.1, hst.2.1, cl⟩, hs.2.2.2.1⟩
+    refine ⟨hs.2.2.2.2.2, ⟨?_, hk', hL', hlv, by rw [hsl]; exact hab, hst.1, ⟨hst.2.1.1, by rw [hsl]; exact cl⟩, hst.2.2⟩, hs.2.2.2.1⟩
     refine hf.touch hi hy hz (y' := { y with active := false }) (z' := { z with active := false }) ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl⟩ rfl nofun nofun (fun q hq => hf.holders i q y hi.1 hy hq) (by rw [hS]; rfl) (by rw [hS]; rfl) hfr htop (by rw [hS]; rfl) (by rw [hS]; rfl)
-      (by rw [hpr]) (by rw [hpr]) (by rw [hpr]) (by rw [hpr]) (fun q hq hl => ?_) (fun q hq => ?_) fun r hr hn x hx => ?_
+      (by rw [hpr]) (by rw [hpr]) (by rw [hpr]) (by rw [hpr]) hsl (fun e => absurd e hn) (fun q hq hl => ?_) (fun q hq => ?_) fun r hr hn x hx => ?_
     · rw [show st'.S.I = st.S.I by rw [hS]; rfl, hf.init q hq hl, hpr]; rfl
     · obtain ⟨e, hlt⟩ := hf.deps q hq
       have hpD : (p.release i).s.D q = if y.holder = .place q then (p.s.D q).filter (· ≠ i) else p.s.D q := by rw [hpr]; exact Pat.D_map hD hq
@@ -624,7 +674,7 @@ theorem Here.legal_read (h : Here p α π st c) {i q v : Nat} (hp : p.reads i q)
   have hu' := hf.usable h.live hu
   have hI : st.S.I (π q) = .init := (hf.init q hq (leaf_of hl)).trans hin'
   refine read_ok h.kernel h.lib h.live hu' (hf.exercised h.kernel he hi.1 (in_ext hin)) (fun l hl' => ?_) (fun l hl' => ?_) fun l hl' => ?_ <;> rw [hc] at hl' <;> obtain rfl := List.mem_singleton.1 hl'
-  · rw [hf.eff h.kernel hi hq]; exact hm
+  · rw [hf.eff_own h.kernel he hi hq]; exact hm
   · exact hI
   · exact ⟨v, hv, hv'⟩
 
@@ -741,7 +791,7 @@ theorem filled_I {q k : Nat} (h : p.I.length = p.P.length) (hq : q < p.P.length)
 /-- A change of the initialization of one leaf. -/
 theorem Fit.fill (h : Fit p α π st.S c) {q : Nat} (hq : q < p.P.length) (hlen : p.I.length = p.P.length) {S' : SC} (hP : S'.P = st.S.P) (hfr : S'.frames = st.S.frames) (htop : (S'.view c).top = (st.S.view c).top) (hdd : S'.dead = st.S.dead) (hpn : S'.pins = st.S.pins)
     (hA : S'.A = st.S.A) (hD : S'.D = st.S.D) (hI : ∀ k < p.P.length, S'.I (π k) = if k = q then .init else st.S.I (π k)) : Fit (p.filled q) α π S' c := by
-  refine h.remake hP hfr htop hdd hpn rfl rfl h.down.1 (by rw [hA]; exact h.lenA) h.injA (fun j hj => ?_) (by rw [hA]; exact h.row) h.holders (fun k hk hl => ?_) (fun k hk => by rw [hD]; exact h.deps k hk) (by rw [hA]; exact h.shut) fun r hr hn x hx j hj => ?_
+  refine h.remake hP hfr htop hdd hpn rfl rfl h.down.1 (by rw [hA]; exact h.lenA) h.injA (fun j hj => ?_) (by rw [ancs_same (S := st.S) (S' := S') fun b => by unfold S3.org; rw [show S'.flat.A = st.S.flat.A from hA]]; exact h.base) (by rw [hA]; exact h.row) h.holders (fun k hk hl => ?_) (fun k hk => by rw [hD]; exact h.deps k hk) (by rw [hA]; exact h.shut) fun r hr hn x hx j hj => ?_
   · obtain ⟨h₁, y, hy, ya⟩ := h.extern j hj
     exact ⟨h₁, y, by show S'.A[_]? = _; rw [hA]; exact hy, ya⟩
   · rw [hI k hk, filled_I hlen hq]
@@ -756,12 +806,12 @@ theorem Here.write (h : Here p α π st c) {i q v : Nat} (hp : p.writes i q) (hv
   obtain ⟨hi, hq, hu, hl, he, hm, hh, hlen, hin⟩ := hp
   have hf := h.fit
   have hc := fit_cell hf hq hl
-  refine ⟨write_ok h.kernel h.lib h.live (hf.usable h.live hu) hc (hf.exercised h.kernel he hi.1 (in_ext hin)) (by rw [hf.eff h.kernel hi hq]; exact hm) (fun b ⟨z, hz, za, _, zh⟩ => hf.unheld hq hh b z hz za zh) hv, fun o w st' hs => ?_⟩
+  refine ⟨write_ok h.kernel h.lib h.live (hf.usable h.live hu) hc (hf.exercised h.kernel he hi.1 (in_ext hin)) (by rw [hf.eff_own h.kernel he hi hq]; exact hm) (fun b ⟨z, hz, za, _, zh⟩ => hf.unheld hq hh b z hz za zh) hv, fun o w st' hs => ?_⟩
   obtain ⟨hk', hL', htop, hfr, hlv, hab, hst⟩ := h.next hs trivial
   obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
   have hS : st'.S = st.S.set (write3Eff (st.S.view c) (region st.S (π q))) := hS
   have hV : ∀ l, st'.V l = setContents Θf st.V (region st.S (π q)) [v] l := fun l => congrFun hs.2.2.2.1 l
-  refine ⟨hs.2.2.2.2.2, ⟨?_, hk', hL', hlv, hab, hst.1, hst.2.1, fun r hr x hx => by rw [hS]; exact hst.2.2 r hr x hx⟩, ?_, fun l hl' => ?_⟩
+  refine ⟨hs.2.2.2.2.2, ⟨?_, hk', hL', hlv, hab, hst.1, ⟨hst.2.1.1, fun hb r hr x hx => by rw [hS]; exact hst.2.1.2 hb r hr x hx⟩, hst.2.2⟩, ?_, fun l hl' => ?_⟩
   · refine hf.fill hq hlen (by rw [hS]; rfl) hfr htop (by rw [hS]; rfl) (by rw [hS]; rfl) (by rw [hS]; rfl) (by rw [hS]; rfl) fun k hk => ?_
     rw [hS]
     show (if π k ∈ region st.S (π q) then InitSt.init else st.S.I (π k)) = _
@@ -780,7 +830,7 @@ def Pat.stores (p : Pat) (x i q : Nat) : Prop := p.Inner x ∧ p.Inner i ∧ x �
     | some y => y.active = true ∧ y.origin ≠ none ∧ y.holder = .frame 1 ∧ q ∉ y.footprint
     | none => False) ∧ (match p.A[i]? with
     | some y => y.active = true ∧ y.mode = .modify ∧ y.holder = .frame 1
-    | none => False) ∧ effective p.s i q = some .modify ∧ footprint p.P q = [q] ∧ p.s.pframe q = some 1 ∧ p.unheld q ∧ (∀ r ∈ p.P, r.owner ≠ .place q) ∧ p.I.length = p.P.length ∧ p.D.length = p.P.length
+    | none => False) ∧ effective p.s i q = some .modify ∧ footprint p.P q = [q] ∧ p.s.pframe q = some 1 ∧ p.unheld q ∧ (∀ r ∈ p.P, r.owner ≠ .place q) ∧ p.I.length = p.P.length ∧ p.D.length = p.P.length ∧ p.solo = true
 
 instance (p : Pat) (x i q : Nat) : Decidable (p.stores x i q) := by
   unfold Pat.stores
@@ -795,7 +845,7 @@ def Pat.stow (p : Pat) (x q : Nat) : Pat := match p.A[x]? with
 /-- **A store on roles** (S1 §65; B6.3.2): it is legal, the leaf holds the authority and contains its representation, and the other contents are the same. -/
 theorem Here.stow (h : Here p α π st c) {x i q : Nat} (hp : p.stores x i q) : Legal c (.install (α x) (α i) (π q) : Demand Θf) st ∧
     ∀ o w st', Succ c (.install (α x) (α i) (π q) : Demand Θf) st o w st' → w = (.normal, none) ∧ Here (p.stow x q) α π st' c ∧ st'.V (π q) = some (Θf.repr (α x)) ∧ (∀ l, l ≠ π q → st'.V l = st.V l) := by
-  obtain ⟨hx, hi, hne, hq, hmx, hmi, hm, hl, hfq, hh, hown, hlenI, hlenD⟩ := hp
+  obtain ⟨hx, hi, hne, hq, hmx, hmi, hm, hl, hfq, hh, hown, hlenI, hlenD, hsolo⟩ := hp
   have hf := h.fit
   have hc := fit_cell hf hq hl
   obtain ⟨y, hy⟩ : ∃ y, p.A[x]? = some y := ⟨_, List.getElem?_eq_getElem hx.2⟩
@@ -812,7 +862,7 @@ theorem Here.stow (h : Here p α π st c) {x i q : Nat} (hp : p.stores x i q) : 
   have k₄ : z₁.holder = .frame (st.S.view c).top := k₄
   have hlf : isLeaf st.S.P (π q) := (hf.leaf hq).2 (leaf_of hl)
   have hst : Stowable st.S c (α x) (π q) := by
-    refine ⟨⟨z, hz, hza.trans ya, fun e => yo (Option.map_eq_none_iff.1 (h₂.symm.trans e)), h₄, fun hm' => ?_⟩, ⟨hlf, hf.frame (pframe_iff.1 hfq)⟩, ⟨hf.unheld hq hh, fun r hr pl hpl ho => ?_⟩, α i, [], ⟨z₁, hz₁, hza₁.trans ya₁, by rw [k₁, ym₁]; trivial, k₄⟩, ?_, by rw [hf.eff h.kernel hi hq]; exact hm⟩
+    refine ⟨⟨z, hz, hza.trans ya, fun e => yo (Option.map_eq_none_iff.1 (h₂.symm.trans e)), h₄, fun hm' => ?_⟩, ⟨hlf, hf.frame (pframe_iff.1 hfq)⟩, ⟨hf.unheld hq hh, fun r hr pl hpl ho => ?_⟩, α i, [], ⟨z₁, hz₁, hza₁.trans ya₁, by rw [k₁, ym₁]; trivial, k₄⟩, ?_, by rw [hf.eff h.kernel hi (fun hl => by have := hl.1; rw [hsolo] at this; cases this) hq]; exact hm⟩
     · obtain ⟨k, e₁, e₂, e₃⟩ := (h₆ _).1 hm'
       exact yq (hf.injP k e₂ q hq e₃ ▸ e₁)
     · by_cases hin : ∃ k < p.P.length, r = π k
@@ -835,24 +885,25 @@ theorem Here.stow (h : Here p α π st c) {x i q : Nat} (hp : p.stores x i q) : 
       rcases List.mem_cons.1 hm' with e | e
       · exact hne (hf.injA x hx.2 i hi.2 e)
       · cases e
-  refine ⟨hst.legal h.kernel h.lib h.above (unsyncedF _) (fun _ => by show 50 + α x % 50 < 100; have := Nat.mod_lt (α x) (show 0 < 50 by decide); omega), fun o w st' hs => ?_⟩
+  refine ⟨hst.legal h.kernel h.lib (h.above hsolo) (unsyncedF _) (fun _ => by show 50 + α x % 50 < 100; have := Nat.mod_lt (α x) (show 0 < 50 by decide); omega), fun o w st' hs => ?_⟩
   obtain ⟨hk', hL', htop, hfr, hlv, hab, hst'⟩ := h.next hs trivial
   obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
   have hS : st'.S = st.S.set (storeEff (st.S.view c) (α x) (π q)) := hS
   rw [PreservationAux.storeEff_eq (show (st.S.view c).A[α x]? = some z from hz)] at hS
   have hpr : p.stow x q = { p with A := p.A.set x { y with holder := .place q }, D := p.D.mapIdx fun k l => if k = q then l ++ [x] else l, I := p.I.set q .init } := by unfold Pat.stow; rw [hy]
   have hV := succ_install h.stored.1 hs
-  have cl : ∀ r < st'.S.P.length, ∀ a ∈ st'.S.D r, st'.S.flat.Active a := fun r hr a ha => by
-    obtain ⟨v, hv, va⟩ := hst'.2.2 r hr a ha
+  have cl : p.solo = true → ∀ r < st'.S.P.length, ∀ a ∈ st'.S.D r, st'.S.flat.Active a := fun hb r hr a ha => by
+    obtain ⟨v, hv, va⟩ := hst'.2.1.2 hb r hr a ha
     rw [hS]
     by_cases e : a = α x
     · subst e
       cases hz.symm.trans hv
       exact ⟨_, List.getElem?_set_self (lt_of_getElem? hz), va⟩
     · exact ⟨v, (List.getElem?_set_ne (Ne.symm e)).trans hv, va⟩
-  refine ⟨hs.2.2.2.2.2, ⟨?_, hk', hL', hlv, hab, hst'.1, hst'.2.1, cl⟩, hV.2.1 (ordinaryF _), hV.2.2.2⟩
+  have hsl : (p.stow x q).solo = p.solo := by rw [hpr]
+  refine ⟨hs.2.2.2.2.2, ⟨?_, hk', hL', hlv, by rw [hsl]; exact hab, hst'.1, ⟨hst'.2.1.1, by rw [hsl]; exact cl⟩, hst'.2.2⟩, hV.2.1 (ordinaryF _), hV.2.2.2⟩
   refine hf.touch hx hy hz (y' := { y with holder := .place q }) (z' := { z with holder := .place (π q) }) ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl⟩ hza id (fun _ => ⟨nofun, rfl⟩) (fun r e => by cases e; exact hq) (by rw [hS]; rfl) (by rw [hS]; rfl) hfr htop (by rw [hS]; rfl) (by rw [hS]; rfl)
-    (by rw [hpr]) (by rw [hpr]) (by rw [hpr]) (by rw [hpr]) (fun k hk hkl => ?_) (fun k hk => ?_) fun r hr hn a ha => ?_
+    (by rw [hpr]) (by rw [hpr]) (by rw [hpr]) (by rw [hpr]) hsl (fun e => by have := e.1; rw [hsolo] at this; cases this) (fun k hk hkl => ?_) (fun k hk => ?_) fun r hr hn a ha => ?_
   · rw [show st'.S.I (π k) = if π k = π q then .init else st.S.I (π k) by rw [hS]; rfl, show (p.stow x q).s.I k = (p.filled q).s.I k by rw [hpr]; rfl, filled_I hlenI hq]
     by_cases e : k = q
     · subst e; simp

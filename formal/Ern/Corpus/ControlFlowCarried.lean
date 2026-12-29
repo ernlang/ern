@@ -44,7 +44,7 @@ theorem Pat.lonely.at {p : Pat} {a b : Nat} (h : p.lonely a b) {k r : Nat} {y : 
 
 /-- The condition of an O4 from `a`, through the role `i`, to `b`, through the role `j`. -/
 def Pat.shifts (p : Pat) (i a j b : Nat) : Prop := (a < p.P.length ∧ b < p.P.length ∧ p.s.Usable a ∧ p.s.Usable b) ∧ (p.Inner i ∧ p.Inner j ∧ Grounds p.s .modify a i ∧ Grounds p.s .modify b j) ∧ SameShape p.P a b ∧ (∀ l ∈ footprint p.P a, p.s.I l = .init) ∧
-  (∀ l ∈ footprint p.P b, p.s.I l ≠ .init) ∧ ¬ OwnedIn p.P a b ∧ ¬ overlap p.P a b ∧ p.lonely a b ∧ ∀ k < p.A.length, p.s.ExercisableAt k .modify → p.ext ≤ k
+  (∀ l ∈ footprint p.P b, p.s.I l ≠ .init) ∧ ¬ OwnedIn p.P a b ∧ ¬ overlap p.P a b ∧ p.lonely a b ∧ (p.solo = true ∨ p.s.pframe a = some 1) ∧ ∀ k < p.A.length, p.s.ExercisableAt k .modify → p.ext ≤ k
 
 instance (p : Pat) (i a j b : Nat) : Decidable (p.shifts i a j b) := by unfold Pat.shifts; infer_instance
 
@@ -73,7 +73,7 @@ theorem Fit.bearing (h : Fit p α π st.S c) {q : Nat} (hq : q < p.P.length) {x 
 /-- **The O4 is legal** (S1 §63.1–9), towards a place of the current frame, or towards a place that outlives what the value rests on. -/
 theorem Here.shift_legal (h : Here p α π st c) {i a j b : Nat} (hp : p.shifts i a j b) (hfar : p.s.pframe b = some 1 ∨ ∀ k < p.A.length, p.bears a k → EffAnchorOKC st.S (α k) (st.S.flat.pframe (π b))) :
     Legal c (.transfer (α i) (π a) (α j) (π b) : Demand Θf) st := by
-  obtain ⟨⟨ha, hb, hua, hub⟩, ⟨hi, hj, hga, hgb⟩, hsh, hin, hbl, hap, hov, hal, hext⟩ := hp
+  obtain ⟨⟨ha, hb, hua, hub⟩, ⟨hi, hj, hga, hgb⟩, hsh, hin, hbl, hap, hov, hal, hnear, hext⟩ := hp
   have hf := h.fit
   have hk := h.kernel
   have hia : st.S.flat.Usable (π a) := hf.usable h.live hua
@@ -92,7 +92,10 @@ theorem Here.shift_legal (h : Here p α π st c) {i a j b : Nat} (hp : p.shifts 
     · obtain ⟨k, hk', rfl, hgk⟩ := hf.goes hk ha hq hg
       rcases hfar with hfar | hfar
       · rw [hf.frame (pframe_iff.1 hfar)]
-        exact h.above.anchor hk (carried_active hk hq hx)
+        rcases hnear with hnear | hnear
+        · exact (h.above hnear).anchor hk (carried_active hk hq hx)
+        · rw [← hf.frame (pframe_iff.1 hnear), ← goes_frame hk hq hg]
+          exact carried_ordered hk hq hx
       · obtain ⟨t, ht, rfl, hbt⟩ := hf.bearing hk' hx
         exact hfar t ht ⟨k, hk', hgk, hbt⟩
     · exfalso
@@ -173,7 +176,7 @@ theorem image_moves (hf : Fit p α π st.S c) (hk : KInvCA st.S) {a b : Nat} (ha
 theorem Here.shift (h : Here p α π st c) {i a j b : Nat} (hp : p.shifts i a j b) (hs : Succ c (.transfer (α i) (π a) (α j) (π b) : Demand Θf) st o w st') :
     w = (.normal, none) ∧ Here (p.shift a b) α π st' c ∧ (∀ k ∈ footprint p.P a, ∀ l, Access.corr p.P a b k = some l → st'.V (π l) = st.V (π k)) ∧ (∀ k ∈ footprint p.P a, st'.V (π k) = none) ∧
       ∀ l, (∀ k ∈ footprint p.P a, l ≠ π k) → (∀ k ∈ footprint p.P b, l ≠ π k) → st'.V l = st.V l := by
-  obtain ⟨⟨ha, hb, hua, hub⟩, ⟨hi, hj, hga, hgb⟩, hsh, hin, hbl, hap, hov, hal, hext⟩ := hp
+  obtain ⟨⟨ha, hb, hua, hub⟩, ⟨hi, hj, hga, hgb⟩, hsh, hin, hbl, hap, hov, hal, hnear, hext⟩ := hp
   have hf := h.fit
   have hk := h.kernel
   have hw : WF3 st.S.flat := hk.1.1.2
@@ -182,9 +185,9 @@ theorem Here.shift (h : Here p α π st c) {i a j b : Nat} (hp : p.shifts i a j 
   have hS : st'.S = st.S.set (transferEff (st.S.view c) (π a) (π b)) := hS
   have hV := (succ_transfer hk hs).1
   have hreg := fun {q l} (hq : q < p.P.length) => hf.region hk hq (l := l)
-  refine ⟨hs.2.2.2.2.2, ⟨?_, hk', hL', hlv, hab, hst.1, hst.2.1, fun r hr x hx => ?_⟩, fun k hk₁ l hl => ?_, fun k hk₁ => hV.2.1 _ ((hreg ha).2 ⟨k, hk₁, rfl⟩), fun l h₁ h₂ => hV.2.2 l (fun hl => ?_) fun hl => ?_⟩
+  refine ⟨hs.2.2.2.2.2, ⟨?_, hk', hL', hlv, hab, hst.1, ⟨hst.2.1.1, fun hb r hr x hx => ?_⟩, hst.2.2⟩, fun k hk₁ l hl => ?_, fun k hk₁ => hV.2.1 _ ((hreg ha).2 ⟨k, hk₁, rfl⟩), fun l h₁ h₂ => hV.2.2 l (fun hl => ?_) fun hl => ?_⟩
   rotate_left
-  · obtain ⟨y, hy, ya⟩ := hst.2.2 r hr x hx
+  · obtain ⟨y, hy, ya⟩ := hst.2.1.2 hb r hr x hx
     exact ⟨_, by rw [hS]; exact (transfer_A_get (st.S.view c) _ _ x).trans (by rw [show (st.S.view c).A[x]? = some y from hy]; rfl), by dsimp only; split <;> exact ya⟩
   · refine hV.1 _ ((hreg ha).2 ⟨k, hk₁, rfl⟩) _ ?_
     rw [(hf.corr hk ha hb _ k (Nat.lt_succ_self _) (region_lt hk₁)).1, hl]; rfl
@@ -209,6 +212,21 @@ theorem Here.shift (h : Here p α π st c) {i a j b : Nat} (hp : p.shifts i a j 
     have hpart : ∀ r q, partOf (p.shift a b).P r q ↔ partOf p.P r q := fun r q => by unfold partOf; rw [lp, hchP]
     have hleaf : ∀ q, isLeaf (p.shift a b).P q ↔ isLeaf p.P q := fun q => by unfold isLeaf; rw [lp]; simp only [hparP]
     have hin' : ∀ i, (p.shift a b).Inner i ↔ p.Inner i := fun i => by unfold Pat.Inner; rw [la]; exact Iff.rfl
+    have lent : ∀ {i}, p.Lent i → (p.shift a b).Lent i := fun {i} hl => by
+      refine ⟨hl.1, ?_⟩
+      have h₁ := hl.2
+      rw [hPA]
+      cases hy : p.A[i]? with
+      | none => rw [hy] at h₁; exact h₁
+      | some y =>
+        rw [hy] at h₁
+        obtain ⟨k₁, n, k₂, k₃⟩ := h₁
+        cases hh : y.holder with
+        | place => rw [hh] at k₂; cases k₂
+        | frame f =>
+          have : ¬ heldIn p.P a y.holder := by rw [hh]; exact id
+          simp only [Option.map_some, ite_eq_right this]
+          exact ⟨k₁, n, k₂, k₃⟩
     have husb : ∀ q, st'.S.flat.Usable q → st.S.flat.Usable q := fun q hq => by
       have : (transferEff st.S.flat (π a) (π b)).Usable q := by rw [hS] at hq; exact hq
       exact transfer_usable_back hw (hf.usable h.live hua) this
@@ -239,6 +257,14 @@ theorem Here.shift (h : Here p α π st c) {i a j b : Nat} (hp : p.shifts i a j 
         obtain ⟨h₁, y, hy, ya⟩ := hf.extern i hi
         refine ⟨by rw [la]; exact h₁, _, by show st'.S.A[_]? = _; rw [hSA, show st.S.A[α i]? = some y from hy]; rfl, ?_⟩
         dsimp only; split <;> exact ya
+      base := fun hb o ho i hi => by
+        have e : st'.S.flat.ancs = st.S.flat.ancs := ancs_same fun b => by
+          show (st'.S.A[b]?).bind _ = (st.S.A[b]?).bind _
+          rw [hSA b]
+          cases st.S.A[b]? with
+          | none => rfl
+          | some y => simp only [Option.map_some, Option.bind_some]; split <;> rfl
+        rw [e]; exact hf.base hb o ho i ((hin' i).1 hi)
       row := by
         intro i y' hi hy'
         rw [hPA] at hy'
@@ -249,7 +275,7 @@ theorem Here.shift (h : Here p α π st c) {i a j b : Nat} (hp : p.shifts i a j 
         have ya : y.active = true := by split at ya <;> exact ya
         obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆⟩ := hr ya
         obtain ⟨h₇, h₈⟩ := image_moves hf hk ha hb (fun r e => hf.holders i r y hi hy e) h₄
-        have h₇ : heldIn st.S.P (π a) z.holder ↔ heldIn p.P a y.holder := h₇.trans ⟨fun h => h.elim id fun ⟨n, e, hn, _⟩ => absurd (h₃ n e) hn, .inl⟩
+        have h₇ : heldIn st.S.P (π a) z.holder ↔ heldIn p.P a y.holder := h₇.trans ⟨fun h => h.elim id fun ⟨n, e, hn, h⟩ => ((h₃ n e).elim (fun e => absurd e hn) fun ⟨_, f, e⟩ => by rw [e] at h; exact h.elim), .inl⟩
         rw [htop, la, lp]
         by_cases e : heldIn p.P a y.holder
         · rw [ite_eq_left e, ite_eq_left (h₇.2 e)]
@@ -386,7 +412,7 @@ theorem Here.shift (h : Here p α π st c) {i a j b : Nat} (hp : p.shifts i a j 
         have ya : y.active = true := by split at ya <;> exact ya
         obtain ⟨h₁, h₂, h₃⟩ := hf.shut b' y hy ya fun i hi => hn i ((hin' i).2 hi)
         rw [ite_eq_right (still h₃), htop, lp]
-        exact ⟨fun x hx i hi => h₁ x hx i ((hin' i).1 hi), h₂, h₃⟩
+        exact ⟨fun x hx i hi e => lent (h₁ x hx i ((hin' i).1 hi) e), h₂, h₃⟩
       apart := by
         intro r z' hz' hn
         rw [hSP] at hz'
@@ -394,7 +420,7 @@ theorem Here.shift (h : Here p α π st c) {i a j b : Nat} (hp : p.shifts i a j 
         rw [lp] at hn ⊢
         obtain ⟨h₁, h₂, h₃⟩ := hf.apart r z hz hn
         rw [ite_eq_right (still h₂), htop]
-        refine ⟨h₁, h₂, fun x hx i hi => h₃ x ?_ i ((hin' i).1 hi)⟩
+        refine ⟨h₁, h₂, fun x hx i hi e => lent (h₃ x ?_ i ((hin' i).1 hi) e)⟩
         obtain ⟨-, hx | ⟨t, ht, hc, -⟩⟩ := ((succ_transfer hk hs).2.2.2 r x).1 hx
         · exact hx
         · obtain ⟨t, rfl, hp⟩ := (hf.part hk ha).1 ht

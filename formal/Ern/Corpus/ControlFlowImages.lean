@@ -445,7 +445,7 @@ theorem Fit.via (h : Fit p α π S c) (hk : KInvCA S) {m : Mode} : ∀ {R : List
     refine .held h₁ (h₂.trans ya) (by rw [k₁]; exact hm) k₄ (h.via hk hv fun x hx => hin x (.tail _ hx)) fun l hl' => ?_
     obtain ⟨k, hk', rfl⟩ := (h.region hk hq).1 hl'
     show Access.Allows (effective S.flat (α b) (π k)) m
-    rw [h.eff hk (hin b (.tail _ (.head _))) (region_lt hk')]; exact hl k hk'
+    rw [h.eff_own hk hv.exercisable (hin b (.tail _ (.head _))) (region_lt hk')]; exact hl k hk'
 
 /-- The witness reads roles of the pattern. -/
 def _root_.Ern.ControlFlow.Use.inside (p : Pat) (u : Use) : Prop := (∀ x ∈ u.need.auth :: u.route, p.Inner x) ∧ match u.need with
@@ -464,7 +464,7 @@ theorem Fit.agrees (h : Fit p α π S c) (hk : KInvCA S) {ν : Nat → Nat} {u :
     obtain ⟨q, hq', rfl⟩ := List.mem_map.1 hq
     obtain ⟨k, hk', rfl⟩ := (h.region hk (hx q hq')).1 hl
     show Access.Allows (effective S.flat (α a) (π k)) m
-    rw [h.eff hk (hin a (.head _)) (region_lt hk')]; exact h₂ q hq' k hk'
+    rw [h.eff_own hk h₁.exercisable (hin a (.head _)) (region_lt hk')]; exact h₂ q hq' k hk'
   | holder a =>
     obtain ⟨y, hy, ya⟩ := hx
     have hu : OptP (p.s.A[a]?) (fun y => HeldVia p.s y.holder R) False := hu
@@ -477,8 +477,8 @@ theorem Fit.agrees (h : Fit p α π S c) (hk : KInvCA S) {ν : Nat → Nat} {u :
     have hu : HeldVia p.s y.holder R := hu
     cases hh : y.holder with
     | frame n =>
-      rw [hh] at k₄ hu; obtain rfl := k₃ n hh
-      obtain ⟨-, rfl⟩ := hu
+      rw [hh] at k₄ hu
+      obtain ⟨rfl, rfl⟩ := hu
       rw [show z.holder = .frame (S.view c).top from k₄]; exact ⟨rfl, rfl⟩
     | place q =>
       rw [hh] at k₄ hu
@@ -491,7 +491,7 @@ theorem Fit.agrees (h : Fit p α π S c) (hk : KInvCA S) {ν : Nat → Nat} {u :
         refine ⟨h.via hk g₁ fun x hx => hin x (.tail _ hx), fun l hl => ?_⟩
         obtain ⟨k, hk', rfl⟩ := (h.region hk hq).1 hl
         show Access.Allows (effective S.flat (α b) (π k)) .modify
-        rw [h.eff hk (hin b (.tail _ (.head _))) (region_lt hk')]; exact g₂ k hk'
+        rw [h.eff_own hk g₁.exercisable (hin b (.tail _ (.head _))) (region_lt hk')]; exact g₂ k hk'
 
 /-- The request of the head respects the role `r`, on the pattern, by the routes `Rs`. -/
 def Pat.spares (p : Pat) (e : Names) (h : Head Θ X) (Rs : Routes) (r : Nat) : Prop := Disciplined r p.s (look e) (.head h) Rs ∧ r < p.A.length ∧ plainHead h = true ∧ OptP ((Ask.head h).uses (look e) Rs) (fun us => ∀ u ∈ us, u.inside p) False ∧

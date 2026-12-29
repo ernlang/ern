@@ -69,10 +69,10 @@ theorem Fit.framed_role (h : Fit p α π st.S c) {k : Nat} (hk : k < p.P.length)
 
 /-! ## What survives (S1 §73.4) -/
 
-/-- The role survives the frame: it is external, or a place that is not of the frame holds it. -/
+/-- The role survives the frame: it is external, or a place that is not of the frame holds it, or it is a yielded one. -/
 def Pat.outlasts (p : Pat) (i : Nat) : Prop := i < p.ext ∨ ∃ y ∈ p.A[i]?, y.active = true ∧ match y.holder with
   | .place k => p.s.pframe k ≠ some 1
-  | .frame _ => False
+  | .frame n => p.solo = false ∧ n ≠ 1
 
 instance (p : Pat) (i : Nat) : Decidable (p.outlasts i) := by
   unfold Pat.outlasts
@@ -82,7 +82,7 @@ instance (p : Pat) (i : Nat) : Decidable (p.outlasts i) := by
   | some y =>
     refine @decidable_of_iff _ (y.active = true ∧ match y.holder with
       | .place k => p.s.pframe k ≠ some 1
-      | .frame _ => False) ⟨fun h => ⟨y, rfl, h⟩, fun ⟨_, e, h⟩ => by cases e; exact h⟩ (@instDecidableAnd _ _ _ ?_)
+      | .frame n => p.solo = false ∧ n ≠ 1) ⟨fun h => ⟨y, rfl, h⟩, fun ⟨_, e, h⟩ => by cases e; exact h⟩ (@instDecidableAnd _ _ _ ?_)
     split <;> infer_instance
 
 /-- The holder of an active authority is live after the O7 exactly if it is another frame, or a place that is not of the frame. -/
@@ -139,10 +139,15 @@ theorem Fit.outlasts (h : Fit p α π st.S c) (hk : KInvCA st.S) {f : Nat} {rest
     rw [hy]
     cases hh : y.holder with
     | frame n =>
-      rw [hh] at h₄; obtain rfl := h₃ n hh
-      have h₄ : z.holder = .frame (st.S.view c).top := h₄
-      refine ⟨fun h' => absurd htop (h'.1 _ h₄), fun h' => h'.elim (fun h' => absurd h' hx) ?_⟩
-      rintro ⟨_, e, -, h'⟩; cases e; rw [hh] at h'; exact h'.elim
+      rw [hh] at h₄
+      by_cases hn : n = 1
+      · subst hn
+        have h₄ : z.holder = .frame (st.S.view c).top := h₄
+        refine ⟨fun h' => absurd htop (h'.1 _ h₄), fun h' => h'.elim (fun h' => absurd h' hx) ?_⟩
+        rintro ⟨_, e, -, h'⟩; cases e; rw [hh] at h'; exact absurd rfl h'.2
+      · obtain ⟨hs, f', e⟩ := (h₃ n hh).resolve_left hn
+        have h₄ : z.holder ≠ .frame (st.S.view c).top := by simpa [Image, hn] using h₄
+        exact ⟨fun _ => .inr ⟨y, rfl, ya, by rw [hh]; exact ⟨hs, hn⟩⟩, fun _ => ⟨fun g e' eg => h₄ (by rw [e', eg, htop]), fun r e' => by rw [e] at e'; cases e'⟩⟩
     | place k =>
       rw [hh] at h₄
       have h₄ : z.holder = .place (π k) := h₄
@@ -196,13 +201,13 @@ theorem Fit.first (h : Fit p α π st.S c) (hk : KInvCA st.S) {f : Nat} {rest : 
 /-! ## The legality of the O7 (S1 §73) -/
 
 /-- **The O7 of a callee is legal**, if no content of its frame owes its end. -/
-theorem Here.exits (h : Here p α π st c) {f g : Nat} {rest : List Nat} (hstk : st.S.stk c = f :: g :: rest) (hd : ∀ k < p.P.length, p.s.pframe k = some 1 → isLeaf p.P k → st.V (π k) ≠ some 49) : Legal c (.exit : Demand Θf) st := by
+theorem Here.exits (h : Here p α π st c) (hsolo : p.solo = true) {f g : Nat} {rest : List Nat} (hstk : st.S.stk c = f :: g :: rest) (hd : ∀ k < p.P.length, p.s.pframe k = some 1 → isLeaf p.P k → st.V (π k) ≠ some 49) : Legal c (.exit : Demand Θf) st := by
   have hk := h.kernel
   have hf := h.fit
   have hw : WF3 st.S.flat := hk.1.1.2
   have htop : (st.S.view c).top = f := SC.view_top hstk
   have hcall : (st.S.stk c).tail ≠ [] := by rw [hstk]; nofun
-  refine exit_legal hk h.lib hstk (last_of_greatest (greatest_alone hk hstk h.alone)) (fun j z h' hz za zo zh hne => ?_) (fun q hq hp l hl => ⟨?_, unpinnedF l⟩) fun q _ hq => ?_
+  refine exit_legal hk h.lib hstk (last_of_greatest (greatest_alone hk hstk (h.alone hsolo))) (fun j z h' hz za zo zh hne => ?_) (fun q hq hp l hl => ⟨?_, unpinnedF l⟩) fun q _ hq => ?_
   · rcases inside_or p α j with ⟨i, hi, rfl⟩ | hout
     · obtain ⟨y, hy⟩ : ∃ y, p.A[i]? = some y := ⟨_, List.getElem?_eq_getElem hi.2⟩
       obtain ⟨z', hz', hza, hrow⟩ := hf.row i y hi.1 hy
@@ -210,7 +215,7 @@ theorem Here.exits (h : Here p α π st c) {f g : Nat} {rest : List Nat} (hstk :
       obtain ⟨-, -, h₃, h₄, -⟩ := hrow (hza.symm.trans za)
       cases hh : y.holder with
       | frame n =>
-        rw [hh, zh] at h₄; obtain rfl := h₃ n hh
+        rw [hh, zh] at h₄; obtain rfl := (h₃ n hh).resolve_right fun h => by rw [hsolo] at h; cases h.1
         have h₄ : Holder.frame h' = .frame (st.S.view c).top := h₄
         exact absurd (Holder.frame.inj h₄) (by rw [htop]; exact hne)
       | place k => rw [hh, zh] at h₄; cases (show Holder.frame _ = .place _ from h₄)
@@ -219,7 +224,7 @@ theorem Here.exits (h : Here p α π st c) {f g : Nat} {rest : List Nat} (hstk :
         have : st.S.flat.org j = some t := by unfold S3.org; rw [show st.S.flat.A[j]? = some z from hz]; exact ht
         rw [show st.S.flat.ancs j = t :: st.S.flat.ancs t from chain_cons this (hw.origins j z t hz ht)]; exact .head _
       have hat : st.S.flat.Active t := (hk.1.2.1.1.2.1 j z t hz ht).elim fun v hv => ⟨v, hv.1, hv.2.2.2 za⟩
-      exact ⟨t, hm, hf.outside_survives hk hstk nofun hat (hf.outside_chain hk _ j (Nat.lt_succ_self _) ⟨z, hz, za⟩ hout t hm)⟩
+      exact ⟨t, hm, hf.outside_survives hk hstk nofun hat (hf.outside_chain hsolo hk _ j (Nat.lt_succ_self _) ⟨z, hz, za⟩ hout t hm)⟩
   · obtain ⟨k, hk', rfl, -⟩ := hf.framed (by rw [htop]; exact pframe_iff.1 hp)
     obtain ⟨t, ht, rfl⟩ := (hf.region hk hk').1 hl
     exact hf.pins t (region_lt ht)
@@ -274,7 +279,7 @@ theorem exit_facts (hk : KInvCA st.S) (hs : Succ c (.exit : Demand Θf) st o w s
       exact h₃ ((hus l).2 ⟨h₂, hl h₁ h₂⟩)
 
 /-- What is no role is the same after the O7 (S1 §73). -/
-theorem Here.exit_spares (h : Here p α π st c) (hs : Succ c (.exit : Demand Θf) st o w st') {f g : Nat} {rest : List Nat} (hstk : st.S.stk c = f :: g :: rest) : Spares p α π st st' := by
+theorem Here.exit_spares (h : Here p α π st c) (hsolo : p.solo = true) (hs : Succ c (.exit : Demand Θf) st o w st') {f g : Nat} {rest : List Nat} (hstk : st.S.stk c = f :: g :: rest) : Spares p α π st st' := by
   have hk := h.kernel
   have hf := h.fit
   have htop : (st.S.view c).top = f := SC.view_top hstk
@@ -297,12 +302,12 @@ theorem Here.exit_spares (h : Here p α π st c) (hs : Succ c (.exit : Demand Θ
       have hso : (st.S.view c).org b = some t := by unfold S3.org; rw [show (st.S.view c).A[b]? = some y from hy]; exact hyo
       have hanc : (st.S.view c).ancs b = t :: (st.S.view c).ancs t := chain_cons hso (hk.1.1.2.origins b y t hy hyo)
       have hm : t ∈ st.S.flat.ancs b := show t ∈ (st.S.view c).ancs b by rw [hanc]; exact .head _
-      have hst := hf.outside_survives hk hstk nofun hat (hf.outside_chain hk _ b (Nat.lt_succ_self _) ⟨y, hy, ya⟩ ho t hm)
+      have hst := hf.outside_survives hk hstk nofun hat (hf.outside_chain hsolo hk _ b (Nat.lt_succ_self _) ⟨y, hy, ya⟩ ho t hm)
       show { y with origin := firstSurv _ _ _ } = y
       rw [hanc]; unfold firstSurv; rw [List.find?_cons_of_pos (by simpa using hst), ← hyo]
   · rw [hD]
     refine (List.map_congr_left fun x hx => ?_).trans (List.map_id' _)
-    have hst := hf.outside_survives hk hstk nofun (h.pinned.2 r hr x hx) fun i hi => (hf.apart r _ (List.getElem?_eq_getElem hr) hn).2.2 x hx i hi
+    have hst := hf.outside_survives hk hstk nofun (h.pinned.2 hsolo r hr x hx) fun i hi e => Pat.unlent hsolo i ((hf.apart r _ (List.getElem?_eq_getElem hr) hn).2.2 x hx i hi e)
     unfold firstSurv
     rw [List.find?_cons_of_pos (by simpa using hst)]; rfl
   · obtain ⟨k, hk', e, -⟩ := hf.framed (by rw [htop]; exact hfr)
@@ -364,7 +369,7 @@ def Pat.chosen (p q : Pat) (ia : List Nat) : Prop := ∀ j < q.A.length, ia.getD
 instance (p q : Pat) (ia : List Nat) : Decidable (p.chosen q ia) := by unfold Pat.chosen; infer_instance
 
 /-- **What remains of the pattern `p` after the O7** is the pattern `q`: its places are the first ones, which are not of the frame, and its authority `j` is the role `ia[j]`. The new roles are listed, so none of the authorities that survive is hidden; a temporary one of the callee is not public, and is not in `q`. -/
-def Pat.departs (p q : Pat) (ia : List Nat) : Prop := p.chosen q ia ∧ p.leavesSites q ∧ p.leavesRows q ia ∧ p.leavesDeps q ia
+def Pat.departs (p q : Pat) (ia : List Nat) : Prop := (p.solo = true ∧ q.solo = true) ∧ p.chosen q ia ∧ p.leavesSites q ∧ p.leavesRows q ia ∧ p.leavesDeps q ia
 
 instance (p q : Pat) (ia : List Nat) : Decidable (p.departs q ia) := by unfold Pat.departs; infer_instance
 
@@ -403,7 +408,7 @@ theorem entry_usable {S : SC} (hk : KInvCA S) {c : Nat} {ps : List Nat} (hc : S.
 /-- **The state after the O7 contains the pattern that remains** (S1 §73). -/
 theorem Here.leave (h : Here p α π st c) (hs : Succ c (.exit : Demand Θf) st o w st') {f g : Nat} {rest : List Nat} (hstk : st.S.stk c = f :: g :: rest) {ia : List Nat} (hp : p.departs q ia) :
     Fit q (fun j => α (ia.getD j 0)) π (entry st'.S c []) c := by
-  obtain ⟨h₁, ⟨⟨h₂, h₃⟩, h₄⟩, ⟨h₅, h₆, h₇, h₁₀⟩, h₉⟩ := hp
+  obtain ⟨⟨hsolo, hsq⟩, h₁, ⟨⟨h₂, h₃⟩, h₄⟩, ⟨h₅, h₆, h₇, h₁₀⟩, h₉⟩ := hp
   have hk := h.kernel
   have hf := h.fit
   have hw : WF3 st.S.flat := hk.1.1.2
@@ -440,6 +445,7 @@ theorem Here.leave (h : Here p α π st c) (hs : Succ c (.exit : Demand Θf) st 
     | none => rw [hyo] at ya'; exact ⟨y, hy, ya', hsv, rfl, rfl, rfl, fun _ => hyo, fun t e => by rw [hyo] at e; cases e⟩
     | some t => rw [hyo] at ya'; exact ⟨y, hy, ya', hsv, rfl, rfl, rfl, fun e => (by rw [hyo] at e; cases e), fun _ _ => rfl⟩
   exact {
+    base := fun hb => by rw [hsq] at hb; cases hb
     down := ⟨fun i x hx => h₇ i (by unfold S3.org at hx; obtain ⟨y, hy, -⟩ := Option.bind_eq_some_iff.1 hx; exact lt_of_getElem? hy) x hx, fun r t e => hf.down.2 r t (by rw [← hpar (parent_in e)]; exact e)⟩
     lenA := fun j hj => by
       have : (entry st'.S c []).A.length = st'.S.A.length := by show (mapI _ 0 st'.S.A ++ []).length = _; simp [length_mapI]
@@ -488,7 +494,7 @@ theorem Here.leave (h : Here p α π st c) (hs : Succ c (.exit : Demand Θf) st 
           · omega
           · cases hz.symm.trans e
             cases hh : z.holder with
-            | frame => rw [hh] at h'; exact h'.elim
+            | frame => rw [hh] at h'; have := h'.1; rw [hsolo] at this; cases this
             | place k => exact ⟨k, rfl⟩
         obtain ⟨k, hh⟩ := hpl
         have himg : Image π ((entry st'.S c []).view c).top y.holder zS.holder := by rw [m₃, hh]; rw [hh] at k₄; exact k₄
@@ -501,7 +507,7 @@ theorem Here.leave (h : Here p α π st c) (hs : Succ c (.exit : Demand Θf) st 
           have k₂ : zS.origin = none := k₂
           cases hyo : y.origin with
           | some => rw [hyo] at n₂; exact n₂.elim
-          | none => rw [k₂]; exact ⟨k₁.trans m₂.symm, k₂, hfr, himg, nofun, hfp⟩
+          | none => rw [k₂]; exact ⟨k₁.trans m₂.symm, k₂, fun n e => .inl (hfr n e), himg, nofun, hfp⟩
         | some t₀ =>
           rw [hzo] at n₂ k₂
           have k₂ : zS.origin = some (α t₀) := k₂
@@ -512,7 +518,7 @@ theorem Here.leave (h : Here p α π st c) (hs : Succ c (.exit : Demand Θf) st 
             obtain ⟨a₁, a₂⟩ := n₂
             obtain ⟨a₃, -⟩ := hf.first hk hstk nofun _ _ (Nat.lt_succ_self _) g₁ ⟨z, hz, za⟩ _ a₂
             rw [k₂]
-            exact ⟨k₁.trans m₂.symm, a₃, hfr, himg, fun o' e => by cases e; exact a₁, hfp⟩
+            exact ⟨k₁.trans m₂.symm, a₃, fun n e => .inl (hfr n e), himg, fun o' e => by cases e; exact a₁, hfp⟩
     spot := fun k r hr => by
       have hk₀ := lt_of_getElem? hr
       obtain ⟨y, e₁, e₂, e₃, e₄, e₅, e₆, -⟩ := at' hk₀
@@ -570,7 +576,7 @@ theorem Here.leave (h : Here p α π st c) (hs : Succ c (.exit : Demand Θf) st 
         have hsv : Survives (st.S.view c) (st.S.view c).F.tail (α i) := (hf.outlasts hk hstk nofun fun hie => by
           obtain ⟨y, hy⟩ : ∃ y, p.A[i]? = some y := ⟨_, List.getElem?_eq_getElem (d₂ i hi)⟩
           obtain ⟨z, hz, hza, -⟩ := hf.row i y hie hy
-          obtain ⟨v, hv, va⟩ := h.pinned.2 _ hr _ hx
+          obtain ⟨v, hv, va⟩ := h.pinned.2 hsolo _ hr _ hx
           cases (show st.S.A[α i]? = some v from hv).symm.trans hz
           exact ⟨y, hy, hza.symm.trans va⟩).2 (g₁ i hi).1
         unfold firstSurv
@@ -601,7 +607,7 @@ theorem Here.leave (h : Here p α π st c) (hs : Succ c (.exit : Demand Θf) st 
         | some t₀ =>
           rw [e₅ t₀ hyo] at ht
           obtain ⟨a₁, a₂⟩ := h₁ j hj.2
-          exact hf.outside_chain hk _ b (Nat.lt_succ_self _) ⟨y, hy, ya⟩ hout t (firstSurv_some ht).1 (ia.getD j 0) ⟨(h₆ j hj.2 hj.1).1, a₁⟩ e
+          exact (hf.outside_chain hsolo hk _ b (Nat.lt_succ_self _) ⟨y, hy, ya⟩ hout t (firstSurv_some ht).1 (ia.getD j 0) ⟨(h₆ j hj.2 hj.1).1, a₁⟩ e).elim
       · have hl := hw.holders b y hy ya
         rw [← e₃, e, etop] at hl
         exact Nat.lt_irrefl _ (hw.frames.2.2 _ hl)
@@ -637,9 +643,9 @@ theorem Here.leave (h : Here p α π st c) (hs : Succ c (.exit : Demand Θf) st 
         rw [n₂] at hi'; cases hi'
       · have hn' : ∀ k < p.P.length, r ≠ π k := fun k hk e => hin ⟨k, hk, e⟩
         obtain ⟨-, n₂, n₃⟩ := hf.apart r z hz hn'
-        refine ⟨hne, fun k hk₀ => n₂ k (hlen hk₀), fun x hx j hj => ?_⟩
-        rw [(eC _ (by rw [hP]; exact hr)).2.1, ((h.exit_spares hs hstk).cells r hr hn').1] at hx
-        exact n₃ x hx _ ⟨(h₆ j hj.2 hj.1).1, (h₁ j hj.2).1⟩ }
+        refine ⟨hne, fun k hk₀ => n₂ k (hlen hk₀), fun x hx j hj e => ?_⟩
+        rw [(eC _ (by rw [hP]; exact hr)).2.1, ((h.exit_spares hsolo hs hstk).cells r hr hn').1] at hx
+        exact absurd (n₃ x hx _ ⟨(h₆ j hj.2 hj.1).1, (h₁ j hj.2).1⟩ e) (Pat.unlent hsolo _) }
 
 end
 

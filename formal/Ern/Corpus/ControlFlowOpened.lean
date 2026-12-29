@@ -184,7 +184,16 @@ theorem Fit.extend {p : Pat} {α π : Nat → Nat} {S S' : SC} {c : Nat} (h : Fi
     rcases Nat.lt_or_ge p.A.length p.ext with h' | h'
     · exact absurd (h.extern p.A.length h').1 (Nat.lt_irrefl _)
     · exact h'
+  have lent : ∀ {i}, i < p.A.length → p.Lent i → (p.extend hd s).Lent i := fun hi hl => ⟨hl.1, by rw [olda hi]; exact hl.2⟩
+  have anc : ∀ {b}, b < S.A.length → S'.flat.ancs b = S.flat.ancs b := fun hb =>
+    ancs_prefix (t := S.flat) (t' := S'.flat) (fun i hi => by unfold S3.org; rw [show S'.flat.A[i]? = S.flat.A[i]? from oldA hi]) hb
   exact {
+    base := fun hb o ho i hi => by
+      obtain ⟨h₃, -⟩ := h.extern o ho
+      rw [onto_old h₃, anc (h.lenA o h₃)]
+      rcases old_or_new p.A.length i with h' | ⟨j, rfl⟩
+      · rw [onto_old h']; exact h.base hb o ho i ⟨hi.1, h'⟩
+      · rw [onto_new]; intro hm; have := chain_lt hm; have := h.lenA o h₃; omega
     down := ⟨fun i x hx => (by
         unfold S3.org at hx
         obtain ⟨y, hy, hx⟩ := Option.bind_eq_some_iff.1 hx
@@ -229,7 +238,7 @@ theorem Fit.extend {p : Pat} {α π : Nat → Nat} {S S' : SC} {c : Nat} (h : Fi
       · rw [newa] at hy
         obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.1 hy
         have htl : t < s.length := by have := List.mem_of_getElem? ht; unfold tops at this; exact List.mem_range.1 (List.mem_filter.1 this).1
-        refine ⟨⟨.modify, none, footprint (grafts S.P hd' s) (S.P.length + t), hd', true⟩, by rw [onto_new, newA, ht]; rfl, rfl, fun _ => ⟨rfl, rfl, h₁, im h₂ hi, nofun, fun l => ?_⟩⟩
+        refine ⟨⟨.modify, none, footprint (grafts S.P hd' s) (S.P.length + t), hd', true⟩, by rw [onto_new, newA, ht]; rfl, rfl, fun _ => ⟨rfl, rfl, fun n e => .inl (h₁ n e), im h₂ hi, nofun, fun l => ?_⟩⟩
         have := hsites.region hdown (q := p.P.length + t) (by rw [grafts_len]; omega) (l := l)
         rw [onto_new] at this
         exact this.trans ⟨fun ⟨k, m₁, m₂⟩ => ⟨k, m₁, region_lt m₁, m₂⟩, fun ⟨k, m₁, _, m₂⟩ => ⟨k, m₁, m₂⟩⟩
@@ -328,7 +337,7 @@ theorem Fit.extend {p : Pat} {α π : Nat → Nat} {S S' : SC} {c : Nat} (h : Fi
       obtain ⟨k₁, k₂, k₃⟩ := h.shut b y hy ya ho
       refine ⟨fun x hx i hi e => ?_, by rw [htop]; exact k₂, fun q hq e => ?_⟩
       · rcases old_or_new p.A.length i with h' | ⟨j, rfl⟩
-        · rw [onto_old h'] at e; exact k₁ x hx i ⟨hi.1, h'⟩ e
+        · rw [onto_old h'] at e; exact lent h' (k₁ x hx i ⟨hi.1, h'⟩ e)
         · rw [onto_new] at e; have := hw.origins b y x hy hx; omega
       · rcases old_or_new p.P.length q with h' | ⟨j, rfl⟩
         · rw [onto_old h'] at e; exact k₃ q h' e
@@ -356,7 +365,7 @@ theorem Fit.extend {p : Pat} {α π : Nat → Nat} {S S' : SC} {c : Nat} (h : Fi
           omega
       · rw [hD, ite_eq_right (by omega)] at hx
         rcases old_or_new p.A.length i with h' | ⟨j, rfl⟩
-        · rw [onto_old h'] at e; exact k₃ x hx i ⟨hi.1, h'⟩ e
+        · rw [onto_old h'] at e; exact lent h' (k₃ x hx i ⟨hi.1, h'⟩ e)
         · rw [onto_new] at e
           have := hlow r hlt x hx
           omega }

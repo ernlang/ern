@@ -555,11 +555,11 @@ theorem call_sound (hW : Owes W G r B c) {R R' : Run} {cl : Call} (ha : G.call R
         have hleaf : ∀ {k}, k < C.q.P.length → isLeaf C.q.P k → isLeaf R.p.P (H.iq.getD k 0) := fun {k} hk hl => by
           have := (hseen.leaf hk).2 hl
           rw [hPe] at this
-          exact (h₃.fit.leaf (hced.2.1.1 k hk).1).1 this
-        have hiq : ∀ {k}, k < C.q.P.length → H.iq.getD k 0 < R.p.P.length := fun hk => (hced.2.1.1 _ hk).1
+          exact (h₃.fit.leaf (hced.2.2.1.1 k hk).1).1 this
+        have hiq : ∀ {k}, k < C.q.P.length → H.iq.getD k 0 < R.p.P.length := fun hk => (hced.2.2.1.1 _ hk).1
         have hlt : ∀ {k}, k < C.q.P.length → r.q (H.iq.getD k 0) < pt.st.S.P.length := fun hk => h₃.fit.lenP _ (hiq hk)
         have hoff : Offered C r' T.sig c (t.on ⟨α, r.q, r.v⟩) pt.st := by
-          refine ⟨hon, by rw [Entering.ceded_on]; exact hseen, h₃.calm, h₃.live, fun a ha y hy => ?_, fun k hk hl => ?_, Hint.code_small hv hcode, fun x hx => ?_, fun x hx => ?_, fun k hk => h₃.fit.frame (pframe_iff.1 (hhome k hk))⟩
+          refine ⟨hon, by rw [Entering.ceded_on]; exact hseen, h₃.calm (hced.1.1 hret.1.1), h₃.live, fun a ha y hy => ?_, fun k hk hl => ?_, Hint.code_small hv hcode, fun x hx => ?_, fun x hx => ?_, fun k hk => h₃.fit.frame (pframe_iff.1 (hhome k hk))⟩
           · rw [Entering.ceded_on] at ha
             obtain ⟨a₀, ha₀, rfl⟩ := List.mem_map.1 ha
             obtain ⟨b, hb', rfl⟩ := hceded a₀ ha₀
@@ -627,13 +627,13 @@ theorem call_sound (hW : Owes W G r B c) {R R' : Run} {cl : Call} (ha : G.call R
           have hlen : (R.p.resume C.q C.q' H.ia H.iq).A.length = R.p.A.length + (C.q'.A.length - C.q.A.length) := by simp [Pat.resume]
           have hlenA : R.p.A.length ≤ (R.p.resume C.q C.q' H.ia H.iq).A.length := by rw [hlen]; exact Nat.le_add_right ..
           have hinj := h₃.fit.injP
-          have hq' : C.q'.P = C.q.P := hret.1.1
+          have hq' : C.q'.P = C.q.P := hret.2.1.1
           -- the rest of the pattern of the caller
           have away : ∀ {x}, x < R.p.P.length → (∀ k < C.q.P.length, H.iq.getD k 0 ≠ x) → st'.V (r.q x) = pt.st.V (r.q x) := fun {x} hx hn =>
             (hL.spares.cells _ (h₃.fit.lenP x hx) fun k hk e => hn k hk (hinj _ (hiq hk) x hx e.symm)).2.2.2
           have hin : ∀ {v : LVal}, inside R.p.A.length v = true → LVal.on ⟨α, r.q, r.v⟩ v = LVal.on ⟨joint α α' R.p.A.length C.q.A.length, r.q, r.v⟩ v := fun hv => (on_agree (r := ⟨α, r.q, r.v⟩) (fun i hi => joint_old hi) hv).symm
           have hsp : Spares R.p α r.q pt.st st' := by
-            refine ⟨fun b y hy ho => hL.spares.rows b y hy fun j hj e => ho (H.ia.getD j 0) ⟨(hced.2.2.1.2.1 j hj.2 hj.1).1, (hced.1 j hj.2).1⟩ e, hL.spares.spots, fun x hx hn => hL.spares.cells x hx fun k hk => hn _ (hiq hk), hL.spares.pins⟩
+            refine ⟨fun b y hy ho => hL.spares.rows b y hy fun j hj e => ho (H.ia.getD j 0) ⟨(hced.2.2.2.1.2.1 j hj.2 hj.1).1, (hced.2.1 j hj.2).1⟩ e, hL.spares.spots, fun x hx hn => hL.spares.cells x hx fun k hk => hn _ (hiq hk), hL.spares.pins⟩
           have hat : ∀ b ∈ B, Serving b (R.after H C) c (joint α α' R.p.A.length C.q.A.length) r.q (l ++ h) st' := fun b hb => by
             have hs := h₈ b hb
             obtain ⟨b₁, b₂⟩ := hW.base b hb
@@ -648,7 +648,7 @@ theorem call_sound (hW : Owes W G r B c) {R R' : Run} {cl : Call} (ha : G.call R
               · obtain ⟨j, hj, rfl⟩ := hL.only b' hb' hab
                 have hjl : C.q.A.length ≤ j := Nat.le_of_not_lt fun hlt => by
                   rw [hL.same j hlt] at hb'
-                  have := h₃.fit.lenA _ (hced.1 j hlt).1
+                  have := h₃.fit.lenA _ (hced.2.1 j hlt).1
                   have hb' : pt.st.S.A.length ≤ α (H.ia.getD j 0) := hb'
                   omega
                 have hx : R.p.ext ≤ R.p.A.length := Nat.le_of_not_lt fun e => Nat.lt_irrefl _ (h₃.fit.extern _ e).1

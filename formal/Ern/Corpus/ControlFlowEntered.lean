@@ -103,9 +103,9 @@ theorem entered_active {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} {b :
   refine ⟨_, by show ((enterEffC S c ps ls).view c).A[b]? = _; rw [entered_get (lt_of_getElem? hy), show S.A[b]? = some y from hy]; rfl, ?_⟩
   split <;> exact ya
 
-/-- **The O6 of a function whose contract has this pattern** (S1 §72): the state after it contains the pattern with the private frame. -/
-theorem Here.enter {ps : List Nat} {s : UnitShape} (hs : Succ c (.enter ps s : Demand Θf) st o w st') (hf : Fit p α π (entry st.S c ps) c) (hn : p.neat) (hu : Upward s) (hk : KInvCA st.S) (hL : st.L = ⟨[], []⟩) (hst : StoredInv Θf st ∧ HeldAtLeaf st.S)
-    (ha : ∀ d, d ≠ c → st.S.stk d = []) (hp : (∀ x ∈ st.S.pins, ∀ l ∈ x.leaves, l < st.S.P.length) ∧ ∀ r < st.S.P.length, ∀ x ∈ st.S.D r, st.S.flat.Active x) :
+/-- **The O6 of a function whose contract has this pattern** (S1 §72), whatever the other contexts are: the state after it contains the pattern with the private frame. -/
+theorem Here.entered {ps : List Nat} {s : UnitShape} (hs : Succ c (.enter ps s : Demand Θf) st o w st') (hf : Fit p α π (entry st.S c ps) c) (hn : p.neat) (hu : Upward s) (hk : KInvCA st.S) (hL : st.L = ⟨[], []⟩) (hst : StoredInv Θf st ∧ HeldAtLeaf st.S)
+    (ha : p.solo = true → ∀ d, d ≠ c → st.S.stk d = []) (hp : (∀ x ∈ st.S.pins, ∀ l ∈ x.leaves, l < st.S.P.length) ∧ (p.solo = true → ∀ r < st.S.P.length, ∀ x ∈ st.S.D r, st.S.flat.Active x)) (hb : ∀ r < st.S.P.length, ∀ x ∈ st.S.D r, x < st.S.A.length) :
     Here (p.extend (.frame 1) s) (onto α p.A.length st.S.A.length) (onto π p.P.length st.S.P.length) st' c ∧ st'.V = st.V ∧ st'.S.stk c = st.S.nF :: st.S.stk c := by
   obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
   have hS : st'.S = enterEffC st.S c ps (s.at st.S.P.length) := hS
@@ -122,14 +122,26 @@ theorem Here.enter {ps : List Nat} {s : UnitShape} (hs : Succ c (.enter ps s : D
     show (mapI _ 0 st.S.A ++ []).length = _
     simp [length_mapI]
   have hlen := (succ_extends hs).len
-  refine ⟨⟨?_, hk', hs.2.2.2.2.1.trans hL, ?_, fun d hd => by rw [hS, hstk, ite_eq_right hd]; exact ha d hd, storedInv_preserved hk hst.2 hst.1 hs, fun x hx l hl => ?_, fun r _ x hx => ?_⟩, hs.2.2.2.1, hc'⟩
+  have low : ∀ {ls r x}, x ∈ (enterEffC st.S c ps ls).D r → x < st.S.A.length := fun {ls r x} hx => by
+    have hx : x ∈ (if st.S.P.length ≤ r then [] else st.S.D r) := hx
+    split at hx
+    · cases hx
+    · exact hb r (by omega) x hx
+  refine ⟨⟨?_, hk', hs.2.2.2.2.1.trans hL, ?_, fun hs' d hd => by rw [hS, hstk, ite_eq_right hd]; exact ha hs' d hd, storedInv_preserved hk hst.2 hst.1 hs, ⟨fun x hx l hl => ?_, fun hs' r _ x hx => ?_⟩, fun r _ x hx => ?_⟩, hs.2.2.2.1, hc'⟩
   · have := hf.extend (S' := st'.S) hk₀ hn (hd := .frame 1) (hd' := .frame st.S.nF) hu (by show (if 1 = 1 then _ else _); rw [ite_eq_left rfl]; exact congrArg Holder.frame (htop []).symm) (fun n e => by cases e; rfl) nofun
-      (by rw [hS]; exact h₁) (by rw [hS]; exact h₃) (by rw [hS]; exact h₄) (by rw [hS]; exact h₅) (by rw [hS]; exact h₆) (by rw [hS]; rfl) (by rw [ht']; exact (htop []).symm) (by rw [hS]; rfl) (by rw [h₂]; exact hp.1) (fun r _ x hx => by rw [hAl]; have ⟨_, hy, _⟩ := entry_low hp.2 r x hx; exact lt_of_getElem? hy)
+      (by rw [hS]; exact h₁) (by rw [hS]; exact h₃) (by rw [hS]; exact h₄) (by rw [hS]; exact h₅) (by rw [hS]; exact h₆) (by rw [hS]; rfl) (by rw [ht']; exact (htop []).symm) (by rw [hS]; rfl) (by rw [h₂]; exact hp.1) (fun r hr x hx => by rw [hAl]; exact low hx)
     rw [h₂, hAl] at this
     exact this
   · rw [ht']; exact SC.mem_frames.2 ⟨c, by rw [hc']; exact .head _⟩
   · exact Nat.lt_of_lt_of_le (hp.1 x (by rw [hS] at hx; exact hx) l hl) hlen
-  · rw [hS] at hx ⊢; exact entered_active (entry_low hp.2 r x hx)
+  · rw [hS] at hx ⊢; exact entered_active (entry_low (hp.2 hs') r x hx)
+  · rw [hS] at hx; exact Nat.lt_of_lt_of_le (low hx) (auths_grow hs)
+
+/-- The same for a context that is the only one. -/
+theorem Here.enter {ps : List Nat} {s : UnitShape} (hs : Succ c (.enter ps s : Demand Θf) st o w st') (hf : Fit p α π (entry st.S c ps) c) (hn : p.neat) (hu : Upward s) (hk : KInvCA st.S) (hL : st.L = ⟨[], []⟩) (hst : StoredInv Θf st ∧ HeldAtLeaf st.S)
+    (ha : ∀ d, d ≠ c → st.S.stk d = []) (hp : (∀ x ∈ st.S.pins, ∀ l ∈ x.leaves, l < st.S.P.length) ∧ ∀ r < st.S.P.length, ∀ x ∈ st.S.D r, st.S.flat.Active x) :
+    Here (p.extend (.frame 1) s) (onto α p.A.length st.S.A.length) (onto π p.P.length st.S.P.length) st' c ∧ st'.V = st.V ∧ st'.S.stk c = st.S.nF :: st.S.stk c :=
+  Here.entered hs hf hn hu hk hL hst (fun _ => ha) ⟨hp.1, fun _ => hp.2⟩ fun r h x hx => let ⟨_, hy, _⟩ := hp.2 r h x hx; lt_of_getElem? hy
 
 /-! ## The O14 of a storage (S1 §71) -/
 
@@ -156,11 +168,11 @@ theorem Here.alloc (h : Here p α π st c) {pr ow : Nat} {s : UnitShape} (hp : p
   obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
   have hS : st'.S = st.S.set (allocEff (st.S.view c) (π ow) (s.at st.S.P.length)) := hS
   have hP : st'.S.P = grafts st.S.P (.place (π ow)) s := by rw [hS]; exact shapeP_grafts _ _ _
-  refine ⟨hs.2.2.2.2.2, ⟨?_, hk', hL', hlv, hab, hst.1, hst.2.1, fun r hr x hx => ?_⟩, hs.2.2.2.1⟩
+  refine ⟨hs.2.2.2.2.2, ⟨?_, hk', hL', hlv, hab, hst.1, ⟨hst.2.1.1, fun hb r hr x hx => ?_⟩, hst.2.2⟩, hs.2.2.2.1⟩
   rotate_left
-  · obtain ⟨y, hy, ya⟩ := hst.2.2 r hr x hx
+  · obtain ⟨y, hy, ya⟩ := hst.2.1.2 hb r hr x hx
     exact ⟨y, by rw [hS]; exact (List.getElem?_append_left (lt_of_getElem? hy)).trans hy, ya⟩
-  refine hf.extend hk hn (hd := .place ow) (hd' := .place (π ow)) h₈ rfl nofun (fun q e => by cases e; exact h₂) hP ?_ (fun l => by rw [hS]; rfl) (fun l => by rw [hS]; rfl) (fun l => by rw [hS]; rfl) hfr htop (by rw [hS]; rfl) h.pinned.1 fun r hr x hx => (let ⟨_, hy, _⟩ := h.pinned.2 r hr x hx; lt_of_getElem? hy)
+  refine hf.extend hk hn (hd := .place ow) (hd' := .place (π ow)) h₈ rfl nofun (fun q e => by cases e; exact h₂) hP ?_ (fun l => by rw [hS]; rfl) (fun l => by rw [hS]; rfl) (fun l => by rw [hS]; rfl) hfr htop (by rw [hS]; rfl) h.pinned.1 h.known
   rw [hS]
   show st.S.A ++ (rootIdx (s.at st.S.P.length).toShape).map _ = _
   rw [rootIdx_tops]

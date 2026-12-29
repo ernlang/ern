@@ -46,7 +46,7 @@ structure Left (q q' : Pat) (α π α' : Nat → Nat) (c : Nat) (st st' : Shared
 section
 variable {p q q' : Pat} {α π α' : Nat → Nat} {st st' : Shared} {c : Nat}
 
-theorem Here.calm (h : Here p α π st c) : Calm c st := ⟨h.kernel, h.lib, h.alone, h.stored, h.pinned⟩
+theorem Here.calm (h : Here p α π st c) (hs : p.solo = true) : Calm c st := ⟨h.kernel, h.lib, h.alone hs, h.stored, h.pinned.1, h.pinned.2 hs⟩
 
 /-! ## The pattern of the caller after the call -/
 
@@ -93,9 +93,10 @@ def Pat.resume (p q q' : Pat) (ia iq : List Nat) : Pat where
   dead := (List.range p.P.length).map fun r => match rank (iq.getD · 0) 0 q.P.length r with
     | some k => q'.s.dead k
     | none => p.s.dead r
+  solo := p.solo
 
-/-- The callee has the same places, the same external roles, and gives nothing to its own frame. -/
-def Pat.returns (q q' : Pat) : Prop := (q'.P = q.P ∧ q'.ext = q.ext ∧ q.A.length ≤ q'.A.length) ∧ ∀ y ∈ q'.A, (y.active = true → y.holder ≠ .frame 1) ∧ ∀ k ∈ y.footprint, k < q'.P.length
+/-- The callee has the same places, the same external roles, and gives nothing to its own frame. No other context has a frame. -/
+def Pat.returns (q q' : Pat) : Prop := (q.solo = true ∧ q'.solo = true) ∧ (q'.P = q.P ∧ q'.ext = q.ext ∧ q.A.length ≤ q'.A.length) ∧ ∀ y ∈ q'.A, (y.active = true → y.holder ≠ .frame 1) ∧ ∀ k ∈ y.footprint, k < q'.P.length
 
 instance (q q' : Pat) : Decidable (q.returns q') := by unfold Pat.returns; infer_instance
 
@@ -114,14 +115,16 @@ theorem joint_new {n m j : Nat} (h : m ≤ j) : joint α α' n m (n + (j - m)) =
 theorem Here.resume (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes q ys ia iq) (hr : q.returns q') (hd : (p.resume q q' ia iq).descends) (hl : Left q q' (fun j => α (ia.getD j 0)) (fun k => π (iq.getD k 0)) α' c st st') :
     Here (p.resume q q' ia iq) (joint α α' p.A.length q.A.length) π st' c := by
   have hced := h.cede hp
-  obtain ⟨h₁, ⟨s₁, s₂, s₃, s₄⟩, ⟨r₁, r₂, r₃, r₄, r₅⟩, d₁, d₂⟩ := hp
-  obtain ⟨⟨q₁, q₂, q₃⟩, q₄⟩ := hr
+  obtain ⟨⟨hsp, -⟩, h₁, ⟨s₁, s₂, s₃, s₄⟩, ⟨r₁, r₂, r₃, r₄, r₅⟩, d₁, d₂⟩ := hp
+  obtain ⟨⟨hsq, hsq'⟩, ⟨q₁, q₂, q₃⟩, q₄⟩ := hr
+  have hsolo : p.solo = true := hsp hsq
+  have sole : ∀ {n : Nat} {A : Prop}, (n = 1 ∨ q'.solo = false ∧ A) → n = 1 := fun h => h.resolve_right fun h => by rw [hsq'] at h; cases h.1
   have hk := h.kernel
   have hf := h.fit
   have hw : WF3 st.S.flat := hk.1.1.2
   have hq := hl.fit
   have hk' := hl.calm.kernel
-  obtain ⟨B, hB⟩ := live_stack h.live h.alone
+  obtain ⟨B, hB⟩ := running_stack hk h.live
   have hc : st.S.stk c ≠ [] := by rw [hB]; nofun
   have hc' : st'.S.stk c ≠ [] := by rw [hl.stacks]; exact hc
   have htop : (st'.S.view c).top = (st.S.view c).top := (SC.view_top (by rw [hl.stacks, hB])).trans rfl
@@ -175,7 +178,7 @@ theorem Here.resume (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes 
     · exact .inr ⟨q.A.length + (i - p.A.length), by omega, by omega, by omega⟩
   -- the records that the callee leaves
   have conv : ∀ {j z}, q.ext ≤ j → q'.A[j]? = some z → ∃ zS, st'.S.A[α' j]? = some zS ∧ zS.active = z.active ∧ (z.active = true → zS.mode = z.mode ∧ zS.origin = (z.origin.map (back p q ia)).map (joint α α' p.A.length q.A.length) ∧
-      (∀ n, (p.recast q ia iq z).holder = .frame n → n = 1) ∧ Image π (st.S.view c).top (p.recast q ia iq z).holder zS.holder ∧ (∀ o, z.origin.map (back p q ia) = some o → o < (p.resume q q' ia iq).A.length) ∧
+      (∀ n, (p.recast q ia iq z).holder = .frame n → n = 1 ∨ (p.resume q q' ia iq).solo = false ∧ ∃ f, zS.holder = .frame f) ∧ Image π (st.S.view c).top (p.recast q ia iq z).holder zS.holder ∧ (∀ o, z.origin.map (back p q ia) = some o → o < (p.resume q q' ia iq).A.length) ∧
       ∀ l, l ∈ zS.footprint ↔ ∃ k ∈ z.footprint.map (iq.getD · 0), k < p.P.length ∧ π k = l) := fun {j z} hj hz => by
     obtain ⟨zS, e₁, e₂, e₃⟩ := hq.row j z (by rw [q₂]; exact hj) hz
     refine ⟨zS, by rw [← eA]; exact e₁, e₂, fun za => ?_⟩
@@ -188,10 +191,10 @@ theorem Here.resume (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes 
       | some t => show some _ = some _; rw [(hback (k₅ t ho)).2]
     · intro n e
       cases hh : z.holder with
-      | frame n' => rw [k₃ n' hh] at hh; exact absurd hh hne
+      | frame n' => rw [sole (k₃ n' hh)] at hh; exact absurd hh hne
       | place k => unfold Pat.recast at e; rw [hh] at e; cases e
     · cases hh : z.holder with
-      | frame n' => rw [k₃ n' hh] at hh; exact absurd hh hne
+      | frame n' => rw [sole (k₃ n' hh)] at hh; exact absurd hh hne
       | place k => rw [hh] at k₄; unfold Pat.recast; rw [hh]; exact k₄
     · obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.1 e; exact (hback (k₅ t ht)).1
     · constructor
@@ -221,8 +224,9 @@ theorem Here.resume (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes 
     induction hr with
     | @frame r f z hz ho => exact .frame ((hl.spares.spots r (lt_of_getElem? hz)).trans hz) ho
     | @place r o' f z hz ho _ ih => exact .place ((hl.spares.spots r (lt_of_getElem? hz)).trans hz) ho ih
-  refine ⟨?_, hk', hl.calm.lib, by rw [htop]; exact (hfr _).2 h.live, hl.calm.alone, hl.calm.stored, hl.calm.pinned⟩
+  refine ⟨?_, hk', hl.calm.lib, by rw [htop]; exact (hfr _).2 h.live, fun _ => hl.calm.alone, hl.calm.stored, ⟨hl.calm.pinned.1, fun _ => hl.calm.pinned.2⟩, fun r hr x hx => let ⟨_, hy, _⟩ := hl.calm.pinned.2 r hr x hx; lt_of_getElem? hy⟩
   exact {
+    base := fun hb => by rw [show (p.resume q q' ia iq).solo = p.solo from rfl, hsolo] at hb; cases hb
     down := ⟨fun i t e => hd i (by unfold S3.org at e; obtain ⟨y, hy, -⟩ := Option.bind_eq_some_iff.1 e; exact lt_of_getElem? hy) t e, hf.down.2⟩
     lenA := fun i hi => by
       rcases split hi with h' | ⟨j, g₁, g₂, rfl⟩
@@ -357,7 +361,7 @@ theorem Here.resume (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes 
       obtain ⟨n₁, n₂, n₃⟩ := hf.shut b y hy₀ ya fun i hi e => ho i ⟨hi.1, by rw [lenA]; have := hi.2; omega⟩ (by rw [joint_old hi.2]; exact e)
       refine ⟨fun t ht i hi e => ?_, by rw [htop]; exact n₂, n₃⟩
       rcases split hi.2 with h' | ⟨j, g₁, g₂, rfl⟩
-      · rw [joint_old h'] at e; exact n₁ t ht i ⟨hi.1, h'⟩ e
+      · rw [joint_old h'] at e; exact absurd (n₁ t ht i ⟨hi.1, h'⟩ e) (Pat.unlent hsolo i)
       · rw [joint_new g₁] at e; have := hnew g₁ g₂; have := hw.origins b y t hy₀ ht; omega
     apart := fun r z hz hn => by
       rcases Nat.lt_or_ge r st.S.P.length with hr | hr
@@ -366,9 +370,9 @@ theorem Here.resume (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes 
         refine ⟨by rw [htop]; exact n₁, n₂, fun x hx i hi e => ?_⟩
         rw [(hl.spares.cells r hr fun k hk₀ => hn _ (hiq hk₀)).1] at hx
         rcases split hi.2 with h' | ⟨j, g₁, g₂, rfl⟩
-        · rw [joint_old h'] at e; exact n₃ x hx i ⟨hi.1, h'⟩ e
+        · rw [joint_old h'] at e; exact absurd (n₃ x hx i ⟨hi.1, h'⟩ e) (Pat.unlent hsolo i)
         · rw [joint_new g₁] at e
-          obtain ⟨_, hy, -⟩ := h.pinned.2 r hr x hx
+          obtain ⟨_, hy, -⟩ := h.pinned.2 hsolo r hr x hx
           have := lt_of_getElem? hy; have := hnew g₁ g₂
           have : x < st.S.A.length := lt_of_getElem? hy
           omega

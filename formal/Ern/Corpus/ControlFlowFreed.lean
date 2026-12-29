@@ -155,7 +155,16 @@ theorem Here.free (h : Here p α π st c) {u r : Nat} (hp : p.releasesUnit u r) 
         rw [hk'] at hlv
         obtain ⟨t, ht, rfl, -⟩ := (hf.unit hk hu hlv).1 hfr
         exact hsh.2.2 t ht hk'
-      have hanc : α r ∉ st.S.flat.ancs b := fun hm => hf.outside_chain hk _ b (Nat.lt_succ_self _) ⟨x, hx, xa⟩ hout _ hm r hr rfl
+      have hanc : α r ∉ st.S.flat.ancs b := fun hm => by
+        obtain ⟨j, hj, hl, hjr⟩ := hf.outside_open hk ⟨x, hx, xa⟩ hout hr hm
+        have hne : j ≠ r := fun e => Pat.exercised_own hg.2.1 (e ▸ hl)
+        have h₁ := hl.2
+        cases hy' : p.A[j]? with
+        | none => rw [hy'] at h₁; exact h₁
+        | some y' =>
+          rw [hy'] at h₁
+          have hje : p.ext ≤ j := Nat.le_trans hr.1 (Nat.le_of_lt (chain_lt (hjr.resolve_left hne)))
+          exact (hoth j hj hje hne y' hy' h₁.1).1 (hjr.resolve_left hne)
       refine ⟨fun l hl hfr => ?_, fun hh => ?_, hplace, hanc⟩
       · obtain ⟨hl₁, hl₂, hl₃⟩ := covered_usable hk hx xa hl
         obtain ⟨t, ht, rfl, hut⟩ := (hf.unit hk hu hl₃).1 hfr
@@ -274,7 +283,7 @@ theorem Here.free (h : Here p α π st c) {u r : Nat} (hp : p.releasesUnit u r) 
           obtain ⟨k, hk', e'⟩ := ((hf.deps t ht).1 x).1 hx
           have := hf.injA k ((hf.deps t ht).2 k hk') r hr.2 (e'.trans e)
           exact hdep t ht (this ▸ hk')
-        · exact (hf.apart q _ (List.getElem?_eq_getElem h₁.lt) fun t ht e => hin' ⟨t, ht, e⟩).2.2 x hx r hr e
+        · exact Pat.exercised_own hg.2.1 ((hf.apart q _ (List.getElem?_eq_getElem h₁.lt) fun t ht e => hin' ⟨t, ht, e⟩).2.2 x hx r hr e)
       unfold FreeAnchorOK
       rw [show (st.S.view c).A[x]? = some x' from hx']
       obtain ⟨m₁, m₂, m₃, -⟩ := cov x x' hx' xa' hne
@@ -317,8 +326,11 @@ theorem Here.free (h : Here p α π st c) {u r : Nat} (hp : p.releasesUnit u r) 
     have hdd : ∀ q < p.P.length, (p.free u r).s.dead q = (p.s.dead q || decide (p.unit u q)) := fun q hq => by rw [hpr]; exact getD_range hq
     have hαr : ∀ {j}, j < p.A.length → j ≠ r → α j ≠ α r := fun hj hne e => hne (hf.injA _ hj r hr.2 e)
     have inn : ∀ {j}, (p.free u r).Inner j ↔ p.Inner j := fun {j} => by unfold Pat.Inner; rw [hext, hlen]
-    have cl : ∀ q < st'.S.P.length, ∀ x ∈ st'.S.D q, st'.S.flat.Active x := fun q hq x hx => by
-      obtain ⟨y', hy', ya'⟩ := hst.2.2 q hq x hx
+    have hsl : (p.free u r).solo = p.solo := by rw [hpr]
+    have hnr : ¬ p.Lent r := Pat.exercised_own hg.2.1
+    have lent : ∀ {j}, p.Lent j → (p.free u r).Lent j := fun {j} hl => ⟨hsl.trans hl.1, by rw [oldP fun e => hnr (e ▸ hl)]; exact hl.2⟩
+    have cl : p.solo = true → ∀ q < st'.S.P.length, ∀ x ∈ st'.S.D q, st'.S.flat.Active x := fun hb q hq x hx => by
+      obtain ⟨y', hy', ya'⟩ := hst.2.1.2 hb q hq x hx
       rw [hD] at hx
       have hne : x ≠ α r := fun e => by
         subst e
@@ -326,7 +338,7 @@ theorem Here.free (h : Here p α π st c) {u r : Nat} (hp : p.releasesUnit u r) 
         · obtain ⟨t, ht, rfl⟩ := hin'
           obtain ⟨k, hk', e'⟩ := ((hf.deps t ht).1 _).1 hx
           exact hdep t ht (hf.injA k ((hf.deps t ht).2 k hk') r hr.2 e' ▸ hk')
-        · exact (hf.apart q _ (List.getElem?_eq_getElem (show q < st.S.P.length from by rw [hP] at hq; exact hq)) fun t ht e => hin' ⟨t, ht, e⟩).2.2 _ hx r hr rfl
+        · exact hnr ((hf.apart q _ (List.getElem?_eq_getElem (show q < st.S.P.length from by rw [hP] at hq; exact hq)) fun t ht e => hin' ⟨t, ht, e⟩).2.2 _ hx r hr rfl)
       exact ⟨y', by rw [hS]; exact eff x y' hy' ya' hne, ya'⟩
     have away : ∀ {r'}, (∀ k < p.P.length, r' ≠ π k) → ¬ FreedPlace st.S.P (π u) r' := fun hn hfr => by
       rcases hfr with hx | hx
@@ -338,7 +350,7 @@ theorem Here.free (h : Here p α π st c) {u r : Nat} (hp : p.releasesUnit u r) 
       rcases hx with hx | ⟨-, h₁, h₂⟩
       · cases hx
       · exact hn (Classical.byContradiction fun hn' => h₂ (hus.2 ⟨huv.2 h₁, hn'⟩))
-    refine ⟨⟨?_, hk', hL', hlv, hab, hst.1, hst.2.1, cl⟩, fun k hk₁ hn => ?_, ⟨fun b x hx ho => ?_, fun _ _ => by rw [hP], fun r' hr' hn => ⟨by rw [hD], ?_, by rw [hI], hV r' (away hn)⟩, by rw [hS]; rfl⟩, ⟨hP, hlS⟩, fun l => ?_⟩
+    refine ⟨⟨?_, hk', hL', hlv, by rw [hsl]; exact hab, hst.1, ⟨hst.2.1.1, by rw [hsl]; exact cl⟩, hst.2.2⟩, fun k hk₁ hn => ?_, ⟨fun b x hx ho => ?_, fun _ _ => by rw [hP], fun r' hr' hn => ⟨by rw [hD], ?_, by rw [hI], hV r' (away hn)⟩, by rw [hS]; rfl⟩, ⟨hP, hlS⟩, fun l => ?_⟩
     rotate_left 2
     · by_cases xa : x.active = true
       · exact ⟨x, by rw [hS]; exact eff b x hx xa (ho r hr), rfl, fun _ => rfl⟩
@@ -365,7 +377,18 @@ theorem Here.free (h : Here p α π st c) {u r : Nat} (hp : p.releasesUnit u r) 
           rw [hext] at hi; rw [hlen]
           obtain ⟨h₁, x, hx, xa⟩ := hf.extern i hi
           exact ⟨h₁, x, by rw [hS]; exact eff _ x hx xa (hαr h₁ fun e => by have := hr.1; omega), xa⟩
+        base := fun hb o ho i hi => by
+          have e : st'.S.flat.ancs = st.S.flat.ancs := ancs_same fun b => by
+            show (st'.S.A[b]?).bind _ = (st.S.A[b]?).bind _
+            rw [hS]
+            show (((st.S.A.map _).map _)[b]?).bind _ = _
+            rw [List.getElem?_map, List.getElem?_map]
+            cases st.S.A[b]? with
+            | none => rfl
+            | some y => simp only [Option.map_some, Option.bind_some]; split <;> split <;> rfl
+          rw [e]; exact hf.base (hsl ▸ hb) o (hext ▸ ho) i (inn.1 hi)
         row := fun j x hj hx => by
+          rw [hsl]
           rw [hext] at hj; rw [hlen, hPP, htop]
           by_cases e : j = r
           · subst e; rw [newP] at hx; cases hx
@@ -432,11 +455,11 @@ theorem Here.free (h : Here p α π st c) {u r : Nat} (hp : p.releasesUnit u r) 
           obtain ⟨hne, x', h₁, h₂, h₃⟩ := back ⟨x, hx, xa⟩
           cases h₃.symm.trans hx
           obtain ⟨m₁, m₂, m₃⟩ := hf.shut b x h₁ h₂ fun i hi => hn' i (inn.2 hi)
-          exact ⟨fun o' ho i hi => m₁ o' ho i (inn.1 hi), by rw [htop]; exact m₂, by rw [hPP]; exact m₃⟩
+          exact ⟨fun o' ho i hi e => lent (m₁ o' ho i (inn.1 hi) e), by rw [htop]; exact m₂, by rw [hPP]; exact m₃⟩
         apart := fun q z' hz' hn' => by
           rw [hP] at hz'; rw [hPP] at hn' ⊢; rw [htop, hD]
           obtain ⟨m₁, m₂, m₃⟩ := hf.apart q z' hz' hn'
-          exact ⟨m₁, m₂, fun x hx i hi => m₃ x hx i (inn.1 hi)⟩ }
+          exact ⟨m₁, m₂, fun x hx i hi e => lent (m₃ x hx i (inn.1 hi) e)⟩ }
     · refine hV _ fun hfr => hn ?_
       rcases hfr with hx | hx
       · obtain ⟨t, e, ht⟩ := (hf.part hk hu).1 hx; exact .inl (hf.injP k hk₁ t ht.1 e ▸ ht)
