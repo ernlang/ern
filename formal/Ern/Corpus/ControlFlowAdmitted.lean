@@ -179,7 +179,7 @@ theorem m_call : Derives top (Ext.empty Θa) m 0 M₂ (.run (.call ((again 10 11
     rcases List.mem_cons.1 hq with rfl | hq
     · exact hg₁.idle
     · rw [List.mem_singleton.1 hq]; exact hg₂.idle
-  · intro i h st' _ hpost
+  · intro i h st' _ hpost _
     obtain ⟨-, hset, hI, hV⟩ := hpost _ rfl
     have hset : Settled Θa st 0 [b', r'] (· = 1) st' := hset
     refine ⟨rfl, h11, since_call s₁_calm.quiet hB.since hset ?_ fun l hl e => ?_, lodged_settled hB.room hset ?_, hB.cell.grown hset.grown, ?_, hI, hV⟩

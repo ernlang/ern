@@ -62,6 +62,13 @@ inductive Boundary where
   | release (a : Nat)
 deriving DecidableEq, Repr
 
+/-- What an actual operation did, without the parameters `Θ` (B2.3.2; B5.6.4): its public labels, with their context, their identities, their regions and their
+observed values (B1.1.8–9), and the content that it established on each leaf that it wrote. The local forms `value` and `pure` have neither. It is the vocabulary in which the
+contract of a type names the operations of its protocol. -/
+structure Performed where
+  labels : List Label := []
+  written : List (Nat × Nat) := []
+
 /-- The external contracts of the represented forms (B1.1.6, B1.4.2–8; B8.7), the parameters `Θ` of
 B1.1.1–3 other than the declarations. -/
 structure Contracts where
@@ -115,6 +122,10 @@ structure Contracts where
   `p` at the boundary `k`, with the facts established at the point. Its content belongs to
   Specification 4. -/
   EndAdmissible : EndPoint → EndPart → Boundary → Prop
+  /-- `Discharges x st st' q`: the operation `x`, from the state `st` to the state `st'`, is one by which the protocol of the resource at `q` ends its duty (B2.3.2; B5.6.4: "Mutation is
+  not proof of discharge"; B6.8.3). It is a declaration of the type of the resource, as `EndAdmissible`, fixed for the whole program: no function, contract of a function nor
+  judgment chooses it. Its content belongs to Specification 4. -/
+  Discharges : Performed → Shared → Shared → Nat → Prop
   /-- `Depends c st q x`: at an O5 of context `c`, the anchor `x` represents a real dependency of the rights
   or of the storage of the result in `q` (S1 §64.2; B3.2.2). It is a declared contract of the operation that
   produced the result; the kernel does not check it. -/

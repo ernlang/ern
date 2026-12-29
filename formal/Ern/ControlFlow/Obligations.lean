@@ -99,7 +99,7 @@ the line L5 of B3.12.1 `prefix_names` and `inserted_end`. Remaining: C5 and C7 (
 * Modular calls, destinations, transfer, yield, reborrow and effects; the order §45/O4 before O7. **Stated** for direct calls:
   `Site` and `SiteOrder` for the preparation, `Pact` for the public contract, `Verified` and `SafeAccepted` for the judgment. The invocation runs on
   the machine (`Demand.enter`, `Demand.exit`, `Kont.frame`): it is not a head of `Ext`. See the duties `B4-O01` to `B4-O20`.
-* The dependencies of a result. **Stated**: `Actual`, `Covers`, `Pact.bounded`. No bound is inferred.
+* The dependencies of a result. **Stated**: `Actual`, `Outlives`, `Covers`, `Pact.bound`. A contract without a bound permits none. No bound is inferred.
 * Captures, indirect calls. **Out of scope**: callable values are missing. Owed by B6.
 * The eligibility of a declared interface, with `OB-C07` of the concurrency model. **Stated**: `Eligibility`, `Eligibility.Checked` on the signature
   alone. Result: `eligibility_public`. The rule of the types is a parameter. Owed by Specification 4 for the rules, by B6 for the anonymous callables.
@@ -373,9 +373,9 @@ Target: none. Results: none for this duty. Taken up in B7.
   frame holds carries a duty of its own satisfies no such premise, so the results of an accepted verdict say nothing under it (line L5).
 * The duty of a value at the exit of a call: a result carries it to its destination with its content, and an O7 that abandons it is illegal. In the
   test modules, with and without bytes: `duty_abandoned`, `duty_delivered`, `duty_remains`.
-* Verified terminators (B5.6.4). **Stated**: `Sig.endSelf`, `Pact.ending` with its discharge and the bound of each outcome, `Pact.Settles`, `Relinquished`. Results:
-  `modular_relinquished`, `accepted_relinquished`, `residue_refused`, `loss_refused`. The discharge (`Ending.discharges`) is a parameter: which operation ends a duty is
-  the protocol of the resource. The duties and the discharges of the test modules are declared data.
+* Verified terminators (B5.6.4). **Stated**: `Sig.endSelf`, `Contracts.Discharges`, `Pact.Settles` with the bound of each outcome, `Relinquished`. Results:
+  `modular_relinquished`, `accepted_relinquished`, `residue_refused`, `loss_refused`. The discharge is a parameter of the contracts of the resources, fixed for the whole program: which operation ends a duty is
+  the protocol of the resource, and neither a function nor a table chooses it. The duties and the discharges of the test modules are declared data; `forgetting_refused`: a caller of a function that discharges nothing is accepted for no table.
 * The local use of a recoverable result (B5.1.4). **Stated**: `LocallyUsed`, decidable, on resolved outer types and contexts. Results: `alone_refused`, `received_used`,
   `within_used`. It says nothing of a duty.
 * Contracts of pattern binding, copy and move; recycling of containers. **Out of scope**: patterns are given as
@@ -697,11 +697,12 @@ prefix, depth and interleaving. The followed context is judged; what the other c
 
 ### `B4-O12` (B4; §64, `B2-H16`, A152, T21): bounds of an outcome
 
-* **Stated**: `Dependence`, `Survivor`, `Actual`, `Allowance`, `Covers`, `Pact.bounded`. Results: `modular_covered` (at every resumption of a verified call, the bound covers the actual dependences),
+* **Stated**: `Dependence`, `Survivor`, `Actual`, `OwnDep`, `Outlives`, `Allowance`, `Covers`, `Pact.bound`. Results: `modular_covered`, `accepted_covered` (at every resumption of a verified call, the bound covers the new
+  dependences of each surviving place and of each new context, whatever names it), `modular_exposed` (what this says of the places that the operands designate), `CallOK` (the caller relies on the same bound),
   `verified_larger` (a larger bound asks for nothing more). A due duty is a dependence (`Dependence.duty`). In the test modules: `attach_unverified`, `loose_accepted`, `either_loose`, `one_source`,
   `duty_transferred`, `low_anchor`, `five_eight`. No function that leaves an anchor is verified there against a bound that declares it: `one_source` is a fact on one execution.
-* The bound of each outcome of an `end self` function: `Ending.bound`, required (`Pact.Settles`); that of another contract stays optional. In the test modules, `borrowed_accepted` has a success with
-  a dependence and an error without any, and `returned_accepted` an error that declares its duty.
+* The bound of each outcome is required of every contract (`Pact.Settles`), empty if nothing is declared. In the test modules, `borrowed_accepted` has a success with
+  a dependence and an error without any, `returned_accepted` an error that declares its duty, and `create_undeclared` refuses a table that omits one.
 * Rest: the inference of a bound, its notation for each outcome, and its composition through several calls. Owed by B4 and Specifications 4 to 6.
 
 ### `B4-O13` (B4, B6, Specification 4; OB-C07, `B2-R06`): recursion, eligibility and global requirements
@@ -840,7 +841,7 @@ the results named `accepted_` or `modular_`. A result closes no duty. `A1` to `F
 
 * T2. **Stated**: `LocallyUsed`. Results: see `B2-R08`.
 * T1. **Stated**: `Pact.Settles`, `Relinquished`. Results: `modular_relinquished`, `accepted_relinquished`, `residue_refused`, `loss_refused`. In the test modules: `returned_accepted`, `file_accepted`,
-  `handed_accepted`, `forget_abandons`, `spill_misplaces`.
+  `handed_accepted`, `forget_abandons`, `forgetting_refused`, `spill_misplaces`.
 * Rest: the content of the contracts of termination, Specification 4; a completion handle, B7 and Specification 4.
 
 ### Row `D3` (B5.3.3, B5.6): delivery and cleanup
@@ -1006,6 +1007,8 @@ A parameter is a hypothesis on a contract. It exempts no use from its required c
 * `Contracts.Protocol`: the protocol of a Synchronized leaf. Instantiated in B7.
 * `Contracts.EndAdmissible`: the termination contract of what ends at a boundary (B2.3.2), checked at each
   represented end (O3, O12, O13, O7). Its content is owed by Specification 4.
+* `Contracts.Discharges`: which operations discharge the duty of a resource (B2.3.2, B5.6.4), read on the actual operation in a vocabulary without contracts (`Performed`, `Rec.performed`), its two states and its position. A transport is none
+  (`Rec.Discharges.apart`). Its content is owed by Specification 4.
 * `Contracts.ty`, `Contracts.Depends`: the type of a leaf, with its law (`ty_law`), and the real dependency of an O5
   (S1 §64.2). The first is owed by Specification 4, the second by the interface that attaches the dependency.
 * `ScopeDecl.ends`: the ends of rights that a scope performs, for each way out and each position of its
@@ -1032,7 +1035,7 @@ A parameter is a hypothesis on a contract. It exempts no use from its required c
 * `Channel`, `Func.decode`: the discriminant of a result, its two codes, the parts of each alternative, and the pure operation that separates the codes. Data of the signature, formed by `Channel.Formed`; the
   layout is owed by Specification 4.
 * `Domain`, `Variant`: the resolved domains of errors and the declared injections (B5.2.1). Data, resolved by `inject`. Owed by Specification 4.
-* `Pact.ending`: the discharge of an `end self` receiver and the bound of each outcome (B5.6.4). A datum of the contract: `Pact.Settles` requires it, and `Verified` checks it.
+* `Pact.bound`: what each outcome can leave to the survivors (B4.7.2; B6.9.4). A datum of the contract, none by default: `Pact.Settles` requires the coverage, and `Verified` checks it. Its notation is open.
 * `Program.status`: the prepared place, the destination in the base and the channel of the status of an entry (B5.9.1). Absent by default. Its host representation is owed by Specifications 9 and 11.
 * `Layout`: the static layout that the elaboration reads. Its choice is owed by Specification 4 and by the
   realization (B2.1.3).

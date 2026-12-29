@@ -48,7 +48,7 @@ def Halts (h : Past Θ X) : Halt → Prop
 /-- The outcome that the state after the O7 gives (B5.1.1–3): the return, or the alternative that the destination carries. -/
 def Gives (st' : Shared) (i : Reply) : Prop := e.pact.sig.Gives e.args st' i
 
-/-- The relation of the outcome (B4.3), with what an `end self` receiver owes at this outcome (B5.6.4): the second part is empty for another signature. -/
+/-- The relation of the outcome (B4.3), with what every contract owes at it: the coverage of what the call leaves by its bound (B4.7.2; B6.9.4), and the requirements on an `end self` receiver (B5.6.4). -/
 def Post (i : Reply) (h : Past Θ X) (st' : Shared) : Prop := e.pact.post e.lam e.ctx e.args e.st i h st' ∧ e.pact.Settles e.lam e.ctx e.args e.st i h st'
 
 /-- The O6 of the function `F` for this use (B4.4.2, phase 6). -/

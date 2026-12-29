@@ -30,39 +30,66 @@ theorem modular_relinquished (hdd : DDSound Θ.ks.toK) {c : Nat} {Out₀ : Outs 
     {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running σ₀) h (.running σ)) (hR : Respects (D.at []) c h (.running σ)) {o : Obs} {ls : List Label} {n : Option Nat}
     (hs : Step P (Ext.empty Θ) m σ (.op c (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty} {I : Invocation} {k : List (Kont Θ Empty)} (hq : σ.Q c = some q) (hk : q.kont = .frame I :: k) {K : Pact Θ Empty}
     (hK : D.pacts I.fn = some K) (hself : K.sig.endSelf = true) :
-    ∃ (lam : K.Param) (t : Entering) (st : Shared) (past : Past Θ Empty) (e : Ending Θ Empty K.Param) (r : Nat) (i : Reply), st.S.nF = I.frame ∧ t.ceded K.sig = I.ceded ∧
+    ∃ (lam : K.Param) (t : Entering) (st : Shared) (past : Past Θ Empty) (r : Nat) (i : Reply), st.S.nF = I.frame ∧ t.ceded K.sig = I.ceded ∧ Admits (Θ := Θ) K.sig c t st ∧
       (∃ (F : Func Θ Empty) (o₀ : Obs) (st₁ : Shared) (rs rs' : List (Rec Θ Empty)), records h σ.st = rs ++ Rec.of c (.enter (t.ceded F.sig) F.frame) o₀ st st₁ :: rs' ∧
         past = (Rec.of c (.enter (t.ceded F.sig) F.frame) o₀ st st₁ :: rs').filter (·.ownOp c)) ∧
-      K.ending = some e ∧ t.receiver = some r ∧ K.sig.Gives t σ'.st i ∧ Covers Θ (e.bound i lam c t st) K.sig t st σ'.st ∧
-      Relinquished e.discharges (e.bound i lam c t st) K.sig t r st i (past ++ [Rec.of c .exit o σ.st σ'.st]) σ'.st := by
+      t.receiver = some r ∧ K.sig.Gives t σ'.st i ∧ Covers Θ (K.bound i lam c t st) st σ'.st ∧
+      Relinquished (K.bound i lam c t st) K.sig t r st i (past ++ [Rec.of c .exit o σ.st σ'.st]) σ'.st := by
   obtain ⟨e, h', os, q₁, q', I₁, k₁, hq₁, -, hm, hk₁, hf, hp, -, ⟨i, hgives, hpost⟩, -⟩ := modular_resumes hdd h₀ hr hR hs
   cases Option.some.inj (hq.symm.trans hq₁)
   rw [hk] at hk₁; cases hk₁
   have hn := hm.contracts
   rw [hk] at hn
   obtain ⟨-, -, hced⟩ := hn.1
-  obtain ⟨rs, r₀, rs', hrs, ⟨F, o₀, hr₀⟩, hctx, hpast⟩ := hm.actual _ (.head _)
+  obtain ⟨rs, r₀, rs', hrs, ⟨F, o₀, hr₀⟩, hctx, hadm, hpast⟩ := hm.actual _ (.head _)
   obtain ⟨pact, lam, ctx, args, st⟩ := e
   simp only at hp hctx hced hf hr₀ hpast
   subst hctx
   cases hK.symm.trans hp
-  obtain ⟨e, he, r, hr', h₁, h₂⟩ := hpost.2 hself
-  exact ⟨lam, args, st, h', e, r, i, hf.symm, hced.symm, ⟨F, o₀, r₀.post, rs, rs', by rw [hrs]; exact congrArg (rs ++ · :: rs') hr₀, by rw [hpast]; exact congrArg (fun x => (x :: rs').filter (·.ownOp ctx)) hr₀⟩,
-    he, hr', hgives, h₁, h₂⟩
+  obtain ⟨h₁, h₂⟩ := hpost.2
+  obtain ⟨r, hr', h₂⟩ := h₂ hself
+  exact ⟨lam, args, st, h', r, i, hf.symm, hced.symm, hadm, ⟨F, o₀, r₀.post, rs, rs', by rw [hrs]; exact congrArg (rs ++ · :: rs') hr₀, by rw [hpast]; exact congrArg (fun x => (x :: rs').filter (·.ownOp ctx)) hr₀⟩,
+    hr', hgives, h₁, h₂⟩
 
-/-- **T1 in an accepted program** (B5.6.4; B6.8.3): `modular_relinquished`, from its initial configuration. A prefix without this O7 says nothing: it is no discharge. -/
+/-- The records of the end of a history are the last ones. -/
+theorem records_tail (h₁ : List (Config (Ctl Θ Empty) × Act Θ Empty)) (e : Shared) : ∀ h₀ : List (Config (Ctl Θ Empty) × Act Θ Empty), ∃ rs, records (h₀ ++ h₁) e = rs ++ records h₁ e
+  | [] => ⟨[], rfl⟩
+  | (σ, a) :: h₀ => by
+    obtain ⟨rs, h⟩ := records_tail h₁ e h₀
+    exact ⟨_ :: rs, by show _ :: records (h₀ ++ h₁) e = _; rw [h]; rfl⟩
+
+/-- **T1 in an accepted program** (B5.6.4; B6.8.3): `modular_relinquished`, from its initial configuration, on the actual history of this invocation, whose record of the O6 is in the history of the program. A prefix without this O7 says nothing: it is no discharge. -/
 theorem accepted_relinquished (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)}
     (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op 0 (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty}
     {I : Invocation} {k : List (Kont Θ Empty)} (hq : σ.Q 0 = some q) (hk : q.kont = .frame I :: k) {K : Pact Θ Empty} (hK : D.pacts I.fn = some K) (hself : K.sig.endSelf = true) :
-    ∃ (lam : K.Param) (t : Entering) (st : Shared) (past : Past Θ Empty) (e : Ending Θ Empty K.Param) (r : Nat) (i : Reply), st.S.nF = I.frame ∧ t.ceded K.sig = I.ceded ∧ K.ending = some e ∧ t.receiver = some r ∧ K.sig.Gives t σ'.st i ∧
-      Covers Θ (e.bound i lam 0 t st) K.sig t st σ'.st ∧ Relinquished e.discharges (e.bound i lam 0 t st) K.sig t r st i (past ++ [Rec.of 0 .exit o σ.st σ'.st]) σ'.st := by
+    ∃ (lam : K.Param) (t : Entering) (st : Shared) (past : Past Θ Empty) (r : Nat) (i : Reply), st.S.nF = I.frame ∧ t.ceded K.sig = I.ceded ∧ Admits (Θ := Θ) K.sig 0 t st ∧
+      (∃ (F : Func Θ Empty) (o₀ : Obs) (st₁ : Shared) (rs rs' : List (Rec Θ Empty)), records h σ.st = rs ++ Rec.of 0 (.enter (t.ceded F.sig) F.frame) o₀ st st₁ :: rs' ∧
+        past = (Rec.of 0 (.enter (t.ceded F.sig) F.frame) o₀ st st₁ :: rs').filter (·.ownOp 0)) ∧
+      t.receiver = some r ∧ K.sig.Gives t σ'.st i ∧ Covers Θ (K.bound i lam 0 t st) st σ'.st ∧ Relinquished (K.bound i lam 0 t st) K.sig t r st i (past ++ [Rec.of 0 .exit o σ.st σ'.st]) σ'.st := by
   obtain ⟨B, A, C, Out, O, hB, hj, -, -, hO⟩ := hS.checked
   rcases accepted_split hS.formed hS.verified hB hj hO hr with ⟨n, st, rfl, -, -⟩ | ⟨σ₁, h₀, h₁, rfl, hL, hr₁⟩
   · obtain ⟨-, rfl⟩ := lone_own hq
     cases hk
   · have ha := (alone_run hr fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd).1
-    obtain ⟨lam, t, st, past, e, r, i, g₁, g₂, -, g₃⟩ := modular_relinquished hS.formed.disjoint hL hr₁ (respects_alone fun x hx => ha x (List.mem_append_right _ hx)) hs hq hk hK hself
-    exact ⟨lam, t, st, past, e, r, i, g₁, g₂, g₃⟩
+    obtain ⟨lam, t, st, past, r, i, g₁, g₂, ga, ⟨F, o₀, st₁, rs, rs', g₃, g₄⟩, g₅⟩ := modular_relinquished hS.formed.disjoint hL hr₁ (respects_alone fun x hx => ha x (List.mem_append_right _ hx)) hs hq hk hK hself
+    obtain ⟨rs₀, h₀⟩ := records_tail h₁ σ.st h₀
+    exact ⟨lam, t, st, past, r, i, g₁, g₂, ga, ⟨F, o₀, st₁, rs₀ ++ rs, rs', by rw [h₀, g₃, List.append_assoc], g₄⟩, g₅⟩
+
+/-- **The coverage in an accepted program** (B4.7.2; B6.9.4): `modular_covered`, from its initial configuration, for every contract, on the state before the actual O6 of this invocation. -/
+theorem accepted_covered (hS : SafeAccepted D (Ext.empty Θ) m P) {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ σ' : Config (Ctl Θ Empty)}
+    (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) {o : Obs} {ls : List Label} {n : Option Nat} (hs : Step P (Ext.empty Θ) m σ (.op 0 (.core .exit) o ls n) (.running σ')) {q : Ctl Θ Empty}
+    {I : Invocation} {k : List (Kont Θ Empty)} (hq : σ.Q 0 = some q) (hk : q.kont = .frame I :: k) {K : Pact Θ Empty} (hK : D.pacts I.fn = some K) :
+    ∃ (lam : K.Param) (t : Entering) (st : Shared), st.S.nF = I.frame ∧ t.ceded K.sig = I.ceded ∧ Admits (Θ := Θ) K.sig 0 t st ∧
+      (∃ (F : Func Θ Empty) (o₀ : Obs) (st₁ : Shared) (rs rs' : List (Rec Θ Empty)), records h σ.st = rs ++ Rec.of 0 (.enter (t.ceded F.sig) F.frame) o₀ st st₁ :: rs') ∧
+      ∃ i, K.sig.Gives t σ'.st i ∧ Covers Θ (K.bound i lam 0 t st) st σ'.st := by
+  obtain ⟨B, A, C, Out, O, hB, hj, -, -, hO⟩ := hS.checked
+  rcases accepted_split hS.formed hS.verified hB hj hO hr with ⟨n, st, rfl, -, -⟩ | ⟨σ₁, h₀, h₁, rfl, hL, hr₁⟩
+  · obtain ⟨-, rfl⟩ := lone_own hq
+    cases hk
+  · have ha := (alone_run hr fun σ h d hd => by rcases h with h | h <;> cases h; exact ite_eq_right hd).1
+    obtain ⟨lam, t, st, g₁, g₂, ga, ⟨F, o₀, st₁, rs, rs', g₃⟩, g₅⟩ := modular_covered hS.formed.disjoint hL hr₁ (respects_alone fun x hx => ha x (List.mem_append_right _ hx)) hs hq hk hK
+    obtain ⟨rs₀, h₀⟩ := records_tail h₁ σ.st h₀
+    exact ⟨lam, t, st, g₁, g₂, ga, ⟨F, o₀, st₁, rs₀ ++ rs, rs', by rw [h₀, g₃, List.append_assoc]⟩, g₅⟩
 
 /-- **Every end of an accepted program is admissible on what it ends** (B2.3.2; B5.6.4, second paragraph): the O12, the O13, the O7 of a call and of the entry, and the O3, at any depth, on the affected parts and on the storages that they own. It is the property of the general
 `move` parameters: it says neither where a duty goes, nor that a declared bound returns it. -/

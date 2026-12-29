@@ -1,4 +1,5 @@
 import Ern.Corpus.ControlFlowTries
+import Ern.Corpus.ControlFlowRefused
 import Ern.Corpus.ControlFlowAssign
 
 /-!
@@ -156,12 +157,17 @@ theorem program_grounded (inner : Bool) : (program inner).Grounded := by
 
 /-! ## The contracts -/
 
-/-- What is declared: each terminator empties the file, and none of their outcomes leaves a dependence to the caller. -/
-def stated : Stated Θf where
-  due := dueAt
-  endings f := if f = 43 ∨ f = 44 then some ⟨emptied, fun _ _ _ _ _ _ => false⟩ else none
+/-- The bound of `create`: on a success, the payload of the destination, its third element, can have the duty of the file. -/
+def created (i : Reply) (t : Entering) : Limit := fun s x => decide (i = .success) && match s, x, t.dest with
+  | .place r, .duty q, some d => decide (r = d.2 + 2 ∧ q = r)
+  | _, _, _ => false
 
-/-- The declarations of the program: the routes, and the endings. -/
+/-- What is declared: no other outcome leaves a dependence to the caller (B4.7.2). -/
+def stated : Stated where
+  due := dueAt
+  bounds f i _ t _ := if f = 41 then created i t else fun _ _ => false
+
+/-- The declarations of the program: the routes, and the bounds. -/
 def declared : Declared Θf := (slotted fun _ => partsAt 70 ++ partsAt 80 ++ partsAt 100).with stated
 
 /-- The evaluation of the program, with at most three nested calls. -/
@@ -186,10 +192,10 @@ theorem file_accepted (m : Mach) : SafeAccepted (dom (pactsOf (program true) m d
       · exact fun h hh => (nomatch hh)
       · exact fun h hh => by cases hh; exact ⟨_, close_channeled⟩
       · exact fun h hh => by cases hh; exact ⟨_, uses_channeled true⟩, nofun⟩
-    (Declared.with_uniform slotted_uniform) (fun F t st i h st' hm => Stated.extra dueAt_iff (fun f e he => by
-      have he : (if f = 43 ∨ f = 44 then some (⟨emptied, fun _ _ _ _ _ _ => false⟩ : Closing Θf) else none) = some e := he
-      split at he
-      · cases he; exact emptied_ends
-      · cases he) F t st i h st' hm) nofun
+    (Declared.with_uniform slotted_uniform) (Stated.extra dueAt_iff) nofun
+
+/-- **The bound of `create` is not optional** (B4.7.2; B6.9.4): on a success, the payload of the destination has the duty of the file. A table whose contract declares nothing of this outcome accepts the program under no domain of facts. -/
+theorem create_undeclared (m : Mach) (D : Dom Θf Empty) (hD : ∀ K ∈ D.pacts 41, ∀ i lam c t st s y, ¬ K.bound i lam c t st s y) : ¬ SafeAccepted D (Ext.empty Θf) m (program true) :=
+  Refused.retained_refused dueAt_iff (f := 41) (g := 3) (n := 67) (a := [true]) (xs := [9, 10]) (q := 12) (r := 12) (x := .duty 12) (by decide +kernel) m D hD
 
 end Ern.Corpus.ControlFlow.File

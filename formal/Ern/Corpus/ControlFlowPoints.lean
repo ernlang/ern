@@ -170,7 +170,7 @@ theorem false_closes {w : Option Way} {d : ScopeDecl} {A : Option Way → Bool} 
 variable (pacts W m c) in
 /-- The reading of a call by the contract of its function (B4.3): `CallOK`, for a contract that permits no `trap`. -/
 def byPact (cl : Call) (Q : Fact Θ) : Fact Θ := fun L pt => ∃ K t, pacts cl.fn = some K ∧ cl.bound pt.env = some t ∧ Admits (Θ := Θ) K.sig c t pt.st ∧ (∀ s, W.ok c (.call cl K.sig s) (W.routes (.call cl K.sig s)) pt) ∧
-  ∃ lam, K.pre lam c t pt.st ∧ (∀ h, ¬ K.halts lam c t pt.st h .trap) ∧ ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → Q (extend h L) ⟨pt.env, pt.pay, st'⟩
+  ∃ lam, K.pre lam c t pt.st ∧ (∀ h, ¬ K.halts lam c t pt.st h .trap) ∧ ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → K.Settles lam c t pt.st i h st' → Q (extend h L) ⟨pt.env, pt.pay, st'⟩
 
 /-- **The judgment derives each code from its precondition** (B1.7). -/
 theorem wp_derives : ∀ n, (∀ (p : Plan Θ Empty) (A : Option Way → Bool) (q : Option Way → Fact Θ), Fits (Known pacts) A p →

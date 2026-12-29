@@ -1,4 +1,5 @@
 import Ern.Corpus.ControlFlowDug
+import Ern.Corpus.ControlFlowEndings
 import Ern.ControlFlow.Safe
 
 /-!
@@ -186,7 +187,9 @@ theorem cellar_verified : Verified spot.table (Ext.empty (Θd 1)) m once (cellar
     obtain ⟨h₁, -, h₃⟩ := op_step (n := 5) (d := .exit) rfl (by decide +kernel) trivial rfl
     show Engaged.Leaves _ h pt.st
     rw [hs]
-    exact ⟨h₁, fun o w st' hsu => ⟨.returned, rfl, (h₃ o w st' hsu hsu.1).2, nofun⟩⟩
+    refine ⟨h₁, fun o w st' hsu => ?_⟩
+    have hst := (h₃ o w st' hsu hsu.1).2
+    exact ⟨.returned, rfl, hst, by rw [hst]; exact Points.covering_covers (Θ := Θd 1) (st := cellAt 0) (st' := cellAt 6) (fun _ _ => false) (fun _ _ => false) (fun st r => ⟨fun h => absurd h (undue r), nofun⟩) nofun (by decide +kernel), nofun⟩
 
 end
 
@@ -226,7 +229,7 @@ theorem store_accepted (m : Mach) : SafeAccepted spot (Ext.empty (Θd 1)) m (sto
       rw [hs]
       have hl : (cellAt 0).L = ⟨[], []⟩ := rfl
       exact ⟨⟨[], [], none⟩, rfl, ⟨⟨.refl _, nofun, rfl, rfl⟩, nofun, nofun, by unfold EnterCheck; decide +kernel, fun s hp => encap_of_no_entry hl hp⟩, (), ⟨rfl, rfl, rfl⟩, fun _ _ => trivial, fun _ h => h.elim,
-        fun i h st' _ hp => ⟨rfl, hp⟩⟩
+        fun i h st' _ hp _ => ⟨rfl, hp⟩⟩
     exact .seq (o₁ := []) (o₂ := []) (O₁ := only (Top_ 0)) (still _) (.skip (still _) rfl)
       (fun B hB => by cases hB; exact .call (K := once) (B := Top_ 6) (still _) (still _) rfl rfl fun _ => ⟨hcall, fun s => ⟨[], fun _ _ _ => trivial⟩⟩) fun w B hB => by cases hB
 

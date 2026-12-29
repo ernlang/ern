@@ -1,4 +1,5 @@
 import Ern.ControlFlow.Content
+import Ern.ControlFlow.Residue
 import Ern.ConcurrencyModel.WitnessBase
 
 /-!
@@ -46,11 +47,12 @@ instance : ∀ p a, Decidable ((capK at4 sat).toK.FreeCompat p a) :=
 
 end
 
-/-- The pure operations of the witnesses (B1.4.6): the pair of two scalars, the test of a scalar for zero, the
+/-- The pure operations of the witnesses (B1.4.6): the pair of two scalars, their sum modulo 100, the test of a scalar for zero, the
 projection of a designation on the part at the distance `i`, the projection on the element of an index
 in a sequence of `n` elements placed after their root, and the test that an index is below `n`. -/
 inductive WOp where
   | pair
+  | plus
   | isZero
   | field (i : Nat)
   | at (n : Nat)
@@ -71,7 +73,7 @@ instance (τ : WTy) (v : LVal) : Decidable (wLocalOK τ v) := by
 
 /-- The domain of the pure operations (B1.4.6). -/
 def wPureDom : WOp → List LVal → Prop
-  | .pair, [.data [_], .data [_]] => True
+  | .pair, [.data [_], .data [_]] | .plus, [.data [_], .data [_]] => True
   | .isZero, [.data [_]] | .below _, [.data [_]] | .field _, [.desig _ _] => True
   | .at n, [.desig _ _, .data [i]] => i < n
   | _, _ => False
@@ -82,18 +84,26 @@ instance (f : WOp) (vs : List LVal) : Decidable (wPureDom f vs) := by
 /-- The result of the pure operations on their domain. -/
 def wPureFn : WOp → List LVal → LVal
   | .pair, [.data [a], .data [b]] => .data [a, b]
+  | .plus, [.data [a], .data [b]] => .data [(a + b) % 100]
   | .isZero, [.data [a]] => .data [if a = 0 then 1 else 0]
   | .below n, [.data [a]] => .data [if a < n then 1 else 0]
   | .field i, [.desig a p] => .desig a (p + i)
   | .at _, [.desig a p, .data [i]] => .desig a (p + 1 + i)
   | _, _ => .data []
 
+/-- The protocol of the resources of the witnesses (B2.3.2; B5.6.4; B6.8.3): the O10 of 0 on each leaf of the value discharges its duty. Another operation, and the O10 of another content, discharge nothing. -/
+def zeroed : Performed → Shared → Shared → Nat → Prop
+  | ⟨[.kernel _ (.write _ ls)], vs⟩, st, _, q => ls = region st.S q ∧ ls ≠ [] ∧ vs = ls.map fun l => (l, 0)
+  | _, _, _, _ => False
+
+instance (x : Performed) (st st' : Shared) (q : Nat) : Decidable (zeroed x st st' q) := by unfold zeroed; split <;> infer_instance
+
 /-- The contracts of the witnesses, with the availability `sat` of the providers and the termination contract
 `ends`, which admits every end unless a witness declares one (B2.3.2). The valid values of a leaf are the numbers below 100, its raw
 decoding admits every number (B1.4.6–8: the two are kept apart); a modification adds its operand
 modulo 100; the comparison is equality, strong or weak; no protocol of a Synchronized leaf is
 named; the passive representation of the authority `a` is `50 + a % 50`, a valid value for every `a`; the leaves
-have one type (B3.9.1); a declared dependency is taken as real (S1 §64.2). -/
+have one type (B3.9.1); a declared dependency is taken as real (S1 §64.2). The discharge of a duty is the same for all of them (`zeroed`). -/
 abbrev capΘ (at4 : List Nat) (sat : Sat)
     (ends : EndPoint → EndPart → Boundary → Prop := endByPlace fun _ => True) : Contracts where
   ks := capK at4 sat
@@ -106,7 +116,7 @@ abbrev capΘ (at4 : List Nat) (sat : Sat)
   pureFn := wPureFn
   pureTy f := match f with
     | .pair => some 2
-    | .isZero | .below _ => some 1
+    | .plus | .isZero | .below _ => some 1
     | .field _ | .at _ => none
   Valid _ v := v < 100
   RawOK _ _ := True
@@ -122,6 +132,7 @@ abbrev capΘ (at4 : List Nat) (sat : Sat)
   Strong q := q = true
   Protocol _ _ _ _ := False
   EndAdmissible := ends
+  Discharges := zeroed
   repr a := 50 + a % 50
   ty _ := 0
   ty_law _ _ _ _ := ⟨Iff.rfl, Iff.rfl⟩
@@ -133,6 +144,9 @@ instance (ok : Nat → Prop) [DecidablePred ok] (e : EndPoint) (p : EndPart) (k 
 /-- The contracts of the witnesses without a limit of capacity: every O14 is satisfied, so no request has a
 declared failure (B1.2; B2.1.4). -/
 abbrev wΘ (at4 : List Nat) : Contracts := capΘ at4 fun _ _ _ => True
+
+/-- Every end is admissible for them, so no value has a duty. -/
+theorem undue {at4 : List Nat} {sat : Sat} {st : Shared} (r : Nat) : ¬ Owing (capΘ at4 sat) st r := fun ⟨_, _, k, h⟩ => h (by cases k <;> trivial)
 
 theorem wΘ_dd (at4 : List Nat) {sat : Sat} : DDSound (capΘ at4 sat).ks.toK := fun _ _ h => h.elim
 

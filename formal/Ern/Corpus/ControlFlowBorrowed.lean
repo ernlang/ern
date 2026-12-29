@@ -80,15 +80,15 @@ theorem borrowed_grounded (o : Order) : (program o).Grounded := by
 
 /-! ## The contracts, and the acceptance -/
 
-/-- The bound of `lend`: on a success, the destination can depend on an ancestor of the authority of the first operand; on an error, on nothing. -/
+/-- The bound of `lend`: on a success, the payload of the destination can depend on an ancestor of the authority of the first operand; on an error, on nothing. -/
 def lent (i : Reply) (t : Entering) (st : Shared) : Limit := fun s x => decide (i = .success) && match s, x, t.dest, t.args with
-  | .place D, .anchor a, some d, (_, .desig b _) :: _ => decide (D = d.2) && (st.S.flat.ancs b).contains a
+  | .place r, .anchor a, some d, (_, .desig b _) :: _ => decide (r = d.2 + 2) && (st.S.flat.ancs b).contains a
   | _, _, _, _ => false
 
 /-- No value has a duty. -/
-def stated : Stated Θb where
+def stated : Stated where
   due _ _ := false
-  bounds f := if f = 41 then some fun i _ t st => lent i t st else none
+  bounds f i _ t st := if f = 41 then lent i t st else fun _ _ => false
 
 theorem undue (st : Shared) (r : Nat) : Owing Θb st r ↔ stated.due st r = true := by
   refine ⟨fun ⟨_, c, k, h⟩ => absurd ?_ h, nofun⟩
@@ -106,6 +106,6 @@ theorem trial_passed : evaluated.along [true] = true := by decide +kernel
 theorem borrowed_accepted (m : Mach) : SafeAccepted (dom (pactsOf (program .after) m declared) (watchEntry (program .after) declared)) (Ext.empty Θb) m (program .after) :=
   accepted_of_trial (Verdicts.all_of (Verdicts.along_both (t := evaluated) [] trial_passed trial_failed)) (init_of rfl fun _ => rfl) (program_sited .after) (program_resolves .after) (fun _ h => h) ⟨by decide +kernel, by decide +kernel⟩
     ⟨fun F hF => by rw [List.mem_singleton.1 hF]; exact fun h hh => by cases hh; exact ⟨_, lend_channeled⟩, nofun⟩
-    (Declared.with_uniform slotted_uniform) (fun F t st i h st' hm => Stated.extra undue (fun _ _ he => (nomatch he)) F t st i h st' hm) nofun
+    (Declared.with_uniform slotted_uniform) (Stated.extra undue) nofun
 
 end Ern.Corpus.ControlFlow.Borrowed

@@ -36,35 +36,35 @@ inductive Tracked (c : Nat) : List (Rec Θ Empty) → List (OpenCall Θ) → Pro
 theorem Rec.of_own {c : Nat} {d : Demand Θ} {o : Obs} {st st' : Shared} : (Rec.of c d o st st' : Rec Θ Empty).ownOp c = true := by simp [Rec.of, Rec.ownOp]
 
 /-- **The history of an open invocation is the actual one** (B4.3, "Prefix effects"): the operations of its context since its O6, whose state before is the one that its contract reads, in
-their order, those of its nested calls included, open or not. -/
+their order, those of its nested calls included, open or not. Its operands satisfied the public condition of this O6. -/
 theorem Tracked.actual {c : Nat} {rs : List (Rec Θ Empty)} {os : List (OpenCall Θ)} (h : Tracked c rs os) : ∀ x ∈ os, ∃ rs₁ r₀ rs₂, rs = rs₁ ++ r₀ :: rs₂ ∧
-    (∃ F : Func Θ Empty, ∃ o, r₀ = Rec.of c (x.1.enter F) o x.1.st r₀.post) ∧ x.1.ctx = c ∧ x.2 = (r₀ :: rs₂).filter (·.ownOp c) := by
+    (∃ F : Func Θ Empty, ∃ o, r₀ = Rec.of c (x.1.enter F) o x.1.st r₀.post) ∧ x.1.ctx = c ∧ Admits (Θ := Θ) x.1.pact.sig c x.1.args x.1.st ∧ x.2 = (r₀ :: rs₂).filter (·.ownOp c) := by
   induction h with
   | nil => exact nofun
   | @snoc rs r os os' _ ht ih =>
     have grow : r.ownOp c = true → ∀ x ∈ os, ∃ rs₁ r₀ rs₂, rs ++ [r] = rs₁ ++ r₀ :: rs₂ ∧
-        (∃ F : Func Θ Empty, ∃ o, r₀ = Rec.of c (x.1.enter F) o x.1.st r₀.post) ∧ x.1.ctx = c ∧ x.2 ++ [r] = (r₀ :: rs₂).filter (·.ownOp c) := by
+        (∃ F : Func Θ Empty, ∃ o, r₀ = Rec.of c (x.1.enter F) o x.1.st r₀.post) ∧ x.1.ctx = c ∧ Admits (Θ := Θ) x.1.pact.sig c x.1.args x.1.st ∧ x.2 ++ [r] = (r₀ :: rs₂).filter (·.ownOp c) := by
       intro hr x hx
-      obtain ⟨rs₁, r₀, rs₂, rfl, h₀, hc, h₁⟩ := ih x hx
-      refine ⟨rs₁, r₀, rs₂ ++ [r], by simp, h₀, hc, ?_⟩
+      obtain ⟨rs₁, r₀, rs₂, rfl, h₀, hc, ha, h₁⟩ := ih x hx
+      refine ⟨rs₁, r₀, rs₂ ++ [r], by simp, h₀, hc, ha, ?_⟩
       rw [← List.cons_append, List.filter_append, h₁]; simp [hr]
     have log : r.ownOp c = true → ∀ os₁ : List (OpenCall Θ), (∀ x ∈ os₁, x ∈ os) → ∀ x ∈ logged r os₁, ∃ rs₁ r₀ rs₂, rs ++ [r] = rs₁ ++ r₀ :: rs₂ ∧
-        (∃ F : Func Θ Empty, ∃ o, r₀ = Rec.of c (x.1.enter F) o x.1.st r₀.post) ∧ x.1.ctx = c ∧ x.2 = (r₀ :: rs₂).filter (·.ownOp c) := by
+        (∃ F : Func Θ Empty, ∃ o, r₀ = Rec.of c (x.1.enter F) o x.1.st r₀.post) ∧ x.1.ctx = c ∧ Admits (Θ := Θ) x.1.pact.sig c x.1.args x.1.st ∧ x.2 = (r₀ :: rs₂).filter (·.ownOp c) := by
       intro hr os₁ hsub x hx
       obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
       exact grow hr y (hsub y hy)
     cases ht with
     | other hr =>
       intro x hx
-      obtain ⟨rs₁, r₀, rs₂, rfl, h₀, hc, h₁⟩ := ih x hx
-      refine ⟨rs₁, r₀, rs₂ ++ [r], by simp, h₀, hc, ?_⟩
+      obtain ⟨rs₁, r₀, rs₂, rfl, h₀, hc, ha, h₁⟩ := ih x hx
+      refine ⟨rs₁, r₀, rs₂ ++ [r], by simp, h₀, hc, ha, ?_⟩
       rw [← List.cons_append, List.filter_append, h₁]; simp [hr]
     | @own d o _ hrec hturn =>
       have hr : r.ownOp c = true := by rw [hrec]; exact Rec.of_own
       cases hturn with
       | stays => exact log hr os fun _ h => h
-      | @opens e F hc hst hd =>
-        refine List.forall_mem_cons.2 ⟨⟨rs, r, [], rfl, ⟨F, o, ?_⟩, hc, by simp [hr]⟩, log hr os fun _ h => h⟩
+      | @opens e F hc hst hd hadm =>
+        refine List.forall_mem_cons.2 ⟨⟨rs, r, [], rfl, ⟨F, o, ?_⟩, hc, hst ▸ hadm, by simp [hr]⟩, log hr os fun _ h => h⟩
         rw [hst, ← hd]; exact hrec
       | @closes e h os₁ _ hos => exact log hr os₁ fun x hx => by rw [hos]; exact .tail _ hx
 
@@ -229,9 +229,9 @@ structure Modular (T : Table Θ Empty) (P : Program Θ Empty) (c : Nat) (rs : Li
   frames : os.map (·.1.frame) = q.calls
   /-- Each one has the contract that the table gives to the function of its delimiter. -/
   contracts : Named T os (framesOf q.kont)
-  /-- The history of each one is the actual one since its O6. -/
+  /-- The history of each one is the actual one since its O6, whose public condition its operands satisfied. -/
   actual : ∀ x ∈ os, ∃ rs₁ r₀ rs₂, rs = rs₁ ++ r₀ :: rs₂ ∧ (∃ F : Func Θ Empty, ∃ o, r₀ = Rec.of c (x.1.enter F) o x.1.st r₀.post) ∧ x.1.ctx = c ∧
-    x.2 = (r₀ :: rs₂).filter (·.ownOp c)
+    Admits (Θ := Θ) x.1.pact.sig c x.1.args x.1.st ∧ x.2 = (r₀ :: rs₂).filter (·.ownOp c)
   /-- Each one satisfies the relation of its contract on this history. -/
   during : ∀ x ∈ os, x.1.During x.2
   /-- The control is not stuck on a local head: without a local step it issues a request, is at a stop, or is at an exit of the whole plan. No transfer leaves an

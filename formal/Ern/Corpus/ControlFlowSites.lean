@@ -101,6 +101,8 @@ does not name. -/
 instance honest {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Boundary → Prop} : ∀ h : Head (capΘ at4 sat ends) Empty, Decidable h.Honest
   | .pure .pair _ => isTrue fun R vs _ => by
       show (wPureFn .pair vs).Inside R; unfold wPureFn; split <;> first | trivial | contradiction
+  | .pure .plus _ => isTrue fun R vs _ => by
+      show (wPureFn .plus vs).Inside R; unfold wPureFn; split <;> first | trivial | contradiction
   | .pure .isZero _ => isTrue fun R vs _ => by
       show (wPureFn .isZero vs).Inside R; unfold wPureFn; split <;> first | trivial | contradiction
   | .pure (.below n) _ => isTrue fun R vs _ => by

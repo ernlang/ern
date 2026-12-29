@@ -115,9 +115,12 @@ theorem reserved_grounded : program.Grounded := by
 
 /-! ## The acceptance -/
 
+/-- No outcome leaves a dependence to the caller (B4.7.2). -/
+def stated : Stated := { due := fun _ _ => false }
+
 def declared : Declared Θr := slotted fun _ => partsAt 70
 
-def evaluated : Verdicts := trial program declared program.funs 40 (fun F _ _ _ _ _ => !F.sig.endSelf) (fun _ => false) 3
+def evaluated : Verdicts := trial program declared program.funs 40 stated.more (fun _ => false) 3
 
 theorem trial_failed : evaluated.along [false] = true := by decide +kernel
 theorem trial_passed : evaluated.along [true] = true := by decide +kernel
@@ -131,6 +134,6 @@ theorem reserved_accepted (m : Mach) : SafeAccepted (dom (pactsOf program m decl
       · exact fun h hh => by cases hh; exact ⟨_, ask_channeled⟩
       · exact fun h hh => (nomatch hh)
       · exact fun h hh => by cases hh; exact ⟨_, uses_channeled⟩, nofun⟩
-    slotted_uniform (fun F t st i h st' hm => ⟨nofun, fun hs => by rw [hs] at hm; cases hm⟩) nofun
+    slotted_uniform (Stated.extra_of (fun _ _ _ _ _ _ _ _ h => nomatch h) undue_iff) nofun
 
 end Ern.Corpus.ControlFlow.Reserved

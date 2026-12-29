@@ -872,4 +872,29 @@ theorem record_derive {o : Obs} {w : Edge × Option LVal} {m' : Mode} (hs : Succ
 
 end
 
+/-! ## What a completed call leaves (B4.7.2) -/
+
+/-- When no active authority is stored, no storage is owned by a place and there is neither dependency, pin nor duty, no place bears a dependence. -/
+theorem unburdened {st : Shared} (held : ∀ (j : Nat) (y : Authority), st.S.A[j]? = some y → y.active = true → ∃ g, y.holder = .frame g)
+    (owned : ∀ (q : Nat) (pl : Place), st.S.P[q]? = some pl → ∃ g, pl.owner = .frame g) (deps : ∀ q, st.S.D q = []) (pins : st.S.pins = []) (hdue : ∀ r, ¬ Owing Θ st r) {r : Nat} {x : Dependence} : ¬ OwnDep Θ st r x := by
+  have held : ∀ {a : Nat} {y : Authority}, st.S.A[a]? = some y → y.active = true → y.holder ≠ .place r := fun ha hy hr => by obtain ⟨g, hg⟩ := held _ _ ha hy; rw [hg] at hr; cases hr
+  cases x with
+  | holds a => rintro ⟨y, h₁, h, h₂⟩; exact held h₁ h h₂
+  | origin x => rintro ⟨a, y, h₁, h, h₂, -⟩; exact held h₁ h h₂
+  | direct l => rintro ⟨a, y, h₁, h, h₂, -⟩; exact held h₁ h h₂
+  | owns u => rintro ⟨⟨pl, h₁, h₂⟩, -⟩; obtain ⟨g, hg⟩ := owned _ _ h₁; rw [hg] at h₂; cases h₂
+  | anchor x => intro hx; have hx : x ∈ st.S.D r := hx; rw [deps r] at hx; cases hx
+  | duty u => rintro ⟨-, hb⟩; exact hdue r hb.1
+  | pin o => rintro ⟨ob, h₁, -⟩; rw [pins] at h₁; cases h₁
+  | indirect | parent => exact id
+
+/-- **A call that leaves such a state, and the stacks of the contexts, is covered by every bound**, the empty one included (B4.7.2; B6.9.4). -/
+theorem covers_unburdened {B : Allowance} {st st' : Shared} (hk : KInvCA st'.S) (h : ∀ r x, ¬ OwnDep Θ st' r x) (hstk : ∀ d, st'.S.stk d = st.S.stk d) : Covers Θ B st st' :=
+  ⟨fun _ _ _ _ _ hx => (h _ _ hx).elim, fun d _ hs _ => absurd (SC.live_of_stk (hstk d ▸ hk.1.1.1.nonempty d hs.1)) hs.2⟩
+
+theorem Quiet.covers {B : Allowance} {st st' : Shared} (h : Quiet st'.S) (hk : KInvCA st'.S) (hdue : ∀ r, ¬ Owing Θ st' r) (hstk : ∀ d, st'.S.stk d = st.S.stk d) : Covers Θ B st st' :=
+  covers_unburdened hk (fun _ _ => unburdened (fun j y hy _ => h.held j y hy) h.owned h.deps h.pins hdue) hstk
+
+theorem Settled.covers {B : Allowance} {st₀ st : Shared} {c : Nat} {ps : List Nat} {T : Nat → Prop} (h : Settled Θ st₀ c ps T st) (hdue : ∀ r, ¬ Owing Θ st r) : Covers Θ B st₀ st := h.calm.quiet.covers h.calm.kernel hdue h.stack
+
 end Ern.Corpus.ControlFlow.Quiet

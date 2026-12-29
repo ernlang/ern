@@ -7,7 +7,7 @@ The acceptance of a witness whose executions are finite (B1.7, B4.3). The contra
 return from this state satisfies.
 
 * `Act`, `inl`: an activation from its O6 to its O7, whose nested calls are read in the same way, up to a depth;
-* `pact`: this contract, with a declared bound and a declared ending if there are ones: both are obligations at each return (B4.7.2; B5.6.4);
+* `pact`: this contract, with a declared bound, which permits nothing by default: it is an obligation at each return (B4.7.2; B5.6.4; B6.9.4);
 * `pact_verified`: each function of the program is verified against its contract; the derivation of the callers reads the contracts only;
 * `accepted`: a program whose start and entry have their precondition is accepted.
 
@@ -20,13 +20,12 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
 
 variable {Θ : Contracts}
 
-/-- What is declared for the functions of a program, by their names: the routes of what they ask, in the frame that starts at the given authority and place, their bound and their ending. The entry has the routes `entry`. -/
+/-- What is declared for the functions of a program, by their names: the routes of what they ask, in the frame that starts at the given authority and place, and their bound, none by default. The entry has the routes `entry`. -/
 structure Declared (Θ : Contracts) where
   routes : Nat → Nat → Nat → Ask Θ Empty → Routes
   frees : Nat → Nat → Nat → ScopeDecl → Routes
   entry : (Ask Θ Empty → Routes) × (ScopeDecl → Routes)
-  bounds : Nat → Option (Reply → Unit → Nat → Entering → Shared → Allowance) := fun _ => none
-  endings : Nat → Option (Ending Θ Empty Unit) := fun _ => none
+  bounds : Nat → Reply → Unit → Nat → Entering → Shared → Allowance := fun _ _ _ _ _ _ _ _ => False
 
 section
 variable (P : Program Θ Empty) (m : Mach) (Δ : Declared Θ)
@@ -34,10 +33,9 @@ variable (P : Program Θ Empty) (m : Mach) (Δ : Declared Θ)
 /-- What an activation of `F`, called in the state `st`, owes to its result authority. -/
 def watch (F : Func Θ Empty) (t : Entering) (st : Shared) : Watching Θ := ⟨t.dest.map (·.1), Δ.routes F.name st.S.A.length st.S.P.length, Δ.frees F.name st.S.A.length st.S.P.length⟩
 
-/-- What a return owes besides the relation of its outcome: the declared bound, and the obligations of an `end self` receiver. -/
+/-- What a return owes besides the relation of its outcome: the coverage by its bound, and the obligations of an `end self` receiver. -/
 def Extra (F : Func Θ Empty) (t : Entering) (st : Shared) (i : Reply) (h : Past Θ Empty) (st' : Shared) : Prop :=
-  (∀ B ∈ Δ.bounds F.name, Covers Θ (B i () 0 t st) F.sig t st st') ∧ (F.sig.endSelf = true →
-    ∃ e, Δ.endings F.name = some e ∧ ∃ p, t.receiver = some p ∧ Covers Θ (e.bound i () 0 t st) F.sig t st st' ∧ Relinquished e.discharges (e.bound i () 0 t st) F.sig t p st i h st')
+  Covers Θ (Δ.bounds F.name i () 0 t st) st st' ∧ (F.sig.endSelf = true → ∃ p, t.receiver = some p ∧ Relinquished (Δ.bounds F.name i () 0 t st) F.sig t p st i h st')
 
 /-- The end of an activation of `F` from the state `st` before its O6: its O7 is legal, and gives an outcome with `R`. -/
 def Gone (F : Func Θ Empty) (t : Entering) (R : Reply → Past Θ Empty → Shared → Prop) (h : Past Θ Empty) (st₁ : Shared) : Prop := Legal 0 (.exit : Demand Θ) st₁ ∧
@@ -69,12 +67,9 @@ def exact (F : Func Θ Empty) : Pact Θ Empty where
   during _ _ _ _ _ := True
   halts _ _ _ _ _ _ := False
   post _ _ t st i h st' := ∀ k R, Act P m Δ (inl P m Δ k) F t st R → R i h st'
-  ending := Δ.endings F.name
 
-/-- The contract of `F`: the exact one, with its declared bound if there is one (B4.7.2). -/
-def pact (F : Func Θ Empty) : Pact Θ Empty := match Δ.bounds F.name with
-  | none => exact P m Δ F
-  | some B => (exact P m Δ F).bounded B
+/-- The contract of `F`: the exact one, with its declared bound (B4.7.2). -/
+def pact (F : Func Θ Empty) : Pact Θ Empty := (exact P m Δ F).bounded (Δ.bounds F.name)
 
 /-- The table of these contracts. -/
 def pactsOf (f : Nat) : Option (Pact Θ Empty) := (P.resolve f).map (pact P m Δ)
@@ -104,7 +99,7 @@ theorem inl_mono : ∀ k W cl (Q Q' : Fact Θ), (∀ L pt, Q L pt → Q' L pt) �
   | 0, _, _, _, _, _, _, _, h => h.elim
   | k + 1, _, _, _, _, hQ, _, _, ⟨t, F, h₁, h₂, h₃, h₄, h₅⟩ => ⟨t, F, h₁, h₂, h₃, h₄, act_mono (inl_mono k) (fun _ _ _ h => ⟨h.1, hQ _ _ h.2⟩) h₅⟩
 
-theorem pact_sig (F : Func Θ Empty) : (pact P m Δ F).sig = F.sig := by unfold pact; split <;> rfl
+theorem pact_sig (F : Func Θ Empty) : (pact P m Δ F).sig = F.sig := rfl
 
 /-- **The reading of a call by its activation gives the reading by its contract**, with what several readings establish together. -/
 theorem joins {J : Type} {k₀ : Nat} {k : J → Nat} {W : Watching Θ} : Joins (inl P m Δ k₀ W) (byPact (pactsOf P m Δ) W 0) (fun j => inl P m Δ (k j) W) := by
@@ -126,12 +121,9 @@ theorem joins {J : Type} {k₀ : Nat} {k : J → Nat} {W : Watching Θ} : Joins 
     have hpost : ∀ i h st', (∀ k R, Act P m Δ (inl P m Δ k) F t pt.st R → R i h st') → Q₁ (extend h L) ⟨pt.env, pt.pay, st'⟩ := fun i h st' hp =>
       hQ _ _ (hp _ _ h₅).2 fun j => let ⟨k', g⟩ := hj j; (hp k' _ g).2
     refine ⟨pact P m Δ F, t, by unfold pactsOf; rw [h₂]; rfl, h₁, by rw [pact_sig]; exact h₃, fun s => by rw [pact_sig]; exact h₄ s, ?_⟩
-    unfold pact
-    split
-    · exact ⟨(), ⟨rfl, hpre⟩, fun _ => id, fun i h st' _ hp => hpost i h st' hp⟩
-    · exact ⟨(), ⟨rfl, hpre⟩, fun _ => id, fun i h st' _ hp => hpost i h st' hp.1⟩
+    exact ⟨(), ⟨rfl, hpre⟩, fun _ => id, fun i h st' _ hp _ => hpost i h st' hp⟩
 
-/-- **Each function is verified against its exact contract** (B4.3; B4.7.2; B5.6.4), its bound and its ending included. -/
+/-- **Each function is verified against its exact contract** (B4.3; B4.7.2; B5.6.4), its bound included. -/
 theorem pact_verified {F : Func Θ Empty} (hF : F.Formed) (hs : Sited (Table.sigs ⟨pactsOf P m Δ, fun _ s s' => s' = s⟩) F.body) (hch : ∀ h ∈ F.sig.channel, ∃ s, F.Channeled h s)
     (hfit : ∀ a p t, Fits (Known (pactsOf P m Δ)) alone (F.code a p t)) : Verified ⟨pactsOf P m Δ, fun _ s s' => s' = s⟩ (Ext.empty Θ) m (pact P m Δ F) F := by
   refine ⟨(pact_sig F).symm, hF, hs, by rw [pact_sig]; exact hch, fun c lam t st had hpre hk => ?_⟩
@@ -139,17 +131,9 @@ theorem pact_verified {F : Func Θ Empty} (hF : F.Formed) (hs : Sited (Table.sig
   have hform : ∀ h ∈ F.sig.channel, ∀ s ∈ F.sig.result, h.Formed s := fun h hh s hs => by
     obtain ⟨s', hc⟩ := hch h hh
     have := hc.result.symm.trans hs; cases this; exact hc.formed
-  -- the common part of the two contracts
-  obtain ⟨rfl, k₀, n₀, hbase⟩ : c = 0 ∧ ∃ k, Act P m Δ (inl P m Δ k) F t st (Extra Δ F t st) := by
-    revert lam; unfold pact; split <;> exact fun _ h => h
-  have hpost : ∀ i h st', (∀ k R, Act P m Δ (inl P m Δ k) F t st R → R i h st') → Extra Δ F t st i h st' → (⟨pact P m Δ F, lam, 0, t, st⟩ : Engaged Θ Empty).Post i h st' := fun i h st' h₁ h₂ => by
-    revert lam
-    unfold pact
-    split
-    · exact fun lam _ => ⟨h₁, h₂.2⟩
-    · rename_i B hB; exact fun lam _ => ⟨⟨h₁, h₂.1 B hB⟩, h₂.2⟩
-  have hdur : ∀ h, (⟨pact P m Δ F, lam, 0, t, st⟩ : Engaged Θ Empty).During h := by
-    revert lam; unfold pact; split <;> exact fun _ _ _ _ => trivial
+  obtain ⟨rfl, k₀, n₀, hbase⟩ : c = 0 ∧ ∃ k, Act P m Δ (inl P m Δ k) F t st (Extra Δ F t st) := hpre
+  have hpost : ∀ i h st', (∀ k R, Act P m Δ (inl P m Δ k) F t st R → R i h st') → Extra Δ F t st i h st' → (⟨pact P m Δ F, lam, 0, t, st⟩ : Engaged Θ Empty).Post i h st' := fun i h st' h₁ h₂ => ⟨h₁, h₂⟩
+  have hdur : ∀ h, (⟨pact P m Δ F, lam, 0, t, st⟩ : Engaged Θ Empty).During h := fun _ => trivial
   let J := { x : Nat × (Reply → Past Θ Empty → Shared → Prop) // Act P m Δ (inl P m Δ x.1) F t st x.2 }
   obtain ⟨N, hN⟩ : ∃ N : J → Nat, ∀ j o w st₁, Adm m (.enter (t.ceded F.sig) F.frame : Demand Θ) st o → Succ 0 (.enter (t.ceded F.sig) F.frame : Demand Θ) st o w st₁ →
       wp (inl P m Δ j.1.1 (watch Δ F t st)) (watch Δ F t st) m 0 (fun f => (P.resolve f).isSome = true) (N j) (.run (F.code st.S.A.length st.S.P.length t)) (closes m F t st j.1.2)

@@ -86,7 +86,7 @@ theorem quit_derived (m : Mach) (may : Bool) : Derives (stopping may) (Ext.empty
   rintro L pt ⟨rfl, hsi⟩
   have hsi : Since Θc (b₁ 1) 0 [1] (· = 0) pt.st := hsi
   have hs := hsi.calm
-  refine ⟨⟨[], [], none⟩, rfl, ⟨⟨.refl _, nofun, rfl, rfl⟩, nofun, nofun, ?_, fun s hp => encap_of_no_entry hs.lib hp⟩, (), ⟨rfl, hs⟩, fun _ _ => trivial, fun h hi => hi.1, fun i h st' _ hp => ⟨rfl, ?_⟩⟩
+  refine ⟨⟨[], [], none⟩, rfl, ⟨⟨.refl _, nofun, rfl, rfl⟩, nofun, nofun, ?_, fun s hp => encap_of_no_entry hs.lib hp⟩, (), ⟨rfl, hs⟩, fun _ _ => trivial, fun h hi => hi.1, fun i h st' _ hp _ => ⟨rfl, ?_⟩⟩
   · exact enter_check (ps := []) hs (by rw [hsi.stack]; nofun) hsi.top nofun
   · exact since_call (b₁_calm (v := 1) (by decide)).quiet hsi hp nofun fun _ _ h => h.elim
 

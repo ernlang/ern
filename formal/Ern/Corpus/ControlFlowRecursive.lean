@@ -392,7 +392,7 @@ theorem recurs (hG : Given st₀ c b x r D) : Derives (dom (use c b x r D st₀)
       cases hm
       exact joined (hd' _ rfl)
     · -- its return
-      intro i h st' _ hpost
+      intro i h st' _ hpost _
       obtain ⟨hcf, hset, hI, hV⟩ := hpost _ rfl
       have hset : Settled Θa st c [b', r'] (· = st₀.S.P.length + 1) st' := hset
       have hnb : b' ≠ r' := by omega
@@ -517,8 +517,9 @@ theorem ends (hG : Given st₀ c b x r D) (h : Past Θa Empty) (pt : Point) (hp 
   · rintro h' pt' ⟨⟨h₂, he, hh'⟩, hsi, hI, hV⟩
     cases he
     have hidle : Idle st₀.S [b, r] := hG.asked.idle
-    refine ⟨since_exit_legal h₀ hsi hidle hG.stack (fun _ h => h.elim) fun q => trivial, fun o w st' hs => ⟨.returned, rfl, ?_, nofun⟩⟩
+    refine ⟨since_exit_legal h₀ hsi hidle hG.stack (fun _ h => h.elim) fun q => trivial, fun o w st' hs => ?_⟩
     have hset := settled_exit (wΘ_dd _) h₀ hsi hidle hs
+    refine ⟨.returned, rfl, ?_, hset.covers undue, nofun⟩
     have hdu : st₀.S.flat.Usable D := (hG.dest.usable h₀.kernel).1
     have hDc' : Cell pt'.st.S D := hG.asked.target.grown hsi.grown
     have hT := untouched_step hsi.calm.kernel hs hDc'.lt hDc'.leaf (hset.usable h₀.quiet hdu) id

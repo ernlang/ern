@@ -1,4 +1,5 @@
 import Ern.Corpus.ControlFlowScenes
+import Ern.Corpus.ControlFlowRefused
 
 /-!
 # Control flow corpus: the receiver of a terminator (test module)
@@ -7,6 +8,7 @@ The contrasts on T1 (B5.6.4; B6.8.3), for a value whose duty is due while it con
 
 * `returned_accepted`: `shut` discharges the duty, or gives the value back in the charge of its error, with its duty; the program is accepted, against a contract whose bound declares this duty for the error only, and the client discharges it;
 * `forget_abandons`: a terminator that overwrites the value by another O10. The kernel accepts the whole execution (`forget_passes`), and no bound makes it relinquish its receiver: a mutation is no discharge;
+* `forgetting_refused`: this program is accepted for no table of contracts and no domain of facts, on both machines: what discharges the duty is fixed with the contracts of the resources;
 * `spill_misplaces`: a terminator that leaves the value of a failure in a place that it is given to modify: refused, even declared (`spill_passes`);
 * `handed_accepted`: an ordinary `move` that does the same transmission, against a contract whose bound declares it: accepted.
 
@@ -46,23 +48,17 @@ theorem returned_success (m : Mach) : Walked (returning) m [.enter [] 5, .write 
   refine walked 81 [true] ?_
   decide +kernel
 
-/-- The bound of the error: the destination, whose payload is its third element, can have the duty. -/
+/-- The bound of the error: the payload of the destination, its third element, can have the duty. -/
 def restores (i : Reply) (t : Entering) : Limit := fun s x => decide (i = .failure) && match s, x, t.dest with
-  | .place D, .duty q, some d => decide (D = d.2 ∧ (q = D ∨ q = D + 2))
+  | .place r, .duty q, some d => decide (r = d.2 + 2 ∧ q = r)
   | _, _, _ => false
 
-def returningStated : Stated Θk where
+def returningStated : Stated where
   due := dueAt
-  endings f := if f = 52 then some ⟨emptied, fun i _ t _ => restores i t⟩ else if f = 45 then some ⟨emptied, fun _ _ _ _ _ _ => false⟩ else none
+  bounds f i _ t _ := if f = 52 then restores i t else fun _ _ => false
 
-theorem returningStated_ends (f : Nat) : ∀ e ∈ returningStated.endings f, ∀ (x : Rec Θk Empty) q q', e.dis x.bare q = true → ¬ Owing Θk x.post q → ¬ x.Bears q q' := by
-  intro e he
-  have he : (if f = 52 then some (⟨emptied, fun i _ t _ => restores i t⟩ : Closing Θk) else if f = 45 then some ⟨emptied, fun _ _ _ _ _ _ => false⟩ else none) = some e := he
-  split at he
-  · cases he; exact emptied_ends
-  · split at he
-    · cases he; exact emptied_ends
-    · cases he
+/-- The discharges of these contracts are no transport (B5.6.4). -/
+theorem returningStated_ends (x : Rec Θk Empty) (q q' : Nat) : emptied x.bare q = true → ¬ Owing Θk x.post q → ¬ x.Bears q q' := emptied_ends x q q'
 
 theorem shut_channeled : shut.Channeled twoWay pair := ⟨rfl, rfl, twoWay_formed, by decide, .seq (exchange_rends data_out (moves_rends _ _ _) trivial) (.seq (aside_rends (by decide) trivial) (builds_rends _ _ _))⟩
 
@@ -98,7 +94,7 @@ theorem returned_accepted (m : Mach) : SafeAccepted (dom (pactsOf returning m re
       rcases hF with rfl | rfl
       · exact fun h hh => by cases hh; exact ⟨_, shut_channeled⟩
       · exact fun h hh => (nomatch hh), nofun⟩
-    (Declared.with_uniform slotted_uniform) (fun F t st i h st' hm => Stated.extra dueAt_iff returningStated_ends F t st i h st' hm) nofun
+    (Declared.with_uniform slotted_uniform) (Stated.extra dueAt_iff) nofun
 
 /-! ## A mutation is no discharge -/
 
@@ -146,13 +142,16 @@ def beforeCall (P : Program Θk Empty) (n : Nat) : Shared := (after P P.init (Pa
 theorem never_relinquishes {P : Program Θk Empty} {Δ : Declared Θk} {tbl : List FuncK} {N k : Nat} {more : More [2] (fun _ _ _ => True) owed} {F : FuncK} {t : Entering} {p : Nat} {st : Shared} {is : List Reply} {m : Mach} (htbl : ∀ F ∈ tbl, P.resolve F.name = some F) (hr : Δ.Uniform)
     (hm : ∀ F t st i h st', more F t st i (h.map .bare) st' = true → Extra Δ F t st i h st')
     (h : (force st fun st => acting Δ tbl N (call Δ tbl N more k) F t st fun i h st' => .leaf (!decide (i ∈ is) || violating dueAt emptied F.sig t p st i h st')).all = true) :
-    Act P m Δ (inl P m Δ k) F t st fun i h st' => i ∈ is → ∀ A : Allowance, ¬ Relinquished (fun x q => emptied x.bare q = true) A F.sig t p st i h st' := by
+    Act P m Δ (inl P m Δ k) F t st fun i h st' => i ∈ is → ∀ A : Allowance, ¬ Relinquished A F.sig t p st i h st' := by
   rw [Force.eq] at h
   refine acting_act (known_resolved htbl) (call_sound htbl hr.1 hm k _ (hr.1 _ _ _)) (fun i h st' hh hi A => ?_) h
   rw [Verdicts.all_leaf, decide_eq_true hi, Bool.not_true, Bool.false_or] at hh
-  exact violating_refutes dueAt emptied dueAt_iff (fun _ _ => Iff.rfl) emptied_ends hh A
+  exact violating_refutes dueAt emptied dueAt_iff emptied_iff hh A
 
 def plainDeclared : Declared Θk := slotted fun _ => []
+
+/-- No bound, for the duties of these contracts. -/
+def plainStated : Stated := { due := dueAt }
 
 theorem forget_resolves : ∀ F ∈ forgetting.funs, forgetting.resolve F.name = some F := fun F hF => by
   have hf : forget.Formed := by decide +kernel
@@ -166,16 +165,20 @@ theorem spill_resolves : ∀ F ∈ spilling.funs, spilling.resolve F.name = some
 
 /-- T1, B5.6.4, "Mutation is not proof of discharge": for `forget`, no return relinquishes the receiver: its duty has no course after the O10 of 5. -/
 theorem forget_abandons (m : Mach) : Act forgetting m plainDeclared (inl forgetting m plainDeclared 1) forget ⟨[(0, .desig 5 3)], [], none⟩ (beforeCall forgetting 23) fun i h st' =>
-    i ∈ [Reply.returned] → ∀ A : Allowance, ¬ Relinquished (fun x q => emptied x.bare q = true) A forget.sig ⟨[(0, .desig 5 3)], [], none⟩ 3 (beforeCall forgetting 23) i h st' :=
-  never_relinquishes (tbl := forgetting.funs) (N := 40) (more := fun F _ _ _ _ _ => !F.sig.endSelf) forget_resolves slotted_uniform (fun F t st i h st' hm => ⟨nofun, fun hs => by rw [hs] at hm; cases hm⟩) (by decide +kernel)
+    i ∈ [Reply.returned] → ∀ A : Allowance, ¬ Relinquished A forget.sig ⟨[(0, .desig 5 3)], [], none⟩ 3 (beforeCall forgetting 23) i h st' :=
+  never_relinquishes (tbl := forgetting.funs) (N := 40) (more := plainStated.more) forget_resolves slotted_uniform (Stated.extra_of (fun _ _ _ _ _ _ _ _ h => nomatch h) dueAt_iff) (by decide +kernel)
 
 /-- The operands of the call of `spill`. -/
 abbrev spilled : Entering := ⟨[(0, .desig 9 3), (1, .desig 10 4), (2, .desig 8 2)], [], some (11, 5)⟩
 
 /-- T1, B5.6.4, "A residual resource returned on failure travels in the error charge": for `spill`, no return with the error relinquishes the receiver: the value is in the place 4 of the caller, and no bound makes this place a part of the charge. -/
 theorem spill_misplaces (m : Mach) : Act spilling m plainDeclared (inl spilling m plainDeclared 1) spill spilled (beforeCall spilling 43) fun i h st' =>
-    i ∈ [Reply.failure] → ∀ A : Allowance, ¬ Relinquished (fun x q => emptied x.bare q = true) A spill.sig spilled 3 (beforeCall spilling 43) i h st' :=
-  never_relinquishes (tbl := spilling.funs) (N := 40) (more := fun F _ _ _ _ _ => !F.sig.endSelf) spill_resolves slotted_uniform (fun F t st i h st' hm => ⟨nofun, fun hs => by rw [hs] at hm; cases hm⟩) (by decide +kernel)
+    i ∈ [Reply.failure] → ∀ A : Allowance, ¬ Relinquished A spill.sig spilled 3 (beforeCall spilling 43) i h st' :=
+  never_relinquishes (tbl := spilling.funs) (N := 40) (more := plainStated.more) spill_resolves slotted_uniform (Stated.extra_of (fun _ _ _ _ _ _ _ _ h => nomatch h) dueAt_iff) (by decide +kernel)
+
+/-- **`forgetting` is accepted for no table of contracts and no domain of facts, on both machines** (B2.3.2; B5.6.4): its execution reaches the O7 of `forget` with the duty of the receiver, and its O10 of 5 discharges nothing. -/
+theorem forgetting_refused (m : Mach) (D : Dom Θk Empty) : ¬ SafeAccepted D (Ext.empty Θk) m forgetting :=
+  Refused.unpaid_refused dueAt_iff (f := 53) (g := 2) (n := 35) (a := []) (x := 5) (p := 3) (forget_resolves forget (.head _)) rfl (by decide +kernel) m D
 
 /-! ## An ordinary move -/
 
@@ -202,11 +205,10 @@ def receives (t : Entering) : Limit := fun s x => match s, x, t.args with
   | .place D, .duty q, [_, (_, .desig _ y)] => decide (D = y ∧ q = y)
   | _, _, _ => false
 
-/-- What the contracts declare: the bound of `hand`, and the discharge of `drop`. -/
-def handingStated : Stated Θk where
+/-- What the contracts declare: the bound of `hand`. -/
+def handingStated : Stated where
   due := dueAt
-  bounds f := if f = 55 then some fun _ _ t _ => receives t else none
-  endings f := if f = 45 then some ⟨emptied, fun _ _ _ _ _ _ => false⟩ else none
+  bounds f _ _ t _ := if f = 55 then receives t else fun _ _ => false
 
 /-- The table resolves both functions. -/
 theorem handing_resolves : ∀ F ∈ handing.funs, handing.resolve F.name = some F := fun F hF => by
@@ -233,10 +235,6 @@ theorem handed_accepted (m : Mach) : SafeAccepted (dom (pactsOf handing m handin
     ⟨fun F hF => by
       simp only [handing, scene, List.mem_cons, List.not_mem_nil, or_false] at hF
       rcases hF with rfl | rfl <;> exact fun h hh => (nomatch hh), nofun⟩
-    (Declared.with_uniform slotted_uniform) (fun F t st i h st' hm => Stated.extra dueAt_iff (fun f e he => by
-      have he : (if f = 45 then some (⟨emptied, fun _ _ _ _ _ _ => false⟩ : Closing Θk) else none) = some e := he
-      split at he
-      · cases he; exact emptied_ends
-      · cases he) F t st i h st' hm) nofun
+    (Declared.with_uniform slotted_uniform) (Stated.extra dueAt_iff) nofun
 
 end Ern.Corpus.ControlFlow.Scenes

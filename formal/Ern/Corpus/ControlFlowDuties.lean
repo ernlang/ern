@@ -69,14 +69,14 @@ theorem duty_delivered : ∀ k ∈ [0, 1], (∀ m ∈ [Mach.typed, .raw], Runs (
     ((taken k true true 18).Q 0).map (·.depth) = some 0 ∧ (taken k true true 18).st.V 0 = some 99 ∧ ((taken k true true 22).Q 0).map (·.phase) = some .completed := by
   decide +kernel
 
-theorem duty_of {st : Shared} (h₁ : 0 < st.S.P.length) (h₂ : st.S.flat.Usable 0) (h : partAt st 0 = .place 0 [(0, some 99)]) : Actual dueΘ st (.place 0) (.duty 0) :=
-  ⟨.inl ⟨h₁, .inl rfl⟩, h₂, 0, .exit, fun ho => by
+theorem duty_of {st : Shared} (h₁ : 0 < st.S.P.length) (h₂ : st.S.flat.Usable 0) (h₀ : ∀ q ∈ List.range st.S.P.length, partOf st.S.P q 0 → q = 0) (h : partAt st 0 = .place 0 [(0, some 99)]) : Actual dueΘ st (.place 0) (.duty 0) :=
+  ⟨.inl ⟨h₁, .inl rfl⟩, ⟨h₂, 0, .exit, fun ho => by
     replace ho : owed ⟨0, st⟩ (partAt st 0) .exit := ho
-    rw [h] at ho; exact ho.1 _ (.head _) rfl⟩
+    rw [h] at ho; exact ho.1 _ (.head _) rfl⟩, fun q hq hne => absurd (h₀ q (List.mem_range.2 hq.1) hq) hne⟩
 
 theorem no_duty {st : Shared} (h : partAt st 0 = .place 0 [(0, none)])
     (h' : ∀ r ∈ List.range st.S.P.length, OptP (st.S.P[r]?) (fun p => p.owner = .place 0) False → ¬ st.S.flat.Usable r) : ¬ Actual dueΘ st (.place 0) (.duty 0) := by
-  rintro ⟨-, -, c, b, hn⟩
+  rintro ⟨-, ⟨-, c, b, hn⟩, -⟩
   refine hn ?_
   show owed ⟨c, st⟩ (partAt st 0) b
   rw [h]
@@ -86,16 +86,19 @@ theorem no_duty {st : Shared} (h : partAt st 0 = .place 0 [(0, none)])
 
 /-- B4.7.2, "duties": the due value is a dependence that the destination has after the call, and had not before (`Actual`, `.duty`): a bound that omits it does not cover this outcome. -/
 theorem duty_transferred : ∀ k ∈ [0, 1], Actual dueΘ (taken k true true 18).st (.place 0) (.duty 0) ∧ ¬ Actual dueΘ (taken k true true 1).st (.place 0) (.duty 0) ∧
-    ¬ Covers dueΘ (fun _ _ => False) (makes k true).sig ⟨[], [], some (1, 0)⟩ (taken k true true 1).st (taken k true true 18).st := by
-  have h : ∀ k ∈ [0, 1], (0 < (taken k true true 18).st.S.P.length ∧ (taken k true true 18).st.S.flat.Usable 0 ∧ partAt (taken k true true 18).st 0 = .place 0 [(0, some 99)]) ∧
+    ¬ Covers dueΘ (fun _ _ => False) (taken k true true 1).st (taken k true true 18).st := by
+  have h : ∀ k ∈ [0, 1], (0 < (taken k true true 18).st.S.P.length ∧ (taken k true true 18).st.S.flat.Usable 0 ∧ (∀ q ∈ List.range (taken k true true 18).st.S.P.length, partOf (taken k true true 18).st.S.P q 0 → q = 0) ∧ 0 < (taken k true true 1).st.S.P.length ∧ partAt (taken k true true 18).st 0 = .place 0 [(0, some 99)]) ∧
       partAt (taken k true true 1).st 0 = .place 0 [(0, none)] ∧ ∀ r ∈ List.range (taken k true true 1).st.S.P.length, OptP ((taken k true true 1).st.S.P[r]?) (fun p => p.owner = .place 0) False →
         ¬ (taken k true true 1).st.S.flat.Usable r := by decide +kernel
   intro k hk
-  obtain ⟨⟨h₁, h₂, h₃⟩, h₄, h₅⟩ := h k hk
+  obtain ⟨⟨h₁, h₂, h₀, h₆, h₃⟩, h₄, h₅⟩ := h k hk
   generalize (taken k true true 18).st = st' at *
   generalize (taken k true true 1).st = st at *
-  refine ⟨duty_of h₁ h₂ h₃, no_duty h₄ h₅, fun hc => ?_⟩
-  exact (hc (.place 0) ⟨⟨1, 0, .modify, some [(none, k)]⟩, .head _, rfl, rfl⟩ _ (duty_of h₁ h₂ h₃)).elim (no_duty h₄ h₅) id
+  have hd := duty_of h₁ h₂ h₀ h₃
+  refine ⟨hd, no_duty h₄ h₅, fun hc => ?_⟩
+  rcases hc.place 0 0 (.duty 0) ⟨h₆, h₂⟩ hd.1 ⟨rfl, hd.2⟩ with ⟨hb, -, hb'⟩ | ⟨_, -, -, _, -, h⟩
+  · exact no_duty h₄ h₅ ⟨hb, hb'⟩
+  · exact h
 
 /-- The duty has not disappeared with the delivery: if the caller does not discharge it, its own exit is refused in the same way. -/
 theorem duty_remains : ∀ k ∈ [0, 1], ExitRefused k true false 19 0 .bootExit := by

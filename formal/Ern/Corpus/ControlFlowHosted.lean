@@ -84,14 +84,15 @@ theorem hosted_grounded : (hosted trying [ask]).Grounded := by
 
 /-! ## The acceptance -/
 
-def hostedStated : Stated Θk := { due := fun _ _ => false }
+/-- No outcome leaves a dependence to the caller (B4.7.2). -/
+def hostedStated : Stated := { due := dueAt }
 
 def hostedDeclared : Declared Θk where
   routes _ a p := routed (through [] a p)
   frees _ _ _ _ := [[]]
   entry := (routed fun o => if o ∈ [.var 70, .var 71, .var 72] then [.lit (.desig 7 7)] else [], fun _ => [[.lit (.desig 7 7)]])
 
-def hostedTrial : Verdicts := trial (hosted trying [ask]) hostedDeclared (hosted trying [ask]).funs 40 (fun F _ _ _ _ _ => !F.sig.endSelf) restful 3
+def hostedTrial : Verdicts := trial (hosted trying [ask]) hostedDeclared (hosted trying [ask]).funs 40 hostedStated.more restful 3
 
 theorem hosted_failed : hostedTrial.along [false] = true := by decide +kernel
 theorem hosted_passed : hostedTrial.along [true] = true := by decide +kernel
@@ -100,7 +101,7 @@ theorem hosted_passed : hostedTrial.along [true] = true := by decide +kernel
 theorem hosted_accepted (m : Mach) : SafeAccepted (dom (pactsOf (hosted trying [ask]) m hostedDeclared) (watchEntry (hosted trying [ask]) hostedDeclared)) (Ext.empty Θk) m (hosted trying [ask]) :=
   accepted_of_trial (Verdicts.all_of (Verdicts.along_both (t := hostedTrial) [] hosted_passed hosted_failed)) hosted_init hosted_sited hosted_resolves (fun _ h => h) ⟨by decide +kernel, by decide +kernel⟩
     ⟨fun F hF => by rw [List.mem_singleton.1 hF]; exact fun h hh => by cases hh; exact ⟨_, rfl, rfl, twoWay_formed, by decide, .seq (exchange_rends data_out (builds_rends _ _ _) trivial) (builds_rends _ _ _)⟩, hosted_channeled⟩
-    ⟨fun _ _ _ _ _ _ => rfl, fun _ _ _ => rfl⟩ (fun F t st i h st' hm => ⟨nofun, fun hs => by rw [hs] at hm; cases hm⟩) (fun t ht st h => by cases ht; exact restful_autonomous h)
+    ⟨fun _ _ _ _ _ _ => rfl, fun _ _ _ => rfl⟩ (Stated.extra_of (fun _ _ _ _ _ _ _ _ h => nomatch h) dueAt_iff) (fun t ht st h => by cases ht; exact restful_autonomous h)
 
 /-- **An error status is a normal end** (B5.9.1): the execution where the device fails returns to the base, records the completion, and ends in a normal terminal configuration, with an autonomous status that carries the error. -/
 theorem hosted_terminal (m : Mach) : ∃ h σ, Run (Step (hosted trying [ask]) (Ext.empty Θk) m) (.running (hosted trying [ask]).init) h (.running σ) ∧ NormalTerminal σ ∧ Autonomous (Θ := Θk) σ.st 3 ∧ status.Carries σ.st .failure := by

@@ -1,6 +1,7 @@
 import Ern.Corpus.ControlFlowTogether
 import Ern.Corpus.ControlFlowPlay
 import Ern.ControlFlow.Bounds
+import Ern.Corpus.ControlFlowEndings
 
 /-!
 # Control flow corpus: the bounds of the dependencies of a call (test module)
@@ -38,7 +39,7 @@ structure Tied (t : Entering) (st : Shared) (a q b x : Nat) : Prop where
   cells : Cell st.S q ∧ Cell st.S x
   apart : q ≠ x
 
-/-- The contract without its bound: no operation acts on an old leaf, no stop is permitted, and if the receiver has no dependency after the return, the state of the caller is as before. It says
+/-- The contract without its bound: no operation acts on an old leaf, no stop is permitted, the receiver survives, and if it has no dependency after the return, the state of the caller is as before. It says
 nothing of a dependency that remains: this is the part of the bound. -/
 def tying : Pact Θc Empty where
   sig := tie
@@ -46,7 +47,7 @@ def tying : Pact Θc Empty where
   pre _ _ t st := ∃ a q b x, Tied t st a q b x
   during _ _ _ st h := Within st.S.P.length (fun _ => False) h
   halts _ _ _ _ _ _ := False
-  post _ c t st _ _ st' := Extends st.S.P st'.S.P ∧ ∀ a q, (0, LVal.desig a q) ∈ t.args → st'.S.D q = [] → Settled Θc st c (t.ceded tie) (fun _ => False) st'
+  post _ c t st _ _ st' := Extends st.S.P st'.S.P ∧ ∀ a q, (0, LVal.desig a q) ∈ t.args → st'.S.flat.Usable q ∧ (st'.S.D q = [] → Settled Θc st c (t.ceded tie) (fun _ => False) st')
 
 /-- The contract with an empty bound: it declares that no dependency remains. -/
 def freeing : Pact Θc Empty := tying.bounded fun _ _ _ _ _ _ _ => False
@@ -121,13 +122,14 @@ theorem p5 : Derives (tops pacts₄) (Ext.empty Θc) m 0 B₄ (.run (op1 (.deriv
       (.inl ⟨not_derive (by decide), id, rfl, rfl⟩) (.inl ⟨not_derive (by decide), rfl, rfl⟩), htw.keep hd.since.calm hk hs trivial (fun _ _ _ e => by cases e; omega) nofun id, hl'⟩⟩
 
 /-- With an empty bound, the receiver has no dependency after the return: the state of the caller is as before the call. -/
-theorem freed {t : Entering} {st₁ st₂ : Shared} {h : Past Θc Empty} {i : Reply} {a q b x : Nat} (ht : Tied t st₁ a q b x) (hp : freeing.post () 0 t st₁ i h st₂) :
-    Settled Θc st₁ 0 [a, b] (fun _ => False) st₂ := by
-  obtain ⟨hp, hc⟩ := hp
+theorem freed {t : Entering} {st₁ st₂ : Shared} {h : Past Θc Empty} {i : Reply} {a q b x : Nat} (ht : Tied t st₁ a q b x) (hp : freeing.post () 0 t st₁ i h st₂)
+    (hc : freeing.Settles () 0 t st₁ i h st₂) : Settled Θc st₁ 0 [a, b] (fun _ => False) st₂ := by
   obtain rfl := ht.args
-  refine hp.2 a q (.head _) (List.eq_nil_iff_forall_not_mem.2 fun y hy => ?_)
-  rcases hc (.place q) ⟨⟨a, q, .modify, some leaf1⟩, .head _, rfl, rfl⟩ (.anchor y) ⟨q, .inl ⟨Nat.lt_of_lt_of_le ht.cells.1.lt hp.1.len, .inl rfl⟩, hy⟩ with ⟨r, -, hr⟩ | h
-  · rw [ht.calm.quiet.deps r] at hr; cases hr
+  obtain ⟨hu, hs⟩ := hp.2 a q (.head _)
+  have hlt := ht.cells.1.lt
+  refine hs (List.eq_nil_iff_forall_not_mem.2 fun y hy => ?_)
+  rcases hc.1.place q q (.anchor y) ⟨hlt, hu⟩ (.inl ⟨Nat.lt_of_lt_of_le hlt hp.1.len, .inl rfl⟩) hy with ⟨-, x₀, hr, -⟩ | ⟨_, -, -, _, -, h⟩
+  · rw [ht.calm.quiet.deps q] at hr; cases hr
   · exact h
 
 theorem p6 : Derives (tops pacts₄) (Ext.empty Θc) m 0 B₅ (.run (.call (ties.call tie))) (one (fun pt => ∃ s, pt.env 40 = some (.desig s 1) ∧ 4 < s ∧
@@ -142,7 +144,7 @@ theorem p6 : Derives (tops pacts₄) (Ext.empty Θc) m 0 B₅ (.run (.call (ties
     · rw [List.mem_singleton.1 hp]; exact htw.loan.idle, ⟨hl.item.cell, htw.loan.item.cell⟩, by decide⟩
   refine ⟨⟨[(0, .desig t 2), (1, .desig b 1)], [], none⟩, (),
     by show Call.bound pt.env (ties.call tie) = _; simp [Call.bound, Site.call, ties, Site.yielded, Site.modeOf, tie, capture, desigsOf, Opd.eval, h43, h44],
-    ⟨⟨.refl _, fun v hv => ?_, rfl, rfl⟩, fun k hk => ?_, nofun, ?_, fun s hp => encap_of_no_entry hs.lib hp⟩, ⟨t, 2, b, 1, hT⟩, fun _ h => h, fun i h' st' _ hp => ?_⟩
+    ⟨⟨.refl _, fun v hv => ?_, rfl, rfl⟩, fun k hk => ?_, nofun, ?_, fun s hp => encap_of_no_entry hs.lib hp⟩, ⟨t, 2, b, 1, hT⟩, fun _ h => h, fun i h' st' _ hp hc => ?_⟩
   · simp at hv; rcases hv with rfl | rfl <;> exact rfl
   · have hk : k ∈ [(⟨t, 2, .modify, some leaf1⟩ : ReborrowBinding), ⟨b, 1, .observe, some leaf1⟩] := hk
     simp at hk
@@ -154,7 +156,7 @@ theorem p6 : Derives (tops pacts₄) (Ext.empty Θc) m 0 B₅ (.run (.call (ties
     rcases ha with rfl | rfl
     · exact hl.origin (by simp; omega)
     · exact ⟨_, s, htw.loan.record, rfl, rfl, rfl, nofun⟩
-  · have g := freed hT hp
+  · have g := freed hT hp hc
     have hb := hd.back (vX := none) (vT := none) (vD := none) (vY := some 1) g (fun a ha => by simp at ha; omega) (.inl ⟨id, rfl⟩) (.inl ⟨id, rfl⟩) (.inl ⟨id, rfl⟩) (.inl ⟨id, rfl⟩)
     refine ⟨s, h40, hs4, ?_, ?_⟩
     · simpa [show s ≠ t by omega, show s ≠ b by omega] using hb
@@ -248,28 +250,8 @@ theorem attach_unverified (m : Mach) : ¬ Verified ⟨pacts₄, fun _ s s' => s'
 def loose : Func Θc Empty := { attach with body := .skip }
 
 /-- A call with this public effect gives its caller no dependency (B4.7.2): the empty bound covers it. -/
-theorem covers_settled {B : Allowance} {g : Sig} {t : Entering} {st st' : Shared} {c : Nat} {ps : List Nat} {T : Nat → Prop} (h : Settled Θc st c ps T st')
-    (hl : ∀ d, st'.S.Live d → st.S.Live d) : Covers Θc B g t st st' := by
-  have hq := h.calm.quiet
-  have held : ∀ {a : Nat} {y : Authority} {r : Nat}, st'.S.A[a]? = some y → y.holder = .place r → False := fun ha hr => by obtain ⟨g, hg⟩ := hq.held _ _ ha; rw [hg] at hr; cases hr
-  have owned : ∀ {q r : Nat}, OwnedIn st'.S.P q r → False := fun ho => by
-    induction ho with
-    | _ => rename_i hpl hown _ <;> first | (obtain ⟨g, hg⟩ := hq.owned _ _ hpl; rw [hg] at hown; cases hown) | assumption
-  intro s hs x hx
-  cases s with
-  | context d => exact absurd (hl d hs.1) hs.2
-  | place q =>
-    refine False.elim ?_
-    cases x with
-    | holds a => obtain ⟨y, r, h₁, -, h₂, -⟩ := hx; exact held h₁ h₂
-    | origin x => obtain ⟨a, y, r, h₁, -, h₂, -⟩ := hx; exact held h₁ h₂
-    | direct l => obtain ⟨a, y, r, h₁, -, h₂, -⟩ := hx; exact held h₁ h₂
-    | indirect l => obtain ⟨a, y, r, h₁, -, h₂, -⟩ := hx; exact held h₁ h₂
-    | owns r => exact owned hx.1
-    | anchor x => obtain ⟨r, -, hr⟩ := hx; rw [hq.deps r] at hr; cases hr
-    | duty r => obtain ⟨-, -, c, k, hn⟩ := hx; exact hn (by cases k <;> trivial)
-    | pin o => obtain ⟨ob, ho, -⟩ := hx; rw [hq.pins] at ho; cases ho
-    | parent f => exact hx
+theorem covers_settled {B : Allowance} {st st' : Shared} {c : Nat} {ps : List Nat} {T : Nat → Prop} (h : Settled Θc st c ps T st')
+    : Covers Θc B st st' := h.covers undue
 
 abbrev use₄ (c a q b x : Nat) (st₀ : Shared) : Engaged Θc Empty := ⟨freeing, (), c, ⟨[(0, .desig a q), (1, .desig b x)], [], none⟩, st₀⟩
 
@@ -304,7 +286,12 @@ theorem loose_verified (m : Mach) : Verified ⟨pacts₄, fun _ s s' => s' = s�
   · cases hB
     obtain ⟨-, hsi, hl⟩ := hp
     obtain ⟨g₁, g₂⟩ := leaves hT.calm hsi hT.idle had.check.callerLive
-    exact ⟨g₁, fun o w st' hs => ⟨.returned, rfl, ⟨⟨(g₂ o w st' hs).1.grown, fun a' q' _ _ => (g₂ o w st' hs).1⟩, covers_settled (g₂ o w st' hs).1 fun d hd => hl d ((succ_live hs d).1 hd)⟩, nofun⟩⟩
+    refine ⟨g₁, fun o w st' hs => ⟨.returned, rfl, ⟨(g₂ o w st' hs).1.grown, fun a' q' hm => ⟨?_, fun _ => (g₂ o w st' hs).1⟩⟩, covers_settled (g₂ o w st' hs).1, nofun⟩⟩
+    simp at hm
+    obtain ⟨rfl, rfl⟩ := hm
+    refine (g₂ o w st' hs).1.usable hT.calm.quiet ?_
+    obtain ⟨⟨ls, ⟨y, hy, ya, yo, yh, ym, yl⟩, hls⟩, -, -⟩ := had.bindings ⟨a', q', .modify, some leaf1⟩ (.head _)
+    exact Grip.usable ⟨⟨y, hy, ya, ym, yh, by rw [yl]; exact (hls q').2 (hT.cells.1.mem.2 rfl)⟩, hT.idle a' (.head _)⟩ hT.calm.kernel hT.cells.1
 
 end
 
@@ -326,68 +313,25 @@ def isDepend : Act Θc Empty → Bool
   | .op _ (.core (.depend _ _ _)) _ _ _ => true
   | _ => false
 
-/-- What `Covers` reads for `either`, on two states without stored authority, owned storage nor pin, and with the same live contexts. -/
-def CoveredCheck (S S' : SC) : Prop := (∀ a ∈ List.range S'.A.length, OptP (S'.A[a]?) (fun y => ∃ f ∈ List.range S'.nF, y.holder = .frame f) True) ∧
-  (∀ q ∈ List.range S'.P.length, OptP (S'.P[q]?) (fun pl => ∃ f ∈ List.range S'.nF, pl.owner = .frame f) True) ∧ S'.pins = [] ∧ (∀ c ∈ List.range S'.C.length, S'.Live c → S.Live c) ∧
-  ∀ q ∈ List.range S'.P.length, partOf S'.P q 2 → S'.D q = [5]
+/-- `Covers` for `either`, evaluated. -/
+def CoveredCheck (st st' : Shared) : Prop := Points.covering (fun _ _ => false) (fun s x => decide (s = .place 2 ∧ (x = .anchor 5 ∨ x = .anchor 1))) st st' = true
 
-instance (S S' : SC) : Decidable (CoveredCheck S S') := by unfold CoveredCheck; infer_instance
+instance (st st' : Shared) : Decidable (CoveredCheck st st') := inferInstanceAs (Decidable (_ = _))
 
-theorem covers_of_check {st st' : Shared} {b : Nat} (h : CoveredCheck st.S st'.S) : Covers Θc either tie ⟨[(0, .desig b 2), (1, .desig 7 1)], [], none⟩ st st' := by
-  obtain ⟨h₁, h₂, h₃, h₄, h₅⟩ := h
-  have held : ∀ {a : Nat} {y : Authority} {r : Nat}, st'.S.A[a]? = some y → y.holder = .place r → False := fun ha hr => by
-    have := h₁ _ (List.mem_range.2 (lt_of_getElem? ha)); rw [ha] at this
-    obtain ⟨f, -, hf⟩ := this; rw [hf] at hr; cases hr
-  have owned : ∀ {q r : Nat}, OwnedIn st'.S.P q r → False := fun ho => by
-    induction ho with
-    | _ =>
-      rename_i hpl hown _
-      first
-        | (have := h₂ _ (List.mem_range.2 (lt_of_getElem? hpl)); rw [hpl] at this
-           obtain ⟨f, -, hf⟩ := this; rw [hf] at hown; cases hown)
-        | assumption
-  intro s hs x hx
-  cases s with
-  | context d =>
-    refine absurd (h₄ d (List.mem_range.2 ?_) hs.1) hs.2
-    have := hs.1; unfold SC.Live at this
-    cases hc : st'.S.C[d]? with
-    | none => rw [hc] at this; exact this.elim
-    | some z => exact lt_of_getElem? hc
-  | place q =>
-    obtain ⟨k, hk, hm, rfl⟩ := hs
-    have hk : k ∈ [(⟨b, 2, .modify, some leaf1⟩ : ReborrowBinding), ⟨7, 1, .observe, some leaf1⟩] := hk
-    simp at hk
-    rcases hk with rfl | rfl
-    · cases x with
-      | holds a => obtain ⟨y, r, k₁, -, k₂, -⟩ := hx; exact (held k₁ k₂).elim
-      | origin x => obtain ⟨a, y, r, k₁, -, k₂, -⟩ := hx; exact (held k₁ k₂).elim
-      | direct l => obtain ⟨a, y, r, k₁, -, k₂, -⟩ := hx; exact (held k₁ k₂).elim
-      | indirect l => obtain ⟨a, y, r, k₁, -, k₂, -⟩ := hx; exact (held k₁ k₂).elim
-      | owns r => exact (owned hx.1).elim
-      | anchor x =>
-        obtain ⟨r, hb, hr⟩ := hx
-        rcases hb with hb | hb
-        · rw [h₅ r (List.mem_range.2 hb.1) hb] at hr
-          exact .inr ⟨rfl, .inl (congrArg _ (List.mem_singleton.1 hr))⟩
-        · exact (owned hb).elim
-      | duty r => obtain ⟨-, -, c, k, hn⟩ := hx; exact (hn (by cases k <;> trivial)).elim
-      | pin o => obtain ⟨ob, ho, -⟩ := hx; rw [h₃] at ho; cases ho
-      | parent f => exact hx.elim
-    · cases hm
+theorem covers_of_check {st st' : Shared} (h : CoveredCheck st st') : Covers Θc either st st' := Points.covering_covers _ _ Points.undue_iff (fun s x h => (of_decide_eq_true h : s = .place 2 ∧ (x = .anchor 5 ∨ x = .anchor 1))) h
 
 /-- **One actual dependence for two declared sources** (B4.7.2; B4-T15), on the execution of the call of `attach`, from the state before its O6 to the state after its O7: the execution issues one O5; the
 receiver depends on 5 and not on 1; the bound with two sources covers the actual dependences, and the empty one does not; the active authorities are those of before, without the two yielded ones. This is a
 fact on this execution: `attach` is not verified here against the bound. -/
 theorem one_source (m : Mach) : ∃ h h' σ σ', Run (Step (tiedTo attach) (Ext.empty Θc) m) (.running (tiedTo attach).init) h (.running σ) ∧
     Run (Step (tiedTo attach) (Ext.empty Θc) m) (.running σ) h' (.running σ') ∧ (h'.map Prod.snd).countP isDepend = 1 ∧ σ.st.S.stk 0 = [1, 0] ∧ σ'.st.S.stk 0 = [1, 0] ∧
-    σ.st.S.D 2 = [] ∧ σ'.st.S.D 2 = [5] ∧ Covers Θc either tie ⟨[(0, .desig 8 2), (1, .desig 7 1)], [], none⟩ σ.st σ'.st ∧
-    ¬ Covers Θc (fun _ _ => False) tie ⟨[(0, .desig 8 2), (1, .desig 7 1)], [], none⟩ σ.st σ'.st ∧
+    σ.st.S.D 2 = [] ∧ σ'.st.S.D 2 = [5] ∧ Covers Θc either σ.st σ'.st ∧
+    ¬ Covers Θc (fun _ _ => False) σ.st σ'.st ∧
     (List.range σ'.st.S.A.length).filter (fun a => decide (σ'.st.S.flat.Active a)) =
       ((List.range σ.st.S.A.length).filter fun a => decide (σ.st.S.flat.Active a)).filter (· ∉ [8, 7]) := by
   have key : (playing (tiedTo attach) m 0 24 (tiedTo attach).init).map (fun σ => (playing (tiedTo attach) m 0 14 σ).map fun σ' => decide ((played (tiedTo attach) 0 14 σ).countP isDepend = 1 ∧
-      σ.st.S.stk 0 = [1, 0] ∧ σ'.st.S.stk 0 = [1, 0] ∧ (∀ q ∈ List.range σ.st.S.P.length, σ.st.S.D q = []) ∧ (2 < σ.st.S.P.length ∧ 2 < σ'.st.S.P.length) ∧
-      σ'.st.S.D 2 = [5] ∧ CoveredCheck σ.st.S σ'.st.S ∧
+      σ.st.S.stk 0 = [1, 0] ∧ σ'.st.S.stk 0 = [1, 0] ∧ (∀ q ∈ List.range σ.st.S.P.length, σ.st.S.D q = []) ∧ (2 < σ.st.S.P.length ∧ 2 < σ'.st.S.P.length ∧ σ'.st.S.flat.Usable 2) ∧
+      σ'.st.S.D 2 = [5] ∧ CoveredCheck σ.st σ'.st ∧
       (List.range σ'.st.S.A.length).filter (fun a => decide (σ'.st.S.flat.Active a)) =
         ((List.range σ.st.S.A.length).filter fun a => decide (σ.st.S.flat.Active a)).filter (· ∉ [8, 7]))) = some (some true) := by
     cases m <;> decide +kernel
@@ -395,16 +339,10 @@ theorem one_source (m : Mach) : ∃ h h' σ σ', Run (Step (tiedTo attach) (Ext.
   obtain ⟨σ', hσ', h⟩ := Option.map_eq_some_iff.1 h
   obtain ⟨h₁, hr₁⟩ := playing_run hσ
   obtain ⟨h₂, hr₂, e₂⟩ := playing_acts hσ'
-  obtain ⟨k₀, k₁, k₂, k₃, ⟨k₄, k₄'⟩, k₅, k₆, k₈⟩ := of_decide_eq_true h
+  obtain ⟨k₀, k₁, k₂, k₃, ⟨k₄, k₄', k₇⟩, k₅, k₆, k₈⟩ := of_decide_eq_true h
   refine ⟨h₁, h₂, σ, σ', hr₁, hr₂, by rw [e₂]; exact k₀, k₁, k₂, k₃ 2 (List.mem_range.2 k₄), k₅, covers_of_check k₆, fun hc => ?_, k₈⟩
-  rcases hc (.place 2) ⟨⟨8, 2, .modify, some leaf1⟩, .head _, rfl, rfl⟩ (.anchor 5) ⟨2, .inl ⟨k₄', .inl rfl⟩, by rw [k₅]; exact .head _⟩ with ⟨r, hb, hr⟩ | h
-  · have hlt : r < σ.st.S.P.length := by
-      rcases hb with hb | hb
-      · exact hb.1
-      · cases hb with
-        | direct hpl _ _ => exact lt_of_getElem? hpl
-        | step hpl _ _ => exact lt_of_getElem? hpl
-    rw [k₃ r (List.mem_range.2 hlt)] at hr; cases hr
+  rcases hc.place 2 2 (.anchor 5) ⟨k₄, k₇⟩ (.inl ⟨k₄', .inl rfl⟩) (by show 5 ∈ σ'.st.S.D 2; rw [k₅]; exact .head _) with ⟨-, x₀, hr, -⟩ | ⟨_, -, -, _, -, h⟩
+  · rw [k₃ 2 (List.mem_range.2 k₄)] at hr; cases hr
   · exact h
 
 /-! ## An effect on a prefix, without return -/
@@ -489,7 +427,7 @@ theorem spill_unverified (m : Mach) : ¬ Verified ⟨pacts₄, fun _ s s' => s' 
                 · exact (Option.some.inj this).symm
                 · cases this
             subst hpact
-            obtain ⟨rs₁, r₀, rs₂, hrs, ⟨F, o, hr₀⟩, -, hh⟩ := hm.actual _ (.head _)
+            obtain ⟨rs₁, r₀, rs₂, hrs, ⟨F, o, hr₀⟩, -, -, hh⟩ := hm.actual _ (.head _)
             have hdur := hm.during _ (.head _)
             rcases List.eq_nil_or_concat h₁ with rfl | ⟨h₂, x, rfl⟩
             · have : rs₁ ++ r₀ :: rs₂ = [] := hrs.symm

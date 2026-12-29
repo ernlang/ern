@@ -131,7 +131,7 @@ theorem relay_codes (hG : Had st₀ c b G u) : Derives (uses pacts₂ (use₂ c 
     have hstk : pt.st.S.stk c ≠ [] := by rw [hsi.stack]; nofun
     refine ⟨⟨[], [(b', G)], none⟩, (), by show Call.bound pt.env (passes.call global) = _; simp [Call.bound, Site.call, passes, capture, desigsOf, Opd.eval, h13, LVal.desig?],
       admits_global hsi.calm hstk hsi.top hi.cell hr hne, ⟨b', G, u, rfl, hsi.calm, fun p hp => by rw [List.mem_singleton.1 hp]; exact (hi'.grip rfl).idle, hi.cell, hi'.leaf⟩,
-      fun h hh => ?_, fun _ h => h, fun i h st' _ hp => ?_, nofun⟩
+      fun h hh => ?_, fun _ h => h, fun i h st' _ hp _ => ?_, nofun⟩
     · exact (hh (b', G) (.head _)).weaken hsi.grown.len fun _ _ h => h
     · obtain ⟨g₁, g₂, g₃⟩ := hp (b', G) (.head _)
       exact ⟨g₁.weaken hsi.grown.len fun _ _ h => h, since_call hG.owed.calm.quiet hsi g₂ (fun j hj => by rw [List.mem_singleton.1 hj]; exact hb') fun _ _ h => h, g₃⟩
@@ -164,9 +164,10 @@ theorem global_verified {F : Func Θc Empty} (hsig : F.sig = global) (hF : F.For
     obtain ⟨⟨h₁, he, hh⟩, hsi, hl⟩ := hp
     cases he
     obtain ⟨g₁, g₂⟩ := leaves hO.calm hsi hO.idle hG.stack
-    refine ⟨g₁, fun o w st' hs => ⟨.returned, rfl, fun d hd => ?_, nofun⟩⟩
-    rw [List.mem_singleton.1 hd]
+    refine ⟨g₁, fun o w st' hs => ?_⟩
     obtain ⟨k₁, k₂⟩ := g₂ o w st' hs
+    refine ⟨.returned, rfl, fun d hd => ?_, k₁.covers undue, nofun⟩
+    rw [List.mem_singleton.1 hd]
     exact ⟨((during₂ _).1 hh).snoc fun _ _ ha => ha.elim, k₁, k₂ G _ hO.cell (Lent.usable hG.item.lent hO.calm.kernel hO.cell) hl⟩
 
 end
@@ -213,7 +214,7 @@ theorem transmits_derived : Derives (tops pacts₂) (Ext.empty Θc) m 0 H₀ (.r
   · obtain ⟨htop, hf⟩ := mem hsi
     have hstk : pt.st.S.stk 0 ≠ [] := by rw [hsi.stack]; nofun
     refine ⟨⟨[], [(b, 0)], none⟩, (), by show Call.bound pt.env ({ passes with fn := 1 }.call global) = _; simp [Call.bound, Site.call, passes, capture, desigsOf, Opd.eval, h13, LVal.desig?],
-      admits_global hsi.calm hstk htop hi.cell hr (by omega), ⟨b, 0, _, rfl, hsi.calm, fun p hp => by rw [List.mem_singleton.1 hp]; exact (hi'.grip rfl).idle, hi.cell, hi'.leaf⟩, fun _ h => h, fun i h st' _ hp => ?_⟩
+      admits_global hsi.calm hstk htop hi.cell hr (by omega), ⟨b, 0, _, rfl, hsi.calm, fun p hp => by rw [List.mem_singleton.1 hp]; exact (hi'.grip rfl).idle, hi.cell, hi'.leaf⟩, fun _ h => h, fun i h st' _ hp _ => ?_⟩
     obtain ⟨-, g₂, g₃⟩ := hp (b, 0) (.head _)
     refine ⟨h10, since_call hq hsi g₂ (fun j hj => by rw [List.mem_singleton.1 hj]; exact hb) fun _ _ h => h, ?_⟩
     have := hi.settled (u := some 5) hsi.calm.kernel g₂ (by simp; omega) (.inr g₃)

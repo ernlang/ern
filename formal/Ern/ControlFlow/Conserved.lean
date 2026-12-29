@@ -128,7 +128,7 @@ theorem call_point_returned {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : L
     ∃ (K : Pact Θ Empty) (F : Func Θ Empty) (t : Entering) (lam : K.Param) (B : D.Fact) (O₁ : Outs D), T.pacts cl.fn = some K ∧ Verified T (Ext.empty Θ) m K F ∧ P.entering q.env cl = some (F, t) ∧
       Admits (Θ := Θ) K.sig c t st ∧ K.pre lam c t st ∧ (∀ h, K.during lam c t st h → D.due (extend h (layersAt b q.kont))) ∧
       (∀ h, K.halts lam c t st h .trap → D.stops (extend h (layersAt b q.kont)) .trap) ∧
-      (∀ h st', K.post lam c t st .returned h st' → D.γ B c (extend h (layersAt b q.kont)) ⟨q.env, q.pay, st'⟩) ∧ Kept D c B ∧ O₁ none = some B ∧
+      (∀ h st', K.post lam c t st .returned h st' → K.Settles lam c t st .returned h st' → D.γ B c (extend h (layersAt b q.kont)) ⟨q.env, q.pay, st'⟩) ∧ Kept D c B ∧ O₁ none = some B ∧
       AcceptsAt D (Ext.empty Θ) m c fr Out O₁ q.kont :=
   have ⟨K, F, t, lam, B, O₁, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉⟩ := call_point hT hv h hc
   ⟨K, F, t, lam, B, O₁, h₁, h₂, h₃, h₄, h₅, h₆, h₇, fun h st' => h₈ _ h st' ((Sig.gives_plain (hch K h₁)).2 rfl), h₉⟩

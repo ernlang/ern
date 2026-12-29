@@ -1,3 +1,4 @@
+import Ern.ControlFlow.Residue
 import Ern.ControlFlow.Contract
 import Ern.ControlFlow.Judgment
 
@@ -209,13 +210,13 @@ included:
 * for some logical parameters, fixed for the invocation, the precondition holds;
 * each prefix of the callee gives a prefix that the caller owes, its operations being appended to the history; and each `trap` of the callee is permitted here. The exhaustion of the
   stack is permitted everywhere (B5.7.1), so it has no premise;
-* for each outcome, each state that the contract admits after the O7 and whose destination gives this outcome (`Sig.Gives`) gives the fact of the continuation, under the suspended
+* for each outcome, each state that the contract admits after the O7, with its bound (`Pact.Settles`; B4.7.2), and whose destination gives this outcome (`Sig.Gives`) gives the fact of the continuation, under the suspended
   bindings and payload and in the suspended layers: the alternatives are all judged, and the caller learns the actual one from its own read. Nothing is
   assumed of the facts that the callee has invalidated. -/
 def CallOK (A : D.Fact) (cl : Call) (K : Pact Θ X) (B : D.Fact) : Prop := ∀ L pt, D.γ A c L pt →
   ∃ t, cl.bound pt.env = some t ∧ Admits (Θ := Θ) K.sig c t pt.st ∧ ∃ lam, K.pre lam c t pt.st ∧
     (∀ h, K.during lam c t pt.st h → D.due (extend h L)) ∧ (∀ h, K.halts lam c t pt.st h .trap → D.stops (extend h L) .trap) ∧
-    ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → D.γ B c (extend h L) ⟨pt.env, pt.pay, st'⟩
+    ∀ i h st', K.sig.Gives t st' i → K.post lam c t pt.st i h st' → K.Settles lam c t pt.st i h st' → D.γ B c (extend h L) ⟨pt.env, pt.pay, st'⟩
 
 /-- The entry of a scope or region `d` (B2.2.1–2, B2.1.4). Without a unit the body starts at once. Otherwise, on the
 whole interpretation of `A`, the O14 is formed and legal, and its provider satisfies it: its failure is excluded,

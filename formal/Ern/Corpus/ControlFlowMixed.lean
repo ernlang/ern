@@ -180,8 +180,9 @@ theorem gives_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m fiving g
     · rintro h' pt' ⟨⟨h₂, he, hh'⟩, hsi, hl⟩
       cases he
       obtain ⟨k₁, k₂⟩ := leaves hB.calm hsi hB.idle hG.stack
-      refine ⟨k₁, fun o w st' hs => ⟨.returned, rfl, ?_, nofun⟩⟩
+      refine ⟨k₁, fun o w st' hs => ?_⟩
       obtain ⟨k₃, k₄⟩ := k₂ o w st' hs
+      refine ⟨.returned, rfl, ?_, k₃.covers undue, nofun⟩
       exact ⟨Within.snoc hh' fun _ _ ha => ha.elim, k₃, fun d hd => by cases hd; exact k₄ D _ hB.cell (hG.dest.usable hk).1 hl⟩
 
 /-! ## The verification of `mixes` -/
@@ -393,8 +394,9 @@ theorem mixes_verified (m : Mach) : Verified table₃ (Ext.empty Θc) m mixing m
     · rintro h' pt' ⟨⟨h₂, he, hh'⟩, hsi, lfD, lfX, lfY⟩
       cases he
       obtain ⟨k₁, k₂⟩ := leaves hc₀ hsi hS.idle hG.stack
-      refine ⟨k₁, fun o w st' hs => ⟨.returned, rfl, ?_, nofun⟩⟩
+      refine ⟨k₁, fun o w st' hs => ?_⟩
       obtain ⟨k₃, k₄⟩ := k₂ o w st' hs
+      refine ⟨.returned, rfl, ?_, k₃.covers undue, nofun⟩
       refine ⟨Within.snoc hh' fun _ _ ha => ha.elim, k₃, fun a' X' hm => ?_, fun b' Y' hm => ?_, fun d hd => by cases hd; exact k₄ D _ hS.cells.2.2 uD lfD⟩
       · simp at hm; obtain ⟨-, rfl⟩ := hm; exact k₄ _ _ hS.cells.1 uX lfX
       · simp at hm; obtain ⟨-, rfl⟩ := hm; exact k₄ _ _ hS.cells.2.1 uY lfY

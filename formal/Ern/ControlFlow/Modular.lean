@@ -187,7 +187,7 @@ theorem call_point {D : Dom Θ Empty} {fr : Prop} {Out : Outs D} {b : List (Laye
     ∃ (K : Pact Θ Empty) (F : Func Θ Empty) (t : Entering) (lam : K.Param) (B : D.Fact) (O₁ : Outs D), T.pacts cl.fn = some K ∧ Verified T (Ext.empty Θ) m K F ∧ P.entering q.env cl = some (F, t) ∧
       Admits (Θ := Θ) K.sig c t st ∧ K.pre lam c t st ∧ (∀ h, K.during lam c t st h → D.due (extend h (layersAt b q.kont))) ∧
       (∀ h, K.halts lam c t st h .trap → D.stops (extend h (layersAt b q.kont)) .trap) ∧
-      (∀ i h st', K.sig.Gives t st' i → K.post lam c t st i h st' → D.γ B c (extend h (layersAt b q.kont)) ⟨q.env, q.pay, st'⟩) ∧ Kept D c B ∧ O₁ none = some B ∧
+      (∀ i h st', K.sig.Gives t st' i → K.post lam c t st i h st' → K.Settles lam c t st i h st' → D.γ B c (extend h (layersAt b q.kont)) ⟨q.env, q.pay, st'⟩) ∧ Kept D c B ∧ O₁ none = some B ∧
       AcceptsAt D (Ext.empty Θ) m c fr Out O₁ q.kont := by
   obtain ⟨K, A, B, O₁, hK, hp, hok, -, hB, hO, hk⟩ := holdsAt_call h hc
   obtain ⟨F, hF, hV⟩ := hv _ _ (hT ▸ hK)
@@ -329,7 +329,7 @@ theorem stands_op (hT : D₀.pacts = T.pacts) (hv : TableOK T m P) (hk : KInvCA 
     have hres : resumeDone P q w.1 w.2 = q.call cl (F, t) st.S.nF st.S.A.length st.S.P.length := by rw [hw]; exact ctl_call hu hc hen
     rw [hres]
     exact enters_stands (I := ⟨st.S.nF, cl.site, cl.fn, t.ceded F.sig, q.env, q.pay, F.delivery st.S.A.length st.S.P.length t, false⟩) (k := q.kont) hk hV had hpre ho hs rfl rfl rfl
-      rfl ⟨rfl, rfl, hK, by rw [hV.sig]⟩ rfl (hwait rfl rfl h₁ h₂ (fun i h st' hg hp => h₃ i h st' hg hp.1) hB hO hacc)
+      rfl ⟨rfl, rfl, hK, by rw [hV.sig]⟩ rfl (hwait rfl rfl h₁ h₂ (fun i h st' hg hp => h₃ i h st' hg hp.1 hp.2) hB hO hacc)
   cases h with
   | entry h₁ h₂ =>
     have hne : q.cur = .run .skip → ¬ q.Ending := fun _ ⟨I, k, h⟩ => by rw [h] at h₁; cases h₁
