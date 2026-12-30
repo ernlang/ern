@@ -13,8 +13,7 @@ import Ern.ControlFlow.Boot
 * `PreExec₀` and `Exec₀` use the raw machine, `TypedPre` (the domain `D(P)`) the typed one, under the
   formation and entry contracts of B1.6; `ExecType` and `ExecVal` filter `Exec₀`;
 * the correspondence between a producing history and an event graph, and `ContentJustified`, are the
-  fields of `EventSide`, a parameter: its instance at the grain of the phases is owed by B7.23–B7.29
-  and B8.3 (`Obligations`). The conditions on the graph are the inherited `EventConsistent` (S2 C34)
+  fields of `EventSide`, a parameter: its instance at the grain of the phases (B7.23–B7.29; B8.3) is `side`, in `Eventful`. The conditions on the graph are the inherited `EventConsistent` (S2 C34)
   and `FiniteCausalPast`.
 
 The inclusions of the definitions, and the retention of every prefix with its pending requests,

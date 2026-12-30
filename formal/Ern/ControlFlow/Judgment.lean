@@ -22,8 +22,8 @@ the conditions of the interface and never from the existence of a successor.
 
 The local correctness is `judge_sound` with its forms on executions (`judge_run`, `judge_diverges`). It is relative to
 the premises of the rules and to a rely that the other contexts respect. It says nothing of the
-acceptance of a whole program, and the guarantees that establish the rely are owed by B7
-(`Obligations`).
+acceptance of a whole program, and the guarantees that establish the rely (B7) are those
+of the public terms (`Concert.rely`).
 -/
 
 namespace Ern.ControlFlow

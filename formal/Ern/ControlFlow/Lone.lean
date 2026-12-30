@@ -14,7 +14,7 @@ import Ern.ConcurrencyModel.SequentialConservativity
 
 The composed actions have their own simulations. A call: `frame_renames` and `call_exit_effect`. A creation, whose phases are those of C5: `launch_ferries`, `phases_pre` and `spawned_view`. A literal, whose fields are moved, copied and lent one after the other: `Literal.after` and `five_runs` in the corpus. The end of a scope: `closed_at_landing`, over the ends that it runs one after the other. A store or an exchange on an `Atomic` leaf: `shared_lone`. The operations O17 to O19 keep the invariants of their library: `LibInv`, along each run (`Unfolding.library`), and S1 has none of them.
 
-The restrictions of the interface of this specification (`Contract`, `Encap`) are no part of the equivalence. The physical atomicity of an O11 (OB-C12), and the refinement of the reference state (OB-C21), are obligations of a realization.
+The restrictions of the interface of this specification (`Contract`, `Encap`) are no part of the equivalence. `shared_lone` and `shared_agrees` take OB-C21, the directional conservativity of the shared writes, to the requests. The refinement of a step by a realization (OB-C12) is an obligation of the realization.
 -/
 
 namespace Ern.ControlFlow

@@ -100,4 +100,22 @@ theorem settled_ordinary (m : Mach) : Realized (reference _) (good false) m (ope
 theorem settled_error (m : Mach) : Realized (reference _) (good true) m (opening₄₁ ++ [(0, .did (.derive 0 0 .observe))] ++ read₄₁ ++ [(1, .finish), (0, .join 1), (0, .did (.read 3 0)), (0, .did (.release 3)), (0, .did (.write 0 0 [9])), (0, .did .exit)]) fun σ => standing σ = some (.completed, [0], 0) := by
   refine charted (init_of rfl fun _ => rfl) [(0, 36, 0), (1, 9, 0), (0, 25, 0)] ?_ ?_ <;> decide +kernel
 
+/-! ## A unit without a value (B5-T11) -/
+
+/-- A scope with a unit, the place 2, that an error leaves; the unit is written before, if `b`. -/
+def blank (b : Bool) : Program Θf Empty where
+  statics := []
+  initV := fun _ => none
+  locals := [(none, 0), (none, 0)]
+  entryEnv := Roles.look [(1, .desig 0 0), (2, .desig 1 1)]
+  entry := series [once (.write (.var 1) (datum 0)), .block 9 none (.scope { id := 1, unit := some ⟨.var 1, .var 2, leaf, [(60, 0)]⟩ } (series [if b then once (.write (.var 60) (datum 4)) else .skip, .exit ⟨9, .error, 0⟩ none])), once (.readV (.var 1)) (some 40)]
+  funs := []
+
+/-- **B5-T11** (B5.6.2; S1 §70): the O13 of a unit does not ask for a value: the unit that the error leaves before any write ends as the other one does. A unit of size zero has no representation: each unit here has a leaf. -/
+theorem blank_unit (m : Mach) : Strolled (blank false) m [(0, .did (.enter [] 2)), (0, .did (.write 0 0 [0])), (0, .did (.open 1)), (0, .did (.free 2)), (0, .did (.read 0 0)), (0, .did .exit)] (fun σ => standing σ = some (.completed, [0], 0)) ∧
+    Strolled (blank true) m [(0, .did (.enter [] 2)), (0, .did (.write 0 0 [0])), (0, .did (.open 1)), (0, .did (.write 2 2 [4])), (0, .did (.free 2)), (0, .did (.read 0 0)), (0, .did .exit)] (fun σ => standing σ = some (.completed, [0], 0)) := by
+  constructor
+  · exact roamed [(0, 19, 0)] (by decide +kernel)
+  · exact roamed [(0, 20, 0)] (by decide +kernel)
+
 end Ern.Corpus.ControlFlow.Cleanup

@@ -1,4 +1,5 @@
 import Ern.ControlFlow.Escape
+import Ern.ControlFlow.Invocations
 import Ern.Corpus.ControlFlowAbandoned
 import Ern.Corpus.ControlFlowAdapters
 import Ern.Corpus.ControlFlowAdverse
@@ -9,6 +10,8 @@ import Ern.Corpus.ControlFlowBatchRuns
 import Ern.Corpus.ControlFlowBatched
 import Ern.Corpus.ControlFlowBlocks
 import Ern.Corpus.ControlFlowBoot
+import Ern.Corpus.ControlFlowBounds
+import Ern.Corpus.ControlFlowCancelled
 import Ern.Corpus.ControlFlowCarriedLoss
 import Ern.Corpus.ControlFlowCases
 import Ern.Corpus.ControlFlowChosen
@@ -25,6 +28,7 @@ import Ern.Corpus.ControlFlowDoubled
 import Ern.Corpus.ControlFlowDoubledCut
 import Ern.Corpus.ControlFlowDoubledRuns
 import Ern.Corpus.ControlFlowDoubledShort
+import Ern.Corpus.ControlFlowDuties
 import Ern.Corpus.ControlFlowElsewhere
 import Ern.Corpus.ControlFlowEnded
 import Ern.Corpus.ControlFlowExits
@@ -33,6 +37,7 @@ import Ern.Corpus.ControlFlowExternalLock
 import Ern.Corpus.ControlFlowFourSites
 import Ern.Corpus.ControlFlowGlobal
 import Ern.Corpus.ControlFlowHidden
+import Ern.Corpus.ControlFlowInjected
 import Ern.Corpus.ControlFlowInstalled
 import Ern.Corpus.ControlFlowInternal
 import Ern.Corpus.ControlFlowIsolated
@@ -56,6 +61,7 @@ import Ern.Corpus.ControlFlowResumed
 import Ern.Corpus.ControlFlowRetried
 import Ern.Corpus.ControlFlowSalvaged
 import Ern.Corpus.ControlFlowSequenced
+import Ern.Corpus.ControlFlowSilent
 import Ern.Corpus.ControlFlowSpent
 import Ern.Corpus.ControlFlowStatic
 import Ern.Corpus.ControlFlowStopped
@@ -77,7 +83,7 @@ import Ern.Corpus.ControlFlowWorldsWords
 /-!
 # Control flow corpus: the statements of each case (test module)
 
-For each case of C.1, each site of D.8.4, each declaration of D.8.5, each case CF-T of Appendix C and each adverse case S3-HC: the statements that treat it, and the limit of what they say. A name that does not exist is an error of this module. The level of each statement is in its own text: a verdict of the kernel, of the discipline, of a designated plan or of a graph is no acceptance of a program.
+For each case of C.1, each site of D.8.4, each declaration of D.8.5, each case CF-T of Appendix C, each adverse case S3-HC and each local case of B4.10.2 and B5.12.2: the statements that treat it, and the limit of what they say. A name that does not exist is an error of this module. The level of each statement is in its own text: a verdict of the kernel, of the discipline, of a designated plan or of a graph is no acceptance of a program.
 
 This is a test module: no model module imports it.
 -/
@@ -240,7 +246,62 @@ def adverse : List Entry := [
   ⟨"S3-HC-15", [``Ern.Corpus.ControlFlow.Adverse.waits_in_cleaning, ``Ern.Corpus.ControlFlow.Adverse.resumes_in_cleaning, ``Ern.Corpus.ControlFlow.Adverse.stopped_in_cleaning, ``Ern.Corpus.ControlFlow.Scripted.signal_and_wait], "partial: three projections that are not joined"⟩,
   ⟨"S3-HC-16", [``Ern.Corpus.ControlFlow.Synchronized.written_before, ``Ern.Corpus.ControlFlow.Synchronized.written_after, ``Ern.Corpus.ControlFlow.Adverse.registered_reversed, ``Ern.Corpus.ControlFlow.Synchronized.sections_apart], "graphs of two scripts; no protocol is asked for"⟩]
 
+/-- The 29 local cases of B4.10.2. -/
+def invocations : List Entry := [
+  ⟨"B4-T01", [``Ern.Corpus.ControlFlow.Calls.joint_refused, ``Ern.Corpus.ControlFlow.Calls.couple_refused, ``Ern.Corpus.ControlFlow.Calls.derived_alone], ""⟩,
+  ⟨"B4-T02", [``Ern.Corpus.ControlFlow.Calls.without_enters], ""⟩,
+  ⟨"B4-T03", [``Ern.Corpus.ControlFlow.Calls.early_read], ""⟩,
+  ⟨"B4-T04", [``Ern.Corpus.ControlFlow.Calls.designation_lost, ``Ern.Corpus.ControlFlow.Calls.designation_kept], ""⟩,
+  ⟨"B4-T05", [``Ern.Corpus.ControlFlow.Calls.read_bump, ``Ern.Corpus.ControlFlow.Calls.copy_bump], ""⟩,
+  ⟨"B4-T06", [``Ern.Corpus.ControlFlow.Calls.double_refused, ``Ern.Corpus.ControlFlow.Calls.disjoint_moves], ""⟩,
+  ⟨"B4-T07", [``Ern.Corpus.ControlFlow.Calls.partial_refused, ``Ern.Corpus.ControlFlow.Calls.field_moves], ""⟩,
+  ⟨"B4-T08", [``Ern.Corpus.ControlFlow.Calls.behind_refused, ``Ern.Corpus.ControlFlow.Calls.itself_refused, ``Ern.Corpus.ControlFlow.Calls.deep_refused], ""⟩,
+  ⟨"B4-T09", [``Ern.Corpus.ControlFlow.Calls.bare_refused, ``Ern.Corpus.ControlFlow.Calls.host_supplies], ""⟩,
+  ⟨"B4-T10", [``Ern.ControlFlow.entries_apart, ``Ern.Corpus.ControlFlow.Calls.identity_ends, ``Ern.Corpus.ControlFlow.Calls.reborrow_lasts], ""⟩,
+  ⟨"B4-T11", [``Ern.Corpus.ControlFlow.Due.duty_abandoned, ``Ern.Corpus.ControlFlow.Due.duty_delivered], ""⟩,
+  ⟨"B4-T12", [``Ern.Corpus.ControlFlow.Calls.early_end], ""⟩,
+  ⟨"B4-T13", [``Ern.Corpus.ControlFlow.Calls.deferred_dead, ``Ern.Corpus.ControlFlow.Calls.deferred_live], ""⟩,
+  ⟨"B4-T14", [``Ern.Corpus.ControlFlow.Calls.anchor_destroyed, ``Ern.Corpus.ControlFlow.Calls.replaced], ""⟩,
+  ⟨"B4-T15", [``Ern.Corpus.ControlFlow.Items.one_source, ``Ern.Corpus.ControlFlow.Calls.five_eight], "the bound is declared: none is inferred"⟩,
+  ⟨"B4-T16", [``Ern.Corpus.ControlFlow.Arenas.calling_live], "one call, with the contract of the arena; the program is no accepted one"⟩,
+  ⟨"B4-T17", [``Ern.Corpus.ControlFlow.Items.requirement_hidden, ``Ern.Corpus.ControlFlow.Items.sly_violates, ``Ern.Corpus.ControlFlow.Silences.selected_silent], ""⟩,
+  ⟨"B4-T18", [``Ern.Corpus.ControlFlow.Calls.delivered_pair, ``Ern.Corpus.ControlFlow.Calls.types_differ], ""⟩,
+  ⟨"B4-T19", [``Ern.Corpus.ControlFlow.Calls.host_supplies], ""⟩,
+  ⟨"B4-T20", [``Ern.Corpus.ControlFlow.no_choice_after_join, ``Ern.Corpus.ControlFlow.init_on_each_path, ``Ern.Corpus.ControlFlow.consumed_on_a_branch, ``Ern.Corpus.ControlFlow.no_correlation], "a plan without call; at a join after a call, the derivations decide, and the computation of the calls has no representation"⟩,
+  ⟨"B4-T21", [``Ern.Corpus.ControlFlow.Due.duty_abandoned, ``Ern.Corpus.ControlFlow.Due.duty_delivered], ""⟩,
+  ⟨"B4-T22", [``Ern.Corpus.ControlFlow.Scenes.looked_abandoned, ``Ern.Corpus.ControlFlow.Scenes.looked_entered], ""⟩,
+  ⟨"B4-T23", [``Ern.Corpus.ControlFlow.Scenes.first_edge, ``Ern.Corpus.ControlFlow.Scenes.pinned_edge, ``Ern.Corpus.ControlFlow.Calls.closing_refused, ``Ern.Corpus.ControlFlow.Calls.closing_done], ""⟩,
+  ⟨"B4-T24", [``Ern.Corpus.ControlFlow.Scripted.hidden_task], "the states of a script; the notation of the bound is EX-03 and EX-21"⟩,
+  ⟨"B4-T25", [``Ern.Corpus.ControlFlow.Calls.reservation_ends], ""⟩,
+  ⟨"B4-T26", [``Ern.Corpus.ControlFlow.Scenes.cut_before, ``Ern.Corpus.ControlFlow.Scenes.cut_after, ``Ern.Corpus.ControlFlow.Scenes.cut_never], ""⟩,
+  ⟨"B4-T27", [``Ern.Corpus.ControlFlow.Calls.early_use], ""⟩,
+  ⟨"B4-T28", [``Ern.Corpus.ControlFlow.Calls.designated_chain], ""⟩,
+  ⟨"B4-T29", [``Ern.Corpus.ControlFlow.Calls.late_read], ""⟩]
+
+/-- The 20 local cases of B5.12.2. -/
+def cleanups : List Entry := [
+  ⟨"B5-T01", [``Ern.Corpus.ControlFlow.Scenes.error_built, ``Ern.Corpus.ControlFlow.Scenes.error_variable, ``Ern.Corpus.ControlFlow.Scenes.success_variable, ``Ern.Corpus.ControlFlow.Scenes.error_inside], ""⟩,
+  ⟨"B5-T02", [``Ern.Corpus.ControlFlow.Scenes.block_closed, ``Ern.Corpus.ControlFlow.Scenes.block_active], ""⟩,
+  ⟨"B5-T03", [``Ern.Corpus.ControlFlow.Calls.injections_refused, ``Ern.Corpus.ControlFlow.Calls.injections_accepted, ``Ern.Corpus.ControlFlow.Calls.shapes_apart], ""⟩,
+  ⟨"B5-T04", [``Ern.Corpus.ControlFlow.Scenes.consumed_first, ``Ern.Corpus.ControlFlow.Scenes.reserved_first, ``Ern.Corpus.ControlFlow.Scenes.settled_locally], ""⟩,
+  ⟨"B5-T05", [``Ern.Corpus.ControlFlow.Scenes.looked_abandoned], ""⟩,
+  ⟨"B5-T06", [``Ern.Corpus.ControlFlow.Scenes.first_edge, ``Ern.Corpus.ControlFlow.Scenes.pinned_edge, ``Ern.Corpus.ControlFlow.Scenes.anchored_edge], ""⟩,
+  ⟨"B5-T07", [``Ern.Corpus.ControlFlow.Scenes.cut_before, ``Ern.Corpus.ControlFlow.Scenes.cut_after], ""⟩,
+  ⟨"B5-T08", [``Ern.Corpus.ControlFlow.Scenes.action_anchors, ``Ern.Corpus.ControlFlow.Scenes.action_renumbered, ``Ern.Corpus.ControlFlow.Scenes.delivered_after, ``Ern.Corpus.ControlFlow.Scenes.delivered_renumbered], ""⟩,
+  ⟨"B5-T09", [``Ern.Corpus.ControlFlow.Scenes.unregistered, ``Ern.Corpus.ControlFlow.Scenes.registered, ``Ern.Corpus.ControlFlow.Scenes.set_aside], ""⟩,
+  ⟨"B5-T10", [``Ern.Corpus.ControlFlow.Scenes.mended, ``Ern.Corpus.ControlFlow.Severed.task_rest, ``Ern.Corpus.ControlFlow.Cancelled.cancelled_completes], ""⟩,
+  ⟨"B5-T11", [``Ern.Corpus.ControlFlow.Cleanup.blank_unit], "no unit of size zero has a representation"⟩,
+  ⟨"B5-T12", [``Ern.Corpus.ControlFlow.Arenas.doubled_refused, ``Ern.Corpus.ControlFlow.Arenas.exceeding_fails], "with the contract of the arena; the program is no accepted one"⟩,
+  ⟨"B5-T13", [``Ern.Corpus.ControlFlow.Scenes.assign_failed, ``Ern.Corpus.ControlFlow.Scenes.assign_replaced, ``Ern.Corpus.ControlFlow.Scenes.target_dead, ``Ern.Corpus.ControlFlow.Scenes.route_dead], ""⟩,
+  ⟨"B5-T14", [``Ern.Corpus.ControlFlow.Severed.task_trap], ""⟩,
+  ⟨"B5-T15", [``Ern.Corpus.ControlFlow.Scenes.dive_exhausted, ``Ern.Corpus.ControlFlow.Scenes.cleaning_exhausted], "the abstract stop; the guard and the diagnostic are of the realization"⟩,
+  ⟨"B5-T16", [``Ern.Corpus.ControlFlow.Scenes.status_error, ``Ern.Corpus.ControlFlow.Scenes.status_owing, ``Ern.Corpus.ControlFlow.Scenes.status_attached, ``Ern.Corpus.ControlFlow.Scenes.status_holding], "the adaptation for a host is of Specification 9"⟩,
+  ⟨"B5-T17", [``Ern.Corpus.ControlFlow.Scenes.corrupted, ``Ern.Corpus.ControlFlow.Scenes.respected], ""⟩,
+  ⟨"B5-T18", [``Ern.Corpus.ControlFlow.Scenes.boundary_silent, ``Ern.Corpus.ControlFlow.Cancelled.cancelled_late, ``Ern.Corpus.ControlFlow.Cancelled.cancelled_forwards, ``Ern.Corpus.ControlFlow.Scripted.pinned_local], ""⟩,
+  ⟨"B5-T19", [``Ern.Corpus.ControlFlow.Scenes.pinned_edge, ``Ern.Corpus.ControlFlow.Scenes.anchored_edge, ``Ern.Corpus.ControlFlow.Scenes.outer_unit, ``Ern.Corpus.ControlFlow.Scenes.both_units], ""⟩,
+  ⟨"B5-T20", [``Ern.Corpus.ControlFlow.Scenes.ending, ``Ern.Corpus.ControlFlow.Scenes.freed_untouched, ``Ern.Corpus.ControlFlow.Scenes.late_contact, ``Ern.Corpus.ControlFlow.Scenes.late_apart], ""⟩]
+
 /-- Each table is complete, without a repetition, and each entry has a statement. -/
-theorem counted : Counted rows 33 ∧ Counted sites 4 ∧ Counted declarations 15 ∧ Counted families 61 ∧ Counted adverse 17 := by decide +kernel
+theorem counted : Counted rows 33 ∧ Counted sites 4 ∧ Counted declarations 15 ∧ Counted families 61 ∧ Counted adverse 17 ∧ Counted invocations 29 ∧ Counted cleanups 20 := by decide +kernel
 
 end Ern.Corpus.ControlFlow.Ledger
