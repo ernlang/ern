@@ -250,6 +250,8 @@ structure Loom where
   hints : List Hint := []
   /-- The authorities that the code respects: that of the status of the entry (B4.6.2; B5.9.1). -/
   dest : List Nat := []
+  /-- The deferred actions of the code (B2.7.1), each with its declaration, by their sites. -/
+  acts : List (ActDecl × Plan Θf Empty) := []
 
 /-- The first created context is the context 1. -/
 def kidOf (n : Nat) : Nat := n + 1

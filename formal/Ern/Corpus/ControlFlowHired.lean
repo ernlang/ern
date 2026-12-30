@@ -69,8 +69,8 @@ instance decHiredCloses (K : Errand) (R : Pass) : Decidable (K.Closes R) := by u
 
 /-- **What is computed for a function that a launch starts.** -/
 def Errand.Serves (K : Errand) (F : Func Θf Empty) (fuel : Nat) : Prop := K.Opens F ∧ (K.loom F).simple (·.isNone) (F.code K.q.A.length K.q.P.length ⟨[], [], none⟩) = true ∧
-  match (K.loom F).exec fuel (F.code K.q.A.length K.q.P.length ⟨[], [], none⟩) [K.start F] with
-  | some O => ∀ x ∈ O, K.Closes x.2
+  match (K.loom F).exec fuel false (F.code K.q.A.length K.q.P.length ⟨[], [], none⟩) [{ R := K.start F }] with
+  | some O => ∀ x ∈ O, K.Closes x.2.R
   | none => False
 
 instance decHiredServes (K : Errand) (F : Func Θf Empty) (fuel : Nat) : Decidable (K.Serves F fuel) := by
@@ -298,12 +298,12 @@ theorem Errand.undertaken {m : Mach} {fuel : Nat} (hsv : K.Serves F fuel) (hsig 
     have hcode : onPlan (LVal.on (K.view u)) (F.code K.q.A.length K.q.P.length ⟨[], [], none⟩) = F.served u.auth u.place := by
       obtain ⟨-, -, hplain, -⟩ := hop
       exact code_on (r := K.view u) hen.reads (fun b => onto_new) (fun b => onto_new) hplain.1 hplain.2 ⟨[], [], none⟩
-    have hW := Loom.exec_sound (m := m) (b := true) (hT := hT) (ds := []) _ hO (fun w => w.isNone) (Loom.simple_frag (fun f K' h => by cases h) _ _ hsim)
+    have hW := Loom.exec_sound (m := m) (b := true) (hT := hT) (ds := []) nofun _ (fun e => by cases e) (Loom.simple.lists rfl hsim) hO (fun w => w.isNone) (Loom.simple_frag (fun f K' h => by cases h) _ _ hsim)
     rw [hcode] at hW
     refine ⟨weaving (K.weave T u), _, _, [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, hW, fun _ h => absurd h List.not_mem_nil, fun _ => rfl, fun o w st _ hsu => ?_, fun B L pt h => B.2.1 L pt h, fun L h hm hD => (hD h hm).during, fun _ _ _ h => h.elim, fun B hB h pt hp _ => ?_⟩
-    · refine ⟨[], rfl, Errand.led_nil hen hk, _, .head _, hop.2.2.2.1, _, _, Errand.starts hop hen hk hF hsig hsu⟩
+    · refine ⟨[], [], ⟨rfl, rfl⟩, Errand.led_nil hen hk, _, .head _, rfl, _, .refl, hop.2.2.2.1, _, _, Errand.starts hop hen hk hF hsig hsu⟩
     · obtain ⟨-, rfl⟩ := outs_some hB
-      obtain ⟨h', hL, ho, R, hR, hset, E, α, hst⟩ := hp
+      obtain ⟨as, h', ⟨-, hL⟩, ho, R, hR, -, env₀, -, hset, E, α, hst⟩ := hp
       cases hL
       exact Errand.closes hop hen hsil.2.2 (hex _ (mem_leaving.1 hR)) hset hst ho hc0
   · exact hex.elim

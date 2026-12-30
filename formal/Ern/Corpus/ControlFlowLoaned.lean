@@ -105,7 +105,7 @@ theorem program_sited (n : Nat) : (program n).Sited := by
 
 /-- **The program is accepted with its concurrent terms** (B1.7; B7.1; B7.35), on both machines: every interleaving of the entry and of the task is covered. -/
 theorem loan_accepted {n : Nat} (hn : Tried n) (m : Mach) : SafeConcurrent (concert terms) (fun ρ => Woven.weaving (entryWeave terms m ρ)) (Ext.empty Θf) m (program n) :=
-  Front.concurrent (E := front n) work_holds (program_formed n) (program_sited n) ⟨rfl, rfl⟩ ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ (entry_weaves hn)
+  Front.concurrent (E := front n) work_holds (program_formed n) (program_sited n) ⟨rfl, rfl⟩ ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ (entry_weaves hn) (Loom.simple.drawn rfl (entry_weaves hn).2.1.1)
 
 theorem loan_safe {n : Nat} (hn : Tried n) (m : Mach) (ρ : Roster) : SafeAccepted (Woven.weaving (entryWeave terms m ρ)) (Ext.empty Θf) m (program n) := (loan_accepted hn m).accepted ρ
 
@@ -210,7 +210,7 @@ theorem crossed_sited : crossed.Sited := by
 
 /-- **The variant is accepted too** (B1.7; B7.1), on both machines. -/
 theorem crossed_accepted (m : Mach) : SafeConcurrent (concert terms₂) (fun ρ => Woven.weaving (entryWeave terms₂ m ρ)) (Ext.empty Θf) m crossed :=
-  Front.concurrent (E := front₂) both_hold crossed_formed crossed_sited ⟨rfl, rfl⟩ ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ crossed_weaves
+  Front.concurrent (E := front₂) both_hold crossed_formed crossed_sited ⟨rfl, rfl⟩ ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ crossed_weaves (Loom.simple.drawn rfl crossed_weaves.2.1.1)
 
 theorem crossed_grounded : crossed.Grounded :=
   front_grounded (names := names₂) (fun _ => rfl) (by decide) (n := 4) (m := 4) ⟨fun _ h => h, fun _ h => h⟩ (by decide) (by decide)

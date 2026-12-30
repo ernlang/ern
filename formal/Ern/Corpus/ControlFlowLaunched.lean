@@ -101,7 +101,7 @@ theorem entry_weaves : front.Weaves program terms := by decide +kernel
 
 /-- **The program is accepted with its concurrent terms** (B1.7; B7.1), on both machines: every interleaving of the entry and of the task is covered. -/
 theorem launch_accepted (m : Mach) : SafeConcurrent (concert terms) (fun ρ => Woven.weaving (entryWeave terms m ρ)) (Ext.empty Θf) m program :=
-  Front.concurrent (E := front) set_holds program_formed program_sited ⟨rfl, rfl⟩ ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ entry_weaves
+  Front.concurrent (E := front) set_holds program_formed program_sited ⟨rfl, rfl⟩ ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ entry_weaves (Loom.simple.drawn rfl entry_weaves.2.1.1)
 
 theorem launch_safe (m : Mach) (ρ : Roster) : SafeAccepted (Woven.weaving (entryWeave terms m ρ)) (Ext.empty Θf) m program := (launch_accepted m).accepted ρ
 
