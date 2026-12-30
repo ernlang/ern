@@ -170,6 +170,7 @@ import Ern.ControlFlow.Positions
 import Ern.ControlFlow.Prefixes
 import Ern.ControlFlow.Projection
 import Ern.ControlFlow.Prologue
+import Ern.ControlFlow.Promised
 import Ern.ControlFlow.Protection
 import Ern.ControlFlow.Protocol
 import Ern.ControlFlow.Provenance
