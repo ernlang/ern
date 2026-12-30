@@ -213,11 +213,55 @@ theorem brought_usable (hk : KInvCA st.S) (hs : Succ c d st o w s) {q : Nat} (hq
     rw [this]; exact hq₀
   | _ => exact hq₀
 
+/-- The places that the transfers of a creation take are usable before it (S2 C5.2; S1 §63.1). -/
+theorem sources_usable {k : K} {fin : S3} {c : Nat} : ∀ {vs : List (Nat × Nat)} {S : SC}, ValTransfersPre k fin c S vs → TransferPreserveAux.KBase S → (∀ v ∈ vs, TransferPreserveAux.FrameOwned S.P v.2) → ∀ v ∈ vs, S.flat.Usable v.1
+  | v :: vs, S, ⟨hp, hrest⟩, hk, hown, w, hw => by
+    have hc := valTransfer_conveys hp (hown v (.head _))
+    rcases List.mem_cons.1 hw with rfl | hw
+    · exact PreservationAux.view_usable_flat hc.live hc.srcUsable
+    · have := sources_usable hrest (valTransfer_base hk hp (hown v (.head _))) (fun w hw => TransferPreserveAux.transfer_frameOwned (hown w (.tail _ hw))) w hw
+      exact ((conveyed_facts (TransferPreserveAux.view_facts_base hk hc.live).1 hc).2.2.2.1 w.1).1 this
+
+/-- The same for the leaf of a new place, where a creation has brought a content (S2 C5). -/
+theorem brought_lives (hk : KInvCA st.S) (hs : Succ c d st o w s) (hd : d.Unbooted) {q : Nat} (hu : s.S.flat.Usable q) (hb : broughtFrom (d.where_ st.S) (d.carries st.S) q < st.S.P.length) : st.S.flat.Usable (broughtFrom (d.where_ st.S) (d.carries st.S) q) := by
+  by_cases hq : q < st.S.P.length
+  · exact brought_usable hk hs hq hu
+  · obtain ⟨hpre, -, -, -⟩ := kout_ok hs.1 hs.2.2.1
+    cases d with
+    | transfer a src a' dst => have h₁ := hu.lt; have h₂ := (succ_grows hs hd).2.1; simp only [Demand.laid, List.length_nil] at h₂; exact absurd (show q < s.S.P.length from h₁) (by omega)
+    | launch ps u vs =>
+      have key : ∀ vs' : List (Nat × Nat), broughtFrom (Placing st.S (u.at st.S.P.length)) vs' q = q ∨ ∃ v ∈ vs', broughtFrom (Placing st.S (u.at st.S.P.length)) vs' q ∈ region (Placing st.S (u.at st.S.P.length)) v.1 := by
+        intro vs'
+        induction vs' with
+        | nil => exact .inl rfl
+        | cons v l ih =>
+          show (sourceOf _ v.1 v.2 (broughtFrom _ l q)).getD (broughtFrom _ l q) = q ∨ ∃ w ∈ v :: l, (sourceOf _ v.1 v.2 (broughtFrom _ l q)).getD (broughtFrom _ l q) ∈ _
+          cases e : sourceOf (Placing st.S (u.at st.S.P.length)) v.1 v.2 (broughtFrom (Placing st.S (u.at st.S.P.length)) l q) with
+          | none => exact ih.imp_right fun ⟨w, hw, h⟩ => ⟨w, .tail _ hw, h⟩
+          | some r => exact .inr ⟨v, .head _, (sourceOf_some e).1⟩
+      show st.S.flat.Usable (broughtFrom (Placing st.S (u.at st.S.P.length)) (boards st.S vs) q)
+      replace hb : broughtFrom (Placing st.S (u.at st.S.P.length)) (boards st.S vs) q < st.S.P.length := hb
+      replace hpre : LaunchPre Θ.ks.toK st.S c ps (u.at st.S.P.length) (boards st.S vs) := hpre
+      rcases key (boards st.S vs) with h | ⟨v, hv, h⟩
+      · exact absurd (h ▸ hb) hq
+      · generalize boards st.S vs = l at hb hpre hv h ⊢
+        cases l with
+        | nil => cases hv
+        | cons v' l' =>
+          have hp : SpawnValPre Θ.ks.toK st.S c ps (u.at st.S.P.length) (v' :: l') := hpre
+          obtain ⟨h₁, h₂⟩ := launch_base hk hp
+          have h₃ := sources_usable hp.transfers h₁ h₂ v hv
+          have h₄ := usable_of_partOf h₁.2.1 _ _ _ (Nat.lt_succ_self _) (mem_footprint.1 h).2.2 h₃
+          have hl := SC.live_of_stk hp.creatorLive
+          have h₅ := (spawn_usable (ps := []) (ls := u.at st.S.P.length) hk hp.creatorLive _).1 h₄
+          exact (usable_mem_congr (t := st.S.flat) (F' := (st.S.view c).F) fun _ => SC.mem_view_F hl).1 (enter_usable_back (PreservationAux.view_facts hk hl).1 h₅ hb)
+    | _ => exact absurd hb hq
+
 /-- **The relation after the same request** (B1.5; B1.1.5; B3.9.1; S1 §60–§75; S2 C4–C7, C16–C18), in two states that satisfy the inherited invariants. `C'`, `H'` and `U'` are leaves whose content comes, in this step, from `C`, `H` and `U`. The request stores no authority; and it frees no unit, if some leaf is in `U'`. -/
 theorem Twin.step (h : Twin φ R C H U st st') (hk : KInvCA st.S) (hks : KInvCA s.S) (hk' : KInvCA st'.S) (hi : ContentInv Θ st) (hi' : ContentInv Θ st') (hj : StoredInv Θ s) (hj' : StoredInv Θ s') (hs : Succ c d st o w s) (hs' : Succ c (d.over φ) st' o' w' s')
     (hd : d.Unbooted) (hns : ¬ d.Stores) (hnew : ∀ j < d.laid.length, φ.place (st.S.P.length + j) = st'.S.P.length + j) {RA : Nat → Prop} (hin : d.Inside ⟨RA, R⟩ ∨ ∃ pr ow u, d = .alloc pr ow u)
     (hra : ∀ x l, HeldBy st.S x l → RA x) (hai : ∀ x y, RA x → RA y → φ.auth x = φ.auth y → x = y) {C' H' U' : Nat → Prop} (hC : ∀ l, C' l → C (broughtFrom (d.where_ st.S) (d.carries st.S) l)) (hH : ∀ l, H' l → H (broughtFrom (d.where_ st.S) (d.carries st.S) l))
-    (hU : ∀ l, U' l → U (broughtFrom (d.where_ st.S) (d.carries st.S) l) ∧ ¬ d.Unmakes ∧ (d.Launches → l < st.S.P.length)) :
+    (hU : ∀ l, U' l → U (broughtFrom (d.where_ st.S) (d.carries st.S) l) ∧ ¬ d.Unmakes) :
     Twin φ (fun p => R p ∨ st.S.P.length ≤ p ∧ p < s.S.P.length) C' H' U' s s' := by
   have hdd := descends_of hk
   have ht := h.trees.after hk hks hs hs' hd hnew
@@ -271,25 +315,16 @@ theorem Twin.step (h : Twin φ R C H U st st') (hk : KInvCA st.S) (hks : KInvCA 
     rw [h₁] at g₂
     exact h.arrived _ (old (h₂.imp_right And.left) (held_old g₁)) (hH l hh) x y g₁ g₂
   · obtain ⟨h₁, h₂, h₃⟩ := hbr l hl
-    obtain ⟨hu', hnf, hcr⟩ := hU l hu
+    obtain ⟨hu', hnf⟩ := hU l hu
     obtain ⟨g₁, g₂, g₃⟩ := succ_held hk hi hs hns hx
     have hnf' : ¬ (d.over φ).Unmakes := by cases d <;> first | exact id | exact hnf
     have hR := old (h₂.imp_right And.left) (held_old g₁)
-    -- an existing place keeps its storage no longer than before
-    have hlast : l < st.S.P.length := by
-      by_cases hl' : l < st.S.P.length
-      · exact hl'
-      · refine absurd (held_old g₁) ?_
-        cases d with
-        | launch => exact absurd (hcr trivial) hl'
-        | transfer => exact (hl.elim (fun h' => hl' (h.trees.dom _ h')) fun h' => by have := (succ_grows hs hd).2.1; simp only [Demand.laid, List.length_nil] at this; omega).elim
-        | _ => exact hl'
-    have hRl : R l := hl.resolve_right (by omega)
-    refine succ_holds hk' hi' hs' hns' hnf' hu₁ (fun p e hm => ?_) (by rw [h₁]; exact h.stored _ hR hu' (by rw [← h₁]; exact brought_usable hk' hs' (h.trees.into l hRl) hu₁) x g₁) (h₃.2 g₂) (fun e => g₃ ((frees (hra x _ g₁)).1 e))
+    refine succ_holds hk' hi' hs' hns' hnf' hu₁ (fun p e hm => ?_) (by rw [h₁]; exact h.stored _ hR hu' (by rw [← h₁]; exact brought_lives hk' hs' ((Demand.unbooted_over φ).2 hd) hu₁ (by rw [h₁]; exact h.trees.into _ hR)) x g₁) (h₃.2 g₂) (fun e => g₃ ((frees (hra x _ g₁)).1 e))
     cases d with
     | endV p₀ =>
       cases e
       have hp : R p₀ := hin.resolve_right nofun
+      have hRl : R l := hl.resolve_right fun ⟨h₄, h₅⟩ => by have := (succ_grows hs hd).2.1; simp only [Demand.laid, List.length_nil] at this; omega
       rw [show region st'.S (φ.place p₀) = (region st.S p₀).map φ.place from h.trees.region hdd hp] at hm
       obtain ⟨a, ha, e⟩ := List.mem_map.1 hm
       cases h.trees.inj a l (h.trees.region_mem hp ha) hRl e
@@ -297,7 +332,7 @@ theorem Twin.step (h : Twin φ R C H U st st') (hk : KInvCA st.S) (hks : KInvCA 
       exact (endV_held hx).2 (mem_footprint.1 ha).2.2
     | _ => cases e
   · obtain ⟨h₁, h₂, h₃⟩ := hbr l hl
-    obtain ⟨hu', hnf, hcr⟩ := hU l hu
+    obtain ⟨hu', hnf⟩ := hU l hu
     obtain ⟨g₁, g₂, g₃⟩ := succ_held hk' hi' hs' hns' hy
     rw [h₁] at g₁
     have hlt' : φ.place (broughtFrom (d.where_ st.S) (d.carries st.S) l) < st'.S.P.length := by
@@ -307,16 +342,7 @@ theorem Twin.step (h : Twin φ R C H U st st') (hk : KInvCA st.S) (hks : KInvCA 
       obtain ⟨j, e⟩ := Nat.exists_eq_add_of_le h₄
       have := (succ_grows hs hd).2.1
       rw [e, hnew j (by omega)] at hlt'; omega
-    have hlast : l < st.S.P.length := by
-      by_cases hl' : l < st.S.P.length
-      · exact hl'
-      · refine absurd (h.trees.dom _ hR) ?_
-        cases d with
-        | launch => exact absurd (hcr trivial) hl'
-        | transfer => exact (hl.elim (fun h' => hl' (h.trees.dom _ h')) fun h' => by have := (succ_grows hs hd).2.1; simp only [Demand.laid, List.length_nil] at this; omega).elim
-        | _ => exact hl'
-    have hRl : R l := hl.resolve_right (by omega)
-    obtain ⟨x, hx, rfl⟩ := h.storing _ hR hu' (brought_usable hk hs hlast hu₁) y g₁
+    obtain ⟨x, hx, rfl⟩ := h.storing _ hR hu' (brought_lives hk hs hd hu₁ (h.trees.dom _ hR)) y g₁
     refine ⟨x, succ_holds hk hi hs hns hnf hu₁ (fun p e hm => ?_) hx (h₃.1 g₂) (fun e => g₃ ((frees (hra x _ hx)).2 e)), rfl⟩
     subst e
     have hp : R p := hin.resolve_right nofun
@@ -330,12 +356,19 @@ def Demand.Fills (S : SC) : Demand Θ → Nat → Prop
   | .transfer _ _ _ dst, l => l ∈ region S dst
   | _, _ => False
 
-/-- The request changes the leaf, or ends an authority that the leaf stores. -/
-def Demand.Disturbs (S : SC) (d : Demand Θ) (l : Nat) : Prop := d.Alters S l ∨ ∃ x, d.Frees x ∧ HeldBy S x l
+/-- The request takes a value from the leaf, puts one there by a transfer, or ends the one that it has (S1 §63, §69; S2 C5). -/
+def Demand.Takes (S : SC) : Demand Θ → Nat → Prop
+  | .transfer _ src _ dst, l => l ∈ region S src ∨ l ∈ region S dst
+  | .endV p, l => l ∈ region S p
+  | .launch _ s vs, l => ∃ v ∈ boards S vs, l ∈ region (Placing S (s.at S.P.length)) v.1
+  | _, _ => False
 
-/-- An existing leaf that a request does not fill keeps its own content; and it is not emptied, if the request does not change it. -/
+/-- The request changes what the leaf stores: it takes its value, or ends an authority that the leaf stores. -/
+def Demand.Disturbs (S : SC) (d : Demand Θ) (l : Nat) : Prop := d.Takes S l ∨ ∃ x, d.Frees x ∧ HeldBy S x l
+
+/-- An existing leaf that a request does not fill keeps its own content; and it is not emptied, if the request does not take its value. -/
 theorem brought_same (hk : KInvCA st.S) (hs : Succ c d st o w s) {l : Nat} (hl : l < st.S.P.length) (hn : ¬ d.Fills st.S l) :
-    broughtFrom (d.where_ st.S) (d.carries st.S) l = l ∧ (¬ d.Alters st.S l → Undrained (d.where_ st.S) (d.carries st.S) l) := by
+    broughtFrom (d.where_ st.S) (d.carries st.S) l = l ∧ (¬ d.Takes st.S l → Undrained (d.where_ st.S) (d.carries st.S) l) := by
   obtain ⟨hpre, -, -, -⟩ := kout_ok hs.1 hs.2.2.1
   cases d with
   | transfer a src a' dst =>
@@ -364,7 +397,9 @@ theorem brought_same (hk : KInvCA st.S) (hs : Succ c d st o w s) {l : Nat} (hl :
     exact ⟨(key _ hf).1, fun ha => (key _ hf).2 fun v hv hm => ha ⟨v, hv, hm⟩⟩
   | _ => exact ⟨rfl, fun _ => trivial⟩
 
-theorem Demand.Fills.alters {S : SC} {l : Nat} (h : d.Fills S l) : d.Alters S l := by cases d <;> first | exact h.elim | exact .inr h
+theorem Demand.Fills.takes {S : SC} {l : Nat} (h : d.Fills S l) : d.Takes S l := by cases d <;> first | exact h.elim | exact .inr h
+
+theorem Demand.Takes.alters {S : SC} {l : Nat} (h : d.Takes S l) : d.Alters S l := by cases d <;> first | exact h.elim | exact h
 
 /-- **The relation after a step of the first state only** (B1.5): on the leaves that this step has not changed, filled, or disturbed. The request stores no authority; and it frees no unit, if some leaf is in `U'`. -/
 theorem Twin.left (h : Twin φ R C H U st st') (hk : KInvCA st.S) (hi : ContentInv Θ st) (hj : StoredInv Θ s) (hs : Succ c d st o w s) (hns : ¬ d.Stores)
@@ -384,12 +419,12 @@ theorem Twin.left (h : Twin φ R C H U st st') (hk : KInvCA st.S) (hi : ContentI
   stored l hl hu hu₁ x hx := by
     obtain ⟨h₁, h₂, -⟩ := hU l hl hu
     have g := (succ_held hk hi hs hns hx).1
-    rw [(brought_same hk hs (h.trees.dom l hl) fun hf => h₂ (.inl hf.alters)).1] at g
+    rw [(brought_same hk hs (h.trees.dom l hl) fun hf => h₂ (.inl hf.takes)).1] at g
     exact h.stored l hl h₁ hu₁ x g
   storing l hl hu hu₁ y hy := by
     obtain ⟨h₁, h₂, h₃⟩ := hU l hl hu
     have hlt := h.trees.dom l hl
-    have hb := brought_same hk hs hlt fun hf => h₂ (.inl hf.alters)
+    have hb := brought_same hk hs hlt fun hf => h₂ (.inl hf.takes)
     obtain ⟨x, hx, e⟩ := h.storing l hl h₁ ((succ_usable hk hs hlt).1 hu₁).1 y hy
     refine ⟨x, succ_holds hk hi hs hns h₃ hu₁ (fun p e hm => ?_) (by rw [hb.1]; exact hx) (hb.2 fun ha => h₂ (.inl ha)) (fun hf => h₂ (.inr ⟨x, hf, hx⟩)), e⟩
     subst e; exact h₂ (.inl hm)
