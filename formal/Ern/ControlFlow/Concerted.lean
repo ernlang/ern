@@ -502,9 +502,9 @@ theorem Concerted.orders (hS : SafeConcurrent N D (Ext.empty Θ) m P) {B : Nat �
       rw [hb.own]
       exact (Crew.governed_last this).1 d o hd
 
-/-- **Each transition of each context keeps the joint invariant** (B7.1): the acting context satisfies its guarantee by its own facts; this and the common invariant give the common invariant after the step, then the tolerance of every other context; a new context starts from the state of its creation. -/
-theorem concerted_step {D : Roster → Dom Θ Empty} (hS : SafeConcurrent N D (Ext.empty Θ) m P) {B : Nat → (D ρ).Fact} {A C : (D ρ).Fact} {Out : Outs (D ρ)} {O : List (D ρ).Ob} (hE : N.Enters (D ρ) ρ (Ext.empty Θ) m P B A C Out O) {rs : List (Rec Θ Empty)}
-    {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hi : Concerted N (D ρ) m P ρ Out rs σ) (h : Step P (Ext.empty Θ) m σ a (.running σ')) (hρ : ∀ c, Enrolled ρ P c [(σ, a)]) : Concerted N (D ρ) m P ρ Out (rs ++ [⟨a, σ.st, σ'.st⟩]) σ' := by
+/-- **Each transition of each context is tolerated by every other one, and keeps the joint invariant** (B7.1): the acting context satisfies its guarantee by its own facts; this and the common invariant give the common invariant after the step, then the tolerance of every other context; a new context starts from the state of its creation. -/
+theorem concerted_tolerated {D : Roster → Dom Θ Empty} (hS : SafeConcurrent N D (Ext.empty Θ) m P) {B : Nat → (D ρ).Fact} {A C : (D ρ).Fact} {Out : Outs (D ρ)} {O : List (D ρ).Ob} (hE : N.Enters (D ρ) ρ (Ext.empty Θ) m P B A C Out O) {rs : List (Rec Θ Empty)}
+    {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hi : Concerted N (D ρ) m P ρ Out rs σ) (h : Step P (Ext.empty Θ) m σ a (.running σ')) (hρ : ∀ c, Enrolled ρ P c [(σ, a)]) : (∀ c, c ≠ a.ctx → σ.st.S.Live c → N.rely m ρ c σ.st σ'.st) ∧ Concerted N (D ρ) m P ρ Out (rs ++ [⟨a, σ.st, σ'.st⟩]) σ' := by
   have hEx := Ext.empty_lawful (Θ := Θ) m
   have hdd := (hS.accepted ρ).formed.disjoint
   have hv : TableOK (D ρ).table m P := ⟨(hS.accepted ρ).verified, (hS.accepted ρ).undertaken⟩
@@ -680,7 +680,7 @@ theorem concerted_step {D : Roster → Dom Θ Empty} (hS : SafeConcurrent N D (E
           | ext x => exact x.elim
         | _ => cases hc
       rw [this]; exact hi.live.known hqₐ
-  refine ⟨hl', hk', hids', hlib', hinv', hstaff', hconf', hactors, fun q hq hb => ?_, ?_, fun d hd hqd => ?_, fun d hdone => ?_⟩
+  refine ⟨fun c hc hl => by have := hR c hc hl; rwa [hjr] at this, hl', hk', hids', hlib', hinv', hstaff', hconf', hactors, fun q hq hb => ?_, ?_, fun d hd hqd => ?_, fun d hdone => ?_⟩
   · -- the phase of the entry
     by_cases hc : a.ctx = 0
     · rw [hc] at hqₐ
@@ -763,6 +763,10 @@ theorem concerted_step {D : Roster → Dom Θ Empty} (hS : SafeConcurrent N D (E
         exact (hi.live d).2 hlv hqn
 
 /-! ## From the start of the program (B1.6) -/
+
+/-- **Each transition of each context keeps the joint invariant** (B7.1). -/
+theorem concerted_step {D : Roster → Dom Θ Empty} (hS : SafeConcurrent N D (Ext.empty Θ) m P) {B : Nat → (D ρ).Fact} {A C : (D ρ).Fact} {Out : Outs (D ρ)} {O : List (D ρ).Ob} (hE : N.Enters (D ρ) ρ (Ext.empty Θ) m P B A C Out O) {rs : List (Rec Θ Empty)}
+    {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hi : Concerted N (D ρ) m P ρ Out rs σ) (h : Step P (Ext.empty Θ) m σ a (.running σ')) (hρ : ∀ c, Enrolled ρ P c [(σ, a)]) : Concerted N (D ρ) m P ρ Out (rs ++ [⟨a, σ.st, σ'.st⟩]) σ' := (concerted_tolerated hS hE hi h hρ).2
 
 /-- The preparation of the entry (B1.6), before its preparation of rank `n`: the initial context is the only one. -/
 structure Preparing (D : Dom Θ Empty) (P : Program Θ Empty) (B : Nat → D.Fact) (rs : List (Rec Θ Empty)) (σ : Config (Ctl Θ Empty)) (n : Nat) (st : Shared) : Prop where

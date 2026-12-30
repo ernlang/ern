@@ -438,6 +438,7 @@ import Ern.Corpus.ControlFlowVeiled
 import Ern.Corpus.ControlFlowVerdict
 import Ern.Corpus.ControlFlowViewing
 import Ern.Corpus.ControlFlowVisited
+import Ern.Corpus.ControlFlowWitnessed
 import Ern.Corpus.ControlFlowWoven
 import Ern.Corpus.ControlFlowYard
 import Ern.Corpus.DataStack

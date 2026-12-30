@@ -172,6 +172,39 @@ theorem concurrent_launch (hS : SafeConcurrent N D (Ext.empty Θ) m P) {h : Trai
       obtain ⟨K, F, t, h₁, -, h₂, -, h₃, h₄, h₅, -⟩ := hf.launch hv hq hu hc
       exact ⟨K, F, t, by rw [← ht]; exact h₁, h₂, h₃, h₄, h₅⟩
 
+/-- One more step at the end of an execution. -/
+theorem run_then {s s' : RunState (Ctl Θ Empty)} {h : Trail Θ} (hr : Run (Step P (Ext.empty Θ) m) s h s') : ∀ {σ : Config (Ctl Θ Empty)} {a : Act Θ Empty} {s'' : RunState (Ctl Θ Empty)}, s' = .running σ → Step P (Ext.empty Θ) m σ a s'' → Run (Step P (Ext.empty Θ) m) s (h ++ [(σ, a)]) s'' := by
+  induction hr with
+  | nil => intro σ a s'' e hs; subst e; exact .cons hs (.nil _)
+  | cons h₁ _ ih => intro σ a s'' e hs; exact .cons h₁ (ih e hs)
+
+/-- **Each step of a context is tolerated by every other one that lives** (B7.1), in each execution of an accepted program: nothing changes, or both states satisfy the common invariant, and the contract of the other context accepts the step. Each context has its use then, for one family `ρ` of the created contexts. -/
+theorem concurrent_tolerated (hS : SafeConcurrent N D (Ext.empty Θ) m P) {h : Trail Θ} {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) (hs : Step P (Ext.empty Θ) m σ a (.running σ')) :
+    ∃ ρ : Roster, (∀ c, Enrolled ρ P c (h ++ [(σ, a)])) ∧ N.Staffed ρ σ.st ∧ ∀ c, c ≠ a.ctx → σ.st.S.Live c → N.rely m ρ c σ.st σ'.st := by
+  obtain ⟨ρ, hρ⟩ := enrolls (run_then hr rfl hs)
+  obtain ⟨B, A, C, Out, O, hE, hi⟩ := concurrent_state hS hr fun c => (hρ c).left
+  rcases hi with ⟨k, st, hp⟩ | hi
+  · have one : ∀ {c}, σ.st.S.Live c → c = 0 := fun {c} hl => by
+      have : σ.st.S.C.length = 1 := by rw [hp.control]; exact hp.alone
+      have := lifeOf_ne_none.1 (show lifeOf σ.st.S c ≠ none by rw [live_iff_life.1 hl]; nofun)
+      omega
+    obtain ⟨q, hq⟩ := step_acts hs
+    have h₀ : a.ctx = 0 := by rw [hp.control] at hq; exact (lone_own hq).1
+    refine ⟨ρ, hρ, fun d hd hl => ?_, fun c hc hl => absurd ((one hl).trans h₀.symm) hc⟩
+    have : σ.st.S.C.length = 1 := by rw [hp.control]; exact hp.alone
+    have := lifeOf_ne_none.1 hl
+    omega
+  · exact ⟨ρ, hρ, hi.staffed, (concerted_tolerated hS hE hi hs fun c => (hρ c).right).1⟩
+
+/-- **The common invariant holds in each configuration of each execution** (B7.1), once the code of the entry has started. -/
+theorem concurrent_common (hS : SafeConcurrent N D (Ext.empty Θ) m P) {h : Trail Θ} {σ : Config (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) {q : Ctl Θ Empty} (hq : σ.Q 0 = some q) (hu : q.phase.User) : ∃ ρ : Roster, N.inv ρ σ.st := by
+  obtain ⟨ρ, hρ⟩ := enrolls hr
+  obtain ⟨B, A, C, Out, O, hE, hi⟩ := concurrent_state hS hr hρ
+  rcases hi with ⟨k, st, hp⟩ | hi
+  · rw [hp.control] at hq
+    obtain ⟨-, rfl⟩ := lone_own hq; exact hu.elim
+  · exact ⟨ρ, hi.inv⟩
+
 /-- **At most one context has a present capability on each `Confined` leaf** (B7.22; S2 C43, C51.2), in each configuration of each execution, `Observe` included. -/
 theorem concurrent_confined (hS : SafeConcurrent N D (Ext.empty Θ) m P) {h : Trail Θ} {σ : Config (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) : ConfinedOnce Θ.ks σ.st := by
   obtain ⟨ρ, hρ⟩ := enrolls hr

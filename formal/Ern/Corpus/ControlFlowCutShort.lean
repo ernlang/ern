@@ -76,6 +76,30 @@ theorem forgotten_reservation : Scripts.Played [(0, .bootEnter [] [Scripts.cell]
     Scripts.Played [(0, .bootEnter [] [Scripts.cell], .none), (0, .write 0 0 [5], .none), (0, .derive 0 0 .observe, .none), (0, .release 1, .none), (0, .write 0 0 [6], .none)] (fun st => st.V 0 = some 6) :=
   ⟨Scripts.played (by decide +kernel), Scripts.played (by decide +kernel)⟩
 
+/-! ## Formation (CF-T38; B7.3–4) -/
+
+theorem operands_seq {g : Sig} {C : Plan Θf Empty} (hC : ∃ p q, C = .seq p q) : ∀ l : List (Written Θf Empty), ∃ p q, Site.operands g l C = .seq p q
+  | [] => hC
+  | _ :: _ => ⟨_, _, rfl⟩
+
+theorem admitting_seq {s : Site Θf Empty} {C : Plan Θf Empty} (hC : ∃ p q, C = .seq p q) : ∃ p q, s.admitting C = .seq p q := by
+  unfold Site.admitting
+  split
+  · exact hC
+  · exact ⟨_, _, rfl⟩
+
+/-- **CF-T38, on the formation** (B7.3–4): the request that creates a context is formed in the plan of a launch only, where the preparation of the entry, with its declared shortage, comes before the boundary, and nothing but the protocol comes after it. The bare request of a hand-made plan, after which or before which a failure could be put, is not formed. The shortage in its place, with
+the withdrawals and the effects that stay, is `batch_short`, beside the three successes of `batch_reduces`. -/
+theorem launch_alone {S : Nat → Option Sig} {cl : Call} {x : Option Nat} : ¬ Sited S (.launch cl x : Plan Θf Empty) := fun h => by
+  generalize e : (.launch cl x : Plan Θf Empty) = p at h
+  cases h with
+  | @site s g => obtain ⟨_, _, h⟩ := operands_seq (g := g) (admitting_seq (s := s) (C := s.beyond g) ⟨_, _, rfl⟩) s.args; exact nomatch e.trans h
+  | @launch L g => obtain ⟨_, _, h⟩ := operands_seq (g := g) (admitting_seq (s := L.site) (C := L.beyond g) ⟨_, _, rfl⟩) L.site.args; exact nomatch e.trans h
+  | _ => cases e
+
+/-- **An operand that is missing** (B7.3; B4.4.1): the launch without its third operand is not formed; it is no request that the kernel could refuse. -/
+theorem missing_operand : ¬ ({ site := { fn := .code 23, site := 1, args := [{ param := 0, opd := .var 1, held := 20, taken := 21 }, { param := 1, opd := .var 2, held := 23, taken := 24 }] }, task := 22 } : Launch Θf Empty).Formed take.sig ∧ (spreading .skip (.var 2)).Formed take.sig := by decide
+
 /-! ## A creation, phase by phase (CF-T32, CF-T60; B7.5; B7.7–8) -/
 
 /-- The initialization of the two sources, H and X, the places 1 and 0, and of their destinations, the places 2 and 3, at the start of the phase `i` of the creation that moves H then X. -/
