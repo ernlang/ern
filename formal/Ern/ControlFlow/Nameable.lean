@@ -126,11 +126,17 @@ structure ScopeDecl.Inside (R : IdSet) (O : Own) (d : ScopeDecl) : Prop where
   ends : ∀ e ∈ d.ends, e.2.Inside R O
   spares : ∀ x ∈ O.names, d.Spares x
 
-/-- The plan names identities of `R` only, and neither reads nor binds an owned name. Its mute heads can designate the owned operands; a registered action cannot. -/
+/-- What a test names (B1.7, row Conditional; B4.5.1): the identities of its literal, if it is one; a name is read as a scalar. -/
+def Opd.Literal (R : IdSet) : Opd → Prop
+  | .lit v => v.Inside R
+  | _ => True
+
+/-- The plan names identities of `R` only, its tests included, and neither reads nor binds an owned name. Its mute heads can designate the owned operands; a registered action cannot. -/
 def Plan.Inside (R : IdSet) (O : Own) : Plan Θ X → Prop
   | .skip | .trap => True
   | .op h x p q => (h.Inside R O ∨ h.Owned R O) ∧ (∀ y ∈ O.names, x ≠ some y) ∧ p.Inside R O ∧ q.Inside R O
-  | .seq p q | .cond _ p q | .edge _ p q => p.Inside R O ∧ q.Inside R O
+  | .seq p q | .edge _ p q => p.Inside R O ∧ q.Inside R O
+  | .cond t p q => t.Literal R ∧ p.Inside R O ∧ q.Inside R O
   | .loop p => p.Inside R O
   | .block _ x p => (∀ y ∈ O.names, x ≠ some y) ∧ p.Inside R O
   | .exit _ o => ∀ e, o = some e → e.Inside R O
@@ -228,7 +234,9 @@ instance ScopeDecl.decInside (d : ScopeDecl) : Decidable (d.Inside R O) :=
 instance Plan.decInside [∀ h : Head Θ X, Decidable h.Honest] : (O : Own) → [DecidablePred O.unit] → [DecidablePred O.op] → (p : Plan Θ X) → Decidable (p.Inside R O)
   | _, _, _, .skip | _, _, _, .trap => isTrue trivial
   | O, _, _, .op _ _ p q => haveI := Plan.decInside O p; haveI := Plan.decInside O q; inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _))
-  | O, _, _, .seq p q | O, _, _, .cond _ p q | O, _, _, .edge _ p q => haveI := Plan.decInside O p; haveI := Plan.decInside O q; inferInstanceAs (Decidable (_ ∧ _))
+  | O, _, _, .seq p q | O, _, _, .edge _ p q => haveI := Plan.decInside O p; haveI := Plan.decInside O q; inferInstanceAs (Decidable (_ ∧ _))
+  | O, _, _, .cond t p q => haveI := Plan.decInside O p; haveI := Plan.decInside O q; haveI : Decidable (t.Literal R) := by cases t <;> unfold Opd.Literal <;> infer_instance
+                             inferInstanceAs (Decidable (_ ∧ _ ∧ _))
   | O, _, _, .loop p => Plan.decInside O p
   | O, _, _, .block _ _ p | O, _, _, .scope _ p => haveI := Plan.decInside O p; inferInstanceAs (Decidable (_ ∧ _))
   | _, _, _, .exit _ none => isTrue nofun
@@ -284,7 +292,8 @@ theorem ScopeDecl.Inside.mono (h : R.Le R') {d : ScopeDecl} (hd : d.Inside R O) 
 theorem Plan.Inside.mono (h : R.Le R') : ∀ {O : Own} {p : Plan Θ X}, p.Inside R O → p.Inside R' O
   | _, .skip, _ | _, .trap, _ => trivial
   | _, .op _ _ _ _, hp => ⟨hp.1.imp (Head.Inside.mono h) (Head.Owned.mono h), hp.2.1, mono h hp.2.2.1, mono h hp.2.2.2⟩
-  | _, .seq _ _, hp | _, .cond _ _ _, hp | _, .edge _ _ _, hp => ⟨mono h hp.1, mono h hp.2⟩
+  | _, .seq _ _, hp | _, .edge _ _ _, hp => ⟨mono h hp.1, mono h hp.2⟩
+  | _, .cond t _ _, hp => ⟨by cases t <;> first | exact LVal.Inside.mono h hp.1 | exact trivial, mono h hp.2.1, mono h hp.2.2⟩
   | _, .loop p, hp => mono (p := p) h hp
   | _, .block _ _ _, hp => ⟨hp.1, mono h hp.2⟩
   | _, .exit _ _, hp => fun e he => (hp e he).mono h
@@ -419,7 +428,8 @@ theorem unbind_in {env : Env} (he : EnvIn R O env) {xs : List Nat} (hx : ∀ x �
 
 theorem Plan.Inside.atEdge (v : Option Way) : ∀ {p : Plan Θ X}, p.Inside R O → (p.atEdge v).Inside R O
   | .op _ _ _ _, h => ⟨h.1, h.2.1, atEdge v h.2.2.1, atEdge v h.2.2.2⟩
-  | .seq _ _, h | .cond _ _ _, h => ⟨atEdge v h.1, atEdge v h.2⟩
+  | .seq _ _, h => ⟨atEdge v h.1, atEdge v h.2⟩
+  | .cond _ _ _, h => ⟨h.1, atEdge v h.2.1, atEdge v h.2.2⟩
   | .loop p, h => atEdge (p := p) v h
   | .block _ _ _, h | .scope _ _, h => ⟨h.1, atEdge v h.2⟩
   | .edge w _ _, h => by
@@ -533,8 +543,8 @@ theorem tau_in {K : List (Kont Θ X)} {q q' : Ctl Θ X} (h : tauStep q = some q'
       cases h; subst hkk
       refine .inl (keep he hp ?_)
       cases b
-      · exact hc.2
-      · exact hc.1
+      · exact hc.2.2
+      · exact hc.2.1
     case h_6 => cases h; subst hkk; exact .inl (keep he hp hc.2)
     case h_7 => cases h; subst hkk; exact .inl (push rfl hc he hp hc)
     case h_8 => cases h; subst hkk; exact .inl (push rfl hc.1 he hp hc.2)
@@ -1126,7 +1136,8 @@ private theorem inside_rebase (ha : ∀ i, R₀.auth i → R.auth (a + i)) (hp :
   induction q with
   | skip | trap => exact fun _ _ => trivial
   | op h x q r iq ir => exact fun hO hq => ⟨hq.1.imp (head hO) (owned hO), hO.1 ▸ hq.2.1, iq hO hq.2.2.1, ir hO hq.2.2.2⟩
-  | seq q r iq ir | cond _ q r iq ir | edge _ q r iq ir => exact fun hO hq => ⟨iq hO hq.1, ir hO hq.2⟩
+  | seq q r iq ir | edge _ q r iq ir => exact fun hO hq => ⟨iq hO hq.1, ir hO hq.2⟩
+  | cond t q r iq ir => exact fun hO hq => ⟨by cases t <;> first | exact LVal.Inside.rebase ha hp hq.1 | exact trivial, iq hO hq.2.1, ir hO hq.2.2⟩
   | loop q iq => exact fun hO hq => iq hO hq
   | block ℓ x q iq => exact fun hO hq => ⟨hO.1 ▸ hq.1, iq hO hq.2⟩
   | exit w o =>

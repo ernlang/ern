@@ -192,7 +192,7 @@ private theorem inside_owned {X : Type} {R : IdSet} {p : Plan Θ X} : ∀ {O : O
   | seq q r iq ir | edge _ q r iq ir =>
     exact fun hp hn => ⟨iq hp.1 fun x hx => ⟨(hn x hx).1.1, (hn x hx).2.1⟩, ir hp.2 fun x hx => ⟨(hn x hx).1.2, (hn x hx).2.2⟩⟩
   | cond _ q r iq ir =>
-    exact fun hp hn => ⟨iq hp.1 fun x hx => ⟨(hn x hx).1.2.1, (hn x hx).2.1⟩, ir hp.2 fun x hx => ⟨(hn x hx).1.2.2, (hn x hx).2.2⟩⟩
+    exact fun hp hn => ⟨hp.1, iq hp.2.1 fun x hx => ⟨(hn x hx).1.2.1, (hn x hx).2.1⟩, ir hp.2.2 fun x hx => ⟨(hn x hx).1.2.2, (hn x hx).2.2⟩⟩
   | loop q iq => exact fun hp hn => iq hp hn
   | block ℓ x q iq => exact fun hp hn => ⟨fun y hy => (hn y hy).2.1, iq hp.2 fun x hx => ⟨(hn x hx).1, (hn x hx).2.2⟩⟩
   | exit w o => exact fun hp hn e he => (hp e he).owned fun x hx => (hn x hx).1 e he
