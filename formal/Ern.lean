@@ -276,6 +276,7 @@ import Ern.Corpus.ControlFlowContent
 import Ern.Corpus.ControlFlowContracted
 import Ern.Corpus.ControlFlowContrasts
 import Ern.Corpus.ControlFlowCounter
+import Ern.Corpus.ControlFlowCounting
 import Ern.Corpus.ControlFlowCrossed
 import Ern.Corpus.ControlFlowDefer
 import Ern.Corpus.ControlFlowDeferred
@@ -369,6 +370,7 @@ import Ern.Corpus.ControlFlowReentered
 import Ern.Corpus.ControlFlowRefused
 import Ern.Corpus.ControlFlowRegained
 import Ern.Corpus.ControlFlowRegimes
+import Ern.Corpus.ControlFlowRegistered
 import Ern.Corpus.ControlFlowReinvoked
 import Ern.Corpus.ControlFlowRenaming
 import Ern.Corpus.ControlFlowRepeated
@@ -420,6 +422,7 @@ import Ern.Corpus.ControlFlowVeiled
 import Ern.Corpus.ControlFlowVerdict
 import Ern.Corpus.ControlFlowViewing
 import Ern.Corpus.ControlFlowWoven
+import Ern.Corpus.ControlFlowYard
 import Ern.Corpus.DataStack
 import Ern.Corpus.Lib
 import Ern.Corpus.LibRunner
