@@ -241,37 +241,42 @@ theorem Awaiting.legal {x : Deed at4 sat ends} {st : Shared} (h : Awaiting x st)
   · exact ⟨h, fun he => absurd he hn, trivial⟩
   · exact h.elim
 
+end
+
+section
+variable {Θ : Contracts}
+
 /-! ## The history of a script -/
 
 /-- What an operation of the script makes of the state: its effect, or nothing if its request waits there (B7.14). -/
-def move (x : Deed at4 sat ends) (st : Shared) : Shared := if Enabled x.2.1 st then effect x.1 x.2.1 x.2.2 st else st
+def move (x : Nat × Demand Θ × Obs) (st : Shared) : Shared := if Enabled x.2.1 st then effect x.1 x.2.1 x.2.2 st else st
 
 /-- What it is in the history: a success, or an attempt that finds the controller occupied, that is the value 1. -/
-def happening (x : Deed at4 sat ends) (st : Shared) : Happening (capΘ at4 sat ends) := if Enabled x.2.1 st then .done x.1 x.2.1 x.2.2 st (effect x.1 x.2.1 x.2.2 st) else .tried x.1 x.2.1 1 st
+def happening (x : Nat × Demand Θ × Obs) (st : Shared) : Happening Θ := if Enabled x.2.1 st then .done x.1 x.2.1 x.2.2 st (effect x.1 x.2.1 x.2.2 st) else .tried x.1 x.2.1 1 st
 
 /-- The state before the `i`-th operation; after the last one it stays. -/
-def stateAt (l : List (Deed at4 sat ends)) (st : Shared) (i : Nat) : Shared := (l.take i).foldl (fun st x => move x st) st
+def stateAt (l : List (Nat × Demand Θ × Obs)) (st : Shared) (i : Nat) : Shared := (l.take i).foldl (fun st x => move x st) st
 
-theorem stateAt_succ {l : List (Deed at4 sat ends)} {st : Shared} {i : Nat} {x : Deed at4 sat ends} (hx : l[i]? = some x) : stateAt l st (i + 1) = move x (stateAt l st i) := by
+theorem stateAt_succ {l : List (Nat × Demand Θ × Obs)} {st : Shared} {i : Nat} {x : Nat × Demand Θ × Obs} (hx : l[i]? = some x) : stateAt l st (i + 1) = move x (stateAt l st i) := by
   unfold stateAt
   rw [List.take_add_one, hx, List.foldl_append]; rfl
 
-theorem stateAt_late {l : List (Deed at4 sat ends)} {st : Shared} {i : Nat} (hi : l.length ≤ i) : stateAt l st i = stateAt l st l.length := by
+theorem stateAt_late {l : List (Nat × Demand Θ × Obs)} {st : Shared} {i : Nat} (hi : l.length ≤ i) : stateAt l st i = stateAt l st l.length := by
   unfold stateAt; rw [List.take_of_length_le hi, List.take_length]
 
 /-- The operations, each with its place and its states. -/
-def historyAt (l : List (Deed at4 sat ends)) (st : Shared) (i : Nat) : Option (Happening (capΘ at4 sat ends)) := (l[i]?).map fun x => happening x (stateAt l st i)
+def historyAt (l : List (Nat × Demand Θ × Obs)) (st : Shared) (i : Nat) : Option (Happening Θ) := (l[i]?).map fun x => happening x (stateAt l st i)
 
 /-- The step from `st` to `st'` of an operation of a script: its context is live; its request succeeds, or it is legal and waits, and the state is the same. -/
-def Goes (x : Deed at4 sat ends) (st st' : Shared) : Prop := st.S.Live x.1 ∧ ((Enabled x.2.1 st ∧ ∃ w, Succ x.1 x.2.1 st x.2.2 w st') ∨ ¬ Enabled x.2.1 st ∧ Legal x.1 x.2.1 st ∧ st' = st)
+def Goes (x : Nat × Demand Θ × Obs) (st st' : Shared) : Prop := st.S.Live x.1 ∧ ((Enabled x.2.1 st ∧ ∃ w, Succ x.1 x.2.1 st x.2.2 w st') ∨ ¬ Enabled x.2.1 st ∧ Legal x.1 x.2.1 st ∧ st' = st)
 
 /-- **An execution of the concurrency model** from the initialization with these statics, whose operations are those of the script (B1.1.7): each of its requests is legal; it succeeds with its observation, or it waits; `ψ` is about its states. -/
-def Went (statics : Statics) (v : Nat → Option Nat) (l : List (Deed at4 sat ends)) (ψ : (Nat → Option (Happening (capΘ at4 sat ends))) → (Nat → Shared) → Prop) : Prop :=
+def Went (statics : Statics) (v : Nat → Option Nat) (l : List (Nat × Demand Θ × Obs)) (ψ : (Nat → Option (Happening Θ)) → (Nat → Shared) → Prop) : Prop :=
   (∀ i x, l[i]? = some x → Goes x (stateAt l (origin statics v) i) (stateAt l (origin statics v) (i + 1))) ∧ ψ (historyAt l (origin statics v)) (stateAt l (origin statics v))
 
-theorem went_unfolding {statics : Statics} {v : Nat → Option Nat} {l : List (Deed at4 sat ends)} (hst : StaticsOK statics) (h : ∀ i x, l[i]? = some x → Goes x (stateAt l (origin statics v) i) (stateAt l (origin statics v) (i + 1))) :
+theorem went_unfolding (hdd : DDSound Θ.ks.toK) {statics : Statics} {v : Nat → Option Nat} {l : List (Nat × Demand Θ × Obs)} (hst : StaticsOK statics) (h : ∀ i x, l[i]? = some x → Goes x (stateAt l (origin statics v) i) (stateAt l (origin statics v) (i + 1))) :
     Unfolding (historyAt l (origin statics v)) (stateAt l (origin statics v)) := by
-  refine ⟨(init_inv (k := (capΘ at4 sat ends).ks.toK) (fun _ _ h => h.elim) hst mutexLayout).1, fun _ _ h => h.elim, fun i c d o st st' hi => ?_, fun i c d v st hi => ?_, fun i c d o st st' n hi => ?_, fun i hi => ?_⟩
+  refine ⟨(init_inv (k := Θ.ks.toK) hdd hst Θ.L).1, hdd, fun i c d o st st' hi => ?_, fun i c d v st hi => ?_, fun i c d o st st' n hi => ?_, fun i hi => ?_⟩
   · obtain ⟨x, hx, e⟩ := Option.map_eq_some_iff.1 hi
     obtain ⟨hl, hs⟩ := h i x hx
     unfold happening at e
@@ -297,22 +302,22 @@ theorem went_unfolding {statics : Statics} {v : Nat → Option Nat} {l : List (D
       | some x => unfold historyAt at hi; rw [hx] at hi; cases hi
     rw [stateAt_late (Nat.le_succ_of_le this), stateAt_late this]
 
-variable [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)]
+section
+variable (Can : Nat × Demand Θ × Obs → Shared → Prop) [∀ x st, Decidable (Can x st)]
 
-instance (x : Deed at4 sat ends) (st : Shared) : Decidable (Doable x st) := by unfold Doable; infer_instance
-
-/-- One pass over the script: each request is done, or waits, the operations are gathered, and `k` gets them with the last state. -/
-def pass : List (Deed at4 sat ends) → Shared → Nat → List (Nat × Happening (capΘ at4 sat ends)) → (List (Nat × Happening (capΘ at4 sat ends)) → Shared → Bool) → Bool
+/-- One pass over the script: `Can` holds of each request in its state, the operations are gathered, and `k` gets them with the last state. -/
+def passing : List (Nat × Demand Θ × Obs) → Shared → Nat → List (Nat × Happening Θ) → (List (Nat × Happening Θ) → Shared → Bool) → Bool
   | [], st, _, acc, k => k acc.reverse st
-  | x :: l, st, n, acc, k => decide (Doable x st ∨ Awaiting x st) && force (move x st) fun st' => force (n + 1) fun n' => pass l st' n' ((n, if Enabled x.2.1 st then .done x.1 x.2.1 x.2.2 st st' else .tried x.1 x.2.1 1 st) :: acc) k
+  | x :: l, st, n, acc, k => decide (Can x st) && force (move x st) fun st' => force (n + 1) fun n' => passing l st' n' ((n, if Enabled x.2.1 st then .done x.1 x.2.1 x.2.2 st st' else .tried x.1 x.2.1 1 st) :: acc) k
+
+end
 
 /-- The operations from the place `n` on. -/
-def listed : Nat → List (Deed at4 sat ends) → Shared → List (Nat × Happening (capΘ at4 sat ends))
+def listed : Nat → List (Nat × Demand Θ × Obs) → Shared → List (Nat × Happening Θ)
   | _, [], _ => []
   | n, x :: l, st => (n, happening x st) :: listed (n + 1) l (move x st)
 
-omit [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)] in
-theorem listed_mem : ∀ {l : List (Deed at4 sat ends)} {n : Nat} {st : Shared}, (∀ i x, historyAt l st i = some x ↔ (n + i, x) ∈ listed n l st) ∧ (listed n l st).Pairwise (fun a b => a.1 < b.1) ∧ ∀ y ∈ listed n l st, n ≤ y.1
+theorem listed_mem : ∀ {l : List (Nat × Demand Θ × Obs)} {n : Nat} {st : Shared}, (∀ i x, historyAt l st i = some x ↔ (n + i, x) ∈ listed n l st) ∧ (listed n l st).Pairwise (fun a b => a.1 < b.1) ∧ ∀ y ∈ listed n l st, n ≤ y.1
   | [], n, st => ⟨fun i x => by simp [historyAt, listed], .nil, nofun⟩
   | y :: l, n, st => by
     obtain ⟨h₁, h₂, h₃⟩ := listed_mem (l := l) (n := n + 1) (st := move y st)
@@ -333,53 +338,111 @@ theorem listed_mem : ∀ {l : List (Deed at4 sat ends)} {n : Nat} {st : Shared},
       · exact Nat.le_refl _
       · exact Nat.le_of_succ_le (h₃ z hz)
 
-theorem pass_spec : ∀ {l : List (Deed at4 sat ends)} {st : Shared} {n : Nat} {acc : List (Nat × Happening (capΘ at4 sat ends))} {k : List (Nat × Happening (capΘ at4 sat ends)) → Shared → Bool}, pass l st n acc k = true →
+section
+variable {Can : Nat × Demand Θ × Obs → Shared → Prop} [∀ x st, Decidable (Can x st)]
+
+theorem passing_spec (hcan : ∀ x st, Can x st → Goes x st (move x st)) : ∀ {l : List (Nat × Demand Θ × Obs)} {st : Shared} {n : Nat} {acc : List (Nat × Happening Θ)} {k : List (Nat × Happening Θ) → Shared → Bool}, passing Can l st n acc k = true →
     (∀ i x, l[i]? = some x → Goes x (stateAt l st i) (stateAt l st (i + 1))) ∧ k (acc.reverse ++ listed n l st) (stateAt l st l.length) = true
-  | [], _, _, _, _, h => ⟨nofun, by rw [show listed _ [] _ = ([] : List (Nat × Happening (capΘ at4 sat ends))) from rfl, List.append_nil]; exact h⟩
+  | [], _, _, _, _, h => ⟨nofun, by rw [show listed _ [] _ = ([] : List (Nat × Happening Θ)) from rfl, List.append_nil]; exact h⟩
   | x :: l, st, n, acc, k, h => by
-    unfold pass at h
+    unfold passing at h
     rw [Force.eq, Force.eq, Bool.and_eq_true] at h
-    obtain ⟨h₁, h₂⟩ := pass_spec h.2
-    have h₀ : Doable x st ∨ Awaiting x st := of_decide_eq_true h.1
+    obtain ⟨h₁, h₂⟩ := passing_spec hcan h.2
+    have h₀ : Goes x st (move x st) := hcan _ _ (of_decide_eq_true h.1)
     refine ⟨fun i y hy => ?_, ?_⟩
     · cases i with
       | zero =>
-        cases hy
-        show Goes x st (move x st)
-        unfold move
-        rcases h₀ with h₀ | h₀
-        · rw [ite_eq_left h₀.2.2.1]; exact ⟨h₀.2.1, .inl ⟨h₀.2.2.1, _, h₀.succ⟩⟩
-        · rw [ite_eq_right h₀.2.2]; exact ⟨h₀.1, .inr ⟨h₀.2.2, h₀.legal, rfl⟩⟩
+        cases hy; exact h₀
       | succ i => exact h₁ i y hy
-    · have e : (if Enabled x.2.1 st then .done x.1 x.2.1 x.2.2 st (move x st) else .tried x.1 x.2.1 1 st : Happening (capΘ at4 sat ends)) = happening x st := by
+    · have e : (if Enabled x.2.1 st then .done x.1 x.2.1 x.2.2 st (move x st) else .tried x.1 x.2.1 1 st : Happening Θ) = happening x st := by
         unfold happening move
         split <;> rfl
       rw [e, List.reverse_cons, List.append_assoc] at h₂; exact h₂
 
-section
-variable {statics : Statics} {v : Nat → Option Nat} {l : List (Deed at4 sat ends)}
+end
 
-omit [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)] in
-theorem pass_lists : Lists (listed 0 l (origin statics v)) (historyAt l (origin statics v)) := by
+theorem pass_lists {statics : Statics} {v : Nat → Option Nat} {l : List (Nat × Demand Θ × Obs)} : Lists (listed 0 l (origin statics v)) (historyAt l (origin statics v)) := by
   obtain ⟨h₁, h₂, -⟩ := listed_mem (l := l) (n := 0) (st := origin statics v)
   exact ⟨fun i x => by rw [h₁ i x, Nat.zero_add], h₂⟩
+
+section
+variable {statics : Statics} {v : Nat → Option Nat} {l : List (Nat × Demand Θ × Obs)}
+
+theorem graphed {ρ : Realization Θ} (hU : Unfolding (historyAt l (origin statics v)) (stateAt l (origin statics v))) (hS : Sources ρ (historyAt l (origin statics v))) : Graphed ρ (historyAt l (origin statics v)) (stateAt l (origin statics v)) l.length := by
+  obtain ⟨K, hK⟩ := depicted hU ρ l.length
+  have hc := corresponds (rf := ((ρ.chronicle _).last ρ.bytes).rf) (mo := ((ρ.chronicle _).last ρ.bytes).mo) hU (fun i hi => by unfold historyAt; rw [List.getElem?_eq_none hi]; rfl) hK
+  exact ⟨K, hK, hS.consistent hU, hc, hc.lifecycle⟩
+
+/-- The entry is a success. -/
+def settledAt : Happening Θ → Bool
+  | .done _ _ _ _ _ => true
+  | _ => false
+
+section
+variable {Can : Nat × Demand Θ × Obs → Shared → Prop} [∀ x st, Decidable (Can x st)]
+
+/-- A script that can be done, with its graph, where all the losses, the lives and the pairs in conflict are in order (S2 C44–C47, C51). -/
+theorem keeping (hdd : DDSound Θ.ks.toK) (hcan : ∀ x st, Can x st → Goes x st (move x st)) {ρ : Realization Θ} (hst : StaticsOK statics) {φ : Shared → Prop} [DecidablePred φ] (h : passing Can l (origin statics v) 0 [] (fun ys st => okay ρ ys && (ys.all (fun y => settledAt y.2) && decide (φ st))) = true) : Went statics v l fun H s => Conforms ρ H s l.length ∧ φ (s l.length) := by
+  obtain ⟨h₁, h₂⟩ := passing_spec hcan h
+  rw [List.reverse_nil, List.nil_append, Bool.and_eq_true, Bool.and_eq_true] at h₂
+  obtain ⟨g₁, g₂, hord⟩ := okay_iff.1 h₂.1
+  have hU := went_unfolding hdd hst h₁
+  obtain ⟨g₃, g₄, g₅⟩ := orderly_of hord pass_lists hU g₁
+  refine ⟨h₁, conforming hU hst rfl (fun i hi => ?_) (fun i c d v st hx => ?_) g₃ g₄ g₅ (g₂.sources pass_lists), of_decide_eq_true h₂.2.2⟩
+  · unfold historyAt; rw [List.getElem?_eq_none hi]; rfl
+  · obtain ⟨x, hx', e⟩ := Option.map_eq_some_iff.1 hx
+    have := List.all_eq_true.1 h₂.2.1 _ ((pass_lists.mem i _).1 hx)
+    cases this
+
+/-- A script that can be done, with its graph, where two events, at the places `i` and `j`, are a data race. -/
+theorem clashing (hdd : DDSound Θ.ks.toK) (hcan : ∀ x st, Can x st → Goes x st (move x st)) {ρ : Realization Θ} (hst : StaticsOK statics) {i j : Nat} (h : passing Can l (origin statics v) 0 [] (fun ys _ => decide (FedIn ρ (fun _ => none) ys) && decide (Racing ρ ys i j)) = true) :
+    Went statics v l fun H s => Graphed ρ H s l.length ∧ Raced ρ H i j := by
+  obtain ⟨h₁, h₂⟩ := passing_spec hcan h
+  rw [List.reverse_nil, List.nil_append, Bool.and_eq_true] at h₂
+  have hU := went_unfolding hdd hst h₁
+  have hS := (of_decide_eq_true h₂.1 : FedIn ρ _ _).sources pass_lists
+  exact ⟨h₁, graphed hU hS, (of_decide_eq_true h₂.2 : Racing ρ _ i j).raced pass_lists hU hS⟩
+
+end
+
+end
+
+end
+
+section
+variable {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Boundary → Prop}
+
+/-- What can be done, or waits, is a step of a script. -/
+theorem pass_goes (x : Deed at4 sat ends) (st : Shared) (h₀ : Doable x st ∨ Awaiting x st) : Goes x st (move x st) := by
+  unfold move
+  rcases h₀ with h₀ | h₀
+  · rw [ite_eq_left h₀.2.2.1]; exact ⟨h₀.2.1, .inl ⟨h₀.2.2.1, _, h₀.succ⟩⟩
+  · rw [ite_eq_right h₀.2.2]; exact ⟨h₀.1, .inr ⟨h₀.2.2, h₀.legal, rfl⟩⟩
+
+variable [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)]
+
+instance (x : Deed at4 sat ends) (st : Shared) : Decidable (Doable x st) := by unfold Doable; infer_instance
+
+/-- One pass over the script: each request is done, or waits. -/
+abbrev pass : List (Deed at4 sat ends) → Shared → Nat → List (Nat × Happening (capΘ at4 sat ends)) → (List (Nat × Happening (capΘ at4 sat ends)) → Shared → Bool) → Bool := passing fun x st => Doable x st ∨ Awaiting x st
+
+theorem pass_spec {l : List (Deed at4 sat ends)} {st : Shared} {n : Nat} {acc : List (Nat × Happening (capΘ at4 sat ends))} {k : List (Nat × Happening (capΘ at4 sat ends)) → Shared → Bool} (h : pass l st n acc k = true) :
+    (∀ i x, l[i]? = some x → Goes x (stateAt l st i) (stateAt l st (i + 1))) ∧ k (acc.reverse ++ listed n l st) (stateAt l st l.length) = true :=
+  passing_spec pass_goes h
+
+section
+variable {statics : Statics} {v : Nat → Option Nat} {l : List (Deed at4 sat ends)}
 
 /-- A script that can be done, whose last state satisfies `φ`. -/
 theorem went {φ : Shared → Prop} [DecidablePred φ] (h : pass l (origin statics v) 0 [] (fun _ st => decide (φ st)) = true) : Went statics v l fun _ s => φ (s l.length) :=
   let ⟨h₁, h₂⟩ := pass_spec h; ⟨h₁, of_decide_eq_true h₂⟩
-
-omit [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)] in
-theorem graphed {ρ : Realization (capΘ at4 sat ends)} (hU : Unfolding (historyAt l (origin statics v)) (stateAt l (origin statics v))) (hS : Sources ρ (historyAt l (origin statics v))) : Graphed ρ (historyAt l (origin statics v)) (stateAt l (origin statics v)) l.length := by
-  obtain ⟨K, hK⟩ := depicted hU ρ l.length
-  have hc := corresponds (rf := ((ρ.chronicle _).last ρ.bytes).rf) (mo := ((ρ.chronicle _).last ρ.bytes).mo) hU (fun i hi => by unfold historyAt; rw [List.getElem?_eq_none hi]; rfl) hK
-  exact ⟨K, hK, hS.consistent hU, hc, hc.lifecycle⟩
 
 /-- The same with its graph, where nothing orders two events, at the places `i` and `j`. -/
 theorem strayed {ρ : Realization (capΘ at4 sat ends)} (hst : StaticsOK statics) {i j : Nat} {clash : Bool} (h : pass l (origin statics v) 0 [] (fun ys _ => decide (FedIn ρ (fun _ => none) ys) && decide (Lost ρ ys i j clash)) = true) :
     Went statics v l fun H s => Graphed ρ H s l.length ∧ Astray ρ H i j clash := by
   obtain ⟨h₁, h₂⟩ := pass_spec h
   rw [List.reverse_nil, List.nil_append, Bool.and_eq_true] at h₂
-  have hU := went_unfolding hst h₁
+  have hU := went_unfolding (Θ := capΘ at4 sat ends) (fun _ _ h => h.elim) hst h₁
   have hS := (of_decide_eq_true h₂.1 : FedIn ρ _ _).sources pass_lists
   exact ⟨h₁, graphed hU hS, (of_decide_eq_true h₂.2 : Lost ρ _ i j clash).astray pass_lists hU hS⟩
 
@@ -399,7 +462,7 @@ theorem trying {ρ : Realization (capΘ at4 sat ends)} (hst : StaticsOK statics)
     Went statics v l fun H s => Graphed ρ H s l.length ∧ Tried ρ H c i t ∧ Tried ρ H c j t := by
   obtain ⟨h₁, h₂⟩ := pass_spec h
   rw [List.reverse_nil, List.nil_append, Bool.and_eq_true, Bool.and_eq_true] at h₂
-  have hU := went_unfolding hst h₁
+  have hU := went_unfolding (Θ := capΘ at4 sat ends) (fun _ _ h => h.elim) hst h₁
   have hS := (of_decide_eq_true h₂.1 : FedIn ρ _ _).sources pass_lists
   have key : ∀ {i : Nat}, Trying ρ (listed 0 l (origin statics v)) c i t → Tried ρ (historyAt l (origin statics v)) c i t := fun {i} ⟨⟨_, y⟩, hy, e, hy', he⟩ => by
     subst e
@@ -412,12 +475,8 @@ theorem trying {ρ : Realization (capΘ at4 sat ends)} (hst : StaticsOK statics)
 
 /-- The same with its graph, where two events, at the places `i` and `j`, are a data race. -/
 theorem racing {ρ : Realization (capΘ at4 sat ends)} (hst : StaticsOK statics) {i j : Nat} (h : pass l (origin statics v) 0 [] (fun ys _ => decide (FedIn ρ (fun _ => none) ys) && decide (Racing ρ ys i j)) = true) :
-    Went statics v l fun H s => Graphed ρ H s l.length ∧ Raced ρ H i j := by
-  obtain ⟨h₁, h₂⟩ := pass_spec h
-  rw [List.reverse_nil, List.nil_append, Bool.and_eq_true] at h₂
-  have hU := went_unfolding hst h₁
-  have hS := (of_decide_eq_true h₂.1 : FedIn ρ _ _).sources pass_lists
-  exact ⟨h₁, graphed hU hS, (of_decide_eq_true h₂.2 : Racing ρ _ i j).raced pass_lists hU hS⟩
+    Went statics v l fun H s => Graphed ρ H s l.length ∧ Raced ρ H i j :=
+  clashing (Θ := capΘ at4 sat ends) (fun _ _ h => h.elim) pass_goes hst h
 
 /-- The same with its graph, where two events of the contexts `n` and `c` conflict, and are in order by an observation of `n` by `c` at the place `q`, through observed delegations. -/
 theorem clearing {ρ : Realization (capΘ at4 sat ends)} (hst : StaticsOK statics) (links : List (Nat × Nat)) {n c q i j : Nat} (hle : q ≤ j)
@@ -425,7 +484,7 @@ theorem clearing {ρ : Realization (capΘ at4 sat ends)} (hst : StaticsOK static
     Went statics v l fun H s => Graphed ρ H s l.length ∧ Observed H s n c q ∧ Cleared ρ H i j := by
   obtain ⟨h₁, h₂⟩ := pass_spec h
   rw [List.reverse_nil, List.nil_append, Bool.and_eq_true, Bool.and_eq_true] at h₂
-  have hU := went_unfolding hst h₁
+  have hU := went_unfolding (Θ := capΘ at4 sat ends) (fun _ _ h => h.elim) hst h₁
   have hS := (of_decide_eq_true h₂.1 : FedIn ρ _ _).sources pass_lists
   have hO := (of_decide_eq_true h₂.2.1 : Chained _ n links c q).observed pass_lists hU
   exact ⟨h₁, graphed hU hS, hO, (of_decide_eq_true h₂.2.2 : Clearing ρ _ n c i j).cleared pass_lists hU hO hle⟩
@@ -435,7 +494,7 @@ theorem relaying {ρ : Realization (capΘ at4 sat ends)} (hst : StaticsOK static
     (h : pass l (origin statics v) 0 [] (fun ys _ => decide (FedIn ρ (fun _ => none) ys) && decide (Relaying ρ ys c i d k e j)) = true) : Went statics v l fun H s => Graphed ρ H s l.length ∧ Cleared ρ H i j := by
   obtain ⟨h₁, h₂⟩ := pass_spec h
   rw [List.reverse_nil, List.nil_append, Bool.and_eq_true] at h₂
-  have hU := went_unfolding hst h₁
+  have hU := went_unfolding (Θ := capΘ at4 sat ends) (fun _ _ h => h.elim) hst h₁
   have hS := (of_decide_eq_true h₂.1 : FedIn ρ _ _).sources pass_lists
   exact ⟨h₁, graphed hU hS, (of_decide_eq_true h₂.2 : Relaying ρ _ c i d k e j).cleared hord pass_lists hU⟩
 
@@ -444,7 +503,7 @@ theorem linking {ρ : Realization (capΘ at4 sat ends)} (hst : StaticsOK statics
     (h : pass l (origin statics v) 0 [] (fun ys _ => decide (FedIn ρ (fun _ => none) ys) && decide (Linking ρ ys c i e j)) = true) : Went statics v l fun H s => Graphed ρ H s l.length ∧ Cleared ρ H i j := by
   obtain ⟨h₁, h₂⟩ := pass_spec h
   rw [List.reverse_nil, List.nil_append, Bool.and_eq_true] at h₂
-  have hU := went_unfolding hst h₁
+  have hU := went_unfolding (Θ := capΘ at4 sat ends) (fun _ _ h => h.elim) hst h₁
   have hS := (of_decide_eq_true h₂.1 : FedIn ρ _ _).sources pass_lists
   exact ⟨h₁, graphed hU hS, (of_decide_eq_true h₂.2 : Linking ρ _ c i e j).cleared hord pass_lists hU⟩
 
@@ -454,28 +513,14 @@ theorem followed {ρ : Realization (capΘ at4 sat ends)} (hst : StaticsOK static
     Went statics v l fun H s => Graphed ρ H s l.length ∧ Observed H s n c q ∧ Ordered ρ H n c i j := by
   obtain ⟨h₁, h₂⟩ := pass_spec h
   rw [List.reverse_nil, List.nil_append, Bool.and_eq_true, Bool.and_eq_true] at h₂
-  have hU := went_unfolding hst h₁
+  have hU := went_unfolding (Θ := capΘ at4 sat ends) (fun _ _ h => h.elim) hst h₁
   have hS := (of_decide_eq_true h₂.1 : FedIn ρ _ _).sources pass_lists
   have hO := (of_decide_eq_true h₂.2.1 : Chained _ n links c q).observed pass_lists hU
   exact ⟨h₁, graphed hU hS, hO, (of_decide_eq_true h₂.2.2 : Meeting ρ _ n c i j).ordered pass_lists hU hO hle⟩
 
-/-- The entry is a success. -/
-def settledAt : Happening (capΘ at4 sat ends) → Bool
-  | .done _ _ _ _ _ => true
-  | _ => false
-
 /-- The same with its graph, where all the losses, the lives and the pairs in conflict are in order (S2 C44–C47, C51). -/
-theorem kept {ρ : Realization (capΘ at4 sat ends)} (hst : StaticsOK statics) {φ : Shared → Prop} [DecidablePred φ] (h : pass l (origin statics v) 0 [] (fun ys st => okay ρ ys && (ys.all (fun y => settledAt y.2) && decide (φ st))) = true) : Went statics v l fun H s => Conforms ρ H s l.length ∧ φ (s l.length) := by
-  obtain ⟨h₁, h₂⟩ := pass_spec h
-  rw [List.reverse_nil, List.nil_append, Bool.and_eq_true, Bool.and_eq_true] at h₂
-  obtain ⟨g₁, g₂, hord⟩ := okay_iff.1 h₂.1
-  have hU := went_unfolding hst h₁
-  obtain ⟨g₃, g₄, g₅⟩ := orderly_of hord pass_lists hU g₁
-  refine ⟨h₁, conforming hU hst rfl (fun i hi => ?_) (fun i c d v st hx => ?_) g₃ g₄ g₅ (g₂.sources pass_lists), of_decide_eq_true h₂.2.2⟩
-  · unfold historyAt; rw [List.getElem?_eq_none hi]; rfl
-  · obtain ⟨x, hx', e⟩ := Option.map_eq_some_iff.1 hx
-    have := List.all_eq_true.1 h₂.2.1 _ ((pass_lists.mem i _).1 hx)
-    cases this
+theorem kept {ρ : Realization (capΘ at4 sat ends)} (hst : StaticsOK statics) {φ : Shared → Prop} [DecidablePred φ] (h : pass l (origin statics v) 0 [] (fun ys st => okay ρ ys && (ys.all (fun y => settledAt y.2) && decide (φ st))) = true) : Went statics v l fun H s => Conforms ρ H s l.length ∧ φ (s l.length) :=
+  keeping (Θ := capΘ at4 sat ends) (fun _ _ h => h.elim) pass_goes hst h
 
 end
 

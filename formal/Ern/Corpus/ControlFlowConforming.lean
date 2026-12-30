@@ -10,7 +10,7 @@ What an execution of a corpus program gives to the conditions on its events (B7.
 
 * `Linked`: the three orders between contexts that a program has by its creations, its awaitings and its locks (B7.26–28): from the creator, up to the creation, to the created context; from a context that has ended to who has observed its end; from a context, up to a release, to the next holder. `Linked.hb`: they are in `hb`, in the graph where each read takes the last store;
 * `Losses`, `Lives`, `Contacts`, `Sources`: what is decided on the operations: each loss that a later access of another context needs is linked to it; the birth and the end of a leaf are linked to the accesses of the other contexts; the events in conflict are linked; each atomic load reads the last store before it;
-* `conforming`: then the graph where each read takes the last store before it corresponds to the history, is consistent, has a finite causal past, and satisfies `HandoffOrdered`, `LifetimeOrdered` and `LifecycleOK`.
+* `conforming`: then the graph where each read takes the last store before it corresponds to the history, is consistent, has a finite causal past, and satisfies `HandoffOrdered`, `SyncOrdered`, `LifetimeOrdered` and `LifecycleOK`.
 
 The interleaving gives no edge: an execution whose accesses are apart in time only is not accepted by these tests. This is a test module: no model module imports it.
 -/
@@ -238,6 +238,48 @@ theorem Contacts.ordered (hl : Contacts ρ H s) (h : Unfolding H s) {rf mo : (ρ
     have e₂ := actor_of (List.getElem_mem hk') fun n e => (by rw [hb] at e; rw [e] at hl₂; cases hl₂)
     rw [hca, hcb, e₁, e₂]
 
+/-- The three operations that move values have no access in the classification (S2 C36). -/
+theorem moves_unclassified {c : Nat} {d : Demand Θ} {st : Shared} {o : Obs} {R : CtlOrders} (hd : d.Moves) {lbl : Label} (hl : lbl ∈ labels st c d o) {acc : List LeafAccess} (ha : classify Θ.ks Θ.L R st.kern lbl = some acc) : acc = [] := by
+  cases d with
+  | transfer | install => cases List.mem_singleton.1 hl; exact (Option.some.inj ha).symm
+  | launch => cases List.mem_singleton.1 hl; unfold launchLabel at ha; split at ha <;> exact (Option.some.inj ha).symm
+  | _ => exact hd.elim
+
+/-- **The accesses to a `Synchronized` leaf are ordered** (S2 C44, C52, C51.2(d)), if the events in conflict are linked: by a creation, an observed completion, or a release of a lock that the next acquisition reads. -/
+theorem Contacts.synchronized (hl : Contacts ρ H s) (h : Unfolding H s) {K : StepEvents (ρ.chronicle H).Ev} (hK : Depicts ρ H N K) {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop} (hrf : Late ρ H rf) :
+    SyncOrdered Θ.ks Θ.L ρ.orders (publicState H s N) ((publics H N).map (·.2)) (ρ.graph H rf mo) K := by
+  refine synchronized_ordered ρ.orders fun i j x y a d hp _ _ ha hd => ⟨a, d, .inl rfl, .inl rfl, ?_⟩
+  -- an access of a public step, with its event in the entry
+  have at_ : ∀ {k : Nat} {e : (ρ.chronicle H).Ev} {z : LeafAccess}, K.ev k = some e → StepAccess Θ.ks Θ.L ρ.orders (publicState H s N) ((publics H N).map (·.2)) k z → ∃ hk : k < (publics H N).length, e.1 = (publics H N)[k].1 ∧ ∃ c d o, H e.1 = some (.done c d o (s e.1) (s (e.1 + 1))) ∧
+      (ρ.graph H rf mo).ctx e = c ∧ ctxAt ((publics H N).map (·.2)) k = c ∧ ∃ t, (c, t) ∈ ρ.events (.done c d o (s e.1) (s (e.1 + 1))) ∧ t.leaf = some z.leaf ∧ t.class? = some (z.kind, z.order) := fun {k e z} he hz => by
+    obtain ⟨p, hp, h₁, c, d, o, st, st', hx, h₂⟩ := (hK.ev k e).1 he
+    obtain ⟨hk, rfl⟩ := List.getElem?_eq_some_iff.1 hp
+    obtain ⟨c', d', o', w, -, hx', hs, hm⟩ := publics_at h hk
+    cases hx.symm.trans hx'
+    have hst := publicState_at (s := s) hk
+    have hc : ctxAt ((publics H N).map (·.2)) k = c := by rw [ctxAt_eq (by simpa using hk), List.getElem_map]; exact (public_label hm).2.1
+    rw [← h₁] at hx hs hm h₂ hst
+    refine ⟨hk, h₁, c, d, o, hx, (main_event hx h₂).1, hc, ?_⟩
+    obtain ⟨hk', acc, hacc, hmem⟩ := hz
+    rw [List.getElem_map, hst] at hacc
+    by_cases hd : d.Moves
+    · rw [moves_unclassified hd hm hacc] at hmem; cases hmem
+    · rcases classed (ρ := ρ) hs hd with ⟨e, -⟩ | ⟨lbl, acc', e, hacc', -, hcl⟩
+      · rw [e] at hm; cases hm
+      · rw [e] at hm; cases List.mem_singleton.1 hm
+        cases hacc.symm.trans hacc'
+        obtain ⟨t, ht, h₃, h₄⟩ := hcl z hmem
+        exact ⟨t, List.mem_append_left _ (List.mem_map_of_mem ht), h₃, h₄⟩
+  obtain ⟨hki, e₁, c₁, d₁, o₁, hx₁, g₁, k₁, t₁, m₁, l₁, n₁⟩ := at_ ha hp.left
+  obtain ⟨hkj, e₂, c₂, d₂, o₂, hx₂, g₂, k₂, t₂, m₂, l₂, n₂⟩ := at_ hd hp.right
+  have hlt : a.1 < d.1 := by rw [e₁, e₂]; exact (publics_lt hki hkj).2 hp.lt
+  have hne : c₁ ≠ c₂ := fun e => hp.ctx (by rw [k₁, k₂, e])
+  have writes : ∀ {t : Trait} {z : LeafAccess}, t.class? = some (z.kind, z.order) → z.kind.Writes → Writing t := fun {t z} e hw => by
+    cases t <;> simp only [Trait.class?, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at e <;> rw [← e.1] at hw <;> first | trivial | exact hw.elim
+  have plain : ∀ {t : Trait} {z : LeafAccess}, t.class? = some (z.kind, z.order) → z.order = none → Plain t := fun {t z} e hw => by
+    cases t <;> simp only [Trait.class?, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at e <;> rw [hw] at e <;> first | trivial | exact absurd e.2 nofun
+  exact (hl _ _ _ _ hx₁ hx₂ hlt _ m₁ _ m₂ hne ⟨⟨_, l₁, by rw [l₂, hp.leaf]⟩, hp.writes.imp (writes n₁) (writes n₂), hp.nonatomic.imp (plain n₁) (plain n₂)⟩).hb h hrf g₁ (Nat.le_refl _) g₂ (Nat.le_refl _)
+
 /-- **The storage is ordered with its lives** (S2 C51.2(f); B7.28), if nothing is attempted. -/
 theorem Lives.ordered (hl : Lives ρ H s) (h : Unfolding H s) (hn : ∀ i c d v st, H i ≠ some (.tried c d v st)) {lbls : List Label} {K : StepEvents (ρ.chronicle H).Ev} {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop} (hrf : Late ρ H rf) :
     LifetimeOrdered (ρ.graph H rf mo) (storageOf ρ H lbls (ρ.graph H rf mo) K) := by
@@ -377,11 +419,12 @@ theorem Sources.sound (hs : Sources ρ H) (h : Unfolding H s) : (ρ.chronicle H)
 /-- **Then the graph where each read takes the last store is one of the history**, and it is consistent (B7.23–25; S2 C31, C34). -/
 theorem Sources.consistent (hs : Sources ρ H) (h : Unfolding H s) : ((ρ.chronicle H).last ρ.bytes).EventConsistent ∧ ((ρ.chronicle H).last ρ.bytes).FiniteCausalPast := Chronicle.last_consistent (hs.sound h)
 
-/-- **An execution whose events are in order** (B7.23–30; S2 C34, C44–C47, C51.2(f)): there are data of the inherited correspondence for its operations, on the graph where each atomic read takes the last store before it; this graph is consistent, has a finite causal past, and satisfies the conditions of the handoffs, of the lives and of the lifecycle; and any two of its events that are in conflict, in two contexts, are ordered, the copies of the constructions included. -/
+/-- **An execution whose events are in order** (B7.23–30; S2 C34, C44–C47, C51.2(f)): there are data of the inherited correspondence for its operations, on the graph where each atomic read takes the last store before it; this graph is consistent, has a finite causal past, and satisfies the conditions of the handoffs, of the `Synchronized` leaves, of the lives and of the lifecycle; and any two of its events that are in conflict, in two contexts, are ordered, the copies of the constructions included. -/
 def Conforms (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) (N : Nat) : Prop := ∃ K : StepEvents (ρ.chronicle H).Ev, Depicts ρ H N K ∧
   (((ρ.chronicle H).last ρ.bytes).EventConsistent ∧ ((ρ.chronicle H).last ρ.bytes).FiniteCausalPast) ∧
   Corresponds ((ρ.chronicle H).last ρ.bytes) (publicState H s N) ((publics H N).map (·.2)) K ∧
   HandoffOrdered Θ.ks Θ.L ρ.orders (publicState H s N) ((publics H N).map (·.2)) ((ρ.chronicle H).last ρ.bytes) K ∧
+  SyncOrdered Θ.ks Θ.L ρ.orders (publicState H s N) ((publics H N).map (·.2)) ((ρ.chronicle H).last ρ.bytes) K ∧
   LifetimeOrdered ((ρ.chronicle H).last ρ.bytes) (storageOf ρ H ((publics H N).map (·.2)) ((ρ.chronicle H).last ρ.bytes) K) ∧
   LifecycleOK ((ρ.chronicle H).last ρ.bytes) (publicState H s N) ((publics H N).map (·.2)) K ∧
   ∀ a b t t', traitAt ρ H a = some t → traitAt ρ H b = some t' → Contact t t' → ((ρ.chronicle H).last ρ.bytes).ctx a ≠ ((ρ.chronicle H).last ρ.bytes).ctx b → (ρ.chronicle H).Before a b → ((ρ.chronicle H).last ρ.bytes).HB a b
@@ -392,7 +435,7 @@ theorem conforming {statics : Statics} (h : Unfolding H s) (hst : StaticsOK stat
   have hc := corresponds (rf := fun w r => (ρ.chronicle H).Before w r ∧ ∃ u, ((ρ.chronicle H).bare ρ.bytes).ModOn w u ∧ ((ρ.chronicle H).bare ρ.bytes).ReadOn r u ∧ ∀ x, (ρ.chronicle H).Before w x → (ρ.chronicle H).Before x r → ¬ ((ρ.chronicle H).bare ρ.bytes).ModOn x u)
     (mo := fun a b => (ρ.chronicle H).Before a b ∧ ∃ u, ((ρ.chronicle H).bare ρ.bytes).ModOn a u ∧ ((ρ.chronicle H).bare ρ.bytes).ModOn b u) h hfin hK
   have hrf : Late ρ H ((ρ.chronicle H).last ρ.bytes).rf := fun _ _ h₁ h₂ => ⟨h₁, h₂⟩
-  exact ⟨K, hK, h₃.consistent h, hc, h₁.handoff h hst h₀ hK hrf, h₂.ordered h hn hrf, hc.lifecycle, fun _ _ _ _ ha hb hc hne hlt => h₄.ordered h hrf ha hb hc hne hlt⟩
+  exact ⟨K, hK, h₃.consistent h, hc, h₁.handoff h hst h₀ hK hrf, h₄.synchronized h hK hrf, h₂.ordered h hn hrf, hc.lifecycle, fun _ _ _ _ ha hb hc hne hlt => h₄.ordered h hrf ha hb hc hne hlt⟩
 
 end
 

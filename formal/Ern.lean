@@ -420,6 +420,7 @@ import Ern.Corpus.ControlFlowStored
 import Ern.Corpus.ControlFlowStraight
 import Ern.Corpus.ControlFlowStructured
 import Ern.Corpus.ControlFlowSuspended
+import Ern.Corpus.ControlFlowSynchronized
 import Ern.Corpus.ControlFlowTables
 import Ern.Corpus.ControlFlowTablesPaths
 import Ern.Corpus.ControlFlowTended

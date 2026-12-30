@@ -8,6 +8,7 @@ import Ern.ControlFlow.Classed
 * `hb_launch`, `hb_complete`: the two orders that a program without lock and without synchronizing access has between contexts: from the creator, up to its creation, to the created context; from a context to what an observer of its completion does after the observation;
 * `Observed`, `Observed.hb`: the second one along a chain of observed delegations;
 * `hb_disposed`: the third one, from a release of a mutex to the acquisition that reads it;
+* `synchronized_ordered`: the condition on the leaves of the class `Synchronized`, where no right orders the accesses: one edge of the named protocol for each pair;
 * `handoff_ordered`, `confined_ordered`: the loss that a pair in conflict asks for is there, before the later access, as a step of the earlier context (S2 C45, L1, L2), and the conditions of C51 on these pairs reduce to one edge for each of them, from that loss to the later access. This is what the protocol gives.
 -/
 
@@ -180,6 +181,22 @@ theorem confined_ordered (h : Unfolding H s) (hst : StaticsOK statics) (h₀ : (
   obtain ⟨r, hf, -, hr, hrl, hreq⟩ := loss_marker_confined h.disjoint hst ((publicState_zero h).trans h₀) (publics_run h) (fun k hk d d' hne => hex k hk _ hcl d d' hne) hp.lt (Nat.le_of_lt hj) (Ne.symm hp.ctx) hal (allows_present (used_allowed h hp.left))
   obtain ⟨b, hb⟩ := hK.present h (k := r) (by simpa using hrl)
   exact ⟨r, hr, hf, b, hb, hedge i j r x y b d hp hr ((ctxAt_eq hrl).trans hreq) hf hb hd⟩
+
+/-- **The condition of C51 on the leaves of the class `Synchronized`, reduced to what the named protocol gives** (B1.4.6–8; B7.22; B7.28; S2 C35, C44, C52, C51.2(d)). Under shared rights there is no loss between the two accesses, so the order cannot come from the rights: for each such pair the protocol has to give one edge, from an event of the first
+context, at its access or after it, to one of the second context, at its access or before it: a publication that the other one observes (`hb_disposed`, `hb_launch`, `hb_complete`). The interleaving gives which access comes first, and no edge. -/
+theorem synchronized_ordered (R : CtlOrders)
+    (hedge : ∀ i j x y a d, ConflictPair Θ.ks Θ.L R (publicState H s N) ((publics H N).map (·.2)) i j x y → ¬ ExclusivePair Θ.ks (publicState H s N) ((publics H N).map (·.2)) i j x y → SyncLeaf Θ.ks x.leaf → K.ev i = some a → K.ev j = some d →
+      ∃ p q, (p = a ∨ (ρ.graph H rf mo).po a p) ∧ (q = d ∨ (ρ.graph H rf mo).po q d) ∧ (ρ.graph H rf mo).HB p q) :
+    SyncOrdered Θ.ks Θ.L R (publicState H s N) ((publics H N).map (·.2)) (ρ.graph H rf mo) K := fun i j x y hp hx hs a d ha hd => by
+  obtain ⟨p, q, h₁, h₂, h₃⟩ := hedge i j x y a d hp hx hs ha hd
+  refine .inl ?_
+  have h₄ : (ρ.graph H rf mo).HB a q := by
+    rcases h₁ with rfl | h₁
+    · exact h₃
+    · exact .trans (.single (.inl h₁)) h₃
+  rcases h₂ with rfl | h₂
+  · exact h₄
+  · exact .tail h₄ (.inl h₂)
 
 end
 

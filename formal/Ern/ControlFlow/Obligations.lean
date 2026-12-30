@@ -178,7 +178,7 @@ the refinement of the phases by a realization (`OB-C09`), apart from the preserv
   Results: `proceeds_unfolding`, `attended_unfolding`, `classed`, `fix_event`.
 * The producers of O8, of the constructions and of the transfers. **Stated**: their accesses are events of the chronicle, and the inherited classification gives them none (`projected`): they are in the graph only.
 * The conditions on the order. **Stated**: `HandoffOrdered`, `SyncOrdered`, `LifetimeOrdered` are the inherited ones; `EffectHandoff` and `VSource` are read from the vocabulary of Appendix E, P36, which gives no formal definition.
-  Results: `handoff_ordered`, `confined_ordered`, `lifetime_ordered`, `effect_handoff`. **Each one reduces its condition to one edge for each pair of distinct contexts**: this edge is what a protocol gives, by `transmitted`, `restituted`,
+  Results: `handoff_ordered`, `confined_ordered`, `synchronized_ordered`, `lifetime_ordered`, `effect_handoff`. **Each one reduces its condition to one edge for each pair of distinct contexts**: this edge is what a protocol gives, by `transmitted`, `restituted`,
   `locked` and `Observed.hb`. No general theorem goes from the acceptance of a program to these conditions.
 * `PC`. **Out of scope**: the specification gives it no definition, and none is chosen here.
 * The fixing history of a Synchronized content, and eligibility after a return to `Init`. **Out of scope**: that history is missing. An observation of a Synchronized leaf is constrained by the domain
@@ -188,7 +188,8 @@ the refinement of the phases by a realization (`OB-C09`), apart from the preserv
 * `issue`. **Out of scope**: no represented request.
 
 Target: every history of the machine, finite or infinite, for any realization; the correspondence, for the finite prefixes. Results: those above. In the test modules, the executions that are `Realized` satisfy the conditions in the graph
-where each read takes the last store. Remaining: `SyncOrdered` from a checked contract; the consistency for another choice of `rf` and `mo`; the parts out of scope. See `F10.1` to `F10.5`.
+where each read takes the last store. For a `Synchronized` leaf, where no right orders the accesses: `sections_ordered` and
+`sections_apart`, with a named protocol. Remaining: that a checked contract gives these edges for every graph; the consistency for another choice of `rf` and `mo`; the parts out of scope. See `F10.1` to `F10.5`.
 
 ## `B1-R09` (receiver B8): composition
 
@@ -1269,7 +1270,9 @@ of the results named `concurrent_`. The creations are those of the sites `Launch
 * **Stated**: `VSource`, `EffectHandoff`. Results: `content_source`, `read_content`, `effect_handoff`, `handoff_ordered`, `locked`, `hb_disposed` (the release sequence included).
 * `Rec7` and `ObsRec` name no object here: the observations are read on the happenings of a history. `PC` has no definition in the specification.
 * OB-C04, OB-C05: the order of the sections of a real mutex, its accesses and its attempts stay with their owners.
-* Rest: `SyncOrdered` from a contract; `ObservedEffectsCovered` for the Atomic contents.
+* `SyncOrdered`: `synchronized_ordered` asks the named protocol for one edge for each pair, and `Contacts.synchronized` gives it for each `Realized` execution. In the test modules: `sections_ordered`, two stores under shared rights, in the sections of one lock, and `sections_apart`,
+  the same ones without the lock, which the named protocol refuses.
+* Rest: that a contract gives these edges for every graph; `ObservedEffectsCovered` for the Atomic contents.
 
 ### Task `F10.4` (OB-C04–05, OB-C08, EX-16): the mutex
 
@@ -1357,7 +1360,7 @@ Each row keeps its duty and its receivers.
 * EX-03, EX-04, EX-14, EX-16, EX-22 and EX-23.
 * The rights that a split would give without a place: no form of this model has them, and none is chosen.
 * The families of contexts without a static bound; the affectation of the contexts to physical workers.
-* An accepted program that creates a context by a callable value (`Dom.Tasked` has the rule); the programs with a declared `trap` beside other contexts, for which `concurrent_stop` has no accepted witness.
+* An accepted program that creates a context by a callable value (`Dom.Tasked` has the rule); an accepted program with a declared `trap` beside other contexts. For the second one, `concurrent_stop` is general, and `trap_declared`, in the test modules, refuses the terms that are silent.
 * **Restriction of the fragment**: `boarding_legal` and `suite_legal` are for values in the frame that creates, of ordinary leaves, without a registered lock; the acceptance has no such restriction.
 
 ## Other open parts of B2
@@ -1468,7 +1471,7 @@ A parameter is a hypothesis on a contract. It exempts no use from its required c
 * `Contracts.CmpOp`, `cmpDom`, `Match`, `Strong`: the comparison family (B1.4.6–8). Its public equality
   convention and its availability are not decided here. The clause leaves the actual family to its
   owner; the raw machine has its own interpretation of `Match`.
-* `Contracts.Protocol`: the protocol of a Synchronized leaf. No instance: the leaves of a mutex are those of the inherited layout, and no Synchronized content is observed by a program here.
+* `Contracts.Protocol`: the protocol of a Synchronized leaf, on the kernel and the registries. One instance in the test modules, `Held`: the access happens under the grant that the entry of a lock records. No accepted program of the test modules has a Synchronized leaf: this instance is on scripts.
 * `Contracts.EndAdmissible`: the termination contract of what ends at a boundary (B2.3.2), checked at each
   represented end (O3, O12, O13, O7). Its content is owed by Specification 4.
 * `Contracts.Discharges`: which operations discharge the duty of a resource (B2.3.2, B5.6.4), read on the actual operation in a vocabulary without contracts (`Performed`, `Rec.performed`), its two states and its position. A transport is none

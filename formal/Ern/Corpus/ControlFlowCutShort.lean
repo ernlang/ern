@@ -7,7 +7,7 @@ import Ern.Corpus.ControlFlowSequenced
 * `spreading`: an argument of a launch leaves the site after earlier effects (CF-T15; CF-T31; B7.7–8; B8.2.1);
 * `private_states`: what the phases of a C5 make, which no other context sees (CF-T32, CF-T60; B7.5; B7.7–8);
 * `cut_construction`: a global stop after a construction write and before the publication (B7.7–8, last row; B8.3);
-* `tripping`: a `trap` of a task (B5-T14; B1-D01).
+* `tripping`: a `trap` of a task (B5-T14; B1-D01), and the terms that do not declare it (`trap_declared`).
 
 This is a test module: no model module imports it.
 -/
@@ -120,7 +120,7 @@ def cutAt (l : List Act₁) (x : Act₁) (n : Nat) (i : Nat) : Option (Happening
   if i = l.length then some (.begun x.1 x.2.1 x.2.2 (stateAt l (origin [] blank) l.length) (effect x.1 x.2.1 x.2.2 (stateAt l (origin [] blank) l.length)) n) else historyAt l (origin [] blank) i
 
 theorem cut_unfolding {l : List Act₁} {x : Act₁} {n : Nat} (h : Did l (Doable x)) : Unfolding (cutAt l x n) (stateAt l (origin [] blank)) := by
-  have hU := went_unfolding (by decide) h.1
+  have hU := went_unfolding (Θ := Θf) (fun _ _ h => h.elim) (show StaticsOK [] by decide) h.1
   have hx : Doable x (stateAt l (origin [] blank) l.length) := h.2
   have late : ∀ {i}, l.length ≤ i → historyAt l (origin [] blank) i = none := fun hi => by unfold historyAt; rw [List.getElem?_eq_none hi]; rfl
   refine ⟨hU.kernel, hU.disjoint, fun i c d o st st' hi => ?_, fun i c d v st hi => ?_, fun i c d o st st' k hi => ?_, fun i hi => ?_⟩
@@ -194,6 +194,56 @@ theorem task_trap (m : Mach) : ∃ h σ, Run (Step (tripping trip) (Ext.empty Θ
     split at this
     · assumption
     · cases this
+
+/-- A creation of a schedule, in its history. -/
+theorem launched_in {h : List (Config (Ctl Θf Empty) × Act Θf Empty)} {c n : Nat} {ps : List Nat} {vs : List (Nat × Nat)} (hm : (c, .launch n ps vs) ∈ stridesOf h) : ∃ x ∈ h, x.2.ctx = c ∧ x.2.Launches ∧ x.1.st.S.C.length = n := by
+  obtain ⟨⟨σ, a⟩, hx, e⟩ := List.mem_filterMap.1 hm
+  refine ⟨_, hx, ?_⟩
+  cases a with
+  | op c' r o ls k =>
+    cases r with
+    | ext x => cases x
+    | core d =>
+      cases d with
+      | launch => simp only [Option.some.injEq, Prod.mk.injEq, strideOf, Stride.launch.injEq] at e; exact ⟨e.1, trivial, e.2.1⟩
+      | mutex op => cases op <;> cases e
+      | _ => cases e
+  | _ => cases e
+
+/-- **A `trap` that a launcher does not declare** (B1-D01; B4.3; B5.9.3; B7.1): terms accept this program only if the contract of the task permits a `trap`, and if the entry, whose code is open and which has launched it, permits it too. So terms where one of the two is silent are refused, with any derivations. -/
+theorem trap_declared {m : Mach} {N : Concert Θf Empty} {D : Roster → Dom Θf Empty} (hS : SafeConcurrent N D (Ext.empty Θf) m (tripping trip)) : ∃ ρ, Halting N ρ 1 ∧ ∃ L, (D ρ).stops L .trap := by
+  obtain ⟨h, σ, hr, hl, hs, ⟨-, -, hst⟩, -⟩ := task_trap m
+  obtain ⟨-, ρ, -, -, -, -, hρ, -, -, -, -, h₁, -, h₂⟩ := concurrent_stop hS hr hs
+  refine ⟨ρ, h₁ (by decide), ?_⟩
+  -- the creator of the context 1 is the entry
+  obtain ⟨⟨σ₁, a⟩, hx, hc, hla, hn⟩ := launched_in (h := h) (c := 0) (n := 1) (ps := []) (vs := []) (by rw [hl]; decide)
+  have hu : ∃ u, ρ 1 = some u ∧ u.creator = 0 := by
+    obtain ⟨l₁, l₂, e⟩ := List.append_of_mem hx
+    subst e
+    obtain ⟨s₂, -, hr₂⟩ := hr.split
+    cases hr₂ with
+    | cons hst _ =>
+      dsimp only at hc hla hn hst
+      obtain ⟨q, hq⟩ : ∃ q, σ₁.Q a.ctx = some q := by
+        cases hst with
+        | tau h | op h | failed h | complete h | trap h | exhausted h => exact ⟨_, h⟩
+      obtain ⟨hu, cl, x, hcur⟩ := launches_at hst hla hq
+      cases hst with
+      | @op d q₀ r o out hq₀ hreq _ _ =>
+        cases hq.symm.trans hq₀
+        cases r with
+        | ext x => cases x
+        | core r =>
+          obtain ⟨t, ht, -⟩ := launch_request hu hcur hreq
+          exact ⟨_, hn ▸ hρ 0 _ hx hc hla _ _ _ t.1 t.2 (hc ▸ hq) hcur ht, rfl⟩
+      | _ => exact hla.elim
+  obtain ⟨u, hu, h₀⟩ := hu
+  have hp := (h₂ _ _ (.direct hu) (by decide)).entry h₀
+  cases hq : σ.Q 0 with
+  | none => rw [standing, hq] at hst; cases hst
+  | some q =>
+    obtain ⟨L, -, -, hL⟩ := hp q hq (by rw [standing, hq] at hst; have := congrArg (fun z => z.map (·.1)) hst; have : q.phase = .entry := Option.some.inj this; rw [this]; trivial)
+    exact ⟨L, hL⟩
 
 /-- The same entry with a task that ends: the action is done once, and the program is over after the last C7. -/
 theorem task_rest (m : Mach) : Realized (reference _) (tripping rest) m [(0, .did (.enter [] 1)), (0, .did (.write 0 0 [0])), (0, .launch 1 [] []), (1, .did (.write 1 1 [0])), (1, .finish), (0, .join 1), (0, .did (.write 0 0 [1])), (0, .did (.read 0 0)), (0, .did .exit)] fun σ => standing σ = some (.completed, [0], 0) ∧ stillDue σ = 0 ∧ seenAt σ 41 = some (.data [1]) := by
