@@ -114,4 +114,14 @@ theorem batch_short_pairs : gather (program 2 7) 0 (phrases [(0, 231, 0), (2, 37
 
 end
 
+/-- **No history has an end of the entry as a context** (B7.13; S2 C7): the C7 is not one of the entry, whose end is the O7 of its frame, so no graph that depicts a history has a `complete` of the context 0. -/
+theorem base_uncompleted {Θ : Contracts} {ρ : Realization Θ} {H : Nat → Option (Happening Θ)} {s : Nat → Shared} (h : Unfolding H s) (e : (ρ.chronicle H).Ev) : ((ρ.chronicle H).bare ρ.bytes).sync? e ≠ some (.complete 0) := fun hr => by
+  obtain ⟨c, d, o, w, hx, hs, hcl⟩ := h.roles e _ hr
+  rcases hcl with ⟨-, ⟨e, -⟩ | ⟨e, rfl⟩ | ⟨_, e, -⟩⟩ | ⟨-, _, -, e⟩
+  · cases e
+  · cases e
+    exact (show Ern.ConcurrencyModel.TermPre Θ.ks.toK (s e.1).S 0 from (kout_ok hs.1 hs.2.2.1).1).nonInitial rfl
+  · cases e
+  · cases e
+
 end Ern.Corpus.ControlFlow.Events

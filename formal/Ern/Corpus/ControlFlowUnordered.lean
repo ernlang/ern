@@ -9,7 +9,7 @@ Executions whose graph corresponds to the history, is consistent and has a finit
 * `no_order`: an event is before no event of another context if its context creates none in between, has no observer of its end by then, and makes no release;
 * `Graphed`: an execution with its graph, without any claim on the order of its accesses; `Astray`: two events in conflict that nothing orders;
 * `early_unordered`: the borrower ends its right by an O3, and the creator writes without an awaiting; `nested_unordered`: the creator awaits a task, and not the one to which this task has lent what it had received; `flag_unordered`: a relaxed flag says that the work is done, and the creator does not await;
-* `observers_unordered`: two contexts have observed the end of the same task: nothing orders what they do then. This last graph has no pair in conflict: each observer is after the task.
+* `observers_unordered`: `observers_unrelated`: two contexts have observed the end of the same task: nothing orders their two awaitings, nor what they do then. This last graph has no pair in conflict: each observer is after the task.
 
 This is a test module: no model module imports it.
 -/
@@ -291,9 +291,14 @@ def observersProgram : Program Θf Empty where
     ({ site := { fn := .code 15, site := 2, args := [{ param := 0, opd := .var 1, held := 24, taken := 25 }] }, task := 23 } : Launch Θf Empty).plan followTask.sig, once (.join (.var 22)), once (.write (.var 2) (datum 3)), once (.join (.var 23))]
   funs := [rest, followTask]
 
-/-- **Two observers of one task are not ordered** (B7.12, B7.27; S2 C32.3): each one is after the task, and nothing orders what they do then. -/
+/-- **Two observers of one task are not ordered** (B7.12, B7.27; S2 C32.3): each awaiting is after the end of the task, and nothing orders the two awaitings. -/
 theorem observers_unordered (m : Mach) : Wandered (reference _) observersProgram m [(0, .did (.enter [] 2)), (0, .launch 1 [] []), (0, .did (.write 0 0 [1])), (0, .did (.derive 0 0 .observe)), (0, .did (.release 3)), (0, .launch 2 [] [(0, 0)]), (1, .did (.write 2 2 [0])), (1, .finish), (2, .did (.write 4 3 [0])),
-      (2, .did (.read 5 4)), (2, .join 1), (2, .did (.write 6 5 [1])), (2, .finish), (0, .join 1), (0, .did (.write 1 1 [3])), (0, .join 2), (0, .did .exit)] 47 53 false := by
+      (2, .did (.read 5 4)), (2, .join 1), (2, .did (.write 6 5 [1])), (2, .finish), (0, .join 1), (0, .did (.write 1 1 [3])), (0, .join 2), (0, .did .exit)] 45 50 false := by
+  refine wandered (init_of rfl fun _ => rfl) [(0, 27, 0), (1, 8, 0), (2, 15, 0), (0, 8, 0)] ?_ ?_ <;> decide +kernel
+
+/-- Nor does the first awaiting, or what follows it in its context, come before what the second observer does after its own one. -/
+theorem observers_unrelated (m : Mach) : Wandered (reference _) observersProgram m [(0, .did (.enter [] 2)), (0, .launch 1 [] []), (0, .did (.write 0 0 [1])), (0, .did (.derive 0 0 .observe)), (0, .did (.release 3)), (0, .launch 2 [] [(0, 0)]), (1, .did (.write 2 2 [0])), (1, .finish), (2, .did (.write 4 3 [0])),
+      (2, .did (.read 5 4)), (2, .join 1), (2, .did (.write 6 5 [1])), (2, .finish), (0, .join 1), (0, .did (.write 1 1 [3])), (0, .join 2), (0, .did .exit)] 45 53 false := by
   refine wandered (init_of rfl fun _ => rfl) [(0, 27, 0), (1, 8, 0), (2, 15, 0), (0, 8, 0)] ?_ ?_ <;> decide +kernel
 
 end Ern.Corpus.ControlFlow.Unordered
