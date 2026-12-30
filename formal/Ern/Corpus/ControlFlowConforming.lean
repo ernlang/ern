@@ -273,9 +273,9 @@ theorem mark_units {E : Type} {G : Graph E Nat Nat Nat Nat} {e : E} {t : Trait} 
 
 theorem eventsAt_some {i : Nat} {x : Happening Θ} (hx : H i = some x) : eventsAt ρ H i = (ρ.events x).map (·.2) := by unfold eventsAt; rw [hx]; rfl
 
-/-- **Then the graph where each read takes the last store is one of the history**, and it is consistent (B7.23–25; S2 C31, C34). -/
-theorem Sources.consistent (hs : Sources ρ H) (h : Unfolding H s) : ((ρ.chronicle H).last ρ.bytes).EventConsistent ∧ ((ρ.chronicle H).last ρ.bytes).FiniteCausalPast := by
-  refine Chronicle.last_consistent (h.sound fun r u hr => ?_)
+/-- The lifecycle edges go forward, and each atomic load has its source. -/
+theorem Sources.sound (hs : Sources ρ H) (h : Unfolding H s) : (ρ.chronicle H).Sound ρ.bytes := by
+  refine h.sound fun r u hr => ?_
   -- an event and its trait
   have at_ : ∀ e : (ρ.chronicle H).Ev, ∃ x, H e.1 = some x ∧ ∃ hk : e.2.1 < (eventsAt ρ H e.1).length, (((ρ.chronicle H).bare ρ.bytes).ev e).attrs = ρ.mark (eventsAt ρ H e.1)[e.2.1] := fun e => by
     obtain ⟨x, hx, hk, he⟩ := Realization.event e
@@ -296,6 +296,9 @@ theorem Sources.consistent (hs : Sources ρ H) (h : Unfolding H s) : ((ρ.chroni
   obtain ⟨_, -, hky, hmy⟩ := at_ y
   obtain ⟨v', hv'⟩ := ((mark_units hmy).1 u).1 hy
   exact hn y.1 y.2.1 hky hwy hyr v' hv'
+
+/-- **Then the graph where each read takes the last store is one of the history**, and it is consistent (B7.23–25; S2 C31, C34). -/
+theorem Sources.consistent (hs : Sources ρ H) (h : Unfolding H s) : ((ρ.chronicle H).last ρ.bytes).EventConsistent ∧ ((ρ.chronicle H).last ρ.bytes).FiniteCausalPast := Chronicle.last_consistent (hs.sound h)
 
 /-- **An execution whose events are in order** (B7.23–30; S2 C34, C44–C47, C51.2(f)): there are data of the inherited correspondence for its operations, on the graph where each atomic read takes the last store before it; this graph is consistent, has a finite causal past, and satisfies the conditions of the handoffs, of the lives and of the lifecycle; and any two of its events that are in conflict, in two contexts, are ordered, the copies of the constructions included. -/
 def Conforms (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) (N : Nat) : Prop := ∃ K : StepEvents (ρ.chronicle H).Ev, Depicts ρ H N K ∧
