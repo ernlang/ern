@@ -289,6 +289,60 @@ end
 
 /-! ## The positions of the suffix (B7.3, steps 3 to 5) -/
 
+/-! ## The encapsulation of the suffix, where locks are registered (S2 C22) -/
+
+/-- An authority that a frame holds is the `guarded` of no live entry (S2 C12, C21.1): a place holds each of these. -/
+theorem frame_unguarded {st : Shared} (hL : LibInv Θ.L st.kern) {a f : Nat} (h : ∃ z, st.S.A[a]? = some z ∧ z.holder = .frame f) : NotGuarded st.S st.L.reg a := fun e he hl e' => by
+  obtain ⟨z, hz, zh⟩ := h
+  have := ((syncState_part.1 hL.1).1.1.1 e he).guarded hl
+  rw [← e', show (st.kern.1.A[a]? : Option Authority) = some z from hz] at this
+  have h₂ : PlaceUsable st.S.flat z.holder := this.2
+  rw [zh] at h₂; exact h₂
+
+/-- The O1 from an authority that the current frame holds satisfies the encapsulation, whatever locks are registered (S2 C22.1, C22.6). -/
+theorem derive_encapsulated {st : Shared} {c a p : Nat} {m : Mode} (hL : LibInv Θ.L st.kern) (h : ∃ z, st.S.A[a]? = some z ∧ z.holder = .frame (st.S.view c).top) (hx : (st.S.view c).ExercisableAt a m) : Encap c (.derive a p m : Demand Θ) st := by
+  intro _ o _ lbl hl
+  cases List.mem_singleton.1 (show lbl ∈ [Label.kernel c (.derive a (region st.S p) m)] from hl)
+  have hn := frame_unguarded hL h
+  refine ⟨fun e he hl => hn e he hl, ?_, ?_⟩
+  · intro i _
+    cases hi : st.kern.2.1[i]? with
+    | none => trivial
+    | some e =>
+      intro _
+      cases hc : ControlOf Θ.L st.kern.1 e with
+      | none => trivial
+      | some ctl => exact fun h => False.elim h
+  · show ExerFree st.S st.L.reg c a m
+    obtain ⟨z, hz, zh⟩ := h
+    cases hx with
+    | base h₁ h₂ h₃ h₄ => exact .base hn h₁ h₂ h₃ h₄
+    | held h₁ _ _ h₄ => cases (show st.S.A[a]? = _ from h₁).symm.trans hz; rw [zh] at h₄; cases h₄
+
+/-- **The locks that a launch can meet, in this criterion**: the registry satisfies its invariant (S2 C21); and if a value is transferred, no lock is registered. A C4 alone moves no storage, so it meets no controller (S2 C22.3, C22.4). -/
+def Lockless (Θ : Contracts) (st : Shared) (vs : List (Nat × Nat × Nat)) : Prop := LibInv Θ.L st.kern ∧ (st.L = ⟨[], []⟩ ∨ vs = [])
+
+theorem Lockless.empty {st : Shared} {vs : List (Nat × Nat × Nat)} (h : Lockless Θ st vs) {v : Nat × Nat × Nat} (hv : v ∈ vs) : st.L = ⟨[], []⟩ := h.2.resolve_right fun e => by rw [e] at hv; cases hv
+
+theorem Lockless.launch {st : Shared} {c : Nat} {ps : List Nat} {s : UnitShape} {vs : List (Nat × Nat × Nat)} (h : Lockless Θ st vs) (hpre : KPre c (.launch ps s vs : Demand Θ) st) : Encap c (.launch ps s vs : Demand Θ) st := by
+  rcases h.2 with hL | rfl
+  · exact encap_of_no_entry hL hpre
+  · intro _ o _ lbl hl
+    cases List.mem_singleton.1 (show lbl ∈ [Label.spawn c ps (s.at st.S.P.length)] from hl)
+    refine ⟨trivial, ?_, trivial⟩
+    intro i _
+    cases hi : st.kern.2.1[i]? with
+    | none => trivial
+    | some e =>
+      intro hlive
+      cases hc : ControlOf Θ.L st.kern.1 e with
+      | none => trivial
+      | some ctl =>
+        intro hf
+        have := ((syncState_part.1 h.1.1).1.1.1 e (List.mem_of_getElem? hi)).control hlive
+        rw [hc] at this
+        exact absurd (show st.S.P.length ≤ ctl from hf) (Nat.not_le.2 this.1.lt)
+
 /-- **The position of a launch between its boundary and its last O3** (B7.3; B7.4), by what remains: `ends`, the reservations that are still to end; `takes`, the accesses that are still to acquire, each with its provider, its place and its mode; `kept`, the reservations that the launch yields themselves; `got`, what has been acquired, to yield it or to keep it as a separate witness.
 
 * a provider gives its access as soon as the reservations that are still due have ended: no reservation of the protocol that is kept covers its place;
@@ -328,11 +382,11 @@ theorem casting_release {x : Nat × Nat} (hE : ReservationsEnd Θ) (hk : KInvCA 
   exact h.apart.imp_of_mem fun {z z'} hz hz' hd => ⟨fun l hl hl' => hd.1 l ((hreg (h.providers z hz).place l).1 hl) ((hreg (h.providers z' hz').place l).1 hl'), fun l hl hl' => hd.2 l ((hreg (h.providers z' hz').place l).1 hl) ((hreg (h.providers z hz).place l).1 hl')⟩
 
 /-- **The next acquisition is legal once every end is done, and gives the next position** (B7.3, step 3; B7.4), on the state that the earlier acquisitions have left. -/
-theorem casting_derive {y : Nat × Nat × Mode} (hk : KInvCA st.S) (hL : st.L = ⟨[], []⟩) (hb : IdsBound st.S) (ht : (st.S.view c).top = f) (h : Casting st c f [] (y :: takes) kept got) (hu : st.S.flat.Usable y.2.1) :
+theorem casting_derive {y : Nat × Nat × Mode} (hk : KInvCA st.S) (hL : LibInv Θ.L st.kern) (hb : IdsBound st.S) (ht : (st.S.view c).top = f) (h : Casting st c f [] (y :: takes) kept got) (hu : st.S.flat.Usable y.2.1) :
     Legal c (.derive y.1 y.2.1 y.2.2 : Demand Θ) st ∧ ∀ {st' : Shared} {o : Obs} {w : Edge × Option LVal}, KInvCA st'.S → Succ c (.derive y.1 y.2.1 y.2.2 : Demand Θ) st o w st' → Casting st' c f [] takes kept (got ++ [(st.S.A.length, y.2.1, y.2.2)]) := by
   have hy := h.providers y (.head _)
   have hpre : KPre c (.derive y.1 y.2.1 y.2.2 : Demand Θ) st := hy.derives hk ht y.2.2
-  refine ⟨⟨hpre, encap_of_no_entry hL hpre, hu⟩, fun {st' o w} hk' hs => ?_⟩
+  refine ⟨⟨hpre, derive_encapsulated hL (let ⟨z, hz, _, _, zh, _⟩ := hy.get; ⟨z, hz, by rw [ht]; exact zh⟩) hpre.exercisable, hu⟩, fun {st' o w} hk' hs => ?_⟩
   have hstk := suffix_stack hk hs (.inr ⟨_, _, _, rfl⟩)
   have hf' : f ∈ st'.S.stk c := by rw [hstk]; exact h.frame
   have hreg : ∀ {p : Nat}, p < st.S.P.length → ∀ l, l ∈ region st'.S p ↔ l ∈ region st.S p := fun hp => succ_region hk hs hp
@@ -482,7 +536,7 @@ theorem cargo_foreign {a p : Nat} {st' : Shared} {o : Obs} {w : Edge × Option L
 
 /-- **The creation is legal at its turn** (B7.3, step 4; B7.4; B7.5; S2 C4, C5), once every end and every acquisition is done: each yielded authority is a reservation that is kept or an access that has been acquired, whose provider a frame holds and is not yielded; no yielded access has a leaf of a source; the values move alone, from the ancestry of the frame, and no two of them have a
 common leaf. Each condition of C4 and of C5 follows, the final checks included: neither `SpawnPre`, nor `SpawnValPre`, nor their stability is a premise. -/
-theorem casting_creates {ps : List Nat} {s : UnitShape} {vs : List (Nat × Nat × Nat)} (hk : KInvCA st.S) (hL : st.L = ⟨[], []⟩) (ht : (st.S.view c).top = f) (h : Casting st c f [] [] kept got)
+theorem casting_creates {ps : List Nat} {s : UnitShape} {vs : List (Nat × Nat × Nat)} (hk : KInvCA st.S) (hL : Lockless Θ st vs) (ht : (st.S.view c).top = f) (h : Casting st c f [] [] kept got)
     (hps : ∀ p ∈ ps, (∃ x ∈ kept, x.1 = p ∧ ∀ v ∈ vs, ∀ l ∈ region st.S x.2, l ∉ region st.S v.2.1) ∨
       ∃ x ∈ got, x.1 = p ∧ (∀ y o, st.S.A[p]? = some y → y.origin = some o → o ∉ ps ∧ ∃ z g, st.S.A[o]? = some z ∧ z.holder = .frame g) ∧ ∀ v ∈ vs, ∀ l ∈ region st.S x.2.1, l ∉ region st.S v.2.1)
     (hls : ShapeOK st.S.P.length (s.at st.S.P.length).toShape) (hfr : ∀ v ∈ vs, v.2.2 ∈ rootIdx (s.at st.S.P.length).toShape) (hd : (vs.map (·.2.2)).Nodup)
@@ -510,7 +564,7 @@ theorem casting_creates {ps : List Nat} {s : UnitShape} {vs : List (Nat × Nat �
       exact ⟨⟨a, h₁.fare h₂⟩, h₃, h₄⟩
     · exact List.Pairwise.map _ (fun a b hab => hab) hap
   have hpre : KPre c (.launch ps s vs : Demand Θ) st := boarding_legal hk hbd
-  exact ⟨hpre, encap_of_no_entry hL hpre, hx, fun v hv l hl h' => absurd h' (hu v hv l hl)⟩
+  exact ⟨hpre, hL.launch hpre, hx, fun v hv l hl h' => absurd h' (hu v hv l hl)⟩
 
 end
 

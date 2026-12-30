@@ -33,7 +33,7 @@ structure Cedes (vs : List (Nat × Nat × Nat)) (kept : List (Nat × Nat)) (got 
 
 /-- **The invariant of the committed suffix before the creation** (B7.4): what remains is due; each value moves alone and is in the storage of the frame; its provider at the start of the transfers is known: the one that the frame has, or its witness, taken or to take. Nothing is said of the success of a request. -/
 structure Warranted (Θ : Contracts) (st : Shared) (c f : Nat) (s : UnitShape) (vs : List (Nat × Nat × Nat)) (kept : List (Nat × Nat)) (ends : List (Nat × Nat)) (takes got : List (Nat × Nat × Mode)) : Prop where
-  quiet : st.L = ⟨[], []⟩
+  quiet : Lockless Θ st vs
   top : (st.S.view c).top = f
   casting : Casting st c f ends takes kept got
   order : ends ≠ [] → got = []
@@ -105,8 +105,12 @@ theorem Warranted.steady (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d 
   · have hstk := suffix_stack hk hs hd
     exact shapes_step hk hk' hs (List.ne_nil_of_mem h.casting.frame) (by rw [hstk]; exact List.ne_nil_of_mem h.casting.frame) hB hv (h.values v hv).1.usable.lt (h.shapes v hv)
 
+/-- An own step that changes no registry keeps the locks as they are, with their invariant (S2 C23). -/
+theorem _root_.Ern.ControlFlow.Lockless.steady (h : Lockless Θ st vs) (hdd : DDSound Θ.ks.toK) (hs : Succ a d st o w st') (hk : KInvCA st.S) (hL : st'.L = st.L) : Lockless Θ st' vs :=
+  ⟨(trace_inv hdd (succ_trace hs).restricted hk h.1).2, h.2.imp hL.trans id⟩
+
 /-- **An O3 of the suffix** (B7.3, step 3; S1 §62): legal at its position, and it leads to the next one. -/
-theorem Warranted.release {x : Nat × Nat} (hE : ReservationsEnd Θ) (hk : KInvCA st.S) (hB : Billed Θ st.S.P c s vs) (h : Warranted Θ st c f s vs kept (x :: ends) takes got) :
+theorem Warranted.release {x : Nat × Nat} (hdd : DDSound Θ.ks.toK) (hE : ReservationsEnd Θ) (hk : KInvCA st.S) (hB : Billed Θ st.S.P c s vs) (h : Warranted Θ st c f s vs kept (x :: ends) takes got) :
     Legal c (.release x.1 : Demand Θ) st ∧ (∀ {st' : Shared} {o : Obs} {w : Edge × Option LVal}, KInvCA st'.S → Succ c (.release x.1 : Demand Θ) st o w st' → Warranted Θ st' c f s vs kept ends takes got) := by
   obtain ⟨h₁, h₂⟩ := casting_release hE hk h.top h.casting
   refine ⟨h₁, fun {st' o w} hk' hs => ?_⟩
@@ -118,7 +122,7 @@ theorem Warranted.release {x : Nat × Nat} (hE : ReservationsEnd Θ) (hk : KInvC
   subst hgot
   have hap : ∀ {p q}, ApartFrom st'.S p q ↔ ApartFrom st.S p q := fun {p q} => by unfold ApartFrom; rw [hreg, hreg]
   have hu : ∀ {p}, st.S.flat.Usable p → st'.S.flat.Usable p := suffix_usable hs hd
-  refine ⟨hL.trans h.quiet, (top_same (suffix_stack hk hs hd) h.casting.frame).trans h.top, h₂ hk' hs, fun _ => rfl, fun y hy => hu (h.usable y hy), nofun, nofun, hv, fun v hv => ?_, fun v hv => ?_, hsh, ?_⟩
+  refine ⟨h.quiet.steady hdd hs hk hL, (top_same (suffix_stack hk hs hd) h.casting.frame).trans h.top, h₂ hk' hs, fun _ => rfl, fun y hy => hu (h.usable y hy), nofun, nofun, hv, fun v hv => ?_, fun v hv => ?_, hsh, ?_⟩
   · rcases h.provided v hv with ⟨⟨b, h₁⟩, h₂⟩ | h₁
     · exact .inl ⟨⟨b, swayed_release hk hk' hs (h.casting.due x (.head _)) h₁⟩, fun y hy => hap.2 (h₂ y hy)⟩
     · exact .inr h₁
@@ -127,9 +131,9 @@ theorem Warranted.release {x : Nat × Nat} (hE : ReservationsEnd Θ) (hk : KInvC
   · rw [hP]; exact h.apart
 
 /-- **An O1 of the suffix** (B7.3, step 3; S1 §60): legal at its position, and it leads to the next one. The witness of a source is from then on its provider. -/
-theorem Warranted.derive {y : Nat × Nat × Mode} (hk : KInvCA st.S) (hb : IdsBound st.S) (hB : Billed Θ st.S.P c s vs) (h : Warranted Θ st c f s vs kept [] (y :: takes) got) :
+theorem Warranted.derive {y : Nat × Nat × Mode} (hdd : DDSound Θ.ks.toK) (hk : KInvCA st.S) (hb : IdsBound st.S) (hB : Billed Θ st.S.P c s vs) (h : Warranted Θ st c f s vs kept [] (y :: takes) got) :
     Legal c (.derive y.1 y.2.1 y.2.2 : Demand Θ) st ∧ (∀ {st' : Shared} {o : Obs} {w : Edge × Option LVal}, KInvCA st'.S → Succ c (.derive y.1 y.2.1 y.2.2 : Demand Θ) st o w st' → Warranted Θ st' c f s vs kept [] takes (got ++ [(st.S.A.length, y.2.1, y.2.2)])) := by
-  obtain ⟨h₁, h₂⟩ := casting_derive hk h.quiet hb h.top h.casting (h.usable y (.head _))
+  obtain ⟨h₁, h₂⟩ := casting_derive hk h.quiet.1 hb h.top h.casting (h.usable y (.head _))
   refine ⟨h₁, fun {st' o w} hk' hs => ?_⟩
   have hd : (∃ r, (.derive y.1 y.2.1 y.2.2 : Demand Θ) = .release r) ∨ ∃ b q m, (.derive y.1 y.2.1 y.2.2 : Demand Θ) = .derive b q m := .inr ⟨_, _, _, rfl⟩
   obtain ⟨hP, hD, hC, hL⟩ := suffix_places hs hd
@@ -141,7 +145,7 @@ theorem Warranted.derive {y : Nat × Nat × Mode} (hk : KInvCA st.S) (hb : IdsBo
   have hyp := h.casting.providers y (.head _)
   have hpair := List.pairwise_cons.1 h.casting.apart
   have hA : st'.S.A = st.S.A ++ [⟨y.2.2, some y.1, region st.S y.2.1, .frame (st.S.view c).top, true⟩] := by rw [(kout_ok hs.1 hs.2.2.1).2.2.2]; rfl
-  refine ⟨hL.trans h.quiet, (top_same (suffix_stack hk hs hd) h.casting.frame).trans h.top, h₂ hk' hs, fun hn => absurd rfl hn, fun z hz => hu (h.usable z (.tail _ hz)), fun x hx => ?_, fun x hx z hz => ?_, hv, fun v hv => ?_, fun v hv => ?_, hsh, ?_⟩
+  refine ⟨h.quiet.steady hdd hs hk hL, (top_same (suffix_stack hk hs hd) h.casting.frame).trans h.top, h₂ hk' hs, fun hn => absurd rfl hn, fun z hz => hu (h.usable z (.tail _ hz)), fun x hx => ?_, fun x hx z hz => ?_, hv, fun v hv => ?_, fun v hv => ?_, hsh, ?_⟩
   · rcases List.mem_append.1 hx with hx | hx
     · obtain ⟨o', g₁, g₂⟩ := h.origins x hx
       refine ⟨o', fun z hz => g₁ z ?_, swayed_derive hk hk' hs (h.clear y (.head _) x hx) g₂⟩
@@ -210,7 +214,7 @@ theorem Warranted.consigned {ps : List Nat} {left : List (Nat × Nat × Mode)} (
     exact ⟨h₁, h.provider hv, h₂, h₃⟩
 
 /-- **A step of another context keeps the position** (B7.4), between two replacements included: only an O5 on what the protocol has reserved is excluded, and a second capability on a `Confined` leaf. -/
-theorem Warranted.foreign (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hB : Billed Θ st.S.P c s vs) (hL' : st'.L = ⟨[], []⟩) (hs : Succ a d st o w st') (hac : a ≠ c) (hcf : ConfinedOnce Θ.ks st)
+theorem Warranted.foreign (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hB : Billed Θ st.S.P c s vs) (hL' : Lockless Θ st' vs) (hs : Succ a d st o w st') (hac : a ≠ c) (hcf : ConfinedOnce Θ.ks st)
     (hP4 : ∀ b q x, d = .depend b q x → x ∉ ends.map (·.1) ++ (kept.map (·.1) ++ got.map (·.1))) (h : Warranted Θ st c f s vs kept ends takes got) : Warranted Θ st' c f s vs kept ends takes got := by
   have hf := h.casting.frame
   have hC := casting_foreign hk hk' hs hac hP4 h.casting
@@ -225,7 +229,7 @@ theorem Warranted.foreign (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hB : Billed �
   have key : ∀ v ∈ vs, ∃ b, Cargo Θ.ks.toK st'.S v.2.1 ∧ Swayed st'.S c f (ends.map (·.1)) b v.2.1 ∧ AtHome st'.S f v.2.1 ∧ (∀ l ∈ region st'.S v.2.1, Ordinary Θ l ∧ Θ.ks.SharedDiscipline l ≠ some .synchronized) ∧ region st'.S v.2.1 = region st.S v.2.1 ∧ ∀ l ∈ region st.S v.2.1, st'.V l = st.V l := fun v hv => by
     obtain ⟨h₁, h₂, h₃⟩ := h.values v hv
     obtain ⟨b, h₄⟩ := h.provider hv
-    exact ⟨b, value_foreign hk hk' h.quiet hL' hs hac hcf hf hC.frame h₁ h₄ hR h₂ h₃⟩
+    exact ⟨b, value_foreign hk hk' (h.quiet.empty hv) (hL'.empty hv) hs hac hcf hf hC.frame h₁ h₄ hR h₂ h₃⟩
   refine ⟨hL', (top_same (foreign_stack hk hs (Ne.symm hac) (List.ne_nil_of_mem hf)) hf).trans h.top, hC, h.order, fun x hx => ?_, fun x hx => ?_, fun x hx y hy => ?_, fun v hv => ?_, fun v hv => ?_, fun v hv => ?_, fun v hv => ?_, ?_⟩
   · have hp := hC.providers x hx
     have hR' : ∀ r ∈ ends.map (·.1), ∀ z, st'.S.A[r]? = some z → z.active = true → z.mode = .observe := fun r hr z hz za => by
@@ -239,7 +243,7 @@ theorem Warranted.foreign (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hB : Billed �
   · obtain ⟨-, g₁, -, g₃, g₄, -⟩ := key v hv; exact ⟨g₁, g₃, g₄⟩
   · rcases h.provided v hv with ⟨⟨b, h₁⟩, h₂⟩ | h₁
     · obtain ⟨k₁, k₂, k₃⟩ := h.values v hv
-      exact .inl ⟨⟨b, (value_foreign hk hk' h.quiet hL' hs hac hcf hf hC.frame k₁ h₁ hR k₂ k₃).2.1⟩, fun x hx => (hap (hlt v hv) (hpl x hx)).2 (h₂ x hx)⟩
+      exact .inl ⟨⟨b, (value_foreign hk hk' (h.quiet.empty hv) (hL'.empty hv) hs hac hcf hf hC.frame k₁ h₁ hR k₂ k₃).2.1⟩, fun x hx => (hap (hlt v hv) (hpl x hx)).2 (h₂ x hx)⟩
     · exact .inr h₁
   · obtain ⟨h₁, h₂⟩ := h.parted v hv
     exact ⟨fun x hx => (hap (hlt v hv) (h.casting.yields x hx).place).2 (h₁ x hx), fun x hx => (h₂ x hx).imp id (hap (hlt v hv) (hpl x hx)).2⟩
@@ -263,36 +267,41 @@ inductive Itinerary.Due (Θ : Contracts) (s : UnitShape) (vs : List (Nat × Nat 
   | witness (x : Nat × Nat × Mode) (left : List (Nat × Nat × Mode)) : Due Θ s vs kept (.after (x :: left)) (.release x.1)
 
 /-- One step while the context `c` runs its committed suffix: its own request, which leads to the next position, or a step of another context that respects `Q`. -/
-inductive Pace (Q : Shared → Nat → Demand Θ → Shared → Prop) (c : Nat) (s : UnitShape) (vs : List (Nat × Nat × Nat)) (kept : List (Nat × Nat)) : Shared × Itinerary → Shared × Itinerary → Prop
+inductive Pace (Q : Shared → Itinerary → Demand Θ → Shared → Prop) (c : Nat) (s : UnitShape) (vs : List (Nat × Nat × Nat)) (kept : List (Nat × Nat)) : Shared × Itinerary → Shared × Itinerary → Prop
   | release {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (x : Nat × Nat) (ends : List (Nat × Nat)) (takes got : List (Nat × Nat × Mode)) : Succ c (.release x.1 : Demand Θ) st o w st' → Pace Q c s vs kept (st, .before (x :: ends) takes got) (st', .before ends takes got)
   | derive {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (y : Nat × Nat × Mode) (takes got : List (Nat × Nat × Mode)) : Succ c (.derive y.1 y.2.1 y.2.2 : Demand Θ) st o w st' →
       Pace Q c s vs kept (st, .before [] (y :: takes) got) (st', .before [] takes (got ++ [(st.S.A.length, y.2.1, y.2.2)]))
   | launch {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (got : List (Nat × Nat × Mode)) (ps : List Nat) (left : List (Nat × Nat × Mode)) : Cedes vs kept got ps left → Succ c (.launch ps s vs : Demand Θ) st o w st' → Pace Q c s vs kept (st, .before [] [] got) (st', .after left)
   | witness {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (x : Nat × Nat × Mode) (left : List (Nat × Nat × Mode)) : Succ c (.release x.1 : Demand Θ) st o w st' → Pace Q c s vs kept (st, .after (x :: left)) (st', .after left)
-  | other {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (a : Nat) (d : Demand Θ) (i : Itinerary) : a ≠ c → Succ a d st o w st' → Q st a d st' → Pace Q c s vs kept (st, i) (st', i)
+  | other {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (a : Nat) (d : Demand Θ) (i : Itinerary) : a ≠ c → Succ a d st o w st' → Q st i d st' → Pace Q c s vs kept (st, i) (st', i)
 
 /-- What is reached from a position, by any number of steps. -/
-inductive Paces (Q : Shared → Nat → Demand Θ → Shared → Prop) (c : Nat) (s : UnitShape) (vs : List (Nat × Nat × Nat)) (kept : List (Nat × Nat)) (σ : Shared × Itinerary) : Shared × Itinerary → Prop
+inductive Paces (Q : Shared → Itinerary → Demand Θ → Shared → Prop) (c : Nat) (s : UnitShape) (vs : List (Nat × Nat × Nat)) (kept : List (Nat × Nat)) (σ : Shared × Itinerary) : Shared × Itinerary → Prop
   | refl : Paces Q c s vs kept σ σ
   | tail {σ' σ'' : Shared × Itinerary} : Paces Q c s vs kept σ σ' → Pace Q c s vs kept σ' σ'' → Paces Q c s vs kept σ σ''
 
-/-- What the others respect while the suffix runs (B7.2.5; B7.22): no O5 to an authority that a frame of `c` alone holds and that has no derivative; at most one context with a capability on each `Confined` leaf; no lock is registered. An accepted program gives these facts at each of its prefixes (`Secluded`, `concurrent_unattached`). -/
-def Forbears (Θ : Contracts) (c : Nat) (st : Shared) (_a : Nat) (d : Demand Θ) (st' : Shared) : Prop :=
-  ConfinedOnce Θ.ks st ∧ st'.L = ⟨[], []⟩ ∧ ∀ b q x, d = .depend b q x → ¬ Secluded st.S c x
+/-- The authorities that the protocol has made and that are still there, at a position. -/
+def Itinerary.names (kept : List (Nat × Nat)) : Itinerary → List Nat
+  | .before ends _ got => ends.map (·.1) ++ (kept.map (·.1) ++ got.map (·.1))
+  | .after left => left.map (·.1)
+
+/-- What the others respect while the suffix runs (B7.2.5; B7.22): no O5 to an authority that the protocol has made; at most one context with a capability on each `Confined` leaf; and no lock is registered if a value is transferred. The first two are facts of an accepted program (`concurrent_forbears`). -/
+def Forbears (Θ : Contracts) (vs : List (Nat × Nat × Nat)) (kept : List (Nat × Nat)) (st : Shared) (i : Itinerary) (d : Demand Θ) (st' : Shared) : Prop :=
+  ConfinedOnce Θ.ks st ∧ Lockless Θ st' vs ∧ ∀ b q x, d = .depend b q x → x ∉ i.names kept
 
 section
 variable {c f : Nat} {s : UnitShape} {vs : List (Nat × Nat × Nat)} {kept : List (Nat × Nat)} {σ σ' : Shared × Itinerary}
 
 /-- **The request at a position is legal** (B7.3; B7.4), whatever the position. -/
-theorem Itinerary.legal {st : Shared} {i : Itinerary} {d : Demand Θ} (hE : ReservationsEnd Θ) (hk : KInvCA st.S) (hb : IdsBound st.S) (hB : Billed Θ st.S.P c s vs) (h : i.Holds Θ c f s vs kept st) (hd : i.Due Θ s vs kept d) : Legal c d st := by
+theorem Itinerary.legal {st : Shared} {i : Itinerary} {d : Demand Θ} (hdd : DDSound Θ.ks.toK) (hE : ReservationsEnd Θ) (hk : KInvCA st.S) (hb : IdsBound st.S) (hB : Billed Θ st.S.P c s vs) (h : i.Holds Θ c f s vs kept st) (hd : i.Due Θ s vs kept d) : Legal c d st := by
   cases hd with
-  | release x ends takes got => exact (Warranted.release hE hk hB h).1
-  | derive y takes got => exact (Warranted.derive hk hb hB h).1
+  | release x ends takes got => exact (Warranted.release hdd hE hk hB h).1
+  | derive y takes got => exact (Warranted.derive hdd hk hb hB h).1
   | launch got ps left hps => exact (Warranted.consigned h hps).legal hk hB
   | witness x left => exact (casting_witness hE hk h.1 h.2).1
 
 /-- **Each request of the committed suffix is legal where it is issued, on every interleaving** (B7.3; B7.4; B7.6, third consequence): from the invariant at the boundary, whatever the own steps and the steps of the others in between, up to the last O3 of a kept witness, which does not wait for the created context. No legality is assumed. -/
-theorem suite_legal (hE : ReservationsEnd Θ) (hdd : DDSound Θ.ks.toK) (hB : Billed Θ σ.1.S.P c s vs) (hk : KInvCA σ.1.S) (hb : IdsBound σ.1.S) (h : σ.2.Holds Θ c f s vs kept σ.1) (hr : Paces (Forbears Θ c) c s vs kept σ σ') :
+theorem suite_legal (hE : ReservationsEnd Θ) (hdd : DDSound Θ.ks.toK) (hB : Billed Θ σ.1.S.P c s vs) (hk : KInvCA σ.1.S) (hb : IdsBound σ.1.S) (h : σ.2.Holds Θ c f s vs kept σ.1) (hr : Paces (Forbears Θ vs kept) c s vs kept σ σ') :
     KInvCA σ'.1.S ∧ σ'.2.Holds Θ c f s vs kept σ'.1 ∧ ∀ d : Demand Θ, σ'.2.Due Θ s vs kept d → Legal c d σ'.1 := by
   have key : KInvCA σ'.1.S ∧ IdsBound σ'.1.S ∧ Extends σ.1.S.P σ'.1.S.P ∧ σ'.2.Holds Θ c f s vs kept σ'.1 := by
     induction hr with
@@ -303,8 +312,8 @@ theorem suite_legal (hE : ReservationsEnd Θ) (hdd : DDSound Θ.ks.toK) (hB : Bi
       have next : ∀ {b : Nat} {d : Demand Θ} {st st' : Shared} {o : Obs} {w : Edge × Option LVal}, KInvCA st.S → IdsBound st.S → Succ b d st o w st' → KInvCA st'.S ∧ IdsBound st'.S := fun hk hb hs =>
         ⟨lrun_kInvCA hdd (succ_trace hs).restricted.run hk, succ_idsBound hdd hk hs hb⟩
       cases hs with
-      | release x ends takes got hs => obtain ⟨g₁, g₂⟩ := next hk₁ hb₁ hs; exact ⟨g₁, g₂, he.trans (succ_extends hs), (Warranted.release hE hk₁ (hB₁ he) h₁).2 g₁ hs⟩
-      | derive y takes got hs => obtain ⟨g₁, g₂⟩ := next hk₁ hb₁ hs; exact ⟨g₁, g₂, he.trans (succ_extends hs), (Warranted.derive hk₁ hb₁ (hB₁ he) h₁).2 g₁ hs⟩
+      | release x ends takes got hs => obtain ⟨g₁, g₂⟩ := next hk₁ hb₁ hs; exact ⟨g₁, g₂, he.trans (succ_extends hs), (Warranted.release hdd hE hk₁ (hB₁ he) h₁).2 g₁ hs⟩
+      | derive y takes got hs => obtain ⟨g₁, g₂⟩ := next hk₁ hb₁ hs; exact ⟨g₁, g₂, he.trans (succ_extends hs), (Warranted.derive hdd hk₁ hb₁ (hB₁ he) h₁).2 g₁ hs⟩
       | launch got ps left hps hs =>
         obtain ⟨g₁, g₂⟩ := next hk₁ hb₁ hs
         have h₁ : Warranted Θ _ c f s vs kept [] [] got := h₁
@@ -321,19 +330,12 @@ theorem suite_legal (hE : ReservationsEnd Θ) (hdd : DDSound Θ.ks.toK) (hB : Bi
         cases i with
         | before ends takes got =>
           have h₁ : Warranted Θ _ c f s vs kept ends takes got := h₁
-          refine h₁.foreign hk₁ g₁ (hB₁ he) hL hs hac hcf fun b q x e hx => hP b q x e ?_
-          rcases List.mem_append.1 hx with hx | hx
-          · obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hx; exact (acquired_outstanding.2 (h₁.casting.due z hz)).secluded h₁.casting.frame
-          · rcases List.mem_append.1 hx with hx | hx
-            · obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hx; exact (acquired_outstanding.2 (h₁.casting.yields z hz)).secluded h₁.casting.frame
-            · obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hx; exact (h₁.casting.acquired z hz).secluded h₁.casting.frame
+          exact h₁.foreign hk₁ g₁ (hB₁ he) hL hs hac hcf hP
         | after left =>
           obtain ⟨t₁, t₂⟩ := h₁
-          refine ⟨(top_same (foreign_stack hk₁ hs (Ne.symm hac) (List.ne_nil_of_mem t₂.frame)) t₂.frame).trans t₁, casting_foreign hk₁ g₁ hs hac (fun b q x e hx => hP b q x e ?_) t₂⟩
-          simp only [List.map_nil, List.nil_append] at hx
-          obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hx; exact (t₂.acquired z hz).secluded t₂.frame
+          exact ⟨(top_same (foreign_stack hk₁ hs (Ne.symm hac) (List.ne_nil_of_mem t₂.frame)) t₂.frame).trans t₁, casting_foreign hk₁ g₁ hs hac (by simpa [Itinerary.names] using hP) t₂⟩
   obtain ⟨g₁, g₂, he, g₃⟩ := key
-  exact ⟨g₁, g₃, fun d hd => g₃ |> fun h => Itinerary.legal hE g₁ g₂ ⟨hB.locals, hB.roots, hB.distinct, fun U hU => hB.types U (he.trans hU)⟩ h hd⟩
+  exact ⟨g₁, g₃, fun d hd => g₃ |> fun h => Itinerary.legal hdd hE g₁ g₂ ⟨hB.locals, hB.roots, hB.distinct, fun U hU => hB.types U (he.trans hU)⟩ h hd⟩
 
 end
 

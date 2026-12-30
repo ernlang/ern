@@ -20,9 +20,9 @@ variable {Θ : Contracts}
 /-- The place `p` is a part of a root that the frame `f` owns itself (S1 §40, §41). -/
 def AtHome (S : SC) (f p : Nat) : Prop := ∃ (r : Nat) (pl : Place), partOf S.P p r ∧ S.P[r]? = some pl ∧ pl.owner = .frame f
 
-/-- **The creator has finished its protocol and is ready for its C4 or C5** (B7.3, steps 1 to 3; B7.4), with no lock registered. Each yielded authority is a reservation that it has kept, or a fresh O1 from a provider that is not yielded; it covers no leaf of a source. Each value is in the storage of the frame, moves alone, is ordinary, and a provider of the frame has its own mode on it. -/
+/-- **The creator has finished its protocol and is ready for its C4 or C5** (B7.3, steps 1 to 3; B7.4). Each yielded authority is a reservation that it has kept, or a fresh O1 from a provider that is not yielded; it covers no leaf of a source. Each value is in the storage of the frame, moves alone, is ordinary, and a provider of the frame has its own mode on it. -/
 structure Consigned (Θ : Contracts) (st : Shared) (c f : Nat) (ps : List Nat) (s : UnitShape) (vs : List (Nat × Nat × Nat)) (kept : List (Nat × Nat)) (got : List (Nat × Nat × Mode)) : Prop where
-  quiet : st.L = ⟨[], []⟩
+  quiet : Lockless Θ st vs
   top : (st.S.view c).top = f
   casting : Casting st c f [] [] kept got
   yields : ∀ p ∈ ps, (∃ x ∈ kept, x.1 = p ∧ ∀ v ∈ vs, ∀ l ∈ region st.S x.2, l ∉ region st.S v.2.1) ∨
@@ -149,7 +149,7 @@ theorem origin_foreign {b t p : Nat} {m : Mode} (hk : KInvCA st.S) (hk' : KInvCA
   rw [hanc, List.find?_cons, show decide (st'.S.flat.Active b) = true from decide_eq_true ⟨u, hu, ua⟩]
 
 /-- **A step of another context keeps the creator ready** (B7.2.5; B7.4), and the content of each source. The interference that is excluded is an O5 on what the protocol has reserved, and a second capability on a `Confined` leaf. -/
-theorem consigned_foreign (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hL' : st'.L = ⟨[], []⟩) (hs : Succ a d st o w st') (hac : a ≠ c) (hcf : ConfinedOnce Θ.ks st) (hP4 : ∀ b q x, d = .depend b q x → x ∉ kept.map (·.1) ++ got.map (·.1))
+theorem consigned_foreign (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hL' : Lockless Θ st' vs) (hs : Succ a d st o w st') (hac : a ≠ c) (hcf : ConfinedOnce Θ.ks st) (hP4 : ∀ b q x, d = .depend b q x → x ∉ kept.map (·.1) ++ got.map (·.1))
     (hB : Billed Θ st.S.P c s vs) (h : Consigned Θ st c f ps s vs kept got) : Consigned Θ st' c f ps s vs kept got ∧ ∀ v ∈ vs, region st'.S v.2.1 = region st.S v.2.1 ∧ ∀ l ∈ region st.S v.2.1, st'.V l = st.V l := by
   have hL := h.quiet
   have hf := h.casting.frame
@@ -158,7 +158,7 @@ theorem consigned_foreign (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hL' : st'.L =
   have hreg : ∀ {p}, p < st.S.P.length → region st'.S p = region st.S p := fun hp => he.region_eq hp
   have key : ∀ v ∈ vs, (Cargo Θ.ks.toK st'.S v.2.1 ∧ (∃ a, Swayed st'.S c f [] a v.2.1) ∧ AtHome st'.S f v.2.1 ∧ ∀ l ∈ region st'.S v.2.1, Ordinary Θ l ∧ Θ.ks.SharedDiscipline l ≠ some .synchronized) ∧ region st'.S v.2.1 = region st.S v.2.1 ∧ ∀ l ∈ region st.S v.2.1, st'.V l = st.V l := fun v hv => by
     obtain ⟨h₁, ⟨b, h₂⟩, h₃, h₄⟩ := h.values v hv
-    obtain ⟨g₁, g₂, g₃, g₄, g₅⟩ := value_foreign hk hk' hL hL' hs hac hcf hf hC.frame h₁ h₂ nofun h₃ h₄
+    obtain ⟨g₁, g₂, g₃, g₄, g₅⟩ := value_foreign hk hk' (hL.empty hv) (hL'.empty hv) hs hac hcf hf hC.frame h₁ h₂ nofun h₃ h₄
     exact ⟨⟨g₁, ⟨b, g₂⟩, g₃, g₄⟩, g₅⟩
   have hlt : ∀ v ∈ vs, v.2.1 < st.S.P.length := fun v hv => (h.values v hv).1.usable.lt
   refine ⟨⟨hL', (top_same (foreign_stack hk hs (Ne.symm hac) (List.ne_nil_of_mem hf)) hf).trans h.top, hC, fun p hp => ?_, fun v hv => (key v hv).1, fun v hv => ?_, ?_⟩, fun v hv => (key v hv).2⟩
@@ -215,9 +215,9 @@ inductive Raised (Q : Shared → Nat → Demand Θ → Shared → Prop) (c : Nat
   | nil (σ : Shared × Nursery) : Raised Q c vs σ [] σ
   | snoc {σ σ' σ'' : Shared × Nursery} {h : List (Venture Θ)} {e : Venture Θ} : Raised Q c vs σ h σ' → Raising Q c vs σ' e σ'' → Raised Q c vs σ (h ++ [e]) σ''
 
-/-- What the others respect while a construction runs: no O5 on what the protocol has reserved (B7.2.5), at most one context with a capability on each `Confined` leaf (B7.22), and no lock is registered. An accepted program gives these three facts at each of its prefixes. -/
-def Tactful (Θ : Contracts) (kept : List (Nat × Nat)) (got : List (Nat × Nat × Mode)) (st : Shared) (_a : Nat) (d : Demand Θ) (st' : Shared) : Prop :=
-  ConfinedOnce Θ.ks st ∧ st'.L = ⟨[], []⟩ ∧ ∀ b q x, d = .depend b q x → x ∉ kept.map (·.1) ++ got.map (·.1)
+/-- What the others respect while a construction runs: no O5 on what the protocol has reserved (B7.2.5), at most one context with a capability on each `Confined` leaf (B7.22), and no lock is registered if a value is transferred. An accepted program gives these three facts at each of its prefixes. -/
+def Tactful (Θ : Contracts) (vs : List (Nat × Nat × Nat)) (kept : List (Nat × Nat)) (got : List (Nat × Nat × Mode)) (st : Shared) (_a : Nat) (d : Demand Θ) (st' : Shared) : Prop :=
+  ConfinedOnce Θ.ks st ∧ Lockless Θ st' vs ∧ ∀ b q x, d = .depend b q x → x ∉ kept.map (·.1) ++ got.map (·.1)
 
 /-- What the private side has written is what the sources still have: the copies are faithful until the publication. -/
 def Verbatim (vs : List (Nat × Nat × Nat)) (σ : Shared × Nursery) : Prop := ∀ e ∈ σ.2.wrote, e.1 ∈ vs ∧ e.2.1 ∈ region σ.1.S e.1.2.1 ∧ σ.1.V e.2.1 = e.2.2
@@ -226,7 +226,7 @@ section
 variable {c f : Nat} {ps : List Nat} {s : UnitShape} {vs : List (Nat × Nat × Nat)} {kept : List (Nat × Nat)} {got : List (Nat × Nat × Mode)} {σ σ' : Shared × Nursery}
 
 /-- **The relation between the private side and the public state goes through every interleaving** (OB-C09; B8.3): the creator stays ready, no source is consumed, and the copies stay faithful. -/
-theorem raising_kept (hB : Billed Θ σ.1.S.P c s vs) {h : List (Venture Θ)} (hdd : DDSound Θ.ks.toK) (hr : Raised (Tactful Θ kept got) c vs σ h σ') (hk : KInvCA σ.1.S) (hC : Consigned Θ σ.1 c f ps s vs kept got) (hF : Verbatim vs σ) :
+theorem raising_kept (hB : Billed Θ σ.1.S.P c s vs) {h : List (Venture Θ)} (hdd : DDSound Θ.ks.toK) (hr : Raised (Tactful Θ vs kept got) c vs σ h σ') (hk : KInvCA σ.1.S) (hC : Consigned Θ σ.1 c f ps s vs kept got) (hF : Verbatim vs σ) :
     KInvCA σ'.1.S ∧ Consigned Θ σ'.1 c f ps s vs kept got ∧ Verbatim vs σ' ∧ Extends σ.1.S.P σ'.1.S.P := by
   induction hr with
   | nil => exact ⟨hk, hC, hF, .refl _⟩
@@ -271,7 +271,7 @@ theorem raising_public {Q : Shared → Nat → Demand Θ → Shared → Prop} {h
     | other st st' n a d o w hac hs hQ => exact ⟨by simpa [Venture.public?] using h₁.snoc hac hs, new, h₂⟩
 
 /-- **The publication is a single legal C5, in the public state that is reached** (OB-C09; B7.5; B7.8; B8.3), whatever the interleaving since the start of the construction. If each leaf of each source has been copied, the new frame receives at each leaf what the private side has written there; the leaves of the sources are `Moved` only then. The registries and the contents of the others do not change, and exactly one context is born. -/
-theorem raising_publishes (hB : Billed Θ σ.1.S.P c s vs) (hdd : DDSound Θ.ks.toK) {h : List (Venture Θ)} (hr : Raised (Tactful Θ kept got) c vs σ h σ') (hk : KInvCA σ.1.S) (hC : Consigned Θ σ.1 c f ps s vs kept got) (hF : Verbatim vs σ)
+theorem raising_publishes (hB : Billed Θ σ.1.S.P c s vs) (hdd : DDSound Θ.ks.toK) {h : List (Venture Θ)} (hr : Raised (Tactful Θ vs kept got) c vs σ h σ') (hk : KInvCA σ.1.S) (hC : Consigned Θ σ.1 c f ps s vs kept got) (hF : Verbatim vs σ)
     (hfull : ∀ v ∈ vs, ∀ l ∈ region σ'.1.S v.2.1, ∃ x, (v, l, x) ∈ σ'.2.wrote) :
     Legal c (.launch ps s vs : Demand Θ) σ'.1 ∧ ∀ {st' : Shared} {o : Obs} {w : Edge × Option LVal}, Succ c (.launch ps s vs : Demand Θ) σ'.1 o w st' →
       st'.L = σ'.1.L ∧ st'.S.C.length = σ'.1.S.C.length + 1 ∧
