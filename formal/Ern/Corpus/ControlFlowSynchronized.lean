@@ -19,7 +19,7 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
 /-- The state of the kernel and of the registries. -/
 abbrev Kern := SC × SyncReg × ArenaReg
 
-/-- **The named protocol** (B1.4.6–8; S2 C35, C52): the first registered lock records an active grant that a frame of the context holds; before any registration, the construction is done under the exclusive right. -/
+/-- **The named protocol** (B1.4.6–8; S2 C35, C52): the first registered lock records an active grant that a frame of the context holds. While no lock is registered, the protocol asks for nothing: the construction of the lock and of `x` happens then. -/
 def Held (st : Kern) (c : Nat) : Prop := st.2.1 = [] ∨ OptP ((st.2.1[0]?).bind (·.grant)) (fun g => OptP (st.1.A[g]?) (fun a => a.active = true ∧ ∃ f ∈ st.1.stk c, a.holder = .frame f) False) False
 
 instance (st : Kern) (c : Nat) : Decidable (Held st c) := by unfold Held; infer_instance

@@ -235,6 +235,14 @@ theorem acts_rights {S : SC} {d : Demand Θ} {l : Nat} (hlt : l < S.P.length) (h
     exact ⟨_, List.mem_map_of_mem hw, placing_region hlt hlf hl⟩
   | _ => exact hl.elim
 
+/-- The same for a request that creates no context, whatever the leaf is: only a creation acts on the leaves that it makes. -/
+theorem acts_rights_plain {S : SC} {d : Demand Θ} {l : Nat} (hn : ∀ ps s vs, d ≠ .launch ps s vs) (hl : ActsOn S d l) : ∃ x ∈ d.rights, l ∈ region S x.1 := by
+  cases d with
+  | transfer a src a' dst => exact hl.elim (fun h => ⟨(src, .modify), .head _, h⟩) fun h => ⟨(dst, .modify), .tail _ (.head _), h⟩
+  | write | store | rmw | cas | endV | pin | install => exact ⟨_, .head _, hl⟩
+  | launch ps s vs => exact absurd rfl (hn ps s vs)
+  | _ => exact hl.elim
+
 /-- **The needs cover each right that the request requires** (B3.2.2; B4.6.2, "Witness completeness"), with its mode, whether it is legal or not: they are read on the
 plan, and the kernel looks for a provider only afterwards. For an O3, the need is that of the holder of the released authority, or of the grant that an unlock ends. -/
 theorem needs_cover {env : Env} {k : Ask Θ X} {d : Demand Θ} {ns : List Need} (hr : k.request env = some (.core d)) (hn : k.needs env = some ns) :

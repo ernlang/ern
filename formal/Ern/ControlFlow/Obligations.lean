@@ -1339,7 +1339,7 @@ Each row keeps its duty and its receivers.
 ### B6.15.1 and B6.15.2
 
 * B6.15.1: the instances of one code are apart, and the sharing of the code says nothing of the environments. In the test modules: `shared_environment`, `confined_leaf`, `write_classes`. The structural eligibility: `Eligibility`, declared; the rights: `Lending`; the transmission of each one:
-  `Launch`. A creation selects its function by a name or by a value, as a call does (`Program.launching`, `Dom.Tasked`); each accepted program of the test modules creates by a name, and a value that is moved to a task and invoked there is in `shared_environment` only.
+  `Launch`. A creation selects its function by a name or by a value, as a call does (`Program.launching`, `Tasked`); each accepted program of the test modules creates by a name, and a value that is moved to a task and invoked there is in `shared_environment` only.
 * B6.15.2, the eight families, each with its carrier: the actual captures (`Callable.exported`), the footprints (`Projected`), the held and the exercisable rights (`spawned_view`, `spawned_exercises`), the owners and the holders (`Trailed`, `launch_ferries`), the anchors and the dependencies
   (`Available`, `spawn_anchored`), the duties (`launch_duty`), the effects of a prefix (`Task.gives`), the transmission and the restitution (`Loaned`).
 * C6 has no implicit synchronization and no wait: `call_exit_effect`. Rest: the scopes of EX-04, EX-14, EX-16, EX-22 and EX-23.
@@ -1350,7 +1350,9 @@ Each row keeps its duty and its receivers.
   inactive record: `recovery_unordered`, `recovery_ordered` for the order, `controller_closed` for the encapsulation, `recover_effect` for the rights. The acquisition that gives this empty grant is a step of the kernel only: no request of a plan designates its place.
 * **B7.33** (A-3, B-05). At an O4: `Unlent`, with the suspended frames. At the start of each C5 transfer: `Lending`, and the frames of the creator after the actual yields (`Lending.unmasked`). In the test modules: `empty_kept`, `empty_lent`, `owner_stays`, `suspended_holder`, `retained`, `kept_or_yielded`, and
   the pairs of `F9.1`. The storage is that which the transferred parts own, transitively (`owned_exact`): a container that stays keeps its own.
-* The two other sites, B1.3 and B3.5.5, are in the entries `B1-R07` and L1 to L3.
+* **B1.3** (HC-03). A successful C8 relies on the completion and does not use it up: `joinIface_laws` and `join_repeat` at the kernel; in the test modules, `observations` (a live and an unknown target, two observers, repeated successes, each with its edge) and `observers_unordered` (no order between the
+  observers). The consumption of a library receiver is at its own layer: `twice_refused`, and the terminator of `handled_accepted`.
+* **B3.5.5** (HC-04, A-1, with A-2 and B-08–09): the lines L2 and L3. In the test modules: `occurrences_collide` with `both_orders_accepted`, `transfer_within`.
 
 ### What stays open after B7
 
@@ -1360,7 +1362,7 @@ Each row keeps its duty and its receivers.
 * EX-03, EX-04, EX-14, EX-16, EX-22 and EX-23.
 * The rights that a split would give without a place: no form of this model has them, and none is chosen.
 * The families of contexts without a static bound; the affectation of the contexts to physical workers.
-* An accepted program that creates a context by a callable value (`Dom.Tasked` has the rule); an accepted program with a declared `trap` beside other contexts. For the second one, `concurrent_stop` is general, and `trap_declared`, in the test modules, refuses the terms that are silent.
+* An accepted program that creates a context by a callable value (`Tasked` has the rule); an accepted program with a declared `trap` beside other contexts. For the second one, `concurrent_stop` is general, and `trap_declared`, in the test modules, refuses the terms that are silent.
 * **Restriction of the fragment**: `boarding_legal` and `suite_legal` are for values in the frame that creates, of ordinary leaves, without a registered lock; the acceptance has no such restriction.
 
 ## Other open parts of B2
@@ -1591,10 +1593,17 @@ A parameter is a hypothesis on a contract. It exempts no use from its required c
 ## Cases of Appendix C left for later chapters
 
 * CF-T37, `B5-T15`: the physical budget, the guard and the diagnostic, the realization. HC-14: B8. None is exercised here.
+* HC-09, and the other rows `HC` that no entry names: the reference validation (Part X). HC-05: `peeking_refused`, `asking_accepted`. HC-08: `write_classes`. HC-01 and HC-03: the sites of D.8.4.
+* CF-T15: `nested_refused`, `direct_runs`. CF-T18: `ended_grant`. CF-T22: `owner_first`, `witness_blocks`. CF-T31, CF-T32, CF-T60: `forgotten_reservation`, `private_states`. CF-T33: `pinned_local`. CF-T34: `parent_ended`. CF-T35: `signal_and_wait`. CF-T38: `launch_alone`, `batch_short`.
+* The composite creation of B5.8.2, cut by cut: `direct_runs` (arguments), `batch_short` and `cancelled_aborts` (admission and selected cancellation), `private_states` (destinations, sources, publication), `launch_runs` (success before the first step of the created context), `cut_construction` (`trap`).
+* The concurrent parts of the rows of B5: `B5-T10`, an action that waits for a task (`task_rest`, `cancelled_completes`); `B5-T14`, `task_trap`; `B5-T18`, a request that races with a creation (`cancelled_late`, `cancelled_forwards`) or with a pin (`pinned_local`); `B5-T19`, an O5 of another context on what a closing ends
+  (`attached_late`, `anchor_height`) and a pin (`pinned_local`). An accepted program with such an O5 is not exercised.
+* B-07: the resumption after the end of another context, in accepted programs: `launch_runs`, `loan_runs`, `handled_waits`. Its other points are in the test modules since B1.
+* The parts of B-05 and A-3: the site B7.33 of D.8.4. B6.15.1–2: their entry.
 * CF-T28 to CF-T30: a future protocol of the suspended computations (B6.15.3). None is exercised here.
 * The identity, the generation and the rights of administration of a handle (B-11, CF-T45): Specification 8. The test modules give a handle its rank in the registry only.
 * CF-T50, the refinement of a placement: B8.
-* CF-T36, CF-T46: the events of the attempts and of the lock are those of `reference`. The controllers of a real mutex: OB-C05.
+* CF-T36: `recovery_refused`, `recovery_unordered`, `recovery_ordered`. CF-T46: `observations`, `attempts`, `counter_contended`. The events of the attempts and of the lock are those of `reference`; the controllers of a real mutex: OB-C05.
 * CF-T40, `B4-T24`: a task that survives a call with a right, and that the bound does not declare, is not covered (`undeclared`, `hidden_task`). The notation of this bound: EX-03, EX-21. The verdict `B4-T20`: the computation of the calls.
 * CF-T49: an abandoned duty is refused with any terms (`abandoned_refused`). That a type imposes it: EX-22.
 * CF-T53, B-14: the same bytes for two storages, with and without an order, on one realization (`overlaid`, `reused_bytes`). The physical identities of a target: the realization.
