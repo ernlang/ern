@@ -27,6 +27,8 @@ structure Weave (Θ : Contracts) where
   tasks : Nat → Option (Task Θ Empty) := fun _ => none
   cast : Nat → Option TaskUse := fun _ => none
   owed : Past Θ Empty → Prop := fun _ => True
+  /-- The authorities that the code respects: that of the status of the entry (B4.6.2; B5.9.1). -/
+  dest : List Nat := []
 
 /-- What each prefix owes, on its layers. -/
 def Weave.Due (W : Weave Θ) (L : List (Layer Θ Empty)) : Prop := ∀ h, .entered h ∈ L → W.owed h
@@ -45,7 +47,7 @@ abbrev weaving (W : Weave Θ) : Dom Θ Empty where
   cast := W.cast
   due := W.Due
   stops _ _ := False
-  guard _ _ _ _ := True
+  guard k Rs c pt := ∀ r ∈ W.dest, Disciplined r (pt.st.S.view c) pt.env k Rs
 
 /-- A fact on the history and the point that the interference keeps. -/
 structure Sure (W : Weave Θ) where
@@ -110,8 +112,11 @@ def Asks (W : Weave Θ) (m : Mach) (P : Sure W) (h : Head Θ Empty) (x : Option 
   ∀ l pt, W.owed l → P.holds l pt → ∃ d, h.request pt.env = some (.core d) ∧ Legal W.ctx d pt.st ∧ Covered Θ pt.st.S d ∧
     ∀ o w st', Adm m d pt.st o → Succ W.ctx d pt.st o w st' → w.1 = .normal ∧ W.owed (l ++ [Rec.of W.ctx d o pt.st st']) ∧ Q.holds (l ++ [Rec.of W.ctx d o pt.st st']) ⟨bind pt.env x w.2, pt.pay, st'⟩
 
-theorem Weft.op {h : Head Θ Empty} {x : Option Nat} (H : Asks W m P h x (Q none)) : Weft W m b ds P (.op h x .skip .skip) Q := fun A hf => by
-  refine .core (O := []) (O' := []) (post := fun | .normal => some (under W b ds (Q none)) | .casFailure => none) (kept _) (fun _ => ⟨?_, ?_, ⟨[], fun _ _ _ => trivial⟩⟩) (fun B hB => by cases hB; exact ⟨kept _, outs_at hf.1⟩) nofun
+/-- What is asked respects the reserved authorities, with routes that are fixed for the whole fact (B4.6.2). -/
+def Minds (W : Weave Θ) (P : Sure W) (k : Ask Θ Empty) : Prop := ∃ Rs, ∀ l pt, P.holds l pt → ∀ r ∈ W.dest, Disciplined r (pt.st.S.view W.ctx) pt.env k Rs
+
+theorem Weft.op {h : Head Θ Empty} {x : Option Nat} (H : Asks W m P h x (Q none)) (hm : Minds W P (.head h)) : Weft W m b ds P (.op h x .skip .skip) Q := fun A hf => by
+  refine .core (O := []) (O' := []) (post := fun | .normal => some (under W b ds (Q none)) | .casFailure => none) (kept _) (fun _ => ⟨?_, ?_, let ⟨Rs, h⟩ := hm; ⟨Rs, fun _ pt ⟨l, _, _, hp⟩ => h l pt hp⟩⟩) (fun B hB => by cases hB; exact ⟨kept _, outs_at hf.1⟩) nofun
   · rintro L pt ⟨l, hL, ho, hp⟩
     obtain ⟨d, h₁, h₂, -, h₃⟩ := H l pt ho hp
     refine ⟨d, h₁, h₂, fun o w st' hd hs => ?_⟩
@@ -163,9 +168,9 @@ def Sending (W : Weave Θ) (m : Mach) (P : Sure W) (cl : Call) (x : Option Nat) 
   K.pact.pre (K.param W.ctx t pt.st) W.ctx t pt.st ∧ ∀ F : Func Θ Empty, F.sig = K.pact.sig → F.Formed → Legal W.ctx (F.departs t) pt.st ∧ ∀ o w st', Adm m (F.departs t) pt.st o → Succ W.ctx (F.departs t) pt.st o w st' →
     W.cast pt.st.S.C.length = some ⟨f, W.ctx, t, pt.st⟩ → W.owed (l ++ [Rec.of W.ctx (F.departs t) o pt.st st']) ∧ Q.holds (l ++ [Rec.of W.ctx (F.departs t) o pt.st st']) ⟨bind pt.env x w.2, pt.pay, st'⟩
 
-theorem Weft.launch {cl : Call} {x : Option Nat} (H : Sending W m P cl x (Q none)) : Weft W m b ds P (.launch cl x) Q := fun A hf => by
+theorem Weft.launch {cl : Call} {x : Option Nat} (H : Sending W m P cl x (Q none)) (hm : ∀ f K, cl.fn = .code f → W.tasks f = some K → ∀ F : Func Θ Empty, F.sig = K.pact.sig → Minds W P (.launch cl F)) : Weft W m b ds P (.launch cl x) Q := fun A hf => by
   obtain ⟨f, K, hcl, hK, H⟩ := H
-  refine .launch (B := under W b ds (Q none)) (O := []) (K := K) (kept _) (kept _) (by rw [hcl]; exact hK) (outs_at hf.1) fun _ => ⟨fun L pt ⟨l, hL, ho, hp⟩ => ?_, fun F _ => ⟨[], fun _ _ _ => trivial⟩⟩
+  refine .launch (B := under W b ds (Q none)) (O := []) (K := K) (kept _) (kept _) (by rw [hcl]; exact hK) (outs_at hf.1) fun _ => ⟨fun L pt ⟨l, hL, ho, hp⟩ => ?_, fun F hF => let ⟨Rs, h⟩ := hm f K hcl hK F hF; ⟨Rs, fun _ pt ⟨l, _, _, hp⟩ => h l pt hp⟩⟩
   obtain ⟨t, h₁, h₂, h₃, h₄, h₅⟩ := H l pt ho hp
   refine ⟨t, f, h₁, by rw [hcl]; rfl, hK, h₂, h₃, h₄, fun F hs hF => ?_⟩
   obtain ⟨g₁, g₂⟩ := h₅ F hs hF

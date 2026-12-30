@@ -25,9 +25,12 @@ theorem mem_leaving {O : List (Option Way × Pass)} {w : Option Way} {R : Pass} 
 def Pass.test (R : Pass) (t : Opd) : Option Bool := ((t.eval (look R.env)).bind LVal.one?).bind fun v => if v < 50 then some (decide (v ≠ 0)) else none
 
 /-- An operation of the plan on the data: an awaiting, or a request. -/
-def Loom.ask (G : Loom) (R : Pass) : Head Θf Empty → Option Nat → Option Pass
+def Loom.ask₀ (G : Loom) (R : Pass) : Head Θf Empty → Option Nat → Option Pass
   | .join o, none => G.await R o
   | h, x => G.act R h x
+
+/-- An operation that respects the reserved roles (B4.6.2). -/
+def Loom.ask (G : Loom) (R : Pass) (h : Head Θf Empty) (x : Option Nat) : Option Pass := if G.heeds R h then G.ask₀ R h x else none
 
 /-- **The execution of the plan on the data `Rs`**: the exits that it can take, each with its data. -/
 def Loom.exec (G : Loom) : Nat → Plan Θf Empty → List Pass → Option (List (Option Way × Pass))
@@ -42,7 +45,7 @@ def Loom.exec (G : Loom) : Nat → Plan Θf Empty → List Pass → Option (List
     | .exit w none => some (Rs.map (some w, ·))
     | .edge _ _ q => G.exec n q Rs
     | .launch cl x => match cl.fn with
-      | .code f => if (G.errands f).isSome = true then (G.hints.find? fun H => decide (H.site = cl.site)).bind fun H => (eachOne (G.send · cl x H) Rs).map (·.map (none, ·)) else none
+      | .code f => if (G.errands f).isSome = true ∧ (G.dest = [] ∨ Rs.length ≤ 1) then (G.hints.find? fun H => decide (H.site = cl.site)).bind fun H => (eachOne (G.send · cl x H) Rs).map (·.map (none, ·)) else none
       | _ => none
     | _ => none
 
@@ -81,8 +84,19 @@ theorem sending_any {Rs Rs' : List Pass} {cl : Call} {x : Option Nat} {f : Nat} 
 theorem Loom.ask_sound {R R' : Pass} {h : Head Θf Empty} {x : Option Nat} (ha : G.ask R h x = some R') : Asks W m (G.fact U r hT R) (onHead (LVal.on r) h) x (G.fact U r hT R') := by
   unfold Loom.ask at ha
   split at ha
-  · exact Loom.await_sound ha
-  · exact Loom.act_sound ha
+  · unfold Loom.ask₀ at ha
+    split at ha
+    · exact Loom.await_sound ha
+    · exact Loom.act_sound ha
+  · cases ha
+
+/-- What such an operation asks respects the reserved authorities at each point of the data (B4.6.2). -/
+theorem Loom.ask_minds {Rs : List Pass} {h : Head Θf Empty} {x : Option Nat} (H : ∀ R ∈ Rs, ∃ R', G.ask R h x = some R') : Minds W (G.facts U r hT Rs) (.head (onHead (LVal.on r) h)) := ⟨routesFor h, fun l pt ⟨R, hR, hp⟩ => by
+  obtain ⟨R', ha⟩ := H R hR
+  unfold Loom.ask at ha
+  split at ha
+  · rename_i hh; exact hh.sound hp
+  · cases ha⟩
 
 /-- **The execution on the data is that of the plan that is executed**: the judgment derives it, with the facts of its exits. -/
 theorem Loom.exec_sound : ∀ (n : Nat) {p : Plan Θf Empty} {Rs : List Pass} {O : List (Option Way × Pass)} {ds : List Straight.Opened}, G.exec n p Rs = some O →
@@ -97,7 +111,7 @@ theorem Loom.exec_sound : ∀ (n : Nat) {p : Plan Θf Empty} {Rs : List Pass} {O
       cases q <;> first | (cases h; done) | skip
       obtain ⟨Rs', h₁, e⟩ := Option.map_eq_some_iff.1 h
       cases e
-      refine .op (asks_any fun R hR => ?_)
+      refine .op (asks_any fun R hR => ?_) (Loom.ask_minds fun R hR => let ⟨R', _, e⟩ := (eachOne_some h₁).2 R hR; ⟨R', e⟩)
       obtain ⟨R', hR', e⟩ := (eachOne_some h₁).2 R hR
       exact ⟨R', normal hR', Loom.ask_sound e⟩
     | seq p q =>
@@ -162,13 +176,28 @@ theorem Loom.exec_sound : ∀ (n : Nat) {p : Plan Θf Empty} {Rs : List Pass} {O
       · rename_i f hf
         split at h
         · rename_i hK
+          obtain ⟨hK, hone⟩ := hK
           obtain ⟨K, hK⟩ := Option.isSome_iff_exists.1 hK
           obtain ⟨H, -, h⟩ := Option.bind_eq_some_iff.1 h
           obtain ⟨Rs', h₁, e⟩ := Option.map_eq_some_iff.1 h
           cases e
-          refine .launch (sending_any (f := f) (K := K.task) (by show onCallee _ cl.fn = _; rw [hf]; rfl) (hT.tasks.2.2 f K hK) fun R hR => ?_)
-          obtain ⟨R', hR', e⟩ := (eachOne_some h₁).2 R hR
-          exact ⟨R', normal hR', Loom.send_sound e⟩
+          refine .launch (sending_any (f := f) (K := K.task) (by show onCallee _ cl.fn = _; rw [hf]; rfl) (hT.tasks.2.2 f K hK) fun R hR => ?_) fun f' K' hf' hK' F hF => ?_
+          · obtain ⟨R', hR', e⟩ := (eachOne_some h₁).2 R hR
+            exact ⟨R', normal hR', Loom.send_sound e⟩
+          · have : f' = f := by
+              have hf' : onCallee (LVal.on r) cl.fn = .code f' := hf'
+              rw [hf] at hf'; exact (Callee.code.inj hf').symm
+            subst this
+            cases hK'.symm.trans (hT.tasks.2.2 f' K hK)
+            have hF : F.sig = K.sig := hF
+            rcases hone with hd | hone
+            · exact ⟨[], fun _ _ _ d hd' => by rw [hT.dest.1, hd] at hd'; cases hd'⟩
+            · match Rs, hone with
+              | [], _ => exact ⟨[], fun _ _ ⟨_, hR, _⟩ => by cases hR⟩
+              | [R], _ =>
+                obtain ⟨R', -, e⟩ := (eachOne_some h₁).2 R (.head _)
+                obtain ⟨n, hn⟩ := Loom.send_heeds (hT := hT) e hf hK hF
+                exact ⟨List.replicate n [], fun l pt ⟨R₁, hR₁, hp⟩ => by cases List.mem_singleton.1 hR₁; exact hn l pt hp⟩
         · cases h
       · cases h
     | _ => cases h

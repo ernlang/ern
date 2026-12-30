@@ -128,6 +128,15 @@ instance decEngagedLends (R : Pass) (t : Entering) : Decidable (kd.lends R t) :=
 
 end Kid
 
+/-- The operands that a launch transfers, with the authorities that they name (B7.3; B7.5). -/
+def _root_.Ern.ControlFlow.Entering.freights (t : Entering) (g : Sig) : List (Nat × Nat) := t.args.filterMap fun v => if g.valued v.1 then v.2.desig? else none
+
+/-- **The launch respects the reserved roles `ds`** (B4.6.2; B5.9.1): none of them is yielded, and the frame exercises another authority, which it holds itself, on each source. -/
+def Kid.heeds (kd : Kid) (R : Pass) (t : Entering) (ds : List Nat) : Prop := ∀ x ∈ ds, x ∉ kd.received ∧ ∀ v ∈ t.freights kd.K.sig, v.1 ≠ x ∧ (v.2 < R.p.P.length ∧ isLeaf R.p.P v.2) ∧
+  ∀ E ∈ endings R.kids.length, (R.p.quit E).holds v.1 ∧ OptP ((R.p.quit E).A[v.1]?) (fun y => y.mode = .modify) False ∧ effective (R.p.quit E).s v.1 v.2 = some .modify
+
+instance decEngagedHeeds (kd : Kid) (R : Pass) (t : Entering) (ds : List Nat) : Decidable (kd.heeds R t ds) := by unfold Kid.heeds; infer_instance
+
 /-- The data after the launch: the yielded roles are of the new context, what it can change is unknown, and the sources `ks` of the values are moved. -/
 def Pass.sending (R : Pass) (kd : Kid) (x : Option Nat) (ks : List Nat) : Pass where
   p := (R.p.give (R.kids.length + 2) kd.received).paint ks []
@@ -142,7 +151,7 @@ def Hint.kid (H : Hint) (K : Errand) : Kid := ⟨K, H.ia, H.iq, H.codes, false�
 def Loom.send (G : Loom) (R : Pass) (cl : Call) (x : Option Nat) (H : Hint) : Option Pass :=
   if G.sent = false ∧ callAll (inside G.n) cl = true ∧ R.kids.length + 1 < 49 then
     match cl.bound (look R.env), cl.fn with
-    | some t, .code f => (G.errands f).bind fun K => if ((H.kid K).finds R t ∧ (H.kid K).offers R ∧ (H.kid K).lends R t) ∧ G.settled (R.sending (H.kid K) x (t.loads K.sig)) then some (R.sending (H.kid K) x (t.loads K.sig)) else none
+    | some t, .code f => (G.errands f).bind fun K => if ((H.kid K).finds R t ∧ (H.kid K).offers R ∧ (H.kid K).lends R t ∧ (H.kid K).heeds R t G.dest) ∧ G.settled (R.sending (H.kid K) x (t.loads K.sig)) then some (R.sending (H.kid K) x (t.loads K.sig)) else none
     | _, _ => none
   else none
 
@@ -612,7 +621,7 @@ theorem Loom.send_sound {m : Mach} {hT : Tends W G U r} {R' : Pass} {cl : Call} 
       obtain ⟨K, hK, hs⟩ := Option.bind_eq_some_iff.1 hs
       split at hs
       · rename_i hcond
-        obtain ⟨⟨hfi, hof, hle⟩, hset'⟩ := hcond
+        obtain ⟨⟨hfi, hof, hle, -⟩, hset'⟩ := hcond
         cases hs
         refine ⟨f, K.task, by show onCallee _ cl.fn = _; rw [hfn]; rfl, hT.tasks.2.2 f K hK, ?_⟩
         rintro l pt ho ⟨hset, E, α, hst⟩
@@ -655,21 +664,21 @@ theorem Loom.send_sound {m : Mach} {hT : Tends W G U r} {R' : Pass} {cl : Call} 
         rw [Pat.give_quit hEn hys] at hAm
         have hAs := hAs.painted hmv (fun v hv => by
           obtain ⟨k, hk', e⟩ := List.mem_map.1 ((hsm v.1).1 (List.mem_map_of_mem hv))
-          rw [← e]; exact ⟨_, by rw [hB]; exact .head _, (hsrc k hk').2.2.2.2⟩) hdm
+          rw [← e]; exact ⟨_, by rw [hB]; exact .head _, (hsrc k hk').2.2.2.2⟩) fun v hv => .inr (hdm v hv)
         have hAm : Among ((R.sending (H.kid K) x (t.loads K.sig)).p.quit E) α r.q kidOf st' U.ctx :=
           hAm.painted hmv (Quiet.succ_kernel (show DDSound Θf.ks.toK from fun _ _ h => h.elim) hk hsu) (storedInv_preserved hk hH.stored.2 hH.stored.1 hsu) hsolo (src := t.loads K.sig) (dst := [])
             (fun k hk₀ hm => (hsrcs k hk₀).1 hm) (fun k hk₀ hm => absurd hm (hnd k hk₀)) (fun k hk₀ => (hsrcs k (hsrc k hk₀).2.1).2 hk₀) nofun
         obtain ⟨p₁, p₂⟩ := hT.plain hG
         have hsk : st'.S.stk U.ctx = pt.st.S.stk U.ctx := by rw [show st'.S.stk U.ctx = st₀.S.stk U.ctx by rw [hSm]; rfl, Fa.stk]; exact ite_eq_left Fa.creator
         have hlv := live_iff_life.1 (live_top hH.live)
-        refine ⟨hT.owed ho ⟨⟨w, hsu⟩, hk, by rw [p₁, p₂]; exact hAs, hle.lending hfi hst hν hF₁ hF₂ hsu hcast (hT.tasks.2.2 f K hK), by rw [hlife, Fa.life _ (by rw [hlv]; nofun)]; exact hlv, hst.home hset hT, hst.lone, hst.among.clean, hst.grown, hH.known, fun e => by rw [hG] at e; cases e⟩, hset', E, α, ?_⟩
+        refine ⟨hT.owed ho ⟨⟨w, hsu⟩, hk, by rw [p₁, p₂]; exact hAs, hle.lending hfi hst hν hF₁ hF₂ hsu hcast (hT.tasks.2.2 f K hK), by rw [hlife, Fa.life _ (by rw [hlv]; nofun)]; exact hlv, hst.home hset hT, hst.lone, hst.among.clean, hst.grown.1, hH.known, fun e => by rw [hG] at e; cases e⟩, hset', E, α, ?_⟩
         have hlA : (R.sending (H.kid K) x (t.loads K.sig)).p.A.length = R.p.A.length := Pat.give_len
         obtain ⟨n₁, n₂⟩ := env_next (x := x) (v := some (.data [R.kids.length + 1])) (α' := α) (n' := (R.sending (H.kid K) x (t.loads K.sig)).p.A.length) hst.env hst.inside (fun _ _ => rfl) (Nat.le_of_eq hlA.symm) fun u hu => by cases hu; rfl
         refine ⟨hst.pay, ⟨hst.lits.1, by rw [hlA]; exact hst.lits.2⟩, hAm, fun k hk' hlf => ?_, ?_, n₂, fun j hj => hst.few j (by
           have : (R.sending (H.kid K) x (t.loads K.sig)).kids.length = R.kids.length + 1 := by show (R.kids ++ [_]).length = _; simp
           omega), fun j kd hj => ?_, fun _ => ⟨by
           show _ = 1 + (R.kids ++ [_]).length
-          rw [hlenC, hcnt]; simp; omega, hc0⟩, fun g hg => by rw [← hst.lone g hg]; exact hsk, fun hG i j hij hj => hst.mono hG i j hij (hlA ▸ hj), Nat.le_trans hst.grown (succ_extends hsu).len⟩
+          rw [hlenC, hcnt]; simp; omega, hc0⟩, fun g hg => by rw [← hst.lone g hg]; exact hsk, fun hG i j hij hj => hst.mono hG i j hij (hlA ▸ hj), hst.grown.next hsu⟩
         · -- the contents
           have hco := hst.contents k hk' hlf
           rw [Pass.fills_at (R := R) hk'] at hco
@@ -717,6 +726,102 @@ theorem Loom.send_sound {m : Mach} {hT : Tends W G U r} {R' : Pass} {cl : Call} 
             have hkid : pt.st.S.C.length = kidOf R.kids.length := by unfold kidOf; omega
             refine ⟨⟨f, U.ctx, t.on ⟨α, r.q, r.v⟩, pt.st⟩, by rw [hT.tasks.2.1, ← hkid]; exact hcast, hkid, by rw [hT.tasks.1]; exact hT.tasks.2.2 f K hK, ⟨fun t' ht' => sQ t' (hle.2.2.2.2.1.1 t' ht'), fun t' _ v _ => sV v, by rw [lent_on, ← hle.1.2]⟩, by rw [← hkid, hlife, Fa.fresh]; nofun, ?_, fun e => by cases e⟩
             rw [← hkid, hlife, Fa.fresh, hEn]; exact ⟨nofun, nofun⟩
+      · cases hs
+    · cases hs
+  · cases hs
+
+theorem declared_bare {env : Env} : ∀ ns : List Need, declared env ns (List.replicate ns.length []) = some (ns.map (⟨·, []⟩))
+  | [] => rfl
+  | n :: ns => by
+    show (routeOf env []).bind (fun R => (declared env ns (List.replicate ns.length [])).map (⟨n, R⟩ :: ·)) = _
+    rw [declared_bare ns]; rfl
+
+theorem moves_freights {F : Func Θf Empty} {g : Sig} (hs : F.sig = g) : (F.moves t).map (fun v => (v.1, v.2.1)) = t.freights g := by
+  subst hs
+  unfold Func.moves Entering.freights
+  rw [List.map_filterMap]
+  refine filterMap_same fun v _ => ?_
+  unfold Sig.valued
+  cases F.sig.params[v.1]? with
+  | none => rfl
+  | some q => simp only [Option.bind_some, Option.any_some]; split <;> cases v.2.desig? <;> rfl
+
+theorem freights_on {g : Sig} {r : Sense} : (t.on r).freights g = (t.freights g).map fun v => (r.a v.1, r.q v.2) := by
+  unfold Entering.freights Entering.on
+  rw [List.filterMap_map, List.map_filterMap]
+  refine filterMap_same fun v _ => ?_
+  show (if g.valued v.1 then (v.2.on r).desig? else none) = _
+  split
+  · obtain ⟨n, v⟩ := v; cases v <;> rfl
+  · rfl
+
+/-- **A launch that respects the reserved roles on the data respects their authorities in the state** (B4.6.2), with one route for each value. -/
+theorem Loom.send_heeds {hT : Tends W G U r} {R' : Pass} {cl : Call} {x : Option Nat} {H : Hint} {f : Nat} {K : Errand} {F : Func Θf Empty} (hs : G.send R cl x H = some R') (hf : cl.fn = .code f) (hK : G.errands f = some K) (hF : F.sig = K.sig) :
+    ∃ n, ∀ l pt, (G.fact U r hT R).holds l pt → ∀ d ∈ W.dest, Disciplined d (pt.st.S.view W.ctx) pt.env (.launch (onCall (LVal.on r) cl) F) (List.replicate n []) := by
+  unfold Loom.send at hs
+  split at hs
+  · rename_i hc
+    obtain ⟨hG, hcl, -⟩ := hc
+    split at hs
+    · rename_i t f' ht hfn
+      cases hf.symm.trans hfn
+      obtain ⟨K', hK', hs⟩ := Option.bind_eq_some_iff.1 hs
+      cases hK.symm.trans hK'
+      split at hs
+      · rename_i hcond
+        obtain ⟨⟨-, -, hle, hhd⟩, -⟩ := hcond
+        refine ⟨(t.freights K.sig).length, fun l pt hp d hd => ?_⟩
+        rw [hT.dest.1] at hd
+        obtain ⟨d, hdg, rfl⟩ := List.mem_map.1 hd
+        obtain ⟨h₁, h₂⟩ := hhd d hdg
+        obtain ⟨-, E, α, hst⟩ := hp
+        have hH := hst.among.here
+        have hE := mem_endings hst.few
+        have hα := hst.lits.1 d (hT.dest.2 d hdg)
+        have hdl : d < R.p.A.length := Nat.lt_of_lt_of_le (hT.dest.2 d hdg) hst.lits.2
+        have hb : (onCall (LVal.on r) cl).bound pt.env = some (t.on ⟨α, r.q, r.v⟩) := by rw [call_agree (fun v hv => (on_agree hst.lits.1 hv).symm) hcl, bound_on hst.env, ht]; rfl
+        have hfr : (F.moves (t.on ⟨α, r.q, r.v⟩)).map (fun v => (v.1, v.2.1)) = (t.freights K.sig).map fun v => (α v.1, r.q v.2) := by rw [moves_freights hF, freights_on]
+        have hn : (Ask.launch (onCall (LVal.on r) cl) F).needs pt.env = some (((t.freights K.sig).map fun v => (α v.1, r.q v.2)).map fun v => .access v.1 [v.2] .modify) := by
+          show ((onCall (LVal.on r) cl).bound pt.env).map _ = _
+          rw [hb, ← hfr, List.map_map]; rfl
+        refine ⟨_, by unfold Ask.uses; rw [hn, Option.bind_some, show List.replicate (t.freights K.sig).length [] = List.replicate (((t.freights K.sig).map fun v => (α v.1, r.q v.2)).map fun v => Need.access v.1 [v.2] .modify).length [] by rw [List.length_map, List.length_map]]; exact declared_bare _,
+          fun dm hdm => ⟨fun u hu => ?_, fun u hu => ?_, fun hc => ?_⟩⟩
+        · obtain ⟨n₁, hu₁, rfl⟩ := List.mem_map.1 hu
+          obtain ⟨n₂, hu₂, rfl⟩ := List.mem_map.1 hu₁
+          obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hu₂
+          obtain ⟨-, ⟨g₁, g₂⟩, g₃⟩ := h₂ v hv
+          obtain ⟨k₁, k₂, k₃⟩ := g₃ E hE
+          obtain ⟨y, hy, ya, yh⟩ := k₁.row
+          rw [hy] at k₂
+          obtain ⟨z, hz, hza, hr⟩ := hH.fit.row _ y k₁.1.1 hy
+          obtain ⟨m₁, -, -, m₄, -⟩ := hr ya
+          rw [yh] at m₄
+          refine ⟨.base (y := z) hz (hza.trans ya) (by rw [m₁, show y.mode = .modify from k₂]; exact Mode.le_refl _) (by rw [hT.ctx]; exact m₄), fun p hp l hl => ?_⟩
+          cases List.mem_singleton.1 hp
+          have hl : l ∈ footprint pt.st.S.P (r.q v.2) := hl
+          rw [footprint_leaf ((hH.fit.leaf (q := v.2) g₁).2 g₂) (hH.fit.lenP v.2 g₁)] at hl
+          cases List.mem_singleton.1 hl
+          show Access.Allows (effective pt.st.S.flat (α v.1) (r.q v.2)) .modify
+          rw [hH.fit.eff_own hH.kernel (.base (m := .modify) hy ya (by rw [show y.mode = .modify from k₂]; exact Mode.le_refl _) yh) k₁.1 g₁, k₃]; exact Mode.le_refl _
+        · obtain ⟨n₁, hu₁, rfl⟩ := List.mem_map.1 hu
+          obtain ⟨n₂, hu₂, rfl⟩ := List.mem_map.1 hu₁
+          obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hu₂
+          obtain ⟨g₀, -, g₃⟩ := h₂ v hv
+          intro hm
+          rw [List.mem_singleton.1 (show r.a d ∈ [α v.1] from hm)] at hα
+          exact g₀ (hH.fit.injA _ (g₃ E hE).1.1.2 _ (by rw [Pat.quit_len]; exact hdl) hα.symm)
+        · have hdm : (((onCall (LVal.on r) cl).bound pt.env).bind fun t => if t.Boards F.sig then some (Req.core (F.departs t)) else none) = some (.core dm) := hdm
+          rw [hb, Option.bind_some] at hdm
+          split at hdm
+          · cases hdm
+            rcases hc with hc | hc
+            · have hc : r.a d ∈ (t.on ⟨α, r.q, r.v⟩).lent F.sig := hc
+              rw [hF, lent_on, show t.lent K.sig = _ from hle.1.2.symm] at hc
+              obtain ⟨i, hi, e⟩ := List.mem_map.1 hc
+              have : i = d := hH.fit.injA i (by rw [Pat.quit_len]; exact (hle.2.1 i hi).1.1.2) d (by rw [Pat.quit_len]; exact hdl) (e.trans hα.symm)
+              exact h₁ (this ▸ hi)
+            · exact hc
+          · cases hdm
       · cases hs
     · cases hs
   · cases hs
@@ -809,7 +914,7 @@ theorem Loom.await_sound {m : Mach} {hT : Tends W G U r} {R' : Pass} {o : Opd} (
         have hEj : E j = true := hu.ended.2 hd
         obtain ⟨e₁, e₂⟩ := hsame E (mem_endings hst.few) hEj
         obtain ⟨p₁, p₂⟩ := hT.plain hG
-        refine ⟨by rw [hw], hT.owed ho ⟨⟨w, hs⟩, hk, by rw [p₁, p₂]; exact Aside.still rfl rfl rfl, trivial, live_iff_life.1 hlv, hst.home hset hT, hst.lone, hst.among.clean, hst.grown, hH.known, fun e => by rw [hG] at e; cases e⟩, hset', E, α, ?_⟩
+        refine ⟨by rw [hw], hT.owed ho ⟨⟨w, hs⟩, hk, by rw [p₁, p₂]; exact Aside.still rfl rfl rfl, trivial, live_iff_life.1 hlv, hst.home hset hT, hst.lone, hst.among.clean, hst.grown.1, hH.known, fun e => by rw [hG] at e; cases e⟩, hset', E, α, ?_⟩
         rw [hw]
         have hlA : (R.awaited j kd).p.A.length = R.p.A.length := Pat.quit_len
         refine ⟨hst.pay, ⟨hst.lits.1, by rw [hlA]; exact hst.lits.2⟩, by rw [e₁]; exact hst.among, by rw [e₂]; exact hst.contents, hst.env, fun t ht => by rw [hlA]; exact hst.inside t ht, fun j' hj' => hst.few j' (by

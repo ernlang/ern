@@ -280,6 +280,7 @@ import Ern.Corpus.ControlFlowDerive
 import Ern.Corpus.ControlFlowDescriptions
 import Ern.Corpus.ControlFlowDesignate
 import Ern.Corpus.ControlFlowDestined
+import Ern.Corpus.ControlFlowDetached
 import Ern.Corpus.ControlFlowDomains
 import Ern.Corpus.ControlFlowDug
 import Ern.Corpus.ControlFlowDuties
@@ -347,6 +348,7 @@ import Ern.Corpus.ControlFlowPlay
 import Ern.Corpus.ControlFlowPlayed
 import Ern.Corpus.ControlFlowPointers
 import Ern.Corpus.ControlFlowPoints
+import Ern.Corpus.ControlFlowPosted
 import Ern.Corpus.ControlFlowPrefixes
 import Ern.Corpus.ControlFlowProtected
 import Ern.Corpus.ControlFlowQuiet

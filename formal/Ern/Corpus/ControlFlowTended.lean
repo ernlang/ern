@@ -58,6 +58,7 @@ structure Tends (W : Weave Θf) (G : Loom) (U : Ground) (r : Sense) : Prop where
   tasks : U.tasks = W.tasks ∧ U.cast = W.cast ∧ ∀ f K, G.errands f = some K → W.tasks f = some K.task
   assoc : ∀ f t s, W.assoc f U.ctx t s
   plain : G.sent = false → G.L = [] ∧ G.Y = []
+  dest : W.dest = G.dest.map r.a ∧ ∀ x ∈ G.dest, x < G.n
   owed : ∀ {l : Past Θf Empty} {d : Demand Θf} {o : Obs} {s s' : Shared}, W.owed l → Own G U ⟨W.tasks, W.cast⟩ r l d o s s' → W.owed (l ++ [Rec.of U.ctx d o s s'])
 
 section
@@ -194,9 +195,9 @@ theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head Θf Empty} {
           have k₁' : ∀ i < R.p.A.length, α' i = α i := fun i hi => k₁ i (by rw [Pat.quit_len]; exact hi)
           obtain ⟨n₁, n₂⟩ := env_next (x := x) (v := M₀.v) hst.env hst.inside k₁' hsz hvin
           rw [hY] at hAs
-          refine ⟨by rw [k₃], hT.owed ho ⟨⟨w, hs⟩, hHere.kernel, hAs, next_orderly hHere hsm.1 hT.still hM, by rw [hlf]; exact live_iff_life.1 (live_top hHere.live), hst.home hset hT, hst.lone, hst.among.clean, hst.grown, hHere.known, fun _ => ⟨by rw [hC], next_fresh hM⟩⟩, hset', E, α', ?_⟩
+          refine ⟨by rw [k₃], hT.owed ho ⟨⟨w, hs⟩, hHere.kernel, hAs, next_orderly hHere hsm.1 hT.still hM, by rw [hlf]; exact live_iff_life.1 (live_top hHere.live), hst.home hset hT, hst.lone, hst.among.clean, hst.grown.1, hHere.known, fun _ => ⟨by rw [hC], next_fresh hM⟩⟩, hset', E, α', ?_⟩
           rw [k₃, e₃]
-          refine ⟨hst.pay, ⟨fun i hi => (k₁' i (Nat.lt_of_lt_of_le hi hst.lits.2)).trans (hst.lits.1 i hi), Nat.le_trans hst.lits.2 hsz⟩, by rw [← e₁]; exact hAm, ?_, n₁, n₂, hst.few, fun j kd hj => ?_, fun hG => ?_, fun f hf => by rw [← hst.lone f hf]; exact hsk, fun hG i j hij hj => ?_, Nat.le_trans hst.grown (succ_extends hs).len⟩
+          refine ⟨hst.pay, ⟨fun i hi => (k₁' i (Nat.lt_of_lt_of_le hi hst.lits.2)).trans (hst.lits.1 i hi), Nat.le_trans hst.lits.2 hsz⟩, by rw [← e₁]; exact hAm, ?_, n₁, n₂, hst.few, fun j kd hj => ?_, fun hG => ?_, fun f hf => by rw [← hst.lone f hf]; exact hsk, fun hG i j hij hj => ?_, hst.grown.next hs⟩
           · have := k₅
             rw [e₁, e₂] at this; exact this
           · obtain ⟨u, hu⟩ := hst.kids j kd hj
@@ -209,7 +210,7 @@ theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head Θf Empty} {
               | false =>
                 unfold Loom.settled at hset
                 rw [ite_eq_right (by rw [hG]; nofun)] at hset
-                exact (hset.2.2.2.1 j (lt_of_getElem? hj) kd hj).1
+                exact (hset.2.2.1 j (lt_of_getElem? hj) kd hj).1
             exact ⟨u, hu.cast, hu.ctx, hu.task, ⟨hu.linked.places, hu.linked.codes, hu.linked.auths.trans (List.map_congr_left fun i hi => (k₁' i (hrec i hi)).symm)⟩, by rw [hlf]; exact hu.known, by rw [hlf]; exact hu.ended, hu.met⟩
           · obtain ⟨c₁, c₂⟩ := hst.count hG
             exact ⟨by rw [hC]; exact c₁, c₂⟩
@@ -226,6 +227,43 @@ theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head Θf Empty} {
       · cases ha
     · cases ha
   · cases ha
+
+/-! ### The reserved authorities (B4.6.2; B5.9.1) -/
+
+/-- The declared routes of a head, whose authorities the frame holds itself: one for each need. -/
+def routesFor : Head Θf Empty → Routes
+  | .value _ _ | .pure _ _ | .join _ | .ext _ _ => []
+  | .transfer _ _ => [[], []]
+  | _ => [[]]
+
+/-- The head respects the reserved roles, by these routes, whichever created contexts have ended. -/
+def Loom.heeds (G : Loom) (R : Pass) (h : Head Θf Empty) : Prop := ∀ x ∈ G.dest, headAll (inside G.n) h = true ∧ match h with
+  | .join _ => True
+  | h => ∀ E ∈ endings R.kids.length, (R.p.quit E).spares R.env h (routesFor h) x
+
+instance decTendedHeeds (G : Loom) (R : Pass) (h : Head Θf Empty) : Decidable (G.heeds R h) := by
+  unfold Loom.heeds
+  refine @List.decidableBAll _ _ (fun x => @instDecidableAnd _ _ _ ?_) _
+  split <;> infer_instance
+
+/-- **A head that respects the reserved roles on the data respects their authorities in the state** (B4.6.2), with the same routes at each point. -/
+theorem Loom.heeds.sound {hT : Tends W G U r} {R : Pass} {h : Head Θf Empty} (hh : G.heeds R h) {l : Past Θf Empty} {pt : Point} (hp : (G.fact U r hT R).holds l pt) : ∀ x ∈ W.dest, Disciplined x (pt.st.S.view W.ctx) pt.env (.head (onHead (LVal.on r) h)) (routesFor h) := by
+  intro x hx
+  rw [hT.dest.1] at hx
+  obtain ⟨x, hxd, rfl⟩ := List.mem_map.1 hx
+  obtain ⟨hlit, hh⟩ := hh x hxd
+  obtain ⟨-, E, α, hst⟩ := hp
+  rw [hT.ctx]
+  split at hh
+  · -- an awaiting exercises nothing
+    refine ⟨[], rfl, fun d hd => ⟨nofun, nofun, fun hc => ?_⟩⟩
+    obtain ⟨d', -, e⟩ := Option.map_eq_some_iff.1 hd
+    cases e
+    rcases hc with hc | hc <;> exact hc
+  · have := hst.among.here.fit.disciplined hst.among.here.kernel hst.env (hh E (mem_endings hst.few))
+    rw [show onHead (LVal.on r) h = onHead (LVal.on ⟨α, r.q, r.v⟩) h from head_agree (P := inside G.n) (fun v hv => (on_agree hst.lits.1 hv).symm) hlit, ← hst.lits.1 x (hT.dest.2 x hxd)]
+    have hr : routesOn ⟨α, r.q, r.v⟩ (routesFor h) = routesFor h := by cases h <;> rfl
+    rwa [hr] at this
 
 end
 

@@ -420,8 +420,8 @@ theorem Among.painted {p : Pat} {α π κ : Nat → Nat} {s s' : Shared} (h : Am
     have := h.clean r hr' fun h' => hu (hus r h')
     rw [hS]; exact this
 
-/-- **The moves out of the own leaves of a context touch its own things only** (B7.1; B7.5), if their destinations are new. -/
-theorem Aside.painted {s s₀ s' : Shared} (h : Aside c [] [] s s₀) {vs : List (Nat × Nat)} (hm : Moved vs s₀ s') (hsrc : ∀ v ∈ vs, Ours s.S c (.place v.1)) (hdst : ∀ v ∈ vs, s.S.P.length ≤ v.2) : Aside c [] [] s s' := by
+/-- **The moves out of the own leaves of a context touch its own things only** (B7.1; B7.5), if their destinations are its own, or new. -/
+theorem Aside.painted {s s₀ s' : Shared} (h : Aside c [] [] s s₀) {vs : List (Nat × Nat)} (hm : Moved vs s₀ s') (hsrc : ∀ v ∈ vs, Ours s.S c (.place v.1)) (hdst : ∀ v ∈ vs, Ours s.S c (.place v.2) ∨ s.S.P.length ≤ v.2) : Aside c [] [] s s' := by
   obtain ⟨A', hr, hS⟩ := hm.kernel
   have hfr : s'.S.frames = s₀.S.frames := by rw [hS]; rfl
   have hP : s'.S.P = s₀.S.P := by rw [hS]
@@ -437,7 +437,7 @@ theorem Aside.painted {s s₀ s' : Shared} (h : Aside c [] [] s s₀) {vs : List
     refine ⟨by rw [hS]; exact h₁, fun x => by rw [hS]; exact h₂ x, fun hlf => ?_⟩
     obtain ⟨g₁, g₂, g₃⟩ := h₃ hlf
     have n₁ : r ∉ vs.map (·.1) := fun hm' => by obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hm'; exact hno (hsrc v hv)
-    have n₂ : r ∉ vs.map (·.2) := fun hm' => by obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hm'; exact absurd hr' (Nat.not_lt.2 (hdst v hv))
+    have n₂ : r ∉ vs.map (·.2) := fun hm' => by obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hm'; exact (hdst v hv).elim hno fun h' => absurd hr' (Nat.not_lt.2 h')
     have eI : s'.S.I r = s₀.S.I r := by rw [hS]; exact (ite_eq_right n₂).trans (ite_eq_right n₁)
     have eV : s'.V r = s₀.V r := by
       rw [hm.cells]; unfold loadV

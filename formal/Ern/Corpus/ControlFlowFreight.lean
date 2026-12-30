@@ -97,16 +97,10 @@ instance decFreightClears (p : Pat) (ys ks : List Nat) (i : Nat) : Decidable (p.
 section
 variable {p : Pat} {α π κ : Nat → Nat} {st st' : Shared} {c : Nat} {ys ks : List Nat} {k : Nat}
 
-/-- **A place that can be transferred, in the state** (S1 §43, §63). -/
-theorem Here.fare (h : Here p α π st c) (hf : p.frees k) : Loose st.S (π k) ∧ (st.S.flat.pframe (π k) = some (st.S.view c).top ∧ region st.S (π k) = [π k]) ∧ (∃ a, Fare Θf.ks.toK st.S (st.S.view c).top a (π k)) ∧ ∀ (x : Nat) (z : Authority), st.S.A[x]? = some z → z.active = true → π k ∈ z.footprint → ∃ g, z.holder = .frame g := by
-  obtain ⟨⟨⟨hk₀, hlf⟩, hown, hin, hd, hu⟩, hP, hA, a, -, ⟨ha, har⟩, hrow, he⟩ := hf
-  have hk := h.kernel
+/-- A leaf of the pattern without owned storage, held authority nor anchor moves alone in the state (S1 §40, §43). -/
+theorem Here.loose (h : Here p α π st c) (hk₀ : k < p.P.length ∧ isLeaf p.P k) (hd : p.s.D k = []) (hP : ∀ z ∈ p.P, z.owner ≠ .place k) (hA : ∀ y ∈ p.A, y.active = true → y.holder ≠ .place k) : Loose st.S (π k) := by
+  obtain ⟨hk₀, hlf⟩ := hk₀
   have hF := h.fit
-  have hlf' := (hF.leaf hk₀).2 hlf
-  have hlt := hF.lenP k hk₀
-  obtain ⟨z, hz⟩ : ∃ z, p.P[k]? = some z := ⟨_, List.getElem?_eq_getElem hk₀⟩
-  rw [hz] at hown
-  have hreg : region st.S (π k) = [π k] := footprint_leaf hlf' hlt
   have hdeps : st.S.D (π k) = [] := List.eq_nil_iff_forall_not_mem.2 fun x hx => by
     obtain ⟨j, hj, -⟩ := ((hF.deps k hk₀).1 x).1 hx
     rw [hd] at hj; cases hj
@@ -151,6 +145,19 @@ theorem Here.fare (h : Here p α π st c) (hf : p.frees k) : Loose st.S (π k) �
         have : t = k := hF.injP t this k hk₀ (Holder.place.inj k₄).symm
         exact hA y₀ (List.mem_of_getElem? hy₀) ya₀ (by rw [hh, this])
     · exact (hF.shut j y hy ya fun i hi e => hin' ⟨i, hi, e⟩).2.2 k hk₀ e
+  exact ⟨⟨(hF.leaf hk₀).2 hlf, hF.lenP k hk₀⟩, owns, holds, hdeps⟩
+
+/-- **A place that can be transferred, in the state** (S1 §43, §63). -/
+theorem Here.fare (h : Here p α π st c) (hf : p.frees k) : Loose st.S (π k) ∧ (st.S.flat.pframe (π k) = some (st.S.view c).top ∧ region st.S (π k) = [π k]) ∧ (∃ a, Fare Θf.ks.toK st.S (st.S.view c).top a (π k)) ∧ ∀ (x : Nat) (z : Authority), st.S.A[x]? = some z → z.active = true → π k ∈ z.footprint → ∃ g, z.holder = .frame g := by
+  obtain ⟨⟨⟨hk₀, hlf⟩, hown, hin, hd, hu⟩, hP, hA, a, -, ⟨ha, har⟩, hrow, he⟩ := hf
+  have hk := h.kernel
+  have hF := h.fit
+  have hlf' := (hF.leaf hk₀).2 hlf
+  have hlt := hF.lenP k hk₀
+  obtain ⟨z, hz⟩ : ∃ z, p.P[k]? = some z := ⟨_, List.getElem?_eq_getElem hk₀⟩
+  rw [hz] at hown
+  have hreg : region st.S (π k) = [π k] := footprint_leaf hlf' hlt
+  obtain ⟨-, owns, holds, hdeps⟩ := h.loose ⟨hk₀, hlf⟩ hd hP hA
   -- the authority that has `Modify`
   obtain ⟨y, hy⟩ : ∃ y, p.A[a]? = some y := ⟨_, List.getElem?_eq_getElem ha.2⟩
   rw [hy] at har hrow

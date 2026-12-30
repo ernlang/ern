@@ -95,7 +95,7 @@ def Errand.view (K : Errand) (u : TaskUse) : Sense := K.shift (K.sense u.args u.
 
 theorem Errand.tends (hop : K.Opens F) (hen : K.Enlisted (K.sense u.args u.before) u.creator u.args u.before) (hr : Ringed T u) (ha : ∀ f c t s, T.assoc f c t s) : Tends (K.weave T u) (K.loom F) (Errand.ground T u) (K.view u) := by
   obtain ⟨⟨hn, hu, hsolo, hlow, hla, hle⟩, -⟩ := hop
-  refine ⟨rfl, ⟨hen.reads, nofun, fun q i h => ?_⟩, rfl, fun i hi => Nat.lt_of_lt_of_le (hla i hi) (Nat.le_add_right ..), fun s s' h => ?_, nofun, fun k hk => ?_, fun _ => ⟨_, rfl⟩, ⟨rfl, rfl, nofun⟩, fun _ _ _ => ha _ _ _ _, nofun, fun {l d o s s'} hl ho => ?_⟩
+  refine ⟨rfl, ⟨hen.reads, nofun, fun q i h => ?_⟩, rfl, fun i hi => Nat.lt_of_lt_of_le (hla i hi) (Nat.le_add_right ..), fun s s' h => ?_, nofun, fun k hk => ?_, fun _ => ⟨_, rfl⟩, ⟨rfl, rfl, nofun⟩, fun _ _ _ => ha _ _ _ _, nofun, ⟨rfl, nofun⟩, fun {l d o s s'} hl ho => ?_⟩
   · have h : (decide (K.q.P.length ≤ q) || false) = true := h
     rw [Bool.or_false] at h
     obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le (of_decide_eq_true h)
@@ -147,7 +147,7 @@ theorem Errand.starts (hop : K.Opens F) (hen : K.Enlisted (K.sense u.args u.befo
   have hargs : u.args.bare K.sig = K.t.on (K.view u) := by
     refine hen.args.trans ?_
     exact hlow.agree (fun i hi => (onto_old hi).symm) (fun k hk => (onto_old hk).symm) rfl
-  refine ⟨rfl, ⟨fun _ _ => rfl, by rw [lA]; exact Nat.le_refl _⟩, by rw [Pat.quit_none]; exact hAm, fun k hk' hlf => ?_, fun x => ?_, fun e he => by rw [lA]; exact henv e he, fun _ _ => rfl, nofun, nofun, fun f hf => by cases hf; exact hstk, nofun, by show _ ≤ st.S.P.length; rw [hPl]; exact Nat.le_add_right ..⟩
+  refine ⟨rfl, ⟨fun _ _ => rfl, by rw [lA]; exact Nat.le_refl _⟩, by rw [Pat.quit_none]; exact hAm, fun k hk' hlf => ?_, fun x => ?_, fun e he => by rw [lA]; exact henv e he, fun _ _ => rfl, nofun, nofun, fun f hf => by cases hf; exact hstk, nofun, by show _ ≤ st.S.P.length; rw [hPl]; exact Nat.le_add_right .., nofun⟩
   · have hVk : ((K.start F).fills fun _ => false).getD k none = (K.start F).V.getD k none := (Pass.fills_at hk').trans (Pass.content_free nofun)
     rw [hVk]
     have : (K.start F).V.getD k none = _ := getD_range (by rw [← lP]; exact hk')
@@ -252,7 +252,7 @@ theorem Errand.closes (hop : K.Opens F) (hen : K.Enlisted (K.sense u.args u.befo
     · rcases List.mem_append.1 hy with hy | hy
       · exact hl.mild y hy
       · cases List.mem_singleton.1 hy
-        refine fun q r x hq hx => hA.seats hk hk' hsu hAm.here.known (Nat.lt_of_lt_of_le hq hst.grown) (fun ⟨f, hf, e⟩ => ?_) hx
+        refine fun q r x hq hx => hA.seats hk hk' hsu hAm.here.known (Nat.lt_of_lt_of_le hq hst.grown.1) (fun ⟨f, hf, e⟩ => ?_) hx
         rw [show pt.st.S.stk (Errand.ground T u).ctx = [u.before.S.nF] from hstk] at hf
         cases List.mem_singleton.1 hf
         obtain ⟨k, hk₁, rfl, hp⟩ := hAm.here.fit.framed (r := q) (by rw [SC.view_top hstk]; exact pframe_iff.1 e)
