@@ -179,6 +179,8 @@ theorem asking_sited : asking.Sited := by
 theorem asking_accepted (m : Mach) : SafeConcurrent (concert (Φ := Φ) terms) (fun ρ => Woven.weaving (entryWeave (Φ := Φ) terms m ρ)) (Ext.empty (Θo Φ)) m asking :=
   Front.concurrent (E := front) tell_holds (init_of rfl fun _ => rfl) asking_sited ⟨rfl, rfl⟩ ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ asking_weaves ⟨by repeat' first | exact trivial | exact rfl | constructor, nofun⟩
 
+theorem asking_grounded : asking.Grounded := series_grounded (names := names) (fun _ => rfl) (by decide) (n := 2) (m := 2) ⟨fun _ h => h, fun _ h => h⟩ (by decide) (by decide)
+
 /-- The load misses the flag: the entry awaits the task after the condition. -/
 theorem asking_waits (m : Mach) : Realized (reference _) asking m [(0, .did (.enter [] 2)), (0, .did (.write 0 0 [5])), (0, .did (.write 1 1 [0])), (0, .did (.derive 0 0 .observe)), (0, .did (.derive 1 1 .observe)), (0, .did (.release 2)), (0, .did (.derive 0 0 .modify)), (0, .launch 1 [4, 3] []), (0, .see 1 0),
       (1, .did (.write 5 2 [0])), (1, .did (.write 4 0 [7])), (1, .store 1 [1]), (1, .finish), (0, .join 1), (0, .did (.read 0 0)), (0, .did .exit)] fun σ => standing σ = some (.completed, [0], 0) ∧ seenAt σ 41 = some (.data [7]) := by
