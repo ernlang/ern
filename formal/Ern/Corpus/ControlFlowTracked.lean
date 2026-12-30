@@ -1,4 +1,5 @@
 import Ern.Corpus.ControlFlowGleaned
+import Ern.Corpus.ControlFlowCleaved
 
 /-!
 # Control flow corpus: the execution of a plan on the data of a context that has neighbours (test module)
@@ -83,9 +84,10 @@ def Branch.test (c : Branch) (t : Opd) : Option (List Bool) := match c.R.test t 
     | .var x => if x ∈ c.fog then some [true, false] else none
     | _ => none
 
-/-- An operation of the plan on the data: an awaiting, or a request. -/
+/-- An operation of the plan on the data: an awaiting, an O2, or another request. -/
 def Loom.ask₀ (G : Loom Φ) (R : Pass) : Head (Θo Φ) Empty → Option Nat → Option Pass
   | .join o, none => G.await R o
+  | .split d rs, x => G.cleave R (.split d rs) x
   | h, x => G.act R h x
 
 /-- An operation that respects the reserved roles (B4.6.2). -/
@@ -354,6 +356,7 @@ theorem Loom.ask_sound {R R' : Pass} {h : Head (Θo Φ) Empty} {x : Option Nat} 
   · unfold Loom.ask₀ at ha
     split at ha
     · exact Loom.await_sound ha
+    · exact Loom.cleave_sound ha
     · exact Loom.act_sound ha
   · cases ha
 

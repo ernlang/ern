@@ -113,6 +113,8 @@ structure Errand where
   needs : List (Nat × Mode) := []
   /-- The places whose leaves are `Atomic` (S2 C35): their values are those of the events, and the contract says nothing of them. -/
   flags : List Nat := []
+  /-- The parts of the received places, each with its distance from its place (B1.4.6, projections; B6.3.5). -/
+  near : List (Nat × Nat) := []
 
 namespace Errand
 variable (K : Errand)
@@ -152,6 +154,7 @@ structure Enlisted (Φ : List Nat) (r : Sense) (c : Nat) (t : Entering) (s : Sha
   far : ∀ k < K.q.P.length, ∃ (z : Place) (f : Nat), s.S.P[r.q k]? = some z ∧ z.owner = .frame f
   low : ∀ o < K.q.ext, ∀ i, K.q.Inner i → r.a o < r.a i
   clean : Clean s.S
+  parts : ∀ e ∈ K.near, r.q (e.1 + e.2) = r.q e.1 + e.2
 
 /-- What the end leaves in the storages that the context has received. -/
 def Left₁ (r : Sense) (s : Shared) : Prop := ∀ k ∈ K.eff, match K.V'.getD k none with
@@ -299,7 +302,7 @@ def Errand.flat (K : Errand) : Errand := { K with flags := [] }
 /-- **The precondition in the ordinary reading** (B7.3): on an overlay of the state, it holds for the same contract. -/
 theorem Errand.Enlisted.over {Φ : List Nat} {V : Content} (h : K.Enlisted Φ r cr t s) (hV : Overlay Φ s V) : K.flat.Enlisted [] r cr t (s.over V) := by
   have same : ∀ {l v : Nat}, s.V l = some v → V l = some v := fun {l v} e => (hV.same l fun hl => by rw [atomic_silent h.sane.stored hl] at e; cases e).trans e
-  refine ⟨h.args, h.boards, h.cedes, ⟨h.loads.1, h.loads.2.1, fun i hi => let ⟨g, g₁, g₂, g₃⟩ := h.loads.2.2 i hi; ⟨g, g₁, g₂, same g₃⟩⟩, h.seen, h.live, h.yielded, fun k hk hl => ?_, h.reads, ⟨hV.stored, h.sane.held, rfl, hV.valid⟩, ⟨fun _ _ => ⟨nofun, nofun⟩, nofun⟩, h.known, h.far, h.low, h.clean⟩
+  refine ⟨h.args, h.boards, h.cedes, ⟨h.loads.1, h.loads.2.1, fun i hi => let ⟨g, g₁, g₂, g₃⟩ := h.loads.2.2 i hi; ⟨g, g₁, g₂, same g₃⟩⟩, h.seen, h.live, h.yielded, fun k hk hl => ?_, h.reads, ⟨hV.stored, h.sane.held, rfl, hV.valid⟩, ⟨fun _ _ => ⟨nofun, nofun⟩, nofun⟩, h.known, h.far, h.low, h.clean, h.parts⟩
   have := h.contents k hk hl
   show match K.V.getD k none with | some v => V (r.q k) = some (r.v v) | none => V (r.q k) ≠ some 49
   cases hv : K.V.getD k none with
@@ -314,7 +317,7 @@ theorem Errand.Enlisted.over {Φ : List Nat} {V : Content} (h : K.Enlisted Φ r 
 /-- And conversely, if the contract says nothing of the contents of its `Atomic` places, and transfers none. -/
 theorem Errand.Enlisted.raw {Φ : List Nat} {V : Content} (h : K.flat.Enlisted [] r cr t (s.over V)) (hV : Overlay Φ s V) (hs : Sane Φ s) (hf : (∀ k < K.q.P.length, r.q k ∈ Φ ↔ k ∈ K.flags) ∧ ∀ l ∈ Φ, l < s.S.P.length)
     (h₀ : ∀ k ∈ K.flags, K.V.getD k none = none) (h₁ : ∀ i, K.sig.valued i = true → (t.named i).2 ∉ Φ) : K.Enlisted Φ r cr t s := by
-  refine ⟨h.args, h.boards, h.cedes, ⟨h.loads.1, h.loads.2.1, fun i hi => let ⟨g, g₁, g₂, g₃⟩ := h.loads.2.2 i hi; ⟨g, g₁, g₂, (hV.same _ (h₁ i hi)).symm.trans g₃⟩⟩, h.seen, h.live, h.yielded, fun k hk hl => ?_, h.reads, hs, hf, h.known, h.far, h.low, h.clean⟩
+  refine ⟨h.args, h.boards, h.cedes, ⟨h.loads.1, h.loads.2.1, fun i hi => let ⟨g, g₁, g₂, g₃⟩ := h.loads.2.2 i hi; ⟨g, g₁, g₂, (hV.same _ (h₁ i hi)).symm.trans g₃⟩⟩, h.seen, h.live, h.yielded, fun k hk hl => ?_, h.reads, hs, hf, h.known, h.far, h.low, h.clean, h.parts⟩
   have := h.contents k hk hl
   by_cases hF : r.q k ∈ Φ
   · rw [h₀ k ((hf.1 k hk).1 hF), atomic_silent hs.stored hF]; nofun

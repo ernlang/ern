@@ -206,6 +206,61 @@ theorem Stands.home {R : Pass} {E : Nat → Bool} {α : Nat → Nat} {pt : Point
   have := hT.fresh k (hset.1.1 k hk ((S3.pframe_congr (s := R.p.s) (s' := (R.p.quit E).s) rfl k).symm.trans (pframe_iff.2 hp)))
   omega
 
+/-- What a request `d` on the state leads to, for the next data `R'` with the local result `v`: its result, the next roles and contents, and what it leaves as it was. -/
+def Loom.Leads (R R' : Pass) (E : Nat → Bool) (α : Nat → Nat) (r : Sense) (c : Nat) (d : Demand Θf) (v : Option LVal) (ch : List Nat) (s : Shared) : Prop := ∀ m o w s', Adm m d s o → Succ c d s o w s' →
+  ∃ α' : Nat → Nat, (∀ i < R.p.A.length, α' i = α i) ∧ R.p.A.length ≤ R'.p.A.length ∧ w = (.normal, v.map (LVal.on ⟨α', r.q, r.v⟩)) ∧ Here (R'.p.quit E) α' r.q s' c ∧ Contents (R'.p.quit E) r.q r.v (R'.fills E) s' ∧ (∀ k < R.p.P.length, k ∉ ch → s'.V (r.q k) = s.V (r.q k)) ∧
+    Beside (R.p.quit E) α r.q (R'.p.quit E) α' d s s' ∧ ∀ i j, R.p.A.length ≤ i → i < j → j < R'.p.A.length → α' i < α' j
+
+/-- **A legal request that leads to the next data is one of the plan that is executed**, on the state with its `Atomic` places. -/
+theorem Loom.leads_sound {hT : Tends W G U r} {R R' : Pass} {x : Option Nat} {v : Option LVal} {d : Demand (Θo Φ)} {ch : List Nat} {E : Nat → Bool} {α : Nat → Nat} {V : Content} {l : Past (Θo Φ) Empty} {pt : Point} (ho : W.owed l) (hset : G.settled R) (hsa : Sane Φ pt.st) (hV : Overlay Φ pt.st V)
+    (hst : Stands G U r R E α ⟨pt.env, pt.pay, pt.st.over V⟩) (hdry : d.Dry Φ pt.st U.ctx) (hl : Legal U.ctx d.down (pt.st.over V)) (hfr : d.down.fresh pt.st.S = none) (hor : ∀ C : Crew (Θo Φ) Empty, C.Orderly U.ctx l d pt.st) (hR : R'.kids = R.kids ∧ R'.env = bindOn R.env x v) (hset' : G.settled R')
+    (hvin : ∀ u ∈ v, inside R'.p.A.length u = true) (htc : (R.p.quit E).touches (R'.p.quit E) (R'.fills E) ch G.L G.Y) (hld : Loom.Leads R R' E α r U.ctx d.down v ch (pt.st.over V)) :
+    Legal U.ctx d pt.st ∧ Covered (Θo Φ) pt.st.S d ∧ ∀ o w st', Adm m d pt.st o → Succ U.ctx d pt.st o w st' → w.1 = .normal ∧ W.owed (l ++ [Rec.of U.ctx d o pt.st st']) ∧ (G.fact U r hT R').holds (l ++ [Rec.of U.ctx d o pt.st st']) ⟨ControlFlow.bind pt.env x w.2, pt.pay, st'⟩ := by
+  obtain ⟨hR₁, hR₂⟩ := hR
+  have hHere := hst.among.here
+  have hk : KInvCA pt.st.S := hHere.kernel
+  obtain ⟨m₀, hsm, hκ⟩ := hset.cases hT.apart hst
+  have hleg : Legal U.ctx d pt.st := dry_legal hdry hV hsa.stored (encap_of_no_entry hsa.lib ((dry_kpre hdry).1 hl.1)) hl
+  refine ⟨hleg, dry_covered hdry hleg, fun o w st' hadm hs₀ => ?_⟩
+  obtain ⟨V', hV', hs, hL'⟩ := dry_step hdry hV (fun _ _ _ _ => hl.2) hk hsa.held hs₀
+  have hsa' : Sane Φ st' := hsa.next hk hs₀ (hL'.trans hsa.lib)
+  obtain ⟨α', k₁, hsz, k₃, k₄, k₅, k₆, hbs, hup⟩ := hld m o w (st'.over V') (dry_adm hdry hV hadm) hs
+  have hL := hT.known.reads
+  have k₁q : ∀ i < (R.p.quit E).A.length, α' i = α i := fun i hi => k₁ i (by rwa [Pat.quit_len] at hi)
+  have hAs₀ := hst.among.touches hsm hκ hs hbs.stays k₄ k₁q hbs.fresh hbs.above hbs.spares k₅ hL hbs.clean k₆ htc
+  have hAm := hst.among.next hκ hsm hs k₄ k₁q hbs.above hAs₀ htc
+  have hAs := hAs₀.raw hV hV' ⟨hsa.stored, hsa'.stored⟩ hL'
+  have hC : st'.S.C = pt.st.S.C := hbs.stays.2.2.2
+  have hlf : ∀ b, lifeOf st'.S b = lifeOf pt.st.S b := fun b => by unfold lifeOf; rw [hC]
+  have hsk : st'.S.stk U.ctx = pt.st.S.stk U.ctx := by unfold SC.stk; rw [hC]
+  have hY : G.Y.map α = G.Y.map r.a := List.map_congr_left fun i hi => hst.lits.1 i (hT.low i hi)
+  obtain ⟨n₁, n₂⟩ := env_next (x := x) (v := v) hst.env hst.inside k₁ hsz hvin
+  rw [hY] at hAs
+  refine ⟨by rw [k₃], hT.owed ho ⟨⟨w, hs₀⟩, hHere.kernel, hAs, hor _, by rw [hlf]; exact live_iff_life.1 (live_top hHere.live), hst.home hset hT, hst.lone, hst.among.clean, hst.grown.1, hHere.known, fun _ => ⟨by rw [hC], by rw [down_fresh]; exact hfr⟩⟩, hset', E, α', V', hsa', hV', ?_⟩
+  rw [k₃]
+  refine ⟨hst.pay, ⟨fun i hi => (k₁ i (Nat.lt_of_lt_of_le hi hst.lits.2)).trans (hst.lits.1 i hi), Nat.le_trans hst.lits.2 hsz⟩, hAm, k₅, by rw [hR₂]; exact n₁, by rw [hR₂]; exact n₂, by rw [hR₁]; exact hst.few, fun j kd hj => ?_, fun hG => ?_, fun f hf => by rw [← hst.lone f hf]; exact hsk, fun hG i j hij hj => ?_, Ground.Rooted.next (s := pt.st) (s' := st') hst.grown hs₀⟩
+  · rw [hR₁] at hj
+    obtain ⟨u, hu⟩ := hst.kids j kd hj
+    have hrec : ∀ i ∈ kd.received, i < R.p.A.length := by
+      cases hG : G.sent with
+      | true =>
+        unfold Loom.settled at hset
+        rw [ite_eq_left hG] at hset
+        rw [hset.2.1] at hj; cases hj
+      | false =>
+        unfold Loom.settled at hset
+        rw [ite_eq_right (by rw [hG]; nofun)] at hset
+        exact (hset.2.2.1 j (lt_of_getElem? hj) kd hj).1
+    exact ⟨u, hu.cast, hu.ctx, hu.task, ⟨hu.linked.places, hu.linked.codes, hu.linked.auths.trans (List.map_congr_left fun i hi => (k₁ i (hrec i hi)).symm)⟩, by show lifeOf st'.S _ ≠ none; rw [hlf]; exact hu.known, by show _ ↔ lifeOf st'.S _ = _; rw [hlf]; exact hu.ended, hu.met⟩
+  · obtain ⟨c₁, c₂⟩ := hst.count hG
+    exact ⟨by show st'.S.C.length = _; rw [hC, hR₁]; exact c₁, c₂⟩
+  · rcases Nat.lt_or_ge j R.p.A.length with h' | h'
+    · rw [k₁ i (Nat.lt_trans hij h'), k₁ j h']; exact hst.mono hG i j hij h'
+    · rcases Nat.lt_or_ge i R.p.A.length with hi | hi
+      · rw [k₁ i hi]
+        exact Nat.lt_of_lt_of_le (hHere.fit.lenA i (by rw [Pat.quit_len]; exact hi)) (hbs.above j (by rw [Pat.quit_len]; exact hj) (by rw [Pat.quit_len]; exact h'))
+      · exact hup i j hi hij hj
+
 /-- **A request of the plan on the data is a request of the plan that is executed**, legal and covered, and leads to the points of the next data. -/
 theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head (Θo Φ) Empty} {x : Option Nat} (ha : G.act R h x = some R') : Asks W m (G.fact U r hT R) (onHead (LVal.on r) h) x (G.fact U r hT R') := by
   unfold Loom.act at ha
@@ -237,56 +292,20 @@ theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head (Θo Φ) Emp
             split at hM'
             · rename_i hp; exact hHere.fit.sameShape hk hp.1.1.1 hp.1.1.2.1 hp.1.2.2.1
             · cases hM'
-          obtain ⟨m₀, hsm, hκ⟩ := hset.cases hT.apart hst
+          obtain ⟨m₀, hsm, -⟩ := hset.cases hT.apart hst
           obtain ⟨g₁, -, g₃⟩ := next_sound hHere hst.contents hT.known hM fun b hb => by rw [hT.still] at hb; cases hb
-          rw [← down_on] at g₁ g₃
-          have hleg : Legal U.ctx (d.on ⟨α, r.q, r.v⟩) pt.st := dry_legal hdry hV hsa.stored (encap_of_no_entry hsa.lib ((dry_kpre hdry).1 g₁.1)) g₁
-          refine ⟨d.on ⟨α, r.q, r.v⟩, by rw [he]; exact hreq, hleg, dry_covered hdry hleg, fun o w st' hadm hs₀ => ?_⟩
-          obtain ⟨V', hV', hs, hL'⟩ := dry_step hdry hV (fun _ _ _ _ => g₁.2) hk hsa.held hs₀
-          have hsa' : Sane Φ st' := hsa.next hk hs₀ (hL'.trans hsa.lib)
-          obtain ⟨α', k₁, k₂, k₃, k₄, k₅, k₆, -, k₈⟩ := g₃ m o w (st'.over V') (dry_adm hdry hV hadm) hs
-          rw [down_on] at hs
-          have hbs := next_beside hHere hM k₈ hs
-          have hL := hT.known.reads
-          have hAs₀ := hst.among.touches hsm hκ hs hbs.stays k₄ k₁ hbs.fresh hbs.above hbs.spares k₅ hL hbs.clean k₆ htc
-          have hAm := hst.among.next hκ hsm hs k₄ k₁ hbs.above hAs₀ htc
-          have hAs := hAs₀.raw hV hV' ⟨hsa.stored, hsa'.stored⟩ hL'
-          have hC : st'.S.C = pt.st.S.C := hbs.stays.2.2.2
-          have hlf : ∀ b, lifeOf st'.S b = lifeOf pt.st.S b := fun b => by unfold lifeOf; rw [hC]
-          have hsk : st'.S.stk U.ctx = pt.st.S.stk U.ctx := by unfold SC.stk; rw [hC]
-          have hY : G.Y.map α = G.Y.map r.a := List.map_congr_left fun i hi => hst.lits.1 i (hT.low i hi)
-          have hsz : R.p.A.length ≤ M₀.p.A.length := by rw [← Pat.quit_len (p := R.p) (E := E), ← Pat.quit_len (p := M₀.p) (E := E), ← e₁]; exact k₂
-          have k₁' : ∀ i < R.p.A.length, α' i = α i := fun i hi => k₁ i (by rw [Pat.quit_len]; exact hi)
-          obtain ⟨n₁, n₂⟩ := env_next (x := x) (v := M₀.v) hst.env hst.inside k₁' hsz hvin
-          rw [hY] at hAs
-          refine ⟨by rw [k₃], hT.owed ho ⟨⟨w, hs₀⟩, hHere.kernel, hAs, next_orderly hHere hsm.1 hT.still hM, by rw [hlf]; exact live_iff_life.1 (live_top hHere.live), hst.home hset hT, hst.lone, hst.among.clean, hst.grown.1, hHere.known, fun _ => ⟨by rw [hC], by rw [down_fresh, down_on]; exact next_fresh hM⟩⟩, hset', E, α', V', hsa', hV', ?_⟩
-          rw [k₃, e₃]
-          refine ⟨hst.pay, ⟨fun i hi => (k₁' i (Nat.lt_of_lt_of_le hi hst.lits.2)).trans (hst.lits.1 i hi), Nat.le_trans hst.lits.2 hsz⟩, by rw [← e₁]; exact hAm, ?_, n₁, n₂, hst.few, fun j kd hj => ?_, fun hG => ?_, fun f hf => by rw [← hst.lone f hf]; exact hsk, fun hG i j hij hj => ?_, Ground.Rooted.next (s := pt.st) (s' := st') hst.grown hs₀⟩
-          · have := k₅
-            rw [e₁, e₂] at this; exact this
-          · obtain ⟨u, hu⟩ := hst.kids j kd hj
-            have hrec : ∀ i ∈ kd.received, i < R.p.A.length := by
-              cases hG : G.sent with
-              | true =>
-                unfold Loom.settled at hset
-                rw [ite_eq_left hG] at hset
-                rw [hset.2.1] at hj; cases hj
-              | false =>
-                unfold Loom.settled at hset
-                rw [ite_eq_right (by rw [hG]; nofun)] at hset
-                exact (hset.2.2.1 j (lt_of_getElem? hj) kd hj).1
-            exact ⟨u, hu.cast, hu.ctx, hu.task, ⟨hu.linked.places, hu.linked.codes, hu.linked.auths.trans (List.map_congr_left fun i hi => (k₁' i (hrec i hi)).symm)⟩, by show lifeOf st'.S _ ≠ none; rw [hlf]; exact hu.known, by show _ ↔ lifeOf st'.S _ = _; rw [hlf]; exact hu.ended, hu.met⟩
-          · obtain ⟨c₁, c₂⟩ := hst.count hG
-            exact ⟨by show st'.S.C.length = _; rw [hC]; exact c₁, c₂⟩
-          · have hj' : j < M.p.A.length := by rw [e₁, Pat.quit_len]; exact hj
-            rcases Nat.lt_or_ge j R.p.A.length with h' | h'
-            · rw [k₁' i (Nat.lt_trans hij h'), k₁' j h']; exact hst.mono hG i j hij h'
-            · have hgrow : M.p.A.length ≤ R.p.A.length + 1 := by
-                have := (next_sizes hM).2
-                rw [Pat.quit_len] at this; rw [this]; split <;> omega
-              have hi : i < R.p.A.length := by omega
-              rw [k₁' i hi]
-              exact Nat.lt_of_lt_of_le (hHere.fit.lenA i (by rw [Pat.quit_len]; exact hi)) (hbs.above j hj' (by rw [Pat.quit_len]; exact h'))
+          rw [e₁, e₂] at htc
+          have hgrow := (next_sizes hM).2
+          rw [e₁, Pat.quit_len, Pat.quit_len] at hgrow
+          have hgrow : M₀.p.A.length ≤ R.p.A.length + 1 := by rw [hgrow]; split <;> omega
+          obtain ⟨h₁, h₂, h₃⟩ := Loom.leads_sound (m := m) (hT := hT) (R' := ⟨M₀.p, M₀.V, bindOn R.env x M₀.v, R.kids⟩) (x := x) (v := M₀.v) (ch := M.ch) ho hset hsa hV hst hdry (by rw [down_on]; exact g₁) (by rw [down_on]; exact next_fresh hM) (fun C => next_orderly hHere hsm.1 hT.still hM) ⟨rfl, rfl⟩ hset' hvin htc fun m' o w s' hadm hs => by
+            rw [down_on] at hadm hs
+            obtain ⟨α', k₁, k₂, k₃, k₄, k₅, k₆, -, k₈⟩ := g₃ m' o w s' hadm hs
+            have hbs := next_beside hHere hM k₈ hs
+            rw [← down_on] at hbs
+            rw [e₁] at k₂ k₄ k₅ hbs; rw [e₂] at k₅; rw [e₃] at k₃
+            exact ⟨α', fun i hi => k₁ i (by rw [Pat.quit_len]; exact hi), by rwa [Pat.quit_len, Pat.quit_len] at k₂, k₃, k₄, k₅, k₆, hbs, fun i j h₁ h₂ h₃ => by have h₃ : j < M₀.p.A.length := h₃; omega⟩
+          exact ⟨d.on ⟨α, r.q, r.v⟩, by rw [he]; exact hreq, h₁, h₂, h₃⟩
         · exact hmv.elim
       · cases ha
     · cases ha

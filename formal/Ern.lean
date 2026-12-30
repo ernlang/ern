@@ -261,6 +261,7 @@ import Ern.Corpus.ControlFlowCeded
 import Ern.Corpus.ControlFlowChosen
 import Ern.Corpus.ControlFlowClauses
 import Ern.Corpus.ControlFlowCleared
+import Ern.Corpus.ControlFlowCleaved
 import Ern.Corpus.ControlFlowClosed
 import Ern.Corpus.ControlFlowClosing
 import Ern.Corpus.ControlFlowCommitted

@@ -319,6 +319,121 @@ instance (p : Pat) (i q : Nat) (m : Mode) : Decidable (p.derives i q m) := by un
 
 theorem in_ext {m : Mode} (h : ∀ b < p.A.length, p.s.ExercisableAt b m → p.ext ≤ b) : ∀ b, p.s.ExercisableAt b m → p.ext ≤ b := fun b hb => h b (by cases hb <;> exact lt_of_getElem? ‹_›) hb
 
+/-- **One more authority in the frame, for a role that has it**: the state after it contains the pattern after it, if it keeps the inherited invariants. -/
+theorem Here.enlarge (h : Here p α π st c) {i q : Nat} {m : Mode} (hi : p.Inner i) (hq : q < p.P.length) (hS : st'.S = st.S.set (deriveEff (st.S.view c) (α i) (region st.S (π q)) m)) (hL : st'.L = st.L) (hk' : KInvCA st'.S) (hst : StoredInv Θf st' ∧ HeldAtLeaf st'.S) :
+    Here (p.derive i q m) (grow α p.A.length st.S.A.length) π st' c := by
+  have hf := h.fit
+  have hreg := fun {l} => hf.region h.kernel hq (l := l)
+  have htop : (st'.S.view c).top = (st.S.view c).top := by rw [hS]; exact view_top_kept (live_top h.live)
+  have hfr : st'.S.frames = st.S.frames := by rw [hS]; rfl
+  have hA : st'.S.A = st.S.A ++ [⟨m, some (α i), region st.S (π q), .frame (st.S.view c).top, true⟩] := by rw [hS]; rfl
+  have hw : WF3 st.S.flat := h.kernel.1.1.2
+  have old : ∀ {b}, b < st.S.A.length → st'.S.A[b]? = st.S.A[b]? := fun hb => by rw [hA, List.getElem?_append_left hb]
+  have len : st'.S.A.length = st.S.A.length + 1 := by rw [hA]; simp
+  have act : ∀ {b}, st.S.flat.Active b → st'.S.flat.Active b := fun ⟨y, hy, ya⟩ => ⟨y, (old (lt_of_getElem? hy)).trans hy, ya⟩
+  have oldP : ∀ {j}, j < p.A.length → (p.derive i q m).A[j]? = p.A[j]? := fun hj => List.getElem?_append_left hj
+  have lenP : (p.derive i q m).A.length = p.A.length + 1 := by simp [Pat.derive]
+  have lentD : ∀ {j}, j < p.A.length → p.Lent j → (p.derive i q m).Lent j := fun hj h => ⟨h.1, by rw [oldP hj]; exact h.2⟩
+  have hαo : ∀ {j}, j < p.A.length → grow α p.A.length st.S.A.length j < st.S.A.length := fun hj => by rw [grow_old hj]; exact hf.lenA _ hj
+  refine ⟨?_, hk', hL.trans h.lib, by rw [htop, hfr]; exact h.live, fun hb d hd => by rw [hS]; exact h.alone hb d hd, hst, ⟨by rw [hS]; exact h.pinned.1, fun hb r hr x hx => act (h.pinned.2 hb r (by rw [hS] at hr; exact hr) x (by rw [hS] at hx; exact hx))⟩, fun r hr x hx => by rw [len]; exact Nat.lt_succ_of_lt (h.known r (by rw [hS] at hr; exact hr) x (by rw [hS] at hx; exact hx))⟩
+  refine hf.remake (p' := p.derive i q m) (by rw [hS]; rfl) hfr htop (by rw [hS]; rfl) (by rw [hS]; rfl) rfl rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  · intro j x hx
+    have hj : j < p.A.length + 1 := by
+      unfold S3.org at hx
+      obtain ⟨y, hy, -⟩ := Option.bind_eq_some_iff.1 hx
+      rw [← lenP]; exact lt_of_getElem? hy
+    by_cases e : j = p.A.length
+    · subst e
+      unfold S3.org at hx
+      rw [show (p.derive i q m).s.A[p.A.length]? = some ⟨m, some i, footprint p.P q, .frame 1, true⟩ from by show (p.A ++ [_])[p.A.length]? = _; simp] at hx
+      cases hx; exact hi.2
+    · have hj : j < p.A.length := by omega
+      refine hf.down.1 j x ?_
+      unfold S3.org at hx ⊢
+      rwa [show (p.derive i q m).s.A[j]? = p.s.A[j]? from oldP hj] at hx
+  · intro j hj
+    rw [lenP] at hj; rw [len]
+    by_cases e : j = p.A.length
+    · subst e; rw [grow_new]; omega
+    · have := hαo (show j < p.A.length by omega); omega
+  · intro j hj j' hj' e
+    rw [lenP] at hj hj'
+    by_cases e₁ : j = p.A.length <;> by_cases e₂ : j' = p.A.length
+    · omega
+    · subst e₁; rw [grow_new] at e; have := hαo (show j' < p.A.length by omega); omega
+    · subst e₂; rw [grow_new] at e; have := hαo (show j < p.A.length by omega); omega
+    · rw [grow_old (by omega), grow_old (by omega)] at e; exact hf.injA j (by omega) j' (by omega) e
+  · intro j hj
+    obtain ⟨h₁, h₂⟩ := hf.extern j hj
+    exact ⟨by rw [lenP]; omega, by rw [grow_old h₁]; exact act h₂⟩
+  · intro hb o ho j hj
+    obtain ⟨h₁, h₂⟩ := hf.extern o ho
+    have hlo := hf.lenA o h₁
+    have e : st'.S.flat.ancs (α o) = st.S.flat.ancs (α o) := by
+      rw [show st'.S.flat.ancs = (st.S.flat.addAuth ⟨m, some (α i), region st.S (π q), .frame (st.S.view c).top, true⟩).ancs by rw [hS]; rfl]
+      exact ancs_addAuth_lt hlo
+    rw [grow_old h₁, e]
+    by_cases ej : j = p.A.length
+    · subst ej; rw [grow_new]; intro hm; have := chain_lt hm; omega
+    · have hj' : j < p.A.length := by have := hj.2; rw [lenP] at this; omega
+      rw [grow_old hj']; exact hf.base hb o ho j ⟨hj.1, hj'⟩
+  · intro j y hj hy
+    by_cases e : j = p.A.length
+    · subst e
+      have : y = ⟨m, some i, footprint p.P q, .frame 1, true⟩ := by
+        rw [show (p.derive i q m).A[p.A.length]? = some ⟨m, some i, footprint p.P q, .frame 1, true⟩ from by show (p.A ++ [_])[p.A.length]? = _; simp] at hy
+        exact (Option.some.inj hy).symm
+      subst this
+      refine ⟨⟨m, some (α i), region st.S (π q), .frame (st.S.view c).top, true⟩, by rw [grow_new, hA]; simp, rfl, fun _ => ⟨rfl, ?_, fun n e => .inl (by cases e; rfl), ?_, fun o' e => (by cases e; rw [lenP]; have := hi.2; omega), fun l => ?_⟩⟩
+      · show some (α i) = some (grow _ _ _ i); rw [grow_old hi.2]
+      · show (if 1 = 1 then _ else _); rw [ite_eq_left rfl]
+      · exact hreg.trans ⟨fun ⟨k, h₁, h₂⟩ => ⟨k, h₁, region_lt h₁, h₂⟩, fun ⟨k, h₁, _, h₂⟩ => ⟨k, h₁, h₂⟩⟩
+    · have hj' : j < p.A.length := by have := lt_of_getElem? hy; rw [lenP] at this; omega
+      rw [oldP hj'] at hy
+      obtain ⟨z, hz, hza, hr⟩ := hf.row j y hj hy
+      refine ⟨z, (by rw [grow_old hj', old (lt_of_getElem? hz)]; exact hz), hza, fun ya => ?_⟩
+      obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆⟩ := hr ya
+      refine ⟨h₁, h₂.trans ?_, h₃, h₄, fun o' e => (by rw [lenP]; have := h₅ o' e; omega), h₆⟩
+      cases ho : y.origin with
+      | none => rfl
+      | some o' => show some _ = some _; rw [grow_old (h₅ o' ho)]
+  · intro j k y hj hy hh
+    by_cases e : j = p.A.length
+    · subst e
+      rw [show (p.derive i q m).A[p.A.length]? = some ⟨m, some i, footprint p.P q, .frame 1, true⟩ from by show (p.A ++ [_])[p.A.length]? = _; simp] at hy
+      cases hy; cases hh
+    · have hj' : j < p.A.length := by have := lt_of_getElem? hy; rw [lenP] at this; omega
+      rw [oldP hj'] at hy; exact hf.holders j k y hj hy hh
+  · intro k hk hl; rw [show st'.S.I = st.S.I by rw [hS]; rfl]; exact hf.init k hk hl
+  · intro k hk
+    obtain ⟨h₁, h₂⟩ := hf.deps k hk
+    refine ⟨?_, fun x hx => by rw [lenP]; have := h₂ x hx; omega⟩
+    rw [show st'.S.D = st.S.D by rw [hS]; rfl]
+    exact fun x => (h₁ x).trans ⟨fun ⟨j, hj, e⟩ => ⟨j, hj, (grow_old (h₂ j hj)).trans e⟩, fun ⟨j, hj, e⟩ => ⟨j, hj, (grow_old (h₂ j hj)).symm.trans e⟩⟩
+  · intro b y hy ya hb
+    have hb' : b < st.S.A.length := by
+      have := lt_of_getElem? hy; rw [len] at this
+      rcases Nat.lt_or_ge b st.S.A.length with h | h
+      · exact h
+      · exact absurd (show b = _ by rw [grow_new]; omega) (hb p.A.length ⟨Nat.le_trans hi.1 (Nat.le_of_lt hi.2), by rw [lenP]; omega⟩)
+    rw [old hb'] at hy
+    obtain ⟨h₁, h₂, h₃⟩ := hf.shut b y hy ya fun j hj e => hb j ⟨hj.1, by rw [lenP]; have := hj.2; omega⟩ (by rw [grow_old hj.2]; exact e)
+    refine ⟨fun x hx j hj e => ?_, h₂, h₃⟩
+    by_cases ej : j = p.A.length
+    · subst ej; rw [grow_new] at e
+      have : x < b := hw.origins b y x hy hx
+      omega
+    · have hj' : j < p.A.length := by have := hj.2; rw [lenP] at this; omega
+      rw [grow_old hj'] at e; exact lentD hj' (h₁ x hx j ⟨hj.1, hj'⟩ e)
+  · intro r hr hn x hx j hj e
+    rw [show st'.S.D = st.S.D by rw [hS]; rfl] at hx
+    have hxl : x < st.S.A.length := h.known r hr x hx
+    by_cases ej : j = p.A.length
+    · subst ej; rw [grow_new] at e; omega
+    · have hj' : j < p.A.length := by have := hj.2; rw [lenP] at this; omega
+      rw [grow_old hj'] at e
+      exact lentD hj' ((hf.apart r _ (List.getElem?_eq_getElem hr) hn).2.2 x hx j ⟨hj.1, hj'⟩ e)
+
 /-- **A derivation on roles** (S1 §60): it is legal, its result designates the new role, and the state after it contains the pattern after it. -/
 theorem Here.derive (h : Here p α π st c) {i q : Nat} {m : Mode} (hp : p.derives i q m) : Legal c (.derive (α i) (π q) m : Demand Θf) st ∧
     ∀ o w st', Succ c (.derive (α i) (π q) m : Demand Θf) st o w st' → w = (.normal, some (.desig (grow α p.A.length st.S.A.length p.A.length) (π q))) ∧ Here (p.derive i q m) (grow α p.A.length st.S.A.length) π st' c ∧ st'.V = st.V := by
@@ -331,114 +446,7 @@ theorem Here.derive (h : Here p α π st c) {i q : Nat} {m : Mode} (hp : p.deriv
   · obtain ⟨hk', hL', htop, hfr, hlv, hab, hst⟩ := h.next hs trivial
     obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
     have hS : st'.S = st.S.set (deriveEff (st.S.view c) (α i) (region st.S (π q)) m) := hS
-    have hA : st'.S.A = st.S.A ++ [⟨m, some (α i), region st.S (π q), .frame (st.S.view c).top, true⟩] := by rw [hS]; rfl
-    have hw : WF3 st.S.flat := h.kernel.1.1.2
-    have old : ∀ {b}, b < st.S.A.length → st'.S.A[b]? = st.S.A[b]? := fun hb => by rw [hA, List.getElem?_append_left hb]
-    have len : st'.S.A.length = st.S.A.length + 1 := by rw [hA]; simp
-    have act : ∀ {b}, st.S.flat.Active b → st'.S.flat.Active b := fun ⟨y, hy, ya⟩ => ⟨y, (old (lt_of_getElem? hy)).trans hy, ya⟩
-    have oldP : ∀ {j}, j < p.A.length → (p.derive i q m).A[j]? = p.A[j]? := fun hj => List.getElem?_append_left hj
-    have lenP : (p.derive i q m).A.length = p.A.length + 1 := by simp [Pat.derive]
-    have lentD : ∀ {j}, j < p.A.length → p.Lent j → (p.derive i q m).Lent j := fun hj h => ⟨h.1, by rw [oldP hj]; exact h.2⟩
-    have hαo : ∀ {j}, j < p.A.length → grow α p.A.length st.S.A.length j < st.S.A.length := fun hj => by rw [grow_old hj]; exact hf.lenA _ hj
-    refine ⟨?_, ⟨?_, hk', hL', hlv, hab, hst.1, ⟨hst.2.1.1, fun hb r hr x hx => act (hst.2.1.2 hb r hr x hx)⟩, hst.2.2⟩, hs.2.2.2.1⟩
-    · rw [hs.2.2.2.2.2, grow_new]; rfl
-    · refine hf.remake (p' := p.derive i q m) (by rw [hS]; rfl) hfr htop (by rw [hS]; rfl) (by rw [hS]; rfl) rfl rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-      · intro j x hx
-        have hj : j < p.A.length + 1 := by
-          unfold S3.org at hx
-          obtain ⟨y, hy, -⟩ := Option.bind_eq_some_iff.1 hx
-          rw [← lenP]; exact lt_of_getElem? hy
-        by_cases e : j = p.A.length
-        · subst e
-          unfold S3.org at hx
-          rw [show (p.derive i q m).s.A[p.A.length]? = some ⟨m, some i, footprint p.P q, .frame 1, true⟩ from by show (p.A ++ [_])[p.A.length]? = _; simp] at hx
-          cases hx; exact hi.2
-        · have hj : j < p.A.length := by omega
-          refine hf.down.1 j x ?_
-          unfold S3.org at hx ⊢
-          rwa [show (p.derive i q m).s.A[j]? = p.s.A[j]? from oldP hj] at hx
-      · intro j hj
-        rw [lenP] at hj; rw [len]
-        by_cases e : j = p.A.length
-        · subst e; rw [grow_new]; omega
-        · have := hαo (show j < p.A.length by omega); omega
-      · intro j hj j' hj' e
-        rw [lenP] at hj hj'
-        by_cases e₁ : j = p.A.length <;> by_cases e₂ : j' = p.A.length
-        · omega
-        · subst e₁; rw [grow_new] at e; have := hαo (show j' < p.A.length by omega); omega
-        · subst e₂; rw [grow_new] at e; have := hαo (show j < p.A.length by omega); omega
-        · rw [grow_old (by omega), grow_old (by omega)] at e; exact hf.injA j (by omega) j' (by omega) e
-      · intro j hj
-        obtain ⟨h₁, h₂⟩ := hf.extern j hj
-        exact ⟨by rw [lenP]; omega, by rw [grow_old h₁]; exact act h₂⟩
-      · intro hb o ho j hj
-        obtain ⟨h₁, h₂⟩ := hf.extern o ho
-        have hlo := hf.lenA o h₁
-        have e : st'.S.flat.ancs (α o) = st.S.flat.ancs (α o) := by
-          rw [show st'.S.flat.ancs = (st.S.flat.addAuth ⟨m, some (α i), region st.S (π q), .frame (st.S.view c).top, true⟩).ancs by rw [hS]; rfl]
-          exact ancs_addAuth_lt hlo
-        rw [grow_old h₁, e]
-        by_cases ej : j = p.A.length
-        · subst ej; rw [grow_new]; intro hm; have := chain_lt hm; omega
-        · have hj' : j < p.A.length := by have := hj.2; rw [lenP] at this; omega
-          rw [grow_old hj']; exact hf.base hb o ho j ⟨hj.1, hj'⟩
-      · intro j y hj hy
-        by_cases e : j = p.A.length
-        · subst e
-          have : y = ⟨m, some i, footprint p.P q, .frame 1, true⟩ := by
-            rw [show (p.derive i q m).A[p.A.length]? = some ⟨m, some i, footprint p.P q, .frame 1, true⟩ from by show (p.A ++ [_])[p.A.length]? = _; simp] at hy
-            exact (Option.some.inj hy).symm
-          subst this
-          refine ⟨⟨m, some (α i), region st.S (π q), .frame (st.S.view c).top, true⟩, by rw [grow_new, hA]; simp, rfl, fun _ => ⟨rfl, ?_, fun n e => .inl (by cases e; rfl), ?_, fun o' e => (by cases e; rw [lenP]; have := hi.2; omega), fun l => ?_⟩⟩
-          · show some (α i) = some (grow _ _ _ i); rw [grow_old hi.2]
-          · show (if 1 = 1 then _ else _); rw [ite_eq_left rfl]
-          · exact hreg.trans ⟨fun ⟨k, h₁, h₂⟩ => ⟨k, h₁, region_lt h₁, h₂⟩, fun ⟨k, h₁, _, h₂⟩ => ⟨k, h₁, h₂⟩⟩
-        · have hj' : j < p.A.length := by have := lt_of_getElem? hy; rw [lenP] at this; omega
-          rw [oldP hj'] at hy
-          obtain ⟨z, hz, hza, hr⟩ := hf.row j y hj hy
-          refine ⟨z, (by rw [grow_old hj', old (lt_of_getElem? hz)]; exact hz), hza, fun ya => ?_⟩
-          obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆⟩ := hr ya
-          refine ⟨h₁, h₂.trans ?_, h₃, h₄, fun o' e => (by rw [lenP]; have := h₅ o' e; omega), h₆⟩
-          cases ho : y.origin with
-          | none => rfl
-          | some o' => show some _ = some _; rw [grow_old (h₅ o' ho)]
-      · intro j k y hj hy hh
-        by_cases e : j = p.A.length
-        · subst e
-          rw [show (p.derive i q m).A[p.A.length]? = some ⟨m, some i, footprint p.P q, .frame 1, true⟩ from by show (p.A ++ [_])[p.A.length]? = _; simp] at hy
-          cases hy; cases hh
-        · have hj' : j < p.A.length := by have := lt_of_getElem? hy; rw [lenP] at this; omega
-          rw [oldP hj'] at hy; exact hf.holders j k y hj hy hh
-      · intro k hk hl; rw [show st'.S.I = st.S.I by rw [hS]; rfl]; exact hf.init k hk hl
-      · intro k hk
-        obtain ⟨h₁, h₂⟩ := hf.deps k hk
-        refine ⟨?_, fun x hx => by rw [lenP]; have := h₂ x hx; omega⟩
-        rw [show st'.S.D = st.S.D by rw [hS]; rfl]
-        exact fun x => (h₁ x).trans ⟨fun ⟨j, hj, e⟩ => ⟨j, hj, (grow_old (h₂ j hj)).trans e⟩, fun ⟨j, hj, e⟩ => ⟨j, hj, (grow_old (h₂ j hj)).symm.trans e⟩⟩
-      · intro b y hy ya hb
-        have hb' : b < st.S.A.length := by
-          have := lt_of_getElem? hy; rw [len] at this
-          rcases Nat.lt_or_ge b st.S.A.length with h | h
-          · exact h
-          · exact absurd (show b = _ by rw [grow_new]; omega) (hb p.A.length ⟨Nat.le_trans hi.1 (Nat.le_of_lt hi.2), by rw [lenP]; omega⟩)
-        rw [old hb'] at hy
-        obtain ⟨h₁, h₂, h₃⟩ := hf.shut b y hy ya fun j hj e => hb j ⟨hj.1, by rw [lenP]; have := hj.2; omega⟩ (by rw [grow_old hj.2]; exact e)
-        refine ⟨fun x hx j hj e => ?_, h₂, h₃⟩
-        by_cases ej : j = p.A.length
-        · subst ej; rw [grow_new] at e
-          have : x < b := hw.origins b y x hy hx
-          omega
-        · have hj' : j < p.A.length := by have := hj.2; rw [lenP] at this; omega
-          rw [grow_old hj'] at e; exact lentD hj' (h₁ x hx j ⟨hj.1, hj'⟩ e)
-      · intro r hr hn x hx j hj e
-        rw [show st'.S.D = st.S.D by rw [hS]; rfl] at hx
-        have hxl : x < st.S.A.length := h.known r hr x hx
-        by_cases ej : j = p.A.length
-        · subst ej; rw [grow_new] at e; omega
-        · have hj' : j < p.A.length := by have := hj.2; rw [lenP] at this; omega
-          rw [grow_old hj'] at e
-          exact lentD hj' ((hf.apart r _ (List.getElem?_eq_getElem hr) hn).2.2 x hx j ⟨hj.1, hj'⟩ e)
+    exact ⟨by rw [hs.2.2.2.2.2, grow_new]; rfl, h.enlarge hi hq hS hs.2.2.2.2.1 hk' hst.1, hs.2.2.2.1⟩
 
 /-! ## The operations that change one authority in place (S1 §62, §65) -/
 

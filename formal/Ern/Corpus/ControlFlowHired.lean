@@ -36,7 +36,7 @@ theorem Errand.Led.during {K : Errand} {u : TaskUse} {C : Crew (Θo Φ) Empty} {
 
 /-- What is fixed for the created context. -/
 def Errand.loom {Φ : List Nat} (K : Errand) (F : Func (Θo Φ) Empty) : Loom Φ where
-  K := { own := K.q.P.length }
+  K := { own := K.q.P.length, near := K.near }
   n := K.q.A.length + (tops F.frame).length
   sent := true
   first := K.q.P.length
@@ -57,7 +57,7 @@ def Errand.start (K : Errand) (F : Func (Θo Φ) Empty) : Pass where
   env := namesOn F.plain K.case
 
 /-- The conditions of the start. -/
-def Errand.Opens (K : Errand) (F : Func (Θo Φ) Empty) : Prop := (K.q.neat ∧ Upward F.frame ∧ K.q.solo = false ∧ lowEntering K.q.A.length K.q.P.length K.t ∧ (∀ a ∈ K.t.lent K.sig, a < K.q.A.length) ∧ ∀ k ∈ K.eff, k < K.q.P.length) ∧
+def Errand.Opens (K : Errand) (F : Func (Θo Φ) Empty) : Prop := (K.q.neat ∧ Upward F.frame ∧ K.q.solo = false ∧ lowEntering K.q.A.length K.q.P.length K.t ∧ (∀ a ∈ K.t.lent K.sig, a < K.q.A.length) ∧ (∀ k ∈ K.eff, k < K.q.P.length) ∧ ∀ e ∈ K.near, e.1 + e.2 < K.q.P.length) ∧
   (∀ e ∈ namesOn F.plain K.case, inside (K.q.A.length + (tops F.frame).length) e.2 = true) ∧ (planAll plainLit F.body = true ∧ F.schema.cell < 50) ∧ (K.loom F).settled (K.start F) ∧ (K.q.extend (.frame 1) F.frame).settled 0 ∧ ((∀ q ∈ K.sig.params, q.mode.byValue = true → q.shape = [(none, 0)]) ∧ (∀ k ∈ K.flags, k < K.q.P.length ∧ K.V'.getD k none = none) ∧ (∀ i < K.sig.params.length, K.sig.valued i = true → ∃ g ∈ K.gifts, g.1 = i) ∧ (K.gifts.map (·.1)).Nodup ∧ ∀ k ∈ K.docks F, k < K.q.P.length + F.frame.length ∧ isLeaf (K.q.extend (.frame 1) F.frame).P k) ∧
   ∀ k < (K.q.extend (.frame 1) F.frame).P.length, (K.q.extend (.frame 1) F.frame).s.pframe k ≠ some 1 → k < K.q.P.length
 
@@ -98,13 +98,17 @@ def Errand.weave (T : Table (Θo Φ) Empty) (K : Errand) (u : TaskUse) : Weave (
 def Errand.view (K : Errand) (u : TaskUse) : Sense := K.shift (K.sense u.args u.before) u.before
 
 theorem Errand.tends (hop : K.Opens F) (hen : K.Enlisted Φ (K.sense u.args u.before) u.creator u.args u.before) (hr : Ringed T u) (ha : ∀ f c t s, T.assoc f c t s) : Tends (K.weave T u) (K.loom F) (Errand.ground T u) (K.view u) := by
-  obtain ⟨⟨hn, hu, hsolo, hlow, hla, hle⟩, -, -, -, -, ⟨-, hfl, -⟩, -⟩ := hop
+  obtain ⟨⟨hn, hu, hsolo, hlow, hla, hle, hnr⟩, -, -, -, -, ⟨-, hfl, -⟩, -⟩ := hop
   refine ⟨rfl, ⟨hen.reads, nofun, fun q i h => ?_⟩, rfl, fun i hi => Nat.lt_of_lt_of_le (hla i hi) (Nat.le_add_right ..), fun k => ?_, fun s s' h => ?_, nofun, fun k hk => ?_, fun _ => ⟨_, rfl⟩, ⟨rfl, rfl, nofun⟩, fun _ _ _ => ha _ _ _ _, nofun, ⟨rfl, nofun⟩, fun {l d o s s'} hl ho => ?_⟩
-  · have h : (decide (K.q.P.length ≤ q) || false) = true := h
-    rw [Bool.or_false] at h
-    obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le (of_decide_eq_true h)
-    show onto _ K.q.P.length _ _ = onto _ K.q.P.length _ _ + i
-    rw [Nat.add_assoc, onto_new, onto_new, Nat.add_assoc]
+  · rcases (Bool.or_eq_true _ _).mp h with h | h
+    · obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le (show K.q.P.length ≤ q from of_decide_eq_true h)
+      show onto _ K.q.P.length _ _ = onto _ K.q.P.length _ _ + i
+      rw [Nat.add_assoc, onto_new, onto_new, Nat.add_assoc]
+    · have hm : (q, i) ∈ K.near := List.contains_iff_mem.1 h
+      have hlt := hnr _ hm
+      show onto _ K.q.P.length _ _ = onto _ K.q.P.length _ _ + i
+      rw [onto_old hlt, onto_old (Nat.lt_of_le_of_lt (Nat.le_add_right ..) hlt)]
+      exact hen.parts _ hm
   · -- the new places are not `Atomic`
     show onto _ K.q.P.length u.before.S.P.length k ∈ Φ ↔ k ∈ K.flags
     rcases old_or_new K.q.P.length k with hl | ⟨j, rfl⟩
@@ -150,7 +154,7 @@ theorem Errand.tends (hop : K.Opens F) (hen : K.Enlisted Φ (K.sense u.args u.be
 /-- **Every state that the creation can give is one of the start** (B7.5), with the values that it has transferred. -/
 theorem Errand.starts (hop : K.Opens F) (hen : K.Enlisted Φ (K.sense u.args u.before) u.creator u.args u.before) (hk : KInvCA u.before.S) (hF : F.Formed) (hs : F.sig = K.sig) {o : Obs} {w : Edge × Option LVal} {st : Shared} (hsu : Succ u.creator (u.depart F) u.before o w st) :
     ∃ V, Sane Φ st ∧ Overlay Φ st V ∧ Stands (K.loom F) (Errand.ground T u) (K.view u) (K.start F) (fun _ => false) (K.view u).a ⟨F.env u.auth u.place u.args, none, st.over V⟩ := by
-  obtain ⟨⟨hn, hu, hsolo, hlow, hla, hle⟩, henv, -, -, hset, ⟨hsh, hfl, hgv, hgn, hdk⟩, hhome⟩ := hop
+  obtain ⟨⟨hn, hu, hsolo, hlow, hla, hle, -⟩, henv, -, -, hset, ⟨hsh, hfl, hgv, hgn, hdk⟩, hhome⟩ := hop
   have hold := hen.flagged.2
   obtain ⟨V₀, hV₀, -⟩ := overlay_next (F := Φ) (fun _ => none) (fun _ _ e => by cases e) hen.sane.valid hen.sane.stored
   obtain ⟨B, hB⟩ : ∃ B, u.before.S.stk u.creator = (u.before.S.view u.creator).top :: B := running_stack hk hen.live
@@ -243,7 +247,7 @@ theorem Errand.starts (hop : K.Opens F) (hen : K.Enlisted Φ (K.sense u.args u.b
 theorem Errand.closes (hop : K.Opens F) (hen : K.Enlisted Φ (K.sense u.args u.before) u.creator u.args u.before) (hes : K.sig.endSelf = false) {R : Pass} (hcl : K.Closes R) {E : Nat → Bool} {α : Nat → Nat} {pt : Point} {V : Content} (hset : (K.loom F).settled R)
     (hsa : Sane Φ pt.st) (hV : Overlay Φ pt.st V) (hst : Stands (K.loom F) (Errand.ground T u) (K.view u) R E α ⟨pt.env, pt.pay, pt.st.over V⟩) {h : Past (Θo Φ) Empty} (hl : K.Led u T.crew h) (hc0 : u.ctx ≠ 0) :
     Legal u.ctx (.finish : Demand (Θo Φ)) pt.st ∧ ∀ o w st', Succ u.ctx (.finish : Demand (Θo Φ)) pt.st o w st' → (K.task Φ).During u T.crew (h ++ [Rec.of u.ctx .finish o pt.st st']) ∧ (K.task Φ).Post u T.crew (h ++ [Rec.of u.ctx .finish o pt.st st']) st' := by
-  obtain ⟨⟨hn, hu, hsolo, hlow, hla, hle⟩, -, -, -, -, ⟨-, hfl, -⟩, -⟩ := hop
+  obtain ⟨⟨hn, hu, hsolo, hlow, hla, hle, -⟩, -, -, -, -, ⟨-, hfl, -⟩, -⟩ := hop
   obtain ⟨c₁, c₂, c₃, c₄⟩ := hcl
   have hs := hset.2
   rw [ite_eq_left (show (K.loom F).sent = true from rfl)] at hs
