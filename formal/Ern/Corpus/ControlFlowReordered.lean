@@ -199,7 +199,7 @@ theorem recorded : Records P (.fin h (.running σ)) (cfgOf h σ) (actOf h) fun _
       cases e' : h[i]? with
       | none => unfold cfgOf; rw [e']; rfl
       | some p => exact absurd (hi i p e') (Nat.lt_irrefl _)⟩
-  added := ⟨nofun, nofun, nofun, nofun⟩
+  added := ⟨nofun, nofun, nofun, nofun, nofun⟩
   apart := nofun
 
 theorem annals_recorded : annals (cfgOf h σ) (actOf h) (fun _ => none) = historyOf (cfgOf h σ) (actOf h) := funext fun i => by

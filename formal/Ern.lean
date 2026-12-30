@@ -99,9 +99,11 @@ import Ern.ControlFlow.Channel
 import Ern.ControlFlow.Chronicle
 import Ern.ControlFlow.Classed
 import Ern.ControlFlow.Closed
+import Ern.ControlFlow.Coherent
 import Ern.ControlFlow.Complete
 import Ern.ControlFlow.Completion
 import Ern.ControlFlow.Composed
+import Ern.ControlFlow.Composition
 import Ern.ControlFlow.Concert
 import Ern.ControlFlow.Concerted
 import Ern.ControlFlow.Conserved
@@ -177,6 +179,7 @@ import Ern.ControlFlow.LocalUse
 import Ern.ControlFlow.Located
 import Ern.ControlFlow.Locks
 import Ern.ControlFlow.Machine
+import Ern.ControlFlow.Mapped
 import Ern.ControlFlow.Matching
 import Ern.ControlFlow.Meeting
 import Ern.ControlFlow.Modular
@@ -248,6 +251,7 @@ import Ern.ControlFlow.Solitary
 import Ern.ControlFlow.Solve
 import Ern.ControlFlow.Sound
 import Ern.ControlFlow.Sourced
+import Ern.ControlFlow.Sourcing
 import Ern.ControlFlow.Staged
 import Ern.ControlFlow.Standing
 import Ern.ControlFlow.State
@@ -411,6 +415,7 @@ import Ern.Corpus.ControlFlowOrigins
 import Ern.Corpus.ControlFlowOverlay
 import Ern.Corpus.ControlFlowOwners
 import Ern.Corpus.ControlFlowPairs
+import Ern.Corpus.ControlFlowPartial
 import Ern.Corpus.ControlFlowPaths
 import Ern.Corpus.ControlFlowPlaced
 import Ern.Corpus.ControlFlowPlay

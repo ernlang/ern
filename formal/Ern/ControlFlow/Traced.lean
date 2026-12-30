@@ -30,6 +30,16 @@ theorem copies_kind {S : SC} {V : Content} {src dst l : Nat} {m : Trait} (hw : W
     · exact .inr ⟨(SyncInitAux.corr_leaf' (t := S.flat) hw hd hs h₀ hc).1, rfl⟩
   · cases h
 
+/-- The destination of each transfer of a creation is a new place (S2 C5). -/
+theorem launch_dst {ps : List Nat} {s : UnitShape} {vs : List (Nat × Nat × Nat)} (hk : KInvCA st.S) (hs : Succ c (.launch ps s vs : Demand Θ) st o w st') {v : Nat × Nat × Nat} (hv : v ∈ vs) : st.S.P.length + v.2.2 < st'.S.P.length := by
+  obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
+  have hvb : (v.2.1, st.S.P.length + v.2.2) ∈ boards st.S vs := List.mem_map_of_mem (f := fun v : Nat × Nat × Nat => (v.2.1, st.S.P.length + v.2.2)) hv
+  have hl := (show LaunchPre Θ.ks.toK st.S c ps (s.at st.S.P.length) (boards st.S vs) from hpre).loaded
+  obtain ⟨fin, htr⟩ := hl.transfers
+  obtain ⟨hb₁, hb₂⟩ := hl.base hk
+  have := (phases_usable htr hb₁ hb₂ _ hvb).2.lt
+  rw [hS]; exact Nat.lt_of_lt_of_eq this (launch_parents st.S c ps (s.at st.S.P.length) (boards st.S vs)).1.symm
+
 /-- **The access events of an operation are accesses of its request** (B7.5; B7.23–25; S2 C27, C30, C36–C39, C42, C48), if the controller of a mutex operation is of the class `Atomic`. -/
 theorem beat_touches (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o w st') (hat : ∀ op, d = .mutex op → ∀ u, controllerAt Θ.L st.S op.value.2 = some u → AtomicLeaf Θ.ks u) {m : Trait} (hm : m ∈ (ρ.beat c st st' d o).all) {l : Nat} (hml : m.leaf = some l) :
     d.Touches st l ∧ ∀ k ord, m.class? = some (k, ord) → (k.Writes → d.Writes st l) ∧ (ord.isSome = true ↔ d.Shares Θ l) ∧ (ord.isSome = true → AtomicLeaf Θ.ks l) := by
@@ -156,11 +166,7 @@ theorem beat_touches (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
         obtain ⟨hp₁, hp₂⟩ := launch_parents st.S c ps (s.at st.S.P.length) (boards st.S vs)
         have hlen : st'.S.P.length = st.S.P.length + s.length := (succ_grows hs trivial).2.1
         have hsh := launch_shape hs hv
-        have hdst : st.S.P.length + v.2.2 < st'.S.P.length := by
-          obtain ⟨fin, htr⟩ := (show LaunchPre Θ.ks.toK st.S c ps (s.at st.S.P.length) (boards st.S vs) from hpre).loaded.transfers
-          obtain ⟨hb₁, hb₂⟩ := (show LaunchPre Θ.ks.toK st.S c ps (s.at st.S.P.length) (boards st.S vs) from hpre).loaded.base hk
-          have := (phases_usable htr hb₁ hb₂ _ hvb).2.lt
-          rw [hS]; exact Nat.lt_of_lt_of_eq this hp₁.symm
+        have hdst := launch_dst hk hs hv
         rcases copies_kind (S := st'.S) hk'.1.1.2 hdst hsh h hml with ⟨h, e'⟩ | ⟨h, e'⟩
         · refine ⟨.inl ⟨_, hvb, ?_⟩, fun k ord e => by rw [e'] at e; cases e; exact ⟨False.elim, ⟨nofun, False.elim⟩, nofun⟩⟩
           have h : l ∈ footprint (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)).P v.2.1 := by rw [hS] at h; exact h

@@ -156,20 +156,25 @@ theorem hands (E : Enacted Γ P B t cfg acts more ρ rf mo) {a b : (ρ.chronicle
     subst heq
     rw [hw₂]; exact access_first hsp (E.access_at ht htl hz) (by rw [htl]; nofun)
 
+/-- Each access is after the birth of its leaf, and before its end, in the order of the history (B7.28; S2 C51): `within_life`, where an attempt reads a valid controller. -/
+theorem within (E : Enacted Γ P B t cfg acts more ρ rf mo) {a : (ρ.chronicle (annals cfg acts more)).Ev} {l : Nat} {t' : Trait} (ha : traitAt ρ (annals cfg acts more) a = some t') (hl : t'.leaf = some l) :
+    (∀ v, traitAt ρ (annals cfg acts more) v = some (.begins l) → (ρ.chronicle (annals cfg acts more)).Before v a) ∧ ∀ v, traitAt ρ (annals cfg acts more) v = some (.ends l) → (ρ.chronicle (annals cfg acts more)).Before a v := by
+  -- an attempt reads a valid controller
+  have htests : ∀ i c d v st, annals cfg acts more i = some (.tried c d v st) → ∀ t ∈ ρ.tests st d v, ∀ l, t.leaf = some l → st.S.flat.Usable l := fun i c d v st h t ht l hl => by
+    obtain ⟨m, sh, u, o, rfl, hu, rfl⟩ := E.lawful.probes _ _ _ _ ht
+    cases hl
+    obtain ⟨h₁, -, q, hq, hr⟩ := E.records.pending E.accepted.contract E.run h
+    cases h₁
+    exact (E.sound i).touched_usable hq hr hu (mem_kids.1 (List.mem_of_getElem? hu)).1
+  exact within_life E.unfolding htests ha hl
+
 /-- **The life of a leaf** (B3.9.2; B7.5; B7.28; S2 C27, C50, C51.2(f)): its birth comes before each access, and each access before its end, in the constructions and in the interrupted phases too. -/
 theorem lives (E : Enacted Γ P B t cfg acts more ρ rf mo) {a v : (ρ.chronicle (annals cfg acts more)).Ev} {l : Nat} {t' : Trait} (ha : traitAt ρ (annals cfg acts more) a = some t') (hl : t'.leaf = some l) :
     (traitAt ρ (annals cfg acts more) v = some (.begins l) → (ρ.graph (annals cfg acts more) rf mo).HB v a) ∧ (traitAt ρ (annals cfg acts more) v = some (.ends l) → (ρ.graph (annals cfg acts more) rf mo).HB a v) := by
   have hU := E.unfolding
   obtain ⟨x, hx⟩ := E.accesses (rf := rf) (mo := mo) ha hl
   have pend := fun {i z} (h : annals cfg acts more i = some z) => E.records.pending E.accepted.contract E.run h
-  -- an attempt reads a valid controller
-  have htests : ∀ i c d v st, annals cfg acts more i = some (.tried c d v st) → ∀ t ∈ ρ.tests st d v, ∀ l, t.leaf = some l → st.S.flat.Usable l := fun i c d v st h t ht l hl => by
-    obtain ⟨m, sh, u, o, rfl, hu, rfl⟩ := E.lawful.probes _ _ _ _ ht
-    cases hl
-    obtain ⟨h₁, -, q, hq, hr⟩ := pend h
-    cases h₁
-    exact (E.sound i).touched_usable hq hr hu (mem_kids.1 (List.mem_of_getElem? hu)).1
-  obtain ⟨hb₁, hb₂⟩ := within_life hU htests ha hl
+  obtain ⟨hb₁, hb₂⟩ := E.within ha hl
   -- the producer of a birth or of an end
   have made : ∀ {m : Trait}, traitAt ρ (annals cfg acts more) v = some m → m.leaf = none → m.role? = none → ∃ c d o st' w z, annals cfg acts more v.1 = some z ∧ z.source = (c, d, (cfg v.1).st) ∧ Operates (annals cfg acts more) (fun i => (cfg i).st) v.1 c d o st' ∧ Succ c d (cfg v.1).st o w st' ∧ m ∈ (ρ.beat c (cfg v.1).st st' d o).all ∧ (ρ.graph (annals cfg acts more) rf mo).ctx v = c := fun {m} hm h₁ h₂ => by
     obtain ⟨-, ⟨c, d, v', h', hm'⟩ | ⟨c, d, o, st', w, hop, hs, hm'⟩ | ⟨n, rfl⟩⟩ := trait_cases hU hm

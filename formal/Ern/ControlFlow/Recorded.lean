@@ -239,12 +239,12 @@ theorem Records.proceeds (h : Records P t cfg acts more) (hP : InitContract P) (
 
 /-- **The operations, the attempts and the private phases of a recorded pre-execution are a history on its states** (B7.5; B7.14; B7.23–25), finite or infinite, ended, waiting, stopped or cut. -/
 theorem Records.unfolding (h : Records P t cfg acts more) (hP : InitContract P) (ht : Progress P (Ext.empty Θ) m P.init t) : Unfolding (annals cfg acts more) fun i => (cfg i).st :=
-  attended_unfolding (h.proceeds hP ht).1 ⟨h.added.idle, h.added.tried, h.added.begun, h.added.only⟩
+  attended_unfolding (h.proceeds hP ht).1 ⟨h.added.idle, h.added.tried, h.added.begun, h.added.only, h.added.seen⟩
 
 /-- Each pre-execution of the program is recorded, without any addition. -/
 theorem annals_plain (ht : Progress P (Ext.empty Θ) m P.init t) : ∃ cfg acts, Records P t cfg acts fun _ => none := by
   obtain ⟨cfg, acts, h, -⟩ := Timeline.plain t fun h => by rw [ht.first.2 h]; nofun
-  exact ⟨cfg, acts, ⟨_, h⟩, ⟨nofun, nofun, nofun, nofun⟩, nofun⟩
+  exact ⟨cfg, acts, ⟨_, h⟩, ⟨nofun, nofun, nofun, nofun, nofun⟩, nofun⟩
 
 /-! ## The producer of an event (B7.23–25; B8.3) -/
 

@@ -61,12 +61,13 @@ theorem step_happens {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hs : S
       cases h
       exact ⟨rfl, rfl, ⟨q, hq⟩, _, hsu⟩
 
-/-- **What a realization adds to an execution** (B7.5; B7.12; B7.14; B7.23–25), where no transition is made: an attempt of a context on its pending request, with the operands that its control keeps, whether the request is legal or not; or the private phases, begun, of a pending request that could succeed, when the program stops there, so that nothing follows. The possibility of either is not its occurrence: they are data. -/
+/-- **What a realization adds to an execution** (B7.5; B7.12; B7.14; B7.23–25), where no transition is made: an attempt of a context on its pending request, with the operands that its control keeps, whether the request is legal or not; or the private phases, begun, of a pending request that could succeed, with a structurally admissible observation (B1.4.6–8; B1.8), when the program stops there, so that nothing follows. The possibility of either is not its occurrence: they are data. -/
 structure Attended (P : Program Θ Empty) (m : Mach) (cfg : Nat → Config (Ctl Θ Empty)) (acts : Nat → Option (Act Θ Empty)) (more : Nat → Option (Happening Θ)) : Prop where
   idle : ∀ i x, more i = some x → acts i = none
   tried : ∀ i c d v st, more i = some (.tried c d v st) → st = (cfg i).st ∧ ∃ q, (cfg i).Q c = some q ∧ request P q = some (.core d)
   begun : ∀ i c d o st st' n, more i = some (.begun c d o st st' n) → st = (cfg i).st ∧ (∃ q, (cfg i).Q c = some q ∧ request P q = some (.core d)) ∧ (∃ w, Succ c d st o w st') ∧ ∀ j, i < j → acts j = none ∧ more j = none
   only : ∀ i c d o st st', more i ≠ some (.done c d o st st')
+  seen : ∀ i c d o st st' n, more i = some (.begun c d o st st' n) → Adm .raw d st o
 
 /-- The history of an execution with these additions. -/
 def historyWith (cfg : Nat → Config (Ctl Θ Empty)) (acts : Nat → Option (Act Θ Empty)) (more : Nat → Option (Happening Θ)) : Nat → Option (Happening Θ) := fun i => (more i).or (historyOf cfg acts i)
@@ -116,7 +117,7 @@ theorem attended_unfolding {more : Nat → Option (Happening Θ)} (h : Proceeds 
 
 /-- **The operations of an execution, finite or infinite, are a history on its states** (B7.23–25), without any addition. -/
 theorem proceeds_unfolding (h : Proceeds P m cfg acts) : Unfolding (historyOf cfg acts) fun i => (cfg i).st :=
-  attended_unfolding (more := fun _ => none) h ⟨nofun, nofun, nofun, nofun⟩
+  attended_unfolding (more := fun _ => none) h ⟨nofun, nofun, nofun, nofun, nofun⟩
 
 /-- **An attempt changes nothing for its context** (B7.14): the next configuration has the same control, with the same pending request and the same operands; the request is classified again in the state of each attempt. -/
 theorem attempt_keeps {more : Nat → Option (Happening Θ)} (h : Proceeds P m cfg acts) (hm : Attended P m cfg acts more) {i c : Nat} {d : Demand Θ} {v : Nat} {st : Shared} (hi : more i = some (.tried c d v st)) : cfg (i + 1) = cfg i ∧ ∃ q, (cfg (i + 1)).Q c = some q ∧ request P q = some (.core d) := by
