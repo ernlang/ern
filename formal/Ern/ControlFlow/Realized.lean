@@ -6,6 +6,7 @@ import Ern.ControlFlow.Published
 `specs/ERN_Control_Flow_Specification_v0.md`, B7.23–29, and `specs/ERN_Concurrency_Model_Specification_v0.md`, C27–C34, C44–C49.
 
 * `happens`, `Proceeds`, `proceeds_unfolding`: the operations of an execution of the machine, finite or infinite, are a history in the sense of `Unfolding`; `run_unfolding`: for the finite ones;
+* `Attended`, `attended_unfolding`: the same with the attempts of the pending requests and with a construction that the program stops before its publication;
 * `atomless_consistent`: without atomic leaf and without lock, a graph corresponds to each history, for any realization: no auxiliary atomic is added, and the interleaving is not in it;
 * `access_before_main`: each access of an operation is the event that stands for it, or precedes it: so the loss of a right within the step of its last access comes after this access;
 * `locked`: the chain of a lock, from an event of the earlier holder to one of the next holder, through the publication that the acquisition reads.
@@ -38,12 +39,12 @@ def historyOf (cfg : Nat → Config (Ctl Θ Empty)) (acts : Nat → Option (Act 
 section
 variable {P : Program Θ Empty} {m : Mach} {cfg : Nat → Config (Ctl Θ Empty)} {acts : Nat → Option (Act Θ Empty)}
 
-theorem happens_done (a : Act Θ Empty) (st st' : Shared) (c : Nat) (d : Demand Θ) (v : Nat) (s : Shared) : happens a st st' ≠ some (.tried c d v s) := by
+theorem happens_done {a : Act Θ Empty} {st st' : Shared} {x : Happening Θ} (h : happens a st st' = some x) : ∃ c d o, x = .done c d o st st' := by
   cases a with
-  | op c' r => cases r with
+  | op c' r o e w => cases r with
     | ext x => exact x.elim
-    | core d => nofun
-  | _ => nofun
+    | core d => cases h; exact ⟨_, _, _, rfl⟩
+  | _ => cases h
 
 /-- A transition is a success of the context that acts, or changes no shared state. -/
 theorem step_happens {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hs : Step P (Ext.empty Θ) m σ a (.running σ')) :
@@ -60,8 +61,18 @@ theorem step_happens {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hs : S
       cases h
       exact ⟨rfl, rfl, ⟨q, hq⟩, _, hsu⟩
 
-/-- **The operations of an execution, finite or infinite, are a history on its states** (B7.23–25). Nothing is asked of its graph, nor of its success. -/
-theorem proceeds_unfolding (h : Proceeds P m cfg acts) : Unfolding (historyOf cfg acts) fun i => (cfg i).st := by
+/-- **What a realization adds to an execution** (B7.5; B7.12; B7.14; B7.23–25), where no transition is made: an attempt of a context on its pending request, with the operands that its control keeps, whether the request is legal or not; or the private phases, begun, of a pending request that could succeed, when the program stops there, so that nothing follows. The possibility of either is not its occurrence: they are data. -/
+structure Attended (P : Program Θ Empty) (m : Mach) (cfg : Nat → Config (Ctl Θ Empty)) (acts : Nat → Option (Act Θ Empty)) (more : Nat → Option (Happening Θ)) : Prop where
+  idle : ∀ i x, more i = some x → acts i = none
+  tried : ∀ i c d v st, more i = some (.tried c d v st) → st = (cfg i).st ∧ ∃ q, (cfg i).Q c = some q ∧ request P q = some (.core d)
+  begun : ∀ i c d o st st' n, more i = some (.begun c d o st st' n) → st = (cfg i).st ∧ (∃ q, (cfg i).Q c = some q ∧ request P q = some (.core d)) ∧ (∃ w, Succ c d st o w st') ∧ ∀ j, i < j → acts j = none ∧ more j = none
+  only : ∀ i c d o st st', more i ≠ some (.done c d o st st')
+
+/-- The history of an execution with these additions. -/
+def historyWith (cfg : Nat → Config (Ctl Θ Empty)) (acts : Nat → Option (Act Θ Empty)) (more : Nat → Option (Happening Θ)) : Nat → Option (Happening Θ) := fun i => (more i).or (historyOf cfg acts i)
+
+/-- **An execution, finite or infinite, with its attempts and its cut, is a history on its states** (B7.5; B7.14; B7.23–25). Nothing is asked of its graph, nor of its success. No attempt is made by a context that has ended. -/
+theorem attended_unfolding {more : Nat → Option (Happening Θ)} (h : Proceeds P m cfg acts) (hm : Attended P m cfg acts more) : Unfolding (historyWith cfg acts more) fun i => (cfg i).st := by
   have hlive : ∀ i, ControlLive (cfg i) := fun i => by
     induction i with
     | zero => exact h.live
@@ -69,22 +80,48 @@ theorem proceeds_unfolding (h : Proceeds P m cfg acts) : Unfolding (historyOf cf
       cases ha : acts i with
       | none => rw [h.rest i ha]; exact ih
       | some a => exact controlLive_step (Ext.empty_lawful m) ih (h.step i a ha)
-  refine ⟨h.kernel, h.disjoint, fun i c d o st st' hi => ?_, fun i c d v st hi => ?_, fun i hi => ?_⟩
-  · unfold historyOf at hi
-    cases ha : acts i with
-    | none => rw [ha] at hi; cases hi
-    | some a =>
-      rw [ha] at hi
-      obtain ⟨e₁, e₂, ⟨q, hq⟩, w, hs⟩ := (step_happens (h.step i a ha)).1 c d o st st' hi
-      exact ⟨e₁, e₂, by rw [e₁]; exact (hlive i c).1 (by rw [hq]; nofun), w, hs⟩
-  · unfold historyOf at hi
-    cases ha : acts i with
-    | none => rw [ha] at hi; cases hi
-    | some a => rw [ha] at hi; exact absurd hi (happens_done _ _ _ _ _ _ _)
-  · unfold historyOf at hi
-    cases ha : acts i with
-    | none => rw [h.rest i ha]
-    | some a => rw [ha] at hi; exact (step_happens (h.step i a ha)).2 hi
+  have live : ∀ {i c q}, (cfg i).Q c = some q → (cfg i).st.S.Live c := fun hq => (hlive _ _).1 (by rw [hq]; nofun)
+  -- an entry is one of the additions, or a transition
+  have split : ∀ {i x}, historyWith cfg acts more i = some x → more i = some x ∨ more i = none ∧ ∃ a, acts i = some a ∧ happens a (cfg i).st (cfg (i + 1)).st = some x := fun {i x} hi => by
+    unfold historyWith at hi
+    cases hx : more i with
+    | some y => rw [hx] at hi; exact .inl hi
+    | none =>
+      rw [hx] at hi
+      exact .inr ⟨rfl, Option.bind_eq_some_iff.1 (show historyOf cfg acts i = some x from hi)⟩
+  refine ⟨h.kernel, h.disjoint, fun i c d o st st' hi => ?_, fun i c d v st hi => ?_, fun i c d o st st' n hi => ?_, fun i hi => ?_⟩
+  · rcases split hi with hi | ⟨-, a, ha, hi⟩
+    · exact absurd hi (hm.only _ _ _ _ _ _)
+    · obtain ⟨e₁, e₂, ⟨q, hq⟩, w, hs⟩ := (step_happens (h.step i a ha)).1 c d o st st' hi
+      exact ⟨e₁, e₂, by rw [e₁]; exact live hq, w, hs⟩
+  · rcases split hi with hi | ⟨-, a, ha, hi⟩
+    · obtain ⟨e, q, hq, -⟩ := hm.tried _ _ _ _ _ hi
+      exact ⟨e, by rw [h.rest i (hm.idle _ _ hi)], by rw [e]; exact live hq⟩
+    · obtain ⟨_, _, _, e⟩ := happens_done hi; cases e
+  · rcases split hi with hi | ⟨-, a, ha, hi⟩
+    · obtain ⟨e, ⟨q, hq, -⟩, hs, hn⟩ := hm.begun _ _ _ _ _ _ _ hi
+      refine ⟨e, by rw [h.rest i (hm.idle _ _ hi)], by rw [e]; exact live hq, hs, fun j hj => ?_⟩
+      unfold historyWith historyOf; rw [(hn j hj).1, (hn j hj).2]; rfl
+    · obtain ⟨_, _, _, e⟩ := happens_done hi; cases e
+  · unfold historyWith at hi
+    cases hx : more i with
+    | some y => rw [hx] at hi; cases hi
+    | none =>
+      rw [hx] at hi
+      have hi : historyOf cfg acts i = none := hi
+      unfold historyOf at hi
+      cases ha : acts i with
+      | none => rw [h.rest i ha]
+      | some a => rw [ha] at hi; exact (step_happens (h.step i a ha)).2 hi
+
+/-- **The operations of an execution, finite or infinite, are a history on its states** (B7.23–25), without any addition. -/
+theorem proceeds_unfolding (h : Proceeds P m cfg acts) : Unfolding (historyOf cfg acts) fun i => (cfg i).st :=
+  attended_unfolding (more := fun _ => none) h ⟨nofun, nofun, nofun, nofun⟩
+
+/-- **An attempt changes nothing for its context** (B7.14): the next configuration has the same control, with the same pending request and the same operands; the request is classified again in the state of each attempt. -/
+theorem attempt_keeps {more : Nat → Option (Happening Θ)} (h : Proceeds P m cfg acts) (hm : Attended P m cfg acts more) {i c : Nat} {d : Demand Θ} {v : Nat} {st : Shared} (hi : more i = some (.tried c d v st)) : cfg (i + 1) = cfg i ∧ ∃ q, (cfg (i + 1)).Q c = some q ∧ request P q = some (.core d) := by
+  have e := h.rest i (hm.idle _ _ hi)
+  exact ⟨e, by rw [e]; exact (hm.tried _ _ _ _ _ hi).2⟩
 
 /-- The configurations of a finite execution, and its elements (B1.1.8–9): the last state is kept. -/
 def cfgOf (h : Trail Θ) (σ : Config (Ctl Θ Empty)) (i : Nat) : Config (Ctl Θ Empty) := ((h[i]?).map (·.1)).getD σ

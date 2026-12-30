@@ -210,6 +210,7 @@ import Ern.ControlFlow.Signals
 import Ern.ControlFlow.Site
 import Ern.ControlFlow.Solve
 import Ern.ControlFlow.Sound
+import Ern.ControlFlow.Sourced
 import Ern.ControlFlow.Staged
 import Ern.ControlFlow.State
 import Ern.ControlFlow.Static

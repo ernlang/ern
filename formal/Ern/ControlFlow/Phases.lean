@@ -251,28 +251,43 @@ theorem Realization.beat_role {ρ : Realization Θ} {c : Nat} {st st' : Shared} 
       split at h <;> simp [Beat.all] at h <;> first | (subst h; cases hr; done) | (rcases h with rfl | rfl <;> cases hr)
   | _ => exact (ends (l := []) nofun h).elim
 
+/-- What comes before the main event of an operation has no role of the lifecycle: a construction that stops there has published nothing (B7.5; S2 C28). -/
+theorem Realization.before_role {ρ : Realization Θ} {c : Nat} {st st' : Shared} {d : Demand Θ} {o : Obs} {m : Trait} (h : m ∈ (ρ.beat c st st' d o).before) : m.role? = none := by
+  cases hr : m.role? with
+  | none => rfl
+  | some r =>
+    rcases Realization.beat_role (ρ := ρ) (show m ∈ (ρ.beat c st st' d o).all from List.mem_append_left _ h) hr with ⟨-, ps, sh, vs, rfl⟩ | ⟨-, rfl⟩ | ⟨e, -, rfl⟩
+    · rcases List.mem_append.1 h with h | h
+      · rw [opens_role (.inl h)] at hr; cases hr
+      · obtain ⟨v, -, h⟩ := List.mem_flatMap.1 h; rw [copies_role h] at hr; cases hr
+    · rw [opens_role (.inr h)] at hr; cases hr
+    · cases h
+
 /-! ## The history of an execution, with its attempts (B7.14; B7.23–25) -/
 
-/-- What happens in a history (B7.14; B7.23–25): a successful operation, with its observation and its two states; or an actual attempt of a context on its pending request, with the value that its accesses read, which changes no logical state. An attempt is given with the history: that a success was possible proves none. -/
+/-- What happens in a history (B7.14; B7.23–25): a successful operation, with its observation and its two states; an actual attempt of a context on its pending request, with the value that its accesses read, which changes no logical state; or an operation that the program stops in its private phases, whose first `n` events are there and whose publication is not (B7.5; B7.12). An attempt and a cut are given with the history: that a success was possible proves none. -/
 inductive Happening (Θ : Contracts) where
   | done (c : Nat) (d : Demand Θ) (o : Obs) (st st' : Shared)
   | tried (c : Nat) (d : Demand Θ) (v : Nat) (st : Shared)
+  | begun (c : Nat) (d : Demand Θ) (o : Obs) (st st' : Shared) (n : Nat)
 
 /-- **The events of what happens**, each with its context, in order (B7.23–25). The first event of a created context follows the publication of its creation. -/
 def Realization.events (ρ : Realization Θ) : Happening Θ → List (Nat × Trait)
   | .done c d o st st' => (ρ.beat c st st' d o).all.map (c, ·) ++ (d.fresh st.S).toList.map fun n => (n, .role (.start n))
   | .tried c d v st => (ρ.tests st d v).map (c, ·)
+  | .begun c d o st st' n => ((ρ.beat c st st' d o).before.take n).map (c, ·)
 
 /-- The chronicle of a history, finite or infinite (S2 C27): each event has its origin, an entry and a position. -/
 def Realization.chronicle (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) : Chronicle Nat Nat Nat := fun i =>
   ((H i).elim [] ρ.events).mapIdx fun k e => ⟨e.1, ⟨i, k⟩, ρ.mark e.2⟩
 
-/-- **A history on its states** (B1.1.8–9; B7.14; B7.23–25), from the state `s 0`: each operation is a success of a live context from the current state, each attempt is one of a live context, and nothing else changes the state. No attempt follows the completion of its context. -/
+/-- **A history on its states** (B1.1.8–9; B7.14; B7.23–25), from the state `s 0`: each operation is a success of a live context from the current state, each attempt is one of a live context, a cut is one of an operation that could be made, and it ends the history; nothing else changes the state. No attempt follows the completion of its context. -/
 structure Unfolding (H : Nat → Option (Happening Θ)) (s : Nat → Shared) : Prop where
   kernel : KInvCA (s 0).S
   disjoint : DDSound Θ.ks.toK
   done : ∀ i c d o st st', H i = some (.done c d o st st') → st = s i ∧ st' = s (i + 1) ∧ st.S.Live c ∧ ∃ w, Succ c d st o w st'
   tried : ∀ i c d v st, H i = some (.tried c d v st) → st = s i ∧ s (i + 1) = s i ∧ st.S.Live c
+  begun : ∀ i c d o st st' n, H i = some (.begun c d o st st' n) → st = s i ∧ s (i + 1) = s i ∧ st.S.Live c ∧ (∃ w, Succ c d st o w st') ∧ ∀ j, i < j → H j = none
   idle : ∀ i, H i = none → s (i + 1) = s i
 
 namespace Unfolding
@@ -288,6 +303,7 @@ theorem step (h : Unfolding H s) (i : Nat) : (∃ c d o w, H i = some (.done c d
       obtain ⟨rfl, rfl, -, w, hs⟩ := h.done i c d o st st' hi
       exact .inl ⟨c, d, o, w, rfl, hs⟩
     | tried c d v st => exact .inr ⟨(h.tried i c d v st hi).2.1, nofun⟩
+    | begun c d o st st' n => exact .inr ⟨(h.begun i c d o st st' n hi).2.1, nofun⟩
 
 theorem kernels (h : Unfolding H s) : ∀ i, KInvCA (s i).S
   | 0 => h.kernel
@@ -342,6 +358,10 @@ theorem roles (h : Unfolding H s) : ∀ (e : (ρ.chronicle H).Ev) (r : SyncRole 
     obtain ⟨m, hm, e'⟩ := List.mem_map.1 (show _ ∈ (ρ.tests st d v).map (c, ·) from this)
     obtain ⟨u, o, hmo, -⟩ := ρ.loads st d v m hm
     rw [← e', hmo] at hr; cases hr
+  | begun c d o st st' n =>
+    exfalso
+    obtain ⟨m, hm, e'⟩ := List.mem_map.1 (show _ ∈ ((ρ.beat c st st' d o).before.take n).map (c, ·) from List.getElem_mem hk)
+    rw [← e', Realization.before_role (List.mem_of_mem_take hm)] at hr; cases hr
   | done c d o st st' =>
     obtain ⟨e₁, e₂, -, w, hs⟩ := h.done _ _ _ _ _ _ hx
     subst e₁; subst e₂

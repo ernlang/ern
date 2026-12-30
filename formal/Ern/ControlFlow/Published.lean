@@ -39,6 +39,11 @@ theorem event_context (h : Unfolding H s) (e : (ρ.chronicle H).Ev) : (s e.1).S.
     refine .inl ?_
     obtain ⟨m, -, e'⟩ := List.mem_map.1 (show _ ∈ (ρ.tests (s e.1) d v).map (c, ·) from List.getElem_mem hk)
     rw [hctx, ← e']; exact hl
+  | begun c d o st st' n =>
+    obtain ⟨rfl, -, hl, -⟩ := h.begun _ _ _ _ _ _ _ hx
+    refine .inl ?_
+    obtain ⟨m, -, e'⟩ := List.mem_map.1 (show _ ∈ ((ρ.beat c (s e.1) st' d o).before.take n).map (c, ·) from List.getElem_mem hk)
+    rw [hctx, ← e']; exact hl
   | done c d o st st' =>
     obtain ⟨e₁, e₂, hlv, w, hs⟩ := h.done _ _ _ _ _ _ hx
     subst e₁; subst e₂

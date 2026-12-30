@@ -139,13 +139,22 @@ theorem Unfolding.cut (h : Unfolding H s) (N : Nat) : Unfolding (cut H N) fun i 
     unfold Ern.ControlFlow.cut at hx; split at hx
     · exact ⟨‹_›, hx⟩
     · cases hx
-  refine ⟨by simpa using h.kernel, h.disjoint, fun i c d o st st' hx => ?_, fun i c d v st hx => ?_, fun i hx => ?_⟩
+  refine ⟨by simpa using h.kernel, h.disjoint, fun i c d o st st' hx => ?_, fun i c d v st hx => ?_, fun i c d o st st' n hx => ?_, fun i hx => ?_⟩
   · obtain ⟨hi, hx⟩ := hc hx
     show st = s (min i N) ∧ st' = s (min (i + 1) N) ∧ _
     rw [Nat.min_eq_left (Nat.le_of_lt hi), Nat.min_eq_left hi]; exact h.done _ _ _ _ _ _ hx
   · obtain ⟨hi, hx⟩ := hc hx
     show st = s (min i N) ∧ s (min (i + 1) N) = s (min i N) ∧ _
     rw [Nat.min_eq_left (Nat.le_of_lt hi), Nat.min_eq_left hi]; exact h.tried _ _ _ _ _ hx
+  · obtain ⟨hi, hx⟩ := hc hx
+    show st = s (min i N) ∧ s (min (i + 1) N) = s (min i N) ∧ _
+    rw [Nat.min_eq_left (Nat.le_of_lt hi), Nat.min_eq_left hi]
+    obtain ⟨h₁, h₂, h₃, h₄, h₅⟩ := h.begun _ _ _ _ _ _ _ hx
+    refine ⟨h₁, h₂, h₃, h₄, fun j hj => ?_⟩
+    unfold Ern.ControlFlow.cut
+    split
+    · exact h₅ j hj
+    · rfl
   · show s (min (i + 1) N) = s (min i N)
     by_cases hi : i < N
     · rw [Nat.min_eq_left (Nat.le_of_lt hi), Nat.min_eq_left hi]

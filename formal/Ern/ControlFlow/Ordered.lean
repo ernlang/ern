@@ -6,8 +6,8 @@ import Ern.ControlFlow.Classed
 `specs/ERN_Control_Flow_Specification_v0.md`, B7.26–30, and `specs/ERN_Concurrency_Model_Specification_v0.md`, C44–C47, C51.2(c), (d), (f).
 
 * `hb_launch`, `hb_complete`: the two orders that a program without lock and without synchronizing access has between contexts: from the creator, up to its creation, to the created context; from a context to what an observer of its completion does after the observation;
-* `loss_step`: the loss that a pair in conflict asks for is there, before the later access, and it is a step of the earlier context (S2 C45, L1, L2);
-* `handoff_ordered`, `confined_ordered`: the conditions of C51 on these pairs reduce to one edge for each of them, from that loss to the later access. This is what the protocol gives.
+* `hb_disposed`: the third one, from a release of a mutex to the acquisition that reads it;
+* `handoff_ordered`, `confined_ordered`: the loss that a pair in conflict asks for is there, before the later access, as a step of the earlier context (S2 C45, L1, L2), and the conditions of C51 on these pairs reduce to one edge for each of them, from that loss to the later access. This is what the protocol gives.
 -/
 
 namespace Ern.ControlFlow
@@ -49,6 +49,55 @@ theorem hb_complete (h : Unfolding H s) {t q c n : Nat} {o o' : Obs} (ht : H t =
         exact Nat.lt_one_iff.1 hk
       rw [one b heq.symm, one r hr]
     rw [this]; exact har
+
+/-- The operations that put a mutex at disposal: C17 and C18, with their order in the realization (S2 C17, C18, C48). -/
+def Disposes (ρ : Realization Θ) (m : Nat) (d : Demand Θ) (o : MemOrder) : Prop := (∃ v g, d = .mutex (.unlock (v, m) g) ∧ o = ρ.orders.rel) ∨ ∃ v, d = .mutex (.recover (v, m)) ∧ o = ρ.orders.reset
+
+/-- **From a release to the next holder** (B7.28, third row; S2 C17, C18, C48, C49): `x` is the store of a release or of a recovery of the mutex `m`, or a member of its release sequence, and the acquisition of `m'` on the same controller reads it. Then each event of the context that released, up to the release, comes before each event of the one that acquires, from the acquisition on: the accesses under the grant and the loss of the grant, before the gain and the accesses under the new one. A recovery orders the events of the context that recovers, and nothing of the former holder: that asks for its own chain. -/
+theorem hb_disposed {i j c c' m m' u : Nat} {v' : Nat} {s' : UnitShape} {d : Demand Θ} {ord : MemOrder} {o o' : Obs} (hi : H i = some (.done c d o (s i) (s (i + 1)))) (hd : Disposes ρ m d ord) (hp : ReleaseOrder ord)
+    (hj : H j = some (.done c' (.mutex (.acquire (v', m') s')) o' (s j) (s (j + 1)))) (ha : AcquireOrder ρ.orders.acq) (hu : controllerAt Θ.L (s i).S m = some u) (hu' : controllerAt Θ.L (s j).S m' = some u)
+    {x : (ρ.chronicle H).Ev} {a b : (ρ.chronicle H).Ev} (hx : ∀ p, p.1 = i → (ρ.graph H rf mo).acc? p = some (.atomic u ord (.write ρ.free)) → (ρ.graph H rf mo).RSMember u p x) (hr : ∀ q, q.1 = j → (ρ.graph H rf mo).acc? q = some (.atomic u ρ.orders.acq (.rmw ρ.free ρ.busy)) → rf x q)
+    (hac : (ρ.graph H rf mo).ctx a = c) (hai : a.1 ≤ i) (hbc : (ρ.graph H rf mo).ctx b = c') (hbj : j ≤ b.1) : (ρ.graph H rf mo).HB a b := by
+  -- the event of the release is the last one of its entry
+  obtain ⟨B, hB⟩ : ∃ B, ρ.beat c (s i) (s (i + 1)) d o = { before := B, main := .store u ord ρ.free } := by
+    rcases hd with ⟨v, g, rfl, rfl⟩ | ⟨v, rfl, rfl⟩
+    · exact ⟨[.marker], by simp [Realization.beat, hu]⟩
+    · exact ⟨[], by simp [Realization.beat, hu]⟩
+  have hf : d.fresh (s i).S = none := by rcases hd with ⟨v, g, rfl, -⟩ | ⟨v, rfl, -⟩ <;> rfl
+  have hA : ρ.beat c' (s j) (s (j + 1)) (.mutex (.acquire (v', m') s')) o' = { before := [], main := .update u ρ.orders.acq ρ.free ρ.busy, after := [.marker] } := by simp [Realization.beat, hu']
+  have hlen : (ρ.events (.done c d o (s i) (s (i + 1)))).length = B.length + 1 := by
+    show ((ρ.beat c (s i) (s (i + 1)) d o).all.map (c, ·) ++ (d.fresh (s i).S).toList.map fun n => (n, Trait.role (.start n))).length = _
+    rw [hB, hf]; simp [Beat.all]
+  have hlen' : 0 < (ρ.events (.done c' (.mutex (.acquire (v', m') s')) o' (s j) (s (j + 1)))).length := by
+    show 0 < ((ρ.beat c' (s j) (s (j + 1)) (.mutex (.acquire (v', m') s')) o').all.map (c', ·) ++ _).length
+    rw [hA]; simp [Beat.all]
+  let p := produced hi B.length (by rw [hlen]; exact Nat.lt_succ_self _)
+  let q := produced hj 0 hlen'
+  have acc : ∀ {e : (ρ.chronicle H).Ev} {t : Trait}, traitAt ρ H e = some t → (ρ.graph H rf mo).acc? e = accOf (ρ.mark t) := fun {e t} ht => by
+    obtain ⟨x, hx, hk, he⟩ := Realization.event e
+    rw [traitAt_some hx hk] at ht
+    exact acc_of (by rw [← Option.some.inj ht]; exact congrArg Event.attrs he)
+  have hpa : (ρ.graph H rf mo).acc? p = some (.atomic u ord (.write ρ.free)) := by
+    rw [acc (main_trait (e := p) hi (by rw [hB]; rfl)), hB]; rfl
+  have hqa : (ρ.graph H rf mo).acc? q = some (.atomic u ρ.orders.acq (.rmw ρ.free ρ.busy)) := by
+    rw [acc (main_trait (e := q) hj (by rw [hA]; rfl)), hA]; rfl
+  have hpc := (main_event (rf := rf) (mo := mo) (e := p) hi (by rw [hB]; rfl)).1
+  have hqc := (main_event (rf := rf) (mo := mo) (e := q) hj (by rw [hA]; rfl)).1
+  refine (locked (p := p) (x := x) (q := q) (u := u) ⟨ord, _, hpa, trivial, hp⟩ ⟨_, _, hqa, trivial, ha⟩ (hx p rfl hpa) (hr q rfl hqa)).2 a b ?_ ?_
+  · rcases Nat.lt_or_eq_of_le hai with hlt | heq
+    · exact .inr ⟨hac.trans hpc.symm, .inl hlt⟩
+    · obtain ⟨x, hx₁, hk, -⟩ := Realization.event a
+      rw [heq] at hx₁
+      cases hi.symm.trans hx₁
+      rw [hlen] at hk
+      rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hk) with hlt | he
+      · exact .inr ⟨hac.trans hpc.symm, .inr ⟨heq, hlt⟩⟩
+      · exact .inl (ev_ext heq he)
+  · rcases Nat.lt_or_eq_of_le hbj with hlt | heq
+    · exact .inr ⟨hqc.trans hbc.symm, .inl hlt⟩
+    · rcases Nat.eq_zero_or_pos b.2.1 with he | hpos
+      · exact .inl (ev_ext heq.symm he)
+      · exact .inr ⟨hqc.trans hbc.symm, .inr ⟨heq, hpos⟩⟩
 
 section
 variable {N : Nat} {K : StepEvents (ρ.chronicle H).Ev} {statics : Statics}

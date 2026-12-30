@@ -298,105 +298,131 @@ theorem trait_validity {c : Nat} {st st' : Shared} {d : Demand Θ} {o : Obs} {m 
       split at hx <;> simp [Beat.all] at hx <;> first | (subst hx; exact ⟨nofun, nofun⟩) | (rcases hx with rfl | rfl <;> exact ⟨nofun, nofun⟩)
   | _ => exact plain fun x hx l => by cases List.mem_singleton.1 hx; exact ⟨nofun, nofun⟩
 
-/-- An event is one of an attempt, one of a successful operation, or the first one of a created context. -/
+/-- The operation of an entry, with the state that it gives: a successful one, or one that the program stops in its private phases, which ends the history. -/
+def Operates (H : Nat → Option (Happening Θ)) (s : Nat → Shared) (i c : Nat) (d : Demand Θ) (o : Obs) (st' : Shared) : Prop :=
+  H i = some (.done c d o (s i) st') ∧ st' = s (i + 1) ∨ ∃ n, H i = some (.begun c d o (s i) st' n) ∧ ∀ j, i < j → H j = none
+
+theorem Operates.unique {i c c' : Nat} {d d' : Demand Θ} {o o' : Obs} {t t' : Shared} (h : Operates H s i c d o t) (h' : Operates H s i c' d' o' t') : c = c' ∧ d = d' ∧ o = o' ∧ t = t' := by
+  rcases h with ⟨h, -⟩ | ⟨n, h, -⟩ <;> rcases h' with ⟨h', -⟩ | ⟨n', h', -⟩ <;> cases h.symm.trans h' <;> exact ⟨rfl, rfl, rfl, rfl⟩
+
+/-- An operation that is not the last thing that happens is a successful one. -/
+theorem Operates.next {i j c : Nat} {d : Demand Θ} {o : Obs} {t : Shared} (h : Operates H s i c d o t) (hij : i < j) (hj : H j ≠ none) : t = s (i + 1) := by
+  rcases h with ⟨-, h⟩ | ⟨n, -, h⟩
+  · exact h
+  · exact absurd (h j hij) hj
+
+/-- An event is one of an attempt, one of an operation, or the first one of a created context. -/
 theorem trait_cases (h : Unfolding H s) {a : (ρ.chronicle H).Ev} {t : Trait} (ha : traitAt ρ H a = some t) :
-    (∃ c d v, H a.1 = some (.tried c d v (s a.1)) ∧ t ∈ ρ.tests (s a.1) d v) ∨ ∃ c d o w, H a.1 = some (.done c d o (s a.1) (s (a.1 + 1))) ∧ Succ c d (s a.1) o w (s (a.1 + 1)) ∧ ((ρ.beat c (s a.1) (s (a.1 + 1)) d o).all[a.2.1]? = some t ∨ ∃ n, t = .role (.start n)) := by
+    H a.1 ≠ none ∧ ((∃ c d v, H a.1 = some (.tried c d v (s a.1)) ∧ t ∈ ρ.tests (s a.1) d v) ∨ (∃ c d o st' w, Operates H s a.1 c d o st' ∧ Succ c d (s a.1) o w st' ∧ (ρ.beat c (s a.1) st' d o).all[a.2.1]? = some t) ∨ ∃ n, t = .role (.start n)) := by
   obtain ⟨x, hx, hk, -⟩ := Realization.event a
   rw [traitAt_some hx hk] at ha
+  refine ⟨by rw [hx]; nofun, ?_⟩
   cases x with
   | tried c d v st =>
     obtain ⟨rfl, -⟩ := h.tried _ _ _ _ _ hx
     refine .inl ⟨c, d, v, hx, ?_⟩
     obtain ⟨m, hm, e⟩ := List.mem_map.1 (show _ ∈ (ρ.tests (s a.1) d v).map (c, ·) from List.getElem_mem hk)
     rw [← e] at ha; cases ha; exact hm
+  | begun c d o st st' n =>
+    obtain ⟨rfl, -, -, ⟨w, hs⟩, hlast⟩ := h.begun _ _ _ _ _ _ _ hx
+    have hk' : a.2.1 < (((ρ.beat c (s a.1) st' d o).before.take n).map (c, ·)).length := hk
+    have ha : some ((((ρ.beat c (s a.1) st' d o).before.take n).map (c, ·))[a.2.1]'hk').2 = some t := ha
+    rw [List.length_map, List.length_take] at hk'
+    have hlt : a.2.1 < (ρ.beat c (s a.1) st' d o).before.length := by omega
+    refine .inr (.inl ⟨c, d, o, st', w, .inr ⟨n, hx, hlast⟩, hs, ?_⟩)
+    rw [List.getElem_map, List.getElem_take] at ha
+    unfold Beat.all
+    rw [List.getElem?_append_left hlt, List.getElem?_eq_getElem hlt]; exact ha
   | done c d o st st' =>
     obtain ⟨e₁, e₂, -, w, hs⟩ := h.done _ _ _ _ _ _ hx
-    subst e₁; subst e₂
-    refine .inr ⟨c, d, o, w, hx, hs, ?_⟩
-    have hk' : a.2.1 < ((ρ.beat c (s a.1) (s (a.1 + 1)) d o).all.map (c, ·) ++ (d.fresh (s a.1).S).toList.map fun n => (n, Trait.role (.start n))).length := hk
-    have ha : some (((ρ.beat c (s a.1) (s (a.1 + 1)) d o).all.map (c, ·) ++ (d.fresh (s a.1).S).toList.map fun n => (n, Trait.role (.start n)))[a.2.1]'hk').2 = some t := ha
-    rcases Nat.lt_or_ge a.2.1 ((ρ.beat c (s a.1) (s (a.1 + 1)) d o).all).length with hlt | hge
+    subst e₁
+    have hk' : a.2.1 < ((ρ.beat c (s a.1) st' d o).all.map (c, ·) ++ (d.fresh (s a.1).S).toList.map fun n => (n, Trait.role (.start n))).length := hk
+    have ha : some (((ρ.beat c (s a.1) st' d o).all.map (c, ·) ++ (d.fresh (s a.1).S).toList.map fun n => (n, Trait.role (.start n)))[a.2.1]'hk').2 = some t := ha
+    rcases Nat.lt_or_ge a.2.1 ((ρ.beat c (s a.1) st' d o).all).length with hlt | hge
     · rw [List.getElem_append_left (by rw [List.length_map]; exact hlt), List.getElem_map] at ha
-      exact .inl (by rw [List.getElem?_eq_getElem hlt]; exact ha)
+      exact .inr (.inl ⟨c, d, o, st', w, .inl ⟨hx, e₂⟩, hs, by rw [List.getElem?_eq_getElem hlt]; exact ha⟩)
     · rw [List.getElem_append_right (by rw [List.length_map]; exact hge)] at ha
-      have hm := List.getElem_mem (l := (d.fresh (s a.1).S).toList.map fun n => (n, Trait.role (.start n))) (n := a.2.1 - ((ρ.beat c (s a.1) (s (a.1 + 1)) d o).all.map (c, ·)).length) (by rw [List.length_append] at hk'; rw [List.length_map] at hk' ⊢; omega)
+      have hm := List.getElem_mem (l := (d.fresh (s a.1).S).toList.map fun n => (n, Trait.role (.start n))) (n := a.2.1 - ((ρ.beat c (s a.1) st' d o).all.map (c, ·)).length) (by rw [List.length_append] at hk'; rw [List.length_map] at hk' ⊢; omega)
       obtain ⟨n, -, e⟩ := List.mem_map.1 hm
       rw [← e] at ha; cases ha
-      exact .inr ⟨n, rfl⟩
+      exact .inr (.inr ⟨n, rfl⟩)
 
 /-- **Each access lies within the life of its storage** (B7.28; S2 C51), in the order of the history: after the birth of its leaf, the constructions of a step included, and before its end. The attempts are asked to read storage that is valid. This is an order of the history; `lifetime_ordered` says what the graph still has to order. -/
 theorem within_life (h : Unfolding H s) (htests : ∀ i c d v st, H i = some (.tried c d v st) → ∀ t ∈ ρ.tests st d v, ∀ l, t.leaf = some l → st.S.flat.Usable l) {a : (ρ.chronicle H).Ev} {t : Trait} {l : Nat} (ha : traitAt ρ H a = some t) (hl : t.leaf = some l) :
     (∀ b, traitAt ρ H b = some (.begins l) → (ρ.chronicle H).Before b a) ∧ ∀ e, traitAt ρ H e = some (.ends l) → (ρ.chronicle H).Before a e := by
   have hlt : ∀ {i l}, (s i).S.flat.Usable l → l < (s i).S.P.length := fun hu => hu.lt
   -- where an access is, and in which state its leaf is
-  have hacc : ((s a.1).S.flat.Usable l ∨ (s a.1).S.P.length ≤ l ∧ l < (s (a.1 + 1)).S.P.length ∧ ∃ c ps sh vs o, H a.1 = some (.done c (.launch ps sh vs) o (s a.1) (s (a.1 + 1)))) ∧
-      ∀ c d o, H a.1 = some (.done c d o (s a.1) (s (a.1 + 1))) → (ρ.beat c (s a.1) (s (a.1 + 1)) d o).all[a.2.1]? = some t := by
-    rcases trait_cases h ha with ⟨c, d, v, hx, ht⟩ | ⟨c, d, o, w, hx, hs, ht⟩
-    · exact ⟨.inl (htests _ _ _ _ _ hx t ht l hl), fun c' d' o' h' => by rw [hx] at h'; cases h'⟩
-    · rcases ht with ht | ⟨n, rfl⟩
-      · refine ⟨?_, fun c' d' o' h' => by rw [hx] at h'; cases h'; exact ht⟩
-        rcases trait_usable (h.kernels _) (h.kernels _) hs (List.mem_of_getElem? ht) hl with hu | ⟨h₁, h₂, -, ps, sh, vs, rfl⟩
-        · exact .inl hu
-        · exact .inr ⟨h₁, h₂, c, ps, sh, vs, o, hx⟩
-      · cases hl
+  obtain ⟨hne, hacc⟩ := trait_cases h ha
+  have hacc : ((s a.1).S.flat.Usable l ∨ (s a.1).S.P.length ≤ l ∧ ∃ c ps sh vs o st', Operates H s a.1 c (.launch ps sh vs) o st' ∧ l < st'.S.P.length) ∧
+      ∀ c d o st', Operates H s a.1 c d o st' → (ρ.beat c (s a.1) st' d o).all[a.2.1]? = some t := by
+    rcases hacc with ⟨c, d, v, hx, ht⟩ | ⟨c, d, o, st', w, hx, hs, ht⟩ | ⟨n, rfl⟩
+    · exact ⟨.inl (htests _ _ _ _ _ hx t ht l hl), fun c' d' o' st' h' => by rcases h' with ⟨h', -⟩ | ⟨n, h', -⟩ <;> · rw [hx] at h'; cases h'⟩
+    · refine ⟨?_, fun c' d' o' t' h' => by obtain ⟨rfl, rfl, rfl, rfl⟩ := hx.unique h'; exact ht⟩
+      rcases trait_usable (h.kernels _) (lrun_kInvCA h.disjoint (succ_trace hs).restricted.run (h.kernels _)) hs (List.mem_of_getElem? ht) hl with hu | ⟨h₁, h₂, -, ps, sh, vs, rfl⟩
+      · exact .inl hu
+      · exact .inr ⟨h₁, c, ps, sh, vs, o, st', hx, h₂⟩
+    · cases hl
+  -- the places that an operation has made are there once something follows it
+  have grown : ∀ {i j c d o st'}, Operates H s i c d o st' → i < j → H j ≠ none → st'.S.P.length ≤ (s j).S.P.length := fun ho hij hj => by
+    rw [ho.next hij hj]; exact h.places hij
   refine ⟨fun b hb => ?_, fun e he => ?_⟩
-  · rcases trait_cases h hb with ⟨c, d, v, -, ht⟩ | ⟨c, d, o, w, hx, hs, ht⟩
+  · obtain ⟨hnb, hcb⟩ := trait_cases h hb
+    rcases hcb with ⟨c, d, v, -, ht⟩ | ⟨c, d, o, st', w, hx, hs, ht⟩ | ⟨n, e⟩
     · obtain ⟨u, o, e, -⟩ := ρ.loads _ _ _ _ ht; cases e
-    · rcases ht with ht | ⟨n, e⟩
-      · have hb' := (trait_validity (List.mem_of_getElem? ht) (l := l)).1 rfl
-        obtain ⟨g₁, g₂⟩ := List.mem_filter.1 hb'
-        have g₁ := List.mem_range.1 g₁
-        have g₂ : (s b.1).S.P.length ≤ l := (of_decide_eq_true g₂).1
-        rcases hacc.1 with hu | ⟨h₁, h₂, c', ps, sh, vs, o', hx'⟩
-        · refine .inl (Nat.lt_of_not_le fun hle => ?_)
-          have := h.places hle
-          have := hlt hu
+    · have hb' := (trait_validity (List.mem_of_getElem? ht) (l := l)).1 rfl
+      obtain ⟨g₁, g₂⟩ := List.mem_filter.1 hb'
+      have g₂ : (s b.1).S.P.length ≤ l := (of_decide_eq_true g₂).1
+      rcases hacc.1 with hu | ⟨h₁, c', ps, sh, vs, o', st'', hx', h₂⟩
+      · refine .inl (Nat.lt_of_not_le fun hle => ?_)
+        have := h.places hle
+        have := hlt hu
+        omega
+      · rcases Nat.lt_trichotomy b.1 a.1 with hlt' | heq | hgt
+        · exact .inl hlt'
+        · refine .inr ⟨heq, ?_⟩
+          -- the births of a creation come before its constructions
+          have ht' := hacc.2 _ _ _ _ hx'
+          obtain ⟨kb, hkb⟩ : ∃ kb, kb = b.2.1 := ⟨_, rfl⟩
+          rw [← hkb] at ht ⊢
+          rw [heq] at hx ht
+          obtain ⟨rfl, rfl, rfl, rfl⟩ := hx.unique hx'
+          have hR : (ρ.beat c (s a.1) st' (.launch ps sh vs) o).all = opens (s a.1) st' ++ ((vs.flatMap fun v => copies st'.S.P (s a.1).V v.2.1 ((s a.1).S.P.length + v.2.2)) ++ [.role (.spawn (s a.1).S.C.length)]) := List.append_assoc _ _ _
+          rw [hR] at ht ht'
+          have hbl : kb < (opens (s a.1) st').length := Nat.lt_of_not_le fun hge => by
+            rw [List.getElem?_append_right hge] at ht
+            rcases List.mem_append.1 (List.mem_of_getElem? ht) with hm | hm
+            · obtain ⟨v, -, hm⟩ := List.mem_flatMap.1 hm; exact (copies_access hm l).1 rfl
+            · cases List.mem_singleton.1 hm
+          have hal : (opens (s a.1) st').length ≤ a.2.1 := Nat.le_of_not_lt fun hlt => by
+            rw [List.getElem?_append_left hlt] at ht'
+            obtain ⟨y, -, e⟩ := List.mem_map.1 (List.mem_of_getElem? ht')
+            rw [← e] at hl; cases hl
+          exact Nat.lt_of_lt_of_le hbl hal
+        · have := grown hx' hgt hnb
           omega
-        · rcases Nat.lt_trichotomy b.1 a.1 with hlt' | heq | hgt
-          · exact .inl hlt'
-          · refine .inr ⟨heq, ?_⟩
-            -- the births of a creation come before its constructions
-            have ht' := hacc.2 _ _ _ hx'
-            obtain ⟨kb, hkb⟩ : ∃ kb, kb = b.2.1 := ⟨_, rfl⟩
-            rw [← hkb] at ht ⊢
-            rw [heq] at hx ht
-            cases hx.symm.trans hx'
-            have hR : (ρ.beat c (s a.1) (s (a.1 + 1)) (.launch ps sh vs) o).all = opens (s a.1) (s (a.1 + 1)) ++ ((vs.flatMap fun v => copies (s (a.1 + 1)).S.P (s a.1).V v.2.1 ((s a.1).S.P.length + v.2.2)) ++ [.role (.spawn (s a.1).S.C.length)]) := List.append_assoc _ _ _
-            rw [hR] at ht ht'
-            have hbl : kb < (opens (s a.1) (s (a.1 + 1))).length := Nat.lt_of_not_le fun hge => by
-              rw [List.getElem?_append_right hge] at ht
-              rcases List.mem_append.1 (List.mem_of_getElem? ht) with hm | hm
-              · obtain ⟨v, -, hm⟩ := List.mem_flatMap.1 hm; exact (copies_access hm l).1 rfl
-              · cases List.mem_singleton.1 hm
-            have hal : (opens (s a.1) (s (a.1 + 1))).length ≤ a.2.1 := Nat.le_of_not_lt fun hlt => by
-              rw [List.getElem?_append_left hlt] at ht'
-              obtain ⟨y, -, e⟩ := List.mem_map.1 (List.mem_of_getElem? ht')
-              rw [← e] at hl; cases hl
-            exact Nat.lt_of_lt_of_le hbl hal
-          · have := h.places (show a.1 + 1 ≤ b.1 from hgt)
-            omega
-      · cases e
-  · rcases trait_cases h he with ⟨c, d, v, -, ht⟩ | ⟨c, d, o, w, hx, hs, ht⟩
+    · cases e
+  · obtain ⟨hnb, hcb⟩ := trait_cases h he
+    rcases hcb with ⟨c, d, v, -, ht⟩ | ⟨c, d, o, st', w, hx, hs, ht⟩ | ⟨n, e⟩
     · obtain ⟨u, o, e, -⟩ := ρ.loads _ _ _ _ ht; cases e
-    · rcases ht with ht | ⟨n, e⟩
-      · obtain ⟨hd, hnone⟩ := (trait_validity (List.mem_of_getElem? ht) (l := l)).2 rfl
-        obtain ⟨g₁, g₂⟩ := List.mem_filter.1 hd
-        have g₁ := List.mem_range.1 g₁
-        obtain ⟨-, g₂, g₃⟩ := of_decide_eq_true g₂
-        refine .inl (Nat.lt_of_not_le fun hle => ?_)
-        rcases Nat.lt_or_eq_of_le hle with hlt' | heq
-        · rcases hacc.1 with hu | ⟨h₁, -⟩
-          · exact g₃ (h.gone hlt' (Nat.lt_of_lt_of_le g₁ (h.places (Nat.le_succ _))) hu)
-          · have := h.places hle; omega
-        · rw [heq] at hx
-          have hmem : t ∈ (ρ.beat c (s e.1) (s (e.1 + 1)) d o).all := by
-            have hh := hacc.2 _ _ _ hx
-            obtain ⟨ka, hka⟩ : ∃ ka, ka = a.2.1 := ⟨_, rfl⟩
-            rw [← hka] at hh
-            rw [← heq] at hh; exact List.mem_of_getElem? hh
-          have := hnone t hmem
-          rw [hl] at this; cases this
-      · cases e
+    · obtain ⟨hd, hnone⟩ := (trait_validity (List.mem_of_getElem? ht) (l := l)).2 rfl
+      obtain ⟨g₁, g₂⟩ := List.mem_filter.1 hd
+      have g₁ := List.mem_range.1 g₁
+      obtain ⟨-, g₂, g₃⟩ := of_decide_eq_true g₂
+      refine .inl (Nat.lt_of_not_le fun hle => ?_)
+      rcases Nat.lt_or_eq_of_le hle with hlt' | heq
+      · rw [hx.next hlt' hne] at g₃
+        rcases hacc.1 with hu | ⟨h₁, -⟩
+        · exact g₃ (h.gone hlt' (Nat.lt_of_lt_of_le g₁ (h.places (Nat.le_succ _))) hu)
+        · have := h.places hle; omega
+      · rw [heq] at hx
+        have hmem : t ∈ (ρ.beat c (s e.1) st' d o).all := by
+          have hh := hacc.2 _ _ _ _ hx
+          obtain ⟨ka, hka⟩ : ∃ ka, ka = a.2.1 := ⟨_, rfl⟩
+          rw [← hka] at hh
+          rw [← heq] at hh; exact List.mem_of_getElem? hh
+        have := hnone t hmem
+        rw [hl] at this; cases this
+    · cases e
 
 /-! ## The condition of C51 (S2 C51, `LifetimeOrdered`) -/
 
