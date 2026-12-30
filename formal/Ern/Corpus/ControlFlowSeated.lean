@@ -14,7 +14,7 @@ namespace Ern.Corpus.ControlFlow.Roles
 open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Ern.Corpus.ControlFlow.Points
 
 section
-variable {s s' : Shared} {a : Nat} {L Y : List Nat} {d : Demand Θf} {o : Obs} {w : Edge × Option LVal}
+variable {s s' : Shared} {a : Nat} {L Y : List Nat} {d : Demand (Θo Φ)} {o : Obs} {w : Edge × Option LVal}
 
 /-- What a place of the others owns, or contains, is of the others. -/
 theorem owner_apart {S : SC} {r t : Nat} {pl : Place} (hr : S.P[r]? = some pl) (ho : pl.owner = .place t) (h : ¬ Ours S a (.place t)) : ¬ Ours S a (.place r) := fun ⟨f, hf, e⟩ => by
@@ -33,7 +33,7 @@ theorem part_apart {S : SC} (hw : WF3 S.flat) {r t : Nat} (hp : partOf S.P r t) 
   | place k₁ k₂ k₃ => cases (show S.P[r]? = _ from k₁).symm.trans h₁; exact .place h₂ (h₃ ▸ k₂) k₃
 
 /-- **A step that touches the own things of its context only makes no dependence at a place of the others**: each one that a storage of theirs bears after the step was there before it, on the same support. -/
-theorem Aside.seats (h : Aside a L Y s s') (hk : KInvCA s.S) (hk' : KInvCA s'.S) (hs : Succ a d s o w s') (hkn : ∀ r < s.S.P.length, ∀ x ∈ s.S.D r, x < s.S.A.length) {q r : Nat} {x : Dependence} (hq : q < s.S.P.length) (hno : ¬ Ours s.S a (.place q)) (hx : Seat Θf s' q r x) : Seat Θf s q r x := by
+theorem Aside.seats (h : Aside a L Y s s') (hk : KInvCA s.S) (hk' : KInvCA s'.S) (hs : Succ a d s o w s') (hkn : ∀ r < s.S.P.length, ∀ x ∈ s.S.D r, x < s.S.A.length) {q r : Nat} {x : Dependence} (hq : q < s.S.P.length) (hno : ¬ Ours s.S a (.place q)) (hx : Seat (Θo Φ) s' q r x) : Seat (Θo Φ) s q r x := by
   have hw : WF3 s.S.flat := hk.1.1.2
   have hw' : WF3 s'.S.flat := hk'.1.1.2
   have hE := succ_extends hs
@@ -109,12 +109,12 @@ theorem Aside.seats (h : Aside a L Y s s') (hk : KInvCA s.S) (hk' : KInvCA s'.S)
     exact active_before hs (hkn r hr x₀ (((h.cells r hr hnr).2.1 x₀).1 hx.own)) (hx.active x₀ rfl)
 
 /-- The operation makes no dependence at a place that existed among the first `N` ones. -/
-def Mild (N : Nat) (y : Rec Θf Empty) : Prop := ∀ q r x, q < N → Seat Θf y.post q r x → Seat Θf y.pre q r x
+def Mild (N : Nat) (y : Rec (Θo Φ) Empty) : Prop := ∀ q r x, q < N → Seat (Θo Φ) y.post q r x → Seat (Θo Φ) y.pre q r x
 
 /-- **A history of such operations is covered by every bound** (B4.7.2; B7.9–12): no operation of it has made what a survivor bears. -/
-theorem covers_seats {B : Allowance} {st : Shared} {h : Past Θf Empty} (hm : ∀ y ∈ h, Mild st.S.P.length y) (hn : ∀ y ∈ h, ∀ e, ¬ y.Creates e) (ha : ∀ q r x, Outlives st (lastOf st h) (.place q) → Belongs (lastOf st h).S q r → x ∈ (lastOf st h).S.D r → (lastOf st h).S.flat.Active x) :
-    CoversOwn Θf B st h (lastOf st h) := by
-  have key : ∀ (n : Nat) (h : Past Θf Empty), h.length = n → (∀ y ∈ h, Mild st.S.P.length y) → ∀ q r x, q < st.S.P.length → Seat Θf (lastOf st h) q r x → Untouched Θf st q r h x := fun n => by
+theorem covers_seats {B : Allowance} {st : Shared} {h : Past (Θo Φ) Empty} (hm : ∀ y ∈ h, Mild st.S.P.length y) (hn : ∀ y ∈ h, ∀ e, ¬ y.Creates e) (ha : ∀ q r x, Outlives st (lastOf st h) (.place q) → Belongs (lastOf st h).S q r → x ∈ (lastOf st h).S.D r → (lastOf st h).S.flat.Active x) :
+    CoversOwn (Θo Φ) B st h (lastOf st h) := by
+  have key : ∀ (n : Nat) (h : Past (Θo Φ) Empty), h.length = n → (∀ y ∈ h, Mild st.S.P.length y) → ∀ q r x, q < st.S.P.length → Seat (Θo Φ) (lastOf st h) q r x → Untouched (Θo Φ) st q r h x := fun n => by
     induction n with
     | zero => intro h hl _ q r x _ hs; cases List.length_eq_zero_iff.1 hl; exact .start hs
     | succ n ih =>
@@ -124,7 +124,7 @@ theorem covers_seats {B : Allowance} {st : Shared} {h : Past Θf Empty} (hm : �
       · rw [List.concat_eq_append] at hs hm ⊢
         rw [lastOf_snoc] at hs
         have hp : y.Passes q r x x := ⟨hm y (List.mem_append_right _ (.head _)) q r x hq hs, hs, .inl rfl⟩
-        by_cases hb : Seat Θf (lastOf st h₀) q r x
+        by_cases hb : Seat (Θo Φ) (lastOf st h₀) q r x
         · exact .kept (ih h₀ (by simpa using hl) (fun y hy => hm y (List.mem_append_left _ hy)) q r x hq hb) hp
         · exact .found hb hp
   refine ⟨fun q r x hq hb ho => .inr (.inl (key _ h rfl hm q r x hq.1 ⟨hb, ho, fun a e => ?_⟩)), fun d x _ ⟨y, hy, hc⟩ => absurd hc (hn y hy d)⟩

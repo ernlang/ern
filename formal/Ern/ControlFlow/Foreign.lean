@@ -482,6 +482,56 @@ theorem unaltered (hk : KInvCA st.S) (hs : Succ a d st o w st') {l : Nat} (hlf :
     | acquire m s => simp only [effS]; split <;> rfl
     | unlock m g => show (releaseEff (st.S.view a) g.1).I l = _; unfold releaseEff; split <;> rfl
 
+
+/-- **What a step of another context changes on a leaf where `c` has a capability is then initialized** (B7.2.2; S2 C35, C39, C45): it is a shared write; an `Atomic` leaf allows it, and an ordinary one does not (`foreign_apart`). -/
+theorem foreign_alters (hk : KInvCA st.S) (hs : Succ a d st o w st') (hac : c ≠ a) {l : Nat} (hc : cap st.S st.L.reg c l ≠ none) (h : d.Alters st.S l) : st'.S.I l = .init := by
+  obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
+  have hF := hk.1.1.1
+  have hI : I1 st.S.flat := hk.1.2.1.1.1
+  have hw : WF3 st.S.flat := hk.1.1.2
+  have right : ∀ {q}, HasRight (st.S.view a) .modify q → l ∉ region st.S q := fun hr hl =>
+    hc (right_excludes hF.nodup hI hw hac (hF.nonempty a (SC.live_of_hasRight hr)) hr hl)
+  have written : ∀ {ls : List Nat}, l ∈ ls → (writeSharedCEff st.S a ls).I l = .init := fun hl => ite_eq_left hl
+  cases d <;> first | exact h.elim | skip
+  case write b p vs =>
+    refine absurd h (right ⟨b, List.mem_range.2 ?_, hpre.exercisable, fun l hl => ?_⟩)
+    · cases hpre.exercisable <;> exact lt_of_getElem? ‹_›
+    · rw [hpre.effectiveModify l hl]; exact .inr rfl
+  case endV p => exact absurd h (right hpre.right)
+  case store b p ord vs => rw [hS]; exact written h
+  case rmw b p ord f args => rw [hS]; exact written h
+  case cas b p sc fl q e n =>
+    have h : l ∈ region st.S p := h
+    have hi : st.S.I l = .init := by
+      have h' := hpre.2
+      cases hu : unitOf (region st.S p) with
+      | none => rw [hu] at h'; exact h'.elim
+      | some l' =>
+        rw [hu] at h'
+        rw [unitOf_eq hu] at h
+        cases List.mem_singleton.1 h
+        exact h'.read.init l (.head _)
+    rw [hS]
+    cases o with
+    | cas v b => cases b with
+      | true => exact written h
+      | false => exact hi
+    | _ => exact hi
+  case transfer b src b' dst => exact h.elim (fun h => absurd h (right hpre.srcRight)) fun h => absurd h (right hpre.dstRight)
+  case install x b p =>
+    have e : l = p := h
+    subst e
+    exact absurd (mem_footprint.2 ⟨hpre.usable.lt, hpre.leaf, hpre.usable.lt, .inl rfl⟩) (right hpre.right)
+  case launch ps s vs =>
+    obtain ⟨v, hv, hl⟩ := h
+    exact absurd hl (launch_excludes hk hpre hac hc v hv)
+
+/-- **An initialized leaf where `c` has a capability stays initialized through the steps of the others** (B7.2.2), an `Atomic` one included, as long as its storage lives. -/
+theorem foreign_init (hk : KInvCA st.S) (hs : Succ a d st o w st') (hac : c ≠ a) {l : Nat} (hlf : isLeaf st.S.P l) (hl : l < st.S.P.length) (hc : cap st.S st.L.reg c l ≠ none) (hi : st.S.I l = .init) (hu' : st'.S.flat.Usable l) : st'.S.I l = .init := by
+  by_cases h : d.Alters st.S l
+  · exact foreign_alters hk hs hac hc h
+  · rw [(unaltered hk hs hlf hl h hu').1]; exact hi
+
 /-- **An ordinary leaf on which `c` has a capability, after a step of another context** (B7.2.2; S2 C43, C45): it is still usable, with the same initialization and the same content. The rank is that of `foreign_rank`: this result asks that the capability remains, not that its provider does. -/
 theorem foreign_leaf (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ a d st o w st') (hcf : ConfinedOnce Θ.ks st) (hac : c ≠ a) {l : Nat} (hc : cap st.S st.L.reg c l ≠ none) (hc' : cap st'.S st'.L.reg c l ≠ none) (ho : Ordinary Θ l) :
     st'.S.flat.Usable l ∧ st'.S.I l = st.S.I l ∧ st'.V l = st.V l := by

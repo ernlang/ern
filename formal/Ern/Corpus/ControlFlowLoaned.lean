@@ -73,7 +73,7 @@ def program (n : Nat) : Program Θf Empty where
 def terms : Roll := [(12, setting)]
 
 /-- The functions, with these contracts. -/
-def hires : List Hire := [{ F := work, K := setting }]
+def hires : List (Hire []) := [{ F := work, K := setting }]
 
 /-- The roles of the contract at the launch: `y`, the access `d` that its creator keeps, and the fresh `Modify` that replaces the reservation; and the content of `z`. -/
 def front (n : Nat) : Front where
@@ -155,7 +155,7 @@ theorem loan_ready_other (m : Mach) : Strolled (program 9) m [(0, .did (.enter [
   decide +kernel
 
 /-- **The precondition of the contract has distinct uses** (B7.1; B7.3): the same operands, on states where the transferred value has distinct contents. -/
-theorem loan_uses : ∃ t st t' st', setting.Enlisted (setting.sense t st) 0 t st ∧ setting.Enlisted (setting.sense t' st') 0 t' st' ∧ st.V 1 = some 7 ∧ st'.V 1 = some 9 := by
+theorem loan_uses : ∃ t st t' st', setting.Enlisted [] (setting.sense t st) 0 t st ∧ setting.Enlisted [] (setting.sense t' st') 0 t' st' ∧ st.V 1 = some 7 ∧ st'.V 1 = some 9 := by
   obtain ⟨t, st, h₁, -, h₂⟩ := used (loan_accepted (.inl rfl) .typed) (ψ := fun st => st.V 1 = some 7) (c := 0) (f := 12) (loan_ready .typed) (K := setting) rfl
   obtain ⟨t', st', h₁', -, h₂'⟩ := used (loan_accepted (.inr rfl) .typed) (ψ := fun st => st.V 1 = some 9) (c := 0) (f := 12) (loan_ready_other .typed) (K := setting) rfl
   exact ⟨t, st, t', st', h₁, h₁', h₂, h₂'⟩
@@ -182,7 +182,7 @@ def crossed : Program Θf Empty where
 def terms₂ : Roll := [(12, setting), (10, Launched.setting)]
 
 /-- The functions, with these contracts. -/
-def hires₂ : List Hire := [{ F := work, K := setting }, { F := Launched.set, K := Launched.setting }]
+def hires₂ : List (Hire []) := [{ F := work, K := setting }, { F := Launched.set, K := Launched.setting }]
 
 def front₂ : Front where
   shape := [(none, 0), (none, 0), (none, 0), (none, 0)]

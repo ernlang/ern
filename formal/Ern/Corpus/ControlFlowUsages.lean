@@ -15,20 +15,20 @@ namespace Ern.Corpus.ControlFlow.Roles
 open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Ern.Corpus.ControlFlow.Points Ern.Corpus.ControlFlow.Paths
 
 /-- The function that the context `c` is about to launch, with its operands. -/
-def launchedBy (P : Program Θf Empty) (σ : Config (Ctl Θf Empty)) (c : Nat) : Option (Nat × List (Nat × LVal)) := (σ.Q c).bind fun q => match q.phase, q.cur with
+def launchedBy (P : Program (Θo Φ) Empty) (σ : Config (Ctl (Θo Φ) Empty)) (c : Nat) : Option (Nat × List (Nat × LVal)) := (σ.Q c).bind fun q => match q.phase, q.cur with
   | .entry, .run (.launch cl _) | .body, .run (.launch cl _) => (P.launching q.env cl).map fun t => (t.1.name, t.2.args)
   | _, _ => none
 
 /-- **The precondition of the public contract holds at each launch that is reached** (B7.1; B7.3), on the state of the execution. -/
-theorem used {ts : Roll} {P : Program Θf Empty} {m : Mach} {D : Roster → Dom Θf Empty} (hS : SafeConcurrent (concert ts) D (Ext.empty Θf) m P) {l : List (Nat × Stride)} {c f : Nat} {args : List (Nat × LVal)} {ψ : Shared → Prop}
-    (h : Strolled P m l fun σ => launchedBy P σ c = some (f, args) ∧ ψ σ.st) {K : Errand} (hK : hired ts f = some K) : ∃ t st, K.Enlisted (K.sense t st) c t st ∧ t.args = args ∧ ψ st := by
+theorem used {ts : Roll} {P : Program (Θo Φ) Empty} {m : Mach} {D : Roster → Dom (Θo Φ) Empty} (hS : SafeConcurrent (concert (Φ := Φ) ts) D (Ext.empty (Θo Φ)) m P) {l : List (Nat × Stride)} {c f : Nat} {args : List (Nat × LVal)} {ψ : Shared → Prop}
+    (h : Strolled P m l fun σ => launchedBy P σ c = some (f, args) ∧ ψ σ.st) {K : Errand} (hK : hired ts f = some K) : ∃ t st, K.Enlisted Φ (K.sense t st) c t st ∧ t.args = args ∧ ψ st := by
   obtain ⟨h, σ, hr, -, hl, hψ⟩ := h
   obtain ⟨q, hq, hl⟩ := Option.bind_eq_some_iff.1 hl
-  have key : ∀ {cl : Call} {x : Option Nat}, q.phase.User → q.cur = .run (.launch cl x) → ((P.launching q.env cl).map fun t => (t.1.name, t.2.args)) = some (f, args) → ∃ t st, K.Enlisted (K.sense t st) c t st ∧ t.args = args ∧ ψ st := fun {cl x} hu hc ht => by
+  have key : ∀ {cl : Call} {x : Option Nat}, q.phase.User → q.cur = .run (.launch cl x) → ((P.launching q.env cl).map fun t => (t.1.name, t.2.args)) = some (f, args) → ∃ t st, K.Enlisted Φ (K.sense t st) c t st ∧ t.args = args ∧ ψ st := fun {cl x} hu hc ht => by
     obtain ⟨K', F, t, h₁, -, h₂, -, h₃⟩ := concurrent_launch hS hr hq hu hc
     rw [h₂] at ht
     cases ht
-    have h₁ : (hired ts F.name).map Errand.task = some K' := h₁
+    have h₁ : (hired ts F.name).map (·.task Φ) = some K' := h₁
     rw [hK] at h₁; cases h₁
     exact ⟨t, σ.st, h₃, rfl, hψ⟩
   split at hl

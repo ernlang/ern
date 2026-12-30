@@ -14,7 +14,7 @@ namespace Ern.Corpus.ControlFlow.Roles
 open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Ern.Corpus.ControlFlow.Points Ern.Corpus.ControlFlow.Woven
 
 /-- One operation of an activation, between its actual states (B7.1; B7.2). -/
-structure Own (G : Loom) (U : Ground) (C : Crew Θf Empty) (r : Sense) (l : Past Θf Empty) (d : Demand Θf) (o : Obs) (s s' : Shared) : Prop where
+structure Own {Φ : List Nat} (G : Loom Φ) (U : Ground Φ) (C : Crew (Θo Φ) Empty) (r : Sense) (l : Past (Θo Φ) Empty) (d : Demand (Θo Φ)) (o : Obs) (s s' : Shared) : Prop where
   step : ∃ w, Succ U.ctx d s o w s'
   kernel : KInvCA s.S
   aside : Aside U.ctx (G.L.map r.q) (G.Y.map r.a) s s'
@@ -29,56 +29,104 @@ structure Own (G : Loom) (U : Ground) (C : Crew Θf Empty) (r : Sense) (l : Past
   still : G.sent = true → s'.S.C.length = s.S.C.length ∧ d.fresh s.S = none
 
 /-- The request `d` leads from the data `R` to the data `R'`, with the local result `v`, if the created contexts `E` have ended. -/
-def Loom.moves (G : Loom) (R R' : Pass) (d : Demand Θf) (v : Option LVal) (E : Nat → Bool) : Prop := match next G.K (R.p.quit E) (R.fills E) d with
+def Loom.moves {Φ : List Nat} (G : Loom Φ) (R R' : Pass) (d : Demand Θf) (v : Option LVal) (E : Nat → Bool) : Prop := match next G.K (R.p.quit E) (R.fills E) d with
   | some M => M.p = R'.p.quit E ∧ M.V = R'.fills E ∧ M.v = v ∧ (R.p.quit E).touches M.p M.V M.ch G.L G.Y
   | none => False
 
-instance decTendedMoves (G : Loom) (R R' : Pass) (d : Demand Θf) (v : Option LVal) (E : Nat → Bool) : Decidable (G.moves R R' d v E) := by unfold Loom.moves; split <;> infer_instance
+instance decTendedMoves {Φ : List Nat} (G : Loom Φ) (R R' : Pass) (d : Demand Θf) (v : Option LVal) (E : Nat → Bool) : Decidable (G.moves R R' d v E) := by unfold Loom.moves; split <;> infer_instance
 
-/-- **A request of the plan on the data.** -/
-def Loom.act (G : Loom) (R : Pass) (h : Head Θf Empty) (x : Option Nat) : Option Pass :=
+/-- The request touches no place of `l`, on the roles of the pattern `p`. -/
+def _root_.Ern.ControlFlow.Demand.apart {Φ : List Nat} (p : Pat) (l : List Nat) : Demand (Θo Φ) → Prop
+  | .readV _ q | .follow _ q _ | .write _ q _ => q < p.P.length ∧ ∀ t ∈ footprint p.P q, t ∉ l
+  | .transfer _ x _ y => (x < p.P.length ∧ y < p.P.length) ∧ (∀ t ∈ footprint p.P x, t ∉ l) ∧ ∀ t ∈ footprint p.P y, t ∉ l
+  | .install _ _ q => q ∉ l
+  | .pure _ _ | .derive _ _ _ | .release _ => True
+  | _ => False
+
+instance decTendedApart {Φ : List Nat} (p : Pat) (l : List Nat) (d : Demand (Θo Φ)) : Decidable (d.apart p l) := by unfold Demand.apart; split <;> infer_instance
+
+/-- **A request of the plan on the data.** It touches no `Atomic` place. -/
+def Loom.act {Φ : List Nat} (G : Loom Φ) (R : Pass) (h : Head (Θo Φ) Empty) (x : Option Nat) : Option Pass :=
   if headAll (inside G.n) h = true ∧ plainHead h = true then
     match h.request (look R.env) with
-    | some (.core d) => (next G.K R.p (R.fills fun _ => false) d).bind fun M =>
-        if (∀ E ∈ endings R.kids.length, G.moves R ⟨M.p, M.V, bindOn R.env x M.v, R.kids⟩ d M.v E) ∧ (∀ v ∈ M.v, inside M.p.A.length v = true) ∧ G.settled ⟨M.p, M.V, bindOn R.env x M.v, R.kids⟩ then some ⟨M.p, M.V, bindOn R.env x M.v, R.kids⟩ else none
+    | some (.core d) => (next G.K R.p (R.fills fun _ => false) d.down).bind fun M =>
+        if d.apart R.p G.flags ∧ (∀ E ∈ endings R.kids.length, G.moves R ⟨M.p, M.V, bindOn R.env x M.v, R.kids⟩ d.down M.v E) ∧ (∀ v ∈ M.v, inside M.p.A.length v = true) ∧ G.settled ⟨M.p, M.V, bindOn R.env x M.v, R.kids⟩ then some ⟨M.p, M.V, bindOn R.env x M.v, R.kids⟩ else none
     | _ => none
   else none
 
 /-- What the terms give to an activation, for its interpretation of the roles. -/
-structure Tends (W : Weave Θf) (G : Loom) (U : Ground) (r : Sense) : Prop where
+structure Tends {Φ : List Nat} (W : Weave (Θo Φ)) (G : Loom Φ) (U : Ground Φ) (r : Sense) : Prop where
   ctx : W.ctx = U.ctx
   known : Knows G.K r.q r.v
   still : G.K.out = []
   low : ∀ i ∈ G.Y, i < G.n
-  rely : ∀ s s', W.rely U.ctx s s' → s' = s ∨ (IdsBound s'.S ∧ (∃ (b : Nat) (d : Demand Θf) (o : Obs) (w : Edge × Option LVal), b ≠ U.ctx ∧ Succ b d s o w s') ∧
+  flags : ∀ k, r.q k ∈ Φ ↔ k ∈ G.flags
+  rely : ∀ s s', W.rely U.ctx s s' → s' = s ∨ ((IdsBound s'.S ∧ s'.L = ⟨[], []⟩) ∧ (∃ (b : Nat) (d : Demand (Θo Φ)) (o : Obs) (w : Edge × Option LVal), b ≠ U.ctx ∧ Succ b d s o w s') ∧
     if G.sent then ∃ a L Y, a ≠ U.ctx ∧ Aside a L Y s s' else ∃ a u K, a ≠ 0 ∧ s.S.Live a ∧ U.cast a = some u ∧ U.tasks u.fn = some K ∧ K.gives (K.Lam u) u.creator u.args u.before s s')
   apart : G.sent = false → U.ctx = 0
   fresh : ∀ k, G.first ≤ k → U.old ≤ r.q k
   single : U.old ≠ 0 → ∃ f, U.frame = some (f, [])
-  tasks : U.tasks = W.tasks ∧ U.cast = W.cast ∧ ∀ f K, G.errands f = some K → W.tasks f = some K.task
+  tasks : U.tasks = W.tasks ∧ U.cast = W.cast ∧ ∀ f K, G.errands f = some K → W.tasks f = some (K.task Φ)
   assoc : ∀ f t s, W.assoc f U.ctx t s
   plain : G.sent = false → G.L = [] ∧ G.Y = []
   dest : W.dest = G.dest.map r.a ∧ ∀ x ∈ G.dest, x < G.n
-  owed : ∀ {l : Past Θf Empty} {d : Demand Θf} {o : Obs} {s s' : Shared}, W.owed l → Own G U ⟨W.tasks, W.cast⟩ r l d o s s' → W.owed (l ++ [Rec.of U.ctx d o s s'])
+  owed : ∀ {l : Past (Θo Φ) Empty} {d : Demand (Θo Φ)} {o : Obs} {s s' : Shared}, W.owed l → Own G U ⟨W.tasks, W.cast⟩ r l d o s s' → W.owed (l ++ [Rec.of U.ctx d o s s'])
 
 section
-variable {W : Weave Θf} {G : Loom} {U : Ground} {r : Sense} {m : Mach}
+variable {Φ : List Nat} {W : Weave (Θo Φ)} {G : Loom Φ} {U : Ground Φ} {r : Sense} {m : Mach}
 
 theorem quit_sizes {p : Pat} {E : Nat → Bool} : (p.quit E).P = p.P ∧ (p.quit E).ext = p.ext ∧ (p.quit E).A.length = p.A.length := ⟨rfl, rfl, Pat.quit_len⟩
 
-/-- **The fact that the data are**, for a context that has neighbours: each point that they stand for, whichever created contexts have ended. -/
-def Loom.fact (G : Loom) (U : Ground) (r : Sense) (hT : Tends W G U r) (R : Pass) : Sure W where
-  holds _ pt := G.settled R ∧ ∃ E α, Stands G U r R E α pt
-  steady := fun _ pt s' ⟨hset, E, α, h⟩ hr => by
+/-- The inherited invariants of the contents, and no library entry. -/
+structure Sane (Φ : List Nat) (s : Shared) : Prop where
+  stored : StoredInv (Θo Φ) s
+  held : HeldAtLeaf s.S
+  lib : s.L = ⟨[], []⟩
+
+/-- **The fact that the data are**, for a context that has neighbours: each point that they stand for, whichever created contexts have ended, on an overlay of its state. -/
+def Loom.fact (G : Loom Φ) (U : Ground Φ) (r : Sense) (hT : Tends W G U r) (R : Pass) : Sure W where
+  holds _ pt := G.settled R ∧ ∃ E α V, Sane Φ pt.st ∧ Overlay Φ pt.st V ∧ Stands G U r R E α ⟨pt.env, pt.pay, pt.st.over V⟩
+  steady := fun _ pt s' ⟨hset, E, α, V, hsa, hV, h⟩ hr => by
     rw [hT.ctx] at hr
-    rcases hT.rely _ _ hr with rfl | ⟨hi', ⟨b, d, o, w, hb, hs⟩, hg⟩
-    · exact ⟨hset, E, α, h⟩
-    · cases hG : G.sent with
-      | true => rw [hG] at hg; exact ⟨hset, E, α, h.created hG hset hs hb hi' hg⟩
+    rcases hT.rely _ _ hr with rfl | ⟨⟨hi', hL⟩, ⟨b, d, o, w, hb, hs⟩, hg⟩
+    · exact ⟨hset, E, α, V, hsa, hV, h⟩
+    · obtain ⟨hst', hat'⟩ := storedInv_preserved (st := pt.st) h.among.here.kernel hsa.held hsa.stored hs
+      obtain ⟨V', hV', hsame⟩ := overlay_next (F := Φ) V hst'
+      have ho : Overlaid Φ pt.st s' V V' := ⟨hV, hV', hsame pt.st hV, ⟨hsa.stored, hst'⟩, hat', hsa.lib⟩
+      cases hG : G.sent with
+      | true => rw [hG] at hg; exact ⟨hset, E, α, V', ⟨hst', hat', hL⟩, hV', h.created hT.flags hG hset ho hs hb hi' hg⟩
       | false =>
         rw [hG] at hg
-        obtain ⟨E', h'⟩ := h.creator hG hset hs (by rw [← hT.apart hG]; exact hb) hi' hg
-        exact ⟨hset, E', α, h'⟩
+        obtain ⟨E', h'⟩ := h.creator hT.flags hG hset ho hs (by rw [← hT.apart hG]; exact hb) hi' hg
+        exact ⟨hset, E', α, V', ⟨hst', hat', hL⟩, hV', h'⟩
+
+/-- What touches its own things only in the ordinary reading does so in the program (B7.1). -/
+theorem Aside.raw {a : Nat} {L Y : List Nat} {s s' : Shared} {V V' : Content} (h : Aside a L Y (s.over V) (s'.over V')) (hV : Overlay Φ s V) (hV' : Overlay Φ s' V') (hs : StoredInv (Θo Φ) s ∧ StoredInv (Θo Φ) s') (hL : s'.L = s.L) : Aside a L Y s s' := by
+  refine ⟨h.rows, h.made, h.sites, fun q hq hno => ?_, h.anchors, h.pins, hL, h.lents, h.lives, h.clean, h.yields⟩
+  obtain ⟨h₁, h₂, h₃⟩ := h.cells q hq hno
+  refine ⟨h₁, h₂, fun hl => ?_⟩
+  obtain ⟨g₁, g₂, g₃⟩ := h₃ hl
+  by_cases hF : q ∈ Φ
+  · rw [atomic_silent hs.1 hF, atomic_silent hs.2 hF]; exact ⟨g₁, fun _ => nofun, fun hn => ⟨(g₃ hn).1, rfl⟩⟩
+  · rw [← hV.same q hF, ← hV'.same q hF]; exact ⟨g₁, g₂, g₃⟩
+
+/-- A request that touches no declared place touches no `Atomic` leaf in the state. -/
+theorem apart_dry {p : Pat} {α π ν : Nat → Nat} {st : Shared} {V : Content} {c : Nat} {l : List Nat} (h : Here p α π (st.over V) c) (hq : ∀ k, π k ∈ Φ ↔ k ∈ l) {d : Demand (Θo Φ)} (hd : d.apart p l) (hsh : ∀ i x j y, d = .transfer i x j y → SameShape st.S.P (π x) (π y)) : (d.on ⟨α, π, ν⟩).Dry Φ st c := by
+  have reg : ∀ {q}, q < p.P.length → (∀ t ∈ footprint p.P q, t ∉ l) → ∀ x ∈ region st.S (π q), x ∉ Φ := fun hq' h' x hx hF => by
+    obtain ⟨t, ht, rfl⟩ := (h.fit.region h.kernel hq').1 hx
+    exact h' t ht ((hq t).1 hF)
+  cases d with
+  | readV | follow | write => exact reg hd.1 hd.2
+  | transfer i x j y =>
+    refine fun q hq' => ⟨reg hd.1.1 hd.2.1 q hq', fun q' hq'' => ?_⟩
+    exact reg hd.1.2 hd.2.2 q' (corr_region (S := st.S) h.kernel (h.fit.lenP y hd.1.2) (hsh i x j y rfl) hq' hq'')
+  | install x a q => exact fun hF => hd ((hq q).1 hF)
+  | pure | derive | release => trivial
+  | _ => exact hd.elim
+
+theorem down_on {d : Demand (Θo Φ)} {r : Sense} : (d.on r).down = d.down.on r := by cases d <;> rfl
+
+theorem down_fresh {d : Demand (Θo Φ)} {S : SC} : d.fresh S = d.down.fresh S := by cases d <;> rfl
 
 theorem mem_endings_length {R : Pass} {α : Nat → Nat} {E : Nat → Bool} {pt : Point} (h : Stands G U r R E α pt) : E ∈ endings R.kids.length := mem_endings h.few
 
@@ -117,9 +165,10 @@ theorem next_fresh {K : Known} {p : Pat} {V : List (Option Nat)} {d : Demand Θf
   cases d <;> first | rfl | cases hn
 
 /-- A request on roles is disciplined (B7.2; B7.33): it attaches no anchor, it creates no context, and its transfers stay in its frame. -/
-theorem next_orderly {C : Crew Θf Empty} {K : Known} {p : Pat} {α π ν : Nat → Nat} {V : List (Option Nat)} {st : Shared} {c : Nat} {l : Past Θf Empty} (h : Here p α π st c) (hs : p.solo = false) (hK : K.out = []) {d : Demand Θf} {M : Move} (hn : next K p V d = some M) : C.Orderly c l (d.on ⟨α, π, ν⟩) st := by
+theorem next_orderly {C : Crew (Θo Φ) Empty} {K : Known} {p : Pat} {α π ν : Nat → Nat} {V : List (Option Nat)} {st : Shared} {V₁ : Content} {c : Nat} {l : Past (Θo Φ) Empty} (h : Here p α π (st.over V₁) c) (hs : p.solo = false) (hK : K.out = []) {d : Demand (Θo Φ)} {M : Move} (hn : next K p V d.down = some M) : C.Orderly c l (d.on ⟨α, π, ν⟩) st := by
   cases d with
   | transfer i a j b =>
+    have hn : next K p V (.transfer i a j b) = some M := hn
     simp only [next] at hn
     split at hn
     · rename_i hp
@@ -129,7 +178,7 @@ theorem next_orderly {C : Crew Θf Empty} {K : Known} {p : Pat} {α π ν : Nat 
       have hpb := ho.resolve_right (by rw [hK]; exact fun h => nomatch h.1)
       refine .inl ?_
       show OptP (st.S.flat.pframe (π a)) (fun f => OptP (st.S.flat.pframe (π b)) (fun g => st.S.ancestorC g f) False) False
-      rw [h.fit.frame (pframe_iff.1 hpa), h.fit.frame (pframe_iff.1 hpb)]
+      rw [show st.S.flat.pframe (π a) = some (st.S.view c).top from h.fit.frame (pframe_iff.1 hpa), show st.S.flat.pframe (π b) = some (st.S.view c).top from h.fit.frame (pframe_iff.1 hpb)]
       exact ancestorC_refl h.live
     · cases hn
   | _ => first | trivial | cases hn
@@ -153,11 +202,11 @@ theorem Stands.home {R : Pass} {E : Nat → Bool} {α : Nat → Nat} {pt : Point
   rw [hl] at hf
   cases List.mem_singleton.1 hf
   obtain ⟨k, hk, rfl, hp⟩ := h.among.here.fit.framed (r := q) (by rw [SC.view_top hl]; exact pframe_iff.1 e)
-  have := hT.fresh k (hset.1 k hk ((S3.pframe_congr (s := R.p.s) (s' := (R.p.quit E).s) rfl k).symm.trans (pframe_iff.2 hp)))
+  have := hT.fresh k (hset.1.1 k hk ((S3.pframe_congr (s := R.p.s) (s' := (R.p.quit E).s) rfl k).symm.trans (pframe_iff.2 hp)))
   omega
 
 /-- **A request of the plan on the data is a request of the plan that is executed**, legal and covered, and leads to the points of the next data. -/
-theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head Θf Empty} {x : Option Nat} (ha : G.act R h x = some R') : Asks W m (G.fact U r hT R) (onHead (LVal.on r) h) x (G.fact U r hT R') := by
+theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head (Θo Φ) Empty} {x : Option Nat} (ha : G.act R h x = some R') : Asks W m (G.fact U r hT R) (onHead (LVal.on r) h) x (G.fact U r hT R') := by
   unfold Loom.act at ha
   split at ha
   · rename_i hc
@@ -167,9 +216,9 @@ theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head Θf Empty} {
       obtain ⟨M₀, hM₀, ha⟩ := Option.bind_eq_some_iff.1 ha
       split at ha
       · rename_i hcond
-        obtain ⟨hall, hvin, hset'⟩ := hcond
+        obtain ⟨hap, hall, hvin, hset'⟩ := hcond
         cases ha
-        rintro l pt ho ⟨hset, E, α, hst⟩
+        rintro l pt ho ⟨hset, E, α, V, hsa, hV, hst⟩
         rw [hT.ctx]
         have hmv := hall E (mem_endings hst.few)
         unfold Loom.moves at hmv
@@ -178,15 +227,29 @@ theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head Θf Empty} {
           obtain ⟨e₁, e₂, e₃, htc⟩ := hmv
           have hHere := hst.among.here
           have he : onHead (LVal.on r) h = onHead (LVal.on ⟨α, r.q, r.v⟩) h := head_agree (P := inside G.n) (fun v hv => (on_agree hst.lits.1 hv).symm) hlit
-          have hreq := request_on hst.env hpl hd
+          have hreq := request_on (r := ⟨α, r.q, r.v⟩) (env := pt.env) hst.env hpl hd
+          have hk : KInvCA pt.st.S := hHere.kernel
+          have hdry : (d.on ⟨α, r.q, r.v⟩).Dry Φ pt.st U.ctx := apart_dry hHere hT.flags hap fun i x j y e => by
+            subst e
+            have hM' : next G.K (R.p.quit E) (R.fills E) (.transfer i x j y) = some M := hM
+            simp only [next] at hM'
+            split at hM'
+            · rename_i hp; exact hHere.fit.sameShape hk hp.1.1.1 hp.1.1.2.1 hp.1.2.2.1
+            · cases hM'
           obtain ⟨m₀, hsm, hκ⟩ := hset.cases hT.apart hst
-          obtain ⟨g₁, g₂, g₃⟩ := next_sound hHere hst.contents hT.known hM fun b hb => by rw [hT.still] at hb; cases hb
-          refine ⟨d.on ⟨α, r.q, r.v⟩, by rw [he]; exact hreq, g₁, g₂, fun o w st' hadm hs => ?_⟩
-          obtain ⟨α', k₁, k₂, k₃, k₄, k₅, k₆, -, k₈⟩ := g₃ m o w st' hadm hs
+          obtain ⟨g₁, -, g₃⟩ := next_sound hHere hst.contents hT.known hM fun b hb => by rw [hT.still] at hb; cases hb
+          rw [← down_on] at g₁ g₃
+          have hleg : Legal U.ctx (d.on ⟨α, r.q, r.v⟩) pt.st := dry_legal hdry hV hsa.stored (encap_of_no_entry hsa.lib ((dry_kpre hdry).1 g₁.1)) g₁
+          refine ⟨d.on ⟨α, r.q, r.v⟩, by rw [he]; exact hreq, hleg, dry_covered hdry hleg, fun o w st' hadm hs₀ => ?_⟩
+          obtain ⟨V', hV', hs, hL'⟩ := dry_step hdry hV hk hsa.held hs₀
+          have hsa' : Sane Φ st' := let ⟨h₁, h₂⟩ := storedInv_preserved hk hsa.held hsa.stored hs₀; ⟨h₁, h₂, hL'.trans hsa.lib⟩
+          obtain ⟨α', k₁, k₂, k₃, k₄, k₅, k₆, -, k₈⟩ := g₃ m o w (st'.over V') (dry_adm hdry hV hadm) hs
+          rw [down_on] at hs
           have hbs := next_beside hHere hM k₈ hs
           have hL := hT.known.reads
-          have hAs := hst.among.touches hsm hκ hs hbs.stays k₄ k₁ hbs.fresh hbs.above hbs.spares k₅ hL hbs.clean k₆ htc
-          have hAm := hst.among.next hκ hsm hs k₄ k₁ hbs.above hAs htc
+          have hAs₀ := hst.among.touches hsm hκ hs hbs.stays k₄ k₁ hbs.fresh hbs.above hbs.spares k₅ hL hbs.clean k₆ htc
+          have hAm := hst.among.next hκ hsm hs k₄ k₁ hbs.above hAs₀ htc
+          have hAs := hAs₀.raw hV hV' ⟨hsa.stored, hsa'.stored⟩ hL'
           have hC : st'.S.C = pt.st.S.C := hbs.stays.2.2.2
           have hlf : ∀ b, lifeOf st'.S b = lifeOf pt.st.S b := fun b => by unfold lifeOf; rw [hC]
           have hsk : st'.S.stk U.ctx = pt.st.S.stk U.ctx := by unfold SC.stk; rw [hC]
@@ -195,9 +258,9 @@ theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head Θf Empty} {
           have k₁' : ∀ i < R.p.A.length, α' i = α i := fun i hi => k₁ i (by rw [Pat.quit_len]; exact hi)
           obtain ⟨n₁, n₂⟩ := env_next (x := x) (v := M₀.v) hst.env hst.inside k₁' hsz hvin
           rw [hY] at hAs
-          refine ⟨by rw [k₃], hT.owed ho ⟨⟨w, hs⟩, hHere.kernel, hAs, next_orderly hHere hsm.1 hT.still hM, by rw [hlf]; exact live_iff_life.1 (live_top hHere.live), hst.home hset hT, hst.lone, hst.among.clean, hst.grown.1, hHere.known, fun _ => ⟨by rw [hC], next_fresh hM⟩⟩, hset', E, α', ?_⟩
+          refine ⟨by rw [k₃], hT.owed ho ⟨⟨w, hs₀⟩, hHere.kernel, hAs, next_orderly hHere hsm.1 hT.still hM, by rw [hlf]; exact live_iff_life.1 (live_top hHere.live), hst.home hset hT, hst.lone, hst.among.clean, hst.grown.1, hHere.known, fun _ => ⟨by rw [hC], by rw [down_fresh, down_on]; exact next_fresh hM⟩⟩, hset', E, α', V', hsa', hV', ?_⟩
           rw [k₃, e₃]
-          refine ⟨hst.pay, ⟨fun i hi => (k₁' i (Nat.lt_of_lt_of_le hi hst.lits.2)).trans (hst.lits.1 i hi), Nat.le_trans hst.lits.2 hsz⟩, by rw [← e₁]; exact hAm, ?_, n₁, n₂, hst.few, fun j kd hj => ?_, fun hG => ?_, fun f hf => by rw [← hst.lone f hf]; exact hsk, fun hG i j hij hj => ?_, hst.grown.next hs⟩
+          refine ⟨hst.pay, ⟨fun i hi => (k₁' i (Nat.lt_of_lt_of_le hi hst.lits.2)).trans (hst.lits.1 i hi), Nat.le_trans hst.lits.2 hsz⟩, by rw [← e₁]; exact hAm, ?_, n₁, n₂, hst.few, fun j kd hj => ?_, fun hG => ?_, fun f hf => by rw [← hst.lone f hf]; exact hsk, fun hG i j hij hj => ?_, Ground.Rooted.next (s := pt.st) (s' := st') hst.grown hs₀⟩
           · have := k₅
             rw [e₁, e₂] at this; exact this
           · obtain ⟨u, hu⟩ := hst.kids j kd hj
@@ -211,9 +274,9 @@ theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head Θf Empty} {
                 unfold Loom.settled at hset
                 rw [ite_eq_right (by rw [hG]; nofun)] at hset
                 exact (hset.2.2.1 j (lt_of_getElem? hj) kd hj).1
-            exact ⟨u, hu.cast, hu.ctx, hu.task, ⟨hu.linked.places, hu.linked.codes, hu.linked.auths.trans (List.map_congr_left fun i hi => (k₁' i (hrec i hi)).symm)⟩, by rw [hlf]; exact hu.known, by rw [hlf]; exact hu.ended, hu.met⟩
+            exact ⟨u, hu.cast, hu.ctx, hu.task, ⟨hu.linked.places, hu.linked.codes, hu.linked.auths.trans (List.map_congr_left fun i hi => (k₁' i (hrec i hi)).symm)⟩, by show lifeOf st'.S _ ≠ none; rw [hlf]; exact hu.known, by show _ ↔ lifeOf st'.S _ = _; rw [hlf]; exact hu.ended, hu.met⟩
           · obtain ⟨c₁, c₂⟩ := hst.count hG
-            exact ⟨by rw [hC]; exact c₁, c₂⟩
+            exact ⟨by show st'.S.C.length = _; rw [hC]; exact c₁, c₂⟩
           · have hj' : j < M.p.A.length := by rw [e₁, Pat.quit_len]; exact hj
             rcases Nat.lt_or_ge j R.p.A.length with h' | h'
             · rw [k₁' i (Nat.lt_trans hij h'), k₁' j h']; exact hst.mono hG i j hij h'
@@ -231,28 +294,28 @@ theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head Θf Empty} {
 /-! ### The reserved authorities (B4.6.2; B5.9.1) -/
 
 /-- The declared routes of a head, whose authorities the frame holds itself: one for each need. -/
-def routesFor : Head Θf Empty → Routes
+def routesFor : Head (Θo Φ) Empty → Routes
   | .value _ _ | .pure _ _ | .join _ | .ext _ _ => []
   | .transfer _ _ => [[], []]
   | _ => [[]]
 
 /-- The head respects the reserved roles, by these routes, whichever created contexts have ended. -/
-def Loom.heeds (G : Loom) (R : Pass) (h : Head Θf Empty) : Prop := ∀ x ∈ G.dest, headAll (inside G.n) h = true ∧ match h with
+def Loom.heeds (G : Loom Φ) (R : Pass) (h : Head (Θo Φ) Empty) : Prop := ∀ x ∈ G.dest, headAll (inside G.n) h = true ∧ match h with
   | .join _ => True
   | h => ∀ E ∈ endings R.kids.length, (R.p.quit E).spares R.env h (routesFor h) x
 
-instance decTendedHeeds (G : Loom) (R : Pass) (h : Head Θf Empty) : Decidable (G.heeds R h) := by
+instance decTendedHeeds (G : Loom Φ) (R : Pass) (h : Head (Θo Φ) Empty) : Decidable (G.heeds R h) := by
   unfold Loom.heeds
   refine @List.decidableBAll _ _ (fun x => @instDecidableAnd _ _ _ ?_) _
   split <;> infer_instance
 
 /-- **A head that respects the reserved roles on the data respects their authorities in the state** (B4.6.2), with the same routes at each point. -/
-theorem Loom.heeds.sound {hT : Tends W G U r} {R : Pass} {h : Head Θf Empty} (hh : G.heeds R h) {l : Past Θf Empty} {pt : Point} (hp : (G.fact U r hT R).holds l pt) : ∀ x ∈ W.dest, Disciplined x (pt.st.S.view W.ctx) pt.env (.head (onHead (LVal.on r) h)) (routesFor h) := by
+theorem Loom.heeds.sound {hT : Tends W G U r} {R : Pass} {h : Head (Θo Φ) Empty} (hh : G.heeds R h) {l : Past (Θo Φ) Empty} {pt : Point} (hp : (G.fact U r hT R).holds l pt) : ∀ x ∈ W.dest, Disciplined x (pt.st.S.view W.ctx) pt.env (.head (onHead (LVal.on r) h)) (routesFor h) := by
   intro x hx
   rw [hT.dest.1] at hx
   obtain ⟨x, hxd, rfl⟩ := List.mem_map.1 hx
   obtain ⟨hlit, hh⟩ := hh x hxd
-  obtain ⟨-, E, α, hst⟩ := hp
+  obtain ⟨-, E, α, V, -, -, hst⟩ := hp
   rw [hT.ctx]
   split at hh
   · -- an awaiting exercises nothing

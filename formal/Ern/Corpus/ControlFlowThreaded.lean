@@ -237,7 +237,7 @@ theorem mem_endings : ∀ {n : Nat} {E : Nat → Bool}, (∀ j, n ≤ j → E j 
         · simp [e]
 
 /-- What is fixed for an activation: the literals of its code, what it has received if it is a created context, the contracts of the tasks that it can start, and the roles that each site gives. -/
-structure Loom where
+structure Loom (Φ : List Nat) where
   K : Known := {}
   /-- The roles below `n` can be literals of the code. -/
   n : Nat
@@ -251,7 +251,9 @@ structure Loom where
   /-- The authorities that the code respects: that of the status of the entry (B4.6.2; B5.9.1). -/
   dest : List Nat := []
   /-- The deferred actions of the code (B2.7.1), each with its declaration, by their sites. -/
-  acts : List (ActDecl × Plan Θf Empty) := []
+  acts : List (ActDecl × Plan (Θo Φ) Empty) := []
+  /-- The places whose leaves are `Atomic` (S2 C35). -/
+  flags : List Nat := []
 
 /-- The first created context is the context 1. -/
 def kidOf (n : Nat) : Nat := n + 1
@@ -312,18 +314,23 @@ theorem Pat.unyielded.quit {p : Pat} (h : p.unyielded) (E : Nat → Bool) : p.qu
   show { p with A := p.A.map fun y => y.quit E } = p
   rw [this]
 
+/-- The `Atomic` places that the activation has received are initialized: another context can store there (S2 C39). -/
+def Pat.lit (p : Pat) (l : List Nat) : Prop := ∀ k < p.P.length, p.s.pframe k ≠ some 1 → ∀ t ∈ footprint p.P k, t ∈ l → p.s.I t = .init
+
+instance decThreadedLit (p : Pat) (l : List Nat) : Decidable (p.lit l) := by unfold Pat.lit; infer_instance
+
 /-- **The data go through what the other contexts do** (B7.1): for a creator, whatever its created contexts are doing; for a created context, all what it uses is covered by its own rights. -/
-def Loom.settled (G : Loom) (R : Pass) : Prop := (∀ k < R.p.P.length, R.p.s.pframe k = some 1 → G.first ≤ k) ∧ if G.sent then R.kids = [] ∧ R.p.settled 0 ∧ R.p.unyielded ∧ ∀ k < R.p.P.length, R.p.s.pframe k = some 1 → ∃ t ∈ footprint R.p.P k, t < R.p.P.length ∧ R.p.guards t
+def Loom.settled {Φ : List Nat} (G : Loom Φ) (R : Pass) : Prop := ((∀ k < R.p.P.length, R.p.s.pframe k = some 1 → G.first ≤ k) ∧ R.p.lit G.flags) ∧ if G.sent then R.kids = [] ∧ R.p.settled 0 ∧ R.p.unyielded ∧ ∀ k < R.p.P.length, R.p.s.pframe k = some 1 → ∃ t ∈ footprint R.p.P k, t < R.p.P.length ∧ R.p.guards t
   else (∀ E ∈ endings R.kids.length, (R.p.quit E).settled R.kids.length) ∧ R.guarded ∧ R.yields
 
-instance decThreadedSettled (G : Loom) (R : Pass) : Decidable (G.settled R) := by unfold Loom.settled; infer_instance
+instance decThreadedSettled (G : Loom Φ) (R : Pass) : Decidable (G.settled R) := by unfold Loom.settled; infer_instance
 
 /-! ## The states that the data stand for -/
 
 /-- What is fixed around an activation: its context, the contracts of the tasks, the created contexts, and the frames of its context, if they are known. -/
-structure Ground where
+structure Ground (Φ : List Nat) where
   ctx : Nat
-  tasks : Nat → Option (Task Θf Empty) := fun _ => none
+  tasks : Nat → Option (Task (Θo Φ) Empty) := fun _ => none
   cast : Nat → Option TaskUse := fun _ => none
   frame : Option (Nat × List Nat) := none
   /-- The places below `old` were there before the context. -/
@@ -332,10 +339,10 @@ structure Ground where
   based : List Nat := []
 
 /-- The places that are fixed around the activation are there. -/
-def Ground.Rooted (U : Ground) (s : Shared) : Prop := U.old ≤ s.S.P.length ∧ ∀ q ∈ U.based, ∃ z, s.S.P[q]? = some z ∧ z.owner = .frame 0
+def Ground.Rooted {Φ : List Nat} (U : Ground Φ) (S : SC) : Prop := U.old ≤ S.P.length ∧ (∀ q ∈ U.based, ∃ z, S.P[q]? = some z ∧ z.owner = .frame 0) ∧ ∀ l ∈ Φ, l < S.P.length
 
-theorem Ground.Rooted.next {U : Ground} {s s' : Shared} {b : Nat} {d : Demand Θf} {o : Obs} {w : Edge × Option LVal} (h : U.Rooted s) (hs : Succ b d s o w s') : U.Rooted s' :=
-  ⟨Nat.le_trans h.1 (succ_extends hs).len, fun q hq => let ⟨z, hz, hf⟩ := h.2 q hq; ⟨z, succ_framed hs hz hf, hf⟩⟩
+theorem Ground.Rooted.next {Φ : List Nat} {U : Ground Φ} {Θ : Contracts} {s s' : Shared} {b : Nat} {d : Demand Θ} {o : Obs} {w : Edge × Option LVal} (h : U.Rooted s.S) (hs : Succ b d s o w s') : U.Rooted s'.S :=
+  ⟨Nat.le_trans h.1 (succ_extends hs).len, fun q hq => let ⟨z, hz, hf⟩ := h.2.1 q hq; ⟨z, succ_framed hs hz hf, hf⟩, fun l hl => Nat.lt_of_lt_of_le (h.2.2 l hl) (succ_extends hs).len⟩
 
 /-- The use `u` of a contract is the one that the data say: the same places, the same contents, and the same yielded authorities. -/
 structure Linked (kd : Kid) (r : Sense) (α : Nat → Nat) (u : TaskUse) : Prop where
@@ -344,17 +351,17 @@ structure Linked (kd : Kid) (r : Sense) (α : Nat → Nat) (u : TaskUse) : Prop 
   auths : u.args.lent kd.K.sig = kd.received.map α
 
 /-- The `j`-th created context is the use of its contract that the terms give, and `E` says if it has ended. -/
-structure Employed (U : Ground) (r : Sense) (α : Nat → Nat) (E : Nat → Bool) (s : Shared) (j : Nat) (kd : Kid) (u : TaskUse) : Prop where
+structure Employed {Φ : List Nat} (U : Ground Φ) (r : Sense) (α : Nat → Nat) (E : Nat → Bool) (s : Shared) (j : Nat) (kd : Kid) (u : TaskUse) : Prop where
   cast : U.cast (kidOf j) = some u
   ctx : u.before.S.C.length = kidOf j
-  task : U.tasks u.fn = some kd.K.task
+  task : U.tasks u.fn = some (kd.K.task Φ)
   linked : Linked kd r α u
   known : lifeOf s.S (kidOf j) ≠ none
   ended : E j = true ↔ lifeOf s.S (kidOf j) = some .done
   met : kd.met = true → E j = true
 
 /-- **What the data `R` stand for**, for the interpretation `r` of the roles that the code names, where the created contexts `E` have ended. -/
-structure Stands (G : Loom) (U : Ground) (r : Sense) (R : Pass) (E : Nat → Bool) (α : Nat → Nat) (pt : Point) : Prop where
+structure Stands {Φ : List Nat} (G : Loom Φ) (U : Ground Φ) (r : Sense) (R : Pass) (E : Nat → Bool) (α : Nat → Nat) (pt : Point) : Prop where
   pay : pt.pay = none
   lits : (∀ i < G.n, α i = r.a i) ∧ G.n ≤ R.p.A.length
   among : Among (R.p.quit E) α r.q kidOf pt.st U.ctx
@@ -367,10 +374,10 @@ structure Stands (G : Loom) (U : Ground) (r : Sense) (R : Pass) (E : Nat → Boo
   lone : ∀ l ∈ U.frame, pt.st.S.stk U.ctx = l.1 :: l.2
   /-- For a creator the roles have the order of their identities. -/
   mono : G.sent = false → ∀ i j, i < j → j < R.p.A.length → α i < α j
-  grown : U.Rooted pt.st
+  grown : U.Rooted pt.st.S
 
 section
-variable {G : Loom} {U : Ground} {r : Sense} {R : Pass} {E : Nat → Bool} {α : Nat → Nat} {pt : Point} {s' : Shared} {b : Nat} {d : Demand Θf} {o : Obs} {w : Edge × Option LVal}
+variable {Φ : List Nat} {G : Loom Φ} {U : Ground Φ} {r : Sense} {R : Pass} {E : Nat → Bool} {α : Nat → Nat} {env : Env} {pay : Option LVal} {s s' : Shared} {V V' : Content} {b : Nat} {d : Demand (Θo Φ)} {o : Obs} {w : Edge × Option LVal}
 
 theorem Pass.fills_at {k : Nat} (hk : k < R.p.P.length) : (R.fills E).getD k none = R.content E k := getD_range hk
 
@@ -412,15 +419,28 @@ theorem Pass.content_left {k j : Nat} {kd : Kid} {v : Option Nat} (hj : R.kids[j
       · cases e
   rw [this]
 
+/-- The overlays `V` and `V'` of the states before and after a step, for a program without library entry. -/
+structure Overlaid (Φ : List Nat) (s s' : Shared) (V V' : Content) : Prop where
+  old : Overlay Φ s V
+  new : Overlay Φ s' V'
+  same : ∀ l ∈ Φ, SameHold s.S s'.S l → V' l = V l
+  stored : StoredInv (Θo Φ) s ∧ StoredInv (Θo Φ) s'
+  held : HeldAtLeaf s'.S
+  lib : s.L = ⟨[], []⟩
+
+/-- A content of the state is the one of the overlay. -/
+theorem Overlay.known (h : Overlay Φ s V) (hs : StoredInv (Θo Φ) s) {l v : Nat} (e : s.V l = some v) : V l = some v := (h.same l fun hl => by rw [atomic_silent hs hl] at e; cases e).trans e
+
 /-- **The data of a creator go through a step of a created context** that satisfies the guarantee of its contract (B7.1): it goes on, or it has ended and what it leaves is that of its contract. -/
-theorem Stands.creator (h : Stands G U r R E α pt) (hG : G.sent = false) (hset : G.settled R) (hs : Succ b d pt.st o w s') (hb : b ≠ 0) (hi' : IdsBound s'.S)
-    (hT : ∃ a u K, a ≠ 0 ∧ pt.st.S.Live a ∧ U.cast a = some u ∧ U.tasks u.fn = some K ∧ K.gives (K.Lam u) u.creator u.args u.before pt.st s') : ∃ E', Stands G U r R E' α { pt with st := s' } := by
+theorem Stands.creator (h : Stands G U r R E α ⟨env, pay, s.over V⟩) (hq : ∀ k, r.q k ∈ Φ ↔ k ∈ G.flags) (hG : G.sent = false) (hset : G.settled R) (ho : Overlaid Φ s s' V V') (hs : Succ b d s o w s') (hb : b ≠ 0) (hi' : IdsBound s'.S)
+    (hT : ∃ a u K, a ≠ 0 ∧ s.S.Live a ∧ U.cast a = some u ∧ U.tasks u.fn = some K ∧ K.gives (K.Lam u) u.creator u.args u.before s s') : ∃ E', Stands G U r R E' α ⟨env, pay, s'.over V'⟩ := by
   obtain ⟨a, u, K, ha0, hla, hu, hK, hg⟩ := hT
   unfold Loom.settled at hset
   rw [ite_eq_right (by rw [hG]; exact Bool.false_ne_true)] at hset
-  obtain ⟨-, hset, hguard, hyield⟩ := hset
+  obtain ⟨⟨-, hflag⟩, hset, hguard, hyield⟩ := hset
   obtain ⟨hcnt, hc0⟩ := h.count hG
-  have hal : a < pt.st.S.C.length := lifeOf_ne_none.1 (by rw [live_iff_life.1 hla]; nofun)
+  have hcnt : s.S.C.length = 1 + R.kids.length := hcnt
+  have hal : a < s.S.C.length := lifeOf_ne_none.1 (by rw [live_iff_life.1 hla]; nofun)
   obtain ⟨j, rfl⟩ : ∃ j, a = kidOf j := ⟨a - 1, by unfold kidOf; omega⟩
   have hj : j < R.kids.length := by unfold kidOf at hal; omega
   obtain ⟨kd, hkd⟩ : ∃ kd, R.kids[j]? = some kd := ⟨_, List.getElem?_eq_getElem hj⟩
@@ -435,12 +455,12 @@ theorem Stands.creator (h : Stands G U r R E α pt) (hG : G.sent = false) (hset 
     cases e : kd.met with
     | false => rfl
     | true => rw [hem.met e] at hEj; cases hEj
-  obtain ⟨hA, hlen, hend⟩ : kd.K.Gives (kd.K.sense u.args u.before) u.args u.before pt.st s' := hg
+  obtain ⟨hA, hlen, hend⟩ : kd.K.Gives (kd.K.sense u.args u.before) u.args u.before s s' := hg
   rw [hem.ctx] at hA hend
   have hLq : kd.K.eff.map (kd.K.sense u.args u.before).q = kd.reach.map r.q := by
     unfold Kid.reach; rw [List.map_map]; exact List.map_congr_left fun t ht => hem.linked.places t ht
   rw [hLq, hem.linked.auths] at hA
-  have hf := h.among.here.fit
+  have hf : Fit (R.p.quit E) α r.q s.S U.ctx := h.among.here.fit
   have hinj : ∀ {k k'}, k < R.p.P.length → k' < R.p.P.length → r.q k = r.q k' → k = k' := fun h₁ h₂ e => hf.injP _ h₁ _ h₂ e
   have hreach : ∀ k < R.p.P.length, r.q k ∈ kd.reach.map r.q → k ∈ kd.reach ∧ R.unknown k ∧ ∀ (j' : Nat) (kd' : Kid), R.kids[j']? = some kd' → j' ≠ j → kd'.met = false → kd'.leaves k = none := fun k hk hm => by
     obtain ⟨k', hk', e⟩ := List.mem_map.1 hm
@@ -449,7 +469,7 @@ theorem Stands.creator (h : Stands G U r R E α pt) (hG : G.sent = false) (hset 
     exact ⟨hk', g₁, fun j' kd' hj' hne => g₂ j' (lt_of_getElem? hj') hne kd' hj'⟩
   let E₁ : Nat → Bool := fun n => decide (kidOf n = kidOf j ∧ lifeOf s'.S (kidOf j) = some .done)
   have hE₁ : ∀ n, E₁ n = true ↔ kidOf n = kidOf j ∧ lifeOf s'.S (kidOf j) = some .done := fun n => decide_eq_true_iff
-  obtain ⟨hstep, hcont⟩ := h.among.step (hset E (mem_endings h.few)) hs (by rw [hc0]; exact Ne.symm hb) (by rw [hc0]; exact Ne.symm ha0) hi' hA (fun k hk hm _ => (hreach k hk hm).2.1.2.1) (fun i y n hi hy ya hh hn => by
+  obtain ⟨hstep, hcont⟩ := h.among.step ho.old ho.new ho.same ho.stored ho.held ho.lib (fun k hk hne t ht hF => hflag k hk (fun e => hne ((S3.pframe_congr (s := R.p.s) (s' := (R.p.quit E).s) rfl k).trans e)) t ht ((hq t).1 hF)) (hset E (mem_endings h.few)) hs (by rw [hc0]; exact Ne.symm hb) (by rw [hc0]; exact Ne.symm ha0) hi' hA (fun k hk hm _ => (hreach k hk hm).2.1.2.1) (fun i y n hi hy ya hh hn => by
     rw [Pat.quit_get] at hy
     obtain ⟨y₀, hy₀, rfl⟩ := Option.map_eq_some_iff.1 hy
     obtain ⟨-, -, -, q₄, q₅⟩ := quit_same y₀ E
@@ -462,7 +482,7 @@ theorem Stands.creator (h : Stands G U r R E α pt) (hG : G.sent = false) (hset 
     cases hkd.symm.trans hkd'
     exact List.mem_map_of_mem hm) hE₁
   rw [Pat.quit_quit] at hstep
-  refine ⟨fun n => E n || E₁ n, h.pay, h.lits, hstep, fun k hk hlf => ?_, h.env, h.inside, fun n hn => ?_, fun j' kd' hj' => ?_, fun _ => ⟨hlen.trans hcnt, hc0⟩, fun f hf' => ?_, h.mono, h.grown.next hs⟩
+  refine ⟨fun n => E n || E₁ n, h.pay, h.lits, hstep, fun k hk hlf => ?_, h.env, h.inside, fun n hn => ?_, fun j' kd' hj' => ?_, fun _ => ⟨hlen.trans hcnt, hc0⟩, fun f hf' => ?_, h.mono, Ground.Rooted.next (s := s) (s' := s') h.grown hs⟩
   · -- the contents
     have h₀ := h.contents k hk hlf
     rw [Pass.fills_at hk] at h₀ ⊢
@@ -474,9 +494,21 @@ theorem Stands.creator (h : Stands G U r R E α pt) (hG : G.sent = false) (hset 
         · subst e; rw [hEj] at hE'; cases hE'
         · exact m₃ j' kd' hj' e hm'
       rw [before] at h₀
-      have hn49 : s'.V (r.q k) ≠ some 49 := by
-        rcases hcont k hk hlf with ⟨-, -, hv⟩ | hv
-        · exact hv h₀
+      have hn49 : V' (r.q k) ≠ some 49 := by
+        rcases hcont k hk hlf with ⟨hp, -⟩ | hv
+        · -- the guarantee gives no due end to it
+          by_cases hF : r.q k ∈ Φ
+          · exact ho.new.mild _ hF
+          · rw [ho.new.same _ hF]
+            have hno : ¬ Ours s.S (kidOf j) (.place (r.q k)) := fun ⟨f, hf', e⟩ => by
+              have := hf.frame (pframe_iff.1 hp)
+              rw [show s.S.flat.pframe (r.q k) = some f from e] at this
+              cases this
+              obtain ⟨B, hB⟩ := running_stack h.among.here.kernel h.among.here.live
+              refine absurd (ReparentAux.stk_unique h.among.here.kernel.1.1.1.nodup hf' (show _ ∈ s.S.stk U.ctx from by rw [show s.S.stk U.ctx = _ from hB]; exact .head _)) ?_
+              rw [hc0]; exact ha0
+            refine ((hA.cells _ (hf.lenP k hk) hno).2.2 ((hf.leaf hk).2 hlf)).2.1 ?_
+            rw [← ho.old.same _ hF]; exact h₀
         · rw [hv]; exact h₀
       cases hd : lifeOf s'.S (kidOf j) with
       | none => 
@@ -512,9 +544,9 @@ theorem Stands.creator (h : Stands G U r R E α pt) (hG : G.sent = false) (hset 
             | some x =>
               rw [hv] at e₂ hl
               subst e₂
-              show s'.V (r.q k) = some (r.v (kd.code x))
+              refine ho.new.known ho.stored.2 ?_
               rw [← hem.linked.codes t ht x hv, ← e₁, ← hem.linked.places t ht]; exact hl
-    · have hv : s'.V (r.q k) = pt.st.V (r.q k) := (hcont k hk hlf).resolve_left fun h => hm h.2.1
+    · have hv : V' (r.q k) = V (r.q k) := (hcont k hk hlf).resolve_left fun h => hm h.2
       have : R.content (fun n => E n || E₁ n) k = R.content E k := by
         unfold Pass.content
         have : ∀ x ∈ R.kids.zipIdx, (if x.1.met = false ∧ (E x.2 || E₁ x.2) = true then x.1.leaves k else none) = if x.1.met = false ∧ E x.2 = true then x.1.leaves k else none := fun x hx => by
@@ -535,7 +567,9 @@ theorem Stands.creator (h : Stands G U r R E α pt) (hG : G.sent = false) (hset 
               | true => have := ((hE₁ _).1 hh).1; unfold kidOf at this; omega
             rw [this, Bool.or_false]
         rw [findSome_congr this]
-      rw [this, hv]; exact h₀
+      rw [this]
+      show match R.content E k with | some v => V' (r.q k) = some (r.v v) | none => V' (r.q k) ≠ some 49
+      rw [hv]; exact h₀
   · have : E₁ n = false := by
       cases hh : E₁ n with
       | false => rfl
@@ -546,26 +580,28 @@ theorem Stands.creator (h : Stands G U r R E α pt) (hG : G.sent = false) (hset 
     · by_cases e : j' = j
       · subst e
         have := lifeOf_ne_none.1 hem'.known
-        exact lifeOf_ne_none.2 (by rw [hlen]; exact this)
-      · rw [hA.lives (kidOf j') (by unfold kidOf; omega) hem'.known]; exact hem'.known
+        exact lifeOf_ne_none.2 (by show _ < s'.S.C.length; rw [hlen]; exact this)
+      · show lifeOf s'.S _ ≠ none; rw [hA.lives (kidOf j') (by unfold kidOf; omega) hem'.known]; exact hem'.known
     · by_cases e : j' = j
       · subst e
+        show (E j' || E₁ j') = true ↔ lifeOf s'.S (kidOf j') = _
         rw [hEj, Bool.false_or, hE₁]; exact ⟨fun h => h.2, fun h => ⟨rfl, h⟩⟩
-      · rw [hA.lives (kidOf j') (by unfold kidOf; omega) hem'.known, ← hem'.ended]
+      · show (E j' || E₁ j') = true ↔ lifeOf s'.S (kidOf j') = _
+        rw [hA.lives (kidOf j') (by unfold kidOf; omega) hem'.known, ← show E j' = true ↔ lifeOf s.S (kidOf j') = _ from hem'.ended]
         have : E₁ j' = false := by
           cases hh : E₁ j' with
           | false => rfl
           | true => have := ((hE₁ _).1 hh).1; unfold kidOf at this; omega
         rw [this, Bool.or_false]
   · have hl := h.lone f hf'
-    exact (foreign_stack h.among.here.kernel hs (by rw [hc0]; exact Ne.symm hb) (by rw [hl]; nofun)).trans hl
+    exact (foreign_stack (st := s) (st' := s') h.among.here.kernel hs (by rw [hc0]; exact Ne.symm hb) (by rw [show s.S.stk U.ctx = _ from hl]; nofun)).trans hl
 
 /-- **The data of a created context go through each step of the others** that touches their own things only (B7.1): it covers itself each storage that it uses. -/
-theorem Stands.created (h : Stands G U r R E α pt) (hG : G.sent = true) (hset : G.settled R) (hs : Succ b d pt.st o w s') (hb : b ≠ U.ctx) (hi' : IdsBound s'.S) (hT : ∃ a L Y, a ≠ U.ctx ∧ Aside a L Y pt.st s') : Stands G U r R E α { pt with st := s' } := by
+theorem Stands.created (h : Stands G U r R E α ⟨env, pay, s.over V⟩) (hq : ∀ k, r.q k ∈ Φ ↔ k ∈ G.flags) (hG : G.sent = true) (hset : G.settled R) (ho : Overlaid Φ s s' V V') (hs : Succ b d s o w s') (hb : b ≠ U.ctx) (hi' : IdsBound s'.S) (hT : ∃ a L Y, a ≠ U.ctx ∧ Aside a L Y s s') : Stands G U r R E α ⟨env, pay, s'.over V'⟩ := by
   obtain ⟨a, L, Y, ha, hA⟩ := hT
   unfold Loom.settled at hset
   rw [ite_eq_left hG] at hset
-  obtain ⟨-, hk₀, hset, hun, hcov⟩ := hset
+  obtain ⟨⟨-, hflag⟩, hk₀, hset, hun, hcov⟩ := hset
   have hf := h.among.here.fit
   have hk := h.among.here.kernel
   have hE : R.p.quit E = R.p := hun.quit E
@@ -576,19 +612,19 @@ theorem Stands.created (h : Stands G U r R E α pt) (hG : G.sent = true) (hset :
     have hrt := hA.lents _ hL
     have hF := hk.1.1.1
     exact (hAm.here.capable hset.2.2.2.1 ht' hg).1 (right_excludes hF.nodup hk.1.2.1.1.1 hk.1.1.2 (Ne.symm ha) (hF.nonempty a (SC.live_of_hasRight hrt)) hrt ((hAm.here.fit.region hk hk₁).2 ⟨t, ht, rfl⟩))
-  obtain ⟨h₁, h₂⟩ := hAm.step (E := fun n => decide (kidOf n = a ∧ lifeOf s'.S a = some .done)) hset hs (Ne.symm hb) (Ne.symm ha) hi' hA (fun k hk₁ hL hp => absurd hp (home k hk₁ hL))
+  obtain ⟨h₁, h₂⟩ := hAm.step (E := fun n => decide (kidOf n = a ∧ lifeOf s'.S a = some .done)) ho.old ho.new ho.same ho.stored ho.held ho.lib (fun k hk hne t ht hF => hflag k hk hne t ht ((hq t).1 hF)) hset hs (Ne.symm hb) (Ne.symm ha) hi' hA (fun k hk₁ hL hp => absurd hp (home k hk₁ hL))
     (fun i y n hi hy ya hh _ => by have := hun y (List.mem_of_getElem? hy) ya; rw [hh] at this; cases this) fun n => decide_eq_true_iff
   rw [hun.quit] at h₁
-  refine ⟨h.pay, h.lits, by rw [hE]; exact h₁, fun k hk₁ hlf => ?_, h.env, h.inside, h.few, fun j kd hj => (by rw [hk₀] at hj; cases hj), fun e => (by rw [hG] at e; cases e), fun f hf' => ?_, h.mono, h.grown.next hs⟩
-  · rcases h₂ k hk₁ hlf with ⟨g₁, g₂, -⟩ | e
+  refine ⟨h.pay, h.lits, by rw [hE]; exact h₁, fun k hk₁ hlf => ?_, h.env, h.inside, h.few, fun j kd hj => (by rw [hk₀] at hj; cases hj), fun e => (by rw [hG] at e; cases e), fun f hf' => ?_, h.mono, Ground.Rooted.next (s := s) (s' := s') h.grown hs⟩
+  · rcases h₂ k hk₁ hlf with ⟨g₁, g₂⟩ | e
     · exact absurd g₁ (home k hk₁ g₂)
     · have := h.contents k hk₁ hlf
       show match (R.fills E).getD k none with
-        | some v => s'.V (r.q k) = some (r.v v)
-        | none => s'.V (r.q k) ≠ some 49
+        | some v => V' (r.q k) = some (r.v v)
+        | none => V' (r.q k) ≠ some 49
       rw [e]; exact this
   · have hl := h.lone f hf'
-    exact (foreign_stack hk hs (Ne.symm hb) (by rw [hl]; nofun)).trans hl
+    exact (foreign_stack (st := s) (st' := s') hk hs (Ne.symm hb) (by rw [show s.S.stk U.ctx = _ from hl]; nofun)).trans hl
 
 end
 

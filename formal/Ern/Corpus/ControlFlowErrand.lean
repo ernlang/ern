@@ -1,4 +1,4 @@
-import Ern.Corpus.ControlFlowLaden
+import Ern.Corpus.ControlFlowOverlay
 import Ern.Corpus.ControlFlowServed
 import Ern.ControlFlow.Sending
 import Ern.ControlFlow.Completion
@@ -58,7 +58,7 @@ theorem bare_on {r : Sense} : (t.on r).bare g = (t.bare g).on r := by
   split <;> rfl
 
 /-- What the function reads at its entry does not depend on the operands that are transferred (B4.4.1; B7.5). -/
-theorem env_bare {F : Func Θf Empty} {a p : Nat} : F.env a p (t.bare F.sig) = F.env a p t := by
+theorem env_bare {F : Func (Θo Φ) Empty} {a p : Nat} : F.env a p (t.bare F.sig) = F.env a p t := by
   have : F.names a p (t.bare F.sig) = F.names a p t := by
     unfold Func.names
     congr 1
@@ -111,6 +111,8 @@ structure Errand where
   V' : List (Option Nat) := []
   /-- The entry needs (B7.2.2). -/
   needs : List (Nat × Mode) := []
+  /-- The places whose leaves are `Atomic` (S2 C35): their values are those of the events, and the contract says nothing of them. -/
+  flags : List Nat := []
 
 namespace Errand
 variable (K : Errand)
@@ -132,7 +134,7 @@ def sense (t : Entering) (s : Shared) : Sense :=
         | none => 0 }
 
 /-- **The precondition** (B7.1; B7.3): the operands are those of the contract, on the identities of the creator; the created context sees the pattern, with its contents, once the authorities are yielded; no mutex is registered; the places are of the frames of others; and the inherited invariants of the contents hold. -/
-structure Enlisted (r : Sense) (c : Nat) (t : Entering) (s : Shared) : Prop where
+structure Enlisted (Φ : List Nat) (r : Sense) (c : Nat) (t : Entering) (s : Shared) : Prop where
   args : t.bare K.sig = K.t.on r
   boards : t.Boards K.sig
   /-- The yields are legal (S1 §72; S2 C4); and each transferred value moves alone, apart from what is yielded, with its declared content (B7.5). -/
@@ -144,7 +146,9 @@ structure Enlisted (r : Sense) (c : Nat) (t : Entering) (s : Shared) : Prop wher
   contents : Contents K.q r.q r.v K.V s
   reads : Reads r.v
   lib : s.L = ⟨[], []⟩
-  stored : StoredInv Θf s ∧ HeldAtLeaf s.S
+  stored : StoredInv (Θo Φ) s ∧ HeldAtLeaf s.S
+  /-- The declared places are the `Atomic` ones, and each `Atomic` leaf was there before the created context. -/
+  flagged : (∀ k < K.q.P.length, r.q k ∈ Φ ↔ k ∈ K.flags) ∧ ∀ l ∈ Φ, l < s.S.P.length
   known : (∀ x ∈ s.S.pins, ∀ l ∈ x.leaves, l < s.S.P.length) ∧ ∀ r < s.S.P.length, ∀ x ∈ s.S.D r, x < s.S.A.length
   far : ∀ k < K.q.P.length, ∃ (z : Place) (f : Nat), s.S.P[r.q k]? = some z ∧ z.owner = .frame f
   low : ∀ o < K.q.ext, ∀ i, K.q.Inner i → r.a o < r.a i
@@ -162,11 +166,11 @@ def Gives (r : Sense) (t : Entering) (s x x' : Shared) : Prop := Aside s.S.C.len
 def _root_.Ern.Corpus.ControlFlow.Roles.Tolerates (s x x' : Shared) : Prop := ∃ a L Y, a ≠ s.S.C.length ∧ Aside a L Y x x'
 
 /-- **The public contract of the task** (B7.1; B6.15.2). -/
-def task : Task Θf Empty where
+def task (Φ : List Nat) : Task (Θo Φ) Empty where
   pact := {
     sig := K.sig
     Param := Sense
-    pre := fun r c t s => K.Enlisted r c t s
+    pre := fun r c t s => K.Enlisted Φ r c t s
     during := fun _ _ _ _ _ => True
     halts := fun _ _ _ _ _ _ => False
     post := fun r _ _ _ _ _ s' => K.Left₁ r s' }
@@ -219,13 +223,13 @@ theorem Fit.shown {p : Pat} {α π : Nat → Nat} {S S' : SC} {c c' : Nat} (h : 
     apart := by rw [hP, hD, ht]; exact h.apart }
 
 section
-variable {K : Errand} {r : Sense} {cr : Nat} {t : Entering} {s st : Shared} {o : Obs} {w : Edge × Option LVal} {F : Func Θf Empty} {κ : Nat → Nat}
+variable {K : Errand} {r : Sense} {cr : Nat} {t : Entering} {s st : Shared} {o : Obs} {w : Edge × Option LVal} {F : Func (Θo Φ) Empty} {κ : Nat → Nat}
 
 /-- The interpretation of the roles in the frame that the creation opens. -/
 def Errand.shift (K : Errand) (r : Sense) (s : Shared) : Sense := ⟨onto r.a K.q.A.length s.S.A.length, onto r.q K.q.P.length s.S.P.length, r.v⟩
 
 /-- **The state after a creation without transfer contains the pattern of the contract with the private frame** (B7.5; S2 C4), seen from the created context. -/
-theorem Errand.begins (h : K.Enlisted r cr t s) (hk : KInvCA s.S) {sh : UnitShape} (hs : Succ cr (.launch (t.lent K.sig) sh [] : Demand Θf) s o w st) (hn : K.q.neat) (hu : Upward sh) (hsolo : K.q.solo = false) (hlod : (K.q.extend (.frame 1) sh).settled 0)
+theorem Errand.begins (h : K.Enlisted [] r cr t s) (hk : KInvCA s.S) {sh : UnitShape} (hs : Succ cr (.launch (t.lent K.sig) sh [] : Demand Θf) s o w st) (hn : K.q.neat) (hu : Upward sh) (hsolo : K.q.solo = false) (hlod : (K.q.extend (.frame 1) sh).settled 0)
     (hhome : ∀ k < (K.q.extend (.frame 1) sh).P.length, (K.q.extend (.frame 1) sh).s.pframe k ≠ some 1 → k < K.q.P.length) :
     Among (K.q.extend (.frame 1) sh) (K.shift r s).a (K.shift r s).q κ st s.S.C.length ∧ st.V = s.V ∧ st.S.stk s.S.C.length = [s.S.nF] ∧ st.S.A.length = s.S.A.length + (tops sh).length ∧ st.S.P.length = s.S.P.length + sh.length := by
   obtain ⟨B, hB⟩ := running_stack hk h.live
@@ -290,15 +294,44 @@ theorem Errand.begins (h : K.Enlisted r cr t s) (hk : KInvCA s.S) {sh : UnitShap
       · rw [hS]; exact (h₆ q).trans ((ite_eq_right (by rw [h₂]; omega)).trans (ite_eq_right (show ¬ s.S.P.length ≤ q by omega)))
       · rw [hS]; exact (hpush.mem f).2 (.inr hf)
 
+/-- The same contract, without the declaration of its `Atomic` places. -/
+def Errand.flat (K : Errand) : Errand := { K with flags := [] }
+
+/-- **The precondition in the ordinary reading** (B7.3): on an overlay of the state, it holds for the same contract. -/
+theorem Errand.Enlisted.over {Φ : List Nat} {V : Content} (h : K.Enlisted Φ r cr t s) (hV : Overlay Φ s V) : K.flat.Enlisted [] r cr t (s.over V) := by
+  have same : ∀ {l v : Nat}, s.V l = some v → V l = some v := fun {l v} e => (hV.same l fun hl => by rw [atomic_silent h.stored.1 hl] at e; cases e).trans e
+  refine ⟨h.args, h.boards, h.cedes, ⟨h.loads.1, h.loads.2.1, fun i hi => let ⟨g, g₁, g₂, g₃⟩ := h.loads.2.2 i hi; ⟨g, g₁, g₂, same g₃⟩⟩, h.seen, h.live, h.yielded, fun k hk hl => ?_, h.reads, rfl, ⟨hV.stored, h.stored.2⟩, ⟨fun _ _ => ⟨nofun, nofun⟩, nofun⟩, h.known, h.far, h.low, h.clean⟩
+  have := h.contents k hk hl
+  show match K.V.getD k none with | some v => V (r.q k) = some (r.v v) | none => V (r.q k) ≠ some 49
+  cases hv : K.V.getD k none with
+  | some v => rw [hv] at this; exact same this
+  | none =>
+    rw [hv] at this
+    show V (r.q k) ≠ some 49
+    by_cases hF : r.q k ∈ Φ
+    · exact hV.mild _ hF
+    · rw [hV.same _ hF]; exact this
+
+/-- And conversely, if the contract says nothing of the contents of its `Atomic` places, and transfers none. -/
+theorem Errand.Enlisted.raw {Φ : List Nat} {V : Content} (h : K.flat.Enlisted [] r cr t (s.over V)) (hV : Overlay Φ s V) (hs : StoredInv (Θo Φ) s) (hL : s.L = ⟨[], []⟩) (hf : (∀ k < K.q.P.length, r.q k ∈ Φ ↔ k ∈ K.flags) ∧ ∀ l ∈ Φ, l < s.S.P.length)
+    (h₀ : ∀ k ∈ K.flags, K.V.getD k none = none) (h₁ : ∀ i, K.sig.valued i = true → (t.named i).2 ∉ Φ) : K.Enlisted Φ r cr t s := by
+  refine ⟨h.args, h.boards, h.cedes, ⟨h.loads.1, h.loads.2.1, fun i hi => let ⟨g, g₁, g₂, g₃⟩ := h.loads.2.2 i hi; ⟨g, g₁, g₂, (hV.same _ (h₁ i hi)).symm.trans g₃⟩⟩, h.seen, h.live, h.yielded, fun k hk hl => ?_, h.reads, hL, ⟨hs, h.stored.2⟩, hf, h.known, h.far, h.low, h.clean⟩
+  have := h.contents k hk hl
+  by_cases hF : r.q k ∈ Φ
+  · rw [h₀ k ((hf.1 k hk).1 hF), atomic_silent hs hF]; nofun
+  · cases hv : K.V.getD k none with
+    | some v => rw [show K.flat.V.getD k none = _ from hv] at this; exact (hV.same _ hF).symm.trans this
+    | none => rw [show K.flat.V.getD k none = _ from hv] at this; rw [← hV.same _ hF]; exact this
+
 /-- A legal creation can succeed (S2 C4, C5): it neither waits nor fails. -/
 theorem launch_succ {c : Nat} {ps : List Nat} {sh : UnitShape} {vs : List (Nat × Nat × Nat)} (h : Legal c (.launch ps sh vs : Demand Θf) s) : ∃ w st, Succ c (.launch ps sh vs : Demand Θf) s .none w st :=
   ⟨_, ⟨_, _, _⟩, rfl, h.2, ((launchStep_guarded (boards s.S vs) _).2 (.ok h.1)), rfl, rfl, rfl⟩
 
 /-- The places of the new frame that receive a value, as roles of the created context (B7.5; S1 §72). -/
-def Errand.docks (K : Errand) (F : Func Θf Empty) : List Nat := ((List.range K.sig.params.length).filter K.sig.valued).map fun i => K.q.P.length + F.place (F.home i)
+def Errand.docks (K : Errand) (F : Func (Θo Φ) Empty) : List Nat := ((List.range K.sig.params.length).filter K.sig.valued).map fun i => K.q.P.length + F.place (F.home i)
 
 /-- The pattern at the start of the created context: what it has received, and its frame, where the values are. -/
-def Errand.launched (K : Errand) (F : Func Θf Empty) : Pat := (K.q.extend (.frame 1) F.frame).paint [] (K.docks F)
+def Errand.launched (K : Errand) (F : Func (Θo Φ) Empty) : Pat := (K.q.extend (.frame 1) F.frame).paint [] (K.docks F)
 
 theorem inj_of_nodup {A B : Type} {f : A → B} : ∀ {l : List A}, (l.map f).Nodup → ∀ {a b : A}, a ∈ l → b ∈ l → f a = f b → a = b
   | [], _, _, _, h, _, _ => by cases h
@@ -311,7 +344,7 @@ theorem inj_of_nodup {A B : Type} {f : A → B} : ∀ {l : List A}, (l.map f).No
     · exact inj_of_nodup hn.2 ha' hb' e
 
 /-- **The state after a creation contains the pattern of the contract with the private frame, where the values have arrived** (B7.5; S2 C4, C5), seen from the created context. -/
-theorem Errand.arrives (h : K.Enlisted r cr t s) (hk : KInvCA s.S) (hF : F.Formed) (hsig : F.sig = K.sig) (hs : Succ cr (F.departs t) s o w st) (hn : K.q.neat) (hu : Upward F.frame) (hsolo : K.q.solo = false) (hlod : (K.q.extend (.frame 1) F.frame).settled 0)
+theorem Errand.arrives (h : K.Enlisted [] r cr t s) (hk : KInvCA s.S) (hF : F.Formed) (hsig : F.sig = K.sig) (hs : Succ cr (.launch (t.lent F.sig) F.frame (F.moves t) : Demand Θf) s o w st) (hn : K.q.neat) (hu : Upward F.frame) (hsolo : K.q.solo = false) (hlod : (K.q.extend (.frame 1) F.frame).settled 0)
     (hhome : ∀ k < (K.q.extend (.frame 1) F.frame).P.length, (K.q.extend (.frame 1) F.frame).s.pframe k ≠ some 1 → k < K.q.P.length)
     (hleaf : ∀ k ∈ K.docks F, k < K.q.P.length + F.frame.length ∧ isLeaf (K.q.extend (.frame 1) F.frame).P k) :
     Among (K.launched F) (K.shift r s).a (K.shift r s).q κ st s.S.C.length ∧ (∀ l < s.S.P.length, l ∉ t.loads K.sig → st.V l = s.V l) ∧ (∀ i, K.sig.valued i = true → st.V (s.S.P.length + F.place (F.home i)) = s.V (t.named i).2) ∧
@@ -324,8 +357,7 @@ theorem Errand.arrives (h : K.Enlisted r cr t s) (hk : KInvCA s.S) (hF : F.Forme
   obtain ⟨hA, hV, hstk, hAl, hPl⟩ := Errand.begins (κ := κ) h hk hs₀ hn hu hsolo hlod hhome
   have hb : t.Boards F.sig := by rw [hsig]; exact h.boards
   obtain ⟨p₁, p₂, -, p₄⟩ := launch_positions hF hb
-  have hdep : F.departs t = .launch (t.lent K.sig) F.frame (F.moves t) := by unfold Func.departs; rw [hsig]
-  rw [hdep] at hs
+  rw [hsig] at hs
   have hbound : ∀ p ∈ t.lent K.sig, p < s.S.A.length := fun p hp => by
     have := hpre₀.params p hp
     exact Nat.lt_of_not_le fun hle => by rw [show (s.S.view cr).A[p]? = none from List.getElem?_eq_none hle] at this; exact this

@@ -69,7 +69,7 @@ def program : Program Θf Empty where
 def terms : Roll := [(10, setting)]
 
 /-- The functions, with these contracts. -/
-def hires : List Hire := [{ F := set, K := setting }]
+def hires : List (Hire []) := [{ F := set, K := setting }]
 
 /-- The roles of the contract at the launch: `y`, its owner, and the fresh `Modify` that replaces the reservation. -/
 def front : Front where

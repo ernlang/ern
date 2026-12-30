@@ -252,6 +252,42 @@ structure Moved (vs : List (Nat × Nat)) (s s' : Shared) : Prop where
   cells : s'.V = loadV vs s.V
   lib : s'.L = s.L
 
+/-- The transfers of a creation that carries leaves that move alone, from the state where the new frame is there (B7.5, phase 2; S2 C5.2). -/
+theorem loads_phase (hk : KInvCA st.S) (hc : st.S.stk c ≠ []) (hE : Extends st.S.P (spawnCreate st.S c (sh.at st.S.P.length)).P) (hsrc : ∀ v ∈ vs, Loose st.S v.2.1)
+    (hdst : ∀ v ∈ vs, isLeaf (spawnCreate st.S c (sh.at st.S.P.length)).P (st.S.P.length + v.2.2) ∧ st.S.P.length + v.2.2 < (spawnCreate st.S c (sh.at st.S.P.length)).P.length) (hn : (vs.map (·.2.1)).Nodup ∧ (vs.map (·.2.2)).Nodup) (V : Content) :
+    ∃ A', Reheld (spawnCreate st.S c (sh.at st.S.P.length)).A A' ∧ transfersEff c (spawnCreate st.S c (sh.at st.S.P.length)) (boards st.S vs) = { spawnCreate st.S c (sh.at st.S.P.length) with I := loadI (boards st.S vs) (spawnCreate st.S c (sh.at st.S.P.length)).I, A := A' } ∧
+      carryContents c (spawnCreate st.S c (sh.at st.S.P.length)) (boards st.S vs) V = loadV (boards st.S vs) V := by
+  have F : Spawned st.S (spawnCreate st.S c (sh.at st.S.P.length)) c [] sh := spawned_eff hk.1.1.1 hc
+  have loose : ∀ v ∈ vs, Loose (spawnCreate st.S c (sh.at st.S.P.length)) v.2.1 := fun v hv => by
+    obtain ⟨⟨h₀, h₁⟩, h₂, h₃, h₄⟩ := hsrc v hv
+    refine ⟨⟨(hE.leaf h₁).2 h₀, Nat.lt_of_lt_of_le h₁ hE.len⟩, fun q pl hq => ?_, fun j z hz za => ?_, by rw [F.deps]; exact (ite_eq_right (Nat.not_le.2 h₁)).trans h₄⟩
+    · rw [F.places] at hq
+      rcases old_or_new st.S.P.length q with hl | ⟨i, rfl⟩
+      · rw [grafts_old hl] at hq; exact h₂ q pl hq
+      · rw [grafts_new] at hq
+        obtain ⟨e, -, rfl⟩ := Option.map_eq_some_iff.1 hq
+        nofun
+    · rcases Nat.lt_or_ge j st.S.A.length with hl | hl
+      · rw [F.old j hl] at hz
+        obtain ⟨y, hy, e⟩ := Option.map_eq_some_iff.1 hz
+        rw [ite_eq_right List.not_mem_nil] at e; subst e
+        exact h₃ j y hy za
+      · rw [(F.new j z hl hz).2]; nofun
+  refine loose_phases (c := c) (vs := boards st.S vs) (T := spawnCreate st.S c (sh.at st.S.P.length)) (V := V) (fun v hv => by
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hv
+    exact ⟨loose u hu, hdst u hu⟩) ?_
+  unfold boards
+  rw [List.map_map, List.map_map]
+  refine List.nodup_append.2 ⟨hn.1, ?_, fun a ha b hb e => ?_⟩
+  · have : vs.map ((fun v : Nat × Nat => v.2) ∘ fun v : Nat × Nat × Nat => (v.2.1, st.S.P.length + v.2.2)) = (vs.map (·.2.2)).map (st.S.P.length + ·) := by rw [List.map_map]; rfl
+    rw [this]
+    exact List.Pairwise.map _ (fun a b h e => h (Nat.add_left_cancel e)) hn.2
+  · obtain ⟨u, hu, rfl⟩ := List.mem_map.1 ha
+    obtain ⟨u', -, rfl⟩ := List.mem_map.1 hb
+    have := (hsrc u hu).leaf.2
+    have e : u.2.1 = st.S.P.length + u'.2.2 := e
+    omega
+
 /-- **A creation that carries leaves that move alone is the creation without them, and their moves** (B7.5; S1 §63; S2 C4, C5). -/
 theorem loads_facts (hk : KInvCA st.S) (hc : st.S.stk c ≠ []) (hs : Succ c (.launch ps sh vs : Demand Θf) st o w st') (hs₀ : Succ c (.launch ps sh [] : Demand Θf) st o₀ w₀ st₀) (hps : ∀ p ∈ ps, p < st.S.A.length) (hsrc : ∀ v ∈ vs, Loose st.S v.2.1)
     (hdst : ∀ v ∈ vs, isLeaf st₀.S.P (st.S.P.length + v.2.2) ∧ st.S.P.length + v.2.2 < st₀.S.P.length) (hn : (vs.map (·.2.1)).Nodup ∧ (vs.map (·.2.2)).Nodup) : Moved (boards st.S vs) st₀ st' ∧ w = w₀ := by
@@ -266,37 +302,7 @@ theorem loads_facts (hk : KInvCA st.S) (hc : st.S.stk c ≠ []) (hs : Succ c (.l
   have hA : (spawnCreate st.S c (sh.at st.S.P.length)).A = _ := spawn_rows (S := st.S) (c := c) (ps := []) (sh := sh)
   have hA₀ := spawn_rows (S := st.S) (c := c) (ps := ps) (sh := sh)
   rw [← hS₀] at hA₀
-  -- the sources are loose in the state after the creation of the frame
-  have loose : ∀ v ∈ vs, Loose (spawnCreate st.S c (sh.at st.S.P.length)) v.2.1 := fun v hv => by
-    obtain ⟨⟨h₀, h₁⟩, h₂, h₃, h₄⟩ := hsrc v hv
-    have hE : Extends st.S.P st₀.S.P := succ_extends hs₀
-    refine ⟨⟨by rw [← hPP]; exact (hE.leaf h₁).2 h₀, by rw [← hPP]; exact Nat.lt_of_lt_of_le h₁ hE.len⟩, fun q pl hq => ?_, fun j z hz za => ?_, by rw [F.deps]; exact (ite_eq_right (Nat.not_le.2 h₁)).trans h₄⟩
-    · rw [F.places] at hq
-      rcases old_or_new st.S.P.length q with hl | ⟨i, rfl⟩
-      · rw [grafts_old hl] at hq; exact h₂ q pl hq
-      · rw [grafts_new] at hq
-        obtain ⟨e, -, rfl⟩ := Option.map_eq_some_iff.1 hq
-        nofun
-    · rcases Nat.lt_or_ge j st.S.A.length with hl | hl
-      · rw [F.old j hl] at hz
-        obtain ⟨y, hy, e⟩ := Option.map_eq_some_iff.1 hz
-        rw [ite_eq_right List.not_mem_nil] at e; subst e
-        exact h₃ j y hy za
-      · rw [(F.new j z hl hz).2]; nofun
-  obtain ⟨A', hr, k₂, k₃⟩ := loose_phases (c := c) (vs := boards st.S vs) (T := spawnCreate st.S c (sh.at st.S.P.length)) (V := st.V) (fun v hv => by
-    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hv
-    exact ⟨loose u hu, by rw [← hPP]; exact hdst u hu⟩) (by
-    unfold boards
-    rw [List.map_map, List.map_map]
-    refine List.nodup_append.2 ⟨hn.1, ?_, fun a ha b hb e => ?_⟩
-    · have : vs.map ((fun v : Nat × Nat => v.2) ∘ fun v : Nat × Nat × Nat => (v.2.1, st.S.P.length + v.2.2)) = (vs.map (·.2.2)).map (st.S.P.length + ·) := by rw [List.map_map]; rfl
-      rw [this]
-      exact List.Pairwise.map _ (fun a b h e => h (Nat.add_left_cancel e)) hn.2
-    · obtain ⟨u, hu, rfl⟩ := List.mem_map.1 ha
-      obtain ⟨u', -, rfl⟩ := List.mem_map.1 hb
-      have := (hsrc u hu).leaf.2
-      have e : u.2.1 = st.S.P.length + u'.2.2 := e
-      omega)
+  obtain ⟨A', hr, k₂, k₃⟩ := loads_phase (sh := sh) hk hc (hPP ▸ succ_extends hs₀) hsrc (fun v hv => by rw [← hPP]; exact hdst v hv) hn st.V
   refine ⟨?_, by rw [hV, k₃, hV₀], hs.2.2.2.2.1.trans hs₀.2.2.2.2.1.symm⟩
   cases hb : boards st.S vs with
   | nil =>

@@ -341,6 +341,7 @@ import Ern.Corpus.ControlFlowOccurrences
 import Ern.Corpus.ControlFlowOpened
 import Ern.Corpus.ControlFlowOperands
 import Ern.Corpus.ControlFlowOrigins
+import Ern.Corpus.ControlFlowOverlay
 import Ern.Corpus.ControlFlowOwners
 import Ern.Corpus.ControlFlowPaths
 import Ern.Corpus.ControlFlowPlaced

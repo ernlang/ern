@@ -84,21 +84,21 @@ def Branch.test (c : Branch) (t : Opd) : Option (List Bool) := match c.R.test t 
     | _ => none
 
 /-- An operation of the plan on the data: an awaiting, or a request. -/
-def Loom.ask₀ (G : Loom) (R : Pass) : Head Θf Empty → Option Nat → Option Pass
+def Loom.ask₀ (G : Loom Φ) (R : Pass) : Head (Θo Φ) Empty → Option Nat → Option Pass
   | .join o, none => G.await R o
   | h, x => G.act R h x
 
 /-- An operation that respects the reserved roles (B4.6.2). -/
-def Loom.ask (G : Loom) (R : Pass) (h : Head Θf Empty) (x : Option Nat) : Option Pass := if G.heeds R h then G.ask₀ R h x else none
+def Loom.ask (G : Loom Φ) (R : Pass) (h : Head (Θo Φ) Empty) (x : Option Nat) : Option Pass := if G.heeds R h then G.ask₀ R h x else none
 
 /-- The same, on the data of a path. -/
-def Loom.pose (G : Loom) (c : Branch) (h : Head Θf Empty) (x : Option Nat) : Option Branch := (G.ask c.R h x).map fun R => { c with R := R, fog := c.fog.filter fun y => decide (some y ≠ x) }
+def Loom.pose (G : Loom Φ) (c : Branch) (h : Head (Θo Φ) Empty) (x : Option Nat) : Option Branch := (G.ask c.R h x).map fun R => { c with R := R, fog := c.fog.filter fun y => decide (some y ≠ x) }
 
 /-- The deferred action of the site `s`. -/
-def Loom.entry (G : Loom) (s : Nat) : Option (ActDecl × Plan Θf Empty) := G.acts.find? fun e => decide (e.1.site = s)
+def Loom.entry (G : Loom Φ) (s : Nat) : Option (ActDecl × Plan (Θo Φ) Empty) := G.acts.find? fun e => decide (e.1.site = s)
 
 /-- The registration of the action `a` (B2.7.1). -/
-def Branch.enroll (G : Loom) (a : ActDecl) (c : Branch) : Option Branch := if a.prep.all (fun e => Opd.All (inside G.n) e.2) = true then (capture (look c.R.env) a.prep).bind fun vs =>
+def Branch.enroll (G : Loom Φ) (a : ActDecl) (c : Branch) : Option Branch := if a.prep.all (fun e => Opd.All (inside G.n) e.2) = true then (capture (look c.R.env) a.prep).bind fun vs =>
     match c.regs with
     | as :: l => if ∀ v ∈ vs, inside G.n v.2 = true then some { c with regs := ((a.site, vs) :: as) :: l } else none
     | [] => none
@@ -126,10 +126,10 @@ def Branch.started (k : Nat) (c : Branch) : Branch :=
   { R := { c.R with env := vs.foldl (fun e v => (v.1, v.2) :: e) c.R.env }, regs := c.regs, fog := c.fog.filter fun y => decide (y ∉ vs.map (·.1)) }
 
 /-- The declaration of the site `s`. -/
-def Loom.declOf (G : Loom) (s : Nat) : ActDecl := ((G.entry s).map (·.1)).getD (noAction (Θ := Θf)).decl
+def Loom.declOf (G : Loom Φ) (s : Nat) : ActDecl := ((G.entry s).map (·.1)).getD (noAction (Θ := Θo Φ)).decl
 
 /-- The rest `T` of a closing by `w`, for the registered sites `ss`: `run` executes the bodies. -/
-def Loom.shuts (G : Loom) (run : Plan Θf Empty → List Branch → Option (List (Option Way × Branch))) (w : Option Way) (ss : List Nat) : List Do → List Branch → Option (List Branch)
+def Loom.shuts (G : Loom Φ) (run : Plan (Θo Φ) Empty → List Branch → Option (List (Option Way × Branch))) (w : Option Way) (ss : List Nat) : List Do → List Branch → Option (List Branch)
   | [], Cs => some Cs
   | .fin e :: T, Cs => (eachOne (G.pose · (.fin e) none) Cs).bind (G.shuts run w ss T)
   | .act k :: T, Cs => (ss[k]?.bind G.entry).bind fun e => if ∀ c ∈ Cs, ∀ v ∈ ((c.regs.headD []).getD k (0, [])).2, inside G.n v.2 = true then (run (.scope e.1.region (e.2.atEdge w)) (Cs.map (Branch.started k))).bind (fun O => if ∀ c ∈ leaving O none, c.heads ss then G.shuts run w ss T (leaving O none) else none) else none
@@ -153,7 +153,7 @@ def sitesAt (O : List (Option Way × Branch)) (w : Option Way) : List Nat := mat
   | [] => []
 
 /-- **The execution of the plan on the data `Cs`**: the exits that it can take, each with its data; `o` says that the innermost activation takes the registrations (B2.7.1). -/
-def Loom.exec (G : Loom) : Nat → Bool → Plan Θf Empty → List Branch → Option (List (Option Way × Branch))
+def Loom.exec (G : Loom Φ) : Nat → Bool → Plan (Θo Φ) Empty → List Branch → Option (List (Option Way × Branch))
   | 0, _, _, _ => none
   | n + 1, o, p, Cs => match p with
     | .skip => some (Cs.map (none, ·))
@@ -175,7 +175,7 @@ def Loom.exec (G : Loom) : Nat → Bool → Plan Θf Empty → List Branch → O
     | _ => none
 
 /-- The plan is one of this tool (`Frag`), and the functions that it launches have a contract. -/
-def Loom.simple (G : Loom) : (Option Way → Bool) → Plan Θf Empty → Bool
+def Loom.simple (G : Loom Φ) : (Option Way → Bool) → Plan (Θo Φ) Empty → Bool
   | A, .skip => A none
   | A, .op _ _ .skip .skip => A none
   | A, .seq p q => G.simple (fun | none => true | some w => A (some w)) p && G.simple A q
@@ -191,16 +191,16 @@ def Loom.simple (G : Loom) : (Option Way → Bool) → Plan Θf Empty → Bool
   | _, _ => false
 
 /-- The deferred actions of the plan are those of the table. -/
-def Loom.Lists (G : Loom) : Plan Θf Empty → Prop
+def Loom.Lists (G : Loom Φ) : Plan (Θo Φ) Empty → Prop
   | .op _ _ p q | .seq p q | .cond _ p q | .edge _ p q => G.Lists p ∧ G.Lists q
   | .loop p | .block _ _ p | .scope _ p => G.Lists p
   | .register a p => G.entry a.site = some (a, p)
   | _ => True
 
 /-- The same, for the plan and for the bodies of the table, which have the forms of this tool. -/
-def Loom.Drawn (G : Loom) (p : Plan Θf Empty) : Prop := G.Lists p ∧ ∀ e ∈ G.acts, G.Lists e.2 ∧ (G.simple (·.isNone) e.2 = true ∧ e.1.region.unit = none)
+def Loom.Drawn (G : Loom Φ) (p : Plan (Θo Φ) Empty) : Prop := G.Lists p ∧ ∀ e ∈ G.acts, G.Lists e.2 ∧ (G.simple (·.isNone) e.2 = true ∧ e.1.region.unit = none)
 
-theorem Loom.Lists.atEdge {G : Loom} {v : Option Way} : ∀ {p : Plan Θf Empty}, G.Lists p → G.Lists (p.atEdge v)
+theorem Loom.Lists.atEdge {G : Loom Φ} {v : Option Way} : ∀ {p : Plan (Θo Φ) Empty}, G.Lists p → G.Lists (p.atEdge v)
   | .op _ _ _ _, ⟨h₁, h₂⟩ | .seq _ _, ⟨h₁, h₂⟩ | .cond _ _ _, ⟨h₁, h₂⟩ => ⟨h₁.atEdge, h₂.atEdge⟩
   | .loop p, h | .block _ _ p, h | .scope _ p, h => Lists.atEdge (p := p) h
   | .edge w p q, ⟨h₁, h₂⟩ => by
@@ -211,7 +211,7 @@ theorem Loom.Lists.atEdge {G : Loom} {v : Option Way} : ∀ {p : Plan Θf Empty}
   | .skip, h | .trap, h | .exit _ _, h | .intro _ _, h | .register _ _, h | .call _, h | .launch _ _, h => h
 
 /-- A plan without deferred action. -/
-theorem Loom.simple.lists {G : Loom} (h₀ : G.acts = []) : ∀ {p : Plan Θf Empty} {A : Option Way → Bool}, G.simple A p = true → G.Lists p
+theorem Loom.simple.lists {G : Loom Φ} (h₀ : G.acts = []) : ∀ {p : Plan (Θo Φ) Empty} {A : Option Way → Bool}, G.simple A p = true → G.Lists p
   | .op hd x p q, A, h => by
     cases p <;> first | (cases h; done) | skip
     cases q <;> first | (cases h; done) | skip
@@ -228,9 +228,9 @@ theorem Loom.simple.lists {G : Loom} (h₀ : G.acts = []) : ∀ {p : Plan Θf Em
   | .loop p, _, h => by cases h
   | .skip, _, _ | .trap, _, _ | .exit _ _, _, _ | .intro _ _, _, _ | .call _, _, _ | .launch _ _, _, _ => trivial
 
-theorem Loom.simple.drawn {G : Loom} (h₀ : G.acts = []) {p : Plan Θf Empty} {A : Option Way → Bool} (h : G.simple A p = true) : G.Drawn p := ⟨simple.lists h₀ h, by rw [h₀]; nofun⟩
+theorem Loom.simple.drawn {G : Loom Φ} (h₀ : G.acts = []) {p : Plan (Θo Φ) Empty} {A : Option Way → Bool} (h : G.simple A p = true) : G.Drawn p := ⟨simple.lists h₀ h, by rw [h₀]; nofun⟩
 
-theorem simple_atEdge {G : Loom} {v : Option Way} : ∀ {p : Plan Θf Empty} {A : Option Way → Bool}, G.simple A p = true → G.simple A (p.atEdge v) = true
+theorem simple_atEdge {G : Loom Φ} {v : Option Way} : ∀ {p : Plan (Θo Φ) Empty} {A : Option Way → Bool}, G.simple A p = true → G.simple A (p.atEdge v) = true
   | .op hd x p q, A, h => by
     cases p <;> first | (cases h; done) | skip
     cases q <;> first | (cases h; done) | skip
@@ -253,9 +253,9 @@ theorem simple_atEdge {G : Loom} {v : Option Way} : ∀ {p : Plan Θf Empty} {A 
   | .skip, _, h | .trap, _, h | .exit _ _, _, h | .intro _ _, _, h | .register _ _, _, h | .call _, _, h | .launch _ _, _, h => h
 
 section
-variable {W : Weave Θf} {G : Loom} {U : Ground} {r : Sense} {m : Mach} {b : Bool}
+variable {W : Weave (Θo Φ)} {G : Loom Φ} {U : Ground Φ} {r : Sense} {m : Mach} {b : Bool}
 
-theorem Loom.simple_frag (hN : ∀ f K, G.errands f = some K → W.tasks f = some K.task) {φ : LVal → LVal} : ∀ (p : Plan Θf Empty) (A : Option Way → Bool), G.simple A p = true → Frag W A (onPlan φ p)
+theorem Loom.simple_frag (hN : ∀ f K, G.errands f = some K → W.tasks f = some (K.task Φ)) {φ : LVal → LVal} : ∀ (p : Plan (Θo Φ) Empty) (A : Option Way → Bool), G.simple A p = true → Frag W A (onPlan φ p)
   | .skip, _, h => h
   | .op hd x p q, A, h => by
     cases p <;> first | (cases h; done) | skip
@@ -277,7 +277,7 @@ theorem Loom.simple_frag (hN : ∀ f K, G.errands f = some K → W.tasks f = som
     split at h₂
     · rename_i f hf
       obtain ⟨K, hK⟩ := Option.isSome_iff_exists.1 h₂
-      exact ⟨h₁, f, K.task, by show onCallee _ cl.fn = _; rw [hf]; rfl, hN f K hK⟩
+      exact ⟨h₁, f, K.task Φ, by show onCallee _ cl.fn = _; rw [hf]; rfl, hN f K hK⟩
     · cases h₂
   | .register a p, A, h => by
     simp only [Loom.simple, Bool.and_eq_true] at h
@@ -290,25 +290,25 @@ theorem Loom.simple_frag (hN : ∀ f K, G.errands f = some K → W.tasks f = som
 /-! ## The facts -/
 
 /-- The registered action that an entry stands for. -/
-def Loom.action (G : Loom) (r : Sense) (v : Nat × Names) : Action Θf Empty := match G.entry v.1 with
+def Loom.action (G : Loom Φ) (r : Sense) (v : Nat × Names) : Action (Θo Φ) Empty := match G.entry v.1 with
   | some e => ⟨onAct (LVal.on r) e.1, v.2.map fun t => (t.1, t.2.on r), onPlan (LVal.on r) e.2⟩
   | none => noAction
 
 /-- One of the data `Cs`, on the actual bindings. -/
-def Loom.facts (G : Loom) (U : Ground) (r : Sense) (hT : Tends W G U r) (Cs : List Branch) : Guise W where
+def Loom.facts (G : Loom Φ) (U : Ground Φ) (r : Sense) (hT : Tends W G U r) (Cs : List Branch) : Guise W where
   holds as l pt := ∃ c ∈ Cs, as = c.regs.map (·.map (G.action r)) ∧ ∃ env₀, Veiled c.fog env₀ pt.env ∧ (G.fact U r hT c.R).holds l { pt with env := env₀ }
   steady _ l pt s' := fun ⟨c, hc, h₁, env₀, h₂, h⟩ hr => ⟨c, hc, h₁, env₀, h₂, (G.fact U r hT c.R).steady l { pt with env := env₀ } s' h hr⟩
 
 variable {hT : Tends W G U r}
 
-theorem Loom.facts_mono {Cs Cs' : List Branch} (h : ∀ R ∈ Cs, R ∈ Cs') {as : Regs Θf} {l : Past Θf Empty} {pt : Point} : (G.facts U r hT Cs).holds as l pt → (G.facts U r hT Cs').holds as l pt := fun ⟨R, hR, hp⟩ => ⟨R, h R hR, hp⟩
+theorem Loom.facts_mono {Cs Cs' : List Branch} (h : ∀ R ∈ Cs, R ∈ Cs') {as : Regs (Θo Φ)} {l : Past (Θo Φ) Empty} {pt : Point} : (G.facts U r hT Cs).holds as l pt → (G.facts U r hT Cs').holds as l pt := fun ⟨R, hR, hp⟩ => ⟨R, h R hR, hp⟩
 
-theorem Loom.fact.pay {R : Pass} {l : Past Θf Empty} {pt : Point} (h : (G.fact U r hT R).holds l pt) : pt.pay = none := let ⟨_, _, _, h⟩ := h; h.pay
+theorem Loom.fact.pay {R : Pass} {l : Past (Θo Φ) Empty} {pt : Point} (h : (G.fact U r hT R).holds l pt) : pt.pay = none := let ⟨_, _, _, _, _, _, h⟩ := h; h.pay
 
-theorem Loom.facts.pay {Cs : List Branch} {as : Regs Θf} {l : Past Θf Empty} {pt : Point} (h : (G.facts U r hT Cs).holds as l pt) : pt.pay = none := by obtain ⟨c, -, -, env₀, -, h⟩ := h; exact Loom.fact.pay (pt := { pt with env := env₀ }) h
+theorem Loom.facts.pay {Cs : List Branch} {as : Regs (Θo Φ)} {l : Past (Θo Φ) Empty} {pt : Point} (h : (G.facts U r hT Cs).holds as l pt) : pt.pay = none := by obtain ⟨c, -, -, env₀, -, h⟩ := h; exact Loom.fact.pay (pt := { pt with env := env₀ }) h
 
 /-- A request that is one of each of the data is one of the list. -/
-theorem poses_any {Cs Cs' : List Branch} {h : Head Θf Empty} {x : Option Nat} (H : ∀ c ∈ Cs, ∃ c' ∈ Cs', c'.regs = c.regs ∧ c'.fog = c.fog.filter (fun y => decide (some y ≠ x)) ∧ Asks W m (G.fact U r hT c.R) h x (G.fact U r hT c'.R)) :
+theorem poses_any {Cs Cs' : List Branch} {h : Head (Θo Φ) Empty} {x : Option Nat} (H : ∀ c ∈ Cs, ∃ c' ∈ Cs', c'.regs = c.regs ∧ c'.fog = c.fog.filter (fun y => decide (some y ≠ x)) ∧ Asks W m (G.fact U r hT c.R) h x (G.fact U r hT c'.R)) :
     Poses W m (G.facts U r hT Cs) h x (G.facts U r hT Cs') := by
   rintro as l pt ho ⟨c, hc, rfl, env₀, hv, hp⟩
   obtain ⟨c', hc', e₁, e₂, H⟩ := H c hc
@@ -317,7 +317,7 @@ theorem poses_any {Cs Cs' : List Branch} {h : Head Θf Empty} {x : Option Nat} (
   obtain ⟨k₁, k₂, k₃⟩ := h₄ o w st' ha hs
   exact ⟨k₁, k₂, c', hc', by rw [e₁], _, by rw [e₂]; exact hv.bind x w.2, k₃⟩
 
-theorem starting_any {Cs Cs' : List Branch} {cl : Call} {x : Option Nat} {f : Nat} {K : Task Θf Empty} (hf : cl.fn = .code f) (hK : W.tasks f = some K)
+theorem starting_any {Cs Cs' : List Branch} {cl : Call} {x : Option Nat} {f : Nat} {K : Task (Θo Φ) Empty} (hf : cl.fn = .code f) (hK : W.tasks f = some K)
     (H : ∀ c ∈ Cs, ∃ c' ∈ Cs', c'.regs = c.regs ∧ c'.fog = c.fog.filter (fun y => decide (some y ≠ x)) ∧ Sending W m (G.fact U r hT c.R) cl x (G.fact U r hT c'.R)) : Starting W m (G.facts U r hT Cs) cl x (G.facts U r hT Cs') := by
   refine ⟨f, K, hf, hK, ?_⟩
   rintro as l pt ho ⟨c, hc, rfl, env₀, hv, hp⟩
@@ -331,7 +331,7 @@ theorem starting_any {Cs Cs' : List Branch} {cl : Call} {x : Option Nat} {f : Na
   obtain ⟨a₁, a₂⟩ := k₂ o w st' ha hs hc
   exact ⟨a₁, c', hc', by rw [e₁], _, by rw [e₂]; exact hv.bind x w.2, a₂⟩
 
-theorem Loom.ask_sound {R R' : Pass} {h : Head Θf Empty} {x : Option Nat} (ha : G.ask R h x = some R') : Asks W m (G.fact U r hT R) (onHead (LVal.on r) h) x (G.fact U r hT R') := by
+theorem Loom.ask_sound {R R' : Pass} {h : Head (Θo Φ) Empty} {x : Option Nat} (ha : G.ask R h x = some R') : Asks W m (G.fact U r hT R) (onHead (LVal.on r) h) x (G.fact U r hT R') := by
   unfold Loom.ask at ha
   split at ha
   · unfold Loom.ask₀ at ha
@@ -340,14 +340,14 @@ theorem Loom.ask_sound {R R' : Pass} {h : Head Θf Empty} {x : Option Nat} (ha :
     · exact Loom.act_sound ha
   · cases ha
 
-theorem Loom.poses_sound {Cs Cs' : List Branch} {h : Head Θf Empty} {x : Option Nat} (H : eachOne (G.pose · h x) Cs = some Cs') {Cs'' : List Branch} (hsub : ∀ c ∈ Cs', c ∈ Cs'') : Poses W m (G.facts U r hT Cs) (onHead (LVal.on r) h) x (G.facts U r hT Cs'') :=
+theorem Loom.poses_sound {Cs Cs' : List Branch} {h : Head (Θo Φ) Empty} {x : Option Nat} (H : eachOne (G.pose · h x) Cs = some Cs') {Cs'' : List Branch} (hsub : ∀ c ∈ Cs', c ∈ Cs'') : Poses W m (G.facts U r hT Cs) (onHead (LVal.on r) h) x (G.facts U r hT Cs'') :=
   poses_any fun c hc => by
     obtain ⟨c', hc', e⟩ := (eachOne_some H).2 c hc
     obtain ⟨R', ha, rfl⟩ := Option.map_eq_some_iff.1 e
     exact ⟨_, hsub _ hc', rfl, rfl, Loom.ask_sound ha⟩
 
 /-- What such an operation asks respects the reserved authorities at each point of the data (B4.6.2). -/
-theorem Loom.poses_minds {Cs Cs' : List Branch} {h : Head Θf Empty} {x : Option Nat} (H : eachOne (G.pose · h x) Cs = some Cs') : Minds W (G.facts U r hT Cs) (.head (onHead (LVal.on r) h)) := ⟨routesFor h, fun as l pt ho ⟨c, hc, _, env₀, hv, hp⟩ a ha => by
+theorem Loom.poses_minds {Cs Cs' : List Branch} {h : Head (Θo Φ) Empty} {x : Option Nat} (H : eachOne (G.pose · h x) Cs = some Cs') : Minds W (G.facts U r hT Cs) (.head (onHead (LVal.on r) h)) := ⟨routesFor h, fun as l pt ho ⟨c, hc, _, env₀, hv, hp⟩ a ha => by
   obtain ⟨c', -, e⟩ := (eachOne_some H).2 c hc
   obtain ⟨R', hR, -⟩ := Option.map_eq_some_iff.1 e
   obtain ⟨d₀, h₁, -⟩ := Loom.ask_sound (m := .typed) hR l _ ho hp
@@ -360,11 +360,11 @@ theorem Loom.poses_minds {Cs Cs' : List Branch} {h : Head Θf Empty} {x : Option
 /-! ## The scopes and the deferred actions -/
 
 /-- Other names for the same data. -/
-theorem Loom.fact.renamed {R : Pass} {l : Past Θf Empty} {pt : Point} {env : Env} {e : Names} (h : (G.fact U r hT R).holds l pt)
+theorem Loom.fact.renamed {R : Pass} {l : Past (Θo Φ) Empty} {pt : Point} {env : Env} {e : Names} (h : (G.fact U r hT R).holds l pt)
     (he : ∀ α : Nat → Nat, (∀ i < G.n, α i = r.a i) → (∀ x, pt.env x = (look R.env x).map (LVal.on ⟨α, r.q, r.v⟩)) → ∀ x, env x = (look e x).map (LVal.on ⟨α, r.q, r.v⟩)) (hi : G.n ≤ R.p.A.length → (∀ t ∈ R.env, inside R.p.A.length t.2 = true) → ∀ t ∈ e, inside R.p.A.length t.2 = true) :
     (G.fact U r hT { R with env := e }).holds l { pt with env := env } := by
-  obtain ⟨hset, E, α, hst⟩ := h
-  exact ⟨hset, E, α, { hst with env := he α hst.lits.1 hst.env, inside := hi hst.lits.2 hst.inside }⟩
+  obtain ⟨hset, E, α, V, hsa, hV, hst⟩ := h
+  exact ⟨hset, E, α, V, hsa, hV, { hst with env := he α hst.lits.1 hst.env, inside := hi hst.lits.2 hst.inside }⟩
 
 theorem look_install {vs : List (Nat × LVal)} : ∀ {e : Names} {x : Nat}, look (vs.foldl (fun e v => (v.1, v.2) :: e) e) x = install (look e) vs x := by
   induction vs with
@@ -407,7 +407,7 @@ theorem Loom.facts.fixed {Cs : List Branch} {ss : List Nat} (h : ∀ c ∈ Cs, c
     unfold Loom.action
     cases G.entry v.1 <;> rfl
 
-theorem Loom.enroll_sound {Cs Cs' : List Branch} {a : ActDecl} {p : Plan Θf Empty} (H : eachOne (Branch.enroll G a) Cs = some Cs') (he : G.entry a.site = some (a, p)) {as : Regs Θf} {l : Past Θf Empty} {pt : Point} (hp : (G.facts U r hT Cs).holds as l pt) :
+theorem Loom.enroll_sound {Cs Cs' : List Branch} {a : ActDecl} {p : Plan (Θo Φ) Empty} (H : eachOne (Branch.enroll G a) Cs = some Cs') (he : G.entry a.site = some (a, p)) {as : Regs (Θo Φ)} {l : Past (Θo Φ) Empty} {pt : Point} (hp : (G.facts U r hT Cs).holds as l pt) :
     ∃ a₀ as' vs, as = a₀ :: as' ∧ capture pt.env (onAct (LVal.on r) a).prep = some vs ∧ (G.facts U r hT Cs').holds ((⟨onAct (LVal.on r) a, vs, onPlan (LVal.on r) p⟩ :: a₀) :: as') l pt := by
   obtain ⟨c, hc, rfl, env₀, hv, hp⟩ := hp
   obtain ⟨c', hc', e⟩ := (eachOne_some H).2 c hc
@@ -421,7 +421,7 @@ theorem Loom.enroll_sound {Cs Cs' : List Branch} {a : ActDecl} {p : Plan Θf Emp
       · rename_i hin
         cases e
         have hc := id hp
-        obtain ⟨-, E, α, hst⟩ := hc
+        obtain ⟨-, E, α, V, -, -, hst⟩ := hc
         have hprep : (onAct (LVal.on r) a).prep = a.prep.map fun t => (t.1, onOpd (LVal.on ⟨α, r.q, r.v⟩) t.2) := List.map_congr_left fun t ht =>
           Prod.ext rfl (opd_agree (fun v hv => (on_agree hst.lits.1 hv).symm) (List.all_eq_true.1 hall t ht))
         have hcap : capture env₀ (onAct (LVal.on r) a).prep = some (vs.map fun v => (v.1, v.2.on r)) := by
@@ -436,11 +436,11 @@ theorem Loom.enroll_sound {Cs Cs' : List Branch} {a : ActDecl} {p : Plan Θf Emp
 
 variable (W m b U r hT) in
 /-- The executions that `run` gives are those of the plans. -/
-def Follows (G : Loom) (hT : Tends W G U r) (run : Plan Θf Empty → List Branch → Option (List (Option Way × Branch))) : Prop := ∀ {p : Plan Θf Empty} {Cs : List Branch} {O : List (Option Way × Branch)} {ds : List Shelf}, G.Lists p → run p Cs = some O →
+def Follows (G : Loom Φ) (hT : Tends W G U r) (run : Plan (Θo Φ) Empty → List Branch → Option (List (Option Way × Branch))) : Prop := ∀ {p : Plan (Θo Φ) Empty} {Cs : List Branch} {O : List (Option Way × Branch)} {ds : List Shelf}, G.Lists p → run p Cs = some O →
   Weft W m b ds (G.facts U r hT Cs) (onPlan (LVal.on r) p) fun w => G.facts U r hT (leaving O w)
 
 /-- **The closing on the data is that of the scope** (B2.8.1). -/
-theorem Loom.shuts_sound {run : Plan Θf Empty → List Branch → Option (List (Option Way × Branch))} (hrun : Follows W U r m b G hT run) (hN : ∀ e ∈ G.acts, G.Lists e.2 ∧ (G.simple (·.isNone) e.2 = true ∧ e.1.region.unit = none)) {w : Option Way} {ss : List Nat} {d : ScopeDecl} {ds : List Shelf} : ∀ {T : List Do} {Cs Cs' : List Branch},
+theorem Loom.shuts_sound {run : Plan (Θo Φ) Empty → List Branch → Option (List (Option Way × Branch))} (hrun : Follows W U r m b G hT run) (hN : ∀ e ∈ G.acts, G.Lists e.2 ∧ (G.simple (·.isNone) e.2 = true ∧ e.1.region.unit = none)) {w : Option Way} {ss : List Nat} {d : ScopeDecl} {ds : List Shelf} : ∀ {T : List Do} {Cs Cs' : List Branch},
     (∀ c ∈ Cs, c.heads ss) → G.shuts run w ss T Cs = some Cs' → Closes W m b ds w (onScope (LVal.on r) d) (ss.map fun s => (G.action r (s, [])).static) (T.map (Do.map (LVal.on r))) (G.facts U r hT Cs) (G.facts U r hT (Cs'.map (Branch.pop d.names)))
   | [], Cs, _, hh, h => by
     cases h
@@ -475,7 +475,7 @@ theorem Loom.shuts_sound {run : Plan Θf Empty → List Branch → Option (List 
           rw [List.getD_eq_getElem?_getD, List.getElem?_map, hs]
           show (G.action r (s, [])).static = _
           unfold Loom.action; rw [he]; rfl
-        have hplan : (Plan.scope (onAct (LVal.on r) e.1).region ((onPlan (LVal.on r) e.2).atEdge w) : Plan Θf Empty) = onPlan (LVal.on r) (.scope e.1.region (e.2.atEdge w)) := by rw [atEdge_on]; rfl
+        have hplan : (Plan.scope (onAct (LVal.on r) e.1).region ((onPlan (LVal.on r) e.2).atEdge w) : Plan (Θo Φ) Empty) = onPlan (LVal.on r) (.scope e.1.region (e.2.atEdge w)) := by rw [atEdge_on]; rfl
         refine .act (Q := fun w' => G.facts U r hT (leaving O w')) (P₁ := G.facts U r hT (Cs.map (Branch.started k))) (Loom.facts.fixed hh) (fun a as l pt _ ⟨c, hc, e', env₀, hv, hp⟩ => ?_) ?_ ?_ (fun _ _ _ => Loom.facts.pay) (Loom.shuts_sound hrun hN hO h)
         · -- the captured values are bound
           have hc₀ := hh c hc
@@ -525,7 +525,7 @@ theorem Loom.shuts_sound {run : Plan Θf Empty → List Branch → Option (List 
 /-! ## The plan -/
 
 /-- **The execution on the data is that of the plan that is executed**: the judgment derives it, with the facts of its exits. -/
-theorem Loom.exec_sound (hN : ∀ e ∈ G.acts, G.Lists e.2 ∧ (G.simple (·.isNone) e.2 = true ∧ e.1.region.unit = none)) : ∀ (n : Nat) {o : Bool} {p : Plan Θf Empty} {Cs : List Branch} {O : List (Option Way × Branch)} {ds : List Shelf}, (o = true → ∃ d ds', ds = .opened d :: ds' ∧ d.region = false) →
+theorem Loom.exec_sound (hN : ∀ e ∈ G.acts, G.Lists e.2 ∧ (G.simple (·.isNone) e.2 = true ∧ e.1.region.unit = none)) : ∀ (n : Nat) {o : Bool} {p : Plan (Θo Φ) Empty} {Cs : List Branch} {O : List (Option Way × Branch)} {ds : List Shelf}, (o = true → ∃ d ds', ds = .opened d :: ds' ∧ d.region = false) →
     G.Lists p → G.exec n o p Cs = some O → Weft W m b ds (G.facts U r hT Cs) (onPlan (LVal.on r) p) fun w => G.facts U r hT (leaving O w)
   | 0, _, _, _, _, _, _, _, h => by cases h
   | n + 1, o, p, Cs, O, ds, ho, hl, h => by
@@ -563,7 +563,7 @@ theorem Loom.exec_sound (hN : ∀ e ∈ G.acts, G.Lists e.2 ∧ (G.simple (·.is
           rename_i i hi'
           cases hi
           refine ⟨i, ?_, c, pick (.head _), e₀, env₀, hv, hp⟩
-          obtain ⟨-, E, α, hst⟩ := hp
+          obtain ⟨-, E, α, V, -, -, hst⟩ := hp
           rw [opd_agree (φ := LVal.on r) (ψ := LVal.on ⟨α, r.q, r.v⟩) (P := inside G.n) (fun v hv => (on_agree hst.lits.1 hv).symm) hlit]
           unfold Pass.test at hi'
           obtain ⟨v, hv', hi'⟩ := Option.bind_eq_some_iff.1 hi'
@@ -624,7 +624,7 @@ theorem Loom.exec_sound (hN : ∀ e ∈ G.acts, G.Lists e.2 ∧ (G.simple (·.is
           obtain ⟨H, -, h⟩ := Option.bind_eq_some_iff.1 h
           obtain ⟨Cs', h₁, e⟩ := Option.map_eq_some_iff.1 h
           cases e
-          refine .launch (starting_any (f := f) (K := K.task) (by show onCallee _ cl.fn = _; rw [hf]; rfl) (hT.tasks.2.2 f K hK) fun c hc => ?_) fun f' K' hf' hK' F hF => ?_
+          refine .launch (starting_any (f := f) (K := K.task Φ) (by show onCallee _ cl.fn = _; rw [hf]; rfl) (hT.tasks.2.2 f K hK) fun c hc => ?_) fun f' K' hf' hK' F hF => ?_
           · obtain ⟨c', hc', e⟩ := (eachOne_some h₁).2 c hc
             obtain ⟨R', hR', rfl⟩ := Option.map_eq_some_iff.1 e
             exact ⟨_, normal hc', rfl, rfl, Loom.send_sound hR'⟩

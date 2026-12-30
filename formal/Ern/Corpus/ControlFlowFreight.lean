@@ -291,15 +291,15 @@ theorem Here.ships (h : Here p α π st c) (hys : ∀ i ∈ ys, p.clears ys ks i
   exact ⟨hpre, encap_of_no_entry h.lib hpre, fun _ _ => hxferF, fun _ _ _ _ h => nomatch h⟩
 
 /-- **It satisfies the discipline** (B7.3, R2; B7.33, R1-M), if the entry needs of the contract are satisfied and no access is due back with an anchor (B7.2.2–3). -/
-theorem Here.lades (h : Here p α π st c) (hys : ∀ i ∈ ys, p.clears ys ks i) (hks : ∀ k ∈ ks, p.frees k) {sh : UnitShape} {vs : List (Nat × Nat × Nat)} (hvs : ∀ v ∈ vs, ∃ k ∈ ks, v.2.1 = π k) (hl : Legal c (.launch (ys.map α) sh vs : Demand Θf) st) {W : Crew Θf Empty}
+theorem Here.lades {Φ : List Nat} {V : Content} (h : Here p α π (st.over V) c) (hys : ∀ i ∈ ys, p.clears ys ks i) (hks : ∀ k ∈ ks, p.frees k) {sh : UnitShape} {vs : List (Nat × Nat × Nat)} (hvs : ∀ v ∈ vs, ∃ k ∈ ks, v.2.1 = π k) (hl : Legal c (.launch (ys.map α) sh vs : Demand Θf) (st.over V)) {W : Crew (Θo Φ) Empty}
     (hneeds : ∀ u K, W.cast st.S.C.length = some u → W.tasks u.fn = some K → ∀ n ∈ K.needs (K.Lam u) u.creator u.args u.before, Access.Allows (cap (launchEff st.S c (ys.map α) (sh.at st.S.P.length) (boards st.S vs)) st.L.reg st.S.C.length n.1) n.2)
     (hreturns : ∀ u K, W.cast st.S.C.length = some u → W.tasks u.fn = some K → ∀ v ∈ u.args.args, v.1 ∈ K.returns → ∀ d ∈ v.2.desig?, ∀ q ∈ List.range st.S.P.length, (launchEff st.S c (ys.map α) (sh.at st.S.P.length) (boards st.S vs)).flat.Usable q → d.1 ∉ (launchEff st.S c (ys.map α) (sh.at st.S.P.length) (boards st.S vs)).D q) :
     W.Lending c (ys.map α) sh vs st := by
-  have hk := h.kernel
-  obtain ⟨B, hB⟩ := running_stack hk h.live
+  have hk : KInvCA st.S := h.kernel
+  obtain ⟨B, hB⟩ : ∃ B, st.S.stk c = (st.S.view c).top :: B := running_stack hk h.live
   obtain ⟨w, st', hs⟩ := launch_succ hl
   have hS : st'.S = launchEff st.S c (ys.map α) (sh.at st.S.P.length) (boards st.S vs) := (kout_ok hs.1 hs.2.2.1).2.2.2
-  refine plain_lending hk (by rw [← hS]; exact Quiet.succ_kernel (show DDSound Θf.ks.toK from fun _ _ h => h.elim) hk hs) hl.1 (by rw [hB]; nofun) (fun v hv => ?_) (fun q hq l hlq hpj _ _ _ _ _ => ?_) hneeds hreturns
+  refine plain_lending hk (by rw [← hS]; exact Quiet.succ_kernel (st := st.over V) (show DDSound Θf.ks.toK from fun _ _ h => h.elim) hk hs) (launchPre_same (k := Θf.ks.toK) (k' := (Θo Φ).ks.toK) (fun _ h => h) hl.1) (by rw [hB]; nofun) (fun v hv => ?_) (fun q hq l hlq hpj _ _ _ _ _ => ?_) hneeds hreturns
   · obtain ⟨k, hk', e⟩ := hvs v hv
     obtain ⟨-, -, ⟨a, hfa⟩, -⟩ := h.fare (hks k hk')
     rw [e]; exact ⟨hfa.usable, hfa.plain⟩
@@ -308,6 +308,7 @@ theorem Here.lades (h : Here p α π st c) (hys : ∀ i ∈ ys, p.clears ys ks i
     obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hu
     obtain ⟨k, hk', e⟩ := hvs v hv
     obtain ⟨-, ⟨-, hreg⟩, -, hfr⟩ := h.fare (hks k hk')
+    have hreg : region st.S (π k) = [π k] := hreg
     have hlq : l ∈ region st.S v.2.1 := hlq
     rw [e, hreg] at hlq
     cases List.mem_singleton.1 hlq
@@ -331,7 +332,7 @@ theorem Here.lades (h : Here p α π st c) (hys : ∀ i ∈ ys, p.clears ys ks i
 end
 
 /-- **The place of a parameter by value whose type is a leaf is a leaf of the new frame** (B4.5.1; S1 §72), for every formed function of the signature. -/
-theorem dock_leaf {F : Func Θf Empty} (hF : F.Formed) {S : SC} (hk : KInvCA S) {c i : Nat} {q : Param} (hq : F.sig.params[i]? = some q) (hm : q.mode.byValue = true) (hs : q.shape = [(none, 0)]) :
+theorem dock_leaf {Θ : Contracts} {F : Func Θ Empty} (hF : F.Formed) {S : SC} (hk : KInvCA S) {c i : Nat} {q : Param} (hq : F.sig.params[i]? = some q) (hm : q.mode.byValue = true) (hs : q.shape = [(none, 0)]) :
     isLeaf (spawnCreate S c (F.frame.at S.P.length)).P (S.P.length + F.place (F.home i)) ∧ S.P.length + F.place (F.home i) < (spawnCreate S c (F.frame.at S.P.length)).P.length := by
   have hp := parts_home hq hm
   rw [hs] at hp
@@ -341,5 +342,37 @@ theorem dock_leaf {F : Func Θf Empty} (hF : F.Formed) {S : SC} (hk : KInvCA S) 
   have e : r = S.P.length + F.place (F.home i) + 0 := by simp only [List.length_cons, List.length_nil] at h₂; omega
   have := hg.parent 0 Nat.zero_lt_one
   rw [e, this] at h; cases h
+
+/-- **A creation whose values are ordinary leaves that move alone touches no `Atomic` leaf** (B7.5; S2 C35): what it moves is ordinary, and what it creates is new. -/
+theorem launch_dry {Φ : List Nat} {s : Shared} {c : Nat} {ps : List Nat} {t : Entering} {F : Func (Θo Φ) Empty} (hF : F.Formed) (hb : t.Boards F.sig) (hk : KInvCA s.S) (hc : s.S.stk c ≠ []) (hold : ∀ l ∈ Φ, l < s.S.P.length) (src : ∀ v ∈ F.moves t, Loose s.S v.2.1 ∧ v.2.1 ∉ Φ)
+    (hsn : ((F.moves t).map (·.2.1)).Nodup) (hsh : ∀ q ∈ F.sig.params, q.mode.byValue = true → q.shape = [(none, 0)]) : (.launch ps F.frame (F.moves t) : Demand (Θo Φ)).Dry Φ s c := by
+  obtain ⟨p₁, -, -, p₄⟩ := launch_positions hF hb
+  have hE : Extends s.S.P (spawnCreate s.S c (F.frame.at s.S.P.length)).P := launch_extends (c := c) (ps := []) (vs := []) (hF.frame_shape _)
+  have dst : ∀ v ∈ F.moves t, isLeaf (spawnCreate s.S c (F.frame.at s.S.P.length)).P (s.S.P.length + v.2.2) ∧ s.S.P.length + v.2.2 < (spawnCreate s.S c (F.frame.at s.S.P.length)).P.length := fun v hv => by
+    obtain ⟨x, -, q, a, hq, hm, -, -, e⟩ := p₁ v hv
+    rw [e]; exact dock_leaf hF hk hq hm (hsh q (List.mem_of_getElem? hq) hm)
+  have bds : ∀ v ∈ boards s.S (F.moves t), ((isLeaf (spawnCreate s.S c (F.frame.at s.S.P.length)).P v.1 ∧ v.1 < (spawnCreate s.S c (F.frame.at s.S.P.length)).P.length) ∧ v.1 ∉ Φ) ∧
+      (isLeaf (spawnCreate s.S c (F.frame.at s.S.P.length)).P v.2 ∧ v.2 < (spawnCreate s.S c (F.frame.at s.S.P.length)).P.length) ∧ v.2 ∉ Φ := fun v hv => by
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hv
+    obtain ⟨⟨⟨g₁, g₂⟩, -, -, -⟩, g₃⟩ := src u hu
+    exact ⟨⟨⟨(hE.leaf g₂).2 g₁, Nat.lt_of_lt_of_le g₂ hE.len⟩, g₃⟩, dst u hu, fun hF => absurd (hold _ hF) (Nat.not_lt.2 (Nat.le_add_right ..))⟩
+  refine ⟨⟨fun v hv l hl => ?_, hold⟩, fun v hv => (bds v hv).1.2, fun v hv _ l hl => ?_, fun V => ?_, fun v hv l hl => ?_⟩
+  · obtain ⟨⟨⟨g₁, g₂⟩, -, -, -⟩, g₃⟩ := src v hv
+    rw [show region s.S v.2.1 = _ from footprint_leaf g₁ g₂] at hl
+    cases List.mem_singleton.1 hl; exact g₃
+  · obtain ⟨⟨⟨g₁, g₂⟩, g₃⟩, -, g₄⟩ := bds v hv
+    rw [footprint_leaf g₁ g₂] at hl
+    cases List.mem_singleton.1 hl
+    rw [corr_src]
+    exact ⟨⟨fun hn => absurd (ordinary_iff.2 g₃) hn, fun hn => absurd (ordinary_iff.2 g₄) hn⟩, rfl⟩
+  · obtain ⟨-, -, -, e⟩ := loads_phase (sh := F.frame) hk hc hE (fun v hv => (src v hv).1) dst ⟨hsn, p₄⟩ V
+    exact e
+  · obtain ⟨⟨⟨g₁, g₂⟩, g₃⟩, ⟨g₄, g₅⟩, g₆⟩ := bds v hv
+    refine ordinary_iff.2 ?_
+    rcases List.mem_append.1 hl with hl | hl
+    · rw [show footprint (enterP s.S.flat (F.frame.at s.S.P.length)) v.1 = [v.1] from footprint_leaf g₁ g₂] at hl
+      cases List.mem_singleton.1 hl; exact g₃
+    · rw [show footprint (enterP s.S.flat (F.frame.at s.S.P.length)) v.2 = [v.2] from footprint_leaf g₄ g₅] at hl
+      cases List.mem_singleton.1 hl; exact g₆
 
 end Ern.Corpus.ControlFlow.Roles
