@@ -378,6 +378,7 @@ import Ern.Corpus.ControlFlowRegimes
 import Ern.Corpus.ControlFlowRegistered
 import Ern.Corpus.ControlFlowReinvoked
 import Ern.Corpus.ControlFlowRejoined
+import Ern.Corpus.ControlFlowRejoins
 import Ern.Corpus.ControlFlowRenaming
 import Ern.Corpus.ControlFlowRepeated
 import Ern.Corpus.ControlFlowReserved

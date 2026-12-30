@@ -3,6 +3,7 @@ import Ern.Corpus.ControlFlowDetached
 import Ern.Corpus.ControlFlowCancelled
 import Ern.Corpus.ControlFlowBatchRuns
 import Ern.Corpus.ControlFlowCountRuns
+import Ern.Corpus.ControlFlowRejoins
 
 /-!
 # Control flow corpus: the events in conflict of the accepted programs (test module)
@@ -148,6 +149,20 @@ theorem counter_early_pairs : gather program 0 (phrases [(0, 30, 0), (1, 14, 0),
     ⟨(15, 0), (37, 1), 2, some 29, none, none⟩, ⟨(15, 0), (79, 1), 2, some 29, none, none⟩, ⟨(15, 0), (82, 2), 2, some 55, none, none⟩, ⟨(15, 0), (102, 2), 2, some 55, none, none⟩, ⟨(43, 1), (94, 2), 4, none, none, some 82⟩,
     ⟨(71, 1), (88, 2), 4, none, none, some 82⟩, ⟨(71, 1), (94, 2), 4, none, none, some 82⟩, ⟨(71, 1), (114, 0), 4, none, some 105, none⟩, ⟨(77, 1), (114, 0), 5, none, some 105, none⟩,
     ⟨(94, 2), (114, 0), 4, none, some 108, some 111⟩, ⟨(100, 2), (114, 0), 6, none, some 108, some 111⟩] := by decide +kernel
+
+end
+
+section
+open Ern.Corpus.ControlFlow.Handled
+
+theorem handled_waits_pairs : gather (program 5) 0 (phrases [(0, 110, 0), (1, 9, 0), (0, 21, 0)]) (program 5).init [] (clashes (reference _)) =
+    [⟨(2, 0), (116, 1), 0, some 67, none, none⟩, ⟨(49, 0), (116, 1), 0, some 67, none, none⟩, ⟨(116, 1), (137, 0), 0, none, some 119, none⟩] := by decide +kernel
+
+theorem handled_early_pairs : gather (program 5) 0 (phrases [(0, 72, 0), (1, 9, 0), (0, 59, 0)]) (program 5).init [] (clashes (reference _)) =
+    [⟨(2, 0), (78, 1), 0, some 67, none, none⟩, ⟨(49, 0), (78, 1), 0, some 67, none, none⟩, ⟨(78, 1), (137, 0), 0, none, some 119, none⟩] := by decide +kernel
+
+theorem handled_quits_pairs : gather (program 0) 0 (phrases [(0, 100, 0)]) (program 0).init [] (clashes (reference _)) =
+    [] := by decide +kernel
 
 end
 

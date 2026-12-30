@@ -225,6 +225,44 @@ theorem held_asks {i : Nat} {h : Head (Θo []) Empty} {x : Option Nat} (hi : act
   rw [hi] at this
   exact Loom.ask_sound this
 
+/-- **The end of the loan by its actual bearer** (B7.39, H1, H2, H4; S1 §62), at the instruction of the terminator, whichever facts of the other contexts hold: each condition of S1 §62 is there, on the identity that the `follow` has read again. The authority is active and derived; a part of the receiver holds it, on which the frame of the terminator has an exercisable `Modify`;
+no active authority descends from it; and no usable place depends on it, but this part. -/
+theorem held_releases {l : Past (Θo []) Empty} {pt : Point} (ho : (callWeave P terms m ρ []).owed l) (h : ((finishLoom 7).fact U₀ r hT (held 7)).holds l pt) : ∃ (a q : Nat) (y : Authority), pt.env 53 = some (.desig a q) ∧ pt.st.S.A[a]? = some y ∧ y.origin ≠ none ∧ y.holder = .place (r.q 7) ∧ HasRight (pt.st.S.view 0) .modify (r.q 7) ∧
+    ReleasePre (pt.st.S.view 0) a ∧ Legal 0 (.release a : Demand Θf) pt.st := by
+  obtain ⟨d, h₁, h₂, -⟩ := held_asks (P := P) (m := m) (ρ := ρ) (hT := hT) (i := 7) rfl l pt ho h
+  obtain ⟨t, ht, e⟩ := Option.map_eq_some_iff.1 h₁
+  obtain ⟨v, hv, hd⟩ := Option.bind_eq_some_iff.1 ht
+  cases e
+  cases v with
+  | desig a q =>
+    cases hd
+    have hpre : ReleasePre (pt.st.S.view 0) a := h₂.1
+    obtain ⟨-, E, α, V, hsa, hV, hst⟩ := h
+    cases overlay_same hV
+    rw [over_same hsa] at hst
+    have hc := (hst.count rfl).2
+    -- the role that the name designates, and its record
+    have key : ∀ E ∈ (held 7).endings, OptP (((held 7).p.quit E).A[2]?) (fun y => y.active = true ∧ y.holder = .place 7) False := by decide +kernel
+    have h₀ := hst.env 53
+    rw [show Roles.look (held 7).env 53 = some (.desig 2 0) by decide +kernel] at h₀
+    rw [show pt.env 53 = _ from hv] at h₀
+    cases h₀
+    have hk := key E hst.ending
+    cases hy : ((held 7).p.quit E).A[2]? with
+    | none => rw [hy] at hk; exact hk.elim
+    | some y =>
+      rw [hy] at hk
+      obtain ⟨z, hz, hza, hr⟩ := hst.among.here.fit.row 2 y (by show 2 ≤ 2; decide) hy
+      obtain ⟨-, -, -, hh, -⟩ := hr hk.1
+      rw [hk.2] at hh
+      have hh : z.holder = .place (r.q 7) := hh
+      have hz' : (pt.st.S.view 0).A[α 2]? = some z := hz
+      have h₃ := hpre.derived
+      have h₄ := hpre.holderRight
+      rw [hz'] at h₃ h₄
+      exact ⟨α 2, _, z, hv, hz, h₃, hh, by have h₄ : HolderRight _ z.holder := h₄; rw [hh] at h₄; exact h₄, hpre, h₂⟩
+  | _ => cases hd
+
 /-- **The course of the duty along these requests** (B5.6.4): it moves with the handle, stays with it while the task is awaited and the loan is ended, and the last write discharges it. -/
 theorem held_tracked (hone : ∀ r, Belongs st.S p r → Bearer (Θo []) st r → r = d) {i : Nat} {h : Head (Θo []) Empty} {x : Option Nat} (hi : acts[i]? = some (h, x)) :
     Asks (callWeave P terms m ρ []) m ((finishLoom 7).tracked U₀ r hT (held i) st p d (mark i)) (onHead (LVal.on r) h) x ((finishLoom 7).tracked U₀ r hT (held (i + 1)) st p d (mark (i + 1))) := by

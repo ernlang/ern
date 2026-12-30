@@ -6,6 +6,7 @@ import Ern.ControlFlow.Classed
 `specs/ERN_Control_Flow_Specification_v0.md`, B7.26–30, and `specs/ERN_Concurrency_Model_Specification_v0.md`, C44–C47, C51.2(c), (d), (f).
 
 * `hb_launch`, `hb_complete`: the two orders that a program without lock and without synchronizing access has between contexts: from the creator, up to its creation, to the created context; from a context to what an observer of its completion does after the observation;
+* `Observed`, `Observed.hb`: the second one along a chain of observed delegations;
 * `hb_disposed`: the third one, from a release of a mutex to the acquisition that reads it;
 * `handoff_ordered`, `confined_ordered`: the loss that a pair in conflict asks for is there, before the later access, as a step of the earlier context (S2 C45, L1, L2), and the conditions of C51 on these pairs reduce to one edge for each of them, from that loss to the later access. This is what the protocol gives.
 -/
@@ -49,6 +50,20 @@ theorem hb_complete (h : Unfolding H s) {t q c n : Nat} {o o' : Obs} (ht : H t =
         exact Nat.lt_one_iff.1 hk
       rw [one b heq.symm, one r hr]
     rw [this]; exact har
+
+/-- **The observed delegations** (B7.10; B7.27; B7.39, H1): at the entry `q` the context `c` has observed the completion of `n`; or it has observed that of a context which, before it ended, had itself observed that of `n` in this way. It follows the actual observations: neither the creation of a context, nor its parent, nor an end of a right counts. -/
+inductive Observed (H : Nat → Option (Happening Θ)) (s : Nat → Shared) (n : Nat) : Nat → Nat → Prop where
+  | direct {t q c : Nat} {o o' : Obs} : H t = some (.done n .finish o (s t) (s (t + 1))) → H q = some (.done c (.join n) o' (s q) (s (q + 1))) → Observed H s n c q
+  | through {d q' t q c : Nat} {o o' : Obs} : Observed H s n d q' → q' < t → H t = some (.done d .finish o (s t) (s (t + 1))) → H q = some (.done c (.join d) o' (s q) (s (q + 1))) → Observed H s n c q
+
+/-- **What a delegate has done comes before what follows the last observation** (B7.27, second row; B7.39, H1; S2 C32.3, C47): each event of `n`, its accesses, its losses and the ends of its C7 included, comes before each event of `c` from the observation on. By induction on the observed delegations: `po` to each `complete`, `sw` to each C8, `po` to the next `complete`. -/
+theorem Observed.hb (h : Unfolding H s) {n c q : Nat} (hc : Observed H s n c q) : ∀ {a b : (ρ.chronicle H).Ev}, (ρ.graph H rf mo).ctx a = n → (ρ.graph H rf mo).ctx b = c → q ≤ b.1 → (ρ.graph H rf mo).HB a b := by
+  induction hc with
+  | direct ht hq => exact fun ha hb hle => hb_complete h ht hq ha hb hle
+  | through _ hlt ht hq ih =>
+    intro a b ha hb hle
+    obtain ⟨p, hp, hcp, -⟩ := completed_last (rf := rf) (mo := mo) (ρ := ρ) h ht
+    exact .trans (ih ha hcp (by rw [hp]; exact Nat.le_of_lt hlt)) (hb_complete h ht hq hcp hb hle)
 
 /-- The operations that put a mutex at disposal: C17 and C18, with their order in the realization (S2 C17, C18, C48). -/
 def Disposes (ρ : Realization Θ) (m : Nat) (d : Demand Θ) (o : MemOrder) : Prop := (∃ v g, d = .mutex (.unlock (v, m) g) ∧ o = ρ.orders.rel) ∨ ∃ v, d = .mutex (.recover (v, m)) ∧ o = ρ.orders.reset
