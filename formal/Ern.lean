@@ -334,6 +334,7 @@ import Ern.Corpus.ControlFlowInstalled
 import Ern.Corpus.ControlFlowIntact
 import Ern.Corpus.ControlFlowInternal
 import Ern.Corpus.ControlFlowInterrupted
+import Ern.Corpus.ControlFlowIsolated
 import Ern.Corpus.ControlFlowItems
 import Ern.Corpus.ControlFlowJoins
 import Ern.Corpus.ControlFlowJudgment
@@ -401,6 +402,7 @@ import Ern.Corpus.ControlFlowSeated
 import Ern.Corpus.ControlFlowSelected
 import Ern.Corpus.ControlFlowSelections
 import Ern.Corpus.ControlFlowSentOff
+import Ern.Corpus.ControlFlowSequenced
 import Ern.Corpus.ControlFlowServed
 import Ern.Corpus.ControlFlowSilent
 import Ern.Corpus.ControlFlowSites

@@ -159,11 +159,37 @@ def Salvages (c : Nat) (d : Demand (capΘ at4 sat ends)) (st : Shared) : Prop :=
 
 instance (c : Nat) (d : Demand (capΘ at4 sat ends)) (st : Shared) : Decidable (Salvages c d st) := by unfold Salvages; split <;> infer_instance
 
+/-- What an atomic load asks where locks are registered (S2 C22, C37): the value that it reads has no part in it. -/
+def Peeks (c : Nat) (d : Demand (capΘ at4 sat ends)) (st : Shared) : Prop := match d with
+  | .observe a p ord => Check (at4 := at4) (sat := sat) (ends := ends) c (.observe a p ord) st.S st.V ∧ ∀ lbl ∈ labels st c (.observe a p ord : Demand (capΘ at4 sat ends)) (.val 0), EncapStep (capΘ at4 sat ends).pm (capΘ at4 sat ends).ks (capΘ at4 sat ends).L st.kern lbl st.kern
+  | _ => False
+
+instance (c : Nat) (d : Demand (capΘ at4 sat ends)) (st : Shared) : Decidable (Peeks c d st) := by
+  unfold Peeks EncapStep
+  split
+  · exact @instDecidableAnd _ _ inferInstance (@List.decidableBAll _ _ (fun lbl => @instDecidableAnd _ _ inferInstance (@instDecidableAnd _ _ inferInstance inferInstance)) _)
+  · exact .isFalse id
+
+theorem Peeks.legal {c : Nat} {d : Demand (capΘ at4 sat ends)} {st : Shared} (h : Peeks c d st) : Legal c d st := by
+  unfold Peeks at h
+  split at h
+  · rename_i a p ord
+    obtain ⟨hc, he⟩ := h
+    obtain ⟨g₁, -, g₂⟩ := legal_of_checks (c := c) (r := (.observe a p ord : Demand (capΘ at4 sat ends))) (st := { st with L := ⟨[], []⟩ }) rfl hc trivial
+    refine ⟨g₁, fun _ o hsh lbl hl => ?_, g₂⟩
+    cases o with
+    | val v =>
+      obtain ⟨l, hl', rfl⟩ := List.mem_map.1 (show lbl ∈ (unitOf (region st.S p)).toList.map fun l => Label.readShared c a l ord v from hl)
+      have := he (.readShared c a l ord 0) (List.mem_map_of_mem (f := fun l => Label.readShared c a l ord 0) hl')
+      exact this
+    | _ => exact hsh.elim
+  · exact h.elim
+
 /-- The request is legal, enabled, has the observation and does not fail (B1.2), and its context is live. -/
-def Doable (x : Deed at4 sat ends) (st : Shared) : Prop := ((st.L.reg.isEmpty = true ∧ st.L.ar.isEmpty = true ∧ Check x.1 x.2.1 st.S st.V ∧ EndsMet x.1 x.2.1 st) ∨ Bound x.1 x.2.1 st ∨ Salvages x.1 x.2.1 st) ∧ st.S.Live x.1 ∧ Enabled x.2.1 st ∧ AdmCheck .typed x.2.1 st.S st.V x.2.2 ∧ Provided x.1 x.2.1 st.S
+def Doable (x : Deed at4 sat ends) (st : Shared) : Prop := ((st.L.reg.isEmpty = true ∧ st.L.ar.isEmpty = true ∧ Check x.1 x.2.1 st.S st.V ∧ EndsMet x.1 x.2.1 st) ∨ Bound x.1 x.2.1 st ∨ Salvages x.1 x.2.1 st ∨ Peeks x.1 x.2.1 st) ∧ st.S.Live x.1 ∧ Enabled x.2.1 st ∧ AdmCheck .typed x.2.1 st.S st.V x.2.2 ∧ Provided x.1 x.2.1 st.S
 
 theorem Doable.legal {x : Deed at4 sat ends} {st : Shared} (h : Doable x st) : Legal x.1 x.2.1 st := by
-  rcases h.1 with ⟨h₁, h₂, hc, he⟩ | h | h
+  rcases h.1 with ⟨h₁, h₂, hc, he⟩ | h | h | h
   · refine legal_of_checks ?_ hc he
     rw [show st.L = ⟨st.L.reg, st.L.ar⟩ from rfl, List.isEmpty_iff.1 h₁, List.isEmpty_iff.1 h₂]
   · exact legal_bound h
@@ -173,6 +199,7 @@ theorem Doable.legal {x : Deed at4 sat ends} {st : Shared} (h : Doable x st) : L
     split at h
     · exact ⟨h.1, fenced_encap trivial h.2, trivial⟩
     · exact h.elim
+  · exact h.legal
 
 theorem Doable.succ {x : Deed at4 sat ends} {st : Shared} (h : Doable x st) : Succ x.1 x.2.1 st x.2.2 (result st.S x.2.1 x.2.2) (effect x.1 x.2.1 x.2.2 st) := by
   have hl := h.legal
