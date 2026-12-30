@@ -5,6 +5,7 @@ import Ern.Corpus.ControlFlowSequenced
 # Control flow corpus: witnesses on the terms of a composition, and on what a loan and a destination rely on (test module)
 
 * `false_invariant`, `narrow_tolerance`: the terms of an accepted program, with a common invariant that does not hold at the start, or with a contract that tolerates none of the steps of the others (B7.1);
+* `copy_formed`, `copy_runs`: an operand by copy (B7.3);
 * `freed_loan`: a borrower that ends the storage of a loan (S1 §70; B7.1);
 * `usable_leaf`, `fields_apart`: a place has a leaf; the anchors of a value and those of its parts (S1 §42, §44);
 * `interposed_origin`, `deliveries`: the owner of the origin of a yielded right moves; the destination of a call (B8.2.2).
@@ -63,6 +64,43 @@ theorem narrow_tolerance (m : Mach) (D : Roster → Dom Θf Empty) : ¬ SafeConc
     exact h₃ (by rw [e])
 
 end Ern.Corpus.ControlFlow.Launched
+
+namespace Ern.Corpus.ControlFlow.Copied
+
+open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Ern.Corpus.ControlFlow.Points Ern.Corpus.ControlFlow.Paths Ern.Corpus.ControlFlow.Roles Ern.Corpus.ControlFlow.Events
+
+/-! ## An operand passed by copy (B7.3, row `CopyValue`) -/
+
+/-- `keep(copy v)`: `let z = v`. -/
+def keep : Func Θf Empty where
+  name := 25
+  sig := { params := [⟨.copy, leaf⟩] }
+  schema := { params := [11], locals := [(12, leaf)] }
+  body := .seq (once (.readV (.var 11)) (some 31)) (once (.write (.var 12) (.var 31)))
+
+/-- The launch of `keep(x)`: the evaluation of the operand reads `x` and prepares the copy in the place 1. -/
+def launching : Launch Θf Empty where
+  site := { fn := .code 25, site := 1, args := [{ param := 0, eval := .seq (once (.readV (.var 1)) (some 30)) (once (.write (.var 2) (.var 30))), opd := .var 2, held := 20, taken := 21 }] }
+  task := 22
+
+/-- `let mut x = 5; let k = launch keep(x); x = 6; join k; x`. -/
+def program : Program Θf Empty where
+  statics := []
+  initV := fun _ => none
+  locals := [(none, 0), (none, 0)]
+  entryEnv := Roles.look [(1, .desig 0 0), (2, .desig 1 1)]
+  entry := chained [once (.write (.var 1) (datum 5)), launching.plan keep.sig, once (.write (.var 1) (datum 6)), once (.join (.var 22)), once (.readV (.var 1)) (some 41)]
+  funs := [keep]
+
+/-- The launch is formed, and an operand by copy takes no reservation: there is nothing to replace. -/
+theorem copy_formed : launching.Formed keep.sig ∧ launching.site.replaced keep.sig = [] := by decide
+
+/-- **An operand by copy** (B7.3, row `CopyValue`; B7.5): the evaluation of the operand reads `x` and writes what it has read in a place of its own; the C5 moves this prepared value, so that no right is duplicated. The creator writes 6 in `x` while the task lives; the task keeps the 5 that it has received, and `x` is read again. The graph is in order. -/
+theorem copy_runs (m : Mach) : Realized (reference _) program m [(0, .did (.enter [] 2)), (0, .did (.write 0 0 [5])), (0, .did (.read 0 0)), (0, .did (.write 1 1 [5])), (0, .launch 1 [] [(1, 1)]), (0, .did (.write 0 0 [6])), (1, .did (.write 2 2 [0])), (1, .did (.read 3 3)), (1, .did (.write 4 4 [5])), (1, .finish),
+      (0, .join 1), (0, .did (.read 0 0)), (0, .did .exit)] fun σ => standing σ = some (.completed, [0], 0) ∧ seenAt σ 41 = some (.data [6]) ∧ σ.st.V 4 = none := by
+  refine charted (init_of rfl fun _ => rfl) [(0, 21, 0), (1, 12, 0), (0, 5, 0)] ?_ ?_ <;> decide +kernel
+
+end Ern.Corpus.ControlFlow.Copied
 
 namespace Ern.Corpus.ControlFlow.Scripts
 

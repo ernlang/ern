@@ -3,11 +3,11 @@ import Ern.ControlFlow.Ordered
 /-!
 # The source of a content and the order of its effects (B7.28–30; B8.3; S2 C44–C46)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.28–30 (row of the effects) and the entry `B1-R08`; Appendix E, P36, for the vocabulary. The contents `V` are those of the ordinary leaves.
+`specs/ERN_Control_Flow_Specification_v0.md`, B7.28–30 (row of the effects) and the entry `B1-R08`; Appendix A, P36, where the names `EffectHandoff` and `VCoherent` are, without a formula. The contents `V` are those of the ordinary leaves. The `VSource` of the specification is another object: the source of a `Synchronized` observation (P35, P36); it is not defined here.
 
 * `fix_event`: each change of a content by an operation has its event in this very operation: a write of the leaf, the read that a transfer makes of a leaf that it empties, or the end of its validity. The stores O8 and the constructions of a creation are among them;
-* `VSource`, `sourced`: each content comes from the last operation that has changed it, or from the initial state;
-* `read_source`: an ordinary read observes the content of its source;
+* `LastFixed`, `content_source`: each ordinary content comes from the last operation that has acted on it, or from the initial state;
+* `read_content`: an ordinary read observes the content of its source;
 * `EffectHandoff`, `effect_handoff`: the condition that the effect of the source comes before the read, reduced to the pairs of distinct contexts: this is what the protocol gives.
 -/
 
@@ -148,24 +148,24 @@ end
 section
 variable {H : Nat → Option (Happening Θ)} {s : Nat → Shared} {ρ : Realization Θ}
 
-/-- The entry `j` acts on the content of the leaf `l` (S2 C44; Appendix E, P36): it changes it, or it writes the leaf. -/
+/-- The entry `j` acts on the content of the leaf `l` (S2 C44; Appendix A, P36, the fixing history of `VCoherent`): it changes it, or it writes the leaf. -/
 def FixedAt (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) (l j : Nat) : Prop :=
   (s (j + 1)).V l ≠ (s j).V l ∨ ∃ a : (ρ.chronicle H).Ev, a.1 = j ∧ ∃ v, traitAt ρ H a = some (.write l v)
 
-/-- **The source of the content that the entry `i` finds in the leaf `l`** (Appendix E, P36, `VSource`): the last entry that acts on it. -/
-structure VSource (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) (l i j : Nat) : Prop where
+/-- **The source of the ordinary content that the entry `i` finds in the leaf `l`** (B7.28–30; Appendix A, P36, the fixing history of `VCoherent`): the last entry that acts on it. This is an order of the history, and no maximality for `hb`. -/
+structure LastFixed (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) (l i j : Nat) : Prop where
   before : j < i
   fixed : FixedAt ρ H s l j
   last : ∀ k, j < k → k < i → ¬ FixedAt ρ H s l k
 
-theorem VSource.unique {l i j j' : Nat} (h : VSource ρ H s l i j) (h' : VSource ρ H s l i j') : j = j' := by
+theorem LastFixed.unique {l i j j' : Nat} (h : LastFixed ρ H s l i j) (h' : LastFixed ρ H s l i j') : j = j' := by
   rcases Nat.lt_trichotomy j j' with hlt | heq | hgt
   · exact absurd h'.fixed (h.last _ hlt h'.before)
   · exact heq
   · exact absurd h.fixed (h'.last _ hgt h.before)
 
-/-- **Each content has its source** (Appendix E, P36, `SourceOK`; B7.28–30): the last entry that acts on the leaf, which leaves this very content; or, without any, the initial state. -/
-theorem content_source (l i : Nat) : (∃ j, VSource ρ H s l i j ∧ (s i).V l = (s (j + 1)).V l) ∨ (∀ k, k < i → ¬ FixedAt ρ H s l k) ∧ (s i).V l = (s 0).V l := by
+/-- **Each content has its source** (B7.28–30; Appendix A, P36, `SourceOK`, for the ordinary contents): the last entry that acts on the leaf, which leaves this very content; or, without any, the initial state. -/
+theorem content_source (l i : Nat) : (∃ j, LastFixed ρ H s l i j ∧ (s i).V l = (s (j + 1)).V l) ∨ (∀ k, k < i → ¬ FixedAt ρ H s l k) ∧ (s i).V l = (s 0).V l := by
   induction i with
   | zero => exact .inr ⟨fun k h => absurd h (Nat.not_lt_zero _), rfl⟩
   | succ i ih =>
@@ -182,13 +182,13 @@ theorem content_source (l i : Nat) : (∃ j, VSource ρ H s l i j ∧ (s i).V l 
         · exact hn k h
         · exact hf
 
-/-- **The effect of the source comes before the read** (`B1-R08`, `EffectHandoff`; S2 C44–C46): for each ordinary access to a leaf, an event of the source that acts on this leaf precedes it. -/
+/-- **The effect of the source comes before the read** (`B1-R08`, `EffectHandoff`; S2 C44–C46). The specification names this condition without a formula; here it is for the ordinary contents: for each ordinary access to a leaf, an event of the source that acts on this leaf precedes it. -/
 def EffectHandoff (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) (rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop) : Prop :=
-  ∀ (b : (ρ.chronicle H).Ev) (l v j : Nat), traitAt ρ H b = some (.read l v) → VSource ρ H s l b.1 j → ∀ a : (ρ.chronicle H).Ev, a.1 = j → (∃ m, traitAt ρ H a = some m ∧ m.Fixes l) → (ρ.graph H rf mo).HB a b
+  ∀ (b : (ρ.chronicle H).Ev) (l v j : Nat), traitAt ρ H b = some (.read l v) → LastFixed ρ H s l b.1 j → ∀ a : (ρ.chronicle H).Ev, a.1 = j → (∃ m, traitAt ρ H a = some m ∧ m.Fixes l) → (ρ.graph H rf mo).HB a b
 
 /-- **The condition on the effects, reduced to the pairs of distinct contexts** (B7.28–30; S2 C44–C46): within one context the order of the events gives it. -/
 theorem effect_handoff {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop}
-    (hcross : ∀ (a b : (ρ.chronicle H).Ev) (l v : Nat), traitAt ρ H b = some (.read l v) → VSource ρ H s l b.1 a.1 → (∃ m, traitAt ρ H a = some m ∧ m.Fixes l) → (ρ.graph H rf mo).ctx a ≠ (ρ.graph H rf mo).ctx b → (ρ.graph H rf mo).HB a b) : EffectHandoff ρ H s rf mo := by
+    (hcross : ∀ (a b : (ρ.chronicle H).Ev) (l v : Nat), traitAt ρ H b = some (.read l v) → LastFixed ρ H s l b.1 a.1 → (∃ m, traitAt ρ H a = some m ∧ m.Fixes l) → (ρ.graph H rf mo).ctx a ≠ (ρ.graph H rf mo).ctx b → (ρ.graph H rf mo).HB a b) : EffectHandoff ρ H s rf mo := by
   rintro b l v j hb hj a rfl ha
   by_cases hc : (ρ.graph H rf mo).ctx a = (ρ.graph H rf mo).ctx b
   · exact .single (.inl ⟨hc, .inl hj.before⟩)

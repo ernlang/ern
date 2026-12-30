@@ -177,13 +177,13 @@ the refinement of the phases by a realization (`OB-C09`), apart from the preserv
 * The events of the represented operations, phase by phase. **Stated**: `Realization.beat`, `Unfolding`, `Realization.chronicle`. They are determined by the operation, its states and a realization; no graph is read.
   Results: `proceeds_unfolding`, `attended_unfolding`, `classed`, `fix_event`.
 * The producers of O8, of the constructions and of the transfers. **Stated**: their accesses are events of the chronicle, and the inherited classification gives them none (`projected`): they are in the graph only.
-* The conditions on the order. **Stated**: `HandoffOrdered`, `SyncOrdered`, `LifetimeOrdered` are the inherited ones; `EffectHandoff` and `VSource` are read from the vocabulary of Appendix E, P36, which gives no formal definition.
+* The conditions on the order. **Stated**: `HandoffOrdered`, `SyncOrdered`, `LifetimeOrdered` are the inherited ones; `EffectHandoff` is a name of Appendix A, P36, which gives no formula: it is stated here for the ordinary contents, with their source in the history (`LastFixed`).
   Results: `handoff_ordered`, `confined_ordered`, `synchronized_ordered`, `lifetime_ordered`, `effect_handoff`. **Each one reduces its condition to one edge for each pair of distinct contexts**: this edge is what a protocol gives, by `transmitted`, `restituted`,
   `locked` and `Observed.hb`. No general theorem goes from the acceptance of a program to these conditions.
 * `PC`. **Out of scope**: the specification gives it no definition, and none is chosen here.
 * The fixing history of a Synchronized content, and eligibility after a return to `Init`. **Out of scope**: that history is missing. An observation of a Synchronized leaf is constrained by the domain
   of the machine and by the named protocol only (`Contracts.Protocol`).
-* No `rf` on a non-Atomic content. **Documented**: inherited (`Events.Graph.RfWF`, S2 C34); nothing is added to it. The source of an ordinary content is `VSource`, and it is no `rf`.
+* No `rf` on a non-Atomic content. **Documented**: inherited (`Events.Graph.RfWF`, S2 C34); nothing is added to it. The source of an ordinary content is `LastFixed`, and it is no `rf`. **Out of scope**: `VSource`, the source of a Synchronized observation (Appendix A, P35, P36).
 * Creation `NoUncoveredAt`: `boarding_legal`. `ObservedEffectsCovered`. **Out of scope** as one predicate: `effect_handoff` has the ordinary contents, and nothing is stated on the Atomic ones.
 * `issue`. **Out of scope**: no represented request.
 
@@ -206,7 +206,7 @@ where each read takes the last store. For a `Synchronized` leaf, where no right 
   plans of the first one; `safeAccepted_iff` for a program without function). The results on the absence of a rule bear on `Judge` only.
 * `ContentPres`: see `B1-R02`.
 * `H3-Cover`, `GraphCover`, `EventSafe`, `VCoherent`. **Out of scope**: the transport from executions to
-  `D(P)` and the coherence of contents with their history are missing. The correspondence of a history with a graph is that of `B1-R10`; the source of a content is `VSource`.
+  `D(P)` and the coherence of contents with their history are missing. The correspondence of a history with a graph is that of `B1-R10`; the source of an ordinary content is `LastFixed`.
   `SafeConcurrentTrace` is inherited and is concluded nowhere here.
 * Generic `NoUncoveredAt`, `IdsBound`: see `B1-R02` and `B1-R03`.
 * The renaming duties of P26. **Stated** for the designation and the verdict, on the names, the registration sites and the scopes of a
@@ -1162,6 +1162,7 @@ of the results named `concurrent_`. The creations are those of the sites `Launch
 
 * **Stated**: `Launch`, `Launch.Formed`, `Launch.plan`, `LaunchOrder`, `Site.modeOf`, `Launch.yielded`. Results: `launch_order`, `launch_once`, `launch_positions`: on every prefix, an operand after the other, each evaluated by its own plan and followed by
   its reservation, implicit ones included; one creation at most, in its place. In the test modules: `launch_alone` (the request has no other place in a formed plan), `missing_operand`.
+* The four forms of operand: `Entering.Boards` and `Func.moves`. An operand by copy is prepared in a place by its own evaluation, and the creation moves this place: `copy_formed`, `copy_runs` in the test modules, an execution; the accepted programs pass their values by direct moves.
 * The nested producers are the plans of the operands. A receiver is an operand like another one.
 * Rest: the resolution of the names, the implicit operands and the receivers of a source (Specifications 4 and 12); the eligibility of the types (OB-C07, EX-01); the complete summary of an interface (EX-21).
 
@@ -1267,7 +1268,7 @@ of the results named `concurrent_`. The creations are those of the sites `Launch
 
 ### Task `F10.3` (B1-R06–08, OB-C11, OB-C25, OB-C04–05): sources and synchronization
 
-* **Stated**: `VSource`, `EffectHandoff`. Results: `content_source`, `read_content`, `effect_handoff`, `handoff_ordered`, `locked`, `hb_disposed` (the release sequence included).
+* **Stated**: `LastFixed`, for the ordinary contents, and `EffectHandoff`. `VSource`, for the Synchronized observations, is not represented. Results: `content_source`, `read_content`, `effect_handoff`, `handoff_ordered`, `locked`, `hb_disposed` (the release sequence included).
 * `Rec7` and `ObsRec` name no object here: the observations are read on the happenings of a history. `PC` has no definition in the specification.
 * OB-C04, OB-C05: the order of the sections of a real mutex, its accesses and its attempts stay with their owners.
 * `SyncOrdered`: `synchronized_ordered` asks the named protocol for one edge for each pair, and `Contacts.synchronized` gives it for each `Realized` execution. In the test modules: `sections_ordered`, two stores under shared rights, in the sections of one lock, and `sections_apart`,
