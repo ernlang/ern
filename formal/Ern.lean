@@ -243,6 +243,7 @@ import Ern.Corpus.ControlFlowArenas
 import Ern.Corpus.ControlFlowArguments
 import Ern.Corpus.ControlFlowAssign
 import Ern.Corpus.ControlFlowAuthority
+import Ern.Corpus.ControlFlowBarred
 import Ern.Corpus.ControlFlowBase
 import Ern.Corpus.ControlFlowBased
 import Ern.Corpus.ControlFlowBatchRuns
@@ -281,6 +282,7 @@ import Ern.Corpus.ControlFlowCounted
 import Ern.Corpus.ControlFlowCounter
 import Ern.Corpus.ControlFlowCounting
 import Ern.Corpus.ControlFlowCrossed
+import Ern.Corpus.ControlFlowCutShort
 import Ern.Corpus.ControlFlowDefer
 import Ern.Corpus.ControlFlowDeferred
 import Ern.Corpus.ControlFlowDelivered
@@ -329,6 +331,7 @@ import Ern.Corpus.ControlFlowHidden
 import Ern.Corpus.ControlFlowHired
 import Ern.Corpus.ControlFlowHosted
 import Ern.Corpus.ControlFlowImages
+import Ern.Corpus.ControlFlowImputed
 import Ern.Corpus.ControlFlowInjected
 import Ern.Corpus.ControlFlowInstalled
 import Ern.Corpus.ControlFlowIntact
