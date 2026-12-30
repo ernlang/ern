@@ -151,8 +151,7 @@ theorem table_sigs : (weaving (manned (Φ := []) offers terms m [] ρ)).table.si
   · subst h₃; rfl
   have e₁ : offers ρ f = none := by unfold offers; rw [ite_eq_right h₁, ite_eq_right h₂]
   have e₂ : hired terms f = none := by
-    unfold hired terms roll hires
-    simp only [List.map_cons, List.map_nil]
+    unfold hired terms
     rw [List.filter_cons_of_neg (fun e => h₃ (of_decide_eq_true e).symm)]; rfl
   have e₃ : (program v).resolve f = none := by
     unfold Program.resolve program

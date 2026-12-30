@@ -196,9 +196,9 @@ theorem program_sited (v : Nat) : (program v).Sited := by
 
 /-! ## What is computed on the data -/
 
-/-- The functions that a launch starts, with their contracts. -/
+/-- The contract of the function that the launch names, and the function that has it. -/
+def terms : Roll := [(32, setting)]
 def hires : List (Hire []) := [{ F := work, K := setting }]
-def terms : Roll := roll hires
 
 theorem work_holds : ∀ x ∈ hires, x.Holds := by decide +kernel
 

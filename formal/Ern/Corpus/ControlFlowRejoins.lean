@@ -64,6 +64,25 @@ theorem Chained.observed (hl : Lists ys H) (h : Unfolding H s) {n : Nat} : ∀ {
     obtain ⟨_, h₂⟩ := awaits_entry hl h hq
     subst hn; exact .through (hc.observed hl h) hlt h₁ h₂
 
+/-- Two events in conflict of the contexts `n` and `c`, at the places `i` and `j`, are in order (S2 C33, C44–C46). -/
+def Ordered (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (n c i j : Nat) : Prop := ∃ (a b : (ρ.chronicle H).Ev) (t t' : Trait), a.1 = i ∧ b.1 = j ∧ traitAt ρ H a = some t ∧ traitAt ρ H b = some t' ∧ Contact t t' ∧
+  ((ρ.chronicle H).last ρ.bytes).ctx a = n ∧ ((ρ.chronicle H).last ρ.bytes).ctx b = c ∧ ((ρ.chronicle H).last ρ.bytes).HB a b
+
+/-- What is computed for the two events. -/
+def Meeting (ρ : Realization Θ) (ys : List (Nat × Happening Θ)) (n c i j : Nat) : Prop := ∃ x ∈ ys, x.1 = i ∧ ∃ y ∈ ys, y.1 = j ∧ ∃ e ∈ ρ.events x.2, ∃ e' ∈ ρ.events y.2, e.1 = n ∧ e'.1 = c ∧ Contact e.2 e'.2
+
+instance (ρ : Realization Θ) (ys : List (Nat × Happening Θ)) (n c i j : Nat) : Decidable (Meeting ρ ys n c i j) := by unfold Meeting; infer_instance
+
+theorem Meeting.ordered {ρ : Realization Θ} {n c q i j : Nat} (hm : Meeting ρ ys n c i j) (hl : Lists ys H) (h : Unfolding H s) (ho : Observed H s n c q) (hle : q ≤ j) : Ordered ρ H n c i j := by
+  obtain ⟨⟨_, x⟩, hx, rfl, ⟨_, y⟩, hy, rfl, e, he, e', he', hn, hc, hcc⟩ := hm
+  have hx := (hl.mem _ _).2 hx
+  have hy := (hl.mem _ _).2 hy
+  obtain ⟨k, hk, ek⟩ := List.getElem_of_mem he
+  obtain ⟨k', hk', ek'⟩ := List.getElem_of_mem he'
+  have hca : ((ρ.chronicle H).last ρ.bytes).ctx (produced hx k hk) = n := (produced_ctx (rf := ((ρ.chronicle H).last ρ.bytes).rf) (mo := ((ρ.chronicle H).last ρ.bytes).mo) hx hk).trans (by rw [ek]; exact hn)
+  have hcb : ((ρ.chronicle H).last ρ.bytes).ctx (produced hy k' hk') = c := (produced_ctx (rf := ((ρ.chronicle H).last ρ.bytes).rf) (mo := ((ρ.chronicle H).last ρ.bytes).mo) hy hk').trans (by rw [ek']; exact hc)
+  exact ⟨produced hx k hk, produced hy k' hk', e.2, e'.2, rfl, rfl, (traitAt_some (e := produced hx k hk) hx hk).trans (congrArg (fun z => some z.2) ek), (traitAt_some (e := produced hy k' hk') hy hk').trans (congrArg (fun z => some z.2) ek'), hcc, hca, hcb, ho.hb h hca hcb hle⟩
+
 end
 
 section
@@ -72,12 +91,7 @@ variable {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Boundary 
 /-- **An execution with its graph, where the delegations are observed** (B7.27; B7.39, H1): `c` observes at the place `q` the end of `n`, by observed delegations; and two events of these contexts, at the places `i` and `j`, which are in conflict, are in order. -/
 def Rejoined (ρ : Realization (capΘ at4 sat ends)) (P : Program (capΘ at4 sat ends) Empty) (m : Mach) (l : List (Nat × Stride)) (n c q i j : Nat) : Prop :=
   ∃ h σ, Run (Step P (Ext.empty _) m) (.running P.init) h (.running σ) ∧ stridesOf h = l ∧ Observed (historyOf (cfgOf h σ) (actOf h)) (fun i => (cfgOf h σ i).st) n c q ∧ Graphed ρ (historyOf (cfgOf h σ) (actOf h)) (fun i => (cfgOf h σ i).st) h.length ∧
-    ∃ (a b : (ρ.chronicle (historyOf (cfgOf h σ) (actOf h))).Ev) (t t' : Trait), a.1 = i ∧ b.1 = j ∧ traitAt ρ _ a = some t ∧ traitAt ρ _ b = some t' ∧ Contact t t' ∧ ((ρ.chronicle _).last ρ.bytes).ctx a = n ∧ ((ρ.chronicle _).last ρ.bytes).ctx b = c ∧ ((ρ.chronicle _).last ρ.bytes).HB a b
-
-/-- What is computed for the two events. -/
-def Meeting {Θ : Contracts} (ρ : Realization Θ) (ys : List (Nat × Happening Θ)) (n c i j : Nat) : Prop := ∃ x ∈ ys, x.1 = i ∧ ∃ y ∈ ys, y.1 = j ∧ ∃ e ∈ ρ.events x.2, ∃ e' ∈ ρ.events y.2, e.1 = n ∧ e'.1 = c ∧ Contact e.2 e'.2
-
-instance {Θ : Contracts} (ρ : Realization Θ) (ys : List (Nat × Happening Θ)) (n c i j : Nat) : Decidable (Meeting ρ ys n c i j) := by unfold Meeting; infer_instance
+    Ordered ρ (historyOf (cfgOf h σ) (actOf h)) n c i j
 
 variable [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)]
 
@@ -92,18 +106,10 @@ theorem rejoined {ρ : Realization (capΘ at4 sat ends)} (hP : InitContract P) (
   have hL : Lists _ _ := ⟨fun i x => by have := c₁ i x; rwa [Nat.zero_add] at this, c₂⟩
   have hS := (of_decide_eq_true hg.1 : FedIn ρ _ _).sources hL
   have hO := (of_decide_eq_true hg.2.1 : Chained _ n links c q).observed hL hU
-  refine ⟨_, _, hr, by rw [← h₂, h₄]; rfl, hO, ?_, ?_⟩
+  refine ⟨_, _, hr, by rw [← h₂, h₄]; rfl, hO, ?_, (of_decide_eq_true hg.2.2 : Meeting ρ _ n c i j).ordered hL hU hO hle⟩
   · obtain ⟨K, hK⟩ := depicted hU ρ (trace P P.init (tread P (phrases cs) P.init)).length
     have hc := corresponds (rf := ((ρ.chronicle _).last ρ.bytes).rf) (mo := ((ρ.chronicle _).last ρ.bytes).mo) hU (fun i hi => by unfold historyOf actOf; rw [List.getElem?_eq_none hi]; rfl) hK
     exact ⟨K, hK, hS.consistent hU, hc, hc.lifecycle⟩
-  · obtain ⟨⟨_, x⟩, hx, rfl, ⟨_, y⟩, hy, rfl, e, he, e', he', hn, hc, hcc⟩ := (of_decide_eq_true hg.2.2 : Meeting ρ _ n c i j)
-    have hx := (hL.mem _ _).2 hx
-    have hy := (hL.mem _ _).2 hy
-    obtain ⟨k, hk, ek⟩ := List.getElem_of_mem he
-    obtain ⟨k', hk', ek'⟩ := List.getElem_of_mem he'
-    have hca : ((ρ.chronicle _).last ρ.bytes).ctx (produced hx k hk) = n := (produced_ctx (rf := ((ρ.chronicle _).last ρ.bytes).rf) (mo := ((ρ.chronicle _).last ρ.bytes).mo) hx hk).trans (by rw [ek]; exact hn)
-    have hcb : ((ρ.chronicle _).last ρ.bytes).ctx (produced hy k' hk') = c := (produced_ctx (rf := ((ρ.chronicle _).last ρ.bytes).rf) (mo := ((ρ.chronicle _).last ρ.bytes).mo) hy hk').trans (by rw [ek']; exact hc)
-    exact ⟨produced hx k hk, produced hy k' hk', e.2, e'.2, rfl, rfl, (traitAt_some (e := produced hx k hk) hx hk).trans (congrArg (fun z => some z.2) ek), (traitAt_some (e := produced hy k' hk') hy hk').trans (congrArg (fun z => some z.2) ek'), hcc, hca, hcb, hO.hb hU hca hcb hle⟩
 
 end
 

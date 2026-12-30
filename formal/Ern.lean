@@ -391,9 +391,11 @@ import Ern.Corpus.ControlFlowReuse
 import Ern.Corpus.ControlFlowRoles
 import Ern.Corpus.ControlFlowRoutes
 import Ern.Corpus.ControlFlowRunning
+import Ern.Corpus.ControlFlowSalvaged
 import Ern.Corpus.ControlFlowScenes
 import Ern.Corpus.ControlFlowSchedules
 import Ern.Corpus.ControlFlowScope
+import Ern.Corpus.ControlFlowScripted
 import Ern.Corpus.ControlFlowScripts
 import Ern.Corpus.ControlFlowSeated
 import Ern.Corpus.ControlFlowSelected
@@ -419,6 +421,7 @@ import Ern.Corpus.ControlFlowTerms
 import Ern.Corpus.ControlFlowThreaded
 import Ern.Corpus.ControlFlowTogether
 import Ern.Corpus.ControlFlowTracked
+import Ern.Corpus.ControlFlowTransmitted
 import Ern.Corpus.ControlFlowTrial
 import Ern.Corpus.ControlFlowTries
 import Ern.Corpus.ControlFlowTurns
