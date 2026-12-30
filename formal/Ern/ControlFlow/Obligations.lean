@@ -83,7 +83,7 @@ The compatibility boundary (B8.6) has no target: `asleep_keeps`, `asleep_pin`, `
 
 ## What stays open, by receiver
 
-* **This specification.** The computation of the calls. A creation and an O15 in a created context, a transfer of an `Atomic` or `Synchronized` leaf, a region with several `Atomic` leaves: outside of `Fragment`, and refused by no rule. Families of contexts without a static bound (EX-14). The acceptance of a program with an extension head. A general frame property of the calls.
+* **This specification.** The computation of the calls. The programs outside of `Fragment`, which no rule refuses: in a created context, a creation, an O15, an O8, the registration of a lock and the read of a pointer field; after the first creation, an O8 and the registration of a lock; a transfer of an `Atomic` or `Synchronized` leaf, or such a leaf in a fresh place. Outside of `Single` only, so for the projection: a place with several `Atomic` leaves. Families of contexts without a static bound: no accepted program here has one (EX-14). The acceptance of a program with an extension head. A general frame property of the calls.
   OB-C09 beyond the one passing convention that is represented, a private construction and one publication (`Raising`): another convention, and the interruption of a wait. Two operations that one global stop interrupts at once. A definition of `PC`, `ObservedEffectsCovered` and `ValidityCorr`. The wording of `IF-02` for a request in its declared failure class.
 * **Specification 4**, with 5 to 7, 9 and 10 where an entry says so. The types, the content of `EndAdmissible` and of `Discharges`, the eligibility (OB-C07), the elaboration. EX-03, EX-04, EX-22.
 * **Specifications 4 and 10.** The libraries: `issue`; EX-16 and EX-23; a protocol of a `Synchronized` leaf without exclusion; the enforcement of the interface of a mutex (OB-C08).
@@ -277,7 +277,7 @@ Targets: the local conclusion on any accepted program; the others on the fragmen
 `judge_sound`, `judge_no_reject`, `judge_wait`, `judge_run`, `judge_diverges`, `not_derivable`,
 `derive_sound`, `derive_no_reject`, `derive_wait`, `derive_run`, `derive_diverges`, `not_derives`, `derive_complete`,
 `init_contentInv`, `execType_exec₀`, `execVal_exec₀`, `exec₀_preExec₀`, `verdict_raw`, `modular_run`, `accepted_run`, `substitution`.
-Rest, each outside of the fragment and none a refusal of a program: a creation and an O15 in a created context; a transfer of an `Atomic` or `Synchronized` leaf; a region with several `Atomic` leaves; a protocol of a `Synchronized` leaf without exclusion; the forms of `Ext`; families without a static bound. No completeness,
+Rest, each outside of the fragment and none a refusal of a program: a creation, an O15, an O8, the registration of a lock and the read of a pointer field in a created context; an O8 and a registration of a lock after the first creation; a transfer of an `Atomic` or `Synchronized` leaf; the forms of `Ext`. Outside of the contracts of others: a protocol of a `Synchronized` leaf without exclusion. Outside of the projection only: a place with several `Atomic` leaves. No completeness,
 no progress, no freedom of deadlock and no statement on a target follows.
 
 ## `B1-R10` (receivers B8, and the realization in Specifications 4, 8, 10, 11 and 13 by contract)
@@ -1617,7 +1617,7 @@ A parameter is a hypothesis on a contract. It exempts no use from its required c
 * `Forbears` (B7.5–8): what the others do not do during the suffix of a creation. Concluded by `concurrent_forbears` in an accepted program.
 * In `judge_no_reject`, the fact of the normal exit makes the epilogue of the entry legal (B1.6). In
   `SafeAccepted` it is a check (`BootOK.exit`).
-* `Aim.Established` (B8.7): the contracts of others that the composition takes. `Blind`: a declared operation does not read the numbers of the identities; Specifications 4, 5 and 7. `Represents`: the passive content of a stored authority is a valid value of its leaf, or a type stores none; Specifications 4 and 8. `Excludes`: a named protocol of a
+* `Aim.Established` (B8.7): the contracts of others that the composition takes. `Blind`: a declared operation does not read the numbers of the identities; Specifications 4, 5 and 7. `Represents`: on a leaf of the class `Atomic` or `Synchronized`, the passive content of a stored authority is a valid value, and a comparison of a valid value has one answer on both machines; Specifications 4 and 8. `Excludes`: a named protocol of a
   `Synchronized` leaf is never established for two contexts at once; Specifications 4 and 10. `Realization.Lawful`: the orders of the controllers, a publication in one access, and valid values; Specification 10 and the realization, with OB-C04, OB-C05, OB-C19 and OB-C20. Each one is a law on its own interface, and mentions no program and no execution.
   They are inhabited together by the test modules (`caps_established`).
 * The physical correspondence of the common fragment has no premise here: nothing is concluded on it.

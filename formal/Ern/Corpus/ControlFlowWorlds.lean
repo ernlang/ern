@@ -231,6 +231,9 @@ def crewSpilling : List (Hire Φ₀) := [{ F := rowsOf 1 3 1, K := adding 1 3 1 
 /-- The public contracts of the tasks. -/
 def roll₆ (l : List (Hire Φ₀)) : Roll := l.map fun h => (h.F.name, h.K)
 
+/-- **The public contracts, without the functions** (B7.1; B8.4): a name and a contract for each task, in each of the three batches. -/
+theorem roll_public : roll₆ crew = [(61, adding 1 3 1), (63, adding 3 12 2), (65, closing₁ 1)] ∧ roll₆ crewFaulty = [(61, adding 1 3 1), (63, faulty 3), (65, closing₁ 1)] ∧ roll₆ crewSpilling = [(61, adding 1 3 1), (63, spilling 3 12), (65, closing₁ 1)] := ⟨rfl, rfl, rfl⟩
+
 /-- The three batches: the successes, a failure after a write, and a full log. -/
 def tried₆ : List (List (Hire Φ₀)) := [crew, crewFaulty, crewSpilling]
 

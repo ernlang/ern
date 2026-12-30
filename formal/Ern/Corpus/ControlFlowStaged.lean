@@ -94,6 +94,14 @@ theorem okay_parts {ρ : Realization Θ} {j k : Nat} {ys : List (Nat × Happenin
   rw [← List.drop_drop] at h₃
   exact okay_iff.2 ⟨follow_two h₁ (follow_two h₂ h₃.1), h₃.2⟩
 
+/-- The last part, in two. -/
+theorem from_next {ρ : Realization Θ} {j k : Nat} {ys : List (Nat × Happening Θ)} (h₁ : okayPart ρ j k ys = true) (h₂ : okayFrom ρ (j + k) ys = true) : okayFrom ρ j ys = true := by
+  unfold okayPart at h₁
+  unfold okayFrom at h₂ ⊢
+  simp only [Force.eq, Bool.and_eq_true, decide_eq_true_eq] at h₁ h₂ ⊢
+  rw [← List.drop_drop] at h₂
+  exact ⟨follow_two h₁ h₂.1, h₂.2⟩
+
 end
 
 section
@@ -103,6 +111,10 @@ variable {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Boundary 
 theorem gathered_parts {ρ : Realization (capΘ at4 sat ends)} {xs : List (Nat × Nat)} (j k : Nat) (h₁ : (gather P 0 xs P.init [] some).any (okayPart ρ 0 j) = true) (h₂ : (gather P 0 xs P.init [] some).any (okayPart ρ j k) = true) (h₃ : (gather P 0 xs P.init [] some).any (okayFrom ρ (j + k)) = true) :
     gather P 0 xs P.init [] (okay ρ) = true := by
   rw [gather_eq] at h₁ h₂ h₃ ⊢; exact okay_parts h₁ h₂ h₃
+
+theorem gathered_next {ρ : Realization (capΘ at4 sat ends)} {xs : List (Nat × Nat)} (j k : Nat) (h₁ : (gather P 0 xs P.init [] some).any (okayPart ρ j k) = true) (h₂ : (gather P 0 xs P.init [] some).any (okayFrom ρ (j + k)) = true) :
+    (gather P 0 xs P.init [] some).any (okayFrom ρ j) = true := by
+  rw [gather_eq] at h₁ h₂ ⊢; exact from_next h₁ h₂
 
 variable [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)]
 

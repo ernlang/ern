@@ -527,6 +527,7 @@ import Ern.Corpus.ControlFlowWords
 import Ern.Corpus.ControlFlowWorlds
 import Ern.Corpus.ControlFlowWorldsBroken
 import Ern.Corpus.ControlFlowWorldsCommands
+import Ern.Corpus.ControlFlowWorldsEvents
 import Ern.Corpus.ControlFlowWorldsFull
 import Ern.Corpus.ControlFlowWorldsKept
 import Ern.Corpus.ControlFlowWorldsOrdered
