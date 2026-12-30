@@ -288,6 +288,8 @@ import Ern.Corpus.ControlFlowActed
 import Ern.Corpus.ControlFlowAdapters
 import Ern.Corpus.ControlFlowAdministered
 import Ern.Corpus.ControlFlowAdmitted
+import Ern.Corpus.ControlFlowAdverse
+import Ern.Corpus.ControlFlowAdverseShared
 import Ern.Corpus.ControlFlowAnchors
 import Ern.Corpus.ControlFlowArenas
 import Ern.Corpus.ControlFlowArguments
@@ -407,6 +409,7 @@ import Ern.Corpus.ControlFlowIsolated
 import Ern.Corpus.ControlFlowItems
 import Ern.Corpus.ControlFlowJoins
 import Ern.Corpus.ControlFlowJudgment
+import Ern.Corpus.ControlFlowKeptLocal
 import Ern.Corpus.ControlFlowKernel
 import Ern.Corpus.ControlFlowKernelRows
 import Ern.Corpus.ControlFlowLaden
@@ -441,6 +444,7 @@ import Ern.Corpus.ControlFlowPlay
 import Ern.Corpus.ControlFlowPlayed
 import Ern.Corpus.ControlFlowPointers
 import Ern.Corpus.ControlFlowPoints
+import Ern.Corpus.ControlFlowPooled
 import Ern.Corpus.ControlFlowPosted
 import Ern.Corpus.ControlFlowPrefixes
 import Ern.Corpus.ControlFlowPremises

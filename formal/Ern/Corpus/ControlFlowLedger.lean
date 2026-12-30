@@ -1,33 +1,53 @@
 import Ern.ControlFlow.Escape
 import Ern.Corpus.ControlFlowAbandoned
+import Ern.Corpus.ControlFlowAdapters
+import Ern.Corpus.ControlFlowAdverse
+import Ern.Corpus.ControlFlowAdverseShared
+import Ern.Corpus.ControlFlowArguments
 import Ern.Corpus.ControlFlowBarred
 import Ern.Corpus.ControlFlowBatchRuns
 import Ern.Corpus.ControlFlowBatched
 import Ern.Corpus.ControlFlowBlocks
+import Ern.Corpus.ControlFlowBoot
 import Ern.Corpus.ControlFlowCarriedLoss
+import Ern.Corpus.ControlFlowCases
+import Ern.Corpus.ControlFlowChosen
 import Ern.Corpus.ControlFlowCleanup
+import Ern.Corpus.ControlFlowCleared
 import Ern.Corpus.ControlFlowCombined
 import Ern.Corpus.ControlFlowCommon
 import Ern.Corpus.ControlFlowContrasts
 import Ern.Corpus.ControlFlowCutShort
 import Ern.Corpus.ControlFlowDesignate
+import Ern.Corpus.ControlFlowDestined
 import Ern.Corpus.ControlFlowDomains
 import Ern.Corpus.ControlFlowDoubled
 import Ern.Corpus.ControlFlowDoubledCut
 import Ern.Corpus.ControlFlowDoubledRuns
 import Ern.Corpus.ControlFlowDoubledShort
+import Ern.Corpus.ControlFlowElsewhere
+import Ern.Corpus.ControlFlowEnded
 import Ern.Corpus.ControlFlowExits
 import Ern.Corpus.ControlFlowExternal
 import Ern.Corpus.ControlFlowExternalLock
 import Ern.Corpus.ControlFlowFourSites
+import Ern.Corpus.ControlFlowGlobal
+import Ern.Corpus.ControlFlowHidden
+import Ern.Corpus.ControlFlowInstalled
 import Ern.Corpus.ControlFlowInternal
 import Ern.Corpus.ControlFlowIsolated
 import Ern.Corpus.ControlFlowJoins
+import Ern.Corpus.ControlFlowKeptLocal
 import Ern.Corpus.ControlFlowKernel
 import Ern.Corpus.ControlFlowKernelRows
+import Ern.Corpus.ControlFlowLineage
 import Ern.Corpus.ControlFlowLoaned
+import Ern.Corpus.ControlFlowLoops
 import Ern.Corpus.ControlFlowMovements
 import Ern.Corpus.ControlFlowOccurrences
+import Ern.Corpus.ControlFlowPlaced
+import Ern.Corpus.ControlFlowPooled
+import Ern.Corpus.ControlFlowProtected
 import Ern.Corpus.ControlFlowReentered
 import Ern.Corpus.ControlFlowReinvoked
 import Ern.Corpus.ControlFlowRepeated
@@ -36,7 +56,10 @@ import Ern.Corpus.ControlFlowResumed
 import Ern.Corpus.ControlFlowRetried
 import Ern.Corpus.ControlFlowSalvaged
 import Ern.Corpus.ControlFlowSequenced
+import Ern.Corpus.ControlFlowSpent
+import Ern.Corpus.ControlFlowStatic
 import Ern.Corpus.ControlFlowStopped
+import Ern.Corpus.ControlFlowSynchronized
 import Ern.Corpus.ControlFlowTransmitted
 import Ern.Corpus.ControlFlowTurns
 import Ern.Corpus.ControlFlowUnordered
@@ -54,7 +77,7 @@ import Ern.Corpus.ControlFlowWorldsWords
 /-!
 # Control flow corpus: the statements of each case (test module)
 
-For each case of C.1, each site of D.8.4 and each declaration of D.8.5: the statements that treat it, and the limit of what they say. A name that does not exist is an error of this module. The level of each statement is in its own text: a verdict of the kernel, of the discipline, of a designated plan or of a graph is no acceptance of a program.
+For each case of C.1, each site of D.8.4, each declaration of D.8.5, each case CF-T of Appendix C and each adverse case S3-HC: the statements that treat it, and the limit of what they say. A name that does not exist is an error of this module. The level of each statement is in its own text: a verdict of the kernel, of the discipline, of a designated plan or of a graph is no acceptance of a program.
 
 This is a test module: no model module imports it.
 -/
@@ -96,8 +119,8 @@ def rows : List Entry := [
   ⟨"B-03", [``Ern.Corpus.ControlFlow.External.Passe2.moved_holder_and_surviving_view, ``Ern.Corpus.ControlFlow.Movements.viewed_refused, ``Ern.Corpus.ControlFlow.Movements.viewing_refused, ``Ern.Corpus.ControlFlow.Movements.viewing_ended, ``Ern.ControlFlow.views_reanchored, ``Ern.ControlFlow.anchors_reanchored], "both machines; the anchors after an O7 are for every state"⟩,
   ⟨"B-04", [``Ern.Corpus.ControlFlow.Scenes.refresh_incomplete, ``Ern.Corpus.ControlFlow.Scenes.refresh_whole, ``Ern.Corpus.ControlFlow.Scenes.refresh_replaced, ``Ern.Corpus.ControlFlow.Scenes.taken_again, ``Ern.Corpus.ControlFlow.Scenes.taken_fresh, ``Ern.Corpus.ControlFlow.Reinvoked.emptied_refused, ``Ern.Corpus.ControlFlow.Reinvoked.emptied_success, ``Ern.Corpus.ControlFlow.Reinvoked.mended_error, ``Ern.Corpus.ControlFlow.Reinvoked.twice_refused, ``Ern.Corpus.ControlFlow.Reinvoked.twice_renewed], "both machines, one call at a time"⟩,
   ⟨"B-05", [``Ern.Corpus.ControlFlow.External.Passe2.empty_derivative_passes_r1m_and_blocks_c7, ``Ern.Corpus.ControlFlow.Scripts.owner_stays, ``Ern.Corpus.ControlFlow.Scripts.covering_yield, ``Ern.Corpus.ControlFlow.Scripts.witness_blocks], "kernel and discipline"⟩,
-  ⟨"B-06", [``Ern.Corpus.ControlFlow.incomplete_exits], "static judgment, with the infinite executions of the loop"⟩,
-  ⟨"B-07", [``Ern.Corpus.ControlFlow.before_divergence, ``Ern.Corpus.ControlFlow.resumed_refused, ``Ern.Corpus.ControlFlow.resumed_derived, ``Ern.Corpus.ControlFlow.b07_raw, ``Ern.Corpus.ControlFlow.b07_typed, ``Ern.Corpus.ControlFlow.b07_initialized, ``Ern.Corpus.ControlFlow.b07_exec], "static judgment, and the executions of the domain"⟩,
+  ⟨"B-06", [``Ern.Corpus.ControlFlow.incomplete_exits, ``Ern.Corpus.ControlFlow.b06], "static judgment, with the infinite executions of the loop"⟩,
+  ⟨"B-07", [``Ern.Corpus.ControlFlow.before_divergence, ``Ern.Corpus.ControlFlow.b07_join, ``Ern.Corpus.ControlFlow.b07_divergence, ``Ern.Corpus.ControlFlow.resumed_refused, ``Ern.Corpus.ControlFlow.resumed_derived, ``Ern.Corpus.ControlFlow.b07_raw, ``Ern.Corpus.ControlFlow.b07_typed, ``Ern.Corpus.ControlFlow.b07_initialized, ``Ern.Corpus.ControlFlow.b07_exec], "static judgment, and the executions of the domain"⟩,
   ⟨"B-08", [``Ern.Corpus.ControlFlow.deferred_read_first, ``Ern.Corpus.ControlFlow.skipped_action, ``Ern.Corpus.ControlFlow.unit_across_turns, ``Ern.Corpus.ControlFlow.unit_ended_each_turn, ``Ern.Corpus.ControlFlow.Scenes.skipped_turn, ``Ern.Corpus.ControlFlow.Scenes.last_turn, ``Ern.Corpus.ControlFlow.Scenes.deferred_turn, ``Ern.Corpus.ControlFlow.Scenes.early_anchor], "designated plans, and both machines for the two edges"⟩,
   ⟨"B-09", [``Ern.Corpus.ControlFlow.common_positions, ``Ern.Corpus.ControlFlow.no_common_order, ``Ern.Corpus.ControlFlow.used_after_join], "designated plans"⟩,
   ⟨"B-10", [``Ern.Corpus.ControlFlow.Scenes.carried_away, ``Ern.Corpus.ControlFlow.Scenes.carried_safe, ``Ern.Corpus.ControlFlow.Scenes.unregistered, ``Ern.Corpus.ControlFlow.Scenes.registered], "both machines, without another context"⟩,
@@ -133,7 +156,91 @@ def declarations : List Entry := [
   ⟨"T14", [``Ern.Corpus.ControlFlow.External.Passe2.batch_isolation], ""⟩,
   ⟨"T15", [``Ern.Corpus.ControlFlow.External.Passe2.batch_return], ""⟩]
 
+/-- The cases CF-T01 to CF-T61 of Appendix C. CF-T28 to CF-T30 are at the level of compatibility only. -/
+def families : List Entry := [
+  ⟨"CF-T01", [``Ern.Corpus.ControlFlow.init_on_each_path], ""⟩,
+  ⟨"CF-T02", [``Ern.Corpus.ControlFlow.established_part], ""⟩,
+  ⟨"CF-T03", [``Ern.Corpus.ControlFlow.consumed_on_a_branch], ""⟩,
+  ⟨"CF-T04", [``Ern.Corpus.ControlFlow.carried_right], ""⟩,
+  ⟨"CF-T05", [``Ern.Corpus.ControlFlow.bypassed_write], ""⟩,
+  ⟨"CF-T06", [``Ern.Corpus.ControlFlow.deferred_last_use], ""⟩,
+  ⟨"CF-T07", [``Ern.Corpus.ControlFlow.Calls.nested_blocks, ``Ern.Corpus.ControlFlow.Calls.disjoint_writes], ""⟩,
+  ⟨"CF-T08", [``Ern.Corpus.ControlFlow.Calls.early_return, ``Ern.Corpus.ControlFlow.Calls.anchor_kept, ``Ern.Corpus.ControlFlow.Calls.anchor_none, ``Ern.Corpus.ControlFlow.Calls.early_abandons, ``Ern.Corpus.ControlFlow.Calls.early_ends], ""⟩,
+  ⟨"CF-T09", [``Ern.Corpus.ControlFlow.Calls.lent_blocks, ``Ern.Corpus.ControlFlow.Calls.lent_first, ``Ern.Corpus.ControlFlow.Calls.lineage_exits], ""⟩,
+  ⟨"CF-T10", [``Ern.Corpus.ControlFlow.Calls.early_end, ``Ern.Corpus.ControlFlow.Calls.identity_ends, ``Ern.Corpus.ControlFlow.Calls.reborrow_lasts], ""⟩,
+  ⟨"CF-T11", [``Ern.Corpus.ControlFlow.Calls.caller_anchor], ""⟩,
+  ⟨"CF-T12", [``Ern.Corpus.ControlFlow.Calls.own_local, ``Ern.Corpus.ControlFlow.Calls.own_anchor], ""⟩,
+  ⟨"CF-T13", [``Ern.Corpus.ControlFlow.Calls.pinned_storage], ""⟩,
+  ⟨"CF-T14", [``Ern.Corpus.ControlFlow.Calls.pinned_refused], ""⟩,
+  ⟨"CF-T15", [``Ern.Corpus.ControlFlow.Scenes.consumed_first, ``Ern.Corpus.ControlFlow.Scenes.reserved_first, ``Ern.Corpus.ControlFlow.Calls.stop_direct, ``Ern.Corpus.ControlFlow.Calls.stop_nested, ``Ern.Corpus.ControlFlow.Severed.nested_refused], ""⟩,
+  ⟨"CF-T16", [``Ern.Corpus.ControlFlow.deferred_consumed], ""⟩,
+  ⟨"CF-T17", [``Ern.Corpus.ControlFlow.Scenes.mended, ``Ern.Corpus.ControlFlow.Scenes.propagated_inside], ""⟩,
+  ⟨"CF-T18", [``Ern.Corpus.ControlFlow.Scripted.ended_grant], ""⟩,
+  ⟨"CF-T19", [``Ern.Corpus.ControlFlow.Reinvoked.escaping_refused, ``Ern.Corpus.ControlFlow.Reinvoked.invoked_inside, ``Ern.Corpus.ControlFlow.Reinvoked.anchored_escapes], ""⟩,
+  ⟨"CF-T20", [``Ern.Corpus.ControlFlow.Silences.claim_refused], ""⟩,
+  ⟨"CF-T21", [``Ern.Corpus.ControlFlow.Scripts.covering_yield], ""⟩,
+  ⟨"CF-T22", [``Ern.Corpus.ControlFlow.Scripts.owner_first], ""⟩,
+  ⟨"CF-T23", [``Ern.Corpus.ControlFlow.Scripted.dying_local], ""⟩,
+  ⟨"CF-T24", [``Ern.Corpus.ControlFlow.Scripted.loss_order], ""⟩,
+  ⟨"CF-T25", [``Ern.Corpus.ControlFlow.Scripted.delegate_order], ""⟩,
+  ⟨"CF-T26", [``Ern.Corpus.ControlFlow.Scripted.reused_bytes], ""⟩,
+  ⟨"CF-T27", [``Ern.Corpus.ControlFlow.Scripted.construction_order], ""⟩,
+  ⟨"CF-T28", [``Ern.Corpus.ControlFlow.Scripts.asleep_keeps], "compatibility only (B8.6; Q14, EX-15)"⟩,
+  ⟨"CF-T29", [``Ern.Corpus.ControlFlow.Scripts.asleep_pin], "compatibility only (B8.6; Q14, EX-15)"⟩,
+  ⟨"CF-T30", [``Ern.Corpus.ControlFlow.Scripts.resumed_elsewhere], "compatibility only (B8.6; Q14, EX-15)"⟩,
+  ⟨"CF-T31", [``Ern.Corpus.ControlFlow.Severed.nested_refused, ``Ern.Corpus.ControlFlow.Severed.forgotten_reservation], ""⟩,
+  ⟨"CF-T32", [``Ern.Corpus.ControlFlow.Severed.private_states], ""⟩,
+  ⟨"CF-T33", [``Ern.Corpus.ControlFlow.Scripted.pinned_local], ""⟩,
+  ⟨"CF-T34", [``Ern.Corpus.ControlFlow.Scripts.parent_ended], ""⟩,
+  ⟨"CF-T35", [``Ern.Corpus.ControlFlow.Scripted.signal_and_wait, ``Ern.Corpus.ControlFlow.Scripted.attempts], ""⟩,
+  ⟨"CF-T36", [``Ern.Corpus.ControlFlow.Scripted.recovery_refused, ``Ern.Corpus.ControlFlow.Scripted.recovery_unordered, ``Ern.Corpus.ControlFlow.Scripted.recovery_ordered], ""⟩,
+  ⟨"CF-T37", [``Ern.Corpus.ControlFlow.Scenes.dive_exhausted, ``Ern.Corpus.ControlFlow.Scenes.cleaning_exhausted], ""⟩,
+  ⟨"CF-T38", [``Ern.Corpus.ControlFlow.Severed.launch_alone], ""⟩,
+  ⟨"CF-T39", [``Ern.Corpus.ControlFlow.Scenes.dying_pinned, ``Ern.Corpus.ControlFlow.Scenes.dying_unpinned], ""⟩,
+  ⟨"CF-T40", [``Ern.Corpus.ControlFlow.Scripted.hidden_task], ""⟩,
+  ⟨"CF-T41", [``Ern.Corpus.ControlFlow.Scripts.older_worker], ""⟩,
+  ⟨"CF-T42", [``Ern.Corpus.ControlFlow.Scripts.same_worker], ""⟩,
+  ⟨"CF-T43", [``Ern.Corpus.ControlFlow.Calls.onto_itself, ``Ern.Corpus.ControlFlow.Calls.replaced, ``Ern.Corpus.ControlFlow.Scenes.assign_failed, ``Ern.Corpus.ControlFlow.Scenes.assign_replaced], ""⟩,
+  ⟨"CF-T44", [``Ern.Corpus.ControlFlow.Items.requirement_hidden, ``Ern.Corpus.ControlFlow.Items.sly_violates], ""⟩,
+  ⟨"CF-T45", [``Ern.Corpus.ControlFlow.Arenas.observing_refused, ``Ern.Corpus.ControlFlow.Arenas.external_hypothesis], ""⟩,
+  ⟨"CF-T46", [``Ern.Corpus.ControlFlow.join_classes_reached, ``Ern.Corpus.ControlFlow.join_wait_then_ok, ``Ern.Corpus.ControlFlow.Scripted.observations, ``Ern.Corpus.ControlFlow.Scripted.attempts], ""⟩,
+  ⟨"CF-T47", [``Ern.Corpus.ControlFlow.Calls.original_refused, ``Ern.Corpus.ControlFlow.Calls.without_enters, ``Ern.Corpus.ControlFlow.Calls.holders_apart, ``Ern.Corpus.ControlFlow.Calls.corrected_steps], ""⟩,
+  ⟨"CF-T48", [``Ern.Corpus.ControlFlow.reuse_in_a_loop], ""⟩,
+  ⟨"CF-T49", [``Ern.Corpus.ControlFlow.Handled.abandoned_refused], ""⟩,
+  ⟨"CF-T50", [``Ern.Corpus.ControlFlow.other_placement], ""⟩,
+  ⟨"CF-T51", [``Ern.Corpus.ControlFlow.Scripted.comparison_orders, ``Ern.Corpus.ControlFlow.Scripted.comparison_branches], ""⟩,
+  ⟨"CF-T52", [``Ern.Corpus.ControlFlow.Calls.low_anchor, ``Ern.Corpus.ControlFlow.Calls.five_eight], ""⟩,
+  ⟨"CF-T53", [``Ern.Corpus.ControlFlow.Scripted.overlaid], ""⟩,
+  ⟨"CF-T54", [``Ern.Corpus.ControlFlow.no_choice_after_join], ""⟩,
+  ⟨"CF-T55", [``Ern.Corpus.ControlFlow.Calls.identity_ends, ``Ern.Corpus.ControlFlow.Calls.reborrow_lasts], ""⟩,
+  ⟨"CF-T56", [``Ern.Corpus.ControlFlow.Calls.passed_on, ``Ern.Corpus.ControlFlow.Calls.passed_fresh], ""⟩,
+  ⟨"CF-T57", [``Ern.Corpus.ControlFlow.Calls.lineage_exits], ""⟩,
+  ⟨"CF-T58", [``Ern.Corpus.ControlFlow.Items.global_accepted, ``Ern.Corpus.ControlFlow.Calls.by_name], ""⟩,
+  ⟨"CF-T59", [``Ern.Corpus.ControlFlow.Calls.filled_refused, ``Ern.Corpus.ControlFlow.Calls.wider_refused, ``Ern.Corpus.ControlFlow.Calls.blank_accepted], ""⟩,
+  ⟨"CF-T60", [``Ern.Corpus.ControlFlow.Severed.private_states], ""⟩,
+  ⟨"CF-T61", [``Ern.Corpus.ControlFlow.t61_child_lives, ``Ern.Corpus.ControlFlow.t61_child_ends, ``t61_not_completed, ``Ern.Corpus.ControlFlow.Scenes.base_pinned], ""⟩]
+
+/-- The seventeen targets S3-HC. S3-HC-15 is partial. -/
+def adverse : List Entry := [
+  ⟨"S3-HC-01", [``Ern.Corpus.ControlFlow.Adverse.taken_then_read, ``Ern.Corpus.ControlFlow.Adverse.two_arrivals, ``Ern.Corpus.ControlFlow.consumed_on_a_branch], "the static join, the kernel and the two paths of a program"⟩,
+  ⟨"S3-HC-02", [``Ern.Corpus.ControlFlow.Adverse.skipped_by_exit, ``Ern.Corpus.ControlFlow.Adverse.kept_by_exit], "one program and its twin, on both machines"⟩,
+  ⟨"S3-HC-03", [``Ern.Corpus.ControlFlow.Adverse.two_orders, ``Ern.Corpus.ControlFlow.Adverse.two_ranks], "the kernel, then the designated plans"⟩,
+  ⟨"S3-HC-04", [``Ern.Corpus.ControlFlow.Adverse.weak_failure, ``Ern.Corpus.ControlFlow.Adverse.deferred_read, ``Ern.Corpus.ControlFlow.Scripted.comparison_orders, ``Ern.Corpus.ControlFlow.Scripted.comparison_branches], "the observations of the machine; no link with a closure"⟩,
+  ⟨"S3-HC-05", [``Ern.Corpus.ControlFlow.Adverse.two_activations, ``Ern.Corpus.ControlFlow.Adverse.two_edges, ``Ern.Corpus.ControlFlow.Adverse.handled_in_place], "the kernel, then the edges of a program"⟩,
+  ⟨"S3-HC-06", [``Ern.Corpus.ControlFlow.Adverse.pin_unseen, ``Ern.Corpus.ControlFlow.Adverse.pin_unlisted], "the states after a call; no public contract is verified"⟩,
+  ⟨"S3-HC-07", [``Ern.Corpus.ControlFlow.Arenas.second_block, ``Ern.Corpus.ControlFlow.Arenas.kept_observation, ``Ern.Corpus.ControlFlow.Arenas.reset_between, ``Ern.Corpus.ControlFlow.Arenas.calling_live, ``Ern.Corpus.ControlFlow.Arenas.exceeding_fails, ``Ern.Corpus.ControlFlow.Arenas.destination_refused, ``Ern.Corpus.ControlFlow.Arenas.inside_refused, ``Ern.Corpus.ControlFlow.Arenas.observing_refused], "programs with an arena, under the contract of the arena"⟩,
+  ⟨"S3-HC-08", [``Ern.Corpus.ControlFlow.Adverse.owner_taken, ``Ern.Corpus.ControlFlow.Adverse.owner_given_back], "the kernel"⟩,
+  ⟨"S3-HC-09", [``Ern.Corpus.ControlFlow.Adverse.charge_ignored, ``Ern.Corpus.ControlFlow.Adverse.charge_ended], "programs; the discharge by the terminator is a contract"⟩,
+  ⟨"S3-HC-10", [``Ern.Corpus.ControlFlow.Adverse.two_survivors], "the kernel"⟩,
+  ⟨"S3-HC-11", [``Ern.Corpus.ControlFlow.Scripted.three_grants, ``Ern.Corpus.ControlFlow.Adverse.registered_reversed, ``Ern.Corpus.ControlFlow.Scripted.hollow_recovery, ``Ern.Corpus.ControlFlow.Scripted.ended_grant, ``Ern.Corpus.ControlFlow.Scripted.recovery_unordered], "the kernel and the discipline; the contract of an abandonment stays with the library"⟩,
+  ⟨"S3-HC-12A", [``Ern.Corpus.ControlFlow.Scripted.own_grant], "the kernel and R1-M"⟩,
+  ⟨"S3-HC-12B", [``Ern.Corpus.ControlFlow.Scripted.hollow_grant, ``Ern.Corpus.ControlFlow.Scripted.independent_grant], "the kernel and R1-M; the acquisition is one of the kernel only"⟩,
+  ⟨"S3-HC-13", [``Ern.Corpus.ControlFlow.Scripted.suspended_grant, ``Ern.Corpus.ControlFlow.Scripted.suspended_undone, ``Ern.Corpus.ControlFlow.Scripted.lock_kept], "the kernel and R1-M"⟩,
+  ⟨"S3-HC-14", [``Ern.Corpus.ControlFlow.Adverse.anchor_yielded, ``Ern.Corpus.ControlFlow.Adverse.reborrow_yielded, ``Ern.Corpus.ControlFlow.Scripts.promise_blocked, ``Ern.Corpus.ControlFlow.Scripts.same_anchor], "the kernel; the promise is judged in promise_blocked"⟩,
+  ⟨"S3-HC-15", [``Ern.Corpus.ControlFlow.Adverse.waits_in_cleaning, ``Ern.Corpus.ControlFlow.Adverse.resumes_in_cleaning, ``Ern.Corpus.ControlFlow.Adverse.stopped_in_cleaning, ``Ern.Corpus.ControlFlow.Scripted.signal_and_wait], "partial: three projections that are not joined"⟩,
+  ⟨"S3-HC-16", [``Ern.Corpus.ControlFlow.Synchronized.written_before, ``Ern.Corpus.ControlFlow.Synchronized.written_after, ``Ern.Corpus.ControlFlow.Adverse.registered_reversed, ``Ern.Corpus.ControlFlow.Synchronized.sections_apart], "graphs of two scripts; no protocol is asked for"⟩]
+
 /-- Each table is complete, without a repetition, and each entry has a statement. -/
-theorem counted : Counted rows 33 ∧ Counted sites 4 ∧ Counted declarations 15 := by decide +kernel
+theorem counted : Counted rows 33 ∧ Counted sites 4 ∧ Counted declarations 15 ∧ Counted families 61 ∧ Counted adverse 17 := by decide +kernel
 
 end Ern.Corpus.ControlFlow.Ledger

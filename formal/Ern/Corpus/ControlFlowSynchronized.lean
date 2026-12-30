@@ -58,6 +58,8 @@ theorem fencing_encap {c : Nat} {d : Demand (Θs pr)} {st : Shared} (hb : Blunt 
 def Sure (c : Nat) (d : Demand (Θs pr)) (st : Shared) : Prop := (Blunt d ∧ Fencing c d st) ∧ match d with
   | .bootEnter ps ls => Firm c (.bootEnter ps ls) st
   | .derive a p md => Firm c (.derive a p md) st
+  | .finish => Firm c .finish st
+  | .join d => Firm c (.join d) st
   | .launch ps s [] => Firm c (.launch ps s []) st
   | .mutex (.create m) => Firm c (.mutex (.create m)) st ∧ controllerAt mutexLayout st.S m.2 = some 2
   | .mutex (.acquire m s) => Firm c (.mutex (.acquire m s)) st
@@ -83,7 +85,7 @@ theorem Sure.legal {c : Nat} {d : Demand (Θs pr)} {st : Shared} (h : Sure c d s
   obtain ⟨⟨hb, hf⟩, h⟩ := h
   have he := fencing_encap hb hf
   cases d with
-  | bootEnter | derive => have := legal_bound h; exact ⟨this.1, he, this.2.2⟩
+  | bootEnter | derive | finish | join => have := legal_bound h; exact ⟨this.1, he, this.2.2⟩
   | launch ps s vs =>
     cases vs with
     | nil => exact ⟨(legal_bound h).1, he, nofun, nofun⟩
