@@ -349,12 +349,75 @@ structure Ground (Φ : List Nat) where
   old : Nat := 0
   /-- The places of the base (S1 §37), which the frame 0 owns. -/
   based : List Nat := []
+  /-- The base owns no place: the program has no static. -/
+  bare : Bool := false
+
+/-- No place is one of the base (S1 §37), and new frames are not the frame 0. -/
+def Baseless (S : SC) : Prop := 0 < S.nF ∧ ∀ (r : Nat) (z : Place), S.P[r]? = some z → z.owner ≠ .frame 0
+
+/-- Each step keeps this: a new place is of a new frame, or of a place. -/
+theorem Baseless.next {Θ : Contracts} {s s' : Shared} {b : Nat} {d : Demand Θ} {o : Obs} {w : Edge × Option LVal} (h : Baseless s.S) (hs : Succ b d s o w s') : Baseless s'.S := by
+  refine ⟨Nat.lt_of_lt_of_le h.1 (lrun_counted (succ_trace hs).restricted.run).1.frames, ?_⟩
+  obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
+  have h₂ := h.2
+  have moved : ∀ {S : SC} {c src dst : Nat}, (∀ (r : Nat) (z : Place), S.P[r]? = some z → z.owner ≠ .frame 0) → ∀ (r : Nat) (z : Place), (transferEff (S.view c) src dst).P[r]? = some z → z.owner ≠ .frame 0 := fun {S c src dst} h r z hz e => by
+    rw [transfer_P_get] at hz
+    obtain ⟨z₀, hz₀, rfl⟩ := Option.map_eq_some_iff.1 hz
+    have h₀ := h r z₀ hz₀
+    split at e
+    · cases ho : z₀.owner with
+      | frame f => exact h₀ (by dsimp only at e; rw [ho] at e ⊢; exact e)
+      | place t => dsimp only at e; rw [ho] at e; cases e
+    · exact h₀ e
+  have shaped : ∀ {hd : Holder} {sh : List (Option Nat × Option Nat × Nat)}, hd ≠ .frame 0 → ∀ (r : Nat) (z : Place), (shapeP s.S.P hd sh)[r]? = some z → z.owner ≠ .frame 0 := fun {hd sh} hh r z hz => by
+    unfold shapeP at hz
+    rcases Nat.lt_or_ge r s.S.P.length with hr | hr
+    · rw [List.getElem?_append_left hr] at hz; exact h₂ r z hz
+    · rw [List.getElem?_append_right hr, List.getElem?_map] at hz
+      obtain ⟨i, -, rfl⟩ := Option.map_eq_some_iff.1 hz
+      show shapeOwner _ _ _ ≠ _
+      unfold shapeOwner
+      split
+      · nofun
+      · exact hh
+  have hnf : Holder.frame s.S.nF ≠ .frame 0 := fun e => by have := Holder.frame.inj e; have := h.1; omega
+  have entered : ∀ {ps : List Nat} {ls : LocalShape}, s'.S = enterEffC s.S b ps ls → ∀ (r : Nat) (z : Place), s'.S.P[r]? = some z → z.owner ≠ .frame 0 := fun e r z hz => by rw [e] at hz; exact shaped hnf r z hz
+  intro r z hz
+  cases d with
+  | launch ps s₀ vs =>
+    rw [hS] at hz
+    have made : ∀ (ps : List Nat) (r : Nat) (z : Place), (spawnEff s.S b ps (s₀.at s.S.P.length)).P[r]? = some z → z.owner ≠ .frame 0 := fun ps r z hz => shaped hnf r z hz
+    have sent : ∀ (vs : List (Nat × Nat)) (T : SC), (∀ (r : Nat) (z : Place), T.P[r]? = some z → z.owner ≠ .frame 0) → ∀ (r : Nat) (z : Place), (transfersEff b T vs).P[r]? = some z → z.owner ≠ .frame 0 := by
+      intro vs
+      induction vs with
+      | nil => exact fun _ h => h
+      | cons v vs ih => exact fun T hT => ih (transferEffC T b v.1 v.2) fun r z hz => moved (S := T) (c := b) hT r z hz
+    have hz : (launchEff s.S b ps (s₀.at s.S.P.length) (boards s.S vs)).P[r]? = some z := hz
+    cases hv : boards s.S vs with
+    | nil => rw [hv] at hz; exact made ps r z hz
+    | cons v vs' => rw [hv] at hz; exact sent (v :: vs') (spawnCreate s.S b (s₀.at s.S.P.length)) (made []) r z hz
+  | transfer a src a' dst => rw [hS] at hz; exact moved h₂ r z hz
+  | alloc pr ow s₀ => rw [hS] at hz; exact shaped (hd := .place ow) (fun e => by cases e) r z hz
+  | bootEnter ps ls₀ => exact entered hS r z hz
+  | enter ps s₀ => exact entered hS r z hz
+  | release a => rw [hS] at hz; have hz : (releaseEff (s.S.view b) a).P[r]? = some z := hz; unfold releaseEff at hz; split at hz <;> exact h₂ r z hz
+  | install x a p => rw [hS] at hz; have hz : (storeEff (s.S.view b) x p).P[r]? = some z := hz; unfold storeEff at hz; split at hz <;> exact h₂ r z hz
+  | cas a p sc fl q e n => rw [hS] at hz; cases o <;> first | exact h₂ r z hz | (rename_i b'; cases b' <;> exact h₂ r z hz)
+  | mutex op =>
+    rw [hS] at hz
+    cases op with
+    | create | recover => exact h₂ r z hz
+    | acquire m s₀ =>
+      simp only [effS] at hz
+      split at hz <;> exact h₂ r z hz
+    | unlock m g => have hz : (releaseEff (s.S.view b) g.1).P[r]? = some z := hz; unfold releaseEff at hz; split at hz <;> exact h₂ r z hz
+  | _ => rw [hS] at hz; exact h₂ r z hz
 
 /-- The places that are fixed around the activation are there. -/
-def Ground.Rooted {Φ : List Nat} (U : Ground Φ) (S : SC) : Prop := U.old ≤ S.P.length ∧ (∀ q ∈ U.based, ∃ z, S.P[q]? = some z ∧ z.owner = .frame 0) ∧ ∀ l ∈ Φ, l < S.P.length
+def Ground.Rooted {Φ : List Nat} (U : Ground Φ) (S : SC) : Prop := U.old ≤ S.P.length ∧ (∀ q ∈ U.based, ∃ z, S.P[q]? = some z ∧ z.owner = .frame 0) ∧ (∀ l ∈ Φ, l < S.P.length) ∧ (U.bare = true → Baseless S)
 
 theorem Ground.Rooted.next {Φ : List Nat} {U : Ground Φ} {Θ : Contracts} {s s' : Shared} {b : Nat} {d : Demand Θ} {o : Obs} {w : Edge × Option LVal} (h : U.Rooted s.S) (hs : Succ b d s o w s') : U.Rooted s'.S :=
-  ⟨Nat.le_trans h.1 (succ_extends hs).len, fun q hq => let ⟨z, hz, hf⟩ := h.2.1 q hq; ⟨z, succ_framed hs hz hf, hf⟩, fun l hl => Nat.lt_of_lt_of_le (h.2.2 l hl) (succ_extends hs).len⟩
+  ⟨Nat.le_trans h.1 (succ_extends hs).len, fun q hq => let ⟨z, hz, hf⟩ := h.2.1 q hq; ⟨z, succ_framed hs hz hf, hf⟩, fun l hl => Nat.lt_of_lt_of_le (h.2.2.1 l hl) (succ_extends hs).len, fun e => (h.2.2.2 e).next hs⟩
 
 /-- The use `u` of a contract is the one that the data say: the same places, the same contents, and the same yielded authorities. -/
 structure Linked (kd : Kid) (r : Sense) (α : Nat → Nat) (u : TaskUse) : Prop where

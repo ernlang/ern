@@ -7,7 +7,7 @@ A tool for the code of a context that has neighbours: `Weft` says that the judgm
 
 * `Weave`, `weaving`: the context, what it owes at each prefix, the contracts of the tasks, the created contexts and the interference;
 * `Sure`: a fact on the history and the point, with its stability;
-* `Weft.op`, `Weft.launch`, `Weft.seq`, `Weft.cond`, `Weft.loop`, `Weft.block`, `Weft.exit`: the forms of a plan.
+* `Weft.op`, `Weft.launch`, `Weft.call`, `Weft.seq`, `Weft.cond`, `Weft.loop`, `Weft.block`, `Weft.exit`: the forms of a plan.
 
 This is a test module: no model module imports it.
 -/
@@ -126,6 +126,7 @@ def Frag (W : Weave Θ) : (Option Way → Bool) → Plan Θ Empty → Prop
   | A, .exit w o => o = none ∧ A (some w) = true
   | A, .edge _ p q => Frag W A p ∧ Frag W A q
   | A, .launch cl _ => A none = true ∧ ∃ f K, cl.fn = .code f ∧ W.tasks f = some K
+  | A, .call _ => A none = true
   | A, .register _ _ => A none = true
   | A, .scope d p => d.unit = none ∧ Frag W A p
   | _, _ => False
@@ -143,7 +144,7 @@ theorem Frag.atEdge {W : Weave Θ} {v : Option Way} : ∀ {p : Plan Θ Empty} {A
     split
     · exact h₁.atEdge
     · exact h₂.atEdge
-  | .skip, _, h | .exit _ _, _, h | .launch _ _, _, h | .register _ _, _, h => h
+  | .skip, _, h | .exit _ _, _, h | .launch _ _, _, h | .register _ _, _, h | .call _, _, h => h
 
 /-- The exits of a plan, each one with its fact. -/
 def outs (W : Weave Θ) (b : Bool) (ds : List Shelf) (A : Option Way → Bool) (Q : Option Way → Guise W) : Outs (weaving W) := fun w => if A w then some (under W b ds (Q w)) else none
@@ -253,6 +254,19 @@ theorem Weft.launch {cl : Call} {x : Option Nat} (H : Starting W m P cl x (Q non
   refine ⟨t, f, h₁, by rw [hcl]; rfl, hK, h₂, h₃, h₄, fun F hs hF => ?_⟩
   obtain ⟨g₁, g₂⟩ := h₅ F hs hF
   exact ⟨g₁, fun o w st' hd hs' hc => ⟨as, _, hL.extend, g₂ o w st' hd hs' hc⟩⟩
+
+/-- What a direct call needs (`CallOK`; B4.3; B4.4.2, phase 6), against the contract `K` of its function: the operands, the public condition of the O6, the precondition for some logical parameters, what the caller owes on each prefix of the callee, no `trap`, and the fact of the continuation from
+the relation of each outcome. -/
+def Calling (W : Weave Θ) (P : Guise W) (cl : Call) (K : Pact Θ Empty) (Q : Guise W) : Prop := ∀ as l pt, W.owed l → P.holds as l pt → ∃ t, cl.bound pt.env = some t ∧ (∃ f, cl.fn.target pt.env = some f ∧ W.pacts f = some K ∧ W.assoc f W.ctx t pt.st) ∧
+  Admits (Θ := Θ) K.sig W.ctx t pt.st ∧ ∃ lam, K.pre lam W.ctx t pt.st ∧ (∀ h s, Paced (W.rely W.ctx) pt.st h s → K.during lam W.ctx t pt.st h → W.owed (l ++ h)) ∧ (∀ h, ¬ K.halts lam W.ctx t pt.st h .trap) ∧
+    ∀ i h st', K.sig.Gives t st' i → K.post lam W.ctx t pt.st i h st' → K.Settles ⟨W.tasks, W.cast⟩ lam W.ctx t pt.st i h st' → Paced (W.rely W.ctx) pt.st h st' → W.owed (l ++ h) ∧ Q.holds as (l ++ h) ⟨pt.env, pt.pay, st'⟩
+
+/-- **A direct call beside other contexts** (B4.3; B7.1), against the public contract of its function only. -/
+theorem Weft.call {cl : Call} {K : Pact Θ Empty} (hK : Presented (weaving W) cl.fn K) (H : Calling W P cl K (Q none)) (hm : ∀ s, Minds W P (.call cl K.sig s)) : Weft W m b ds P (.call cl) Q := fun A hf => by
+  refine .call (B := under W b ds (Q none)) (O := []) (K := K) (kept _) (kept _) hK (outs_at hf) fun _ => ⟨fun L pt ⟨as, l, hL, ho, hp⟩ => ?_, fun s => let ⟨Rs, h⟩ := hm s; ⟨Rs, fun _ pt ⟨as, l, _, ho, hp⟩ => h as l pt ho hp⟩⟩
+  obtain ⟨t, h₁, h₂, h₃, lam, h₄, h₅, h₆, h₇⟩ := H as l pt ho hp
+  refine ⟨t, h₁, h₂, h₃, lam, h₄, fun h s hp' hd h' hm' => ?_, fun h hh => absurd hh (h₆ h), fun i h st' k₁ k₂ k₃ k₄ => ⟨as, l ++ h, hL.extend, h₇ i h st' k₁ k₂ k₃ k₄⟩⟩
+  rw [hL.extend.entered hm']; exact h₅ h s hp' hd
 
 /-! ### The scopes and the deferred actions (B2.2.1–2; B2.7; B2.8.1) -/
 

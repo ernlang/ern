@@ -190,7 +190,7 @@ theorem Errand.starts (hop : K.Opens F) (hen : K.Enlisted Φ (K.sense u.args u.b
   have hargs : u.args.bare K.sig = K.t.on (K.view u) := by
     refine hen.args.trans ?_
     exact hlow.agree (fun i hi => (onto_old hi).symm) (fun k hk => (onto_old hk).symm) rfl
-  refine ⟨rfl, ⟨fun _ _ => rfl, by rw [lA]; exact Nat.le_refl _⟩, by rw [Pat.quit_none]; exact hAm, fun k hk' hlf => ?_, fun x => ?_, fun e he => by rw [lA]; exact henv e he, fun _ _ => rfl, nofun, nofun, fun f hf => by cases hf; exact hstk, nofun, by show _ ≤ st.S.P.length; rw [hPl]; exact Nat.le_add_right .., nofun, fun l hl => by show l < st.S.P.length; rw [hPl]; exact Nat.lt_of_lt_of_le (hold l hl) (Nat.le_add_right ..)⟩
+  refine ⟨rfl, ⟨fun _ _ => rfl, by rw [lA]; exact Nat.le_refl _⟩, by rw [Pat.quit_none]; exact hAm, fun k hk' hlf => ?_, fun x => ?_, fun e he => by rw [lA]; exact henv e he, fun _ _ => rfl, nofun, nofun, fun f hf => by cases hf; exact hstk, nofun, by show _ ≤ st.S.P.length; rw [hPl]; exact Nat.le_add_right .., nofun, fun l hl => by show l < st.S.P.length; rw [hPl]; exact Nat.lt_of_lt_of_le (hold l hl) (Nat.le_add_right ..), nofun⟩
   · have hVk : ((K.start F).fills fun _ => false).getD k none = (K.start F).V.getD k none := (Pass.fills_at hk').trans (Pass.content_free nofun)
     rw [hVk]
     have : (K.start F).V.getD k none = _ := getD_range (by rw [← lP]; exact hk')

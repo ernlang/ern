@@ -191,7 +191,7 @@ theorem posted_starts {E : Front} {acts : List (ActDecl × Plan Θf Empty)} (hu 
     rw [hlen] at hk
     show ([InitSt.uninit] ++ List.replicate E.shape.length InitSt.uninit).getD k InitSt.uninit = InitSt.uninit
     rw [show [InitSt.uninit] ++ List.replicate E.shape.length InitSt.uninit = List.replicate (1 + E.shape.length) InitSt.uninit from List.replicate_append_replicate (n := 1), List.getD_eq_getElem?_getD, List.getElem?_replicate, ite_eq_left hk]; rfl
-  refine ⟨rfl, ⟨fun _ _ => rfl, by simp [Front.posting, Front.manned, Pat.extend, posted₀]; omega⟩, ?_, fun k hk hlf => ?_, fun x => ?_, fun e he => ?_, fun _ _ => rfl, nofun, fun _ => ⟨hC, rfl⟩, fun l hl => ?_, fun _ i j hij _ => hij, ⟨Nat.zero_le _, fun q hq => ?_, nofun⟩⟩
+  refine ⟨rfl, ⟨fun _ _ => rfl, by simp [Front.posting, Front.manned, Pat.extend, posted₀]; omega⟩, ?_, fun k hk hlf => ?_, fun x => ?_, fun e he => ?_, fun _ _ => rfl, nofun, fun _ => ⟨hC, rfl⟩, fun l hl => ?_, fun _ i j hij _ => hij, ⟨Nat.zero_le _, fun q hq => ?_, nofun, nofun⟩⟩
   · rw [Pat.quit_none]
     refine ⟨hH, fun i y n hi hy ya hh => ?_, fun k hk hne => ?_, fun o ho i hi => Nat.lt_of_lt_of_le ho hi.1, fun r _ _ => hD r, fun e => absurd (show false = true from e) nofun⟩
     · have := hs₂.2.1 i (lt_of_getElem? hy) hi y hy ya

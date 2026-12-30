@@ -455,7 +455,7 @@ theorem call_pops (hk : KInvCA s.S) (hs : Succ c (.exit : Demand Θf) s o w s') 
     | some x => simp only [Option.map_some, ite_eq_right (Ne.symm hb)]; split <;> rfl
 
 /-- **After the O7 of a direct call the caller has its pattern again** (S1 §73; B4.6.1, step 5), with what the callee has left, beside the other contexts. -/
-theorem Among.returned (h : Among q α π κ s c) (hr : q.returns₁ p ia) (hκ : ∀ (i n : Nat) (y : Authority), q.A[i]? = some y → y.active = true → y.holder = .frame (n + 2) → κ n ≠ c) (hs : Succ c (.exit : Demand Θf) s o w s') (hu : IdsBound s'.S) :
+theorem Among.returned (h : Among q α π κ s c) (hr : q.returns₁ p ia) (hκ : ∀ (i n : Nat) (y : Authority), q.A[i]? = some y → y.active = true → y.holder = .frame (n + 2) → κ n ≠ c) (hs : Succ c (.exit : Demand Θf) s o w s') :
     Among p (fun j => α (ia.getD j 0)) π κ s' c ∧ (∀ k < p.P.length, isLeaf p.P k → s'.V (π k) = s.V (π k)) := by
   obtain ⟨⟨hn, hsolo, he, hps, hpn, hle⟩, ⟨hs₁, hs₂⟩, hch, hrows, hcov, hdeps, hlo⟩ := hr
   have hk := h.here.kernel
@@ -727,7 +727,17 @@ theorem Among.returned (h : Among q α π κ s c) (hr : q.returns₁ p ia) (hκ 
           · exact lent hj.2 (Nat.le_of_not_lt hxe) (hap _ (inn hj.2 (Nat.le_of_not_lt hxe)) e) }
   have hown : ∀ k < p.P.length, p.s.pframe k = some 1 := fun k hk₀ => by
     obtain ⟨y, -, -, e₃⟩ := site k hk₀; exact pframe_iff.2 (.frame (s := p.s) e₃ rfl)
-  refine ⟨⟨⟨hfit, hk', hL.trans h.here.lib, by rw [htop]; exact SC.mem_frames.2 ⟨c, by rw [hstk']; exact .head _⟩, fun e => (by rw [hps] at e; cases e), storedInv_preserved hk h.here.stored.2 h.here.stored.1 hs, ⟨fun x hx l hl => by rw [hP]; exact h.here.pinned.1 x (hpnn ▸ hx) l hl, fun e => (by rw [hps] at e; cases e)⟩, fun r _ => hu.deps r⟩, fun j y n _ hy ya hh => ?_, fun k hk₀ hne => absurd (hown k hk₀) hne, fun o ho => absurd (show o < 0 from he ▸ ho) (Nat.not_lt_zero _), fun r hr hur => ?_, fun e => (by rw [hpn] at e; cases e)⟩, fun k hk₀ _ => hV _ fun _ _ e => farq hk₀ ((hf.framed_role (hlen hk₀)).1 (pframe_iff.1 e))⟩
+  refine ⟨⟨⟨hfit, hk', hL.trans h.here.lib, by rw [htop]; exact SC.mem_frames.2 ⟨c, by rw [hstk']; exact .head _⟩, fun e => (by rw [hps] at e; cases e), storedInv_preserved hk h.here.stored.2 h.here.stored.1 hs, ⟨fun x hx l hl => by rw [hP]; exact h.here.pinned.1 x (hpnn ▸ hx) l hl, fun e => (by rw [hps] at e; cases e)⟩, fun r hr x hx => ?_⟩, fun j y n _ hy ya hh => ?_, fun k hk₀ hne => absurd (hown k hk₀) hne, fun o ho => absurd (show o < 0 from he ▸ ho) (Nat.not_lt_zero _), fun r hr hur => ?_, fun e => (by rw [hpn] at e; cases e)⟩, fun k hk₀ _ => hV _ fun _ _ e => farq hk₀ ((hf.framed_role (hlen hk₀)).1 (pframe_iff.1 e))⟩
+  · rw [hD] at hx
+    obtain ⟨x₀, hx₀, rfl⟩ := List.mem_map.1 hx
+    have hlt := h.here.known r (hP ▸ hr) x₀ hx₀
+    rw [(exit_facts hk hs hstk).2.2.2.2.2.1]
+    cases hfs : firstSurv (s.S.view c) (s.S.view c).F.tail (x₀ :: (s.S.view c).ancs x₀) with
+    | none => exact hlt
+    | some x₁ =>
+      rcases List.mem_cons.1 (firstSurv_some hfs).1 with e | hm
+      · rw [e]; exact hlt
+      · exact Nat.lt_trans (chain_lt hm) hlt
   · have hj := lt_of_getElem? hy
     obtain ⟨z, hz⟩ : ∃ z, q.A[ia.getD j 0]? = some z := ⟨_, List.getElem?_eq_getElem (hch j hj).1⟩
     obtain ⟨⟨m₁, -, -⟩, m₄⟩ := hrows j hj y hy z hz

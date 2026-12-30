@@ -320,6 +320,8 @@ import Ern.Corpus.ControlFlowFreight
 import Ern.Corpus.ControlFlowGleaned
 import Ern.Corpus.ControlFlowGlobal
 import Ern.Corpus.ControlFlowGranted
+import Ern.Corpus.ControlFlowHandled
+import Ern.Corpus.ControlFlowHandles
 import Ern.Corpus.ControlFlowHanging
 import Ern.Corpus.ControlFlowHeard
 import Ern.Corpus.ControlFlowHidden
@@ -424,6 +426,7 @@ import Ern.Corpus.ControlFlowUses
 import Ern.Corpus.ControlFlowVeiled
 import Ern.Corpus.ControlFlowVerdict
 import Ern.Corpus.ControlFlowViewing
+import Ern.Corpus.ControlFlowVisited
 import Ern.Corpus.ControlFlowWoven
 import Ern.Corpus.ControlFlowYard
 import Ern.Corpus.DataStack

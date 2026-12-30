@@ -623,7 +623,7 @@ theorem Kid.lends.dry {s : Shared} {V : Content} {env : Env} {pay : Option LVal}
   have hk : KInvCA s.S := hH.kernel
   obtain ⟨B, hB⟩ : ∃ B, s.S.stk U.ctx = (s.S.view U.ctx).top :: B := running_stack hk hH.live
   have hsrcs : (F.moves (t.on ⟨α, r.q, r.v⟩)).map (·.2.1) = (t.loads kd.K.sig).map r.q := by rw [moves_loads hs, loads_on]
-  refine launch_dry hF (by rw [hs]; exact boards_on l₁) hk (by rw [hB]; nofun) h.grown.2.2 (fun v hv => ?_) (by rw [hsrcs]; exact hsn) fun q hq hm => ?_
+  refine launch_dry hF (by rw [hs]; exact boards_on l₁) hk (by rw [hB]; nofun) h.grown.2.2.1 (fun v hv => ?_) (by rw [hsrcs]; exact hsn) fun q hq hm => ?_
   · have : v.2.1 ∈ (t.loads kd.K.sig).map r.q := by rw [← hsrcs]; exact List.mem_map_of_mem hv
     obtain ⟨k, hk', e⟩ := List.mem_map.1 this
     rw [← e]; exact ⟨(hsrc k hk').1, fun hF => htl.2.2.2.1 k hk' ((hT k).1 hF)⟩
@@ -734,7 +734,7 @@ theorem Loom.send_sound {m : Mach} {hT : Tends W G U r} {R' : Pass} {cl : Call} 
         have hen : K.Enlisted Φ (K.sense (t.on ⟨α, r.q, r.v⟩) pt.st) U.ctx (t.on ⟨α, r.q, r.v⟩) pt.st := by
           have h := hof.enlisted hfi hle hst hV.valid hG hν fun e he => (let ⟨n₁, n₂, n₃⟩ := htl.2.2.2.2.2 e he; ⟨n₁, (congrArg r.q n₃).trans (hT.known.near _ _ n₂)⟩)
           have h : K.flat.Enlisted [] (K.sense (t.on ⟨α, r.q, r.v⟩) (pt.st.over V)) U.ctx (t.on ⟨α, r.q, r.v⟩) (pt.st.over V) := h
-          refine (hsen ▸ h).raw hV hsa ⟨fun k hk' => ?_, hst.grown.2.2⟩ htl.2.1 fun i hi => ?_
+          refine (hsen ▸ h).raw hV hsa ⟨fun k hk' => ?_, hst.grown.2.2.1⟩ htl.2.1 fun i hi => ?_
           · rw [← hsen, sQ k hk', hT.flags]; exact htl.1 k hk'
           · obtain ⟨g, hg, e, -⟩ := h.loads.2.2 i hi
             rw [← e]; exact hgf g hg
