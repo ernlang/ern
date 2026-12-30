@@ -361,9 +361,15 @@ theorem main_event {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop
     exact this _ hk hp
   exact ⟨by rw [graph_ctx hx hk, hev], (Realization.event_role e _ hx hk).trans (by rw [hev])⟩
 
-/-- **The projection of a finite history satisfies the inherited correspondence** (B7.23–25; B8.3; S2 C26–C28, C32, C47): K1–K4 in both directions, for the run of its public steps and for any `rf` and `mo`. -/
-theorem corresponds (h : Unfolding H s) (hfin : ∀ i, N ≤ i → H i = none) {K : StepEvents (ρ.chronicle H).Ev} (hK : Depicts ρ H N K) (rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop) :
-    Corresponds (ρ.graph H rf mo) (publicState H s N) ((publics H N).map (·.2)) K := by
+/-- **The conditions of the inherited correspondence that go from the steps to the events** (B7.23–25; B8.3; S2 C26–C28, C32, C47), for the first entries of any history, with the graph of the whole one: the context and the order of the events of the steps, and the roles of the lifecycle. -/
+theorem corresponds_prefix (h : Unfolding H s) {K : StepEvents (ρ.chronicle H).Ev} (hK : Depicts ρ H N K) (rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop) {lbls : List Label} (hl : lbls = (publics H N).map (·.2)) :
+    (∀ i (h : i < lbls.length) e, K.ev i = some e → (ρ.graph H rf mo).ctx e = lbls[i].requester) ∧ (∀ i j e, K.ev i = some e → K.ev j = some e → i = j) ∧
+      (∀ i j (hi : i < lbls.length) (hj : j < lbls.length) a b, i < j → lbls[i].requester = lbls[j].requester → K.ev i = some a → K.ev j = some b → (ρ.graph H rf mo).po a b) ∧
+      (∀ s' c, ConcurrencyModel.Creates (publicState H s N) lbls s' c → ∀ e, K.ev s' = some e → (ρ.graph H rf mo).sync? e = some (.spawn c)) ∧
+      (∀ c x, K.start c = some x → (ρ.graph H rf mo).ctx x = c ∧ (ρ.graph H rf mo).sync? x = some (.start c) ∧ ∀ j (h : j < lbls.length) d, lbls[j].requester = c → K.ev j = some d → (ρ.graph H rf mo).po x d) ∧
+      (∀ c x, K.complete c = some x → (ρ.graph H rf mo).ctx x = c ∧ (ρ.graph H rf mo).sync? x = some (.complete c) ∧ ∀ j (h : j < lbls.length) d, lbls[j].requester = c → K.ev j = some d → (ρ.graph H rf mo).po d x) ∧
+      ∀ q (h : q < lbls.length) c d e, lbls[q] = .join c d → K.ev q = some e → (ρ.graph H rf mo).sync? e = some (.join d) := by
+  subst hl
   -- the event of the `k`-th public step
   have at_ : ∀ {k e}, K.ev k = some e → ∃ hk : k < (publics H N).length, e.1 = (publics H N)[k].1 ∧ ∃ c d o w, H e.1 = some (.done c d o (s e.1) (s (e.1 + 1))) ∧ Succ c d (s e.1) o w (s (e.1 + 1)) ∧ labels (s e.1) c d o = [(publics H N)[k].2] ∧ (publics H N)[k].2.requester = c ∧
       e.2.1 = (ρ.beat c (s e.1) (s (e.1 + 1)) d o).before.length ∧ (ρ.graph H rf mo).ctx e = c ∧ (ρ.graph H rf mo).sync? e = (ρ.beat c (s e.1) (s (e.1 + 1)) d o).main.role? ∧ publicState H s N k = (s e.1).kern := fun {k e} he => by
@@ -375,24 +381,7 @@ theorem corresponds (h : Unfolding H s) (hfin : ∀ i, N ≤ i → H i = none) {
     rw [← h₁] at hx hs hl h₂ hst
     exact ⟨hk, h₁, c, d, o, w, hx, hs, (public_label hl).1, (public_label hl).2.1, h₂, (main_event hx h₂).1, (main_event hx h₂).2, hst⟩
   have lab : ∀ {k} (hk : k < ((publics H N).map (·.2)).length), ((publics H N).map (·.2))[k] = ((publics H N)[k]'(by simpa using hk)).2 := fun hk => List.getElem_map _
-  -- the event of a public step of an entry
-  have of_ : ∀ {e : (ρ.chronicle H).Ev} {c d o} {l : Label}, H e.1 = some (.done c d o (s e.1) (s (e.1 + 1))) → l ∈ labels (s e.1) c d o → e.2.1 = (ρ.beat c (s e.1) (s (e.1 + 1)) d o).before.length → ∃ k, ∃ hk : k < (publics H N).length, (publics H N)[k] = (e.1, l) ∧ K.ev k = some e := fun {e c d o l} hx hl hp => by
-    have hN : e.1 < N := Nat.lt_of_not_le fun hle => by rw [hfin _ hle] at hx; cases hx
-    obtain ⟨k, hk, e'⟩ := publics_index hN hx hl
-    exact ⟨k, hk, e', (hK.ev k e).2 ⟨_, List.getElem?_eq_getElem hk, by rw [e'], c, d, o, _, _, by rw [e']; exact hx, hp⟩⟩
-  have launchOf : ∀ {st : Shared} {c ps sh vs o}, Label.Launches (launchLabel c ps (sh.at st.S.P.length) (boards st.S vs)) ∧ launchLabel c ps (sh.at st.S.P.length) (boards st.S vs) ∈ labels st c (.launch ps sh vs : Demand Θ) o := fun {st c ps sh vs o} =>
-    ⟨by cases boards st.S vs with
-      | nil => exact .inl ⟨_, _, _, rfl⟩
-      | cons => exact .inr ⟨_, _, _, _, rfl⟩, .head _⟩
-  -- a creation that a role shows
-  have creation : ∀ {e : (ρ.chronicle H).Ev} {c n ps sh vs o}, H e.1 = some (.done c (.launch ps sh vs) o (s e.1) (s (e.1 + 1))) → n = (s e.1).S.C.length → ∃ k, ConcurrencyModel.Creates (publicState H s N) ((publics H N).map (·.2)) k n ∧ (e.2.1 = (ρ.beat c (s e.1) (s (e.1 + 1)) (.launch ps sh vs) o).before.length → K.ev k = some e) := fun {e c n ps sh vs o} hx hn => by
-    have hN : e.1 < N := Nat.lt_of_not_le fun hle => by rw [hfin _ hle] at hx; cases hx
-    have hL := launchOf (st := s e.1) (c := c) (ps := ps) (sh := sh) (vs := vs) (o := o)
-    obtain ⟨k, hk, e'⟩ := publics_index hN hx hL.2
-    refine ⟨k, ⟨by simpa using hk, by rw [lab (by simpa using hk)]; rw [e']; exact hL.1, ?_⟩, fun hp => (hK.ev k e).2 ⟨_, List.getElem?_eq_getElem hk, by rw [e'], c, _, o, _, _, by rw [e']; exact hx, hp⟩⟩
-    rw [publicState_at hk, e']; exact hn
-  have hbare : ∀ e, (ρ.graph H rf mo).sync? e = ((ρ.chronicle H).bare ρ.bytes).sync? e := fun _ => rfl
-  refine ⟨fun k hk e he => ?_, fun i j e hi hj => ?_, fun i j hi hj a b hij hreq ha hb => ?_, fun k n hc e he => ?_, fun c x hx => ?_, fun c x hx => ?_, fun q hq c n e hl he => ?_, fun e n hr => ?_, fun e n hr => ?_, fun e n hr => ?_, fun e n hr => ?_⟩
+  refine ⟨fun k hk e he => ?_, fun i j e hi hj => ?_, fun i j hi hj a b hij hreq ha hb => ?_, fun k n hc e he => ?_, fun c x hx => ?_, fun c x hx => ?_, fun q hq c n e hl he => ?_⟩
   · obtain ⟨_, -, c, d, o, w, -, -, -, hreq, -, hctx, -⟩ := at_ he
     rw [hctx, lab hk, hreq]
   · obtain ⟨hki, h₁, -⟩ := at_ hi
@@ -441,6 +430,29 @@ theorem corresponds (h : Unfolding H s) (hfin : ∀ i, N ≤ i → H i = none) {
     rw [lab hq] at hl
     obtain rfl := (public_label (d := d₁) (l := (publics H N)[q].2) (by rw [hlab]; exact .head _)).2.2.2.1 c n hl
     exact hr₁
+
+/-- **The projection of a finite history satisfies the inherited correspondence** (B7.23–25; B8.3; S2 C26–C28, C32, C47): K1–K4 in both directions, for the run of its public steps and for any `rf` and `mo`. -/
+theorem corresponds (h : Unfolding H s) (hfin : ∀ i, N ≤ i → H i = none) {K : StepEvents (ρ.chronicle H).Ev} (hK : Depicts ρ H N K) (rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop) :
+    Corresponds (ρ.graph H rf mo) (publicState H s N) ((publics H N).map (·.2)) K := by
+  obtain ⟨g₁, g₂, g₃, g₄, g₅, g₆, g₇⟩ := corresponds_prefix h hK rf mo rfl
+  have lab : ∀ {k} (hk : k < ((publics H N).map (·.2)).length), ((publics H N).map (·.2))[k] = ((publics H N)[k]'(by simpa using hk)).2 := fun hk => List.getElem_map _
+  -- the event of a public step of an entry
+  have of_ : ∀ {e : (ρ.chronicle H).Ev} {c d o} {l : Label}, H e.1 = some (.done c d o (s e.1) (s (e.1 + 1))) → l ∈ labels (s e.1) c d o → e.2.1 = (ρ.beat c (s e.1) (s (e.1 + 1)) d o).before.length → ∃ k, ∃ hk : k < (publics H N).length, (publics H N)[k] = (e.1, l) ∧ K.ev k = some e := fun {e c d o l} hx hl hp => by
+    have hN : e.1 < N := Nat.lt_of_not_le fun hle => by rw [hfin _ hle] at hx; cases hx
+    obtain ⟨k, hk, e'⟩ := publics_index hN hx hl
+    exact ⟨k, hk, e', (hK.ev k e).2 ⟨_, List.getElem?_eq_getElem hk, by rw [e'], c, d, o, _, _, by rw [e']; exact hx, hp⟩⟩
+  have launchOf : ∀ {st : Shared} {c ps sh vs o}, Label.Launches (launchLabel c ps (sh.at st.S.P.length) (boards st.S vs)) ∧ launchLabel c ps (sh.at st.S.P.length) (boards st.S vs) ∈ labels st c (.launch ps sh vs : Demand Θ) o := fun {st c ps sh vs o} =>
+    ⟨by cases boards st.S vs with
+      | nil => exact .inl ⟨_, _, _, rfl⟩
+      | cons => exact .inr ⟨_, _, _, _, rfl⟩, .head _⟩
+  -- a creation that a role shows
+  have creation : ∀ {e : (ρ.chronicle H).Ev} {c n ps sh vs o}, H e.1 = some (.done c (.launch ps sh vs) o (s e.1) (s (e.1 + 1))) → n = (s e.1).S.C.length → ∃ k, ConcurrencyModel.Creates (publicState H s N) ((publics H N).map (·.2)) k n ∧ (e.2.1 = (ρ.beat c (s e.1) (s (e.1 + 1)) (.launch ps sh vs) o).before.length → K.ev k = some e) := fun {e c n ps sh vs o} hx hn => by
+    have hN : e.1 < N := Nat.lt_of_not_le fun hle => by rw [hfin _ hle] at hx; cases hx
+    have hL := launchOf (st := s e.1) (c := c) (ps := ps) (sh := sh) (vs := vs) (o := o)
+    obtain ⟨k, hk, e'⟩ := publics_index hN hx hL.2
+    refine ⟨k, ⟨by simpa using hk, by rw [lab (by simpa using hk)]; rw [e']; exact hL.1, ?_⟩, fun hp => (hK.ev k e).2 ⟨_, List.getElem?_eq_getElem hk, by rw [e'], c, _, o, _, _, by rw [e']; exact hx, hp⟩⟩
+    rw [publicState_at hk, e']; exact hn
+  refine ⟨g₁, g₂, g₃, g₄, g₅, g₆, g₇, fun e n hr => ?_, fun e n hr => ?_, fun e n hr => ?_, fun e n hr => ?_⟩
   · obtain ⟨c', d, o, w, hx', hs, ⟨ps, sh, vs, rfl, ⟨e', hp⟩ | ⟨e', -⟩⟩ | ⟨-, e', -⟩ | ⟨_, -, e', -⟩⟩ := role_at h hr <;> cases e'
     obtain ⟨k, hc, hev⟩ := creation hx' rfl
     exact ⟨k, hc, hev hp⟩
