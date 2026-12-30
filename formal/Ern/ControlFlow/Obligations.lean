@@ -83,7 +83,7 @@ The compatibility boundary (B8.6) has no target: `asleep_keeps`, `asleep_pin`, `
 
 ## What stays open, by receiver
 
-* **This specification.** The computation of the calls. The programs outside of `Fragment`, which no rule refuses: in a created context, a creation, an O15, an O8, the registration of a lock and the read of a pointer field; after the first creation, an O8 and the registration of a lock; a transfer of an `Atomic` or `Synchronized` leaf, or such a leaf in a fresh place. Outside of `Single` only, so for the projection: a place with several `Atomic` leaves. Families of contexts without a static bound: no accepted program here has one (EX-14). The acceptance of a program with an extension head. A general frame property of the calls.
+* **This specification.** The computation of the calls. The programs outside of `Fragment`, which no rule refuses: in a created context, a creation, an O15, an O8, the registration of a lock and the read of a pointer field; after the first creation, an O8 and the registration of a lock; a transfer of an `Atomic` or `Synchronized` leaf, or such a leaf in a fresh place. Outside of `Single` only, so for the projection: a place with several `Atomic` leaves. Families of contexts without a static bound: no accepted program here has one (EX-14). The acceptance of a program with an extension head (`Ext`), with the contracts of Specifications 8 and 10. A general frame property of the calls.
   OB-C09 beyond the one passing convention that is represented, a private construction and one publication (`Raising`): another convention, and the interruption of a wait. Two operations that one global stop interrupts at once. A definition of `PC`, `ObservedEffectsCovered` and `ValidityCorr`. The wording of `IF-02` for a request in its declared failure class.
 * **Specification 4**, with 5 to 7, 9 and 10 where an entry says so. The types, the content of `EndAdmissible` and of `Discharges`, the eligibility (OB-C07), the elaboration. EX-03, EX-04, EX-22.
 * **Specifications 4 and 10.** The libraries: `issue`; EX-16 and EX-23; a protocol of a `Synchronized` leaf without exclusion; the enforcement of the interface of a mutex (OB-C08).
@@ -264,8 +264,8 @@ rejection, a safety of events, an independence of two steps, or the justificatio
 * `ContentPres`: the fields `content` and `kernel` of `LocalObligations`; see `B1-R02`.
 * `H3-Cover`: `typed_covered`, for the whole of `Exec_type(P)`, by `stepped`, which holds from any configuration. The inclusion of `Exec_val(P)`: `valued`, a statement of its own that no other step uses.
 * `GraphCover`: `covered`, for the raw machine, without any value.
-* `EventSafe`: `safe_events`, on the whole of `Exec_type(P)`, for the producing history and for each source, by `meets`, `translated` and the links of the history. No execution is removed by a property to prove, and `VCoherent` is not used. The inherited `SafeConcurrentTrace`: `projects`, on the domain `Single`, where each step has one representative.
-* `VCoherent`: `adequate`, after `safe_events`, for the ordinary contents, with `ContentCoherent`.
+* `EventSafe`: `safe_events`, on the whole of `Exec_type(P)`, for the producing history and for each source, by the lemmas under `meets` and `translated` (`Records.meeting`, `Enacted.conveyed`) and the links of the history. No execution is removed by a property to prove, and `VCoherent` is not used. The inherited `SafeConcurrentTrace`: `projects`, on the domain `Single`, where each step has one representative.
+* `VCoherent`: `adequate`, for the ordinary contents, with `ContentCoherent`. It rests on the same links as `safe_events` (`Enacted.conveyed`, `Enacted.lives`), and not on its conclusion.
 * The composition: `composes`; with the projection, `composes_projected`; with the contents, `composes_contents` and `composes_values`.
 * Generic `NoUncoveredAt`, `IdsBound`: see `B1-R02` and `B1-R03`; `Accepted.local` has the second one.
 * The renaming duties of P26. **Stated**: `Alpha` for the names, the registration sites and the scopes of a source (`designate_ren`, `judge_ren`); `Renamed` for the identities of two executions, with `Renamed.step`, `Renamed.stops` and `Renamed.run`, from the configurations where a second context has existed. The part of A117 that is used: `displaces`,
@@ -320,7 +320,7 @@ legality of a later O13, the progress, or the completion of a closing. Premises:
 `structured_order`, `loop_order`, `closed_at_landing`, `frame_coherent`, `unit_stable`, `body_closed`, `run_order_in`. On an accepted plan, with the premises of the
 line L5 of B3.12.1: the control stays at a node of the plan whose roles have the identities of the state (`carried_run`, `prefix_names`), and
 no closing requests an illegal operation (`judged_run`); on an accepted program with calls, the same without a name for each node (`accepted_run`).
-With several contexts: `Accepted.landed`, the six conclusions at the first landing of each closing. Rest: the forms of `Ext`, Specification 10; `structured_order` for a source with calls, whose elaboration is owed by Specifications 4 and 12.
+With several contexts: `Accepted.landed`, the six conclusions at the first landing of each closing. Rest: the forms of `Ext`, this specification, with the contracts of Specifications 8 and 10; `structured_order` for a source with calls, whose elaboration is owed by Specifications 4 and 12.
 
 ## `B2-R02` (receivers B3, B4, B8 and the realization): provider and capacity
 
