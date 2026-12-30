@@ -275,6 +275,7 @@ import Ern.Corpus.ControlFlowConservative
 import Ern.Corpus.ControlFlowContent
 import Ern.Corpus.ControlFlowContracted
 import Ern.Corpus.ControlFlowContrasts
+import Ern.Corpus.ControlFlowCountRuns
 import Ern.Corpus.ControlFlowCounted
 import Ern.Corpus.ControlFlowCounter
 import Ern.Corpus.ControlFlowCounting

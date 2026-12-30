@@ -8,7 +8,7 @@ import Ern.Corpus.ControlFlowHeard
 
 What an execution of a corpus program gives to the conditions on its events (B7.23–30; S2 C34, C44–C47, C51.2(f)), decided on the list of its operations.
 
-* `Linked`: the two orders between contexts that a program has by its creations and its awaitings (B7.26, B7.27): from the creator, up to the creation, to the created context; from a context that has ended to who has observed its end. `Linked.hb`: they are in `hb`, in the graph;
+* `Linked`: the three orders between contexts that a program has by its creations, its awaitings and its locks (B7.26–28): from the creator, up to the creation, to the created context; from a context that has ended to who has observed its end; from a context, up to a release, to the next holder. `Linked.hb`: they are in `hb`, in the graph where each read takes the last store;
 * `Losses`, `Lives`, `Contacts`, `Sources`: what is decided on the operations: each loss that a later access of another context needs is linked to it; the birth and the end of a leaf are linked to the accesses of the other contexts; the events in conflict are linked; each atomic load reads the last store before it;
 * `conforming`: then the graph where each read takes the last store before it corresponds to the history, is consistent, has a finite causal past, and satisfies `HandoffOrdered`, `LifetimeOrdered` and `LifecycleOK`.
 
@@ -22,15 +22,120 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.Concurrency
 section
 variable {Θ : Contracts} {H : Nat → Option (Happening Θ)} {s : Nat → Shared} {ρ : Realization Θ} {N : Nat}
 
-/-- **An order between two contexts that the program gives** (B7.26, B7.27): each event of `c` up to the entry `i` comes before each event of `d` from the entry `j` on. Either `c` has created `d` at the entry `i` or later, or `c` has ended and `d` has observed it at the entry `j` or before. -/
-def Linked (H : Nat → Option (Happening Θ)) (s : Nat → Shared) (c i d j : Nat) : Prop := (∃ i₀ ps sh vs o, i ≤ i₀ ∧ H i₀ = some (.done c (.launch ps sh vs) o (s i₀) (s (i₀ + 1))) ∧ d = (s i₀).S.C.length) ∨
-  ∃ t q o o', q ≤ j ∧ H t = some (.done c .finish o (s t) (s (t + 1))) ∧ H q = some (.done d (.join c) o' (s q) (s (q + 1)))
+/-! ## The units that the events reach -/
 
-theorem Linked.hb (h : Unfolding H s) {c i d j : Nat} (hl : Linked H s c i d j) {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop} {a b : (ρ.chronicle H).Ev} (ha : (ρ.graph H rf mo).ctx a = c) (hi : a.1 ≤ i) (hb : (ρ.graph H rf mo).ctx b = d) (hj : j ≤ b.1) :
+/-- The atomic unit that an event modifies, with the value that it leaves; and the one that it reads, with the value that it finds (S2 C31, C38, C42). -/
+def writesUnit (Θ : Contracts) : Trait → Option (Nat × Nat)
+  | .store l _ v | .update l _ _ v => some (l, v)
+  | .write l v => if AtomicLeaf Θ.ks l then some (l, v) else none
+  | _ => none
+
+def readsUnit (Θ : Contracts) : Trait → Option (Nat × Nat)
+  | .load l _ v | .update l _ v _ => some (l, v)
+  | .read l v => if AtomicLeaf Θ.ks l then some (l, v) else none
+  | _ => none
+
+/-- The events of an entry. -/
+def eventsAt (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (i : Nat) : List Trait := ((H i).elim [] ρ.events).map (·.2)
+
+/-- What the attributes of an event say of the units (S2 C31, C38, C42). -/
+theorem mark_units {E : Type} {G : Graph E Nat Nat Nat Nat} {e : E} {t : Trait} (h : (G.ev e).attrs = ρ.mark t) : (∀ u, G.ModOn e u ↔ ∃ v, writesUnit Θ t = some (u, v)) ∧ (∀ u v, writesUnit Θ t = some (u, v) → G.valW e = some v) ∧
+    (∀ u, G.ReadOn e u ↔ ∃ v, readsUnit Θ t = some (u, v)) ∧ ∀ u v, readsUnit Θ t = some (u, v) → G.valR e = some v := by
+  unfold Graph.ModOn Graph.ReadOn Graph.valW Graph.valR Graph.Reads Graph.Writes Graph.kind? Graph.unitOf Graph.acc?
+  rw [h]
+  cases t with
+  | read l v | write l v =>
+    unfold Realization.mark writesUnit readsUnit
+    by_cases ha : AtomicLeaf Θ.ks l <;> simp [ha, Kind.Reads, Kind.Writes, UKind.kind]
+  | load | store | update => simp [Realization.mark, writesUnit, readsUnit, Kind.Reads, Kind.Writes, UKind.kind]
+  | _ => simp [Realization.mark, writesUnit, readsUnit]
+
+theorem eventsAt_some {i : Nat} {x : Happening Θ} (hx : H i = some x) : eventsAt ρ H i = (ρ.events x).map (·.2) := by unfold eventsAt; rw [hx]; rfl
+
+/-! ## The orders between two contexts -/
+
+/-- **The release of `c` at the entry `t` is the one that the acquisition of `d` at the entry `q` reads** (B7.28; S2 C48, C49): they are on one controller, that nothing modifies between them, with the orders of a publication. -/
+def Handed (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) (c t d q : Nat) : Prop := (ReleaseOrder ρ.orders.rel ∧ AcquireOrder ρ.orders.acq) ∧ t < q ∧ ∃ u m m' g sh o o', H t = some (.done c (.mutex (.unlock m g)) o (s t) (s (t + 1))) ∧ H q = some (.done d (.mutex (.acquire m' sh)) o' (s q) (s (q + 1))) ∧
+  controllerAt Θ.L (s t).S m.2 = some u ∧ controllerAt Θ.L (s q).S m'.2 = some u ∧ ∀ k, t < k → k < q → ∀ x ∈ eventsAt ρ H k, ∀ v, writesUnit Θ x ≠ some (u, v)
+
+/-- **An order between two contexts that the program gives** (B7.26–28): each event of `c` up to the entry `i` comes before each event of `d` from the entry `j` on. Either `c` has created `d` at the entry `i` or later; or `c` has ended and `d` has observed it at the entry `j` or before; or `c` has released a lock at the entry `i` or later, and `d` has acquired it from this release at the entry `j` or before. -/
+def Linked (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) (c i d j : Nat) : Prop := (∃ i₀ ps sh vs o, i ≤ i₀ ∧ H i₀ = some (.done c (.launch ps sh vs) o (s i₀) (s (i₀ + 1))) ∧ d = (s i₀).S.C.length) ∨
+  (∃ t q o o', q ≤ j ∧ H t = some (.done c .finish o (s t) (s (t + 1))) ∧ H q = some (.done d (.join c) o' (s q) (s (q + 1)))) ∨ ∃ t q, i ≤ t ∧ q ≤ j ∧ Handed ρ H s c t d q
+
+/-- Each read of a unit takes the last modification before it (S2 C31). -/
+def Late (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (rf : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop) : Prop :=
+  ∀ w r, (ρ.chronicle H).Before w r → (∃ u, ((ρ.chronicle H).bare ρ.bytes).ModOn w u ∧ ((ρ.chronicle H).bare ρ.bytes).ReadOn r u ∧ ∀ x, (ρ.chronicle H).Before w x → (ρ.chronicle H).Before x r → ¬ ((ρ.chronicle H).bare ρ.bytes).ModOn x u) → rf w r
+
+theorem Handed.hb {c t d q : Nat} (hh : Handed ρ H s c t d q) {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop} (hrf : Late ρ H rf) {a b : (ρ.chronicle H).Ev} (ha : (ρ.graph H rf mo).ctx a = c) (hi : a.1 ≤ t) (hb : (ρ.graph H rf mo).ctx b = d) (hj : q ≤ b.1) :
     (ρ.graph H rf mo).HB a b := by
-  rcases hl with ⟨i₀, ps, sh, vs, o, hle, hx, rfl⟩ | ⟨t, q, o, o', hle, ht, hq⟩
+  obtain ⟨⟨hrel, hacq⟩, hlt, u, m, m', g, sh, o, o', ht, hq, hu, hu', hno⟩ := hh
+  -- the events of the two operations
+  have e₁ : ρ.events (.done c (.mutex (.unlock m g)) o (s t) (s (t + 1))) = [(c, .marker), (c, .store u ρ.orders.rel ρ.free)] := by simp [Realization.events, Realization.beat, hu, Beat.all, Demand.fresh]
+  have e₂ : ρ.events (.done d (.mutex (.acquire m' sh)) o' (s q) (s (q + 1))) = [(d, .update u ρ.orders.acq ρ.free ρ.busy), (d, .marker)] := by simp [Realization.events, Realization.beat, hu', Beat.all, Demand.fresh]
+  -- an event, by its trait
+  have at_ : ∀ e : (ρ.chronicle H).Ev, ∃ x, H e.1 = some x ∧ ∃ hk : e.2.1 < (ρ.events x).length, (((ρ.chronicle H).bare ρ.bytes).ev e).attrs = ρ.mark ((ρ.events x)[e.2.1]).2 := fun e => by
+    obtain ⟨x, hx, hk, he⟩ := Realization.event e
+    exact ⟨x, hx, hk, congrArg Event.attrs he⟩
+  have hk₁ : 1 < (ρ.events (.done c (.mutex (.unlock m g)) o (s t) (s (t + 1)))).length := by rw [e₁]; exact Nat.lt_succ_self 1
+  let x : (ρ.chronicle H).Ev := produced ht 1 hk₁
+  -- in each entry, the access is at one position
+  have first : ∀ p : (ρ.chronicle H).Ev, p.1 = t → (∃ a, ((ρ.chronicle H).graph ρ.bytes rf mo).acc? p = some a) → p = x := fun p hp ⟨a, ha⟩ => by
+    obtain ⟨y, hy, hk, hm⟩ := at_ p
+    rw [hp] at hy; cases ht.symm.trans hy
+    refine ev_ext hp ?_
+    show p.2.1 = 1
+    have hlen : p.2.1 < 2 := by have := hk; rw [e₁] at this; exact this
+    rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hlen) with h0 | h1
+    · exfalso
+      have h0 : p.2.1 = 0 := by omega
+      simp only [e₁, h0] at hm
+      unfold Graph.acc? at ha
+      rw [show (((ρ.chronicle H).graph ρ.bytes rf mo).ev p).attrs = _ from hm] at ha
+      cases ha
+    · exact h1
+  have second : ∀ r : (ρ.chronicle H).Ev, r.1 = q → (∃ a, ((ρ.chronicle H).graph ρ.bytes rf mo).acc? r = some a) → r.2.1 = 0 ∧ (((ρ.chronicle H).bare ρ.bytes).ev r).attrs = ρ.mark (.update u ρ.orders.acq ρ.free ρ.busy) := fun r hr ⟨a, ha⟩ => by
+    obtain ⟨y, hy, hk, hm⟩ := at_ r
+    rw [hr] at hy; cases hq.symm.trans hy
+    have hlen : r.2.1 < 2 := by have := hk; rw [e₂] at this; exact this
+    rcases Nat.eq_zero_or_pos r.2.1 with h0 | h1
+    · simp only [e₂, h0] at hm; exact ⟨h0, hm⟩
+    · exfalso
+      have h1 : r.2.1 = 1 := by omega
+      simp only [e₂, h1] at hm
+      unfold Graph.acc? at ha
+      rw [show (((ρ.chronicle H).graph ρ.bytes rf mo).ev r).attrs = _ from hm] at ha
+      cases ha
+  refine hb_disposed (x := x) (d := .mutex (.unlock m g)) (ord := ρ.orders.rel) (m := m.2) (m' := m'.2) (v' := m'.1) ht (.inl ⟨m.1, g, rfl, rfl⟩) hrel hq hacq hu hu' (fun p hp hacc => .inl (first p hp ⟨_, hacc⟩).symm) (fun r hr hacc => hrf x r (.inl (by rw [hr]; exact hlt)) ⟨u, ?_, ?_, fun y hxy hyr hy => ?_⟩) ha hi hb hj
+  · obtain ⟨y, hy, hk, hm⟩ := at_ x
+    cases ht.symm.trans hy
+    simp only [show x.2.1 = 1 from rfl, e₁] at hm
+    exact ((mark_units hm).1 u).2 ⟨_, rfl⟩
+  · exact ((mark_units (second r hr ⟨_, hacc⟩).2).2.2.1 u).2 ⟨_, rfl⟩
+  · -- nothing modifies the controller in between
+    obtain ⟨z, hz, hk, hm⟩ := at_ y
+    obtain ⟨v, hv⟩ := ((mark_units hm).1 u).1 hy
+    have hr0 := (second r hr ⟨_, hacc⟩).1
+    have hty : t ≤ y.1 := hxy.elim Nat.le_of_lt fun h => Nat.le_of_eq h.1
+    have hyq : y.1 ≤ q := hr ▸ hyr.elim Nat.le_of_lt fun h => Nat.le_of_eq h.1
+    rcases Nat.lt_or_eq_of_le hty with h₁ | h₁
+    · rcases Nat.lt_or_eq_of_le hyq with h₂ | h₂
+      · exact hno y.1 h₁ h₂ _ (by unfold eventsAt; rw [hz]; exact List.mem_map_of_mem (List.getElem_mem hk)) v hv
+      · rcases hyr with h' | ⟨-, h'⟩
+        · rw [hr] at h'; omega
+        · rw [hr0] at h'; exact absurd h' (Nat.not_lt_zero _)
+    · rcases hxy with h' | ⟨-, h'⟩
+      · exact absurd h' (by rw [show x.1 = t from rfl, h₁]; exact Nat.lt_irrefl _)
+      · rw [← h₁] at hz; cases ht.symm.trans hz
+        have : y.2.1 < 2 := by have := hk; rw [e₁] at this; exact this
+        have h' : 1 < y.2.1 := h'
+        omega
+
+theorem Linked.hb (h : Unfolding H s) {c i d j : Nat} (hl : Linked ρ H s c i d j) {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop} (hrf : Late ρ H rf) {a b : (ρ.chronicle H).Ev} (ha : (ρ.graph H rf mo).ctx a = c) (hi : a.1 ≤ i) (hb : (ρ.graph H rf mo).ctx b = d) (hj : j ≤ b.1) :
+    (ρ.graph H rf mo).HB a b := by
+  rcases hl with ⟨i₀, ps, sh, vs, o, hle, hx, rfl⟩ | ⟨t, q, o, o', hle, ht, hq⟩ | ⟨t, q, h₁, h₂, hh⟩
   · exact hb_launch h hx ha (Nat.le_trans hi hle) hb
   · exact hb_complete h ht hq ha hb (Nat.le_trans hle hj)
+  · exact hh.hb hrf ha (Nat.le_trans hi h₁) hb (Nat.le_trans h₂ hj)
 
 /-- The accesses of an operation in the sense of the classification (S2 C30), each with the mode that it uses. -/
 def touched (R : CtlOrders) : Happening Θ → List (Nat × Mode)
@@ -49,11 +154,11 @@ def actor : Happening Θ → Nat
   | .done c _ _ _ _ | .tried c _ _ _ | .begun c _ _ _ _ _ => c
 
 /-- **Each loss that a later access of another context needs is linked to it** (S2 C44–C46). -/
-def Losses (R : CtlOrders) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) : Prop := ∀ i j x y, H i = some x → H j = some y → i < j → actor x ≠ actor y → ∀ p ∈ touched R y, Losing p.1 p.2 x → Linked H s (actor x) i (actor y) j
+def Losses (ρ : Realization Θ) (R : CtlOrders) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) : Prop := ∀ i j x y, H i = some x → H j = some y → i < j → actor x ≠ actor y → ∀ p ∈ touched R y, Losing p.1 p.2 x → Linked ρ H s (actor x) i (actor y) j
 
 /-- **The birth of a leaf is linked to the accesses of the other contexts, and these to its end** (S2 C51). -/
 def Lives (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) : Prop := ∀ i j x y, H i = some x → H j = some y → i < j → ∀ e ∈ ρ.events x, ∀ e' ∈ ρ.events y, e.1 ≠ e'.1 →
-  (∀ l, e.2 = .begins l → e'.2.leaf = some l → Linked H s e.1 i e'.1 j) ∧ ∀ l, e'.2 = .ends l → e.2.leaf = some l → Linked H s e.1 i e'.1 j
+  (∀ l, e.2 = .begins l → e'.2.leaf = some l → Linked ρ H s e.1 i e'.1 j) ∧ ∀ l, e'.2 = .ends l → e.2.leaf = some l → Linked ρ H s e.1 i e'.1 j
 
 /-- The leaf that an event writes, if it does; and if its access is not atomic (S2 C30, C33). -/
 def Writing : Trait → Prop
@@ -67,10 +172,10 @@ def Plain : Trait → Prop
 def Contact (t t' : Trait) : Prop := (∃ l, t.leaf = some l ∧ t'.leaf = some l) ∧ (Writing t ∨ Writing t') ∧ (Plain t ∨ Plain t')
 
 /-- **Each two events of two contexts that are in conflict are linked**, the copies of the constructions included (B7.26, B7.27; S2 C33, C47). -/
-def Contacts (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) : Prop := ∀ i j x y, H i = some x → H j = some y → i < j → ∀ e ∈ ρ.events x, ∀ e' ∈ ρ.events y, e.1 ≠ e'.1 → Contact e.2 e'.2 → Linked H s e.1 i e'.1 j
+def Contacts (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) : Prop := ∀ i j x y, H i = some x → H j = some y → i < j → ∀ e ∈ ρ.events x, ∀ e' ∈ ρ.events y, e.1 ≠ e'.1 → Contact e.2 e'.2 → Linked ρ H s e.1 i e'.1 j
 
 /-- **The handoffs of the history are ordered** (S2 C44–C46, C51.2(f)): the loss that a pair in conflict asks for comes before the later access. -/
-theorem Losses.handoff {statics : Statics} {R : CtlOrders} (hl : Losses R H s) (h : Unfolding H s) (hst : StaticsOK statics) (h₀ : (s 0).kern = (SC.ofS3 (S3.init statics), [], [])) {K : StepEvents (ρ.chronicle H).Ev} (hK : Depicts ρ H N K) {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop} :
+theorem Losses.handoff {statics : Statics} {R : CtlOrders} (hl : Losses ρ R H s) (h : Unfolding H s) (hst : StaticsOK statics) (h₀ : (s 0).kern = (SC.ofS3 (S3.init statics), [], [])) {K : StepEvents (ρ.chronicle H).Ev} (hK : Depicts ρ H N K) {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop} (hrf : Late ρ H rf) :
     HandoffOrdered Θ.ks Θ.L R (publicState H s N) ((publics H N).map (·.2)) (ρ.graph H rf mo) K := by
   refine handoff_ordered h hst h₀ hK R fun i j r x y b d hp hrj hctx hf hb hd => ?_
   -- a public step, its entry and its event
@@ -102,7 +207,7 @@ theorem Losses.handoff {statics : Statics} {R : CtlOrders} (hl : Losses R H s) (
   have hinc := hinc r hir (Nat.le_refl _)
   rw [← hctx, k₁, m₁] at hinc
   rw [← hctx, k₁, n₁] at hno
-  exact (hl _ _ _ _ hx₁ hx₂ hlt hne _ hmem ⟨hinc, hno⟩).hb h g₁ (Nat.le_refl _) g₂ (Nat.le_refl _)
+  exact (hl _ _ _ _ hx₁ hx₂ hlt hne _ hmem ⟨hinc, hno⟩).hb h hrf g₁ (Nat.le_refl _) g₂ (Nat.le_refl _)
 
 /-- The events of an entry are of its context, but for the first event of a created one. -/
 theorem actor_of {z : Happening Θ} {e : Nat × Trait} (he : e ∈ ρ.events z) (h : ∀ n, e.2 ≠ .role (.start n)) : e.1 = actor z := by
@@ -114,7 +219,7 @@ theorem actor_of {z : Happening Θ} {e : Nat × Trait} (he : e ∈ ρ.events z) 
   | tried | begun => obtain ⟨_, -, rfl⟩ := List.mem_map.1 he; rfl
 
 /-- **Two events in conflict of two contexts are ordered** (S2 C33). -/
-theorem Contacts.ordered (hl : Contacts ρ H s) (h : Unfolding H s) {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop} {a b : (ρ.chronicle H).Ev} {t t' : Trait} (ha : traitAt ρ H a = some t) (hb : traitAt ρ H b = some t') (hc : Contact t t')
+theorem Contacts.ordered (hl : Contacts ρ H s) (h : Unfolding H s) {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop} (hrf : Late ρ H rf) {a b : (ρ.chronicle H).Ev} {t t' : Trait} (ha : traitAt ρ H a = some t) (hb : traitAt ρ H b = some t') (hc : Contact t t')
     (hne : (ρ.graph H rf mo).ctx a ≠ (ρ.graph H rf mo).ctx b) (hlt : (ρ.chronicle H).Before a b) : (ρ.graph H rf mo).HB a b := by
   obtain ⟨x, hx, hk, he⟩ := Realization.event a
   obtain ⟨y, hy, hk', he'⟩ := Realization.event b
@@ -126,7 +231,7 @@ theorem Contacts.ordered (hl : Contacts ρ H s) (h : Unfolding H s) {rf mo : (ρ
   have hb : ((ρ.events y)[b.2.1]).2 = t' := Option.some.inj hb
   obtain ⟨⟨l, hl₁, hl₂⟩, -⟩ := id hc
   rcases hlt with hlt | ⟨heq, -⟩
-  · exact (hl _ _ _ _ hx hy hlt _ (List.getElem_mem hk) _ (List.getElem_mem hk') (by rw [← hca, ← hcb]; exact hne) (by rw [ha, hb]; exact hc)).hb h hca (Nat.le_refl _) hcb (Nat.le_refl _)
+  · exact (hl _ _ _ _ hx hy hlt _ (List.getElem_mem hk) _ (List.getElem_mem hk') (by rw [← hca, ← hcb]; exact hne) (by rw [ha, hb]; exact hc)).hb h hrf hca (Nat.le_refl _) hcb (Nat.le_refl _)
   · rw [← heq] at hy; cases hx.symm.trans hy
     refine absurd ?_ hne
     have e₁ := actor_of (List.getElem_mem hk) fun n e => (by rw [ha] at e; rw [e] at hl₁; cases hl₁)
@@ -134,7 +239,7 @@ theorem Contacts.ordered (hl : Contacts ρ H s) (h : Unfolding H s) {rf mo : (ρ
     rw [hca, hcb, e₁, e₂]
 
 /-- **The storage is ordered with its lives** (S2 C51.2(f); B7.28), if nothing is attempted. -/
-theorem Lives.ordered (hl : Lives ρ H s) (h : Unfolding H s) (hn : ∀ i c d v st, H i ≠ some (.tried c d v st)) {lbls : List Label} {K : StepEvents (ρ.chronicle H).Ev} {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop} :
+theorem Lives.ordered (hl : Lives ρ H s) (h : Unfolding H s) (hn : ∀ i c d v st, H i ≠ some (.tried c d v st)) {lbls : List Label} {K : StepEvents (ρ.chronicle H).Ev} {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop} (hrf : Late ρ H rf) :
     LifetimeOrdered (ρ.graph H rf mo) (storageOf ρ H lbls (ρ.graph H rf mo) K) := by
   refine lifetime_ordered h (fun i c d v st hx => absurd hx (hn i c d v st)) fun a v l t ha htl hne => ?_
   obtain ⟨x, hx, hk, he⟩ := Realization.event a
@@ -154,28 +259,17 @@ theorem Lives.ordered (hl : Lives ρ H s) (h : Unfolding H s) (hn : ∀ i c d v 
   · intro hv hb
     have hv : ((ρ.events y)[v.2.1]).2 = .begins l := Option.some.inj hv
     rcases hb with hlt | ⟨heq, -⟩
-    · exact ((hl _ _ _ _ hy hx hlt _ (List.getElem_mem hk') _ (List.getElem_mem hk) (Ne.symm hne)).1 l hv (by rw [ha]; exact htl)).hb h hcv (Nat.le_refl _) hca (Nat.le_refl _)
+    · exact ((hl _ _ _ _ hy hx hlt _ (List.getElem_mem hk') _ (List.getElem_mem hk) (Ne.symm hne)).1 l hv (by rw [ha]; exact htl)).hb h hrf hcv (Nat.le_refl _) hca (Nat.le_refl _)
     · rw [heq] at hy; cases hx.symm.trans hy
       exact absurd (one hk hk' ⟨l, by rw [ha]; exact htl⟩ ⟨l, .inl hv⟩) hne
   · intro hv hb
     have hv : ((ρ.events y)[v.2.1]).2 = .ends l := Option.some.inj hv
     rcases hb with hlt | ⟨heq, -⟩
-    · exact ((hl _ _ _ _ hx hy hlt _ (List.getElem_mem hk) _ (List.getElem_mem hk') hne).2 l hv (by rw [ha]; exact htl)).hb h hca (Nat.le_refl _) hcv (Nat.le_refl _)
+    · exact ((hl _ _ _ _ hx hy hlt _ (List.getElem_mem hk) _ (List.getElem_mem hk') hne).2 l hv (by rw [ha]; exact htl)).hb h hrf hca (Nat.le_refl _) hcv (Nat.le_refl _)
     · rw [← heq] at hy; cases hx.symm.trans hy
       exact absurd (one hk hk' ⟨l, by rw [ha]; exact htl⟩ ⟨l, .inr hv⟩) hne
 
 /-! ## The sources of the atomic reads -/
-
-/-- The atomic unit that an event modifies, with the value that it leaves; and the one that it reads, with the value that it finds (S2 C31, C38, C42). -/
-def writesUnit (Θ : Contracts) : Trait → Option (Nat × Nat)
-  | .store l _ v | .update l _ _ v => some (l, v)
-  | .write l v => if AtomicLeaf Θ.ks l then some (l, v) else none
-  | _ => none
-
-def readsUnit (Θ : Contracts) : Trait → Option (Nat × Nat)
-  | .load l _ v | .update l _ v _ => some (l, v)
-  | .read l v => if AtomicLeaf Θ.ks l then some (l, v) else none
-  | _ => none
 
 /-- The last value of each unit, after one more event. -/
 def leaves (Θ : Contracts) (f : Nat → Option Nat) (t : Trait) : Nat → Option Nat := match writesUnit Θ t with
@@ -186,9 +280,6 @@ def leaves (Θ : Contracts) (f : Nat → Option Nat) (t : Trait) : Nat → Optio
 def Fed (Θ : Contracts) (f : Nat → Option Nat) : List Trait → Prop
   | [] => True
   | t :: ts => (∀ p ∈ readsUnit Θ t, f p.1 = some p.2) ∧ Fed Θ (leaves Θ f t) ts
-
-/-- The events of an entry. -/
-def eventsAt (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (i : Nat) : List Trait := ((H i).elim [] ρ.events).map (·.2)
 
 /-- The last value of each unit before the entry `i`. -/
 def heldTo (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) : Nat → Nat → Option Nat
@@ -259,20 +350,6 @@ theorem held_source : ∀ i k, k ≤ (eventsAt ρ H i).length → Comes ρ H i k
     have := (ih _ (Nat.le_refl _)).entry
     rwa [List.take_length] at this
 
-/-- What the attributes of an event say of the units (S2 C31, C38, C42). -/
-theorem mark_units {E : Type} {G : Graph E Nat Nat Nat Nat} {e : E} {t : Trait} (h : (G.ev e).attrs = ρ.mark t) : (∀ u, G.ModOn e u ↔ ∃ v, writesUnit Θ t = some (u, v)) ∧ (∀ u v, writesUnit Θ t = some (u, v) → G.valW e = some v) ∧
-    (∀ u, G.ReadOn e u ↔ ∃ v, readsUnit Θ t = some (u, v)) ∧ ∀ u v, readsUnit Θ t = some (u, v) → G.valR e = some v := by
-  unfold Graph.ModOn Graph.ReadOn Graph.valW Graph.valR Graph.Reads Graph.Writes Graph.kind? Graph.unitOf Graph.acc?
-  rw [h]
-  cases t with
-  | read l v | write l v =>
-    unfold Realization.mark writesUnit readsUnit
-    by_cases ha : AtomicLeaf Θ.ks l <;> simp [ha, Kind.Reads, Kind.Writes, UKind.kind]
-  | load | store | update => simp [Realization.mark, writesUnit, readsUnit, Kind.Reads, Kind.Writes, UKind.kind]
-  | _ => simp [Realization.mark, writesUnit, readsUnit]
-
-theorem eventsAt_some {i : Nat} {x : Happening Θ} (hx : H i = some x) : eventsAt ρ H i = (ρ.events x).map (·.2) := by unfold eventsAt; rw [hx]; rfl
-
 /-- The lifecycle edges go forward, and each atomic load has its source. -/
 theorem Sources.sound (hs : Sources ρ H) (h : Unfolding H s) : (ρ.chronicle H).Sound ρ.bytes := by
   refine h.sound fun r u hr => ?_
@@ -310,11 +387,12 @@ def Conforms (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s : Nat 
   ∀ a b t t', traitAt ρ H a = some t → traitAt ρ H b = some t' → Contact t t' → ((ρ.chronicle H).last ρ.bytes).ctx a ≠ ((ρ.chronicle H).last ρ.bytes).ctx b → (ρ.chronicle H).Before a b → ((ρ.chronicle H).last ρ.bytes).HB a b
 
 /-- **The conditions of the operations give those of the events.** -/
-theorem conforming {statics : Statics} (h : Unfolding H s) (hst : StaticsOK statics) (h₀ : (s 0).kern = (SC.ofS3 (S3.init statics), [], [])) (hfin : ∀ i, N ≤ i → H i = none) (hn : ∀ i c d v st, H i ≠ some (.tried c d v st)) (h₁ : Losses ρ.orders H s) (h₂ : Lives ρ H s) (h₄ : Contacts ρ H s) (h₃ : Sources ρ H) : Conforms ρ H s N := by
+theorem conforming {statics : Statics} (h : Unfolding H s) (hst : StaticsOK statics) (h₀ : (s 0).kern = (SC.ofS3 (S3.init statics), [], [])) (hfin : ∀ i, N ≤ i → H i = none) (hn : ∀ i c d v st, H i ≠ some (.tried c d v st)) (h₁ : Losses ρ ρ.orders H s) (h₂ : Lives ρ H s) (h₄ : Contacts ρ H s) (h₃ : Sources ρ H) : Conforms ρ H s N := by
   obtain ⟨K, hK⟩ := depicted h ρ N
   have hc := corresponds (rf := fun w r => (ρ.chronicle H).Before w r ∧ ∃ u, ((ρ.chronicle H).bare ρ.bytes).ModOn w u ∧ ((ρ.chronicle H).bare ρ.bytes).ReadOn r u ∧ ∀ x, (ρ.chronicle H).Before w x → (ρ.chronicle H).Before x r → ¬ ((ρ.chronicle H).bare ρ.bytes).ModOn x u)
     (mo := fun a b => (ρ.chronicle H).Before a b ∧ ∃ u, ((ρ.chronicle H).bare ρ.bytes).ModOn a u ∧ ((ρ.chronicle H).bare ρ.bytes).ModOn b u) h hfin hK
-  exact ⟨K, hK, h₃.consistent h, hc, h₁.handoff h hst h₀ hK, h₂.ordered h hn, hc.lifecycle, fun _ _ _ _ ha hb hc hne hlt => h₄.ordered h ha hb hc hne hlt⟩
+  have hrf : Late ρ H ((ρ.chronicle H).last ρ.bytes).rf := fun _ _ h₁ h₂ => ⟨h₁, h₂⟩
+  exact ⟨K, hK, h₃.consistent h, hc, h₁.handoff h hst h₀ hK hrf, h₂.ordered h hn hrf, hc.lifecycle, fun _ _ _ _ ha hb hc hne hlt => h₄.ordered h hrf ha hb hc hne hlt⟩
 
 end
 

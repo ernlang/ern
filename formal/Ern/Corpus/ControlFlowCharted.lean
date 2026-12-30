@@ -1,4 +1,5 @@
 import Ern.Corpus.ControlFlowConforming
+import Ern.Corpus.ControlFlowRegistered
 
 /-!
 # Control flow corpus: the graph of a schedule, by computation (test module)
@@ -69,16 +70,28 @@ def awaits (ys : List (Nat × Happening Θ)) : List (Nat × Nat × Nat) := ys.fi
   | .done d (.join c) _ _ _ => some (p.1, c, d)
   | _ => none
 
-/-- The computed form of `Linked`. -/
-def LinkedIn (ms : List (Nat × Nat × Nat)) (fs : List Nat) (js : List (Nat × Nat × Nat)) (c i d j : Nat) : Prop := (∃ e ∈ ms, i ≤ e.1 ∧ e.2.1 = c ∧ e.2.2 = d) ∨ (c ∈ fs ∧ ∃ e ∈ js, e.1 ≤ j ∧ e.2.1 = c ∧ e.2.2 = d)
+/-- The first operation of the list that modifies the unit `u`. -/
+def nextOn (ρ : Realization Θ) (u : Nat) (ys : List (Nat × Happening Θ)) : Option (Nat × Happening Θ) := ys.find? fun y => (ρ.events y.2).any fun e => (writesUnit Θ e.2).any fun p => decide (p.1 = u)
 
-instance (ms : List (Nat × Nat × Nat)) (fs : List Nat) (js : List (Nat × Nat × Nat)) (c i d j : Nat) : Decidable (LinkedIn ms fs js c i d j) := by unfold LinkedIn; infer_instance
+/-- The releases of the list that an acquisition reads, each with its place, its context, the place of the acquisition and the next holder. -/
+def hands (ρ : Realization Θ) : List (Nat × Happening Θ) → List (Nat × Nat × Nat × Nat)
+  | [] => []
+  | x :: ys => (match x.2 with
+    | .done c (.mutex (.unlock m _)) _ st _ => (controllerAt Θ.L st.S m.2).toList.flatMap fun u => match nextOn ρ u ys with
+      | some (q, .done d (.mutex (.acquire m' _)) _ st₁ _) => if controllerAt Θ.L st₁.S m'.2 = some u then [(x.1, c, q, d)] else []
+      | _ => []
+    | _ => []) ++ hands ρ ys
+
+/-- The computed form of `Linked`. -/
+def LinkedIn (ms : List (Nat × Nat × Nat)) (fs : List Nat) (js : List (Nat × Nat × Nat)) (hs : List (Nat × Nat × Nat × Nat)) (c i d j : Nat) : Prop := (∃ e ∈ ms, i ≤ e.1 ∧ e.2.1 = c ∧ e.2.2 = d) ∨ (c ∈ fs ∧ ∃ e ∈ js, e.1 ≤ j ∧ e.2.1 = c ∧ e.2.2 = d) ∨ ∃ e ∈ hs, i ≤ e.1 ∧ e.2.1 = c ∧ e.2.2.1 ≤ j ∧ e.2.2.2 = d
+
+instance (ms : List (Nat × Nat × Nat)) (fs : List Nat) (js : List (Nat × Nat × Nat)) (hs : List (Nat × Nat × Nat × Nat)) (c i d j : Nat) : Decidable (LinkedIn ms fs js hs c i d j) := by unfold LinkedIn; infer_instance
 
 /-- **The conditions on two operations**, the first one before the second one. -/
-def Orderly (ms : List (Nat × Nat × Nat)) (fs : List Nat) (js : List (Nat × Nat × Nat)) (i : Nat) (a : Line Θ) (j : Nat) (b : Line Θ) : Prop := (a.who = b.who ∨ ∀ p ∈ b.uses, LinkedIn ms fs js a.who i b.who j ∨ ¬ Losing p.1 p.2 a.op) ∧
-  ∀ e ∈ a.tags, ∀ e' ∈ b.tags, ¬ (e.1 ≠ e'.1 ∧ e.2.2 = e'.2.2 ∧ Needy e.2.1 e'.2.1) ∨ LinkedIn ms fs js e.1 i e'.1 j
+def Orderly (ms : List (Nat × Nat × Nat)) (fs : List Nat) (js : List (Nat × Nat × Nat)) (hs : List (Nat × Nat × Nat × Nat)) (i : Nat) (a : Line Θ) (j : Nat) (b : Line Θ) : Prop := (a.who = b.who ∨ ∀ p ∈ b.uses, LinkedIn ms fs js hs a.who i b.who j ∨ ¬ Losing p.1 p.2 a.op) ∧
+  ∀ e ∈ a.tags, ∀ e' ∈ b.tags, ¬ (e.1 ≠ e'.1 ∧ e.2.2 = e'.2.2 ∧ Needy e.2.1 e'.2.1) ∨ LinkedIn ms fs js hs e.1 i e'.1 j
 
-instance (ms : List (Nat × Nat × Nat)) (fs : List Nat) (js : List (Nat × Nat × Nat)) (i : Nat) (a : Line Θ) (j : Nat) (b : Line Θ) : Decidable (Orderly ms fs js i a j b) := by unfold Orderly; infer_instance
+instance (ms : List (Nat × Nat × Nat)) (fs : List Nat) (js : List (Nat × Nat × Nat)) (hs : List (Nat × Nat × Nat × Nat)) (i : Nat) (a : Line Θ) (j : Nat) (b : Line Θ) : Decidable (Orderly ms fs js hs i a j b) := by unfold Orderly; infer_instance
 
 section
 variable {A : Type} (R : Nat → A → Nat → A → Prop)
@@ -169,8 +182,72 @@ theorem FedIn.sources (hl : Lists ys H) (h : FedIn ρ (fun _ => none) ys) : Sour
           rw [hhz, hez]; exact hf.2
   exact fun i => key ys 0 (fun i x _ => hl.mem i x) hl.sorted (fun _ _ => Nat.zero_le _) h i (Nat.zero_le _)
 
-theorem linked_of (hl : Lists ys H) (h : Unfolding H s) {c i d j : Nat} (hk : LinkedIn (makes ys) (finishers ys) (awaits ys) c i d j) : Linked H s c i d j := by
-  rcases hk with ⟨e, he, h₁, rfl, rfl⟩ | ⟨hc, e, he, h₁, rfl, rfl⟩
+/-- In a sorted list, what is before the first element with `p` does not have it. -/
+theorem first_found {A : Type} {p : Nat × A → Bool} : ∀ {l : List (Nat × A)}, (l.Pairwise fun a b => a.1 < b.1) → ∀ {x : Nat × A}, l.find? p = some x → ∀ {y : Nat × A}, y ∈ l → y.1 < x.1 → ¬ p y = true
+  | [], _, _, h, _, _, _ => by cases h
+  | z :: l, hs, x, h, y, hy, hlt => fun hp => by
+    obtain ⟨hs₁, hs₂⟩ := List.pairwise_cons.1 hs
+    by_cases hz : p z = true
+    · rw [List.find?_cons_of_pos hz] at h; cases h
+      rcases List.mem_cons.1 hy with e | hy
+      · rw [e] at hlt; exact Nat.lt_irrefl _ hlt
+      · exact Nat.lt_asymm hlt (hs₁ y hy)
+    · rw [List.find?_cons_of_neg hz] at h
+      rcases List.mem_cons.1 hy with e | hy
+      · exact hz (e ▸ hp)
+      · exact first_found hs₂ h hy hlt hp
+
+/-- Each handoff of the list is one of the history. -/
+theorem hands_of (hord : ReleaseOrder ρ.orders.rel ∧ AcquireOrder ρ.orders.acq) (hl : Lists ys H) (h : Unfolding H s) {e : Nat × Nat × Nat × Nat} (he : e ∈ hands ρ ys) : Handed ρ H s e.2.1 e.1 e.2.2.2 e.2.2.1 := by
+  -- from the release on, the list is `zs`, whose operations are all those that follow
+  have key : ∀ (zs : List (Nat × Happening Θ)), (zs.Pairwise fun a b => a.1 < b.1) → (∀ z ∈ zs, z ∈ ys) → (∀ y ∈ ys, ∀ z ∈ zs, z.1 ≤ y.1 → y ∈ zs) → e ∈ hands ρ zs → Handed ρ H s e.2.1 e.1 e.2.2.2 e.2.2.1 := by
+    intro zs
+    induction zs with
+    | nil => exact fun _ _ _ h => by cases h
+    | cons x zs ih =>
+      intro hs hsub hall he
+      obtain ⟨hs₁, hs₂⟩ := List.pairwise_cons.1 hs
+      rcases List.mem_append.1 he with he | he
+      · split at he
+        · rename_i c m g o st st' hx
+          obtain ⟨u, hu, he⟩ := List.mem_flatMap.1 he
+          have hu := Option.mem_toList.1 hu
+          split at he
+          · rename_i q d m' sh o' st₁ st₁' hq
+            split at he
+            · rename_i hu'
+              cases List.mem_singleton.1 he
+              have hqm := List.mem_of_find?_eq_some hq
+              have ht := hx ▸ (hl.mem x.1 x.2).2 (hsub x (.head _))
+              have hq' := (hl.mem q _).2 (hsub _ (.tail _ hqm))
+              obtain ⟨rfl, rfl, -⟩ := h.done _ _ _ _ _ _ ht
+              obtain ⟨rfl, rfl, -⟩ := h.done _ _ _ _ _ _ hq'
+              refine ⟨hord, hs₁ _ hqm, u, m, m', g, sh, o, o', ht, hq', hu, hu', fun k h₁ h₂ t ht' v hw => ?_⟩
+              -- an operation in between is before the first one that modifies the controller
+              cases hk : H k with
+              | none => unfold eventsAt at ht'; rw [hk] at ht'; cases ht'
+              | some z =>
+                have hkm : (k, z) ∈ zs := by
+                  have := hall (k, z) ((hl.mem k z).1 hk) x (.head _) (Nat.le_of_lt h₁)
+                  rcases List.mem_cons.1 this with e | h
+                  · rw [← e] at h₁; exact absurd h₁ (Nat.lt_irrefl _)
+                  · exact h
+                rw [eventsAt_some hk] at ht'
+                obtain ⟨ev, hev, rfl⟩ := List.mem_map.1 ht'
+                have := first_found hs₂ hq hkm h₂
+                refine this (List.any_eq_true.2 ⟨ev, hev, ?_⟩)
+                rw [hw]; simp
+            · cases he
+          · cases he
+        · cases he
+      · exact ih hs₂ (fun z hz => hsub z (.tail _ hz)) (fun y hy z hz hle => by
+          rcases List.mem_cons.1 (hall y hy z (.tail _ hz) hle) with e | h
+          · subst e; exact absurd (hs₁ z hz) (Nat.not_lt.2 hle)
+          · exact h) he
+  exact key ys hl.sorted (fun _ h => h) (fun _ hy _ _ _ => hy) he
+
+theorem linked_of (hord : ReleaseOrder ρ.orders.rel ∧ AcquireOrder ρ.orders.acq) (hl : Lists ys H) (h : Unfolding H s) {c i d j : Nat} (hk : LinkedIn (makes ys) (finishers ys) (awaits ys) (hands ρ ys) c i d j) : Linked ρ H s c i d j := by
+  rcases hk with ⟨e, he, h₁, rfl, rfl⟩ | ⟨hc, e, he, h₁, rfl, rfl⟩ | ⟨e, he, h₁, rfl, h₂, rfl⟩
   · obtain ⟨p, hp, hm⟩ := List.mem_filterMap.1 he
     split at hm
     · rename_i c ps sh vs o st st' hx
@@ -191,21 +268,22 @@ theorem linked_of (hl : Lists ys H) (h : Unfolding H s) {c i d j : Nat} (hk : Li
         cases hm'
         have := hx ▸ (hl.mem p.1 p.2).2 hp
         obtain ⟨rfl, rfl, -⟩ := h.done _ _ _ _ _ _ this
-        exact .inr ⟨p'.1, p.1, o, o', h₁, ht, this⟩
+        exact .inr (.inl ⟨p'.1, p.1, o, o', h₁, ht, this⟩)
       · cases hm
     · cases hm'
+  · exact .inr (.inr ⟨e.1, e.2.2.1, h₁, h₂, hands_of hord hl h he⟩)
 
 /-- **The computed conditions give those of the history.** -/
-theorem orderly_of (hl : Lists ys H) (h : Unfolding H s) (hf : Follow (Orderly (makes ys) (finishers ys) (awaits ys)) (ys.map fun p => (p.1, lineOf ρ p.2))) : Losses ρ.orders H s ∧ Lives ρ H s ∧ Contacts ρ H s := by
-  have at_ : ∀ {i j : Nat} {x y : Happening Θ}, H i = some x → H j = some y → i < j → Orderly (makes ys) (finishers ys) (awaits ys) i (lineOf ρ x) j (lineOf ρ y) := fun {i j x y} hx hy hlt =>
+theorem orderly_of (hord : ReleaseOrder ρ.orders.rel ∧ AcquireOrder ρ.orders.acq) (hl : Lists ys H) (h : Unfolding H s) (hf : Follow (Orderly (makes ys) (finishers ys) (awaits ys) (hands ρ ys)) (ys.map fun p => (p.1, lineOf ρ p.2))) : Losses ρ ρ.orders H s ∧ Lives ρ H s ∧ Contacts ρ H s := by
+  have at_ : ∀ {i j : Nat} {x y : Happening Θ}, H i = some x → H j = some y → i < j → Orderly (makes ys) (finishers ys) (awaits ys) (hands ρ ys) i (lineOf ρ x) j (lineOf ρ y) := fun {i j x y} hx hy hlt =>
     hf.at (List.pairwise_map.2 hl.sorted) _ (List.mem_map_of_mem ((hl.mem i x).1 hx)) _ (List.mem_map_of_mem ((hl.mem j y).1 hy)) hlt
   refine ⟨fun i j x y hx hy hlt hne p hp hls => ?_, fun i j x y hx hy hlt e he e' he' hne => ?_, fun i j x y hx hy hlt e he e' he' hne hc => ?_⟩
-  · exact linked_of hl h (((((at_ hx hy hlt).1.resolve_left hne) p hp)).resolve_right fun hn => hn hls)
+  · exact linked_of hord hl h (((((at_ hx hy hlt).1.resolve_left hne) p hp)).resolve_right fun hn => hn hls)
   · have key := (at_ hx hy hlt).2 _ (List.mem_map_of_mem he) _ (List.mem_map_of_mem he')
-    exact ⟨fun l h₁ h₂ => linked_of hl h (key.resolve_left fun hn => hn ⟨hne, by rw [(tag_leaf h₂).1, h₁]; rfl, .inl ⟨by rw [h₁]; rfl, (tag_leaf h₂).2⟩⟩),
-      fun l h₁ h₂ => linked_of hl h (key.resolve_left fun hn => hn ⟨hne, by rw [(tag_leaf h₂).1, h₁]; rfl, .inr (.inl ⟨(tag_leaf h₂).2, by rw [h₁]; rfl⟩)⟩)⟩
+    exact ⟨fun l h₁ h₂ => linked_of hord hl h (key.resolve_left fun hn => hn ⟨hne, by rw [(tag_leaf h₂).1, h₁]; rfl, .inl ⟨by rw [h₁]; rfl, (tag_leaf h₂).2⟩⟩),
+      fun l h₁ h₂ => linked_of hord hl h (key.resolve_left fun hn => hn ⟨hne, by rw [(tag_leaf h₂).1, h₁]; rfl, .inr (.inl ⟨(tag_leaf h₂).2, by rw [h₁]; rfl⟩)⟩)⟩
   · have key := (at_ hx hy hlt).2 _ (List.mem_map_of_mem he) _ (List.mem_map_of_mem he')
-    exact linked_of hl h (key.resolve_left fun hn => hn ⟨hne, contact_tag hc⟩)
+    exact linked_of hord hl h (key.resolve_left fun hn => hn ⟨hne, contact_tag hc⟩)
 
 end
 
@@ -242,26 +320,27 @@ theorem contact_clash {c c' : Nat} {t t' : Trait} (hne : c ≠ c') (h : Contact 
   · omega
   · exact h
 
-/-- A pair in conflict between two contexts: the place and the context of each operation, the leaf, and the operation that orders them, a creation or an awaiting. -/
+/-- A pair in conflict between two contexts: the place and the context of each operation, the leaf, and the operation that orders them, a creation, an awaiting or an acquisition. -/
 structure Pair where
   first : Nat × Nat
   second : Nat × Nat
   leaf : Nat
   creation : Option Nat
   awaiting : Option Nat
+  acquisition : Option Nat
 deriving DecidableEq, Repr
 
 /-- What orders the operation `i` of `c` before the operation `j` of `d`. -/
-def pairOf (ms js : List (Nat × Nat × Nat)) (c i d j l : Nat) : Pair := ⟨(i, c), (j, d), l, (ms.find? fun e => decide (i ≤ e.1 ∧ e.2.1 = c ∧ e.2.2 = d)).map (·.1), (js.find? fun e => decide (e.1 ≤ j ∧ e.2.1 = c ∧ e.2.2 = d)).map (·.1)⟩
+def pairOf (ms js : List (Nat × Nat × Nat)) (hs : List (Nat × Nat × Nat × Nat)) (c i d j l : Nat) : Pair := ⟨(i, c), (j, d), l, (ms.find? fun e => decide (i ≤ e.1 ∧ e.2.1 = c ∧ e.2.2 = d)).map (·.1), (js.find? fun e => decide (e.1 ≤ j ∧ e.2.1 = c ∧ e.2.2 = d)).map (·.1), (hs.find? fun e => decide (i ≤ e.1 ∧ e.2.1 = c ∧ e.2.2.1 ≤ j ∧ e.2.2.2 = d)).map (·.2.2.1)⟩
 
 /-- **The events in conflict of two contexts** (S2 C33, C44), in the order of the history, the copies of the constructions included. -/
-def crossing (ms js : List (Nat × Nat × Nat)) : List (Nat × Line Θ) → List Pair
+def crossing (ms js : List (Nat × Nat × Nat)) (hs : List (Nat × Nat × Nat × Nat)) : List (Nat × Line Θ) → List Pair
   | [] => []
-  | x :: ys => (ys.flatMap fun y => x.2.tags.flatMap fun e => y.2.tags.filterMap fun e' => if Clash e e' then some (pairOf ms js e.1 x.1 e'.1 y.1 e.2.2) else none) ++ crossing ms js ys
+  | x :: ys => (ys.flatMap fun y => x.2.tags.flatMap fun e => y.2.tags.filterMap fun e' => if Clash e e' then some (pairOf ms js hs e.1 x.1 e'.1 y.1 e.2.2) else none) ++ crossing ms js hs ys
 
 /-- Each two events in conflict are in the list. -/
-theorem crossing_complete {ρ : Realization Θ} {ms js : List (Nat × Nat × Nat)} : ∀ {ys : List (Nat × Happening Θ)}, (ys.Pairwise fun a b => a.1 < b.1) → ∀ x ∈ ys, ∀ y ∈ ys, x.1 < y.1 → ∀ e ∈ ρ.events x.2, ∀ e' ∈ ρ.events y.2, e.1 ≠ e'.1 → Contact e.2 e'.2 →
-    pairOf ms js e.1 x.1 e'.1 y.1 (tag e.2).2 ∈ crossing ms js (ys.map fun p => (p.1, lineOf ρ p.2))
+theorem crossing_complete {ρ : Realization Θ} {ms js : List (Nat × Nat × Nat)} {hs : List (Nat × Nat × Nat × Nat)} : ∀ {ys : List (Nat × Happening Θ)}, (ys.Pairwise fun a b => a.1 < b.1) → ∀ x ∈ ys, ∀ y ∈ ys, x.1 < y.1 → ∀ e ∈ ρ.events x.2, ∀ e' ∈ ρ.events y.2, e.1 ≠ e'.1 → Contact e.2 e'.2 →
+    pairOf ms js hs e.1 x.1 e'.1 y.1 (tag e.2).2 ∈ crossing ms js hs (ys.map fun p => (p.1, lineOf ρ p.2))
   | [], _, _, hx, _, _, _, _, _, _, _, _, _ => by cases hx
   | z :: ys, hs, x, hx, y, hy, hlt, e, he, e', he', hne, hc => by
     obtain ⟨hs₁, hs₂⟩ := List.pairwise_cons.1 hs
@@ -275,17 +354,20 @@ theorem crossing_complete {ρ : Realization Θ} {ms js : List (Nat × Nat × Nat
       · exact List.mem_append_right _ (crossing_complete hs₂ x hx y hy hlt e he e' he' hne hc)
 
 /-- The pairs of a list of operations. -/
-def clashes (ρ : Realization Θ) (ys : List (Nat × Happening Θ)) : List Pair := force (makes ys) fun ms => force (awaits ys) fun js => force (ys.map fun p => (p.1, lineOf ρ p.2)) fun ls => crossing ms js ls
+def clashes (ρ : Realization Θ) (ys : List (Nat × Happening Θ)) : List Pair := force (makes ys) fun ms => force (awaits ys) fun js => force (hands ρ ys) fun hs => force (ys.map fun p => (p.1, lineOf ρ p.2)) fun ls => crossing ms js hs ls
 
 end
 
 /-! ## The operations of a schedule -/
 
-/-- **The computed conditions of a list of operations.** -/
-def okay {Θ : Contracts} (ρ : Realization Θ) (ys : List (Nat × Happening Θ)) : Bool := force (makes ys) fun ms => force (finishers ys) fun fs => force (awaits ys) fun js => force (ys.map fun p => (p.1, lineOf ρ p.2)) fun ls =>
-  decide (Follow (Orderly ms fs js) ls) && decide (FedIn ρ (fun _ => none) ys)
+instance (o : MemOrder) : Decidable (ReleaseOrder o) := by unfold ReleaseOrder; infer_instance
+instance (o : MemOrder) : Decidable (AcquireOrder o) := by unfold AcquireOrder; infer_instance
 
-theorem okay_iff {Θ : Contracts} {ρ : Realization Θ} {ys : List (Nat × Happening Θ)} : okay ρ ys = true ↔ Follow (Orderly (makes ys) (finishers ys) (awaits ys)) (ys.map fun p => (p.1, lineOf ρ p.2)) ∧ FedIn ρ (fun _ => none) ys := by
+/-- **The computed conditions of a list of operations.** -/
+def okay {Θ : Contracts} (ρ : Realization Θ) (ys : List (Nat × Happening Θ)) : Bool := force (makes ys) fun ms => force (finishers ys) fun fs => force (awaits ys) fun js => force (hands ρ ys) fun hs => force (ys.map fun p => (p.1, lineOf ρ p.2)) fun ls =>
+  decide (Follow (Orderly ms fs js hs) ls) && (decide (FedIn ρ (fun _ => none) ys) && decide (ReleaseOrder ρ.orders.rel ∧ AcquireOrder ρ.orders.acq))
+
+theorem okay_iff {Θ : Contracts} {ρ : Realization Θ} {ys : List (Nat × Happening Θ)} : okay ρ ys = true ↔ Follow (Orderly (makes ys) (finishers ys) (awaits ys) (hands ρ ys)) (ys.map fun p => (p.1, lineOf ρ p.2)) ∧ FedIn ρ (fun _ => none) ys ∧ ReleaseOrder ρ.orders.rel ∧ AcquireOrder ρ.orders.acq := by
   unfold okay
   simp only [Force.eq, Bool.and_eq_true, decide_eq_true_eq]
 
@@ -353,6 +435,23 @@ theorem Realized.strolled {ρ : Realization (capΘ at4 sat ends)} {l : List (Nat
 
 variable [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)]
 
+omit [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)] in
+/-- The computed conditions prove it, on the execution of a schedule. -/
+theorem charted_run {ρ : Realization (capΘ at4 sat ends)} (hP : InitContract P) {xs : List (Nat × Nat)} (hr : Run (Step P (Ext.empty _) m) (.running P.init) (trace P P.init (tread P xs P.init)) (.running (after P P.init (tread P xs P.init)))) (hg : gather P 0 xs P.init [] (okay ρ) = true) :
+    Conforms ρ (historyOf (cfgOf (trace P P.init (tread P xs P.init)) (after P P.init (tread P xs P.init))) (actOf (trace P P.init (tread P xs P.init)))) (fun i => (cfgOf (trace P P.init (tread P xs P.init)) (after P P.init (tread P xs P.init)) i).st) (trace P P.init (tread P xs P.init)).length := by
+  rw [gather_eq, List.reverse_nil, List.nil_append] at hg
+  obtain ⟨g₁, g₂, hord⟩ := okay_iff.1 hg
+  have hU := run_unfolding hP hr
+  obtain ⟨c₁, c₂, -⟩ := chart_lists (P := P) (ts := tread P xs P.init) (n := 0) (σ := P.init)
+  have hL : Lists _ _ := ⟨fun i x => by have := c₁ i x; rwa [Nat.zero_add] at this, c₂⟩
+  have hI := (run_proceeds hP hr).2
+  obtain ⟨g₃, g₄, g₅⟩ := orderly_of hord hL hU g₁
+  refine conforming hU hP.statics (by rw [hI]; rfl) (fun i hi => ?_) (fun i c d v st hx => ?_) g₃ g₄ g₅ (g₂.sources hL)
+  · unfold historyOf actOf; rw [List.getElem?_eq_none hi]; rfl
+  · unfold historyOf at hx
+    obtain ⟨a, -, hx⟩ := Option.bind_eq_some_iff.1 hx
+    obtain ⟨_, _, _, e⟩ := happens_done hx; cases e
+
 /-- **One pass of the schedule and the computed conditions prove it**, for both machines. -/
 theorem charted {ρ : Realization (capΘ at4 sat ends)} (hP : InitContract P) (cs : List (Nat × Nat × Nat)) {l : List (Nat × Stride)} {φ : Config (Ctl (capΘ at4 sat ends) Empty) → Prop} [DecidablePred φ]
     (h : (roam P .typed (phrases cs) P.init []).map (fun t => (t.1.reverse, decide (φ t.2))) = some (l, true)) (hg : gather P 0 (phrases cs) P.init [] (okay ρ) = true) : Realized ρ P m l φ := by
@@ -360,20 +459,15 @@ theorem charted {ρ : Realization (capΘ at4 sat ends)} (hP : InitContract P) (c
   obtain ⟨h₃, h₄, h₅⟩ := roam_spec h₁
   simp only [Prod.mk.injEq] at h₂
   have hr : Run (Step P (Ext.empty _) m) (.running P.init) _ (.running _) := runs_run (runs_any m h₃)
-  rw [gather_eq, List.reverse_nil, List.nil_append] at hg
-  obtain ⟨g₁, g₂⟩ := okay_iff.1 hg
-  have hU := run_unfolding hP hr
-  obtain ⟨c₁, c₂, -⟩ := chart_lists (P := P) (ts := tread P (phrases cs) P.init) (n := 0) (σ := P.init)
-  have hL : Lists _ _ := ⟨fun i x => by have := c₁ i x; rwa [Nat.zero_add] at this, c₂⟩
-  refine ⟨_, _, hr, ?_, by rw [h₅]; exact of_decide_eq_true h₂.2, ?_⟩
-  · rw [← h₂.1, h₄]; rfl
-  have hI := (run_proceeds hP hr).2
-  obtain ⟨g₃, g₄, g₅⟩ := orderly_of hL hU g₁
-  refine conforming hU hP.statics (by rw [hI]; rfl) (fun i hi => ?_) (fun i c d v st hx => ?_) g₃ g₄ g₅ (g₂.sources hL)
-  · unfold historyOf actOf; rw [List.getElem?_eq_none hi]; rfl
-  · unfold historyOf at hx
-    obtain ⟨a, -, hx⟩ := Option.bind_eq_some_iff.1 hx
-    obtain ⟨_, _, _, e⟩ := happens_done hx; cases e
+  exact ⟨_, _, hr, by rw [← h₂.1, h₄]; rfl, by rw [h₅]; exact of_decide_eq_true h₂.2, charted_run hP hr hg⟩
+
+/-- The same for a program that registers a lock. -/
+theorem charted_locked {ρ : Realization (capΘ at4 sat ends)} (hP : InitContract P) (cs : List (Nat × Nat × Nat)) {l : List (Nat × Stride)} {φ : Config (Ctl (capΘ at4 sat ends) Empty) → Prop} [DecidablePred φ]
+    (h : (wend P .typed (phrases cs) P.init []).map (fun t => (t.1.reverse, decide (φ t.2))) = some (l, true)) (hg : gather P 0 (phrases cs) P.init [] (okay ρ) = true) : Realized ρ P m l φ := by
+  obtain ⟨⟨l', σ'⟩, h₁, h₂⟩ := Option.map_eq_some_iff.1 h
+  obtain ⟨hr, h₄, h₅⟩ := wend_spec m h₁
+  simp only [Prod.mk.injEq] at h₂
+  exact ⟨_, _, hr, by rw [← h₂.1, h₄]; rfl, by rw [h₅]; exact of_decide_eq_true h₂.2, charted_run hP hr hg⟩
 
 end
 
