@@ -145,6 +145,7 @@ import Ern.ControlFlow.Isolation
 import Ern.ControlFlow.Itinerary
 import Ern.ControlFlow.Judgment
 import Ern.ControlFlow.Known
+import Ern.ControlFlow.Lifespan
 import Ern.ControlFlow.Lifetime
 import Ern.ControlFlow.Lineage
 import Ern.ControlFlow.Literal

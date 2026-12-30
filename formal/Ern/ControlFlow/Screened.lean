@@ -73,6 +73,21 @@ theorem plain_untrailed (hk : TransferPreserveAux.KBase T) (h : Plain T p) {x : 
         rw [hh] at this
         exact h.not_owned this hq
 
+/-- An old place that is usable once the new frame has been made was usable before (S2 C4). -/
+theorem created_back {S : SC} {ls : LocalShape} (hk : KInvCA S) (hc : S.stk c ≠ []) {q : Nat} (hu : (spawnCreate S c ls).flat.Usable q) : q < S.P.length → S.flat.Usable q := by
+  have hold : ∀ {q}, q < S.P.length → (spawnCreate S c ls).P[q]? = S.P[q]? := fun hq => List.getElem?_append_left hq
+  have hdead : ∀ {q}, q < S.P.length → (spawnCreate S c ls).dead q = S.dead q := fun hq => ite_eq_right (Nat.not_le.2 hq)
+  induction hu with
+  | @frame q n pl h₁ h₂ h₃ h₄ =>
+    intro hq
+    have h₁' := (hold hq).symm.trans h₁
+    refine .frame h₁' ((hdead hq).symm.trans h₂) h₃ ((((PreservationAux.spawn_push (ps := []) (ls := ls) hk.1.1.1 hc).mem _).1 h₄).resolve_left fun e => ?_)
+    exact absurd (e ▸ hk.1.1.2.owners.1 q pl n h₁' h₃) (Nat.lt_irrefl _)
+  | place h₁ h₂ h₃ _ ih =>
+    intro hq
+    have h₁' := (hold hq).symm.trans h₁
+    exact .place h₁' ((hdead hq).symm.trans h₂) h₃ (ih (hk.1.1.2.owners.2.1 _ _ _ h₁' h₃))
+
 /-- The transfers of values that move alone, one after the other (B7.5, phase 2): each state has them, and what was alone, still alone. -/
 theorem phases_plain {k : K} {fin : S3} : ∀ {vs : List (Nat × Nat)} {T : SC}, ValTransfersPre k fin c T vs → TransferPreserveAux.KBase T → (∀ v ∈ vs, TransferPreserveAux.FrameOwned T.P v.2) → (∀ v ∈ vs, Plain T v.1) → ∀ {p : Nat}, Plain T p →
     Plain (transfersEff c T vs) p ∧ ∀ x ∈ transferPoints c T vs, TransferPreserveAux.KBase x.1 ∧ Plain x.1 p
@@ -133,19 +148,7 @@ theorem Consigned.lending (hk : KInvCA st.S) (hk' : KInvCA (launchEff st.S c ps 
       rw [show shapeOwner (s.at st.S.P.length).toShape (.frame st.S.nF) i = .place r from ho] at this
       cases this
   have low : ∀ {q r : Nat} {pl : Place}, st.S.P[q]? = some pl → pl.owner = .place r → r < st.S.P.length := fun hq ho => hk.1.1.2.owners.2.1 _ _ _ hq ho
-  have back : ∀ {q}, (spawnCreate st.S c (s.at st.S.P.length)).flat.Usable q → q < st.S.P.length → st.S.flat.Usable q := fun {q} hu => by
-    have hold : ∀ {q}, q < st.S.P.length → (spawnCreate st.S c (s.at st.S.P.length)).P[q]? = st.S.P[q]? := fun hq => List.getElem?_append_left hq
-    have hdead : ∀ {q}, q < st.S.P.length → (spawnCreate st.S c (s.at st.S.P.length)).dead q = st.S.dead q := fun hq => ite_eq_right (Nat.not_le.2 hq)
-    induction hu with
-    | @frame q n pl h₁ h₂ h₃ h₄ =>
-      intro hq
-      have h₁' := (hold hq).symm.trans h₁
-      refine .frame h₁' ((hdead hq).symm.trans h₂) h₃ ((((PreservationAux.spawn_push (ps := []) (ls := s.at st.S.P.length) hk.1.1.1 (List.ne_nil_of_mem h.casting.frame)).mem _).1 h₄).resolve_left fun e => ?_)
-      exact absurd (e ▸ hk.1.1.2.owners.1 q pl n h₁' h₃) (Nat.lt_irrefl _)
-    | place h₁ h₂ h₃ _ ih =>
-      intro hq
-      have h₁' := (hold hq).symm.trans h₁
-      exact .place h₁' ((hdead hq).symm.trans h₂) h₃ (ih (low h₁' h₃))
+  have back : ∀ {q}, (spawnCreate st.S c (s.at st.S.P.length)).flat.Usable q → q < st.S.P.length → st.S.flat.Usable q := fun hu hq => created_back hk (List.ne_nil_of_mem h.casting.frame) hu hq
   have old : ∀ {p}, p < st.S.P.length → Plain st.S p → Plain (spawnCreate st.S c (s.at st.S.P.length)) p := fun {p} hp hpl => by
     refine ⟨fun j z hz za q hh hq => hpl.holds j z (auth hz hh) za q hh ((hx.partOf ?_).1 hq), fun q hq pl r hq' ho hr => ?_, fun r hr => ?_⟩
     · have := hk.1.1.2.holders j z (auth hz hh) za

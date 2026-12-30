@@ -267,6 +267,20 @@ theorem phases_shape {k : K} {fin : S3} : ∀ {vs : List (Nat × Nat)} {T : SC},
       unfold SameShape at h ⊢
       simpa only [hl, hk, hpart, corr_congr hl hpp] using h
 
+/-- After a legal creation each source has the shape of its destination, in the state that it gives (S1 §63.2; S2 C5.2). -/
+theorem launch_shape (hs : Succ c (.launch ps s vs : Demand Θ) st o w st') {v : Nat × Nat × Nat} (hv : v ∈ vs) : SameShape st'.S.P v.2.1 (st.S.P.length + v.2.2) := by
+  have hpre : LaunchPre Θ.ks.toK st.S c ps (s.at st.S.P.length) (boards st.S vs) := (kout_ok hs.1 hs.2.2.1).1
+  have hS : st'.S = launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs) := (kout_ok hs.1 hs.2.2.1).2.2.2
+  obtain ⟨fin, htr⟩ := hpre.loaded.transfers
+  obtain ⟨hp₁, hp₂⟩ := launch_parents st.S c ps (s.at st.S.P.length) (boards st.S vs)
+  have h := phases_shape htr _ (List.mem_map_of_mem (f := fun v : Nat × Nat × Nat => (v.2.1, st.S.P.length + v.2.2)) hv)
+  have hk₀ : ∀ x, kids st'.S.P x = kids (spawnCreate st.S c (s.at st.S.P.length)).P x := fun x => by unfold kids; rw [hS, hp₁, hp₂]; rfl
+  have hl : st'.S.P.length = (spawnCreate st.S c (s.at st.S.P.length)).P.length := by rw [hS]; exact hp₁
+  have hpp : parentOf st'.S.P = parentOf (spawnCreate st.S c (s.at st.S.P.length)).P := by rw [hS]; exact hp₂
+  have hpart : ∀ {a b}, partOf st'.S.P a b ↔ partOf (spawnCreate st.S c (s.at st.S.P.length)).P a b := fun {a b} => by unfold partOf; rw [hl, hpp]
+  unfold SameShape at h ⊢
+  simpa only [hl, hk₀, hpart, corr_congr hl hpp] using h
+
 /-- **A duty goes with its value into the new frame** (B2.3.2; B5.6.4; B7.5): it is due at the part of the destination exactly when it was at the part of the source; the creation discharges none, and makes none. -/
 theorem launch_duty (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hT : ByContents Θ) (hs : Succ c (.launch ps s vs : Demand Θ) st o w st') (hold : ∀ v ∈ vs, v.2.1 < st.S.P.length) (hroot : ∀ v ∈ vs, ∀ v' ∈ vs, v ≠ v' → v.2.2 ≠ v'.2.2) (hnd : vs.Nodup)
     {v : Nat × Nat × Nat} (hv : v ∈ vs) (hu₀ : st.S.flat.Usable v.2.1) (hu₁ : st'.S.flat.Usable (st.S.P.length + v.2.2)) {r r' : Nat} (hr : partOf st.S.P r v.2.1) (hc : corr st'.S.P v.2.1 (st.S.P.length + v.2.2) r = some r') : Owing Θ st r ↔ Owing Θ st' r' := by
@@ -277,14 +291,7 @@ theorem launch_duty (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hT : ByContents Θ)
   have hw : WF3 st'.S.flat := hk'.1.1.2
   have he := succ_extends hs
   have hd : st.S.P.length + v.2.2 < st'.S.P.length := hu₁.lt
-  have hsh : SameShape st'.S.P v.2.1 (st.S.P.length + v.2.2) := by
-    have h := phases_shape htr _ (List.mem_map_of_mem (f := fun v : Nat × Nat × Nat => (v.2.1, st.S.P.length + v.2.2)) hv)
-    have hk₀ : ∀ x, kids st'.S.P x = kids (spawnCreate st.S c (s.at st.S.P.length)).P x := fun x => by unfold kids; rw [hS, hp₁, hp₂]; rfl
-    have hl : st'.S.P.length = (spawnCreate st.S c (s.at st.S.P.length)).P.length := by rw [hS]; exact hp₁
-    have hpp : parentOf st'.S.P = parentOf (spawnCreate st.S c (s.at st.S.P.length)).P := by rw [hS]; exact hp₂
-    have hpart : ∀ {a b}, partOf st'.S.P a b ↔ partOf (spawnCreate st.S c (s.at st.S.P.length)).P a b := fun {a b} => by unfold partOf; rw [hl, hpp]
-    unfold SameShape at h ⊢
-    simpa only [hl, hk₀, hpart, corr_congr hl hpp] using h
+  have hsh : SameShape st'.S.P v.2.1 (st.S.P.length + v.2.2) := launch_shape hs hv
   have hreg : region st'.S r = region st.S r := he.region_eq hr.1
   have hr₀ : partOf st'.S.P r v.2.1 := (he.partOf hr.1).2 hr
   have hr' : partOf st'.S.P r' (st.S.P.length + v.2.2) := corr_partOf (s := st'.S.flat) hw hd _ _ _ (Nat.lt_succ_self _) hc
