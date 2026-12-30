@@ -35,9 +35,10 @@ def Loom.moves {Φ : List Nat} (G : Loom Φ) (R R' : Pass) (d : Demand Θf) (v :
 
 instance decTendedMoves {Φ : List Nat} (G : Loom Φ) (R R' : Pass) (d : Demand Θf) (v : Option LVal) (E : Nat → Bool) : Decidable (G.moves R R' d v E) := by unfold Loom.moves; split <;> infer_instance
 
-/-- The request touches no place of `l`, on the roles of the pattern `p`. -/
+/-- The request touches no place of `l`, on the roles of the pattern `p`, but for a first write that leaves nothing due. -/
 def _root_.Ern.ControlFlow.Demand.apart {Φ : List Nat} (p : Pat) (l : List Nat) : Demand (Θo Φ) → Prop
-  | .readV _ q | .follow _ q _ | .write _ q _ => q < p.P.length ∧ ∀ t ∈ footprint p.P q, t ∉ l
+  | .readV _ q | .follow _ q _ => q < p.P.length ∧ ∀ t ∈ footprint p.P q, t ∉ l
+  | .write _ q vs => q < p.P.length ∧ ((∀ t ∈ footprint p.P q, t ∉ l) ∨ 49 ∉ vs)
   | .transfer _ x _ y => (x < p.P.length ∧ y < p.P.length) ∧ (∀ t ∈ footprint p.P x, t ∉ l) ∧ ∀ t ∈ footprint p.P y, t ∉ l
   | .install _ _ q => q ∉ l
   | .pure _ _ | .derive _ _ _ | .release _ => True
@@ -77,12 +78,6 @@ variable {Φ : List Nat} {W : Weave (Θo Φ)} {G : Loom Φ} {U : Ground Φ} {r :
 
 theorem quit_sizes {p : Pat} {E : Nat → Bool} : (p.quit E).P = p.P ∧ (p.quit E).ext = p.ext ∧ (p.quit E).A.length = p.A.length := ⟨rfl, rfl, Pat.quit_len⟩
 
-/-- The inherited invariants of the contents, and no library entry. -/
-structure Sane (Φ : List Nat) (s : Shared) : Prop where
-  stored : StoredInv (Θo Φ) s
-  held : HeldAtLeaf s.S
-  lib : s.L = ⟨[], []⟩
-
 /-- **The fact that the data are**, for a context that has neighbours: each point that they stand for, whichever created contexts have ended, on an overlay of its state. -/
 def Loom.fact (G : Loom Φ) (U : Ground Φ) (r : Sense) (hT : Tends W G U r) (R : Pass) : Sure W where
   holds _ pt := G.settled R ∧ ∃ E α V, Sane Φ pt.st ∧ Overlay Φ pt.st V ∧ Stands G U r R E α ⟨pt.env, pt.pay, pt.st.over V⟩
@@ -90,15 +85,17 @@ def Loom.fact (G : Loom Φ) (U : Ground Φ) (r : Sense) (hT : Tends W G U r) (R 
     rw [hT.ctx] at hr
     rcases hT.rely _ _ hr with rfl | ⟨⟨hi', hL⟩, ⟨b, d, o, w, hb, hs⟩, hg⟩
     · exact ⟨hset, E, α, V, hsa, hV, h⟩
-    · obtain ⟨hst', hat'⟩ := storedInv_preserved (st := pt.st) h.among.here.kernel hsa.held hsa.stored hs
-      obtain ⟨V', hV', hsame⟩ := overlay_next (F := Φ) V hst'
+    · have hsa' : Sane Φ s' := hsa.next (st := pt.st) h.among.here.kernel hs hL
+      have hst' := hsa'.stored
+      have hat' := hsa'.held
+      obtain ⟨V', hV', hsame⟩ := overlay_next (F := Φ) V hV.valid hsa'.valid hst'
       have ho : Overlaid Φ pt.st s' V V' := ⟨hV, hV', hsame pt.st hV, ⟨hsa.stored, hst'⟩, hat', hsa.lib⟩
       cases hG : G.sent with
-      | true => rw [hG] at hg; exact ⟨hset, E, α, V', ⟨hst', hat', hL⟩, hV', h.created hT.flags hG hset ho hs hb hi' hg⟩
+      | true => rw [hG] at hg; exact ⟨hset, E, α, V', hsa', hV', h.created hT.flags hG hset ho hs hb hi' hg⟩
       | false =>
         rw [hG] at hg
         obtain ⟨E', h'⟩ := h.creator hT.flags hG hset ho hs (by rw [← hT.apart hG]; exact hb) hi' hg
-        exact ⟨hset, E', α, V', ⟨hst', hat', hL⟩, hV', h'⟩
+        exact ⟨hset, E', α, V', hsa', hV', h'⟩
 
 /-- What touches its own things only in the ordinary reading does so in the program (B7.1). -/
 theorem Aside.raw {a : Nat} {L Y : List Nat} {s s' : Shared} {V V' : Content} (h : Aside a L Y (s.over V) (s'.over V')) (hV : Overlay Φ s V) (hV' : Overlay Φ s' V') (hs : StoredInv (Θo Φ) s ∧ StoredInv (Θo Φ) s') (hL : s'.L = s.L) : Aside a L Y s s' := by
@@ -111,12 +108,16 @@ theorem Aside.raw {a : Nat} {L Y : List Nat} {s s' : Shared} {V V' : Content} (h
   · rw [← hV.same q hF, ← hV'.same q hF]; exact ⟨g₁, g₂, g₃⟩
 
 /-- A request that touches no declared place touches no `Atomic` leaf in the state. -/
-theorem apart_dry {p : Pat} {α π ν : Nat → Nat} {st : Shared} {V : Content} {c : Nat} {l : List Nat} (h : Here p α π (st.over V) c) (hq : ∀ k, π k ∈ Φ ↔ k ∈ l) {d : Demand (Θo Φ)} (hd : d.apart p l) (hsh : ∀ i x j y, d = .transfer i x j y → SameShape st.S.P (π x) (π y)) : (d.on ⟨α, π, ν⟩).Dry Φ st c := by
+theorem apart_dry {p : Pat} {α π ν : Nat → Nat} (hν : Reads ν) {st : Shared} {V : Content} {c : Nat} {l : List Nat} (h : Here p α π (st.over V) c) (hq : ∀ k, π k ∈ Φ ↔ k ∈ l) {d : Demand (Θo Φ)} (hd : d.apart p l) (hsh : ∀ i x j y, d = .transfer i x j y → SameShape st.S.P (π x) (π y)) : (d.on ⟨α, π, ν⟩).Dry Φ st c := by
   have reg : ∀ {q}, q < p.P.length → (∀ t ∈ footprint p.P q, t ∉ l) → ∀ x ∈ region st.S (π q), x ∉ Φ := fun hq' h' x hx hF => by
     obtain ⟨t, ht, rfl⟩ := (h.fit.region h.kernel hq').1 hx
     exact h' t ht ((hq t).1 hF)
   cases d with
-  | readV | follow | write => exact reg hd.1 hd.2
+  | readV | follow => exact reg hd.1 hd.2
+  | write i q vs =>
+    refine hd.2.imp (reg hd.1) fun h hm => ?_
+    obtain ⟨v, hv, e⟩ := List.mem_map.1 hm
+    exact h (hν.due.1 e ▸ hv)
   | transfer i x j y =>
     refine fun q hq' => ⟨reg hd.1.1 hd.2.1 q hq', fun q' hq'' => ?_⟩
     exact reg hd.1.2 hd.2.2 q' (corr_region (S := st.S) h.kernel (h.fit.lenP y hd.1.2) (hsh i x j y rfl) hq' hq'')
@@ -229,7 +230,7 @@ theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head (Θo Φ) Emp
           have he : onHead (LVal.on r) h = onHead (LVal.on ⟨α, r.q, r.v⟩) h := head_agree (P := inside G.n) (fun v hv => (on_agree hst.lits.1 hv).symm) hlit
           have hreq := request_on (r := ⟨α, r.q, r.v⟩) (env := pt.env) hst.env hpl hd
           have hk : KInvCA pt.st.S := hHere.kernel
-          have hdry : (d.on ⟨α, r.q, r.v⟩).Dry Φ pt.st U.ctx := apart_dry hHere hT.flags hap fun i x j y e => by
+          have hdry : (d.on ⟨α, r.q, r.v⟩).Dry Φ pt.st U.ctx := apart_dry hT.known.reads hHere hT.flags hap fun i x j y e => by
             subst e
             have hM' : next G.K (R.p.quit E) (R.fills E) (.transfer i x j y) = some M := hM
             simp only [next] at hM'
@@ -241,8 +242,8 @@ theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head (Θo Φ) Emp
           rw [← down_on] at g₁ g₃
           have hleg : Legal U.ctx (d.on ⟨α, r.q, r.v⟩) pt.st := dry_legal hdry hV hsa.stored (encap_of_no_entry hsa.lib ((dry_kpre hdry).1 g₁.1)) g₁
           refine ⟨d.on ⟨α, r.q, r.v⟩, by rw [he]; exact hreq, hleg, dry_covered hdry hleg, fun o w st' hadm hs₀ => ?_⟩
-          obtain ⟨V', hV', hs, hL'⟩ := dry_step hdry hV hk hsa.held hs₀
-          have hsa' : Sane Φ st' := let ⟨h₁, h₂⟩ := storedInv_preserved hk hsa.held hsa.stored hs₀; ⟨h₁, h₂, hL'.trans hsa.lib⟩
+          obtain ⟨V', hV', hs, hL'⟩ := dry_step hdry hV (fun _ _ _ _ => g₁.2) hk hsa.held hs₀
+          have hsa' : Sane Φ st' := hsa.next hk hs₀ (hL'.trans hsa.lib)
           obtain ⟨α', k₁, k₂, k₃, k₄, k₅, k₆, -, k₈⟩ := g₃ m o w (st'.over V') (dry_adm hdry hV hadm) hs
           rw [down_on] at hs
           have hbs := next_beside hHere hM k₈ hs

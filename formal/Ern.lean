@@ -252,6 +252,7 @@ import Ern.Corpus.ControlFlowBorrowedPaths
 import Ern.Corpus.ControlFlowBounds
 import Ern.Corpus.ControlFlowBranching
 import Ern.Corpus.ControlFlowCalls
+import Ern.Corpus.ControlFlowCancelled
 import Ern.Corpus.ControlFlowCapacity
 import Ern.Corpus.ControlFlowCaptures
 import Ern.Corpus.ControlFlowCarried
@@ -308,9 +309,11 @@ import Ern.Corpus.ControlFlowForce
 import Ern.Corpus.ControlFlowForms
 import Ern.Corpus.ControlFlowFreed
 import Ern.Corpus.ControlFlowFreight
+import Ern.Corpus.ControlFlowGleaned
 import Ern.Corpus.ControlFlowGlobal
 import Ern.Corpus.ControlFlowGranted
 import Ern.Corpus.ControlFlowHanging
+import Ern.Corpus.ControlFlowHeard
 import Ern.Corpus.ControlFlowHidden
 import Ern.Corpus.ControlFlowHired
 import Ern.Corpus.ControlFlowHosted

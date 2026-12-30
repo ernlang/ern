@@ -27,7 +27,7 @@ theorem Overlay.plain {s : Shared} {V : Content} (h : Overlay [] s V) (hL : s.L 
 theorem Sane.overlay {s : Shared} (h : Sane [] s) : Overlay [] s s.V := ⟨fun _ _ => rfl, nofun, by
   obtain ⟨S, V₀, L⟩ := s
   cases (show L = _ from h.lib)
-  exact h.stored⟩
+  exact h.stored, h.valid⟩
 
 theorem Sane.over {s : Shared} (h : Sane [] s) : s.over s.V = s := h.overlay.plain h.lib
 
@@ -461,7 +461,7 @@ theorem Front.reporting {E : Front} {acts : List (ActDecl × Plan Θf Empty)} {a
       obtain ⟨g₁, g₂⟩ := posted_starts (ts := ts) (acts := acts) (ρ := ρ) hu hl hn h₀ hset hhome (posted_ready hP h₀.1 h₁)
       exact ⟨g₁, fun o w st' hs => by
         have hst := g₂ hs
-        have hsa : Sane [] st' := ⟨hst.among.here.stored.1, hst.among.here.stored.2, hst.among.here.lib⟩
+        have hsa : Sane [] st' := ⟨hst.among.here.stored.1, hst.among.here.stored.2, hst.among.here.lib, valid_succ (F := []) hs (valid_succ (F := []) h₁ hP.valid)⟩
         exact ⟨⟨_, .head _, rfl, _, .refl, hset, _, _, st'.V, hsa, hsa.overlay, by rw [show ((⟨P.entryEnv, none, st'⟩ : Point).st.over st'.V) = st' from hsa.over]; exact hst⟩, hsa.lib⟩⟩
     · unfold Epilogue
       rw [hstat]
@@ -474,7 +474,7 @@ theorem Front.reporting {E : Front} {acts : List (ActDecl × Plan Θf Empty)} {a
         rw [e₁, e₂] at g₁ g₂
         refine ⟨g₁, fun o w st' hs => ?_⟩
         obtain ⟨k₁, k₂, k₃⟩ := g₂ o w st' hs
-        have hsa' : Sane [] st' := ⟨k₃.among.here.stored.1, k₃.among.here.stored.2, k₃.among.here.lib⟩
+        have hsa' : Sane [] st' := ⟨k₃.among.here.stored.1, k₃.among.here.stored.2, k₃.among.here.lib, valid_succ (F := []) hs hsa.valid⟩
         refine ⟨⟨fun y hy => ?_, Crew.governed_snoc ho.2 (fun d' o' e => ?_) (confinedF _)⟩, _, List.mem_map_of_mem hR, has, env₀, hv, hset₂, E₁, α, st'.V, hsa', hsa'.overlay, by rw [show (({ pt with env := env₀, st := st' } : Point).st.over st'.V) = st' from hsa'.over]; exact k₃⟩
         · rcases List.mem_append.1 hy with hy | hy
           · exact ho.1 y hy

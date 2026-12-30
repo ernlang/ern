@@ -152,7 +152,7 @@ theorem Errand.starts (hop : K.Opens F) (hen : K.Enlisted Φ (K.sense u.args u.b
     ∃ V, Sane Φ st ∧ Overlay Φ st V ∧ Stands (K.loom F) (Errand.ground T u) (K.view u) (K.start F) (fun _ => false) (K.view u).a ⟨F.env u.auth u.place u.args, none, st.over V⟩ := by
   obtain ⟨⟨hn, hu, hsolo, hlow, hla, hle⟩, henv, -, -, hset, ⟨hsh, hfl, hgv, hgn, hdk⟩, hhome⟩ := hop
   have hold := hen.flagged.2
-  obtain ⟨V₀, hV₀, -⟩ := overlay_next (F := Φ) (fun _ => none) hen.stored.1
+  obtain ⟨V₀, hV₀, -⟩ := overlay_next (F := Φ) (fun _ => none) (fun _ _ e => by cases e) hen.sane.valid hen.sane.stored
   obtain ⟨B, hB⟩ : ∃ B, u.before.S.stk u.creator = (u.before.S.view u.creator).top :: B := running_stack hk hen.live
   have hb : u.args.Boards F.sig := by rw [hs]; exact hen.boards
   have hsrcs : (F.moves u.args).map (·.2.1) = u.args.loads K.sig := moves_loads hs
@@ -173,10 +173,10 @@ theorem Errand.starts (hop : K.Opens F) (hen : K.Enlisted Φ (K.sense u.args u.b
           have := inj_of_nodup hnd (List.mem_of_find?_eq_some hf) hx (by simpa using List.find?_some hf)
           subst this
           rw [Option.bind_some, hd]; rfl
-      rw [this, e, atomic_silent hen.stored.1 hF'] at hg; cases hg
+      rw [this, e, atomic_silent hen.sane.stored hF'] at hg; cases hg
     · cases e) (by rw [hsrcs]; exact hen.loads.2.1) (by rw [hs]; exact hsh)
-  obtain ⟨V, hV', hsu', hL'⟩ := dry_step hdry hV₀ hk hen.stored.2 hsu
-  have hsa : Sane Φ st := let ⟨h₁, h₂⟩ := storedInv_preserved hk hen.stored.2 hen.stored.1 hsu; ⟨h₁, h₂, hL'.trans hen.lib⟩
+  obtain ⟨V, hV', hsu', hL'⟩ := dry_step hdry hV₀ (fun _ _ _ e => by cases e) hk hen.sane.held hsu
+  have hsa : Sane Φ st := hen.sane.next hk hsu (hL'.trans hen.sane.lib)
   refine ⟨V, hsa, hV', ?_⟩
   have hen := hen.over hV₀
   obtain ⟨hAm, hV, hVd, hstk, hAl, hPl⟩ := Errand.arrives (K := K.flat) (κ := kidOf) hen hk hF hs hsu' hn hu hsolo hset hhome hdk
@@ -269,7 +269,7 @@ theorem Errand.closes (hop : K.Opens F) (hen : K.Enlisted Φ (K.sense u.args u.b
   have hleg : Legal u.ctx (.finish : Demand Θf) (pt.st.over V) := hAm.finishes c₁ hc0 hstk hd
   have hk : KInvCA pt.st.S := hAm.here.kernel
   refine ⟨dry_legal hdry hV hsa.stored (encap_of_no_entry hsa.lib ((dry_kpre hdry).1 hleg.1)) hleg, fun o w s₁ hsu₀ => ?_⟩
-  obtain ⟨V', hV', hsu, hL'⟩ := dry_step hdry hV hk hsa.held hsu₀
+  obtain ⟨V', hV', hsu, hL'⟩ := dry_step hdry hV (fun _ _ _ e => by cases e) hk hsa.held hsu₀
   have hst₁ := (storedInv_preserved hk hsa.held hsa.stored hsu₀).1
   obtain ⟨st', e⟩ : ∃ st', st' = s₁.over V' := ⟨_, rfl⟩
   have hsu : Succ u.ctx (.finish : Demand Θf) (pt.st.over V) o w st' := e ▸ hsu

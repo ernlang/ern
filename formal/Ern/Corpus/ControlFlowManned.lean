@@ -299,10 +299,10 @@ theorem Front.starts {E : Front} {acts : List (ActDecl × Plan (Θo Φ) Empty)} 
   have hP' : InitContract P.plain := init_of h₀.1 hv₀
   obtain ⟨⟨hk₀, hat₀, hst₀⟩, -⟩ := init_contentInv hP
   obtain ⟨⟨-, -, hst₁⟩, -⟩ := init_contentInv hP'
-  have hV₀ : Overlay Φ P.initShared P.initV := ⟨fun _ _ => rfl, fun l _ => by rw [hv₀]; nofun, hst₁⟩
+  have hV₀ : Overlay Φ P.initShared P.initV := ⟨fun _ _ => rfl, fun l _ => by rw [hv₀]; nofun, hst₁, fun l v e => by rw [hv₀] at e; cases e⟩
   have hsu₀ := hsu
-  obtain ⟨V, hV', hsu, hL'⟩ := dry_step (F := Φ) (d := .bootEnter P.params P.locals) trivial hV₀ hk₀ hat₀ hsu₀
-  have hsa : Sane Φ st := let ⟨h₁, h₂⟩ := storedInv_preserved hk₀ hat₀ hst₀ hsu₀; ⟨h₁, h₂, hL'⟩
+  obtain ⟨V, hV', hsu, hL'⟩ := dry_step (F := Φ) (d := .bootEnter P.params P.locals) trivial hV₀ (fun _ _ _ e => by cases e) hk₀ hat₀ hsu₀
+  have hsa : Sane Φ st := let ⟨h₁, h₂⟩ := storedInv_preserved hk₀ hat₀ hst₀ hsu₀; ⟨h₁, h₂, hL', valid_succ hsu₀ fun l v (e : P.initV l = some v) => by rw [hv₀] at e; cases e⟩
   obtain ⟨hra, hrq⟩ : (∀ i, (entrySense P.plain).a i = i) ∧ ∀ i, (entrySense P.plain).q i = i := entrySense_same h₀.1
   obtain ⟨hpay, α, a₁, a₂, hH, hV, henv, hin, -, hserv, -⟩ := front_at (P := P.plain) hP' h₀ hu hl hn hsu
   have hS₀ : P.initShared.S = SC.ofS3 (S3.init []) := by unfold Program.initShared; rw [h₀.1]
@@ -479,7 +479,7 @@ theorem Loom.quits {G : Loom Φ} {U : Ground Φ} {W : Weave (Θo Φ)} {r : Sense
   have hleg : Legal 0 (.bootExit : Demand Θf) (pt.st.over V) := boot_exits (hA.exits c₁ hstk hd') hA.here.lib
   have hk : KInvCA pt.st.S := hA.here.kernel
   refine ⟨dry_legal hdry hV hsa.stored (encap_of_no_entry hsa.lib ((dry_kpre hdry).1 hleg.1)) hleg, fun o w s₁ hsu₀ => ?_⟩
-  obtain ⟨V', hV', hsu, hL'⟩ := dry_step hdry hV hk hsa.held hsu₀
+  obtain ⟨V', hV', hsu, hL'⟩ := dry_step hdry hV (fun _ _ _ e => by cases e) hk hsa.held hsu₀
   exact (hA.leaves (L := []) c₁ (SC.view_top hstk) (exit_pops hA.here.kernel hsu hstk).1 hd' nofun).1.raw hV hV' ⟨hsa.stored, (storedInv_preserved hk hsa.held hsa.stored hsu₀).1⟩ hL'
 
 /-- The same for an entry that has no static storage, no preparation and no status. -/
@@ -512,6 +512,26 @@ theorem Front.concurrent {E : Front} {acts : List (ActDecl × Plan (Θo Φ) Empt
       rintro as l pt ⟨R, hR, -, env₀, -, hp⟩
       exact Loom.quits (pt := { pt with env := env₀ }) plainCodes_reads ⟨rfl, _, _, _, rfl⟩ (hex _ (mem_leaving.1 hR)).2 hp
   · exact hex.elim
+
+/-! ### The formation of these programs -/
+
+/-- Plans in sequence. -/
+def series {Θ : Contracts} : List (Plan Θ Empty) → Plan Θ Empty
+  | [] => .skip
+  | [p] => p
+  | p :: q :: l => .seq p (series (q :: l))
+
+theorem series_sited {Θ : Contracts} {S : Nat → Option Sig} : ∀ {l : List (Plan Θ Empty)}, (∀ p ∈ l, Sited S p) → Sited S (series l)
+  | [], _ => .skip
+  | [p], h => h p (.head _)
+  | p :: q :: l, h => .seq (h p (.head _)) (series_sited (l := q :: l) fun x hx => h x (.tail _ hx))
+
+/-- The literals of the entry and its bindings designate what its O6 creates (B4.5.1). -/
+theorem series_grounded {P : Program (Θo Φ) Empty} {names : Names} (hP : ∀ x, P.entryEnv x = look names x) (hfun : ∀ g ∈ P.funs, g.Local) {n m : Nat} (hle : (upTo n m).Le P.scope) (hE : P.entry.Inside (upTo n m) .none) (hn : ∀ t ∈ names, t.2.Inside (upTo n m)) : P.Grounded := by
+  refine ⟨hfun, Plan.Inside.mono hle hE, fun y v hv => ?_⟩
+  rw [hP] at hv
+  obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.1 hv
+  exact LVal.Inside.mono hle (hn t (List.mem_of_find?_eq_some ht))
 
 end
 

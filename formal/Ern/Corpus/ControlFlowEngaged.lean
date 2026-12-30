@@ -86,7 +86,7 @@ instance decEngagedFindsSite (R : Pass) (t : Entering) (k : Nat) : Decidable (kd
 /-- **The operands `t` are those of the contract, and its roles, places and codes are found on them.** -/
 def finds (R : Pass) (t : Entering) : Prop := (kd.K.t.on kd.sense = t.bare kd.K.sig ∧ lowEntering kd.K.q.A.length kd.K.q.P.length kd.K.t) ∧ (∀ i < kd.K.q.A.length, kd.findsAuth R t i) ∧ (∀ k < kd.K.q.P.length, kd.findsSite R t k) ∧
   (∀ e ∈ kd.K.codes, e.2 < kd.K.q.P.length ∧ (kd.iq.getD e.2 0 < R.p.P.length ∧ isLeaf R.p.P (kd.iq.getD e.2 0)) ∧ ∀ E ∈ endings R.kids.length, R.content E (kd.iq.getD e.2 0) = some (kd.code e.1)) ∧ (∀ e ∈ kd.K.codes, 50 ≤ e.1) ∧ (∀ e ∈ kd.codes, ((kd.K.codes.lookup e.1).isSome = true ∨ ∃ g ∈ kd.K.gifts, g.2 = e.1) ∧ e.2 ≠ 49) ∧
-  ∀ g ∈ kd.K.gifts, 50 ≤ g.2 ∧ ∃ d ∈ t.names g.1, (d.2 < R.p.P.length ∧ isLeaf R.p.P d.2) ∧ ∀ E ∈ endings R.kids.length, R.content E d.2 = some (kd.code g.2)
+  ∀ g ∈ kd.K.gifts, ∃ d ∈ t.names g.1, (d.2 < R.p.P.length ∧ isLeaf R.p.P d.2) ∧ ∀ E ∈ endings R.kids.length, R.content E d.2 = some (kd.code g.2)
 
 instance decEngagedFinds (R : Pass) (t : Entering) : Decidable (kd.finds R t) := by unfold finds; infer_instance
 
@@ -247,7 +247,7 @@ theorem Kid.finds.agree (hf : kd.finds R t) (h : Stands G U r R E α pt) (hν : 
         | some g =>
           -- the content of a transferred value
           have hgv : g.2 = v := by simpa using List.find?_some hg
-          obtain ⟨-, d, hd, ⟨g₂, g₃⟩, g₄⟩ := hgf g (List.mem_of_find?_eq_some hg)
+          obtain ⟨d, hd, ⟨g₂, g₃⟩, g₄⟩ := hgf g (List.mem_of_find?_eq_some hg)
           have hco := h.contents _ g₂ g₃
           rw [Pass.fills_at g₂, g₄ E (mem_endings h.few)] at hco
           show (pt.st.V ((t.on ⟨α, r.q, r.v⟩).named g.1).2).getD 0 = _
@@ -396,7 +396,7 @@ theorem Kid.lends.sources (hl : kd.lends R t) (h : Stands G U r R E α pt) : (�
       exact hH.fit.injP a ((hc E hE).2 a ha).1.1.1 b ((hc E hE).2 b hb).1.1.1 e
 
 /-- **The precondition of the contract holds at the launch** (B7.3), on the identities of the creator. -/
-theorem Kid.offers.enlisted (hf : kd.finds R t) (ho : kd.offers R) (hl : kd.lends R t) (h : Stands G U r R E α pt) (hG : G.sent = false) (hν : Reads r.v) : kd.K.flat.Enlisted [] (kd.K.sense (t.on ⟨α, r.q, r.v⟩) pt.st) U.ctx (t.on ⟨α, r.q, r.v⟩) pt.st := by
+theorem Kid.offers.enlisted (hf : kd.finds R t) (ho : kd.offers R) (hl : kd.lends R t) (h : Stands G U r R E α pt) (hva : ∀ l v, pt.st.V l = some v → v < 100) (hG : G.sent = false) (hν : Reads r.v) : kd.K.flat.Enlisted [] (kd.K.sense (t.on ⟨α, r.q, r.v⟩) pt.st) U.ctx (t.on ⟨α, r.q, r.v⟩) pt.st := by
   obtain ⟨sA, sQ, sV, sT⟩ := hf.agree h hν
   obtain ⟨o₁, o₂⟩ := ho
   have hck := hl.check h
@@ -406,7 +406,7 @@ theorem Kid.offers.enlisted (hf : kd.finds R t) (ho : kd.offers R) (hl : kd.lend
   have hE := mem_endings h.few
   have hlent : (t.on ⟨α, r.q, r.v⟩).lent kd.K.flat.sig = kd.received.map α := by show (t.on ⟨α, r.q, r.v⟩).lent kd.K.sig = _; rw [lent_on, ← l₂]
   obtain ⟨hcd, hgf⟩ := hf.2.2.2.2.2
-  refine ⟨sT, boards_on l₁, by rw [hlent]; exact hck, ⟨fun y hy => ?_, by rw [loads_on]; exact hsn, fun i hi => ?_⟩, ?_, hH.live, fun a ha y hy => ?_, fun k hk hlf => ?_, fun v => ?_, hH.lib, hH.stored, ⟨fun _ _ => ⟨nofun, nofun⟩, nofun⟩, ⟨hH.pinned.1, hH.known⟩, fun k hk => ?_, fun o ho i hi => ?_, h.among.clean⟩
+  refine ⟨sT, boards_on l₁, by rw [hlent]; exact hck, ⟨fun y hy => ?_, by rw [loads_on]; exact hsn, fun i hi => ?_⟩, ?_, hH.live, fun a ha y hy => ?_, fun k hk hlf => ?_, fun v => ?_, ⟨hH.stored.1, hH.stored.2, hH.lib, hva⟩, ⟨fun _ _ => ⟨nofun, nofun⟩, nofun⟩, ⟨hH.pinned.1, hH.known⟩, fun k hk => ?_, fun o ho i hi => ?_, h.among.clean⟩
   · rw [loads_on] at hy
     obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hy
     obtain ⟨g₁, g₂, g₃, -⟩ := hsrc k hk
@@ -427,7 +427,7 @@ theorem Kid.offers.enlisted (hf : kd.finds R t) (ho : kd.offers R) (hl : kd.lend
         | none => rw [hq] at hi; cases hi
         | some q => exact lt_of_getElem? hq) hi
       refine ⟨g, hg', e, ?_⟩
-      obtain ⟨-, d, hd, ⟨g₂, g₃⟩, g₄⟩ := hgf g hg'
+      obtain ⟨d, hd, ⟨g₂, g₃⟩, g₄⟩ := hgf g hg'
       have hco := h.contents _ g₂ g₃
       rw [Pass.fills_at g₂, g₄ E hE] at hco
       subst e
@@ -692,7 +692,7 @@ theorem Loom.send_sound {m : Mach} {hT : Tends W G U r} {R' : Pass} {cl : Call} 
         have sQ : ∀ k < K.q.P.length, (K.sense (t.on ⟨α, r.q, r.v⟩) (pt.st.over V)).q k = r.q ((H.kid K).iq.getD k 0) := sQ
         have sV : ∀ v, (K.sense (t.on ⟨α, r.q, r.v⟩) (pt.st.over V)).v v = r.v ((H.kid K).code v) := sV
         have hgf : ∀ g ∈ K.gifts, ((t.on ⟨α, r.q, r.v⟩).named g.1).2 ∉ Φ := fun g hg hF => by
-          obtain ⟨-, d, hd, -⟩ := hfi.2.2.2.2.2.2 g hg
+          obtain ⟨d, hd, -⟩ := hfi.2.2.2.2.2.2 g hg
           rw [named_of, names_on', Option.mem_def.1 hd] at hF
           exact htl.2.2.2.2 g hg d hd ((hT.flags d.2).1 hF)
         have hsen : K.sense (t.on ⟨α, r.q, r.v⟩) (pt.st.over V) = K.sense (t.on ⟨α, r.q, r.v⟩) pt.st := Errand.sense_over hV (fun c hc hF => by
@@ -701,9 +701,9 @@ theorem Loom.send_sound {m : Mach} {hT : Tends W G U r} {R' : Pass} {cl : Call} 
           rw [sQ c.2 g₁] at hF
           exact htl.2.2.1 c hc ((htl.1 c.2 g₁).1 ((hT.flags _).1 hF))) hgf
         have hen : K.Enlisted Φ (K.sense (t.on ⟨α, r.q, r.v⟩) pt.st) U.ctx (t.on ⟨α, r.q, r.v⟩) pt.st := by
-          have h := hof.enlisted hfi hle hst hG hν
+          have h := hof.enlisted hfi hle hst hV.valid hG hν
           have h : K.flat.Enlisted [] (K.sense (t.on ⟨α, r.q, r.v⟩) (pt.st.over V)) U.ctx (t.on ⟨α, r.q, r.v⟩) (pt.st.over V) := h
-          refine (hsen ▸ h).raw hV hsa.stored hsa.lib ⟨fun k hk' => ?_, hst.grown.2.2⟩ htl.2.1 fun i hi => ?_
+          refine (hsen ▸ h).raw hV hsa ⟨fun k hk' => ?_, hst.grown.2.2⟩ htl.2.1 fun i hi => ?_
           · rw [← hsen, sQ k hk', hT.flags]; exact htl.1 k hk'
           · obtain ⟨g, hg, e, -⟩ := h.loads.2.2 i hi
             rw [← e]; exact hgf g hg
@@ -714,8 +714,8 @@ theorem Loom.send_sound {m : Mach} {hT : Tends W G U r} {R' : Pass} {cl : Call} 
         rw [hdep]
         have hdry := hle.dry hT.flags htl hst hF₁ hF₂
         refine ⟨dry_legal hdry hV hsa.stored (encap_of_no_entry hsa.lib ((dry_kpre hdry).1 hleg.1)) hleg, fun o w s₁ _ hsu₀ hcast => ?_⟩
-        obtain ⟨V', hV', hsu, hL'⟩ := dry_step hdry hV hk hsa.held hsu₀
-        have hsa' : Sane Φ s₁ := let ⟨h₁, h₂⟩ := storedInv_preserved hk hsa.held hsa.stored hsu₀; ⟨h₁, h₂, hL'.trans hsa.lib⟩
+        obtain ⟨V', hV', hsu, hL'⟩ := dry_step hdry hV (fun _ _ _ e => by cases e) hk hsa.held hsu₀
+        have hsa' : Sane Φ s₁ := hsa.next hk hsu₀ (hL'.trans hsa.lib)
         obtain ⟨st', hst₁⟩ : ∃ st', st' = s₁.over V' := ⟨_, rfl⟩
         rw [← hst₁] at hsu
         obtain ⟨B, hB⟩ : ∃ B, pt.st.S.stk U.ctx = (pt.st.S.view U.ctx).top :: B := running_stack hk hH.live

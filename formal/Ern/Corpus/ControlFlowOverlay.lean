@@ -45,11 +45,12 @@ theorem protocol_free {a : Nat} {ls : List Nat} : ProtocolOK (Θ := Θo F) st c 
 /-- The state with other contents, and without library. -/
 def _root_.Ern.ControlFlow.Shared.over (s : Shared) (V : Content) : Shared := ⟨s.S, V, ⟨[], []⟩⟩
 
-/-- **The contents `V` are an overlay of the state** (B1.1.5): those of the state on the ordinary leaves; nothing is due on the others; and the inherited invariants of ordinary contents hold. -/
+/-- **The contents `V` are an overlay of the state** (B1.1.5): those of the state on the ordinary leaves; nothing is due on the others; all are valid; and the inherited invariants of ordinary contents hold. -/
 structure Overlay (F : List Nat) (s : Shared) (V : Content) : Prop where
   same : ∀ l, l ∉ F → V l = s.V l
   mild : ∀ l ∈ F, V l ≠ some 49
   stored : StoredInv Θf (s.over V)
+  valid : ∀ l v, V l = some v → v < 100
 
 /-- An atomic leaf has no content in the state. -/
 theorem atomic_silent (h : StoredInv (Θo F) st) {l : Nat} (hl : l ∈ F) : st.V l = none := Classical.byContradiction fun hn => ordinary_iff.1 ((h.vInvO l).1 hn).2.2.2 hl
@@ -58,7 +59,7 @@ theorem atomic_silent (h : StoredInv (Θo F) st) {l : Nat} (hl : l ∈ F) : st.V
 def SameHold (S S' : SC) (l : Nat) : Prop := (ContentLeaf Θf S l ↔ ContentLeaf Θf S' l) ∧ ∀ a, HeldBy S a l ↔ HeldBy S' a l
 
 /-- **After any step there is an overlay**, which is the same as before on the atomic leaves where nothing has changed. -/
-theorem overlay_next (V : Content) (hs : StoredInv (Θo F) st') : ∃ V', Overlay F st' V' ∧ ∀ st, Overlay F st V → ∀ l ∈ F, SameHold st.S st'.S l → V' l = V l := by
+theorem overlay_next (V : Content) (hv : ∀ l v, V l = some v → v < 100) (hv' : ∀ l v, st'.V l = some v → v < 100) (hs : StoredInv (Θo F) st') : ∃ V', Overlay F st' V' ∧ ∀ st, Overlay F st V → ∀ l ∈ F, SameHold st.S st'.S l → V' l = V l := by
   classical
   let fill : Nat → Option Nat := fun l => if ContentLeaf Θf st'.S l then (if hh : ∃ a, HeldBy st'.S a l then some (Θf.repr hh.choose) else if V l = none ∨ V l = some 49 then some 0 else V l) else none
   have hfill : ∀ l, (fill l ≠ none ↔ ContentLeaf Θf st'.S l) ∧ fill l ≠ some 49 := fun l => by
@@ -71,7 +72,7 @@ theorem overlay_next (V : Content) (hs : StoredInv (Θo F) st') : ∃ V', Overla
         · exact ⟨⟨fun _ => hc, fun _ => nofun⟩, nofun⟩
         · rename_i hv; exact ⟨⟨fun _ => hc, fun _ e => hv (.inl e)⟩, fun e => hv (.inr e)⟩
     · rename_i hc; exact ⟨⟨fun h => absurd rfl h, fun h => absurd h hc⟩, nofun⟩
-  refine ⟨fun l => if l ∈ F then fill l else st'.V l, ⟨fun l hl => ite_eq_right hl, fun l hl => ?_, ⟨fun l => ?_, fun a l ha hc => ?_, hs.storedUnique, hs.holderInit⟩⟩, fun st h l hl hsame => ?_⟩
+  refine ⟨fun l => if l ∈ F then fill l else st'.V l, ⟨fun l hl => ite_eq_right hl, fun l hl => ?_, ⟨fun l => ?_, fun a l ha hc => ?_, hs.storedUnique, hs.holderInit⟩, fun l v hl => ?_⟩, fun st h l hl hsame => ?_⟩
   · show (if l ∈ F then fill l else st'.V l) ≠ _; rw [ite_eq_left hl]; exact (hfill l).2
   · show (if l ∈ F then fill l else st'.V l) ≠ none ↔ _
     split
@@ -87,6 +88,17 @@ theorem overlay_next (V : Content) (hs : StoredInv (Θo F) st') : ∃ V', Overla
     · rename_i hl
       obtain ⟨h₁, h₂, h₃, -⟩ := hc
       exact hs.storedRepr a l ha ⟨h₁, h₂, h₃, ordinary_iff.2 hl⟩
+  · have hl : (if l ∈ F then fill l else st'.V l) = some v := hl
+    split at hl
+    · dsimp only [fill] at hl
+      split at hl
+      · split at hl
+        · have : 50 + _ % 50 = v := Option.some.inj hl; omega
+        · split at hl
+          · cases hl; omega
+          · exact hv l v hl
+      · cases hl
+    · exact hv' l v hl
   · show (if l ∈ F then fill l else st'.V l) = _; rw [ite_eq_left hl]
     dsimp only [fill]
     by_cases hc : ContentLeaf Θf st.S l
@@ -132,9 +144,10 @@ def _root_.Ern.ControlFlow.Demand.down : Demand (Θo F) → Demand Θf
   | .finish => .finish
   | .mutex op => .mutex op
 
-/-- The request touches no atomic leaf: what it reads, writes or moves is ordinary; a creation moves leaves that move alone. The atomic operations, the synchronizations and the requests that these tools do not use are left out. -/
+/-- The request touches no atomic leaf: what it reads, writes or moves is ordinary; a creation moves leaves that move alone. The first write of an atomic leaf, by the one who has it alone, is allowed: it leaves nothing due (S2 C35). The atomic operations, the synchronizations and the requests that these tools do not use are left out. -/
 def _root_.Ern.ControlFlow.Demand.Dry (F : List Nat) (st : Shared) (c : Nat) : Demand (Θo F) → Prop
-  | .readV _ p | .follow _ p _ | .write _ p _ => ∀ l ∈ region st.S p, l ∉ F
+  | .readV _ p | .follow _ p _ => ∀ l ∈ region st.S p, l ∉ F
+  | .write _ p vs => (∀ l ∈ region st.S p, l ∉ F) ∨ 49 ∉ vs
   | .transfer _ x _ y => ∀ l ∈ region st.S x, l ∉ F ∧ ∀ l' ∈ corr st.S.P x y l, l' ∉ F
   | .install _ _ p => p ∉ F
   | .launch _ s vs => ((∀ v ∈ vs, ∀ l ∈ region st.S v.2.1, l ∉ F) ∧ ∀ l ∈ F, l < st.S.P.length) ∧ (∀ v ∈ boards st.S vs, v.1 ∉ F) ∧ (∀ v ∈ boards st.S vs, HXfer Θf (spawnCreate st.S c (s.at st.S.P.length)).P v.1 v.2 → HXfer (Θo F) (spawnCreate st.S c (s.at st.S.P.length)).P v.1 v.2) ∧
@@ -210,29 +223,30 @@ theorem dry_fails (hd : d.Dry F st c) : ¬ Fails c d st ∧ ¬ Fails c d.down (s
 
 theorem dry_enabled (hd : d.Dry F st c) : Enabled d.down (st.over V) ↔ Enabled d st := by cases d <;> first | exact .rfl | exact hd.elim
 
-/-- **The effects on the contents are the same on the ordinary leaves** (B1.4.5), and the atomic ones keep what the overlay gives them, or lose it with their storage. -/
-theorem dry_effV (hd : d.Dry F st c) (hV : ∀ l, l ∉ F → V l = st.V l) (l : Nat) : (l ∉ F → effV st.S c V d.down o l = effV st.S c st.V d o l) ∧ (l ∈ F → effV st.S c V d.down o l = V l ∨ effV st.S c V d.down o l = none) := by
-  have set : ∀ {ls vs : List Nat}, (∀ l ∈ ls, l ∉ F) → (l ∉ F → setContents Θf V ls vs l = setContents (Θo F) st.V ls vs l) ∧ (l ∈ F → setContents Θf V ls vs l = V l ∨ setContents Θf V ls vs l = none) := fun {ls vs} hls => by
+/-- **The effects on the contents are the same on the ordinary leaves** (B1.4.5), and nothing becomes due on the atomic ones. -/
+theorem dry_effV (hd : d.Dry F st c) (hV : ∀ l, l ∉ F → V l = st.V l) (l : Nat) : (l ∉ F → effV st.S c V d.down o l = effV st.S c st.V d o l) ∧ (l ∈ F → V l ≠ some 49 → effV st.S c V d.down o l ≠ some 49) := by
+  have set : ∀ {ls vs : List Nat}, (∀ l ∈ ls, l ∉ F) ∨ 49 ∉ vs → (l ∉ F → setContents Θf V ls vs l = setContents (Θo F) st.V ls vs l) ∧ (l ∈ F → V l ≠ some 49 → setContents Θf V ls vs l ≠ some 49) := fun {ls vs} hls => by
     unfold setContents
     rw [ite_eq_left (ordinaryF l)]
-    refine ⟨fun hl => ?_, fun hl => .inl ?_⟩
+    refine ⟨fun hl => ?_, fun hl hv => ?_⟩
     · rw [ite_eq_left (ordinary_iff.2 hl), hV l hl]
-    · have : assoc ls vs l = none := by
-        cases h : assoc ls vs l with
-        | none => rfl
-        | some v => exact absurd hl (hls l (assoc_key h))
-      rw [this]; rfl
-  have drop : ∀ {S' : SC} {ls : List Nat}, (l ∉ F → dropContents st.S S' ls V l = dropContents st.S S' ls st.V l) ∧ (l ∈ F → dropContents st.S S' ls V l = V l ∨ dropContents st.S S' ls V l = none) := fun {S' ls} => by
+    · cases h : assoc ls vs l with
+      | none => exact hv
+      | some v =>
+        rcases hls with hls | hls
+        · exact absurd hl (hls l (assoc_key h))
+        · exact fun e => hls (Option.some.inj e ▸ assoc_mem h)
+  have drop : ∀ {S' : SC} {ls : List Nat}, (l ∉ F → dropContents st.S S' ls V l = dropContents st.S S' ls st.V l) ∧ (l ∈ F → V l ≠ some 49 → dropContents st.S S' ls V l ≠ some 49) := fun {S' ls} => by
     unfold dropContents
     split
-    · exact ⟨fun _ => rfl, fun _ => .inr rfl⟩
-    · exact ⟨hV l, fun _ => .inl rfl⟩
+    · exact ⟨fun _ => rfl, fun _ _ => nofun⟩
+    · exact ⟨hV l, fun _ h => h⟩
   cases d with
   | write a p vs => exact set hd
-  | install x a p => exact set fun l hl => by cases List.mem_singleton.1 hl; exact hd
+  | install x a p => exact set (.inl fun l hl => by cases List.mem_singleton.1 hl; exact hd)
   | bootExit | exit | finish => exact drop
   | transfer a x b y =>
-    show (l ∉ F → moveContents st.S x y V l = moveContents st.S x y st.V l) ∧ (l ∈ F → moveContents st.S x y V l = V l ∨ moveContents st.S x y V l = none)
+    show (l ∉ F → moveContents st.S x y V l = moveContents st.S x y st.V l) ∧ (l ∈ F → V l ≠ some 49 → moveContents st.S x y V l ≠ some 49)
     unfold moveContents
     cases h : sourceOf st.S x y l with
     | some l₀ =>
@@ -241,11 +255,11 @@ theorem dry_effV (hd : d.Dry F st c) (hV : ∀ l, l ∉ F → V l = st.V l) (l :
     | none =>
       dsimp only
       split
-      · exact ⟨fun _ => rfl, fun _ => .inr rfl⟩
-      · exact ⟨hV l, fun _ => .inl rfl⟩
+      · exact ⟨fun _ => rfl, fun _ _ => nofun⟩
+      · exact ⟨hV l, fun _ h => h⟩
   | launch ps s vs =>
     obtain ⟨⟨h₁, h₂⟩, h₃, -, h₄, -⟩ := hd
-    show (l ∉ F → carryContents c _ (boards st.S vs) V l = carryContents c _ (boards st.S vs) st.V l) ∧ (l ∈ F → carryContents c _ (boards st.S vs) V l = V l ∨ carryContents c _ (boards st.S vs) V l = none)
+    show (l ∉ F → carryContents c _ (boards st.S vs) V l = carryContents c _ (boards st.S vs) st.V l) ∧ (l ∈ F → V l ≠ some 49 → carryContents c _ (boards st.S vs) V l ≠ some 49)
     rw [h₄, h₄]
     unfold loadV
     cases h : (boards st.S vs).find? fun v => decide (v.2 = l) with
@@ -257,9 +271,9 @@ theorem dry_effV (hd : d.Dry F st c) (hV : ∀ l, l ∉ F → V l = st.V l) (l :
     | none =>
       dsimp only
       split
-      · exact ⟨fun _ => rfl, fun _ => .inr rfl⟩
-      · exact ⟨hV l, fun _ => .inl rfl⟩
-  | readV | follow | pure | derive | split | release | depend | bootDerive | bootEnter | join | enter => exact ⟨hV l, fun _ => .inl rfl⟩
+      · exact ⟨fun _ => rfl, fun _ _ => nofun⟩
+      · exact ⟨hV l, fun _ h => h⟩
+  | readV | follow | pure | derive | split | release | depend | bootDerive | bootEnter | join | enter => exact ⟨hV l, fun _ h => h⟩
   | _ => exact hd.elim
 
 /-- **A request that touches no atomic leaf is legal in the program if it is legal in the ordinary reading** (B1.1.6; B1.2): the state has no library entry, or the request is a step of its safe abstraction. -/
@@ -300,7 +314,7 @@ theorem dry_legal (hd : d.Dry F st c) (hV : Overlay F st V) (hs : StoredInv (Θo
   | _ => exact hd.elim
 
 /-- **Its success is one of the ordinary reading**, on overlays (B1.4). -/
-theorem dry_succ (hd : d.Dry F st c) (hV : Overlay F st V) (hs : Succ c d st o w st') : Succ c d.down (st.over V) o w (st'.over (effV st.S c V d.down o)) := by
+theorem dry_succ (hd : d.Dry F st c) (hV : Overlay F st V) (hw : ∀ a p vs, d = .write a p vs → Contract c d.down (st.over V)) (hs : Succ c d st o w st') : Succ c d.down (st.over V) o w (st'.over (effV st.S c V d.down o)) := by
   obtain ⟨hk, he, -, hS⟩ := kout_ok hs.1 hs.2.2.1
   have hk' : KPre c d.down (st.over V) := (dry_kpre hd).2 hk
   refine ⟨dry_shape.2 hs.1, ⟨encap_of_no_entry rfl hk', ?_⟩, ?_, rfl, ?_, by rw [hs.2.2.2.2.2]; exact (dry_effS hd).2.symm⟩
@@ -321,9 +335,7 @@ theorem dry_succ (hd : d.Dry F st c) (hV : Overlay F st V) (hs : Succ c d st o w
     | readV a p | follow a p s =>
       obtain ⟨h₁, -, -, h₄⟩ := h
       exact ⟨h₁, free, fun l _ ha => absurd ha (ordinaryF l).1, fun l hl _ => by rw [show (st.over V).V l = st.V l from hV.same l (hd l hl)]; exact h₄ l hl (ordinary_iff.2 (hd l hl))⟩
-    | write a p vs =>
-      obtain ⟨h₁, -, h₃, h₄, h₅⟩ := h
-      exact ⟨h₁, free, h₃, h₄, fun l hl _ => h₅ l hl (ordinary_iff.2 (hd l hl))⟩
+    | write a p vs => exact (hw a p vs rfl).2
     | install x a p => exact ⟨free, fun _ => h.2 (ordinary_iff.2 hd)⟩
     | transfer a x b y =>
       refine ⟨fun l hl => ?_, free, free⟩
@@ -367,14 +379,63 @@ theorem dry_covered (hd : d.Dry F st c) (hl : Legal c d st) : Covered (Θo F) st
   | readV | follow | write | pure | derive | split | release | depend | bootDerive | bootEnter | bootExit | exit | finish | join | enter => trivial
   | _ => exact hd.elim
 
+/-- **Each content of the state stays a valid one through each step** (B1.1.5; B3.9.1): what a write or a store of an authority puts there is valid, and a move keeps what it carries. -/
+theorem valid_succ (hs : Succ c d st o w st') (h : ∀ l v, st.V l = some v → v < 100) : ∀ l v, st'.V l = some v → v < 100 := by
+  have hc := hs.2.1
+  rw [hs.2.2.2.1]
+  have set : ∀ {V : Content} {ls vs : List Nat}, (∀ l v, V l = some v → v < 100) → (∀ l ∈ ls, ∀ v, assoc ls vs l = some v → v < 100) → ∀ l v, setContents (Θo F) V ls vs l = some v → v < 100 := fun {V ls vs} hV hv l v e => by
+    unfold setContents at e
+    split at e
+    · cases ha : assoc ls vs l with
+      | none => rw [ha] at e; exact hV l v e
+      | some u => rw [ha] at e; cases e; exact hv l (assoc_key ha) _ ha
+    · exact hV l v e
+  have drop : ∀ {S' : SC} {ls : List Nat}, ∀ l v, dropContents st.S S' ls st.V l = some v → v < 100 := fun {S' ls} l v e => by
+    unfold dropContents at e
+    split at e
+    · cases e
+    · exact h l v e
+  have move : ∀ {S : SC} {x y : Nat} {V : Content}, (∀ l v, V l = some v → v < 100) → ∀ l v, moveContents S x y V l = some v → v < 100 := fun {S x y V} hV l v e => by
+    unfold moveContents at e
+    split at e
+    · exact hV _ v e
+    · split at e
+      · cases e
+      · exact hV l v e
+  cases d with
+  | write a p vs => exact set h fun l hl v e => hc.2.2.2.2.1 l hl v e
+  | store a p ord vs => exact set h fun l hl v e => hc.2.2.2.2.1 l hl v e
+  | install x a p =>
+    refine set h fun l hl v e => ?_
+    have : v ∈ [50 + x % 50] := assoc_mem e
+    rw [List.mem_singleton.1 this]; omega
+  | transfer a x b y => exact move h
+  | endV | free | bootExit | exit | finish => exact drop
+  | launch ps s vs =>
+    have : ∀ (vs : List (Nat × Nat)) (S : SC) (V : Content), (∀ l v, V l = some v → v < 100) → ∀ l v, carryContents c S vs V l = some v → v < 100 := fun vs => by
+      induction vs with
+      | nil => exact fun _ _ h => h
+      | cons v vs ih => exact fun S V h => ih _ _ (move h)
+    exact this _ _ _ h
+  | _ => exact h
+
 /-- The same, with the overlay of the next state. -/
-theorem dry_step (hd : d.Dry F st c) (hV : Overlay F st V) (hk : KInvCA st.S) (hat : HeldAtLeaf st.S) (hs : Succ c d st o w st') : ∃ V', Overlay F st' V' ∧ Succ c d.down (st.over V) o w (st'.over V') ∧ st'.L = st.L := by
-  have h := dry_succ hd hV hs
-  refine ⟨_, ⟨fun l hl => ?_, fun l hl => ?_, (storedInv_preserved (st := st.over V) hk hat hV.stored h).1⟩, h, hs.2.2.2.2.1.trans (dry_effL hd)⟩
+theorem dry_step (hd : d.Dry F st c) (hV : Overlay F st V) (hw : ∀ a p vs, d = .write a p vs → Contract c d.down (st.over V)) (hk : KInvCA st.S) (hat : HeldAtLeaf st.S) (hs : Succ c d st o w st') : ∃ V', Overlay F st' V' ∧ Succ c d.down (st.over V) o w (st'.over V') ∧ st'.L = st.L := by
+  have h := dry_succ hd hV hw hs
+  refine ⟨_, ⟨fun l hl => ?_, fun l hl => ?_, (storedInv_preserved (st := st.over V) hk hat hV.stored h).1, fun l v => valid_succ (F := []) h hV.valid l v⟩, h, hs.2.2.2.2.1.trans (dry_effL hd)⟩
   · rw [hs.2.2.2.1]; exact (dry_effV hd hV.same l).1 hl
-  · rcases (dry_effV (o := o) hd hV.same l).2 hl with e | e
-    · rw [e]; exact hV.mild l hl
-    · rw [e]; nofun
+  · exact (dry_effV (o := o) hd hV.same l).2 hl (hV.mild l hl)
+
+/-- The inherited invariants of the contents, valid contents, and no library entry. -/
+structure Sane (Φ : List Nat) (s : Shared) : Prop where
+  stored : StoredInv (Θo Φ) s
+  held : HeldAtLeaf s.S
+  lib : s.L = ⟨[], []⟩
+  valid : ∀ l v, s.V l = some v → v < 100
+
+theorem Sane.next (h : Sane F st) (hk : KInvCA st.S) (hs : Succ c d st o w st') (hL : st'.L = ⟨[], []⟩) : Sane F st' :=
+  let ⟨h₁, h₂⟩ := storedInv_preserved hk h.held h.stored hs
+  ⟨h₁, h₂, hL, valid_succ hs h.valid⟩
 
 /-- An admissible observation is one of the ordinary reading (B1.4.6–8). -/
 theorem dry_adm {m : Mach} (hd : d.Dry F st c) (hV : Overlay F st V) (h : Adm m d st o) : Adm m d.down (st.over V) o := by

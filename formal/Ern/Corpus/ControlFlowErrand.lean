@@ -133,7 +133,7 @@ def sense (t : Entering) (s : Shared) : Sense :=
         | some g => (s.V (t.named g.1).2).getD 0
         | none => 0 }
 
-/-- **The precondition** (B7.1; B7.3): the operands are those of the contract, on the identities of the creator; the created context sees the pattern, with its contents, once the authorities are yielded; no mutex is registered; the places are of the frames of others; and the inherited invariants of the contents hold. -/
+/-- **The precondition** (B7.1; B7.3): the operands are those of the contract, on the identities of the creator; the created context sees the pattern, with its contents, once the authorities are yielded; no mutex is registered; the places are of the frames of others; and the contents are valid, and their inherited invariants hold. -/
 structure Enlisted (Φ : List Nat) (r : Sense) (c : Nat) (t : Entering) (s : Shared) : Prop where
   args : t.bare K.sig = K.t.on r
   boards : t.Boards K.sig
@@ -145,8 +145,7 @@ structure Enlisted (Φ : List Nat) (r : Sense) (c : Nat) (t : Entering) (s : Sha
   yielded : ∀ a ∈ t.lent K.sig, ∀ y, s.S.A[a]? = some y → y.holder = .frame (s.S.view c).top
   contents : Contents K.q r.q r.v K.V s
   reads : Reads r.v
-  lib : s.L = ⟨[], []⟩
-  stored : StoredInv (Θo Φ) s ∧ HeldAtLeaf s.S
+  sane : Sane Φ s
   /-- The declared places are the `Atomic` ones, and each `Atomic` leaf was there before the created context. -/
   flagged : (∀ k < K.q.P.length, r.q k ∈ Φ ↔ k ∈ K.flags) ∧ ∀ l ∈ Φ, l < s.S.P.length
   known : (∀ x ∈ s.S.pins, ∀ l ∈ x.leaves, l < s.S.P.length) ∧ ∀ r < s.S.P.length, ∀ x ∈ s.S.D r, x < s.S.A.length
@@ -263,7 +262,7 @@ theorem Errand.begins (h : K.Enlisted [] r cr t s) (hk : KInvCA s.S) {sh : UnitS
   have lA : (K.q.extend (.frame 1) sh).A.length = K.q.A.length + (tops sh).length := by simp [Pat.extend]
   have hAs : st.S.A.length = s.S.A.length + (tops sh).length := by rw [hS]; show (enterEffC s.S cr (t.lent K.sig) (sh.at s.S.P.length)).A.length = _; rw [h₃]; simp [hAl]
   have hPs : st.S.P.length = s.S.P.length + sh.length := by rw [hS]; show (enterEffC s.S cr (t.lent K.sig) (sh.at s.S.P.length)).P.length = _; rw [h₁, grafts_len, h₂]
-  refine ⟨⟨⟨hfit', hk', hs.2.2.2.2.1.trans h.lib, by rw [ht']; exact SC.mem_frames.2 ⟨_, by rw [hstk]; exact .head _⟩, fun e => ?_, storedInv_preserved hk h.stored.2 h.stored.1 hs, ⟨fun x hx l hl => ?_, fun e => ?_⟩, fun r _ x hx => ?_⟩, fun i y n hi hy ya hh => ?_, fun k hk₀ hne => ?_, fun o' ho i hi => ?_, fun r hr hu' => ?_⟩, hs.2.2.2.1, hstk, hAs, hPs⟩
+  refine ⟨⟨⟨hfit', hk', hs.2.2.2.2.1.trans h.sane.lib, by rw [ht']; exact SC.mem_frames.2 ⟨_, by rw [hstk]; exact .head _⟩, fun e => ?_, storedInv_preserved hk h.sane.held h.sane.stored hs, ⟨fun x hx l hl => ?_, fun e => ?_⟩, fun r _ x hx => ?_⟩, fun i y n hi hy ya hh => ?_, fun k hk₀ hne => ?_, fun o' ho i hi => ?_, fun r hr hu' => ?_⟩, hs.2.2.2.1, hstk, hAs, hPs⟩
   · rw [show (K.q.extend (.frame 1) sh).solo = K.q.solo from rfl, hsolo] at e; cases e
   · exact Nat.lt_of_lt_of_le (h.known.1 x (by rw [hS] at hx; exact hx) l hl) hlen
   · rw [show (K.q.extend (.frame 1) sh).solo = K.q.solo from rfl, hsolo] at e; cases e
@@ -299,8 +298,8 @@ def Errand.flat (K : Errand) : Errand := { K with flags := [] }
 
 /-- **The precondition in the ordinary reading** (B7.3): on an overlay of the state, it holds for the same contract. -/
 theorem Errand.Enlisted.over {Φ : List Nat} {V : Content} (h : K.Enlisted Φ r cr t s) (hV : Overlay Φ s V) : K.flat.Enlisted [] r cr t (s.over V) := by
-  have same : ∀ {l v : Nat}, s.V l = some v → V l = some v := fun {l v} e => (hV.same l fun hl => by rw [atomic_silent h.stored.1 hl] at e; cases e).trans e
-  refine ⟨h.args, h.boards, h.cedes, ⟨h.loads.1, h.loads.2.1, fun i hi => let ⟨g, g₁, g₂, g₃⟩ := h.loads.2.2 i hi; ⟨g, g₁, g₂, same g₃⟩⟩, h.seen, h.live, h.yielded, fun k hk hl => ?_, h.reads, rfl, ⟨hV.stored, h.stored.2⟩, ⟨fun _ _ => ⟨nofun, nofun⟩, nofun⟩, h.known, h.far, h.low, h.clean⟩
+  have same : ∀ {l v : Nat}, s.V l = some v → V l = some v := fun {l v} e => (hV.same l fun hl => by rw [atomic_silent h.sane.stored hl] at e; cases e).trans e
+  refine ⟨h.args, h.boards, h.cedes, ⟨h.loads.1, h.loads.2.1, fun i hi => let ⟨g, g₁, g₂, g₃⟩ := h.loads.2.2 i hi; ⟨g, g₁, g₂, same g₃⟩⟩, h.seen, h.live, h.yielded, fun k hk hl => ?_, h.reads, ⟨hV.stored, h.sane.held, rfl, hV.valid⟩, ⟨fun _ _ => ⟨nofun, nofun⟩, nofun⟩, h.known, h.far, h.low, h.clean⟩
   have := h.contents k hk hl
   show match K.V.getD k none with | some v => V (r.q k) = some (r.v v) | none => V (r.q k) ≠ some 49
   cases hv : K.V.getD k none with
@@ -313,12 +312,12 @@ theorem Errand.Enlisted.over {Φ : List Nat} {V : Content} (h : K.Enlisted Φ r 
     · rw [hV.same _ hF]; exact this
 
 /-- And conversely, if the contract says nothing of the contents of its `Atomic` places, and transfers none. -/
-theorem Errand.Enlisted.raw {Φ : List Nat} {V : Content} (h : K.flat.Enlisted [] r cr t (s.over V)) (hV : Overlay Φ s V) (hs : StoredInv (Θo Φ) s) (hL : s.L = ⟨[], []⟩) (hf : (∀ k < K.q.P.length, r.q k ∈ Φ ↔ k ∈ K.flags) ∧ ∀ l ∈ Φ, l < s.S.P.length)
+theorem Errand.Enlisted.raw {Φ : List Nat} {V : Content} (h : K.flat.Enlisted [] r cr t (s.over V)) (hV : Overlay Φ s V) (hs : Sane Φ s) (hf : (∀ k < K.q.P.length, r.q k ∈ Φ ↔ k ∈ K.flags) ∧ ∀ l ∈ Φ, l < s.S.P.length)
     (h₀ : ∀ k ∈ K.flags, K.V.getD k none = none) (h₁ : ∀ i, K.sig.valued i = true → (t.named i).2 ∉ Φ) : K.Enlisted Φ r cr t s := by
-  refine ⟨h.args, h.boards, h.cedes, ⟨h.loads.1, h.loads.2.1, fun i hi => let ⟨g, g₁, g₂, g₃⟩ := h.loads.2.2 i hi; ⟨g, g₁, g₂, (hV.same _ (h₁ i hi)).symm.trans g₃⟩⟩, h.seen, h.live, h.yielded, fun k hk hl => ?_, h.reads, hL, ⟨hs, h.stored.2⟩, hf, h.known, h.far, h.low, h.clean⟩
+  refine ⟨h.args, h.boards, h.cedes, ⟨h.loads.1, h.loads.2.1, fun i hi => let ⟨g, g₁, g₂, g₃⟩ := h.loads.2.2 i hi; ⟨g, g₁, g₂, (hV.same _ (h₁ i hi)).symm.trans g₃⟩⟩, h.seen, h.live, h.yielded, fun k hk hl => ?_, h.reads, hs, hf, h.known, h.far, h.low, h.clean⟩
   have := h.contents k hk hl
   by_cases hF : r.q k ∈ Φ
-  · rw [h₀ k ((hf.1 k hk).1 hF), atomic_silent hs hF]; nofun
+  · rw [h₀ k ((hf.1 k hk).1 hF), atomic_silent hs.stored hF]; nofun
   · cases hv : K.V.getD k none with
     | some v => rw [show K.flat.V.getD k none = _ from hv] at this; exact (hV.same _ hF).symm.trans this
     | none => rw [show K.flat.V.getD k none = _ from hv] at this; rw [← hV.same _ hF]; exact this
@@ -353,7 +352,7 @@ theorem Errand.arrives (h : K.Enlisted [] r cr t s) (hk : KInvCA s.S) (hF : F.Fo
   have hc : s.S.stk cr ≠ [] := by rw [hB]; nofun
   -- the creation without the values
   have hpre₀ : SpawnPre s.S cr (t.lent K.sig) (F.frame.at s.S.P.length) := (spawn_checks hk (upward_ok hu _)).2 h.cedes
-  obtain ⟨w₀, st₀, hs₀⟩ := launch_succ (c := cr) (ps := t.lent K.sig) (sh := F.frame) (vs := []) ⟨hpre₀, encap_of_no_entry h.lib hpre₀, ⟨nofun, nofun⟩⟩
+  obtain ⟨w₀, st₀, hs₀⟩ := launch_succ (c := cr) (ps := t.lent K.sig) (sh := F.frame) (vs := []) ⟨hpre₀, encap_of_no_entry h.sane.lib hpre₀, ⟨nofun, nofun⟩⟩
   obtain ⟨hA, hV, hstk, hAl, hPl⟩ := Errand.begins (κ := κ) h hk hs₀ hn hu hsolo hlod hhome
   have hb : t.Boards F.sig := by rw [hsig]; exact h.boards
   obtain ⟨p₁, p₂, -, p₄⟩ := launch_positions hF hb
@@ -398,7 +397,7 @@ theorem Errand.arrives (h : K.Enlisted [] r cr t s) (hk : KInvCA s.S) (hF : F.Fo
   have hsrcm : ∀ x, x ∈ (boards s.S (F.moves t)).map (·.1) ↔ x ∈ t.loads K.sig := fun x => by rw [← hsrcs]; unfold boards; rw [List.map_map]; exact Iff.rfl
   have hdstm : ∀ x, x ∈ (boards s.S (F.moves t)).map (·.2) ↔ ∃ u ∈ F.moves t, s.S.P.length + u.2.2 = x := fun x => by unfold boards; rw [List.map_map]; exact List.mem_map
   obtain ⟨A', hr, hS⟩ := hm.kernel
-  refine ⟨hA.painted hm hk' (storedInv_preserved hk h.stored.2 h.stored.1 hs) (show K.q.solo = false from hsolo) (src := []) (dst := K.docks F) (fun k hk₀ hm' => ?_) (fun k hk₀ hm' => ?_) nofun (fun k hk₀ => ?_), fun l hl hn' => ?_, fun i hi => ?_, by rw [hS]; exact hstk, by rw [hS]; exact hr.1.trans hAl, by rw [hS]; exact hPl⟩
+  refine ⟨hA.painted hm hk' (storedInv_preserved hk h.sane.held h.sane.stored hs) (show K.q.solo = false from hsolo) (src := []) (dst := K.docks F) (fun k hk₀ hm' => ?_) (fun k hk₀ hm' => ?_) nofun (fun k hk₀ => ?_), fun l hl hn' => ?_, fun i hi => ?_, by rw [hS]; exact hstk, by rw [hS]; exact hr.1.trans hAl, by rw [hS]; exact hPl⟩
   · -- no source is a role
     exfalso
     have hx := (hsrcm _).1 hm'

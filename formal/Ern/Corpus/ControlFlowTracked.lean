@@ -1,4 +1,4 @@
-import Ern.Corpus.ControlFlowVeiled
+import Ern.Corpus.ControlFlowGleaned
 
 /-!
 # Control flow corpus: the execution of a plan on the data of a context that has neighbours (test module)
@@ -91,8 +91,23 @@ def Loom.ask₀ (G : Loom Φ) (R : Pass) : Head (Θo Φ) Empty → Option Nat �
 /-- An operation that respects the reserved roles (B4.6.2). -/
 def Loom.ask (G : Loom Φ) (R : Pass) (h : Head (Θo Φ) Empty) (x : Option Nat) : Option Pass := if G.heeds R h then G.ask₀ R h x else none
 
-/-- The same, on the data of a path. -/
-def Loom.pose (G : Loom Φ) (c : Branch) (h : Head (Θo Φ) Empty) (x : Option Nat) : Option Branch := (G.ask c.R h x).map fun R => { c with R := R, fog := c.fog.filter fun y => decide (some y ≠ x) }
+/-- The data once `x` names a datum that they do not know. -/
+def Branch.dim (c : Branch) : Option Nat → Branch
+  | none => c
+  | some x => { c with R := { c.R with env := lacking [x] c.R.env }, fog := x :: c.fog }
+
+/-- The same, on the data of a path; the result can be a datum that they do not know. -/
+def Loom.pose (G : Loom Φ) (c : Branch) (h : Head (Θo Φ) Empty) (x : Option Nat) : Option Branch := match G.ask c.R h x with
+  | some R => some { c with R := R, fog := c.fog.filter fun y => decide (some y ≠ x) }
+  | none => if G.heeds c.R h ∧ G.gleans c.R h x then some (c.dim x) else none
+
+theorem Loom.pose_regs {G : Loom Φ} {c c' : Branch} {h : Head (Θo Φ) Empty} {x : Option Nat} (H : G.pose c h x = some c') : c'.regs = c.regs := by
+  unfold Loom.pose at H
+  split at H
+  · cases H; rfl
+  · split at H
+    · cases H; cases x <;> rfl
+    · cases H
 
 /-- The deferred action of the site `s`. -/
 def Loom.entry (G : Loom Φ) (s : Nat) : Option (ActDecl × Plan (Θo Φ) Empty) := G.acts.find? fun e => decide (e.1.site = s)
@@ -308,14 +323,16 @@ theorem Loom.fact.pay {R : Pass} {l : Past (Θo Φ) Empty} {pt : Point} (h : (G.
 theorem Loom.facts.pay {Cs : List Branch} {as : Regs (Θo Φ)} {l : Past (Θo Φ) Empty} {pt : Point} (h : (G.facts U r hT Cs).holds as l pt) : pt.pay = none := by obtain ⟨c, -, -, env₀, -, h⟩ := h; exact Loom.fact.pay (pt := { pt with env := env₀ }) h
 
 /-- A request that is one of each of the data is one of the list. -/
-theorem poses_any {Cs Cs' : List Branch} {h : Head (Θo Φ) Empty} {x : Option Nat} (H : ∀ c ∈ Cs, ∃ c' ∈ Cs', c'.regs = c.regs ∧ c'.fog = c.fog.filter (fun y => decide (some y ≠ x)) ∧ Asks W m (G.fact U r hT c.R) h x (G.fact U r hT c'.R)) :
+theorem poses_any {Cs Cs' : List Branch} {h : Head (Θo Φ) Empty} {x : Option Nat} (H : ∀ c ∈ Cs, ∃ c' ∈ Cs', c'.regs = c.regs ∧ ∀ (l : Past (Θo Φ) Empty) (env₀ : Env) (pt : Point), W.owed l → Veiled c.fog env₀ pt.env → (G.fact U r hT c.R).holds l { pt with env := env₀ } →
+      ∃ d, h.request pt.env = some (.core d) ∧ Legal W.ctx d pt.st ∧ Covered (Θo Φ) pt.st.S d ∧ ∀ o w st', Adm m d pt.st o → Succ W.ctx d pt.st o w st' → w.1 = .normal ∧ W.owed (l ++ [Rec.of W.ctx d o pt.st st']) ∧
+        ∃ env₁, Veiled c'.fog env₁ (ControlFlow.bind pt.env x w.2) ∧ (G.fact U r hT c'.R).holds (l ++ [Rec.of W.ctx d o pt.st st']) ⟨env₁, pt.pay, st'⟩) :
     Poses W m (G.facts U r hT Cs) h x (G.facts U r hT Cs') := by
   rintro as l pt ho ⟨c, hc, rfl, env₀, hv, hp⟩
-  obtain ⟨c', hc', e₁, e₂, H⟩ := H c hc
-  obtain ⟨d, h₁, h₂, h₃, h₄⟩ := H l _ ho hp
-  refine ⟨d, request_below hv.1 h₁, h₂, h₃, fun o w st' ha hs => ?_⟩
-  obtain ⟨k₁, k₂, k₃⟩ := h₄ o w st' ha hs
-  exact ⟨k₁, k₂, c', hc', by rw [e₁], _, by rw [e₂]; exact hv.bind x w.2, k₃⟩
+  obtain ⟨c', hc', e₁, H⟩ := H c hc
+  obtain ⟨d, h₁, h₂, h₃, h₄⟩ := H l env₀ pt ho hv hp
+  refine ⟨d, h₁, h₂, h₃, fun o w st' ha hs => ?_⟩
+  obtain ⟨k₁, k₂, env₁, k₃, k₄⟩ := h₄ o w st' ha hs
+  exact ⟨k₁, k₂, c', hc', by rw [e₁], env₁, k₃, k₄⟩
 
 theorem starting_any {Cs Cs' : List Branch} {cl : Call} {x : Option Nat} {f : Nat} {K : Task (Θo Φ) Empty} (hf : cl.fn = .code f) (hK : W.tasks f = some K)
     (H : ∀ c ∈ Cs, ∃ c' ∈ Cs', c'.regs = c.regs ∧ c'.fog = c.fog.filter (fun y => decide (some y ≠ x)) ∧ Sending W m (G.fact U r hT c.R) cl x (G.fact U r hT c'.R)) : Starting W m (G.facts U r hT Cs) cl x (G.facts U r hT Cs') := by
@@ -340,31 +357,72 @@ theorem Loom.ask_sound {R R' : Pass} {h : Head (Θo Φ) Empty} {x : Option Nat} 
     · exact Loom.act_sound ha
   · cases ha
 
-theorem Loom.poses_sound {Cs Cs' : List Branch} {h : Head (Θo Φ) Empty} {x : Option Nat} (H : eachOne (G.pose · h x) Cs = some Cs') {Cs'' : List Branch} (hsub : ∀ c ∈ Cs', c ∈ Cs'') : Poses W m (G.facts U r hT Cs) (onHead (LVal.on r) h) x (G.facts U r hT Cs'') :=
-  poses_any fun c hc => by
-    obtain ⟨c', hc', e⟩ := (eachOne_some H).2 c hc
-    obtain ⟨R', ha, rfl⟩ := Option.map_eq_some_iff.1 e
-    exact ⟨_, hsub _ hc', rfl, rfl, Loom.ask_sound ha⟩
-
-/-- What such an operation asks respects the reserved authorities at each point of the data (B4.6.2). -/
-theorem Loom.poses_minds {Cs Cs' : List Branch} {h : Head (Θo Φ) Empty} {x : Option Nat} (H : eachOne (G.pose · h x) Cs = some Cs') : Minds W (G.facts U r hT Cs) (.head (onHead (LVal.on r) h)) := ⟨routesFor h, fun as l pt ho ⟨c, hc, _, env₀, hv, hp⟩ a ha => by
-  obtain ⟨c', -, e⟩ := (eachOne_some H).2 c hc
-  obtain ⟨R', hR, -⟩ := Option.map_eq_some_iff.1 e
-  obtain ⟨d₀, h₁, -⟩ := Loom.ask_sound (m := .typed) hR l _ ho hp
-  unfold Loom.ask at hR
-  split at hR
-  · rename_i hh
-    exact disciplined_below hv.1 (hh.sound hp a ha) fun d hd => by cases hd.symm.trans (request_below hv.1 h₁); exact h₁
-  · cases hR⟩
-
-/-! ## The scopes and the deferred actions -/
-
 /-- Other names for the same data. -/
 theorem Loom.fact.renamed {R : Pass} {l : Past (Θo Φ) Empty} {pt : Point} {env : Env} {e : Names} (h : (G.fact U r hT R).holds l pt)
     (he : ∀ α : Nat → Nat, (∀ i < G.n, α i = r.a i) → (∀ x, pt.env x = (look R.env x).map (LVal.on ⟨α, r.q, r.v⟩)) → ∀ x, env x = (look e x).map (LVal.on ⟨α, r.q, r.v⟩)) (hi : G.n ≤ R.p.A.length → (∀ t ∈ R.env, inside R.p.A.length t.2 = true) → ∀ t ∈ e, inside R.p.A.length t.2 = true) :
     (G.fact U r hT { R with env := e }).holds l { pt with env := env } := by
   obtain ⟨hset, E, α, V, hsa, hV, hst⟩ := h
   exact ⟨hset, E, α, V, hsa, hV, { hst with env := he α hst.lits.1 hst.env, inside := hi hst.lits.2 hst.inside }⟩
+
+/-- **A request on the data of a path is one of the plan that is executed**, also when its result is a datum that the data do not know. -/
+theorem Loom.pose_sound {c c' : Branch} {h : Head (Θo Φ) Empty} {x : Option Nat} (H : G.pose c h x = some c') : ∀ (l : Past (Θo Φ) Empty) (env₀ : Env) (pt : Point), W.owed l → Veiled c.fog env₀ pt.env → (G.fact U r hT c.R).holds l { pt with env := env₀ } →
+    ∃ d, ((onHead (LVal.on r) h).request pt.env = some (.core d) ∧ (onHead (LVal.on r) h).request env₀ = some (.core d)) ∧ Legal W.ctx d pt.st ∧ Covered (Θo Φ) pt.st.S d ∧ ∀ o w st', Adm m d pt.st o → Succ W.ctx d pt.st o w st' → w.1 = .normal ∧ W.owed (l ++ [Rec.of W.ctx d o pt.st st']) ∧
+      ∃ env₁, Veiled c'.fog env₁ (ControlFlow.bind pt.env x w.2) ∧ (G.fact U r hT c'.R).holds (l ++ [Rec.of W.ctx d o pt.st st']) ⟨env₁, pt.pay, st'⟩ := by
+  unfold Loom.pose at H
+  split at H
+  · rename_i R hR
+    cases H
+    intro l env₀ pt ho hv hp
+    obtain ⟨d, h₁, h₂, h₃, h₄⟩ := Loom.ask_sound (m := m) hR l _ ho hp
+    refine ⟨d, ⟨request_below hv.1 h₁, h₁⟩, h₂, h₃, fun o w st' ha hs => ?_⟩
+    obtain ⟨k₁, k₂, k₃⟩ := h₄ o w st' ha hs
+    exact ⟨k₁, k₂, _, hv.bind x w.2, k₃⟩
+  · split at H
+    · rename_i hc
+      cases H
+      intro l env₀ pt ho hv hp
+      obtain ⟨d, h₁, h₂, h₃, h₄⟩ := Loom.gleans_sound (m := m) hc.2 ho hp
+      refine ⟨d, ⟨request_below hv.1 h₁, h₁⟩, h₂, h₃, fun o w st' ha hs => ?_⟩
+      obtain ⟨k₁, k₂, rfl, k₃⟩ := h₄ o w st' ha hs
+      refine ⟨k₁, k₂, ?_⟩
+      cases x with
+      | none => exact ⟨env₀, by rw [show ControlFlow.bind pt.env none w.2 = pt.env by cases w.2 <;> rfl]; exact hv, hp⟩
+      | some x =>
+        obtain ⟨n, hn⟩ := k₃.resolve_left nofun
+        refine ⟨_, by rw [hn]; exact hv.blur, ?_⟩
+        refine Loom.fact.renamed (pt := { pt with env := env₀ }) (env := ControlFlow.unbind env₀ [x]) hp (fun α _ he y => ?_) fun _ hi t ht => hi t (List.mem_filter.1 ht).1
+        rw [look_lacking]
+        show (if y ∈ [x] then none else env₀ y) = _
+        split
+        · rfl
+        · exact he y
+    · cases H
+
+theorem Loom.poses_sound {Cs Cs' : List Branch} {h : Head (Θo Φ) Empty} {x : Option Nat} (H : eachOne (G.pose · h x) Cs = some Cs') {Cs'' : List Branch} (hsub : ∀ c ∈ Cs', c ∈ Cs'') : Poses W m (G.facts U r hT Cs) (onHead (LVal.on r) h) x (G.facts U r hT Cs'') :=
+  poses_any fun c hc => by
+    obtain ⟨c', hc', e⟩ := (eachOne_some H).2 c hc
+    refine ⟨_, hsub _ hc', Loom.pose_regs e, fun l env₀ pt ho hv hp => ?_⟩
+    obtain ⟨d, h₁, h₂⟩ := Loom.pose_sound (m := m) (hT := hT) e l env₀ pt ho hv hp
+    exact ⟨d, h₁.1, h₂⟩
+
+/-- What such an operation asks respects the reserved authorities at each point of the data (B4.6.2). -/
+theorem Loom.poses_minds {Cs Cs' : List Branch} {h : Head (Θo Φ) Empty} {x : Option Nat} (H : eachOne (G.pose · h x) Cs = some Cs') : Minds W (G.facts U r hT Cs) (.head (onHead (LVal.on r) h)) := ⟨routesFor h, fun as l pt ho ⟨c, hc, _, env₀, hv, hp⟩ a ha => by
+  obtain ⟨c', -, e⟩ := (eachOne_some H).2 c hc
+  obtain ⟨d₀, h₁, -⟩ := Loom.pose_sound (m := .typed) (hT := hT) e l env₀ pt ho hv hp
+  have hh : G.heeds c.R h := by
+    unfold Loom.pose at e
+    split at e
+    · rename_i hR
+      unfold Loom.ask at hR
+      split at hR
+      · assumption
+      · cases hR
+    · split at e
+      · rename_i hc; exact hc.1
+      · cases e
+  exact disciplined_below hv.1 (hh.sound hp a ha) fun d hd => by cases hd.symm.trans h₁.1; exact h₁.2⟩
+
+/-! ## The scopes and the deferred actions -/
 
 theorem look_install {vs : List (Nat × LVal)} : ∀ {e : Names} {x : Nat}, look (vs.foldl (fun e v => (v.1, v.2) :: e) e) x = install (look e) vs x := by
   induction vs with
@@ -459,8 +517,9 @@ theorem Loom.shuts_sound {run : Plan (Θo Φ) Empty → List Branch → Option (
     obtain ⟨Cs₁, h₁, h₂⟩ := Option.bind_eq_some_iff.1 h
     refine .fin (Loom.poses_sound (h := .fin e) h₁ fun _ h => h) (Loom.poses_minds (h := .fin e) h₁) (Loom.shuts_sound hrun hN (fun c hc => ?_) h₂)
     obtain ⟨c₀, hc₀, e⟩ := (eachOne_some h₁).1 c hc
-    obtain ⟨R', -, rfl⟩ := Option.map_eq_some_iff.1 e
-    exact hh c₀ hc₀
+    have := hh c₀ hc₀
+    unfold Branch.heads at this ⊢
+    rw [Loom.pose_regs e]; exact this
   | .act k :: T, Cs, _, hh, h => by
     obtain ⟨e, he, h⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨s, hs, he⟩ := Option.bind_eq_some_iff.1 he
