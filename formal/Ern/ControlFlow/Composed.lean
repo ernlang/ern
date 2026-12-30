@@ -149,6 +149,29 @@ theorem concurrent_orderly (hS : SafeConcurrent N D (Ext.empty Θ) m P) {h : Tra
           · rw [h']; cases h; rfl
         rw [this]; rfl
 
+/-- **Each launch of an accepted program finds its public contract ready** (B7.1; B7.3), where it is pending: the function that the machine starts has a contract, whose signature the operands follow and whose precondition holds on the state before the creation. -/
+theorem concurrent_launch (hS : SafeConcurrent N D (Ext.empty Θ) m P) {h : Trail Θ} {σ : Config (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) {c : Nat} {q : Ctl Θ Empty} (hq : σ.Q c = some q) (hu : q.phase.User) {cl : Call} {x : Option Nat} (hc : q.cur = .run (.launch cl x)) :
+    ∃ (K : Task Θ Empty) (F : Func Θ Empty) (t : Entering), N.tasks F.name = some K ∧ P.resolve F.name = some F ∧ P.launching q.env cl = some (F, t) ∧ t.Boards K.pact.sig ∧ K.pact.pre (K.param c t σ.st) c t σ.st := by
+  obtain ⟨ρ, hρ⟩ := enrolls hr
+  obtain ⟨B, A, C, Out, O, hE, hi⟩ := concurrent_state hS hr hρ
+  have hv : TableOK (D ρ).table m P := ⟨(hS.accepted ρ).verified, (hS.accepted ρ).undertaken⟩
+  have ht : (D ρ).table.tasks = N.tasks := (hS.judged ρ).1
+  rcases hi with ⟨k, st, hp⟩ | hi
+  · -- the preparation launches nothing
+    exfalso
+    obtain ⟨rfl, -, -, -, -⟩ := hp
+    obtain ⟨rfl, rfl⟩ := lone_own hq
+    cases hc
+  · by_cases h0 : c = 0
+    · subst h0
+      obtain ⟨rs₁, rs₂, os, -, -, he⟩ := hi.entry
+      obtain ⟨K, F, t, h₁, -, h₂, -, h₃, h₄, h₅, -⟩ := he.follower.launch hv hq hu hc
+      exact ⟨K, F, t, by rw [← ht]; exact h₁, h₂, h₃, h₄, h₅⟩
+    · obtain ⟨u, K, rs₁, r₀, rs₂, -, -, hsv⟩ := hi.tasks c h0 (by rw [hq]; nofun)
+      obtain ⟨⟨F, Dₑ, A', Out', O', os, -, -, hf, -⟩, -⟩ := hsv
+      obtain ⟨K, F, t, h₁, -, h₂, -, h₃, h₄, h₅, -⟩ := hf.launch hv hq hu hc
+      exact ⟨K, F, t, by rw [← ht]; exact h₁, h₂, h₃, h₄, h₅⟩
+
 /-- **At most one context has a present capability on each `Confined` leaf** (B7.22; S2 C43, C51.2), in each configuration of each execution, `Observe` included. -/
 theorem concurrent_confined (hS : SafeConcurrent N D (Ext.empty Θ) m P) {h : Trail Θ} {σ : Config (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) m) (.running P.init) h (.running σ)) : ConfinedOnce Θ.ks σ.st := by
   obtain ⟨ρ, hρ⟩ := enrolls hr

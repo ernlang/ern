@@ -3,7 +3,6 @@ import Ern.Corpus.ControlFlowTended
 /-!
 # Control flow corpus: a creation, on the pattern of its creator (test module)
 
-* `spawn_facts`: what a C4 changes, for the creator and for the others;
 * `Pat.give`: the pattern after the yields; `Here.sent`, `Among.sent`: the state after the creation contains it, and the creation touches the own things of its creator only (B7.1; B7.3; B7.5).
 
 This is a test module: no model module imports it.
@@ -31,58 +30,6 @@ theorem Pat.give_org (i : Nat) : (p.give m ys).s.org i = p.s.org i := by
   cases p.A[i]? with
   | none => rfl
   | some y => simp only [Option.map_some, Option.bind_some]; split <;> rfl
-
-/-- What a C4 without transfer changes (S2 C4). -/
-structure Spawned (S S' : SC) (c : Nat) (ps : List Nat) (sh : UnitShape) : Prop where
-  old : ∀ b < S.A.length, S'.A[b]? = (S.A[b]?).map fun y => if b ∈ ps then { y with holder := .frame S.nF } else y
-  new : ∀ (b : Nat) (y : Authority), S.A.length ≤ b → S'.A[b]? = some y → y.origin = none ∧ y.holder = .frame S.nF
-  auths : S.A.length ≤ S'.A.length
-  places : S'.P = grafts S.P (.frame S.nF) sh
-  init : ∀ l, S'.I l = if S.P.length ≤ l then .uninit else S.I l
-  deps : ∀ l, S'.D l = if S.P.length ≤ l then [] else S.D l
-  dead : ∀ l, S'.dead l = if S.P.length ≤ l then false else S.dead l
-  pins : S'.pins = S.pins
-  len : S'.C.length = S.C.length + 1
-  stk : ∀ b, S'.stk b = if b < S.C.length then S.stk b else if b = S.C.length then [S.nF] else []
-  life : ∀ b, lifeOf S b ≠ none → lifeOf S' b = lifeOf S b
-  fresh : lifeOf S' S.C.length = some .live
-  frames : ∀ f, f ∈ S'.frames ↔ f = S.nF ∨ f ∈ S.frames
-  creator : c < S.C.length
-
-theorem spawn_facts (hk : KInvCA st.S) (hc : st.S.stk c ≠ []) (hs : Succ c (.launch ps sh [] : Demand Θf) st o w st') :
-    Spawned st.S st'.S c ps sh ∧ st'.V = st.V ∧ st'.L = st.L ∧ w = (.normal, some (.data [st.S.C.length])) := by
-  obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
-  have hS : st'.S = spawnEff st.S c ps (sh.at st.S.P.length) := hS
-  obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆⟩ := enter_grafts st.S c ps sh
-  have hAl : (entry st.S c ps).A.length = st.S.A.length := by show (mapI _ 0 st.S.A ++ []).length = _; simp [length_mapI]
-  have hA : st'.S.A = mapI (fun j y => if j ∈ ps then { y with holder := .frame st.S.nF } else y) 0 st.S.A ++ (tops sh).map (fun i => ⟨.modify, none, footprint (grafts (entry st.S c ps).P (.frame st.S.nF) sh) ((entry st.S c ps).P.length + i), .frame st.S.nF, true⟩) := by
-    rw [hS]; refine Eq.trans h₃ ?_
-    exact congrArg (· ++ _) (List.append_nil _)
-  have hlt : c < st.S.C.length := Nat.lt_of_not_le fun h => hc (by unfold SC.stk; rw [List.getElem?_eq_none h])
-  have hC : st'.S.C = st.S.C ++ [⟨[st.S.nF], .live, (st.S.stk c).head?⟩] := by rw [hS]; rfl
-  refine ⟨⟨fun b hb => ?_, fun b y hb hy => ?_, ?_, ?_, fun l => ?_, fun l => ?_, fun l => ?_, by rw [hS]; rfl, by rw [hC]; simp, fun b => by rw [hS]; exact PreservationAux.spawn_stk b, fun b hb => ?_, ?_, fun f => by rw [hS]; exact (PreservationAux.spawn_push hk.1.1.1 hc).mem f, hlt⟩,
-    hs.2.2.2.1, hs.2.2.2.2.1, hs.2.2.2.2.2⟩
-  · rw [hA, List.getElem?_append_left (by rw [length_mapI]; exact hb), getElem?_mapI]; simp
-  · rw [hA, List.getElem?_append_right (by rw [length_mapI]; exact hb), List.getElem?_map] at hy
-    obtain ⟨i, -, rfl⟩ := Option.map_eq_some_iff.1 hy
-    exact ⟨rfl, rfl⟩
-  · rw [hA]; simp [length_mapI]
-  · rw [hS]; exact h₁.trans (by rw [h₂])
-  · rw [hS]; refine (h₄ l).trans ?_
-    rw [h₂]; split
-    · rfl
-    · exact ite_eq_right ‹_›
-  · rw [hS]; refine (h₅ l).trans ?_
-    rw [h₂]; split
-    · rfl
-    · exact ite_eq_right ‹_›
-  · rw [hS]; refine (h₆ l).trans ?_
-    rw [h₂]; split
-    · rfl
-    · exact ite_eq_right ‹_›
-  · have hbl := lifeOf_ne_none.1 hb
-    unfold lifeOf; rw [hC, List.getElem?_append_left hbl]
-  · unfold lifeOf; rw [hC, List.getElem?_append_right (Nat.le_refl _)]; simp
 
 /-- The roles that the frame can yield: it holds them itself. -/
 def Pat.holds (p : Pat) (i : Nat) : Prop := p.Inner i ∧ OptP (p.A[i]?) (fun y => y.active = true ∧ y.holder = .frame 1) False

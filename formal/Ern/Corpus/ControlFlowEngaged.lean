@@ -1,9 +1,9 @@
-import Ern.Corpus.ControlFlowSentOff
+import Ern.Corpus.ControlFlowFreight
 
 /-!
 # Control flow corpus: a launch and an awaiting on the data (test module)
 
-* `Kid.finds`, `Kid.offers`, `Kid.lends`: what the creator checks at a launch without transfer (B7.3; B7.4): its operands are those of the contract, the roles of the contract are found on them, its precondition holds, the C4 is legal for every formed function of this signature, and the entry needs are satisfied (B7.2.2);
+* `Kid.finds`, `Kid.offers`, `Kid.lends`: what the creator checks at a launch (B7.3; B7.4): its operands are those of the contract, the roles of the contract are found on them, its precondition holds, the C4 or the C5 is legal for every formed function of this signature, and the entry needs are satisfied (B7.2.2);
 * `Loom.send`, `Loom.send_sound`: the launch; `Loom.await`, `Loom.await_sound`: the C8 that observes the end of a created context (B7.12).
 
 Nothing here consults the body of the launched function. This is a test module: no model module imports it.
@@ -84,8 +84,9 @@ def findsSite (R : Pass) (t : Entering) (k : Nat) : Prop := match kd.K.sites[k]?
 instance decEngagedFindsSite (R : Pass) (t : Entering) (k : Nat) : Decidable (kd.findsSite R t k) := by unfold findsSite; split <;> infer_instance
 
 /-- **The operands `t` are those of the contract, and its roles, places and codes are found on them.** -/
-def finds (R : Pass) (t : Entering) : Prop := (kd.K.t.on kd.sense = t ∧ lowEntering kd.K.q.A.length kd.K.q.P.length kd.K.t) ∧ (∀ i < kd.K.q.A.length, kd.findsAuth R t i) ∧ (∀ k < kd.K.q.P.length, kd.findsSite R t k) ∧
-  (∀ e ∈ kd.K.codes, e.2 < kd.K.q.P.length ∧ (kd.iq.getD e.2 0 < R.p.P.length ∧ isLeaf R.p.P (kd.iq.getD e.2 0)) ∧ ∀ E ∈ endings R.kids.length, R.content E (kd.iq.getD e.2 0) = some (kd.code e.1)) ∧ (∀ e ∈ kd.K.codes, 50 ≤ e.1) ∧ ∀ e ∈ kd.codes, (kd.K.codes.lookup e.1).isSome = true ∧ e.2 ≠ 49
+def finds (R : Pass) (t : Entering) : Prop := (kd.K.t.on kd.sense = t.bare kd.K.sig ∧ lowEntering kd.K.q.A.length kd.K.q.P.length kd.K.t) ∧ (∀ i < kd.K.q.A.length, kd.findsAuth R t i) ∧ (∀ k < kd.K.q.P.length, kd.findsSite R t k) ∧
+  (∀ e ∈ kd.K.codes, e.2 < kd.K.q.P.length ∧ (kd.iq.getD e.2 0 < R.p.P.length ∧ isLeaf R.p.P (kd.iq.getD e.2 0)) ∧ ∀ E ∈ endings R.kids.length, R.content E (kd.iq.getD e.2 0) = some (kd.code e.1)) ∧ (∀ e ∈ kd.K.codes, 50 ≤ e.1) ∧ (∀ e ∈ kd.codes, ((kd.K.codes.lookup e.1).isSome = true ∨ ∃ g ∈ kd.K.gifts, g.2 = e.1) ∧ e.2 ≠ 49) ∧
+  ∀ g ∈ kd.K.gifts, 50 ≤ g.2 ∧ ∃ d ∈ t.names g.1, (d.2 < R.p.P.length ∧ isLeaf R.p.P d.2) ∧ ∀ E ∈ endings R.kids.length, R.content E d.2 = some (kd.code g.2)
 
 instance decEngagedFinds (R : Pass) (t : Entering) : Decidable (kd.finds R t) := by unfold finds; infer_instance
 
@@ -107,30 +108,41 @@ def serves (R : Pass) (n : Nat × Mode) : Prop := n.1 < kd.K.q.P.length ∧ ∃ 
 
 instance decEngagedServes (R : Pass) (n : Nat × Mode) : Decidable (kd.serves R n) := by unfold serves; infer_instance
 
-/-- **The yields are bound as the signature asks, the creation is legal, and the entry needs are satisfied** (B4.4.1; B7.2.2; B7.4; S2 C4). -/
-def lends (R : Pass) (t : Entering) : Prop := (t.Fits kd.K.sig ∧ t.Boards kd.K.sig ∧ t.ceded kd.K.sig = kd.received ∧ kd.received = t.lent kd.K.sig ∧ t.dest = none ∧ ∀ q ∈ kd.K.sig.params, q.mode.byValue = false) ∧
-  (∀ a ∈ t.ceded kd.K.sig, ∃ b ∈ t.bindings kd.K.sig, b.auth = a) ∧ (∀ i ∈ kd.received, R.p.holds i ∧ ∃ j < kd.K.q.A.length, kd.ia.getD j 0 = i ∧ kd.K.q.hides j) ∧
-  (∀ E ∈ endings R.kids.length, (∀ b ∈ t.bindings kd.K.sig, (R.p.quit E).binds b) ∧ (R.p.quit E).cedes kd.K.q (t.ceded kd.K.sig) kd.ia kd.iq) ∧ (∀ n ∈ kd.K.needs, kd.serves R n) ∧ (∀ k ∈ kd.K.eff, k < kd.K.q.P.length) ∧ ∀ k ∈ kd.reach, R.V.getD k none ≠ some 49
+/-- A launch without value (B4.4.1; B7.4): the yields are bound as the signature asks. -/
+def plain (R : Pass) (t : Entering) : Prop := (t.Fits kd.K.sig ∧ t.ceded kd.K.sig = kd.received ∧ t.dest = none ∧ ∀ q ∈ kd.K.sig.params, q.mode.byValue = false) ∧ (∀ a ∈ t.ceded kd.K.sig, ∃ b ∈ t.bindings kd.K.sig, b.auth = a) ∧
+  ∀ E ∈ endings R.kids.length, ∀ b ∈ t.bindings kd.K.sig, (R.p.quit E).binds b
+
+instance decEngagedPlain (R : Pass) (t : Entering) : Decidable (kd.plain R t) := by unfold plain; infer_instance
+
+/-- A launch with values (B7.3–5; S2 C5): each one is a leaf that can be transferred, apart from what is yielded, and the contract gives a code to its content. -/
+def laden (R : Pass) (t : Entering) : Prop := (∀ E ∈ endings R.kids.length, (∀ i ∈ kd.received, (R.p.quit E).clears kd.received (t.loads kd.K.sig) i) ∧ ∀ k ∈ t.loads kd.K.sig, (R.p.quit E).frees k) ∧
+  ((t.loads kd.K.sig).Nodup ∧ ∀ k ∈ t.loads kd.K.sig, (∀ j < kd.K.q.P.length, kd.iq.getD j 0 ≠ k) ∧ ∀ kd' ∈ R.kids, kd'.spares k) ∧ (∀ i < kd.K.sig.params.length, kd.K.sig.valued i = true → ∃ g ∈ kd.K.gifts, g.1 = i) ∧ ∀ q ∈ kd.K.sig.params, q.mode.byValue = true → q.shape = [(none, 0)]
+
+instance decEngagedLaden (R : Pass) (t : Entering) : Decidable (kd.laden R t) := by unfold laden; infer_instance
+
+/-- **The yields and the transfers are those of the signature, the creation is legal, and the entry needs are satisfied** (B4.4.1; B7.2.2; B7.4; S2 C4, C5). -/
+def lends (R : Pass) (t : Entering) : Prop := (t.Boards kd.K.sig ∧ kd.received = t.lent kd.K.sig) ∧ (∀ i ∈ kd.received, R.p.holds i ∧ ∃ j < kd.K.q.A.length, kd.ia.getD j 0 = i ∧ kd.K.q.hides j) ∧
+  (∀ E ∈ endings R.kids.length, (R.p.quit E).cedes kd.K.q kd.received kd.ia kd.iq) ∧ (∀ n ∈ kd.K.needs, kd.serves R n) ∧ ((∀ k ∈ kd.K.eff, k < kd.K.q.P.length) ∧ ∀ k ∈ kd.reach, R.V.getD k none ≠ some 49) ∧ (kd.plain R t ∨ kd.laden R t)
 
 instance decEngagedLends (R : Pass) (t : Entering) : Decidable (kd.lends R t) := by unfold lends; infer_instance
 
 end Kid
 
-/-- The data after the launch: the yielded roles are of the new context, and what it can change is unknown. -/
-def Pass.sending (R : Pass) (kd : Kid) (x : Option Nat) : Pass where
-  p := R.p.give (R.kids.length + 2) kd.received
-  V := (List.range R.p.P.length).map fun k => if k ∈ kd.reach then none else R.V.getD k none
+/-- The data after the launch: the yielded roles are of the new context, what it can change is unknown, and the sources `ks` of the values are moved. -/
+def Pass.sending (R : Pass) (kd : Kid) (x : Option Nat) (ks : List Nat) : Pass where
+  p := (R.p.give (R.kids.length + 2) kd.received).paint ks []
+  V := (List.range R.p.P.length).map fun k => if k ∈ kd.reach ∨ k ∈ ks then none else R.V.getD k none
   env := bindOn R.env x (some (.data [R.kids.length + 1]))
   kids := R.kids ++ [kd]
 
 /-- The created context of a launch at the site of `H`, for the contract `K`. -/
 def Hint.kid (H : Hint) (K : Errand) : Kid := ⟨K, H.ia, H.iq, H.codes, false⟩
 
-/-- **A launch without transfer on the data**, by the public contract of its function only (B7.1; B7.3). -/
+/-- **A launch on the data**, by the public contract of its function only (B7.1; B7.3). -/
 def Loom.send (G : Loom) (R : Pass) (cl : Call) (x : Option Nat) (H : Hint) : Option Pass :=
   if G.sent = false ∧ callAll (inside G.n) cl = true ∧ R.kids.length + 1 < 49 then
     match cl.bound (look R.env), cl.fn with
-    | some t, .code f => (G.errands f).bind fun K => if ((H.kid K).finds R t ∧ (H.kid K).offers R ∧ (H.kid K).lends R t) ∧ G.settled (R.sending (H.kid K) x) then some (R.sending (H.kid K) x) else none
+    | some t, .code f => (G.errands f).bind fun K => if ((H.kid K).finds R t ∧ (H.kid K).offers R ∧ (H.kid K).lends R t) ∧ G.settled (R.sending (H.kid K) x (t.loads K.sig)) then some (R.sending (H.kid K) x (t.loads K.sig)) else none
     | _, _ => none
   else none
 
@@ -148,8 +160,8 @@ theorem quit_home {y : Authority} (h : y.holder = .frame 1) (E : Nat → Bool) :
 /-- **The roles that the contract reads on the operands and on the state are those of the creator** (B7.1; B7.3). -/
 theorem Kid.finds.agree (hf : kd.finds R t) (h : Stands G U r R E α pt) (hν : Reads r.v) :
     (∀ i < kd.K.q.A.length, (kd.K.sense (t.on ⟨α, r.q, r.v⟩) pt.st).a i = α (kd.ia.getD i 0)) ∧ (∀ k < kd.K.q.P.length, (kd.K.sense (t.on ⟨α, r.q, r.v⟩) pt.st).q k = r.q (kd.iq.getD k 0)) ∧
-      (∀ v, (kd.K.sense (t.on ⟨α, r.q, r.v⟩) pt.st).v v = r.v (kd.code v)) ∧ t.on ⟨α, r.q, r.v⟩ = kd.K.t.on (kd.K.sense (t.on ⟨α, r.q, r.v⟩) pt.st) := by
-  obtain ⟨⟨ht, hlow⟩, ha, hq, hc, hc', hcd⟩ := hf
+      (∀ v, (kd.K.sense (t.on ⟨α, r.q, r.v⟩) pt.st).v v = r.v (kd.code v)) ∧ (t.on ⟨α, r.q, r.v⟩).bare kd.K.sig = kd.K.t.on (kd.K.sense (t.on ⟨α, r.q, r.v⟩) pt.st) := by
+  obtain ⟨⟨ht, hlow⟩, ha, hq, hc, hc', hcd, hgf⟩ := hf
   have hF := h.among.here.fit
   have hk := h.among.here.kernel
   have hw : WF3 pt.st.S.flat := hk.1.1.2
@@ -207,18 +219,36 @@ theorem Kid.finds.agree (hf : kd.finds R t) (h : Stands G U r R E α pt) (hν : 
   have hV : ∀ v, (kd.K.sense (t.on ⟨α, r.q, r.v⟩) pt.st).v v = r.v (kd.code v) := fun v => by
     show (if v < 50 then v else match kd.K.codes.lookup v with
       | some k => (pt.st.V ((kd.K.sense (t.on ⟨α, r.q, r.v⟩) pt.st).q k)).getD 0
-      | none => 0) = _
+      | none => match kd.K.gifts.find? fun g => decide (g.2 = v) with
+        | some g => (pt.st.V ((t.on ⟨α, r.q, r.v⟩).named g.1).2).getD 0
+        | none => 0) = _
     unfold Kid.code
     by_cases hv : v < 50
     · rw [ite_eq_left hv, ite_eq_left hv, hν.lit hv]
     · rw [ite_eq_right hv, ite_eq_right hv]
       cases hl : kd.K.codes.lookup v with
       | none =>
-        cases hl' : kd.codes.lookup v with
-        | none => exact (hν.lit (v := 0) (by omega)).symm
-        | some c =>
-          have := (hcd (v, c) (mem_of_lookup hl')).1
-          rw [hl] at this; cases this
+        dsimp only
+        cases hg : kd.K.gifts.find? fun g => decide (g.2 = v) with
+        | some g =>
+          -- the content of a transferred value
+          have hgv : g.2 = v := by simpa using List.find?_some hg
+          obtain ⟨-, d, hd, ⟨g₂, g₃⟩, g₄⟩ := hgf g (List.mem_of_find?_eq_some hg)
+          have hco := h.contents _ g₂ g₃
+          rw [Pass.fills_at g₂, g₄ E (mem_endings h.few)] at hco
+          show (pt.st.V ((t.on ⟨α, r.q, r.v⟩).named g.1).2).getD 0 = _
+          rw [named_of, names_on', Option.mem_def.1 hd]
+          show (pt.st.V (r.q d.2)).getD 0 = _
+          rw [show pt.st.V (r.q d.2) = _ from hco]
+          show r.v (kd.code g.2) = _
+          unfold Kid.code; rw [ite_eq_right (by rw [hgv]; exact hv), hgv]
+        | none =>
+          cases hl' : kd.codes.lookup v with
+          | none => exact (hν.lit (v := 0) (by omega)).symm
+          | some c =>
+            rcases (hcd (v, c) (mem_of_lookup hl')).1 with h' | ⟨g, hg', e⟩
+            · rw [hl] at h'; cases h'
+            · exact absurd (List.find?_eq_none.1 hg g hg') (by simpa using e)
       | some k =>
         obtain ⟨g₁, ⟨g₂, g₃⟩, g₄⟩ := hc (v, k) (mem_of_lookup hl)
         have hco := h.contents _ g₂ g₃
@@ -238,8 +268,7 @@ theorem Kid.finds.agree (hf : kd.finds R t) (h : Stands G U r R E α pt) (hν : 
     | data l => exact congrArg LVal.data (List.map_map ..)
     | desig => rfl
     | desigs l => exact congrArg LVal.desigs (List.map_map ..)
-  conv => lhs; rw [← ht]
-  rw [hon]
+  rw [bare_on, ← ht, hon]
   exact hlow.agree (fun i hi => (hA i hi).symm) (fun k hk => (hQ k hk).symm) (funext fun v => (hV v).symm)
 
 /-- The end of the other created contexts does not change what a creation gives. -/
@@ -268,43 +297,130 @@ theorem Pat.holds.quit {p : Pat} {i : Nat} (h : p.holds i) (E : Nat → Bool) : 
   show OptP (some (y.quit E)) _ _
   rw [quit_home yh]; exact ⟨ya, yh⟩
 
-/-- The contents after a launch: those that the new context can change are unknown. -/
-theorem Pass.sending_content {x : Option Nat} {k : Nat} (hE : E R.kids.length = false) (hk : k < R.p.P.length) :
-    (R.sending kd x).content E k = R.content E k ∨ (R.sending kd x).content E k = none ∧ k ∈ kd.reach ∧ R.content E k = R.V.getD k none := by
+/-- The contents after a launch: those that the new context can change are unknown, and the sources of the values have none. -/
+theorem Pass.sending_content {x : Option Nat} {ks : List Nat} {k : Nat} (hE : E R.kids.length = false) (hk : k < R.p.P.length) (hsp : k ∈ ks → ∀ kd' ∈ R.kids, kd'.spares k) :
+    (k ∈ ks ∧ (R.sending kd x ks).content E k = none) ∨ k ∉ ks ∧ ((R.sending kd x ks).content E k = R.content E k ∨ (R.sending kd x ks).content E k = none ∧ k ∈ kd.reach ∧ R.content E k = R.V.getD k none) := by
   unfold Pass.content
-  have h₁ : (R.sending kd x).kids.zipIdx = R.kids.zipIdx ++ [(kd, R.kids.length)] := by
+  have h₁ : (R.sending kd x ks).kids.zipIdx = R.kids.zipIdx ++ [(kd, R.kids.length)] := by
     show (R.kids ++ [kd]).zipIdx = _
     rw [List.zipIdx_append]; simp
-  have h₂ : ((R.sending kd x).kids.zipIdx.findSome? fun x => if x.1.met = false ∧ E x.2 = true then x.1.leaves k else none) = R.kids.zipIdx.findSome? fun x => if x.1.met = false ∧ E x.2 = true then x.1.leaves k else none := by
+  have h₂ : ((R.sending kd x ks).kids.zipIdx.findSome? fun x => if x.1.met = false ∧ E x.2 = true then x.1.leaves k else none) = R.kids.zipIdx.findSome? fun x => if x.1.met = false ∧ E x.2 = true then x.1.leaves k else none := by
     rw [h₁, List.findSome?_append]
     have : ([(kd, R.kids.length)].findSome? fun x : Kid × Nat => if x.1.met = false ∧ E x.2 = true then x.1.leaves k else none) = none := by
       simp [hE]
     rw [this, Option.or_none]
   rw [h₂]
-  cases R.kids.zipIdx.findSome? fun x => if x.1.met = false ∧ E x.2 = true then x.1.leaves k else none with
-  | some v => exact .inl rfl
-  | none =>
-    have : (R.sending kd x).V.getD k none = if k ∈ kd.reach then none else R.V.getD k none := getD_range hk
-    dsimp only
+  have hV : (R.sending kd x ks).V.getD k none = if k ∈ kd.reach ∨ k ∈ ks then none else R.V.getD k none := getD_range hk
+  by_cases hs : k ∈ ks
+  · refine .inl ⟨hs, ?_⟩
+    have : (R.kids.zipIdx.findSome? fun x => if x.1.met = false ∧ E x.2 = true then x.1.leaves k else none) = none := List.findSome?_eq_none_iff.2 fun y hy => by
+      split
+      · rename_i hc; exact hsp hs y.1 (List.fst_mem_of_mem_zipIdx hy) hc.1
+      · rfl
     rw [this]
-    by_cases hm : k ∈ kd.reach
-    · exact .inr ⟨ite_eq_left hm, hm, rfl⟩
-    · exact .inl (ite_eq_right hm)
+    exact hV.trans (ite_eq_left (.inr hs))
+  · refine .inr ⟨hs, ?_⟩
+    cases R.kids.zipIdx.findSome? fun x => if x.1.met = false ∧ E x.2 = true then x.1.leaves k else none with
+    | some v => exact .inl rfl
+    | none =>
+      show (R.sending kd x ks).V.getD k none = R.V.getD k none ∨ (R.sending kd x ks).V.getD k none = none ∧ _ ∧ _
+      rw [hV]
+      by_cases hm : k ∈ kd.reach
+      · exact .inr ⟨ite_eq_left (.inl hm), hm, rfl⟩
+      · exact .inl (ite_eq_right fun h => h.elim hm hs)
+
+theorem loads_on {g : Sig} {r : Sense} : (t.on r).loads g = (t.loads g).map r.q := by
+  unfold Entering.loads Entering.on
+  rw [List.filterMap_map, List.map_filterMap]
+  refine filterMap_same fun v _ => ?_
+  show (if g.valued v.1 then (v.2.on r).desig?.map (·.2) else none) = _
+  split
+  · obtain ⟨n, v⟩ := v; cases v <;> rfl
+  · rfl
+
+/-- The sources of the transfers of a launch are those of its operands (B7.5). -/
+theorem moves_loads {F : Func Θf Empty} {g : Sig} (hs : F.sig = g) : (F.moves t).map (·.2.1) = t.loads g := by
+  subst hs
+  unfold Func.moves Entering.loads
+  rw [List.map_filterMap]
+  refine filterMap_same fun v _ => ?_
+  unfold Sig.valued
+  cases F.sig.params[v.1]? with
+  | none => rfl
+  | some q => simp only [Option.bind_some, Option.any_some]; split <;> cases v.2.desig? <;> rfl
+
+/-- **The yields of a launch are legal** (S1 §72; S2 C4), with values or without. -/
+theorem Kid.lends.check (hl : kd.lends R t) (h : Stands G U r R E α pt) : EnterCheck pt.st.S U.ctx (kd.received.map α) := by
+  obtain ⟨-, l₃, l₄, -, -, hp⟩ := hl
+  have hH := h.among.here
+  have hk := hH.kernel
+  have hE := mem_endings h.few
+  rcases hp with ⟨⟨hfit, l₁, l₅, l₆⟩, hced, hb⟩ | ⟨hc, -⟩
+  · have hck := (hH.admits (q := kd.K.q) (ia := kd.ia) (iq := kd.iq) (ν := r.v) hfit (hb E hE) hced (fun d hd => by rw [l₅] at hd; cases hd) (fun d hd => by rw [l₅] at hd; cases hd) (by rw [l₁]; exact l₄ E hE)
+      fun a ha => by rw [l₁] at ha; obtain ⟨j, -, e, hj⟩ := (l₃ a ha).2; exact ⟨j, e, hj⟩).check
+    rwa [Entering.ceded_on, l₁] at hck
+  · have hsh : ∀ n, ShapeOK n (UnitShape.at [] n).toShape := fun n i hi => (List.not_mem_nil hi).elim
+    have := hH.ships (ks := t.loads kd.K.sig) (vs := []) (hc E hE).1 (hc E hE).2 hsh nofun nofun ⟨.nil, .nil⟩ nofun
+    exact (spawn_checks hk (hsh _)).1 this.1
+
+/-- The sources of the values, in the state (B7.5): each one moves alone, and they are distinct. -/
+theorem Kid.lends.sources (hl : kd.lends R t) (h : Stands G U r R E α pt) : (∀ k ∈ t.loads kd.K.sig, Loose pt.st.S (r.q k) ∧ k < R.p.P.length ∧ (∀ j < kd.K.q.P.length, kd.iq.getD j 0 ≠ k) ∧ (∀ kd' ∈ R.kids, kd'.spares k) ∧ pt.st.S.flat.pframe (r.q k) = some (pt.st.S.view U.ctx).top) ∧ ((t.loads kd.K.sig).map r.q).Nodup := by
+  obtain ⟨-, -, -, -, -, hp⟩ := hl
+  have hH := h.among.here
+  have hE := mem_endings h.few
+  rcases hp with ⟨⟨-, -, -, l₆⟩, -⟩ | ⟨hc, ⟨hn, hap⟩, -⟩
+  · have : t.loads kd.K.sig = [] := List.filterMap_eq_nil_iff.2 fun v _ => ite_eq_right (by
+      unfold Sig.valued
+      cases hq : kd.K.sig.params[v.1]? with
+      | none => nofun
+      | some q => rw [Option.any_some, l₆ q (List.mem_of_getElem? hq)]; nofun)
+    rw [this]; exact ⟨nofun, .nil⟩
+  · refine ⟨fun k hk => ?_, ?_⟩
+    · obtain ⟨g₁, ⟨g₂, -⟩, -⟩ := hH.fare ((hc E hE).2 k hk)
+      exact ⟨g₁, ((hc E hE).2 k hk).1.1.1, (hap k hk).1, (hap k hk).2, g₂⟩
+    · refine List.pairwise_map.2 (hn.imp_of_mem fun {a b} ha hb hne e => hne ?_)
+      exact hH.fit.injP a ((hc E hE).2 a ha).1.1.1 b ((hc E hE).2 b hb).1.1.1 e
 
 /-- **The precondition of the contract holds at the launch** (B7.3), on the identities of the creator. -/
 theorem Kid.offers.enlisted (hf : kd.finds R t) (ho : kd.offers R) (hl : kd.lends R t) (h : Stands G U r R E α pt) (hG : G.sent = false) (hν : Reads r.v) : kd.K.Enlisted (kd.K.sense (t.on ⟨α, r.q, r.v⟩) pt.st) U.ctx (t.on ⟨α, r.q, r.v⟩) pt.st := by
   obtain ⟨sA, sQ, sV, sT⟩ := hf.agree h hν
   obtain ⟨o₁, o₂⟩ := ho
-  obtain ⟨⟨-, -, l₁, l₂, -⟩, -, l₃, l₄, -⟩ := hl
+  have hck := hl.check h
+  obtain ⟨hsrc, hsn⟩ := hl.sources h
+  obtain ⟨⟨l₁, l₂⟩, l₃, l₄, -, -, hp⟩ := hl
   have hH := h.among.here
   have hE := mem_endings h.few
   have hlent : (t.on ⟨α, r.q, r.v⟩).lent kd.K.sig = kd.received.map α := by rw [lent_on, ← l₂]
-  have hcd := hf.2.2.2.2.2
-  refine ⟨sT, ?_, hH.live, fun a ha y hy => ?_, fun k hk hlf => ?_, fun v => ?_, hH.lib, hH.stored, ⟨hH.pinned.1, hH.known⟩, fun k hk => ?_, fun o ho i hi => ?_, h.among.clean⟩
+  obtain ⟨hcd, hgf⟩ := hf.2.2.2.2.2
+  refine ⟨sT, boards_on l₁, by rw [hlent]; exact hck, ⟨fun y hy => ?_, by rw [loads_on]; exact hsn, fun i hi => ?_⟩, ?_, hH.live, fun a ha y hy => ?_, fun k hk hlf => ?_, fun v => ?_, hH.lib, hH.stored, ⟨hH.pinned.1, hH.known⟩, fun k hk => ?_, fun o ho i hi => ?_, h.among.clean⟩
+  · rw [loads_on] at hy
+    obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hy
+    obtain ⟨g₁, g₂, g₃, -⟩ := hsrc k hk
+    refine ⟨g₁, fun j hj e => ?_⟩
+    rw [sQ j hj] at e
+    exact g₃ j hj (hH.fit.injP _ (o₁ j hj).1 k g₂ e)
+  · -- the content of a value
+    rcases hp with ⟨⟨-, -, -, l₆⟩, -⟩ | ⟨-, -, hg, -⟩
+    · exfalso
+      unfold Sig.valued at hi
+      cases hq : kd.K.sig.params[i]? with
+      | none => rw [hq] at hi; cases hi
+      | some q => rw [hq, Option.any_some, l₆ q (List.mem_of_getElem? hq)] at hi; cases hi
+    · obtain ⟨g, hg', e⟩ := hg i (by
+        unfold Sig.valued at hi
+        cases hq : kd.K.sig.params[i]? with
+        | none => rw [hq] at hi; cases hi
+        | some q => exact lt_of_getElem? hq) hi
+      refine ⟨g, hg', e, ?_⟩
+      obtain ⟨-, d, hd, ⟨g₂, g₃⟩, g₄⟩ := hgf g hg'
+      have hco := h.contents _ g₂ g₃
+      rw [Pass.fills_at g₂, g₄ E hE] at hco
+      subst e
+      rw [named_of, names_on', Option.mem_def.1 hd]
+      show pt.st.V (r.q d.2) = some ((kd.K.sense (t.on ⟨α, r.q, r.v⟩) pt.st).v g.2)
+      rw [sV]; exact hco
   · rw [hlent]
-    have := (hH.cede (l₄ E hE).2)
-    rw [l₁] at this
-    exact this.congr sA sQ
+    exact (hH.cede (l₄ E hE)).congr sA sQ
   · rw [hlent] at ha
     obtain ⟨i, hi, rfl⟩ := List.mem_map.1 ha
     obtain ⟨y', hy', ya, yh⟩ := ((l₃ i hi).1.quit E).row
@@ -315,9 +431,9 @@ theorem Kid.offers.enlisted (hf : kd.finds R t) (ho : kd.offers R) (hl : kd.lend
   · obtain ⟨g₁, -, g₂⟩ := o₁ k hk
     have hc := g₂ E hE
     have hlf' : isLeaf R.p.P (kd.iq.getD k 0) := by
-      have hs := (hH.cede (l₄ E hE).2).leaf (q := k) hk
+      have hs := (hH.cede (l₄ E hE)).leaf (q := k) hk
       have := hs.2 hlf
-      have hen : (entry pt.st.S U.ctx ((t.ceded kd.K.sig).map α)).P = pt.st.S.P := (enter_grafts pt.st.S U.ctx ((t.ceded kd.K.sig).map α) []).2.1
+      have hen : (entry pt.st.S U.ctx (kd.received.map α)).P = pt.st.S.P := (enter_grafts pt.st.S U.ctx (kd.received.map α) []).2.1
       rw [hen] at this
       exact (hH.fit.leaf (q := kd.iq.getD k 0) g₁).1 this
     have hco := h.contents _ g₁ hlf'
@@ -361,42 +477,89 @@ theorem Kid.offers.enlisted (hf : kd.finds R t) (ho : kd.offers R) (hl : kd.lend
       obtain ⟨z', hz', -, hi, -⟩ := hH.fit.spot _ z hz
       rw [show z.owner = .frame 1 from hp] at hi
       exact ⟨z', _, hz', hi⟩
-  · have hol := (hH.cede (l₄ E hE).2).extern o ho
+  · have hol := (hH.cede (l₄ E hE)).extern o ho
     rw [sA o hol.1, sA i hi.2]
     exact h.mono hG _ _ ((o₂ i hi.2).2 o ho hi.1) (o₂ i hi.2).1
 
-/-- **The creation is legal for every formed function of the signature** (B7.3; B7.5; S2 C4). -/
+/-- **The creation is legal for every formed function of the signature** (B7.3; B7.5; S2 C4, C5), with its values. -/
 theorem Kid.lends.legal (hl : kd.lends R t) (h : Stands G U r R E α pt) {F : Func Θf Empty} (hs : F.sig = kd.K.sig) (hF : F.Formed) :
-    F.departs (t.on ⟨α, r.q, r.v⟩) = .launch (kd.received.map α) F.frame [] ∧ Legal U.ctx (.launch (kd.received.map α) F.frame [] : Demand Θf) pt.st := by
-  obtain ⟨⟨hfit, -, l₁, l₂, l₅, l₆⟩, hced, l₃, l₄, -⟩ := hl
+    F.departs (t.on ⟨α, r.q, r.v⟩) = .launch (kd.received.map α) F.frame (F.moves (t.on ⟨α, r.q, r.v⟩)) ∧ Legal U.ctx (.launch (kd.received.map α) F.frame (F.moves (t.on ⟨α, r.q, r.v⟩)) : Demand Θf) pt.st := by
+  have hck := hl.check h
+  obtain ⟨-, hsn⟩ := hl.sources h
+  obtain ⟨⟨l₁, l₂⟩, -, -, -, -, hp⟩ := hl
   have hH := h.among.here
   have hk := hH.kernel
   have hE := mem_endings h.few
+  refine ⟨by unfold Func.departs; rw [hs, lent_on, ← l₂], ?_⟩
+  rcases hp with ⟨⟨-, -, -, l₆⟩, -⟩ | ⟨hc, -, -, hsh⟩
+  · rw [moves_none (by rw [hs]; exact l₆)]
+    have hpre : KPre U.ctx (.launch (kd.received.map α) F.frame [] : Demand Θf) pt.st := (spawn_checks hk (hF.frame_shape _)).2 hck
+    exact ⟨hpre, encap_of_no_entry hH.lib hpre, ⟨nofun, nofun⟩⟩
+  · have hb : (t.on ⟨α, r.q, r.v⟩).Boards F.sig := by rw [hs]; exact boards_on l₁
+    obtain ⟨p₁, -, p₃, p₄⟩ := launch_positions hF hb
+    have hsrcs : (F.moves (t.on ⟨α, r.q, r.v⟩)).map (·.2.1) = (t.loads kd.K.sig).map r.q := by rw [moves_loads hs, loads_on]
+    refine hH.ships (ks := t.loads kd.K.sig) (hc E hE).1 (hc E hE).2 hF.frame_shape (fun v hv => ?_) (fun v hv n => p₃ n v hv) ⟨by rw [hsrcs]; exact hsn, p₄⟩ fun v hv => ?_
+    · have : v.2.1 ∈ (t.loads kd.K.sig).map r.q := by rw [← hsrcs]; exact List.mem_map_of_mem hv
+      obtain ⟨k, hk', e⟩ := List.mem_map.1 this; exact ⟨k, hk', e.symm⟩
+    · obtain ⟨x, -, q, a, hq, hm, -, -, e⟩ := p₁ v hv
+      rw [e]; exact dock_leaf hF hk hq hm (hsh q (by rw [← hs]; exact List.mem_of_getElem? hq) hm)
+
+/-- **What the creation changes** (B7.5; S1 §63; S2 C4, C5): it is the creation without the values, and their moves. -/
+theorem Kid.lends.moved (hl : kd.lends R t) (h : Stands G U r R E α pt) {F : Func Θf Empty} (hs : F.sig = kd.K.sig) (hF : F.Formed) {o : Obs} {w : Edge × Option LVal} {st' : Shared} (hsu : Succ U.ctx (.launch (kd.received.map α) F.frame (F.moves (t.on ⟨α, r.q, r.v⟩)) : Demand Θf) pt.st o w st') :
+    ∃ o₀ st₀, Succ U.ctx (.launch (kd.received.map α) F.frame [] : Demand Θf) pt.st o₀ w st₀ ∧ Moved (boards pt.st.S (F.moves (t.on ⟨α, r.q, r.v⟩))) st₀ st' ∧ (∀ x, x ∈ (boards pt.st.S (F.moves (t.on ⟨α, r.q, r.v⟩))).map (·.1) ↔ x ∈ (t.loads kd.K.sig).map r.q) ∧
+      ∀ v ∈ boards pt.st.S (F.moves (t.on ⟨α, r.q, r.v⟩)), pt.st.S.P.length ≤ v.2 := by
+  have hck := hl.check h
+  obtain ⟨hsrc, hsn⟩ := hl.sources h
+  obtain ⟨⟨l₁, l₂⟩, l₃, -, -, -, hp⟩ := hl
+  have hH := h.among.here
+  have hk := hH.kernel
   obtain ⟨B, hB⟩ := running_stack hk hH.live
   have hc : pt.st.S.stk U.ctx ≠ [] := by rw [hB]; nofun
-  have hck := (hH.admits (q := kd.K.q) (ia := kd.ia) (iq := kd.iq) (ν := r.v) hfit (l₄ E hE).1 hced (fun d hd => by rw [l₅] at hd; cases hd) (fun d hd => by rw [l₅] at hd; cases hd) (l₄ E hE).2
-    fun a ha => by rw [l₁] at ha; obtain ⟨j, -, e, hj⟩ := (l₃ a ha).2; exact ⟨j, e, hj⟩).check
-  rw [Entering.ceded_on, l₁] at hck
   have hpre : KPre U.ctx (.launch (kd.received.map α) F.frame [] : Demand Θf) pt.st := (spawn_checks hk (hF.frame_shape _)).2 hck
-  refine ⟨?_, hpre, encap_of_no_entry hH.lib hpre, ⟨nofun, nofun⟩⟩
-  unfold Func.departs
-  rw [hs, lent_on, ← l₂, moves_none (by rw [hs]; exact l₆)]
+  obtain ⟨w₀, st₀, hs₀⟩ := launch_succ (c := U.ctx) (ps := kd.received.map α) (sh := F.frame) (vs := []) ⟨hpre, encap_of_no_entry hH.lib hpre, ⟨nofun, nofun⟩⟩
+  have hb : (t.on ⟨α, r.q, r.v⟩).Boards F.sig := by rw [hs]; exact boards_on l₁
+  obtain ⟨p₁, -, -, p₄⟩ := launch_positions hF hb
+  have hsrcs : (F.moves (t.on ⟨α, r.q, r.v⟩)).map (·.2.1) = (t.loads kd.K.sig).map r.q := by rw [moves_loads hs, loads_on]
+  have hP₀ : st₀.S.P = (spawnCreate pt.st.S U.ctx (F.frame.at pt.st.S.P.length)).P := by
+    obtain ⟨F₀, -⟩ := spawn_facts hk hc hs₀
+    exact F₀.places.trans (spawned_eff (ps := []) (sh := F.frame) hk.1.1.1 hc).places.symm
+  obtain ⟨hm, rfl⟩ := loads_facts hk hc hsu hs₀ (fun p hp => by
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hp
+    exact hH.fit.lenA i (by rw [Pat.quit_len]; exact (l₃ i hi).1.1.2)) (fun v hv => by
+    have : v.2.1 ∈ (t.loads kd.K.sig).map r.q := by rw [← hsrcs]; exact List.mem_map_of_mem hv
+    obtain ⟨k, hk', e⟩ := List.mem_map.1 this
+    rw [← e]; exact (hsrc k hk').1) (fun v hv => by
+    obtain ⟨x, -, q, a, hq, hm, -, -, e⟩ := p₁ v hv
+    have hsh : q.shape = [(none, 0)] := by
+      rcases hp with ⟨⟨-, -, -, l₆⟩, -⟩ | ⟨-, -, -, hsh⟩
+      · rw [l₆ q (by rw [← hs]; exact List.mem_of_getElem? hq)] at hm; cases hm
+      · exact hsh q (by rw [← hs]; exact List.mem_of_getElem? hq) hm
+    rw [hP₀, e]; exact dock_leaf hF hk hq hm hsh) ⟨by rw [hsrcs]; exact hsn, p₄⟩
+  refine ⟨_, st₀, hs₀, hm, fun x => ?_, fun v hv => ?_⟩
+  · rw [← hsrcs]; unfold boards; rw [List.map_map]; exact Iff.rfl
+  · obtain ⟨u, -, rfl⟩ := List.mem_map.1 hv; exact Nat.le_add_right ..
 
-/-- **The creation is disciplined** (B7.2.2; B7.4; B7.33): nothing is transferred, and the created context has the capability of each entry need of its contract. -/
-theorem Kid.lends.lending {C : Crew Θf Empty} (hl : kd.lends R t) (hfi : kd.finds R t) (h : Stands G U r R E α pt) (hν : Reads r.v) {sh : UnitShape} {o : Obs} {w : Edge × Option LVal} {st' : Shared} (hs : Succ U.ctx (.launch (kd.received.map α) sh [] : Demand Θf) pt.st o w st')
-    {f : Nat} (hc : C.cast pt.st.S.C.length = some ⟨f, U.ctx, t.on ⟨α, r.q, r.v⟩, pt.st⟩) (hK : C.tasks f = some kd.K.task) : C.Lending U.ctx (kd.received.map α) sh [] pt.st := by
+/-- **The creation is disciplined** (B7.2.2; B7.4; B7.33): the values move alone, no right of another context reaches them, and the created context has the capability of each entry need of its contract. -/
+theorem Kid.lends.lending {C : Crew Θf Empty} (hl : kd.lends R t) (hfi : kd.finds R t) (h : Stands G U r R E α pt) (hν : Reads r.v) {F : Func Θf Empty} (hsg : F.sig = kd.K.sig) (hF : F.Formed) {o : Obs} {w : Edge × Option LVal} {st' : Shared}
+    (hsu : Succ U.ctx (.launch (kd.received.map α) F.frame (F.moves (t.on ⟨α, r.q, r.v⟩)) : Demand Θf) pt.st o w st')
+    {f : Nat} (hc : C.cast pt.st.S.C.length = some ⟨f, U.ctx, t.on ⟨α, r.q, r.v⟩, pt.st⟩) (hK : C.tasks f = some kd.K.task) : C.Lending U.ctx (kd.received.map α) F.frame (F.moves (t.on ⟨α, r.q, r.v⟩)) pt.st := by
   obtain ⟨-, sQ, -, -⟩ := hfi.agree h hν
-  obtain ⟨-, -, l₃, l₄, l₇, -⟩ := hl
+  obtain ⟨o₀, st₀, hs₀, hmv, hsm, -⟩ := hl.moved h hsg hF hsu
+  have hleg := (hl.legal h hsg hF).2
+  obtain ⟨⟨l₁, l₂⟩, l₃, l₄, l₇, -, hp⟩ := hl
   have hH := h.among.here
   have hk := hH.kernel
   have hE := mem_endings h.few
   obtain ⟨B, hB⟩ := running_stack hk hH.live
   have hstk : pt.st.S.stk U.ctx ≠ [] := by rw [hB]; nofun
-  obtain ⟨F, -, -, -⟩ := spawn_facts hk hstk hs
-  have hS : st'.S = spawnEff pt.st.S U.ctx (kd.received.map α) (sh.at pt.st.S.P.length) := (kout_ok hs.1 hs.2.2.1).2.2.2
-  have hk' : KInvCA st'.S := Quiet.succ_kernel (show DDSound Θf.ks.toK from fun _ _ h => h.elim) hk hs
-  refine ⟨nofun, nofun, fun u K' hu hK' n hn => ?_, fun u K' hu hK' v _ hv => ?_, nofun⟩
-  · rw [hc] at hu; cases hu
+  obtain ⟨F₀, -, -, -⟩ := spawn_facts hk hstk hs₀
+  have hS₀ : st₀.S = spawnEff pt.st.S U.ctx (kd.received.map α) (F.frame.at pt.st.S.P.length) := (kout_ok hs₀.1 hs₀.2.2.1).2.2.2
+  have hS : st'.S = launchEff pt.st.S U.ctx (kd.received.map α) (F.frame.at pt.st.S.P.length) (boards pt.st.S (F.moves (t.on ⟨α, r.q, r.v⟩))) := (kout_ok hsu.1 hsu.2.2.1).2.2.2
+  have hk' : KInvCA st'.S := Quiet.succ_kernel (show DDSound Θf.ks.toK from fun _ _ h => h.elim) hk hsu
+  obtain ⟨A', hr, hSm⟩ := hmv.kernel
+  have hneeds : ∀ u K', C.cast pt.st.S.C.length = some u → C.tasks u.fn = some K' → ∀ n ∈ K'.needs (K'.Lam u) u.creator u.args u.before,
+      Access.Allows (cap (launchEff pt.st.S U.ctx (kd.received.map α) (F.frame.at pt.st.S.P.length) (boards pt.st.S (F.moves (t.on ⟨α, r.q, r.v⟩)))) pt.st.L.reg pt.st.S.C.length n.1) n.2 := fun u K' hu hK' n hn => by
+    rw [hc] at hu; cases hu
     rw [hK] at hK'; cases hK'
     obtain ⟨n, hn', rfl⟩ := List.mem_map.1 (show n ∈ kd.K.needs.map _ from hn)
     obtain ⟨g₁, i, hi, g₂, g₃⟩ := l₇ n hn'
@@ -404,25 +567,39 @@ theorem Kid.lends.lending {C : Crew Θf Empty} (hl : kd.lends R t) (hfi : kd.fin
     rw [hy] at g₂
     have hyE : (R.p.quit E).A[i]? = some y := by rw [Pat.quit_get, hy]; exact congrArg some (quit_home yh E)
     have hii := ((l₃ i hi).1.quit E).1
-    obtain ⟨z, hz, hza, hr⟩ := hH.fit.row i y hii.1 hyE
+    obtain ⟨z, hz, hza, hrw⟩ := hH.fit.row i y hii.1 hyE
     have za := hza.trans ya
-    have zm : n.2.le z.mode := by rw [(hr ya).1]; exact g₂
+    have zm : n.2.le z.mode := by rw [(hrw ya).1]; exact g₂
     have hzl := lt_of_getElem? hz
-    show Access.Allows (cap (spawnEff pt.st.S U.ctx (kd.received.map α) (sh.at pt.st.S.P.length)) pt.st.L.reg pt.st.S.C.length ((kd.K.sense _ pt.st).q n.1)) n.2
-    rw [← hS, sQ n.1 g₁]
+    rw [← hS]
+    show Access.Allows (cap st'.S pt.st.L.reg pt.st.S.C.length ((kd.K.sense _ pt.st).q n.1)) n.2
+    rw [sQ n.1 g₁]
+    have hz₀ : st₀.S.A[α i]? = some { z with holder := .frame pt.st.S.nF } := by
+      rw [F₀.old _ hzl, hz]; exact congrArg some (ite_eq_left (List.mem_map_of_mem hi))
     have hz' : st'.S.A[α i]? = some { z with holder := .frame pt.st.S.nF } := by
-      rw [F.old _ hzl, hz]; exact congrArg some (ite_eq_left (List.mem_map_of_mem hi))
-    have htop : (st'.S.view pt.st.S.C.length).top = pt.st.S.nF := SC.view_top (rest := []) (by rw [F.stk, ite_eq_right (Nat.lt_irrefl _), ite_eq_left rfl])
+      obtain ⟨z', k, -, -, -, -, e⟩ := hr.2 _ _ hz₀
+      rw [hSm]; exact k.trans (congrArg some (e za))
+    have htop : (st'.S.view pt.st.S.C.length).top = pt.st.S.nF := SC.view_top (rest := []) (by
+      rw [show st'.S.stk pt.st.S.C.length = st₀.S.stk pt.st.S.C.length by rw [hSm]; rfl, F₀.stk, ite_eq_right (Nat.lt_irrefl _), ite_eq_left rfl])
     refine cap_covers_of hk'.1.1.1 (.base (y := { z with holder := .frame pt.st.S.nF }) (fun e he => by rw [hH.lib] at he; cases he) hz' za zm (by rw [htop])) ?_
     have e₁ : effective st'.S.flat (α i) (r.q (kd.iq.getD n.1 0)) = effective pt.st.S.flat (α i) (r.q (kd.iq.getD n.1 0)) := by
-      rw [← entered_effective (S := pt.st.S) (c := U.ctx) (ps := kd.received.map α) (ls := sh.at pt.st.S.P.length) hzl]
-      exact effective_of_A (by rw [hS]; rfl) _ _
-    have hq : kd.iq.getD n.1 0 < R.p.P.length := ((l₄ E hE).2.2.2.1.1 n.1 g₁).1
+      rw [hSm, hr.effective, ← entered_effective (S := pt.st.S) (c := U.ctx) (ps := kd.received.map α) (ls := F.frame.at pt.st.S.P.length) hzl]
+      exact effective_of_A (by rw [hS₀]; rfl) _ _
+    have hq : kd.iq.getD n.1 0 < R.p.P.length := ((l₄ E hE).2.2.1.1 n.1 g₁).1
     rw [e₁, hH.fit.eff_own hk (.base hyE ya (Mode.le_refl _) yh) hii hq]
     exact g₃ E hE
-  · rw [hc] at hu; cases hu
+  have hreturns : ∀ u K', C.cast pt.st.S.C.length = some u → C.tasks u.fn = some K' → ∀ v ∈ u.args.args, v.1 ∈ K'.returns → ∀ d ∈ v.2.desig?, ∀ q ∈ List.range pt.st.S.P.length,
+      (launchEff pt.st.S U.ctx (kd.received.map α) (F.frame.at pt.st.S.P.length) (boards pt.st.S (F.moves (t.on ⟨α, r.q, r.v⟩)))).flat.Usable q → d.1 ∉ (launchEff pt.st.S U.ctx (kd.received.map α) (F.frame.at pt.st.S.P.length) (boards pt.st.S (F.moves (t.on ⟨α, r.q, r.v⟩)))).D q := fun u K' hu hK' v _ hv => by
+    rw [hc] at hu; cases hu
     rw [hK] at hK'; cases hK'
     cases hv
+  rcases hp with ⟨⟨-, -, -, l₆⟩, -⟩ | ⟨hcl, -⟩
+  · rw [moves_none (by rw [hsg]; exact l₆)] at hneeds hreturns ⊢
+    exact ⟨nofun, nofun, hneeds, hreturns, nofun⟩
+  · refine hH.lades (ks := t.loads kd.K.sig) (hcl E hE).1 (hcl E hE).2 (fun v hv => ?_) hleg hneeds hreturns
+    have : v.2.1 ∈ (t.on ⟨α, r.q, r.v⟩).loads kd.K.sig := by rw [← moves_loads hsg]; exact List.mem_map_of_mem hv
+    rw [loads_on] at this
+    obtain ⟨k, hk', e⟩ := List.mem_map.1 this; exact ⟨k, hk', e.symm⟩
 
 /-- **A launch of the plan on the data is a launch of the plan that is executed** (B7.3; B7.5): the precondition of the contract, the legality and the discipline of the C4 hold, for every formed function of the signature, and its success leads to the points of the next data. -/
 theorem Loom.send_sound {m : Mach} {hT : Tends W G U r} {R' : Pass} {cl : Call} {x : Option Nat} {H : Hint} (hs : G.send R cl x H = some R') : Sending W m (G.fact U r hT R) (onCall (LVal.on r) cl) x (G.fact U r hT R') := by
@@ -447,42 +624,73 @@ theorem Loom.send_sound {m : Mach} {hT : Tends W G U r} {R' : Pass} {cl : Call} 
         have hEn : E R.kids.length = false := hst.few _ (Nat.le_refl _)
         have hE := mem_endings hst.few
         obtain ⟨-, sQ, sV, -⟩ := hfi.agree hst hν
-        have hys : ∀ i ∈ (H.kid K).received, R.p.holds i := fun i hi => (hle.2.2.1 i hi).1
-        refine ⟨t.on ⟨α, r.q, r.v⟩, by rw [call_agree (fun v hv => (on_agree hst.lits.1 hv).symm) hcl, bound_on hst.env, ht]; rfl, hT.assoc _ _ _, boards_on hle.1.2.1, hof.enlisted hfi hle hst hG hν, fun F hF₁ hF₂ => ?_⟩
+        have hys : ∀ i ∈ (H.kid K).received, R.p.holds i := fun i hi => (hle.2.1 i hi).1
+        refine ⟨t.on ⟨α, r.q, r.v⟩, by rw [call_agree (fun v hv => (on_agree hst.lits.1 hv).symm) hcl, bound_on hst.env, ht]; rfl, hT.assoc _ _ _, boards_on hle.1.1, hof.enlisted hfi hle hst hG hν, fun F hF₁ hF₂ => ?_⟩
         obtain ⟨hdep, hleg⟩ := hle.legal hst hF₁ hF₂
         rw [hdep]
         refine ⟨hleg, fun o w st' _ hsu hcast => ?_⟩
         obtain ⟨B, hB⟩ := running_stack hk hH.live
         have hstk : pt.st.S.stk U.ctx ≠ [] := by rw [hB]; nofun
-        obtain ⟨Fa, hV, hL, hw⟩ := spawn_facts hk hstk hsu
+        obtain ⟨o₀, st₀, hs₀, hmv, hsm, hdm⟩ := hle.moved hst hF₁ hF₂ hsu
+        obtain ⟨hsrc, -⟩ := hle.sources hst
+        obtain ⟨Fa, hV, hL, hw⟩ := spawn_facts hk hstk hs₀
+        obtain ⟨A', hrh, hSm⟩ := hmv.kernel
+        have hlife : ∀ b, lifeOf st'.S b = lifeOf st₀.S b := fun b => by rw [hSm]; rfl
+        have hlenC : st'.S.C.length = pt.st.S.C.length + 1 := by rw [hSm]; exact Fa.len
+        have hsrcs : ∀ k < R.p.P.length, r.q k ∈ (boards pt.st.S (F.moves (t.on ⟨α, r.q, r.v⟩))).map (·.1) ↔ k ∈ t.loads K.sig := fun k hk₀ => by
+          rw [hsm]
+          refine ⟨fun hm => ?_, List.mem_map_of_mem⟩
+          obtain ⟨k', hk', e⟩ := List.mem_map.1 hm
+          exact hH.fit.injP k' (hsrc k' hk').2.1 k hk₀ e ▸ hk'
+        have hnd : ∀ k < R.p.P.length, r.q k ∉ (boards pt.st.S (F.moves (t.on ⟨α, r.q, r.v⟩))).map (·.2) := fun k hk₀ hm => by
+          obtain ⟨v, hv, e⟩ := List.mem_map.1 hm
+          have := hdm v hv
+          have := hH.fit.lenP k hk₀
+          omega
         have hsolo : R.p.solo = false := by
           have := hset.2
           rw [ite_eq_right (by rw [hG]; exact Bool.false_ne_true)] at this
           exact (this.1 E hE).1
-        obtain ⟨hAs, hAm⟩ := hst.among.sent (n := R.kids.length) hsolo (fun i hi => (hys i hi).quit E) hsu (by unfold kidOf; omega)
+        obtain ⟨hAs, hAm⟩ := hst.among.sent (n := R.kids.length) hsolo (fun i hi => (hys i hi).quit E) hs₀ (by unfold kidOf; omega)
         rw [Pat.give_quit hEn hys] at hAm
+        have hAs := hAs.painted hmv (fun v hv => by
+          obtain ⟨k, hk', e⟩ := List.mem_map.1 ((hsm v.1).1 (List.mem_map_of_mem hv))
+          rw [← e]; exact ⟨_, by rw [hB]; exact .head _, (hsrc k hk').2.2.2.2⟩) hdm
+        have hAm : Among ((R.sending (H.kid K) x (t.loads K.sig)).p.quit E) α r.q kidOf st' U.ctx :=
+          hAm.painted hmv (Quiet.succ_kernel (show DDSound Θf.ks.toK from fun _ _ h => h.elim) hk hsu) (storedInv_preserved hk hH.stored.2 hH.stored.1 hsu) hsolo (src := t.loads K.sig) (dst := [])
+            (fun k hk₀ hm => (hsrcs k hk₀).1 hm) (fun k hk₀ hm => absurd hm (hnd k hk₀)) (fun k hk₀ => (hsrcs k (hsrc k hk₀).2.1).2 hk₀) nofun
         obtain ⟨p₁, p₂⟩ := hT.plain hG
-        have hsk : st'.S.stk U.ctx = pt.st.S.stk U.ctx := by rw [Fa.stk]; exact ite_eq_left Fa.creator
+        have hsk : st'.S.stk U.ctx = pt.st.S.stk U.ctx := by rw [show st'.S.stk U.ctx = st₀.S.stk U.ctx by rw [hSm]; rfl, Fa.stk]; exact ite_eq_left Fa.creator
         have hlv := live_iff_life.1 (live_top hH.live)
-        refine ⟨hT.owed ho ⟨⟨w, hsu⟩, hk, by rw [p₁, p₂]; exact hAs, hle.lending hfi hst hν hsu hcast (hT.tasks.2.2 f K hK), by rw [Fa.life _ (by rw [hlv]; nofun)]; exact hlv, hst.home hset hT, hst.lone, hst.among.clean, hst.grown, hH.known, fun e => by rw [hG] at e; cases e⟩, hset', E, α, ?_⟩
-        have hlA : (R.sending (H.kid K) x).p.A.length = R.p.A.length := Pat.give_len
-        obtain ⟨n₁, n₂⟩ := env_next (x := x) (v := some (.data [R.kids.length + 1])) (α' := α) (n' := (R.sending (H.kid K) x).p.A.length) hst.env hst.inside (fun _ _ => rfl) (Nat.le_of_eq hlA.symm) fun u hu => by cases hu; rfl
+        refine ⟨hT.owed ho ⟨⟨w, hsu⟩, hk, by rw [p₁, p₂]; exact hAs, hle.lending hfi hst hν hF₁ hF₂ hsu hcast (hT.tasks.2.2 f K hK), by rw [hlife, Fa.life _ (by rw [hlv]; nofun)]; exact hlv, hst.home hset hT, hst.lone, hst.among.clean, hst.grown, hH.known, fun e => by rw [hG] at e; cases e⟩, hset', E, α, ?_⟩
+        have hlA : (R.sending (H.kid K) x (t.loads K.sig)).p.A.length = R.p.A.length := Pat.give_len
+        obtain ⟨n₁, n₂⟩ := env_next (x := x) (v := some (.data [R.kids.length + 1])) (α' := α) (n' := (R.sending (H.kid K) x (t.loads K.sig)).p.A.length) hst.env hst.inside (fun _ _ => rfl) (Nat.le_of_eq hlA.symm) fun u hu => by cases hu; rfl
         refine ⟨hst.pay, ⟨hst.lits.1, by rw [hlA]; exact hst.lits.2⟩, hAm, fun k hk' hlf => ?_, ?_, n₂, fun j hj => hst.few j (by
-          have : (R.sending (H.kid K) x).kids.length = R.kids.length + 1 := by show (R.kids ++ [_]).length = _; simp
+          have : (R.sending (H.kid K) x (t.loads K.sig)).kids.length = R.kids.length + 1 := by show (R.kids ++ [_]).length = _; simp
           omega), fun j kd hj => ?_, fun _ => ⟨by
           show _ = 1 + (R.kids ++ [_]).length
-          rw [Fa.len, hcnt]; simp; omega, hc0⟩, fun g hg => by rw [← hst.lone g hg]; exact hsk, fun hG i j hij hj => hst.mono hG i j hij (hlA ▸ hj), Nat.le_trans hst.grown (succ_extends hsu).len⟩
+          rw [hlenC, hcnt]; simp; omega, hc0⟩, fun g hg => by rw [← hst.lone g hg]; exact hsk, fun hG i j hij hj => hst.mono hG i j hij (hlA ▸ hj), Nat.le_trans hst.grown (succ_extends hsu).len⟩
         · -- the contents
           have hco := hst.contents k hk' hlf
           rw [Pass.fills_at (R := R) hk'] at hco
-          rw [Pass.fills_at (R := R.sending (H.kid K) x) hk']
-          rw [hV]
-          rcases Pass.sending_content (kd := H.kid K) (x := x) hEn hk' with e | ⟨e, hre, e'⟩
-          · rw [e]; exact hco
-          · rw [e]
+          rw [Pass.fills_at (R := R.sending (H.kid K) x (t.loads K.sig)) hk']
+          have hcell : st'.V (r.q k) = if k ∈ t.loads K.sig then none else pt.st.V (r.q k) := by
+            rw [hmv.cells, hV]
+            unfold loadV
+            have : ((boards pt.st.S (F.moves (t.on ⟨α, r.q, r.v⟩))).find? fun v => decide (v.2 = r.q k)) = none := List.find?_eq_none.2 fun v hv e => hnd k hk' (by rw [← of_decide_eq_true e]; exact List.mem_map_of_mem hv)
+            rw [this]
+            exact ite_congr (propext (hsrcs k hk')) (fun _ => rfl) fun _ => rfl
+          show match (R.sending (H.kid K) x (t.loads K.sig)).content E k with
+            | some v => st'.V (r.q k) = some (r.v v)
+            | none => st'.V (r.q k) ≠ some 49
+          rw [hcell]
+          rcases Pass.sending_content (kd := H.kid K) (x := x) (ks := t.loads K.sig) hEn hk' (fun hm => (hsrc k hm).2.2.2.1) with ⟨hm, e⟩ | ⟨hm, e | ⟨e, hre, e'⟩⟩
+          · rw [e, ite_eq_left hm]; nofun
+          · rw [e, ite_eq_right hm]; exact hco
+          · rw [e, ite_eq_right hm]
             show pt.st.V (r.q k) ≠ some 49
             rw [e'] at hco
-            have hne := hle.2.2.2.2.2.2 k hre
+            have hne := hle.2.2.2.2.1.2 k hre
             cases hv : R.V.getD k none with
             | none => rw [hv] at hco; exact hco
             | some c =>
@@ -498,17 +706,17 @@ theorem Loom.send_sound {m : Mach} {hT : Tends W G U r} {R' : Pass} {cl : Call} 
           rw [Option.map_some, hlit] at this; exact this
         · -- the created contexts
           rcases Nat.lt_or_ge j R.kids.length with hj' | hj'
-          · rw [show (R.sending (H.kid K) x).kids[j]? = R.kids[j]? from List.getElem?_append_left hj'] at hj
+          · rw [show (R.sending (H.kid K) x (t.loads K.sig)).kids[j]? = R.kids[j]? from List.getElem?_append_left hj'] at hj
             obtain ⟨u, hu⟩ := hst.kids j kd hj
-            exact ⟨u, hu.cast, hu.ctx, hu.task, hu.linked, by rw [Fa.life _ hu.known]; exact hu.known, by rw [Fa.life _ hu.known]; exact hu.ended, hu.met⟩
+            exact ⟨u, hu.cast, hu.ctx, hu.task, hu.linked, by rw [hlife, Fa.life _ hu.known]; exact hu.known, by rw [hlife, Fa.life _ hu.known]; exact hu.ended, hu.met⟩
           · have hjl := lt_of_getElem? hj
-            have : (R.sending (H.kid K) x).kids.length = R.kids.length + 1 := by show (R.kids ++ [_]).length = _; simp
+            have : (R.sending (H.kid K) x (t.loads K.sig)).kids.length = R.kids.length + 1 := by show (R.kids ++ [_]).length = _; simp
             obtain rfl : j = R.kids.length := by omega
-            rw [show (R.sending (H.kid K) x).kids[R.kids.length]? = some (H.kid K) from by show (R.kids ++ [_])[_]? = _; simp] at hj
+            rw [show (R.sending (H.kid K) x (t.loads K.sig)).kids[R.kids.length]? = some (H.kid K) from by show (R.kids ++ [_])[_]? = _; simp] at hj
             cases hj
             have hkid : pt.st.S.C.length = kidOf R.kids.length := by unfold kidOf; omega
-            refine ⟨⟨f, U.ctx, t.on ⟨α, r.q, r.v⟩, pt.st⟩, by rw [hT.tasks.2.1, ← hkid]; exact hcast, hkid, by rw [hT.tasks.1]; exact hT.tasks.2.2 f K hK, ⟨fun t' ht' => sQ t' (hle.2.2.2.2.2.1 t' ht'), fun t' _ v _ => sV v, by rw [lent_on, ← hle.1.2.2.2.1]⟩, by rw [← hkid, Fa.fresh]; nofun, ?_, fun e => by cases e⟩
-            rw [← hkid, Fa.fresh, hEn]; exact ⟨nofun, nofun⟩
+            refine ⟨⟨f, U.ctx, t.on ⟨α, r.q, r.v⟩, pt.st⟩, by rw [hT.tasks.2.1, ← hkid]; exact hcast, hkid, by rw [hT.tasks.1]; exact hT.tasks.2.2 f K hK, ⟨fun t' ht' => sQ t' (hle.2.2.2.2.1.1 t' ht'), fun t' _ v _ => sV v, by rw [lent_on, ← hle.1.2]⟩, by rw [← hkid, hlife, Fa.fresh]; nofun, ?_, fun e => by cases e⟩
+            rw [← hkid, hlife, Fa.fresh, hEn]; exact ⟨nofun, nofun⟩
       · cases hs
     · cases hs
   · cases hs

@@ -43,16 +43,19 @@ def Errand.loom (K : Errand) (F : Func Θf Empty) : Loom where
 /-- The contract as a case, for the names of the function. -/
 def Errand.case (K : Errand) : Case := { q := K.q, V := K.V, t := K.t, q' := K.q, V' := K.V }
 
+/-- The code of the value that arrives at the place `k` of the pattern, if there is one (B7.5). -/
+def Errand.gift (K : Errand) (F : Func Θf Empty) (k : Nat) : Option Nat := (K.gifts.find? fun g => K.sig.valued g.1 && decide (K.q.P.length + F.place (F.home g.1) = k)).map (·.2)
+
 /-- The data after the creation. -/
 def Errand.start (K : Errand) (F : Func Θf Empty) : Pass where
-  p := K.q.extend (.frame 1) F.frame
-  V := (List.range (K.q.P.length + F.frame.length)).map fun k => if k < K.q.P.length then K.V.getD k none else none
+  p := K.launched F
+  V := (List.range (K.q.P.length + F.frame.length)).map fun k => if k < K.q.P.length then K.V.getD k none else K.gift F k
   env := namesOn F K.case
 
 /-- The conditions of the start. -/
 def Errand.Opens (K : Errand) (F : Func Θf Empty) : Prop := (K.q.neat ∧ Upward F.frame ∧ K.q.solo = false ∧ lowEntering K.q.A.length K.q.P.length K.t ∧ (∀ a ∈ K.t.lent K.sig, a < K.q.A.length) ∧ ∀ k ∈ K.eff, k < K.q.P.length) ∧
-  (∀ e ∈ namesOn F K.case, inside (K.q.A.length + (tops F.frame).length) e.2 = true) ∧ (planAll plainLit F.body = true ∧ F.schema.cell < 50) ∧ (K.loom F).settled (K.start F) ∧ (K.start F).p.settled 0 ∧ (∀ q ∈ K.sig.params, q.mode.byValue = false) ∧
-  ∀ k < (K.start F).p.P.length, (K.start F).p.s.pframe k ≠ some 1 → k < K.q.P.length
+  (∀ e ∈ namesOn F K.case, inside (K.q.A.length + (tops F.frame).length) e.2 = true) ∧ (planAll plainLit F.body = true ∧ F.schema.cell < 50) ∧ (K.loom F).settled (K.start F) ∧ (K.q.extend (.frame 1) F.frame).settled 0 ∧ ((∀ i < K.sig.params.length, K.sig.valued i = true → ∃ g ∈ K.gifts, g.1 = i) ∧ (K.gifts.map (·.1)).Nodup ∧ ∀ k ∈ K.docks F, k < K.q.P.length + F.frame.length ∧ isLeaf (K.q.extend (.frame 1) F.frame).P k) ∧
+  ∀ k < (K.q.extend (.frame 1) F.frame).P.length, (K.q.extend (.frame 1) F.frame).s.pframe k ≠ some 1 → k < K.q.P.length
 
 instance decHiredOpens (K : Errand) (F : Func Θf Empty) : Decidable (K.Opens F) := by
   unfold Errand.Opens Pat.neat Upward
@@ -108,7 +111,7 @@ theorem Errand.tends (hop : K.Opens F) (hen : K.Enlisted (K.sense u.args u.befor
     obtain ⟨w, hs⟩ := ho.step
     have e₁ : K.eff.map (K.view u).q = K.eff.map (K.sense u.args u.before).q := List.map_congr_left fun k hk => onto_old (hle k hk)
     have e₂ : (K.t.lent K.sig).map (K.view u).a = u.args.lent K.sig := by
-      conv => rhs; rw [hen.args, lent_on]
+      conv => rhs; rw [← lent_bare, hen.args, lent_on]
       exact List.map_congr_left fun i hi => onto_old (hla i hi)
     have hA := ho.aside
     rw [show (K.loom F).L = K.eff from rfl, show (K.loom F).Y = K.t.lent K.sig from rfl, e₁, e₂] at hA
@@ -134,18 +137,14 @@ theorem Errand.tends (hop : K.Opens F) (hen : K.Enlisted (K.sense u.args u.befor
         rw [show (Rec.of _ d o s s' : Rec Θf Empty).post = s' from rfl, this] at hx; cases hx
       exact hk'.1.2.1.1.2.2.1 r hu' x hx
 
-/-- **Every state that the creation can give is one of the start** (B7.5). -/
-theorem Errand.starts (hop : K.Opens F) (hen : K.Enlisted (K.sense u.args u.before) u.creator u.args u.before) (hk : KInvCA u.before.S) (hs : F.sig = K.sig) {o : Obs} {w : Edge × Option LVal} {st : Shared} (hsu : Succ u.creator (u.depart F) u.before o w st) :
+/-- **Every state that the creation can give is one of the start** (B7.5), with the values that it has transferred. -/
+theorem Errand.starts (hop : K.Opens F) (hen : K.Enlisted (K.sense u.args u.before) u.creator u.args u.before) (hk : KInvCA u.before.S) (hF : F.Formed) (hs : F.sig = K.sig) {o : Obs} {w : Edge × Option LVal} {st : Shared} (hsu : Succ u.creator (u.depart F) u.before o w st) :
     Stands (K.loom F) (Errand.ground T u) (K.view u) (K.start F) (fun _ => false) (K.view u).a ⟨F.env u.auth u.place u.args, none, st⟩ := by
-  obtain ⟨⟨hn, hu, hsolo, hlow, hla, hle⟩, henv, -, -, hset, hval, hhome⟩ := hop
-  have hdep : u.depart F = .launch (u.args.lent K.sig) F.frame [] := by
-    show Demand.launch _ _ _ = _
-    rw [hs, moves_none (by rw [hs]; exact hval)]
-  rw [hdep] at hsu
-  obtain ⟨hAm, hV, hstk, hAl, hPl⟩ := Errand.begins (κ := kidOf) hen hk hsu hn hu hsolo hset hhome
+  obtain ⟨⟨hn, hu, hsolo, hlow, hla, hle⟩, henv, -, -, hset, ⟨hgv, hgn, hdk⟩, hhome⟩ := hop
+  obtain ⟨hAm, hV, hVd, hstk, hAl, hPl⟩ := Errand.arrives (κ := kidOf) hen hk hF hs hsu hn hu hsolo hset hhome hdk
   have lP : (K.start F).p.P.length = K.q.P.length + F.frame.length := grafts_len
-  have lA : (K.start F).p.A.length = K.q.A.length + (tops F.frame).length := by simp [Errand.start, Pat.extend]
-  have hargs : u.args = K.t.on (K.view u) := by
+  have lA : (K.start F).p.A.length = K.q.A.length + (tops F.frame).length := by simp [Errand.start, Errand.launched, Pat.paint, Pat.extend]
+  have hargs : u.args.bare K.sig = K.t.on (K.view u) := by
     refine hen.args.trans ?_
     exact hlow.agree (fun i hi => (onto_old hi).symm) (fun k hk => (onto_old hk).symm) rfl
   refine ⟨rfl, ⟨fun _ _ => rfl, by rw [lA]; exact Nat.le_refl _⟩, by rw [Pat.quit_none]; exact hAm, fun k hk' hlf => ?_, fun x => ?_, fun e he => by rw [lA]; exact henv e he, fun _ _ => rfl, nofun, nofun, fun f hf => by cases hf; exact hstk, nofun, by show _ ≤ st.S.P.length; rw [hPl]; exact Nat.le_add_right ..⟩
@@ -158,18 +157,44 @@ theorem Errand.starts (hop : K.Opens F) (hen : K.Enlisted (K.sense u.args u.befo
       show match K.V.getD k none with
         | some v => st.V (onto _ K.q.P.length u.before.S.P.length k) = some _
         | none => st.V (onto _ K.q.P.length u.before.S.P.length k) ≠ some 49
-      rw [onto_old hkm, hV]
+      rw [onto_old hkm, hV _ (hen.seen.lenP k hkm |> fun h => by rwa [show (entry u.before.S u.creator (u.args.lent K.sig)).P = u.before.S.P from (enter_grafts _ _ _ []).2.1] at h) fun hm => (hen.loads.1 _ hm).2 k hkm rfl]
       refine hen.contents k hkm fun x hx e => hlf x (by rw [lP]; omega) ?_
       exact (grafts_parent_old hx).trans e
     · rw [ite_eq_right hkm]
-      have hun : st.S.I ((K.view u).q k) = .uninit := (hAm.here.fit.init k hk' hlf).trans (by
-        show (K.q.I ++ List.replicate F.frame.length InitSt.uninit).getD k .uninit = _
-        rw [getD_grown hn.1, ite_eq_right hkm])
-      intro e
-      have := (hAm.here.stored.1.vInvO ((K.view u).q k)).1 (by rw [e]; nofun)
-      have := hun.symm.trans this.2.2.1; cases this
+      obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt hkm)
+      have hq : (K.view u).q (K.q.P.length + j) = u.before.S.P.length + j := onto_new
+      cases hg : K.gift F (K.q.P.length + j) with
+      | some v =>
+        -- a value has arrived there
+        obtain ⟨g, hg', rfl⟩ := Option.map_eq_some_iff.1 hg
+        have hgm := List.mem_of_find?_eq_some hg'
+        have hgc := List.find?_some hg'
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hgc
+        obtain ⟨hgv', hge⟩ := hgc
+        show st.V ((K.view u).q (K.q.P.length + j)) = some ((K.sense u.args u.before).v g.2)
+        obtain ⟨g₁, hg₁, e₁, e₂⟩ := hen.loads.2.2 g.1 hgv'
+        have : g₁ = g := inj_of_nodup hgn hg₁ hgm e₁
+        subst this
+        rw [hq, show j = F.place (F.home g₁.1) by omega, hVd _ hgv']; exact e₂
+      | none =>
+        have hnd : K.q.P.length + j ∉ K.docks F := fun hm => by
+          obtain ⟨i, hi, e⟩ := List.mem_map.1 hm
+          obtain ⟨hi₁, hi₂⟩ := List.mem_filter.1 hi
+          obtain ⟨g, hg₁, rfl⟩ := hgv i (List.mem_range.1 hi₁) hi₂
+          have := List.find?_eq_none.1 (Option.map_eq_none_iff.1 hg) g hg₁
+          simp only [hi₂, Bool.true_and, decide_eq_true_eq] at this
+          exact this e
+        have hun : st.S.I ((K.view u).q (K.q.P.length + j)) = .uninit := (hAm.here.fit.init _ hk' hlf).trans (by
+          show ((K.launched F).I).getD (K.q.P.length + j) .uninit = _
+          have : ((K.launched F).I).getD (K.q.P.length + j) .uninit = _ := getD_range (f := fun k => if k ∈ K.docks F then InitSt.init else if k ∈ [] then .moved else (K.q.extend (.frame 1) F.frame).s.I k) hk'
+          rw [this, ite_eq_right hnd, ite_eq_right List.not_mem_nil]
+          show (K.q.I ++ List.replicate F.frame.length InitSt.uninit).getD _ .uninit = _
+          rw [getD_grown hn.1, ite_eq_right hkm])
+        intro e
+        have := (hAm.here.stored.1.vInvO ((K.view u).q (K.q.P.length + j))).1 (by rw [e]; nofun)
+        have := hun.symm.trans this.2.2.1; cases this
   · show F.env _ _ u.args x = _
-    rw [hargs]
+    rw [← env_bare, hs, hargs]
     exact env_on (C := K.case) (r := K.view u) (fun b => onto_new) (fun b => onto_new) x
 
 /-- **The C7 of the created context** (B7.11): it is legal at each normal end, it satisfies the guarantee, and it leaves what the contract declares. -/
@@ -204,7 +229,7 @@ theorem Errand.closes (hop : K.Opens F) (hen : K.Enlisted (K.sense u.args u.befo
   have hk' : KInvCA st'.S := Quiet.succ_kernel (show DDSound Θf.ks.toK from fun _ _ h => h.elim) hk hsu
   have e₁ : K.eff.map (K.view u).q = K.eff.map (K.sense u.args u.before).q := List.map_congr_left fun k hk => onto_old (hle k hk)
   have e₂ : (K.t.lent K.sig).map α = u.args.lent K.sig := by
-    conv => rhs; rw [hen.args, lent_on]
+    conv => rhs; rw [← lent_bare, hen.args, lent_on]
     refine List.map_congr_left fun i hi => ?_
     exact (hst.lits.1 i (Nat.lt_of_lt_of_le (hla i hi) (Nat.le_add_right ..))).trans (onto_old (hla i hi))
   rw [e₁, e₂] at hA
@@ -276,7 +301,7 @@ theorem Errand.undertaken {m : Mach} {fuel : Nat} (hsv : K.Serves F fuel) (hsig 
     have hW := Loom.exec_sound (m := m) (b := true) (hT := hT) (ds := []) _ hO (fun w => w.isNone) (Loom.simple_frag (fun f K' h => by cases h) _ _ hsim)
     rw [hcode] at hW
     refine ⟨weaving (K.weave T u), _, _, [], ⟨rfl, rfl, rfl, rfl⟩, fun _ _ h => h, hW, fun _ h => absurd h List.not_mem_nil, fun _ => rfl, fun o w st _ hsu => ?_, fun B L pt h => B.2.1 L pt h, fun L h hm hD => (hD h hm).during, fun _ _ _ h => h.elim, fun B hB h pt hp _ => ?_⟩
-    · refine ⟨[], rfl, Errand.led_nil hen hk, _, .head _, hop.2.2.2.1, _, _, Errand.starts hop hen hk hsig hsu⟩
+    · refine ⟨[], rfl, Errand.led_nil hen hk, _, .head _, hop.2.2.2.1, _, _, Errand.starts hop hen hk hF hsig hsu⟩
     · obtain ⟨-, rfl⟩ := outs_some hB
       obtain ⟨h', hL, ho, R, hR, hset, E, α, hst⟩ := hp
       cases hL

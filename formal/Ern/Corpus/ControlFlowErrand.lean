@@ -1,7 +1,8 @@
-import Ern.Corpus.ControlFlowAside
+import Ern.Corpus.ControlFlowLaden
 import Ern.Corpus.ControlFlowServed
 import Ern.ControlFlow.Sending
 import Ern.ControlFlow.Completion
+import Ern.ControlFlow.Positions
 
 /-!
 # Control flow corpus: public contracts of tasks on roles (test module)
@@ -21,6 +22,74 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.MemoryModel.Access.Frames Ern.Co
 /-- The authority and the place that an operand designates. -/
 def _root_.Ern.ControlFlow.Entering.named (t : Entering) (x : Nat) : Nat × Nat := ((t.args.find? fun v => decide (v.1 = x)).bind fun v => v.2.desig?).getD (0, 0)
 
+/-- The parameter `i` receives a value, that the creation transfers (B7.3). -/
+def _root_.Ern.ControlFlow.Sig.valued (g : Sig) (i : Nat) : Bool := (g.params[i]?).any (·.mode.byValue)
+
+/-- The operands without those that are transferred: these are of the creator, and the created context does not name them (B7.3; B7.5). -/
+def _root_.Ern.ControlFlow.Entering.bare (t : Entering) (g : Sig) : Entering := { t with args := t.args.map fun v => if g.valued v.1 then (v.1, .data []) else v }
+
+/-- The sources of the values, in the textual order (B7.5, phase 2). -/
+def _root_.Ern.ControlFlow.Entering.loads (t : Entering) (g : Sig) : List Nat := t.args.filterMap fun v => if g.valued v.1 then v.2.desig?.map (·.2) else none
+
+section
+variable {t : Entering} {g : Sig}
+
+theorem lent_bare : (t.bare g).lent g = t.lent g := by
+  unfold Entering.lent Entering.bare
+  rw [List.filterMap_map]
+  congr 1
+  refine filterMap_same fun v _ => ?_
+  show g.lends (if g.valued v.1 then _ else v) = _
+  split
+  · rename_i h
+    unfold Sig.valued at h
+    unfold Sig.lends
+    cases hq : g.params[v.1]? with
+    | none => rfl
+    | some q => rw [hq] at h; simp only [Option.bind_some]; rw [ite_eq_left (show q.mode.byValue = true from h), ite_eq_left (show q.mode.byValue = true from h)]
+  · rfl
+
+theorem bare_on {r : Sense} : (t.on r).bare g = (t.bare g).on r := by
+  unfold Entering.on Entering.bare
+  simp only [List.map_map]
+  congr 1
+  refine List.map_congr_left fun v _ => ?_
+  show (if g.valued v.1 then _ else _) = ((if g.valued v.1 then _ else v).1, LVal.on r (if g.valued v.1 then _ else v).2)
+  split <;> rfl
+
+/-- What the function reads at its entry does not depend on the operands that are transferred (B4.4.1; B7.5). -/
+theorem env_bare {F : Func Θf Empty} {a p : Nat} : F.env a p (t.bare F.sig) = F.env a p t := by
+  have : F.names a p (t.bare F.sig) = F.names a p t := by
+    unfold Func.names
+    congr 1
+    refine filterMap_same fun n _ => ?_
+    have : F.value a p (t.bare F.sig) n.2 = F.value a p t n.2 := by
+      unfold Func.value
+      cases hq : F.sig.params[n.2]? with
+      | none => rfl
+      | some q =>
+        simp only [Option.bind_some]
+        split
+        · rfl
+        · rename_i hm
+          have hv : F.sig.valued n.2 = false := by unfold Sig.valued; rw [hq]; simpa using hm
+          unfold Entering.bare
+          simp only [List.find?_map]
+          have : ((fun v : Nat × LVal => decide (v.1 = n.2)) ∘ fun v => if F.sig.valued v.1 then (v.1, LVal.data []) else v) = fun v => decide (v.1 = n.2) := funext fun v => by
+            show decide ((if F.sig.valued v.1 then (v.1, LVal.data []) else v).1 = n.2) = _
+            split <;> rfl
+          rw [this]
+          cases hf : t.args.find? fun v => decide (v.1 = n.2) with
+          | none => rfl
+          | some v =>
+            have hv' : v.1 = n.2 := by simpa using List.find?_some hf
+            show (some (if F.sig.valued v.1 then _ else v)).map _ = _
+            rw [ite_eq_right (by rw [hv', hv]; exact Bool.false_ne_true)]
+    rw [this]
+  unfold Func.env; rw [this]
+
+end
+
 /-- The contract of a task, by roles (B7.1; B6.15.2). -/
 structure Errand where
   sig : Sig
@@ -35,6 +104,8 @@ structure Errand where
   sites : List (Nat × Nat)
   /-- How each code is found: the content of a place. -/
   codes : List (Nat × Nat) := []
+  /-- The code of the content that each parameter by value receives (B7.5; B3.9.1). -/
+  gifts : List (Nat × Nat) := []
   /-- The places whose contents can change, and the contents that the end leaves there. -/
   eff : List Nat := []
   V' : List (Option Nat) := []
@@ -56,11 +127,17 @@ def sense (t : Entering) (s : Shared) : Sense :=
     q := q
     v := fun n => if n < 50 then n else match K.codes.lookup n with
       | some k => (s.V (q k)).getD 0
-      | none => 0 }
+      | none => match K.gifts.find? fun g => decide (g.2 = n) with
+        | some g => (s.V (t.named g.1).2).getD 0
+        | none => 0 }
 
 /-- **The precondition** (B7.1; B7.3): the operands are those of the contract, on the identities of the creator; the created context sees the pattern, with its contents, once the authorities are yielded; no mutex is registered; the places are of the frames of others; and the inherited invariants of the contents hold. -/
 structure Enlisted (r : Sense) (c : Nat) (t : Entering) (s : Shared) : Prop where
-  args : t = K.t.on r
+  args : t.bare K.sig = K.t.on r
+  boards : t.Boards K.sig
+  /-- The yields are legal (S1 §72; S2 C4); and each transferred value moves alone, apart from what is yielded, with its declared content (B7.5). -/
+  cedes : EnterCheck s.S c (t.lent K.sig)
+  loads : (∀ x ∈ t.loads K.sig, Loose s.S x ∧ ∀ k < K.q.P.length, r.q k ≠ x) ∧ (t.loads K.sig).Nodup ∧ ∀ i, K.sig.valued i = true → ∃ g ∈ K.gifts, g.1 = i ∧ s.V (t.named i).2 = some (r.v g.2)
   seen : Fit K.q r.a r.q (entry s.S c (t.lent K.sig)) c
   live : (s.S.view c).top ∈ s.S.frames
   yielded : ∀ a ∈ t.lent K.sig, ∀ y, s.S.A[a]? = some y → y.holder = .frame (s.S.view c).top
@@ -212,6 +289,139 @@ theorem Errand.begins (h : K.Enlisted r cr t s) (hk : KInvCA s.S) {sh : UnitShap
       · rw [hS]; show (enterEffC s.S cr (t.lent K.sig) (sh.at s.S.P.length)).P[q]? = _; rw [h₁, h₂]; exact grafts_old hq
       · rw [hS]; exact (h₆ q).trans ((ite_eq_right (by rw [h₂]; omega)).trans (ite_eq_right (show ¬ s.S.P.length ≤ q by omega)))
       · rw [hS]; exact (hpush.mem f).2 (.inr hf)
+
+/-- A legal creation can succeed (S2 C4, C5): it neither waits nor fails. -/
+theorem launch_succ {c : Nat} {ps : List Nat} {sh : UnitShape} {vs : List (Nat × Nat × Nat)} (h : Legal c (.launch ps sh vs : Demand Θf) s) : ∃ w st, Succ c (.launch ps sh vs : Demand Θf) s .none w st :=
+  ⟨_, ⟨_, _, _⟩, rfl, h.2, ((launchStep_guarded (boards s.S vs) _).2 (.ok h.1)), rfl, rfl, rfl⟩
+
+/-- The places of the new frame that receive a value, as roles of the created context (B7.5; S1 §72). -/
+def Errand.docks (K : Errand) (F : Func Θf Empty) : List Nat := ((List.range K.sig.params.length).filter K.sig.valued).map fun i => K.q.P.length + F.place (F.home i)
+
+/-- The pattern at the start of the created context: what it has received, and its frame, where the values are. -/
+def Errand.launched (K : Errand) (F : Func Θf Empty) : Pat := (K.q.extend (.frame 1) F.frame).paint [] (K.docks F)
+
+theorem inj_of_nodup {A B : Type} {f : A → B} : ∀ {l : List A}, (l.map f).Nodup → ∀ {a b : A}, a ∈ l → b ∈ l → f a = f b → a = b
+  | [], _, _, _, h, _, _ => by cases h
+  | x :: l, hn, a, b, ha, hb, e => by
+    rw [List.map_cons, List.nodup_cons] at hn
+    rcases List.mem_cons.1 ha with rfl | ha' <;> rcases List.mem_cons.1 hb with rfl | hb'
+    · rfl
+    · exact absurd (e ▸ List.mem_map_of_mem hb') hn.1
+    · exact absurd (e ▸ List.mem_map_of_mem ha') hn.1
+    · exact inj_of_nodup hn.2 ha' hb' e
+
+/-- **The state after a creation contains the pattern of the contract with the private frame, where the values have arrived** (B7.5; S2 C4, C5), seen from the created context. -/
+theorem Errand.arrives (h : K.Enlisted r cr t s) (hk : KInvCA s.S) (hF : F.Formed) (hsig : F.sig = K.sig) (hs : Succ cr (F.departs t) s o w st) (hn : K.q.neat) (hu : Upward F.frame) (hsolo : K.q.solo = false) (hlod : (K.q.extend (.frame 1) F.frame).settled 0)
+    (hhome : ∀ k < (K.q.extend (.frame 1) F.frame).P.length, (K.q.extend (.frame 1) F.frame).s.pframe k ≠ some 1 → k < K.q.P.length)
+    (hleaf : ∀ k ∈ K.docks F, k < K.q.P.length + F.frame.length ∧ isLeaf (K.q.extend (.frame 1) F.frame).P k) :
+    Among (K.launched F) (K.shift r s).a (K.shift r s).q κ st s.S.C.length ∧ (∀ l < s.S.P.length, l ∉ t.loads K.sig → st.V l = s.V l) ∧ (∀ i, K.sig.valued i = true → st.V (s.S.P.length + F.place (F.home i)) = s.V (t.named i).2) ∧
+      st.S.stk s.S.C.length = [s.S.nF] ∧ st.S.A.length = s.S.A.length + (tops F.frame).length ∧ st.S.P.length = s.S.P.length + F.frame.length := by
+  obtain ⟨B, hB⟩ := running_stack hk h.live
+  have hc : s.S.stk cr ≠ [] := by rw [hB]; nofun
+  -- the creation without the values
+  have hpre₀ : SpawnPre s.S cr (t.lent K.sig) (F.frame.at s.S.P.length) := (spawn_checks hk (upward_ok hu _)).2 h.cedes
+  obtain ⟨w₀, st₀, hs₀⟩ := launch_succ (c := cr) (ps := t.lent K.sig) (sh := F.frame) (vs := []) ⟨hpre₀, encap_of_no_entry h.lib hpre₀, ⟨nofun, nofun⟩⟩
+  obtain ⟨hA, hV, hstk, hAl, hPl⟩ := Errand.begins (κ := κ) h hk hs₀ hn hu hsolo hlod hhome
+  have hb : t.Boards F.sig := by rw [hsig]; exact h.boards
+  obtain ⟨p₁, p₂, -, p₄⟩ := launch_positions hF hb
+  have hdep : F.departs t = .launch (t.lent K.sig) F.frame (F.moves t) := by unfold Func.departs; rw [hsig]
+  rw [hdep] at hs
+  have hbound : ∀ p ∈ t.lent K.sig, p < s.S.A.length := fun p hp => by
+    have := hpre₀.params p hp
+    exact Nat.lt_of_not_le fun hle => by rw [show (s.S.view cr).A[p]? = none from List.getElem?_eq_none hle] at this; exact this
+  -- the parameters by value, their sources and their places
+  have hval : ∀ {i : Nat}, K.sig.valued i = true → ∃ q, F.sig.params[i]? = some q ∧ q.mode.byValue = true := fun {i} hi => by
+    unfold Sig.valued at hi
+    rw [hsig]
+    cases hq : K.sig.params[i]? with
+    | none => rw [hq] at hi; cases hi
+    | some q => rw [hq] at hi; exact ⟨q, rfl, hi⟩
+  have hidx : ∀ {i : Nat} {q : Param}, F.sig.params[i]? = some q → q.mode.byValue = true → K.sig.valued i = true ∧ i < K.sig.params.length := fun {i q} hq hm => by
+    rw [hsig] at hq
+    exact ⟨by unfold Sig.valued; rw [hq]; exact hm, lt_of_getElem? hq⟩
+  have hsrcs : (F.moves t).map (·.2.1) = t.loads K.sig := by
+    unfold Func.moves Entering.loads
+    rw [List.map_filterMap]
+    refine filterMap_same fun v _ => ?_
+    unfold Sig.valued
+    rw [hsig]
+    cases K.sig.params[v.1]? with
+    | none => rfl
+    | some q => simp only [Option.bind_some, Option.any_some]; split <;> cases v.2.desig? <;> rfl
+  obtain ⟨g₁, g₂, g₃⟩ := h.loads
+  have hdock : ∀ v ∈ F.moves t, K.q.P.length + v.2.2 ∈ K.docks F := fun v hv => by
+    obtain ⟨x, -, q, a, hq, hm, -, -, e⟩ := p₁ v hv
+    obtain ⟨i₁, i₂⟩ := hidx hq hm
+    exact List.mem_map.2 ⟨x.1, List.mem_filter.2 ⟨List.mem_range.2 i₂, i₁⟩, by rw [e]⟩
+  have onew : ∀ j, (K.shift r s).q (K.q.P.length + j) = s.S.P.length + j := fun j => onto_new
+  have hlenP : (K.q.extend (.frame 1) F.frame).P.length = K.q.P.length + F.frame.length := grafts_len
+  obtain ⟨hm, -⟩ := loads_facts hk hc hs hs₀ hbound (fun v hv => (g₁ _ (by rw [← hsrcs]; exact List.mem_map_of_mem hv)).1) (fun v hv => by
+    obtain ⟨k₁, k₂⟩ := hleaf _ (hdock v hv)
+    rw [← onew]
+    exact ⟨(hA.here.fit.leaf (by rw [hlenP]; exact k₁)).2 k₂, hA.here.fit.lenP _ (by rw [hlenP]; exact k₁)⟩) ⟨by rw [hsrcs]; exact g₂, p₄⟩
+  have hbs : ∀ {v}, v ∈ boards s.S (F.moves t) → ∃ u ∈ F.moves t, v = (u.2.1, s.S.P.length + u.2.2) := fun hv => let ⟨u, hu, e⟩ := List.mem_map.1 hv; ⟨u, hu, e.symm⟩
+  have hk' : KInvCA st.S := Quiet.succ_kernel (show DDSound Θf.ks.toK from fun _ _ h => h.elim) hk hs
+  -- the places that the pattern had are no sources
+  have hsrclt : ∀ x ∈ t.loads K.sig, x < s.S.P.length := fun x hx => (g₁ x hx).1.leaf.2
+  have hsrcm : ∀ x, x ∈ (boards s.S (F.moves t)).map (·.1) ↔ x ∈ t.loads K.sig := fun x => by rw [← hsrcs]; unfold boards; rw [List.map_map]; exact Iff.rfl
+  have hdstm : ∀ x, x ∈ (boards s.S (F.moves t)).map (·.2) ↔ ∃ u ∈ F.moves t, s.S.P.length + u.2.2 = x := fun x => by unfold boards; rw [List.map_map]; exact List.mem_map
+  obtain ⟨A', hr, hS⟩ := hm.kernel
+  refine ⟨hA.painted hm hk' (storedInv_preserved hk h.stored.2 h.stored.1 hs) (show K.q.solo = false from hsolo) (src := []) (dst := K.docks F) (fun k hk₀ hm' => ?_) (fun k hk₀ hm' => ?_) nofun (fun k hk₀ => ?_), fun l hl hn' => ?_, fun i hi => ?_, by rw [hS]; exact hstk, by rw [hS]; exact hr.1.trans hAl, by rw [hS]; exact hPl⟩
+  · -- no source is a role
+    exfalso
+    have hx := (hsrcm _).1 hm'
+    rcases old_or_new K.q.P.length k with hl | ⟨j, rfl⟩
+    · exact (g₁ _ hx).2 k hl (onto_old hl).symm
+    · rw [onew] at hx; have := hsrclt _ hx; omega
+  · obtain ⟨u, hu', e⟩ := (hdstm _).1 hm'
+    rcases old_or_new K.q.P.length k with hl | ⟨j, rfl⟩
+    · have := h.seen.lenP k hl
+      have e' : (K.shift r s).q k = r.q k := onto_old hl
+      rw [e'] at e
+      have hEP : (entry s.S cr (t.lent K.sig)).P.length = s.S.P.length := by rw [(enter_grafts s.S cr (t.lent K.sig) []).2.1]
+      omega
+    · rw [onew] at e
+      obtain rfl : u.2.2 = j := by omega
+      exact hdock u hu'
+  · obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hk₀
+    rw [onew]
+    obtain ⟨hi₁, hi₂⟩ := List.mem_filter.1 hi
+    obtain ⟨q, hq, hm⟩ := hval hi₂
+    obtain ⟨x, hx, e⟩ : ∃ x ∈ t.args, x.1 = i := by
+      have := hb.1.mem_iff.2 (List.mem_range.2 (lt_of_getElem? hq))
+      obtain ⟨x, hx, e⟩ := List.mem_map.1 this; exact ⟨x, hx, e⟩
+    subst e
+    obtain ⟨d, -, hd⟩ := p₂ x hx q hq hm
+    exact (hdstm _).2 ⟨_, hd, rfl⟩
+  · rw [hm.cells, ← hV]
+    unfold loadV
+    have h₁ : ((boards s.S (F.moves t)).find? fun v => decide (v.2 = l)) = none := List.find?_eq_none.2 fun v hv e => by
+      obtain ⟨u, -, rfl⟩ := hbs hv
+      have := of_decide_eq_true e
+      have : s.S.P.length + u.2.2 = l := this
+      omega
+    rw [h₁]
+    exact ite_eq_right fun h' => hn' ((hsrcm l).1 h')
+  · -- the content of the operand is at its place
+    obtain ⟨q, hq, hmv⟩ := hval hi
+    obtain ⟨x, hfx, hx, e⟩ : ∃ x, (t.args.find? fun v => decide (v.1 = i)) = some x ∧ x ∈ t.args ∧ x.1 = i := by
+      obtain ⟨x, hx, e⟩ := List.mem_map.1 (hb.1.mem_iff.2 (List.mem_range.2 (lt_of_getElem? hq)))
+      cases hf : t.args.find? fun v => decide (v.1 = i) with
+      | none => exact absurd (List.find?_eq_none.1 hf x hx) (by simpa using e)
+      | some y => exact ⟨y, rfl, List.mem_of_find?_eq_some hf, by simpa using List.find?_some hf⟩
+    subst e
+    obtain ⟨d, hd₁, hd⟩ := p₂ x hx q hq hmv
+    have hnm : t.named x.1 = d := by unfold Entering.named; rw [hfx, Option.bind_some, hd₁]; rfl
+    rw [hm.cells, ← hV, hnm]
+    unfold loadV
+    have hin : (d.2, s.S.P.length + F.place (F.home x.1)) ∈ boards s.S (F.moves t) := List.mem_map_of_mem (f := fun v : Nat × Nat × Nat => (v.2.1, s.S.P.length + v.2.2)) hd
+    cases hf : (boards s.S (F.moves t)).find? fun v => decide (v.2 = s.S.P.length + F.place (F.home x.1)) with
+    | none => exact absurd (List.find?_eq_none.1 hf _ hin) (by simp)
+    | some v =>
+      obtain ⟨u, hu', rfl⟩ := hbs (List.mem_of_find?_eq_some hf)
+      have e : s.S.P.length + u.2.2 = s.S.P.length + F.place (F.home x.1) := by simpa using List.find?_some hf
+      have : u = (d.1, d.2, F.place (F.home x.1)) := inj_of_nodup p₄ hu' hd (Nat.add_left_cancel e)
+      rw [this]
 
 end
 

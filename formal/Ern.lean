@@ -306,6 +306,7 @@ import Ern.Corpus.ControlFlowFilePaths
 import Ern.Corpus.ControlFlowForce
 import Ern.Corpus.ControlFlowForms
 import Ern.Corpus.ControlFlowFreed
+import Ern.Corpus.ControlFlowFreight
 import Ern.Corpus.ControlFlowGlobal
 import Ern.Corpus.ControlFlowGranted
 import Ern.Corpus.ControlFlowHanging
@@ -322,9 +323,11 @@ import Ern.Corpus.ControlFlowItems
 import Ern.Corpus.ControlFlowJoins
 import Ern.Corpus.ControlFlowJudgment
 import Ern.Corpus.ControlFlowKernel
+import Ern.Corpus.ControlFlowLaden
 import Ern.Corpus.ControlFlowLaunched
 import Ern.Corpus.ControlFlowLineage
 import Ern.Corpus.ControlFlowLiteral
+import Ern.Corpus.ControlFlowLoaned
 import Ern.Corpus.ControlFlowLoops
 import Ern.Corpus.ControlFlowMaking
 import Ern.Corpus.ControlFlowMakingBuilt
@@ -398,6 +401,7 @@ import Ern.Corpus.ControlFlowTrial
 import Ern.Corpus.ControlFlowTries
 import Ern.Corpus.ControlFlowTurns
 import Ern.Corpus.ControlFlowTwice
+import Ern.Corpus.ControlFlowUsages
 import Ern.Corpus.ControlFlowUses
 import Ern.Corpus.ControlFlowVerdict
 import Ern.Corpus.ControlFlowViewing

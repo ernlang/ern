@@ -114,12 +114,11 @@ instance (S : SC) (c : Nat) (ps srcs : List Nat) : Decidable (Unmasked S c ps sr
   refine @List.decidableBAll _ _ (fun p => @List.decidableBAll _ _ (fun l => @instDecidableForall _ _ _ (@List.decidableBAll _ _ (fun x => ?_) _)) _) _
   infer_instance
 
-/-- **The creation of the criterion satisfies the discipline** (B7.4; B7.33, R1-M; B7.3, R2): at the start of each transfer, no derivative of another context reaches what the value owns; on the published state, no frame of the creator keeps one; and no derivative that it keeps masks a route of the created context. The two last hypotheses are a matter of the public contract of the created context alone (B7.2.2–3). -/
-theorem Consigned.lending (hk : KInvCA st.S) (hk' : KInvCA (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs))) (hB : Billed Θ st.S.P c s vs) (h : Consigned Θ st c f ps s vs kept got) (hm : Unmasked st.S c ps ((boards st.S vs).map (·.1)))
+/-- **A creation whose values move alone satisfies the discipline** (B7.4; B7.33, R1-M; B7.3, R2): at the start of each transfer, no derivative of another context reaches what the value owns; on the published state, no frame of the creator keeps one; and no derivative that it keeps masks a route of the created context. The two last hypotheses are a matter of the public contract of the created context alone (B7.2.2–3). -/
+theorem plain_lending (hk : KInvCA st.S) (hk' : KInvCA (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs))) (hpre : LaunchPre Θ.ks.toK st.S c ps (s.at st.S.P.length) (boards st.S vs)) (hc : st.S.stk c ≠ []) (hval : ∀ v ∈ vs, st.S.flat.Usable v.2.1 ∧ Plain st.S v.2.1) (hm : Unmasked st.S c ps ((boards st.S vs).map (·.1)))
     (hneeds : ∀ u K, W.cast st.S.C.length = some u → W.tasks u.fn = some K → ∀ n ∈ K.needs (K.Lam u) u.creator u.args u.before, Access.Allows (cap (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)) st.L.reg st.S.C.length n.1) n.2)
     (hreturns : ∀ u K, W.cast st.S.C.length = some u → W.tasks u.fn = some K → ∀ v ∈ u.args.args, v.1 ∈ K.returns → ∀ d ∈ v.2.desig?, ∀ q ∈ List.range st.S.P.length, (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)).flat.Usable q → d.1 ∉ (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)).D q) :
     W.Lending c ps s vs st := by
-  have hpre : LaunchPre Θ.ks.toK st.S c ps (s.at st.S.P.length) (boards st.S vs) := (h.legal hk hB).1
   obtain ⟨hb₁, hb₂⟩ := hpre.loaded.base hk
   obtain ⟨fin, htr⟩ := hpre.loaded.transfers
   have hx : Extends st.S.P (spawnCreate st.S c (s.at st.S.P.length)).P := launch_extends (c := c) (ps := []) (vs := []) hpre.loaded.locals
@@ -148,7 +147,7 @@ theorem Consigned.lending (hk : KInvCA st.S) (hk' : KInvCA (launchEff st.S c ps 
       rw [show shapeOwner (s.at st.S.P.length).toShape (.frame st.S.nF) i = .place r from ho] at this
       cases this
   have low : ∀ {q r : Nat} {pl : Place}, st.S.P[q]? = some pl → pl.owner = .place r → r < st.S.P.length := fun hq ho => hk.1.1.2.owners.2.1 _ _ _ hq ho
-  have back : ∀ {q}, (spawnCreate st.S c (s.at st.S.P.length)).flat.Usable q → q < st.S.P.length → st.S.flat.Usable q := fun hu hq => created_back hk (List.ne_nil_of_mem h.casting.frame) hu hq
+  have back : ∀ {q}, (spawnCreate st.S c (s.at st.S.P.length)).flat.Usable q → q < st.S.P.length → st.S.flat.Usable q := fun hu hq => created_back hk hc hu hq
   have old : ∀ {p}, p < st.S.P.length → Plain st.S p → Plain (spawnCreate st.S c (s.at st.S.P.length)) p := fun {p} hp hpl => by
     refine ⟨fun j z hz za q hh hq => hpl.holds j z (auth hz hh) za q hh ((hx.partOf ?_).1 hq), fun q hq pl r hq' ho hr => ?_, fun r hr => ?_⟩
     · have := hk.1.1.2.holders j z (auth hz hh) za
@@ -168,8 +167,7 @@ theorem Consigned.lending (hk : KInvCA st.S) (hk' : KInvCA (launchEff st.S c ps 
     · exact absurd (Nat.le_trans hp (partOf_le hr)) (Nat.not_le.2 (low (place hq' ho) ho))
   have hsrc : ∀ v ∈ boards st.S vs, Plain (spawnCreate st.S c (s.at st.S.P.length)) v.1 := fun v hv => by
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hv
-    obtain ⟨h₁, -⟩ := h.values x hx
-    exact old h₁.usable.lt h₁.plain
+    exact old (hval x hx).1.lt (hval x hx).2
   refine ⟨fun x hx y hy hw => ?_, fun v hv y hy hw => ?_, hneeds, hreturns, fun v hv l hl hpj y hy hw => ?_⟩
   · have hv : x.2 ∈ boards st.S vs := by
       have : ∀ {us : List (Nat × Nat)} {T : SC}, ∀ x ∈ transferPoints c T us, x.2 ∈ us := by
@@ -230,6 +228,13 @@ theorem Consigned.lending (hk : KInvCA st.S) (hk' : KInvCA (launchEff st.S c ps 
         rw [show st.S.flat.A[y]? = some y₀ from hy₀]
         show l ∈ y₀.footprint; rw [← u₄]; exact hm'
       · exact absurd hr.origin zo
+
+/-- **The creation of the criterion satisfies the discipline** (B7.4; B7.33, R1-M; B7.3, R2): at the start of each transfer, no derivative of another context reaches what the value owns; on the published state, no frame of the creator keeps one; and no derivative that it keeps masks a route of the created context. The two last hypotheses are a matter of the public contract of the created context alone (B7.2.2–3). -/
+theorem Consigned.lending (hk : KInvCA st.S) (hk' : KInvCA (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs))) (hB : Billed Θ st.S.P c s vs) (h : Consigned Θ st c f ps s vs kept got) (hm : Unmasked st.S c ps ((boards st.S vs).map (·.1)))
+    (hneeds : ∀ u K, W.cast st.S.C.length = some u → W.tasks u.fn = some K → ∀ n ∈ K.needs (K.Lam u) u.creator u.args u.before, Access.Allows (cap (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)) st.L.reg st.S.C.length n.1) n.2)
+    (hreturns : ∀ u K, W.cast st.S.C.length = some u → W.tasks u.fn = some K → ∀ v ∈ u.args.args, v.1 ∈ K.returns → ∀ d ∈ v.2.desig?, ∀ q ∈ List.range st.S.P.length, (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)).flat.Usable q → d.1 ∉ (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)).D q) :
+    W.Lending c ps s vs st :=
+  plain_lending hk hk' (h.legal hk hB).1 (List.ne_nil_of_mem h.casting.frame) (fun v hv => let ⟨h₁, _⟩ := h.values v hv; ⟨h₁.usable, h₁.plain⟩) hm hneeds hreturns
 
 end
 
