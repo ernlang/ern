@@ -78,11 +78,14 @@ def finishing₁ : Errand where
 
 /-! ## The program -/
 
+section
+variable {Φ : List Nat}
+
 /-- The double of the leaf `i` of the input, in the variable `v`. -/
-def double (i v : Nat) : List (Plan (Θo Φ₀) Empty) := [once (.pure (.field i) [.var 10]) (some 30), once (.readV (.var 30)) (some 31), once (.pure .plus [.var 31, .var 31]) (some v)]
+def double (i v : Nat) : List (Plan (Θo Φ) Empty) := [once (.pure (.field i) [.var 10]) (some 30), once (.readV (.var 30)) (some 31), once (.pure .plus [.var 31, .var 31]) (some v)]
 
 /-- `double(x, b, s, t)` for a block of two leaves, from the leaf `i` of the input: the two doubles, their sum, then the status 1. -/
-def pairOf (i : Nat) : Func (Θo Φ₀) Empty where
+def pairOf (i : Nat) : Func (Θo Φ) Empty where
   name := 50 + i
   sig := (doubling i).sig
   schema := { params := [10, 11, 12, 13] }
@@ -90,7 +93,7 @@ def pairOf (i : Nat) : Func (Θo Φ₀) Empty where
     once (.pure .plus [.var 40, .var 41]) (some 42), once (.write (.var 12) (.var 42)), once (.write (.var 13) (datum 1))])
 
 /-- The same for the last block. -/
-def lastOf : Func (Θo Φ₀) Empty where
+def lastOf : Func (Θo Φ) Empty where
   name := 55
   sig := finishing₁.sig
   schema := { params := [10, 11, 12, 13] }
@@ -104,7 +107,7 @@ def names₅ : Names := [(1, .desig 0 0), (61, .desig 0 1), (62, .desig 0 2), (6
   (5, .desig 2 14), (6, .desig 3 15), (7, .desig 4 16), (15, .desig 5 17), (16, .desig 6 18), (17, .desig 7 19), (8, .desig 8 20), (9, .desig 9 21)]
 
 /-- The admission of the launch number `i` (B7.4): a slot of the `n` ones, or the shortage. -/
-def admitting₅ (n i : Nat) : Plan (Θo Φ₀) Empty := .seq (once (.readV (.var 8)) (some (110 + i))) (.seq (once (.pure (.below n) [.var (110 + i)]) (some (120 + i)))
+def admitting₅ (n i : Nat) : Plan (Θo Φ) Empty := .seq (once (.readV (.var 8)) (some (110 + i))) (.seq (once (.pure (.below n) [.var (110 + i)]) (some (120 + i)))
   (.cond (.var (120 + i)) (.seq (once (.pure .plus [.var (110 + i), datum 1]) (some (130 + i))) (once (.write (.var 8) (.var (130 + i))))) (.exit { reason := .error, target := 93 } none)))
 
 /-- The function of the task number `i`. -/
@@ -112,39 +115,41 @@ def codeOf (i : Nat) : Nat := if i = 0 then 51 else if i = 1 then 53 else 55
 def sigOf₅ (i : Nat) : Sig := if i = 2 then finishing₁.sig else (doubling 1).sig
 
 /-- The launch of the task number `i`: the four reservations are taken in the order of the parameters; after the admission, that of the input stays, and the three others are replaced in this order. The access `d_i` that the O2 has given stays with the creator, and the task has a reborrow of it. -/
-def launching₅ (n i : Nat) : Launch (Θo Φ₀) Empty where
+def launching₅ (n i : Nat) : Launch (Θo Φ) Empty where
   site := { fn := .code (codeOf i), site := 1 + i, admission := some (admitting₅ n i), args := [{ param := 0, opd := .var 1, held := 140 + 10 * i, taken := 141 + 10 * i }, { param := 1, opd := .nth 33 i, held := 142 + 10 * i, taken := 143 + 10 * i },
     { param := 2, opd := .var (5 + i), held := 144 + 10 * i, taken := 145 + 10 * i }, { param := 3, opd := .var (15 + i), held := 146 + 10 * i, taken := 147 + 10 * i }] }
   task := 25 + i
 
 /-- The deferred action that awaits the task number `i`. -/
-def awaiting₅ (i : Nat) : ActDecl × Plan (Θo Φ₀) Empty := ({ site := 1 + i, prep := [(200 + i, .var (25 + i))], region := { id := 10 + i, region := true } }, once (.join (.var (200 + i))))
-def acts₅ := [awaiting₅ 0, awaiting₅ 1, awaiting₅ 2]
+def awaiting₅ (i : Nat) : ActDecl × Plan (Θo Φ) Empty := ({ site := 1 + i, prep := [(200 + i, .var (25 + i))], region := { id := 10 + i, region := true } }, once (.join (.var (200 + i))))
+def acts₅ : List (ActDecl × Plan (Θo Φ₀) Empty) := [awaiting₅ 0, awaiting₅ 1, awaiting₅ 2]
 
 /-- The scope of the launches, for the blocks `is`: each published task is registered at once, and the closing awaits exactly those that exist. -/
-def launches₅ (n : Nat) (is : List Nat) : Plan (Θo Φ₀) Empty := .scope { id := 1, names := [25, 26, 27] } (series (is.flatMap fun i => [(launching₅ n i).sealed (sigOf₅ i), .register (awaiting₅ i).1 (awaiting₅ i).2]))
+def launches₅ (n : Nat) (is : List Nat) : Plan (Θo Φ) Empty := .scope { id := 1, names := [25, 26, 27] } (series (is.flatMap fun i => [(launching₅ (Φ := Φ) n i).sealed (sigOf₅ i), .register (awaiting₅ (Φ := Φ) i).1 (awaiting₅ (Φ := Φ) i).2]))
 
 /-- The ends of the accesses that the O2 has given. -/
-def giveBack₅ : List (Plan (Θo Φ₀) Empty) := [0, 1, 2].map fun i => once (.release (.nth 33 i))
+def giveBack₅ : List (Plan (Θo Φ) Empty) := [0, 1, 2].map fun i => once (.release (.nth 33 i))
 
 /-- The sums of the blocks `is` are added to what is in `acc`, and the total is written. -/
-def reduction₅ : List Nat → Opd → Plan (Θo Φ₀) Empty
+def reduction₅ : List Nat → Opd → Plan (Θo Φ) Empty
   | [], acc => once (.write (.var 9) acc)
   | i :: is, acc => .seq (once (.readV (.var (5 + i))) (some (80 + i))) (.seq (once (.pure .plus [acc, .var (80 + i)]) (some (90 + i))) (reduction₅ is (.var (90 + i))))
 
 /-- The statuses of the blocks `is` are read in this order; the sums of `all` are reduced after the successes only. -/
-def judging₅ (all : List Nat) : List Nat → Plan (Θo Φ₀) Empty
+def judging₅ (all : List Nat) : List Nat → Plan (Θo Φ) Empty
   | [] => reduction₅ all (datum 0)
   | i :: is => .seq (once (.readV (.var (15 + i))) (some (85 + i))) (.cond (.var (85 + i)) (judging₅ all is) .skip)
 
 /-- The batch on the blocks `is`: its tasks and the reduction, or a shortage (93). -/
-def batch₅ (n : Nat) (is : List Nat) : Plan (Θo Φ₀) Empty := .block 90 none (.seq (.block 93 none (.seq (launches₅ n is) (series ([judging₅ is is] ++ giveBack₅ ++ [.exit { reason := .ordinary, target := 90 } none])))) (series giveBack₅))
+def batch₅ (n : Nat) (is : List Nat) : Plan (Θo Φ) Empty := .block 90 none (.seq (.block 93 none (.seq (launches₅ n is) (series ([judging₅ is is] ++ giveBack₅ ++ [.exit { reason := .ordinary, target := 90 } none])))) (series giveBack₅))
 
 /-- The input is `[1, 2, 3, 4, 5]`; everything else is 0. -/
-def initial₅ : List (Plan (Θo Φ₀) Empty) := ([1, 2, 3, 4, 5].map fun i => once (.write (.var (60 + i)) (datum i))) ++ [40, 41, 42, 43, 32, 5, 6, 7, 15, 16, 17, 8, 9].map fun y => once (.write (.var y) (datum 0))
+def initial₅ : List (Plan (Θo Φ) Empty) := ([1, 2, 3, 4, 5].map fun i => once (.write (.var (60 + i)) (datum i))) ++ [40, 41, 42, 43, 32, 5, 6, 7, 15, 16, 17, 8, 9].map fun y => once (.write (.var y) (datum 0))
 
 /-- The O2 of the output between its three blocks (S1 §61). -/
-def dividing₅ : Plan (Θo Φ₀) Empty := once (.split (.var 2) [[.var 30], [.var 31], [.var 32]]) (some 33)
+def dividing₅ : Plan (Θo Φ) Empty := once (.split (.var 2) [[.var 30], [.var 31], [.var 32]]) (some 33)
+
+end
 
 /-- The program, for `n` slots and the blocks `is`. -/
 def program₅ (n : Nat) (is : List Nat) : Program (Θo Φ₀) Empty where
@@ -207,7 +212,7 @@ theorem entry_drawn₅ : ∀ x ∈ tried₅, ((front₅ x.2).loom terms₅ acts�
 
 theorem program_formed₅ (n : Nat) (is : List Nat) : InitContract (program₅ n is) := init_of rfl fun _ => rfl
 
-theorem sites_formed₅ : ∀ n ∈ [3, 2, 0], ∀ i ∈ [0, 1, 2], (launching₅ n i).Formed (sigOf₅ i) ∧ Separate ((launching₅ n i).site.early (sigOf₅ i)) := by decide +kernel
+theorem sites_formed₅ : ∀ n ∈ [3, 2, 0], ∀ i ∈ [0, 1, 2], (launching₅ (Φ := Φ₀) n i).Formed (sigOf₅ i) ∧ Separate ((launching₅ (Φ := Φ₀) n i).site.early (sigOf₅ i)) := by decide +kernel
 
 theorem program_sited₅ {n : Nat} {is : List Nat} (hn : n ∈ [3, 2, 0]) (his : ∀ i ∈ is, i ∈ [0, 1, 2]) : (program₅ n is).Sited := by
   have h₁ : (program₅ n is).sigs 51 = some (doubling 1).sig := congrArg (Option.map Func.sig) (resolves (P := program₅ n is) (F := pairOf 1) rfl (by decide +kernel))

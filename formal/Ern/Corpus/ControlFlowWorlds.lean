@@ -100,46 +100,50 @@ def spilling (i bits : Nat) : Errand where
 
 /-! ## The tasks -/
 
-abbrev Work := List (Plan (Θo Φ₀) Empty)
+section
+variable {Φ : List Nat}
+
+abbrev WorkOn (Φ : List Nat) := List (Plan (Θo Φ) Empty)
+abbrev Work := WorkOn Φ₀
 
 /-- The row of the block in `b` receives its value and the leaf `i` of `V` (B1.4.6). -/
-def addRow (b : Opd) (i : Nat) : Work := [once (.readV b) (some 30), once (.pure (.field i) [.var 10]) (some 31), once (.readV (.var 31)) (some 32), once (.pure .plus [.var 30, .var 32]) (some 33), once (.write b (.var 33))]
+def addRow (b : Opd) (i : Nat) : WorkOn Φ := [once (.readV b) (some 30), once (.pure (.field i) [.var 10]) (some 31), once (.readV (.var 31)) (some 32), once (.pure .plus [.var 30, .var 32]) (some 33), once (.write b (.var 33))]
 
 /-- The marks `bits` are added to the word `w`, where they are not yet. -/
-def markRows (w : Opd) (bits : Nat) : Work := [once (.readV w) (some 34), once (.pure .plus [.var 34, datum bits]) (some 35), once (.write w (.var 35))]
+def markRows (w : Opd) (bits : Nat) : WorkOn Φ := [once (.readV w) (some 34), once (.pure .plus [.var 34, datum bits]) (some 35), once (.write w (.var 35))]
 
 /-- A command `kind` for the entity 0: it is recorded if the log, whose capacity is one record, is empty; else the task goes to `full`. -/
-def record (kind : Nat) (full : Plan (Θo Φ₀) Empty) : Work := [once (.readV (.var 24)) (some 37), once (.pure .isZero [.var 37]) (some 38), .cond (.var 38) (once (.write (.var 24) (datum kind))) full]
+def record (kind : Nat) (full : Plan (Θo Φ) Empty) : WorkOn Φ := [once (.readV (.var 24)) (some 37), once (.pure .isZero [.var 37]) (some 38), .cond (.var 38) (once (.write (.var 24) (datum kind))) full]
 
 /-- The leaves of a block of two rows. -/
-def leaves₂ : Work := [once (.pure (.field 1) [.var 11]) (some 21), once (.pure (.field 2) [.var 11]) (some 22)]
+def leaves₂ : WorkOn Φ := [once (.pure (.field 1) [.var 11]) (some 21), once (.pure (.field 2) [.var 11]) (some 22)]
 
 /-- The mask and the log of the report. -/
-def cells : Work := [once (.pure (.field 1) [.var 12]) (some 23), once (.pure (.field 2) [.var 12]) (some 24)]
+def cells : WorkOn Φ := [once (.pure (.field 1) [.var 12]) (some 23), once (.pure (.field 2) [.var 12]) (some 24)]
 
 /-- The task on the two rows from the row `i`, with its marks and its command. -/
-def rowsOf (i bits kind : Nat) : Func (Θo Φ₀) Empty where
+def rowsOf (i bits kind : Nat) : Func (Θo Φ) Empty where
   name := 60 + i
   sig := (adding i bits kind).sig
   schema := { params := [10, 11, 12] }
   body := series (leaves₂ ++ cells ++ addRow (.var 21) i ++ addRow (.var 22) (i + 1) ++ markRows (.var 23) bits ++ record kind .skip)
 
 /-- The task on the last row. -/
-def rowOf (kind : Nat) : Func (Θo Φ₀) Empty where
+def rowOf (kind : Nat) : Func (Θo Φ) Empty where
   name := 65
   sig := (closing₁ kind).sig
   schema := { params := [10, 11, 12] }
   body := series (cells ++ addRow (.var 11) 5 ++ markRows (.var 23) 1 ++ record kind .skip)
 
 /-- The task that fails after its first write: it marks nothing and records nothing. -/
-def faultyOf (i : Nat) : Func (Θo Φ₀) Empty where
+def faultyOf (i : Nat) : Func (Θo Φ) Empty where
   name := 60 + i
   sig := (faulty i).sig
   schema := { params := [10, 11, 12] }
   body := series (leaves₂ ++ addRow (.var 21) i)
 
 /-- The task that has two commands for one record: the second one finds the log full, and the task withdraws the first one, so that the log is not taken for a complete one. -/
-def spillingOf (i bits kind : Nat) : Func (Θo Φ₀) Empty where
+def spillingOf (i bits kind : Nat) : Func (Θo Φ) Empty where
   name := 60 + i
   sig := (spilling i bits).sig
   schema := { params := [10, 11, 12] }
@@ -154,51 +158,53 @@ def shape₆ : UnitShape := [(none, 0), (some 0, 0), (some 0, 0), (some 0, 0), (
 def names₆ : Names := [(1, .desig 0 0), (61, .desig 0 1), (62, .desig 0 2), (63, .desig 0 3), (64, .desig 0 4), (65, .desig 0 5), (2, .desig 1 6), (3, .desig 1 7), (30, .desig 1 8), (31, .desig 1 11), (32, .desig 1 14), (40, .desig 1 9), (41, .desig 1 10), (42, .desig 1 12), (43, .desig 1 13), (4, .desig 1 15), (53, .desig 1 17), (54, .desig 1 18), (45, .desig 2 19), (5, .desig 2 20), (15, .desig 2 21), (46, .desig 3 22), (6, .desig 3 23), (16, .desig 3 24), (47, .desig 4 25), (7, .desig 4 26), (17, .desig 4 27), (8, .desig 5 28), (9, .desig 6 29)]
 
 /-- The launch of the task number `i`: the column `V` by observation; the block, by a reborrow of the access `d_i` that the O2 has given; and the report. -/
-def launching₆ (i : Nat) : Launch (Θo Φ₀) Empty where
+def launching₆ (i : Nat) : Launch (Θo Φ) Empty where
   site := { fn := .code (61 + 2 * i), site := 1 + i, args := [{ param := 0, opd := .var 1, held := 140 + 10 * i, taken := 141 + 10 * i }, { param := 1, opd := .nth 33 i, held := 142 + 10 * i, taken := 143 + 10 * i }, { param := 2, opd := .var (45 + i), held := 144 + 10 * i, taken := 145 + 10 * i }] }
   task := 25 + i
 
 def sigOf₆ (i : Nat) : Sig := if i = 2 then (closing₁ 0).sig else (adding 1 0 0).sig
 
 /-- The deferred action that awaits the task number `i`. -/
-def awaiting₆ (i : Nat) : ActDecl × Plan (Θo Φ₀) Empty := ({ site := 1 + i, prep := [(200 + i, .var (25 + i))], region := { id := 10 + i, region := true } }, once (.join (.var (200 + i))))
-def acts₆ := [awaiting₆ 0, awaiting₆ 1, awaiting₆ 2]
+def awaiting₆ (i : Nat) : ActDecl × Plan (Θo Φ) Empty := ({ site := 1 + i, prep := [(200 + i, .var (25 + i))], region := { id := 10 + i, region := true } }, once (.join (.var (200 + i))))
+def acts₆ : List (ActDecl × Plan (Θo Φ₀) Empty) := [awaiting₆ 0, awaiting₆ 1, awaiting₆ 2]
 
 /-- The scope of the launches of the tasks `is`: each published task is registered at once, and the closing awaits exactly those that exist. -/
-def launches₆ (is : List Nat) : Plan (Θo Φ₀) Empty := .scope { id := 1, names := [25, 26, 27] } (series (is.flatMap fun i => [(launching₆ i).sealed (sigOf₆ i), .register (awaiting₆ i).1 (awaiting₆ i).2]))
+def launches₆ (is : List Nat) : Plan (Θo Φ) Empty := .scope { id := 1, names := [25, 26, 27] } (series (is.flatMap fun i => [(launching₆ (Φ := Φ) i).sealed (sigOf₆ i), .register (awaiting₆ (Φ := Φ) i).1 (awaiting₆ (Φ := Φ) i).2]))
 
 /-- All the marks of the block number `i`. -/
 def whole₆ (i : Nat) : Nat := if i = 0 then 3 else if i = 1 then 12 else 1
 
 /-- A block whose log is not complete: each of its rows can have been written, so all of them are marked (B5.6.4). -/
-def repair (i : Nat) : Work := [once (.readV (.var (15 + i))) (some (300 + i)), .cond (.var (300 + i)) .skip (once (.write (.var (5 + i)) (datum (whole₆ i))))]
+def repair (i : Nat) : WorkOn Φ := [once (.readV (.var (15 + i))) (some (300 + i)), .cond (.var (300 + i)) .skip (once (.write (.var (5 + i)) (datum (whole₆ i))))]
 
 /-- The union of the masks, which have no common mark in a word: the sum. -/
-def union₆ : Work := [once (.readV (.var 5)) (some 310), once (.readV (.var 6)) (some 311), once (.pure .plus [.var 310, .var 311]) (some 312), once (.write (.var 53) (.var 312)), once (.readV (.var 7)) (some 313), once (.write (.var 54) (.var 313))]
+def union₆ : WorkOn Φ := [once (.readV (.var 5)) (some 310), once (.readV (.var 6)) (some 311), once (.pure .plus [.var 310, .var 311]) (some 312), once (.write (.var 53) (.var 312)), once (.readV (.var 7)) (some 313), once (.write (.var 54) (.var 313))]
 
 /-- The migration of the entity to `Q`, if it is still in `P`: its value is read where it is now, then its location is changed. -/
-def migrate : Work := [once (.pure (.below 8) [.var 325]) (some 330), .cond (.var 330) (series [once (.pure (.at 12) [.var 2, .var 325]) (some 331), once (.readV (.var 331)) (some 332), once (.write (.var 4) (.var 332)), once (.write (.var 8) (datum 8))]) .skip]
+def migrate : WorkOn Φ := [once (.pure (.below 8) [.var 325]) (some 330), .cond (.var 330) (series [once (.pure (.at 12) [.var 2, .var 325]) (some 331), once (.readV (.var 331)) (some 332), once (.write (.var 4) (.var 332)), once (.write (.var 8) (datum 8))]) .skip]
 
 /-- The end of the entity: the row where it is now takes the value 0 and can be used again; its generation changes, so each older name is stale. -/
-def despawn : Work := [once (.pure (.at 12) [.var 2, .var 325]) (some 340), once (.write (.var 340) (datum 0)), once (.pure .plus [.var 323, datum 1]) (some 341), once (.write (.var 9) (.var 341))]
+def despawn : WorkOn Φ := [once (.pure (.at 12) [.var 2, .var 325]) (some 340), once (.write (.var 340) (datum 0)), once (.pure .plus [.var 323, datum 1]) (some 341), once (.write (.var 9) (.var 341))]
 
 /-- The command of the log number `i`, if there is one (1, a migration; 2, an end). The entity is resolved again before each command: its generation first, which must be the one that the tasks have seen, 0; then its location. -/
-def apply (i : Nat) : Plan (Θo Φ₀) Empty := .seq (once (.readV (.var (15 + i))) (some 320)) (.cond (.var 320) (series [once (.readV (.var 9)) (some 323), once (.pure .isZero [.var 323]) (some 326),
+def apply (i : Nat) : Plan (Θo Φ) Empty := .seq (once (.readV (.var (15 + i))) (some 320)) (.cond (.var 320) (series [once (.readV (.var 9)) (some 323), once (.pure .isZero [.var 323]) (some 326),
   .cond (.var 326) (series [once (.readV (.var 8)) (some 325), once (.pure (.below 2) [.var 320]) (some 327), .cond (.var 327) (series migrate) (series despawn)]) .skip]) .skip)
 
 /-- The commands are applied when all the logs are complete only: an incomplete set of commands is left out. -/
-def commands : List Nat → List Nat → Plan (Θo Φ₀) Empty
+def commands : List Nat → List Nat → Plan (Θo Φ) Empty
   | all, [] => series (all.map apply)
   | all, i :: is => .cond (.var (300 + i)) (commands all is) .skip
 
 /-- The ends of the accesses that the O2 has given. -/
-def giveBack₆ : Work := [0, 1, 2].map fun i => once (.release (.nth 33 i))
+def giveBack₆ : WorkOn Φ := [0, 1, 2].map fun i => once (.release (.nth 33 i))
 
 /-- The initial world: `P` is 0, `V` is `[1, 2, 3, 4, 5]`, no flag is up, and the entity 0 is in the first row of `P`, with the generation 0. -/
-def initial₆ : Work := ([1, 2, 3, 4, 5].map fun i => once (.write (.var (60 + i)) (datum i))) ++ [once (.write (.var 8) (datum 2))] ++ [40, 41, 42, 43, 32, 4, 53, 54, 5, 6, 7, 15, 16, 17, 9].map fun y => once (.write (.var y) (datum 0))
+def initial₆ : WorkOn Φ := ([1, 2, 3, 4, 5].map fun i => once (.write (.var (60 + i)) (datum i))) ++ [once (.write (.var 8) (datum 2))] ++ [40, 41, 42, 43, 32, 4, 53, 54, 5, 6, 7, 15, 16, 17, 9].map fun y => once (.write (.var y) (datum 0))
 
 /-- The O2 of the column `P` between its three blocks (S1 §61). -/
-def dividing₆ : Plan (Θo Φ₀) Empty := once (.split (.var 3) [[.var 30], [.var 31], [.var 32]]) (some 33)
+def dividing₆ : Plan (Θo Φ) Empty := once (.split (.var 3) [[.var 30], [.var 31], [.var 32]]) (some 33)
+
+end
 
 /-- The entry with the functions `Fs`. -/
 def world (Fs : List (Func (Θo Φ₀) Empty)) (ps : Work) : Program (Θo Φ₀) Empty where
@@ -252,10 +258,10 @@ theorem entry_drawn₆ (l : List (Hire Φ₀)) : (front₆.loom (roll₆ l) acts
 
 theorem rows_formed (Fs : List (Func (Θo Φ₀) Empty)) (ps : Work) : InitContract (world Fs ps) := init_of rfl fun _ => rfl
 
-theorem sites_formed₆ : ∀ i ∈ [0, 1, 2], (launching₆ i).Formed (sigOf₆ i) ∧ Separate ((launching₆ i).site.early (sigOf₆ i)) := by decide +kernel
+theorem sites_formed₆ : ∀ i ∈ [0, 1, 2], (launching₆ (Φ := Φ₀) i).Formed (sigOf₆ i) ∧ Separate ((launching₆ (Φ := Φ₀) i).site.early (sigOf₆ i)) := by decide +kernel
 
 /-- The scope of the launches comes from formed sites, for functions of these signatures (B4.4.1–2). -/
-theorem launches_sited {σ : Nat → Option Sig} (hσ : ∀ i ∈ [0, 1, 2], σ (61 + 2 * i) = some (sigOf₆ i)) {is : List Nat} (his : ∀ i ∈ is, i ∈ [0, 1, 2]) : Sited σ (launches₆ is) := .scope (series_sited fun p hp => by
+theorem launches_sited {σ : Nat → Option Sig} (hσ : ∀ i ∈ [0, 1, 2], σ (61 + 2 * i) = some (sigOf₆ i)) {is : List Nat} (his : ∀ i ∈ is, i ∈ [0, 1, 2]) : Sited σ (launches₆ (Φ := Φ₀) is) := .scope (series_sited fun p hp => by
   obtain ⟨i, hi, hp⟩ := List.mem_flatMap.1 hp
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
   rcases hp with rfl | rfl

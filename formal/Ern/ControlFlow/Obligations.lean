@@ -68,14 +68,14 @@ For each one: its theorems, its declared fragment, its premises, and the test mo
     Witnesses: `launch_whole`, `cut_unfolding`.
 12. **Waiting and cancellation** (B7.14–B7.18). Theorems: `waits_still`, `waits_kept`, `attempt_keeps`, `launch_withdrawn`, `concurrent_forbears`, `signal_effect`, `observed_any`, `poll_path`, `concurrent_withdrawal`, `concurrent_resumes`, `concurrent_ends_nothing_due`. Fragment: accepted programs. Witnesses: `cancelled_accepted` with its executions, `cancelled_misses`,
     `batch_stops`.
-13. **Conditional composition** (B8.4). Theorem: `composes`: for an accepted program of the fragment, `LocalObligations` and no rejection at each cut of `D(P)`, and `EventSafe` on the whole of `Exec_type(P)`. With `Single`, the inherited `SafeConcurrentTrace` (`composes_projected`). Then `composes_contents`, `composes_values`. Premises: `Accepted`, `Fragment`, `Aim.Established`.
+13. **Conditional composition** (B8.4). Theorem: `composes`: for an accepted program of the fragment, `LocalObligations` and no rejection at each cut of `D(P)`, and `EventSafe` on the whole of `Exec_type(P)`. **The inherited predicate**: `SafeConcurrentTrace` of the projection is proven on `Fragment` and `Single` only (`composes_projected`): for a history that ends; for each finite part of the others, its conditions with the complete graph (`SafePrefix`). For a step that reaches two atomic units this part of the target stays due: the inherited predicate has one event for each step. Then `composes_contents`, `composes_values`. Premises: `Accepted`, `Fragment`, `Aim.Established`.
     Witnesses: `crossed_whole` with `crossed_first`, `crossed_between`, `crossed_last`; negative control: `published_first`. The six steps and the premises: `B1-R09`.
 
 The compatibility boundary (B8.6) has no target: `asleep_keeps`, `asleep_pin`, `resumed_elsewhere`.
 
 ## The five conditions of completion
 
-1. *Each target is proven on its declared fragment, with its premises inhabited*: met, by the list above.
+1. *Each target is proven on its declared fragment, with its premises inhabited*: met for the targets 1 to 12, and for the target 13 with `EventSafe` on `Fragment`. With the inherited `SafeConcurrentTrace`, which B8.4 names, the target 13 is met on `Fragment` and `Single`; outside of `Single` it is due, and the predicate as it is inherited cannot hold there: `units_confused`, with `paired_reads`, in the test modules.
 2. *Each row of Part IX is recorded*: met, by the index at the end; a row whose object is missing is recorded as such.
 3. *The three duties of Part X are carried out*: met, with the limits that `Ledger` writes beside each case.
 4. *The cases of Appendix C and the pairs of C.1 are replayed*: met, with the same limits; CF-T28 to CF-T30 are at the level of compatibility, and what a realization owes is not exercised.
@@ -83,8 +83,8 @@ The compatibility boundary (B8.6) has no target: `asleep_keeps`, `asleep_pin`, `
 
 ## What stays open, by receiver
 
-* **This specification.** The computation of the calls. The programs outside of `Fragment`, which no rule refuses: in a created context, a creation, an O15, an O8, the registration of a lock and the read of a pointer field; after the first creation, an O8 and the registration of a lock; a transfer of an `Atomic` or `Synchronized` leaf, or such a leaf in a fresh place. Outside of `Single` only, so for the projection: a place with several `Atomic` leaves. Families of contexts without a static bound: no accepted program here has one (EX-14). The acceptance of a program with an extension head (`Ext`), with the contracts of Specifications 8 and 10. A general frame property of the calls.
-  OB-C09 beyond the one passing convention that is represented, a private construction and one publication (`Raising`): another convention, and the interruption of a wait. Two operations that one global stop interrupts at once. A definition of `PC`, `ObservedEffectsCovered` and `ValidityCorr`. The wording of `IF-02` for a request in its declared failure class.
+* **This specification.** `SafeConcurrentTrace` for a program that is not in `Single`, or its wording for a step with several atomic units. The computation of the calls. The programs outside of `Fragment`, which no rule refuses: in a created context, a creation, an O15, an O8, the registration of a lock and the read of a pointer field; after the first creation, an O8 and the registration of a lock; a transfer of an `Atomic` or `Synchronized` leaf, or such a leaf in a fresh place. Outside of `Single` only, so for the projection: a place with several `Atomic` leaves. Families of contexts without a static bound: no accepted program here has one (EX-14). The acceptance of a program with an extension head (`Ext`), with the contracts of Specifications 8 and 10. A general frame property of the calls.
+  OB-C09: what is proved bears on the one passing convention that is represented, a private construction and one publication (`Raising`); the duty stays open for the others and for the interruption of a wait. Two operations that one global stop interrupts at once. A definition of `PC`, `ObservedEffectsCovered` and `ValidityCorr`. The wording of `IF-02` for a request in its declared failure class.
 * **Specification 4**, with 5 to 7, 9 and 10 where an entry says so. The types, the content of `EndAdmissible` and of `Discharges`, the eligibility (OB-C07), the elaboration. EX-03, EX-04, EX-22.
 * **Specifications 4 and 10.** The libraries: `issue`; EX-16 and EX-23; a protocol of a `Synchronized` leaf without exclusion; the enforcement of the interface of a mutex (OB-C08).
 * **Specification 6.** The inclusion of interfaces; the suspended computations (B8.6).
@@ -399,7 +399,7 @@ the destination to the O7: `concurrent_results`, `concurrent_spares`, `concurren
   `skipped_body`.
 * Failures in an action. **Stated**: `ClosingCursor`; the cursor stays on the action until its body and its closings are complete (`action_complete`). An
   action has no target outside of itself (`Action.Formed`, `try_in_action`).
-* Exhaustion before an entry. **Stated**: `Halt.exhausted`; see `B1-R05`.
+* Exhaustion before an entry (OB-C09, for its effects). **Stated**: `Halt.exhausted`; see `B1-R05`.
 * Partial captures. **Stated**: the withdrawals of an interrupted literal (`Guarded`, `Literal.guarded`) and what a nested production has already moved. Results: `literal_withdrawn`,
   `withdrawal_keeps`, `Literal.moves_plain`. In the test modules: `building_fails`, `unregistered_owed`, `covered_runs`, `source_refused`, `moved_runs`.
 * A classification that changes during cleanup. The clause is a duty addressed to B5, and B5 answers it: the
@@ -419,6 +419,7 @@ Target: that of `B1-R05`. Beside other contexts: `concurrent_calls` and `concurr
 * The selection of a function by a value (B6.6.2, B6.14). **Stated**: `Callee.held`, `Program.select`, `Dom.assoc`: the private association of a code and of its data is a part of the domain
   of facts of the acceptance, and the public contract does not name it.
 * The escape of a resource (B6.9). **Stated**: `Covers`, `Outlives`, `Renewed`; the paths through what the operands designate are read on the actual state after the O7.
+* The eligibility of a callable (OB-C07): `eligibility_public`, in `B1-R04`.
 * The transfer of obligations (B6.8, B6.11). **Stated**: `Relinquished`, `Rec.Discharges`, `Owing`; an action keeps its captures as contents and authorities of places, and its registration names them.
 
 Target: programs with direct and indirect calls, recursion included, without extension head; both machines; every prefix; one followed context. Results: those of the tasks of
@@ -471,8 +472,8 @@ closing (`ObligationsChecked`), `verdict_typed`, where each end of an accepted p
   result of a call (B4); the concurrent guarantees (`B2-R07`). The composition: `Accepted.landed`, for a context that the entry or a creation has started: the six conclusions of `ClosedAt` with the local obligations of all the contexts at the landing.
 * Correspondence of a closing with events, `hb` and validity events (B2.8.5). **Out of scope**: the ends of an O13 have their events (`trait_validity`, `lifetime_ordered`); that an
   event is one of a given closing is not stated. On the fragment, `safe_events` orders the end of each leaf after its accesses, whatever closing asks for it.
-* Provider and stack at the realization, reuse of bytes and physical identities. **Out of scope**: the
-  realization is missing.
+* Provider and stack at the realization, reuse of bytes and physical identities (EX-17, EX-19; S2 C27–C29, C50). **Out of scope**: the
+  realization is missing. The conditions of S2 C51 on the history: `safe_events`.
 
 Target: `closed_at_landing`, `landing_result` and `Accepted.landed`. No closure of this duty. Rest: the realization, Specifications 8, 10, 11 and 13.
 
@@ -1346,7 +1347,7 @@ of the results named `concurrent_`. The creations are those of the sites `Launch
 ### Task `F11.1` (OB-C09, OB-C05, OB-C08, EX-16): requests that wait
 
 * Results: `waits_still`, `waits_kept` (the request, its operands and its continuation), `attempt_keeps`, `concurrent_safe` (the request is legal at each prefix, so when it resumes), `joined_created`, `concurrent_ended`, `acquire_waits`. In the test modules: `attempts`, `waits_legal`.
-* No progress and no fairness is concluded: a wait can last for ever.
+* The request of an observation is that of S2 C8 (`joinIface_laws`). No progress and no fairness is concluded: a wait can last for ever.
 * Rest: OB-C09 for the interruption of a wait, this specification; OB-C05, the realization; OB-C08 and EX-16, Specifications 4 and 10.
 
 ### Task `F11.2` (B5.11, B6.15–18, OB-C09): cancellation
@@ -1378,7 +1379,7 @@ None of the six follows from another one, nor from the end of an execution.
 ### Task `F11.5` (B7.41, B8): the limits of the evidence
 
 * The present register. An execution of a script (`Played`, `Told`) is one of the kernel, and no accepted program; a refusal of terms (`refused`) is one for all the terms and derivations; an acceptance is by one derivation; a `Realized` execution has one graph.
-* The composite controls of D.8.3: the parts that this fragment has are `batch_accepted` and `batch_short`. The batch that doubles, `doubled_typed` and `doubled_raw`, and the batch on the rows of a world, `kept_typed` and `kept_raw`, with their failures. **Out of scope**: a dynamic number of tasks (EX-14), the workers and the physical reuse.
+* The composite controls of D.8.3: the parts that this fragment has are `batch_accepted` and `batch_short`. The batch that doubles, `doubled_typed` and `doubled_raw`, and the batch on the rows of a world, `kept_typed` and `kept_raw`, with their shortages, their failures, a request to stop at each side of an engagement and during the closing, a wait, and a global stop. The programs with a request to stop (`asked_before`, `rows_asked_before` and the others) are executions with their events, and not accepted ones. **Out of scope**: a dynamic number of tasks (EX-14), the workers and the physical reuse.
 * The consistency audit: the index at the end of this register, and `Ledger`.
 
 ### Rows of B7.41

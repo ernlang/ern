@@ -8,7 +8,7 @@ import Ern.Corpus.ControlFlowStopped
 
 C-NNE (D.8.3, point 4). The shortages are in `ControlFlowDoubledShort`; a request to stop, before and after an engagement and during the closing, is in `ControlFlowBatchRuns`.
 
-* `faulty_accepted`, `faulty_total`: a task that fails after its first write. The write stays in the output, its block has no sum and no success, the three tasks are observed, and nothing is reduced;
+* `faulty_accepted`, `faulty_whole`, `faulty_total`: a task that fails after its first write. The write stays in the output, its block has no sum and no success, the three tasks are observed, and nothing is reduced;
 * `waiting_observed`: the closing asks for the end of a task that is alive: the observation is legal and disabled, its supports stay, and no step of the entry follows from it;
 * `halted_batch`: a global stop by a task after a write: the write, the yielded accesses, the frames and the other tasks stay as they are, and nothing is observed, ended nor reduced.
 
@@ -72,6 +72,13 @@ theorem faulted_sited : faulted.Sited := by
 /-- **C-NNE with a failure after a write is accepted** (B1.7; B5.6.4; B7.1), on both machines. -/
 theorem faulty_accepted (m : Mach) : SafeConcurrent (concert (Φ := Φ₀) faultedRoll) (fun ρ => Woven.weaving (entryWeave (Φ := Φ₀) faultedRoll m ρ)) (Ext.empty (Θo Φ₀)) m faulted :=
   Front.concurrent (E := front₅ [0, 1, 2]) faulted_hold faulted_formed faulted_sited ⟨rfl, rfl⟩ ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ faulted_weaves faulted_drawn
+
+/-- It is in the domain of the simulation and of the composition (B8.4). -/
+theorem faulty_fits : Suited ⟨concert (Φ := Φ₀) faultedRoll, fun ρ => Woven.weaving (entryWeave (Φ := Φ₀) faultedRoll .typed ρ)⟩ { tasks := [51, 53, 55] } faulted :=
+  ⟨⟨faulty_accepted .typed, series_grounded (names := names₅) (fun _ => rfl) (by decide) (n := 10) (m := 22) ⟨fun _ h => h, fun _ h => h⟩ (by decide) (by decide), nofun⟩, caps_fragment (by decide +kernel) nofun nofun (.inl rfl), caps_sized, by decide +kernel⟩
+
+/-- **The conclusions of the composition with a failure** (B8.4): the events of each execution, `faulty_total` among them, are safe. -/
+theorem faulty_whole : Whole ⟨concert (Φ := Φ₀) faultedRoll, fun ρ => Woven.weaving (entryWeave (Φ := Φ₀) faultedRoll .typed ρ)⟩ faulted (reference _) := Suited.whole faulty_fits caps_established
 
 /-! ## The executions -/
 

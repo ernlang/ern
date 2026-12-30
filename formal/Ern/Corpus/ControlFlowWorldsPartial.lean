@@ -34,6 +34,15 @@ theorem partial_drawn : ∀ is ∈ parts₆, (front₆.loom (roll₆ crew) acts�
 theorem partial_accepted (m : Mach) : ∀ is ∈ parts₆, SafeConcurrent (concert (Φ := Φ₀) (roll₆ crew)) (fun ρ => Woven.weaving (entryWeave (Φ := Φ₀) (roll₆ crew) m ρ)) (Ext.empty (Θo Φ₀)) m (rowsOn is (crew.map (·.F))) := fun is h =>
   Front.concurrent (E := front₆) (all_hold₆ _ (.head _)) (rows_formed _ _) (rows_sited (by revert is; decide) _ (.head _)) ⟨rfl, rfl⟩ ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ (partial_weaves is h) (partial_drawn is h)
 
+/-- They are in the domain of the simulation and of the composition (B8.4). -/
+theorem partial_fits : ∀ is ∈ parts₆, Suited ⟨concert (Φ := Φ₀) (roll₆ crew), fun ρ => Woven.weaving (entryWeave (Φ := Φ₀) (roll₆ crew) .typed ρ)⟩ { tasks := [61, 63, 65] } (rowsOn is (crew.map (·.F))) := fun is h =>
+  ⟨⟨partial_accepted .typed is h, by
+    simp only [parts₆, List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl <;> exact series_grounded (names := names₆) (fun _ => rfl) (by decide) (n := 7) (m := 30) ⟨fun _ h => h, fun _ h => h⟩ (by decide) (by decide), nofun⟩, caps_fragment (by revert is; decide +kernel) nofun nofun (.inl rfl), caps_sized, by revert is; decide +kernel⟩
+
+/-- **The conclusions of the composition for both** (B8.4): the events of each execution, `partial_none` and `partial_two` among them, are safe. -/
+theorem partial_whole : ∀ is ∈ parts₆, Whole ⟨concert (Φ := Φ₀) (roll₆ crew), fun ρ => Woven.weaving (entryWeave (Φ := Φ₀) (roll₆ crew) .typed ρ)⟩ (rowsOn is (crew.map (·.F))) (reference _) := fun is h => Suited.whole (partial_fits is h) caps_established
+
 /-- **Stopped before the first launch**: no task exists and none is awaited; the rows are 0, each one is marked, and no command is applied. -/
 theorem partial_none (m : Mach) : Strolled (rowsOn [] (crew.map (·.F))) m (opening₆ ++ [(0, .did (.release 7)), (0, .did (.release 8)), (0, .did (.release 9)), (0, .did (.read 2 21)), (0, .did (.write 2 20 [3])), (0, .did (.read 3 24)), (0, .did (.write 3 23 [12])), (0, .did (.read 4 27)), (0, .did (.write 4 26 [1])), (0, .did (.read 2 20)), (0, .did (.read 3 23)), (0, .did (.write 1 17 [15])), (0, .did (.read 4 26)), (0, .did (.write 1 18 [1]))]) fun σ => cleared σ ∧ seen₆ σ = ([some 0, some 0, some 0, some 0, some 0], [some 0], [some 15, some 1], [some 2, some 0]) :=
   roamed [(0, 121, 0)] (by decide +kernel)

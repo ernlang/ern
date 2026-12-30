@@ -47,7 +47,7 @@ def lastMarker : Func (Θo Φ₀) Empty where
   body := series (addRow (.var 11) 5 ++ markRows (.var 12) 1)
 
 /-- The tasks `is` with the words of their blocks: the word 0 for the blocks 0 and 1, the word 1 for the block 2. -/
-def giving (is : List Nat) : Plan (Θo Φ₀) Empty := .scope { id := 1, names := [25, 26, 27] } (series (is.flatMap fun i => [Launch.sealed (if i = 2 then lastMarker.sig else (marker 1 3).sig) { site := { fn := .code (71 + 2 * i), site := 1 + i, args := [{ param := 0, opd := .var 1, held := 140 + 10 * i, taken := 141 + 10 * i }, { param := 1, opd := .nth 33 i, held := 142 + 10 * i, taken := 143 + 10 * i }, { param := 2, opd := .var (53 + i / 2), held := 144 + 10 * i, taken := 145 + 10 * i }] }, task := 25 + i }, .register (awaiting₆ i).1 (awaiting₆ i).2]))
+def giving (is : List Nat) : Plan (Θo Φ₀) Empty := .scope { id := 1, names := [25, 26, 27] } (series (is.flatMap fun i => [Launch.sealed (if i = 2 then lastMarker.sig else (marker 1 3).sig) { site := { fn := .code (71 + 2 * i), site := 1 + i, args := [{ param := 0, opd := .var 1, held := 140 + 10 * i, taken := 141 + 10 * i }, { param := 1, opd := .nth 33 i, held := 142 + 10 * i, taken := 143 + 10 * i }, { param := 2, opd := .var (53 + i / 2), held := 144 + 10 * i, taken := 145 + 10 * i }] }, task := 25 + i }, .register (awaiting₆ (Φ := Φ₀) i).1 (awaiting₆ (Φ := Φ₀) i).2]))
 
 /-- The blocks 0 and 1 are launched together, each with its word. -/
 def lending : Program (Θo Φ₀) Empty := world [marker 1 3, marker 3 12] [dividing₆, giving [0, 1]]
