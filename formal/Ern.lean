@@ -149,6 +149,7 @@ import Ern.ControlFlow.Lineage
 import Ern.ControlFlow.Literal
 import Ern.ControlFlow.LocalUse
 import Ern.ControlFlow.Located
+import Ern.ControlFlow.Locks
 import Ern.ControlFlow.Machine
 import Ern.ControlFlow.Matching
 import Ern.ControlFlow.Modular
