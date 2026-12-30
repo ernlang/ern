@@ -242,6 +242,7 @@ import Ern.Corpus.ControlFlowAdmitted
 import Ern.Corpus.ControlFlowAnchors
 import Ern.Corpus.ControlFlowArenas
 import Ern.Corpus.ControlFlowArguments
+import Ern.Corpus.ControlFlowAside
 import Ern.Corpus.ControlFlowAssign
 import Ern.Corpus.ControlFlowAuthority
 import Ern.Corpus.ControlFlowBarred
@@ -309,6 +310,7 @@ import Ern.Corpus.ControlFlowEntire
 import Ern.Corpus.ControlFlowEntireDuty
 import Ern.Corpus.ControlFlowEntirePlan
 import Ern.Corpus.ControlFlowEnvironments
+import Ern.Corpus.ControlFlowErrand
 import Ern.Corpus.ControlFlowEscapes
 import Ern.Corpus.ControlFlowExact
 import Ern.Corpus.ControlFlowExit
