@@ -25,7 +25,9 @@ import Ern.Corpus.ControlFlowDesignate
 import Ern.Corpus.ControlFlowDestined
 import Ern.Corpus.ControlFlowDomains
 import Ern.Corpus.ControlFlowDoubled
+import Ern.Corpus.ControlFlowDoubledClosing
 import Ern.Corpus.ControlFlowDoubledCut
+import Ern.Corpus.ControlFlowDoubledEngaged
 import Ern.Corpus.ControlFlowDoubledRuns
 import Ern.Corpus.ControlFlowDoubledShort
 import Ern.Corpus.ControlFlowDoubledSignalled

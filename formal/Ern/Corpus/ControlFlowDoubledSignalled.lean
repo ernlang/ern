@@ -6,8 +6,8 @@ import Ern.Corpus.ControlFlowDoubled
 C-NNE (D.8.3, point 4; B5.8; B7.14–18). A context raises a flag, at any time. The admission of each launch starts with an observation point, and there is one more after the closing: a request that is seen there leaves the batch, whose incomplete or abandoned result is not reduced.
 
 * `asked_before`: the request is seen after the four reservations of the third launch, and before its engagement: they end in the reverse order, no task is created for it, and the two tasks that exist are observed;
-* `asked_after`: the request comes after the observation point of the third launch: this launch goes to its publication, its task is registered and observed, and the request is seen after the closing;
-* `asked_closing`: the request comes while the closing awaits its second task: it changes neither the closing nor its order, and is seen after it.
+* `asked_after`, in `ControlFlowDoubledEngaged`: the request comes after the observation point of the third launch: this launch goes to its publication, its task is registered and observed, and the request is seen after the closing;
+* `asked_closing`, in `ControlFlowDoubledClosing`: the request comes while the closing awaits its second task: it changes neither the closing nor its order, and is seen after it.
 
 Each one is an execution with its events (`Realized`). No acceptance by terms is claimed for this program: that of the batch without a request is in `ControlFlowDoubled`, and that of a batch with one in `ControlFlowBatched`.
 
@@ -77,23 +77,5 @@ theorem asked_before (m : Mach) : Realized (reference _) (asked₅ 3) m (opening
     (.write 28 12 [8])), (3, .did (.write 29 15 [14])), (3, .did (.write 30 18 [1])), (3, .finish), (2, .did (.write 23 24 [0])), (2, .did (.read 16 1)), (2, .did (.write 20 8 [2])), (2, .did (.read 16 2)), (2, .did (.write 20 9 [4])), (2, .did (.write 21 14 [6])), (2, .did (.write 22 17 [1])), (2,
     .finish), (0, .join 3), (0, .join 2), (0, .did (.release 13)), (0, .did (.release 14)), (0, .did (.release 15)), (0, .join 1), (0, .did (.read 9 21)), (0, .did .exit)]) fun σ => standing σ = some (.completed, [0], 0) :=
   charted (asked_formed _) [(0, 244, 0), (1, 9, 0), (0, 21, 1), (3, 45, 0), (2, 45, 0), (0, 30, 1)] (by decide +kernel) (gathered asked_before_events)
-
-theorem asked_after_events : (gather (asked₅ 3) 0 (phrases [(0, 249, 0), (1, 9, 0), (0, 46, 0), (4, 24, 0), (3, 45, 0), (2, 45, 0), (0, 44, 1)]) (asked₅ 3).init [] some).any (okay (reference _)) = true := by decide +kernel
-
-/-- **A request after the observation point of the third launch** (B7.15; B7.18): the launch is engaged and publishes its task, which is observed with the two others. The request is seen after the closing, and nothing is reduced. -/
-theorem asked_after (m : Mach) : Realized (reference _) (asked₅ 3) m (openingAsked ++ [(0, .see 22 0), (1, .did (.write 12 23 [0])), (1, .store 22 [1]), (1, .finish), (0, .did (.read 8 20)), (0, .did (.write 8 20 [3])), (0, .did (.release 33)), (0, .did (.release 34)), (0, .did (.release 35)), (0, .did (.derive 15 13 .modify)), (0, .did (.derive 4 16 .modify)), (0, .did (.derive 7 19
-    .modify)), (0, .launch 4 [32, 36, 37, 38] []), (4, .did (.write 39 26 [0])), (4, .did (.read 32 5)), (4, .did (.write 36 13 [10])), (4, .did (.write 37 16 [10])), (4, .did (.write 38 19 [1])), (4, .finish), (3, .did (.write 31 25 [0])), (3, .did (.read 24 3)), (3, .did (.write 28 11 [6])), (3,
-    .did (.read 24 4)), (3, .did (.write 28 12 [8])), (3, .did (.write 29 15 [14])), (3, .did (.write 30 18 [1])), (3, .finish), (2, .did (.write 23 24 [0])), (2, .did (.read 16 1)), (2, .did (.write 20 8 [2])), (2, .did (.read 16 2)), (2, .did (.write 20 9 [4])), (2, .did (.write 21 14 [6])), (2,
-    .did (.write 22 17 [1])), (2, .finish), (0, .join 4), (0, .join 3), (0, .join 2), (0, .see 22 1), (0, .did (.release 13)), (0, .did (.release 14)), (0, .did (.release 15)), (0, .join 1), (0, .did (.read 9 21)), (0, .did .exit)]) fun σ => standing σ = some (.completed, [0], 0) :=
-  charted (asked_formed _) [(0, 249, 0), (1, 9, 0), (0, 46, 0), (4, 24, 0), (3, 45, 0), (2, 45, 0), (0, 44, 1)] (by decide +kernel) (gathered asked_after_events)
-
-theorem asked_closing_events : (gather (asked₅ 3) 0 (phrases [(0, 295, 0), (4, 24, 0), (0, 1, 0), (1, 9, 0), (3, 45, 0), (2, 45, 0), (0, 43, 1)]) (asked₅ 3).init [] some).any (okay (reference _)) = true := by decide +kernel
-
-/-- **A request during the closing** (B5.6.1; B7.18): the entry has observed the third task and asks for the end of the second one. The closing goes on as it was, then the request is seen. -/
-theorem asked_closing (m : Mach) : Realized (reference _) (asked₅ 3) m (openingAsked ++ [(0, .see 22 0), (0, .did (.read 8 20)), (0, .did (.write 8 20 [3])), (0, .did (.release 33)), (0, .did (.release 34)), (0, .did (.release 35)), (0, .did (.derive 15 13 .modify)), (0, .did (.derive 4 16 .modify)), (0, .did (.derive 7 19 .modify)), (0, .launch 4 [32, 36, 37, 38] []), (4, .did (.write
-    39 26 [0])), (4, .did (.read 32 5)), (4, .did (.write 36 13 [10])), (4, .did (.write 37 16 [10])), (4, .did (.write 38 19 [1])), (4, .finish), (0, .join 4), (1, .did (.write 12 23 [0])), (1, .store 22 [1]), (1, .finish), (3, .did (.write 31 25 [0])), (3, .did (.read 24 3)), (3, .did (.write 28
-    11 [6])), (3, .did (.read 24 4)), (3, .did (.write 28 12 [8])), (3, .did (.write 29 15 [14])), (3, .did (.write 30 18 [1])), (3, .finish), (2, .did (.write 23 24 [0])), (2, .did (.read 16 1)), (2, .did (.write 20 8 [2])), (2, .did (.read 16 2)), (2, .did (.write 20 9 [4])), (2, .did (.write 21
-    14 [6])), (2, .did (.write 22 17 [1])), (2, .finish), (0, .join 3), (0, .join 2), (0, .see 22 1), (0, .did (.release 13)), (0, .did (.release 14)), (0, .did (.release 15)), (0, .join 1), (0, .did (.read 9 21)), (0, .did .exit)]) fun σ => standing σ = some (.completed, [0], 0) :=
-  charted (asked_formed _) [(0, 295, 0), (4, 24, 0), (0, 1, 0), (1, 9, 0), (3, 45, 0), (2, 45, 0), (0, 43, 1)] (by decide +kernel) (gathered asked_closing_events)
 
 end Ern.Corpus.ControlFlow.Doubled

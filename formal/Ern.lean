@@ -354,7 +354,11 @@ import Ern.Corpus.ControlFlowDiscriminating
 import Ern.Corpus.ControlFlowDisordered
 import Ern.Corpus.ControlFlowDomains
 import Ern.Corpus.ControlFlowDoubled
+import Ern.Corpus.ControlFlowDoubledClosing
+import Ern.Corpus.ControlFlowDoubledClosingEvents
 import Ern.Corpus.ControlFlowDoubledCut
+import Ern.Corpus.ControlFlowDoubledEngaged
+import Ern.Corpus.ControlFlowDoubledEngagedEvents
 import Ern.Corpus.ControlFlowDoubledRuns
 import Ern.Corpus.ControlFlowDoubledShort
 import Ern.Corpus.ControlFlowDoubledSignalled
@@ -530,10 +534,12 @@ import Ern.Corpus.ControlFlowWorlds
 import Ern.Corpus.ControlFlowWorldsBroken
 import Ern.Corpus.ControlFlowWorldsClosing
 import Ern.Corpus.ControlFlowWorldsClosingEvents
+import Ern.Corpus.ControlFlowWorldsClosingFirst
 import Ern.Corpus.ControlFlowWorldsClosingLater
 import Ern.Corpus.ControlFlowWorldsCommands
 import Ern.Corpus.ControlFlowWorldsEngaged
 import Ern.Corpus.ControlFlowWorldsEngagedEvents
+import Ern.Corpus.ControlFlowWorldsEngagedFirst
 import Ern.Corpus.ControlFlowWorldsEngagedLater
 import Ern.Corpus.ControlFlowWorldsEvents
 import Ern.Corpus.ControlFlowWorldsFull
