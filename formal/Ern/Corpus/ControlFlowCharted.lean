@@ -83,7 +83,7 @@ def hands (ρ : Realization Θ) : List (Nat × Happening Θ) → List (Nat × Na
     | _ => []) ++ hands ρ ys
 
 /-- The computed form of `Linked`. -/
-def LinkedIn (ms : List (Nat × Nat × Nat)) (fs : List Nat) (js : List (Nat × Nat × Nat)) (hs : List (Nat × Nat × Nat × Nat)) (c i d j : Nat) : Prop := (∃ e ∈ ms, i ≤ e.1 ∧ e.2.1 = c ∧ e.2.2 = d) ∨ (c ∈ fs ∧ ∃ e ∈ js, e.1 ≤ j ∧ e.2.1 = c ∧ e.2.2 = d) ∨ ∃ e ∈ hs, i ≤ e.1 ∧ e.2.1 = c ∧ e.2.2.1 ≤ j ∧ e.2.2.2 = d
+def LinkedIn (ms : List (Nat × Nat × Nat)) (fs : List Nat) (js : List (Nat × Nat × Nat)) (hs : List (Nat × Nat × Nat × Nat)) (c i d j : Nat) : Prop := (∃ e ∈ ms, i ≤ e.1 ∧ e.2.1 = c ∧ e.2.2 = d) ∨ (c ∈ fs ∧ ∃ e ∈ js, e.1 ≤ j ∧ e.2.1 = c ∧ e.2.2 = d) ∨ (∃ e ∈ hs, i ≤ e.1 ∧ e.2.1 = c ∧ e.2.2.1 ≤ j ∧ e.2.2.2 = d) ∨ c ∈ fs ∧ ∃ e ∈ js, e.2.1 = c ∧ ∃ x ∈ ms, e.1 ≤ x.1 ∧ x.2.1 = e.2.2 ∧ x.2.2 = d
 
 instance (ms : List (Nat × Nat × Nat)) (fs : List Nat) (js : List (Nat × Nat × Nat)) (hs : List (Nat × Nat × Nat × Nat)) (c i d j : Nat) : Decidable (LinkedIn ms fs js hs c i d j) := by unfold LinkedIn; infer_instance
 
@@ -247,7 +247,7 @@ theorem hands_of (hord : ReleaseOrder ρ.orders.rel ∧ AcquireOrder ρ.orders.a
   exact key ys hl.sorted (fun _ h => h) (fun _ hy _ _ _ => hy) he
 
 theorem linked_of (hord : ReleaseOrder ρ.orders.rel ∧ AcquireOrder ρ.orders.acq) (hl : Lists ys H) (h : Unfolding H s) {c i d j : Nat} (hk : LinkedIn (makes ys) (finishers ys) (awaits ys) (hands ρ ys) c i d j) : Linked ρ H s c i d j := by
-  rcases hk with ⟨e, he, h₁, rfl, rfl⟩ | ⟨hc, e, he, h₁, rfl, rfl⟩ | ⟨e, he, h₁, rfl, h₂, rfl⟩
+  rcases hk with ⟨e, he, h₁, rfl, rfl⟩ | ⟨hc, e, he, h₁, rfl, rfl⟩ | ⟨e, he, h₁, rfl, h₂, rfl⟩ | ⟨hc, e, he, rfl, x, hx, h₁, h₂, rfl⟩
   · obtain ⟨p, hp, hm⟩ := List.mem_filterMap.1 he
     split at hm
     · rename_i c ps sh vs o st st' hx
@@ -271,7 +271,30 @@ theorem linked_of (hord : ReleaseOrder ρ.orders.rel ∧ AcquireOrder ρ.orders.
         exact .inr (.inl ⟨p'.1, p.1, o, o', h₁, ht, this⟩)
       · cases hm
     · cases hm'
-  · exact .inr (.inr ⟨e.1, e.2.2.1, h₁, h₂, hands_of hord hl h he⟩)
+  · exact .inr (.inr (.inl ⟨e.1, e.2.2.1, h₁, h₂, hands_of hord hl h he⟩))
+  · obtain ⟨p', hp', hm'⟩ := List.mem_filterMap.1 hc
+    split at hm'
+    · rename_i c' o st st' hx'
+      have ht := hx' ▸ (hl.mem p'.1 p'.2).2 hp'
+      obtain ⟨rfl, rfl, -⟩ := h.done _ _ _ _ _ _ ht
+      obtain ⟨p, hp, hm⟩ := List.mem_filterMap.1 he
+      split at hm
+      · rename_i d c'' o' st₁ st₁' hy
+        cases hm
+        cases hm'
+        have hj := hy ▸ (hl.mem p.1 p.2).2 hp
+        obtain ⟨rfl, rfl, -⟩ := h.done _ _ _ _ _ _ hj
+        obtain ⟨r, hr, hn⟩ := List.mem_filterMap.1 hx
+        split at hn
+        · rename_i c₂ ps sh vs o₂ st₂ st₂' hz
+          cases hn
+          cases h₂
+          have hk := hz ▸ (hl.mem r.1 r.2).2 hr
+          obtain ⟨rfl, rfl, -⟩ := h.done _ _ _ _ _ _ hk
+          exact .inr (.inr (.inr ⟨_, p'.1, p.1, r.1, o, o', ps, sh, vs, o₂, h₁, ht, hj, hk, rfl⟩))
+        · cases hn
+      · cases hm
+    · cases hm'
 
 /-- **The computed conditions give those of the history.** -/
 theorem orderly_of (hord : ReleaseOrder ρ.orders.rel ∧ AcquireOrder ρ.orders.acq) (hl : Lists ys H) (h : Unfolding H s) (hf : Follow (Orderly (makes ys) (finishers ys) (awaits ys) (hands ρ ys)) (ys.map fun p => (p.1, lineOf ρ p.2))) : Losses ρ ρ.orders H s ∧ Lives ρ H s ∧ Contacts ρ H s := by
@@ -382,7 +405,7 @@ def chart (P : Program (capΘ at4 sat ends) Empty) : Nat → List (Nat × Obs) �
 /-- The same list given to `k`, with its states in evaluated form. -/
 def gather {β : Type} (P : Program (capΘ at4 sat ends) Empty) : Nat → List (Nat × Nat) → Config (Ctl (capΘ at4 sat ends) Empty) → List (Nat × Happening (capΘ at4 sat ends)) → (List (Nat × Happening (capΘ at4 sat ends)) → β) → β
   | _, [], _, acc, k => k acc.reverse
-  | n, x :: xs, σ, acc, k => force (n + 1) fun n' => force (advance P x.1 (hears P x σ) σ).2.st fun st => match happens (advance P x.1 (hears P x σ) σ).1 σ.st st with
+  | n, x :: xs, σ, acc, k => force (n + 1) fun n' => refresh (advance P x.1 (hears P x σ) σ).1 (advance P x.1 (hears P x σ) σ).2.st fun st => match happens (advance P x.1 (hears P x σ) σ).1 σ.st st with
     | some y => gather P n' xs ⟨(advance P x.1 (hears P x σ) σ).2.Q, st⟩ ((n, y) :: acc) k
     | none => gather P n' xs ⟨(advance P x.1 (hears P x σ) σ).2.Q, st⟩ acc k
 
@@ -391,11 +414,14 @@ theorem gather_eq {β : Type} : ∀ {xs : List (Nat × Nat)} {n : Nat} {σ : Con
   | [], _, _, _, _ => by simp [gather, tread, chart]
   | x :: xs, n, σ, acc, k => by
     unfold gather
-    rw [Force.eq, Force.eq]
+    rw [Force.eq, refresh_eq]
     unfold tread chart
     cases happens (advance P x.1 (hears P x σ) σ).1 σ.st (advance P x.1 (hears P x σ) σ).2.st with
     | none => dsimp only; rw [gather_eq]; rfl
     | some y => dsimp only; rw [gather_eq]; simp
+
+/-- The list of the operations comes first, then the conditions: the same computation, in two parts. -/
+theorem gathered {P : Program (capΘ at4 sat ends) Empty} {xs : List (Nat × Nat)} {f : List (Nat × Happening (capΘ at4 sat ends)) → Bool} (h : (gather P 0 xs P.init [] some).any f = true) : gather P 0 xs P.init [] f = true := by rw [gather_eq] at h ⊢; exact h
 
 theorem chart_lists : ∀ {ts : List (Nat × Obs)} {n : Nat} {σ : Config (Ctl (capΘ at4 sat ends) Empty)}, (∀ i x, (historyOf (cfgOf (trace P σ ts) (after P σ ts)) (actOf (trace P σ ts)) i = some x ↔ (n + i, x) ∈ chart P n ts σ)) ∧ ((chart P n ts σ).Pairwise fun a b => a.1 < b.1) ∧ ∀ z ∈ chart P n ts σ, n ≤ z.1
   | [], n, σ => ⟨fun i x => by simp [chart, historyOf, actOf, trace], .nil, nofun⟩

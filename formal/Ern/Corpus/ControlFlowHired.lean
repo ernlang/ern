@@ -34,9 +34,20 @@ theorem Errand.Led.during {K : Errand} {u : TaskUse} {C : Crew (Θo Φ) Empty} {
   declares := Crew.declares_none hl.quiet
   answers := fun ⟨_, _, _, _, ⟨⟨r, hr, hd⟩, _⟩, _⟩ => absurd hd (hl.quiet r hr _)
 
+/-- The sums of small literals, which the entry and the created contexts can compute (B1.4.6). -/
+def plainSums : List (Nat × Nat × Nat) := (List.range 25).flatMap fun a => (List.range 24).map fun b => (a, b, a + b)
+
+theorem plain_sums {ν : Nat → Nat} (h : Reads ν) : ∀ t ∈ plainSums, ν t.2.2 = ν t.1 + ν t.2.1 ∧ ν t.2.2 < 49 := fun t ht => by
+  obtain ⟨a, ha, ht⟩ := List.mem_flatMap.1 ht
+  obtain ⟨b, hb, rfl⟩ := List.mem_map.1 ht
+  have ha := List.mem_range.1 ha
+  have hb := List.mem_range.1 hb
+  show ν (a + b) = ν a + ν b ∧ ν (a + b) < 49
+  rw [h.lit (by omega), h.lit (by omega), h.lit (by omega)]; exact ⟨rfl, by omega⟩
+
 /-- What is fixed for the created context. -/
 def Errand.loom {Φ : List Nat} (K : Errand) (F : Func (Θo Φ) Empty) : Loom Φ where
-  K := { own := K.q.P.length, near := K.near }
+  K := { own := K.q.P.length, near := K.near, sums := plainSums }
   n := K.q.A.length + (tops F.frame).length
   sent := true
   first := K.q.P.length
@@ -99,7 +110,7 @@ def Errand.view (K : Errand) (u : TaskUse) : Sense := K.shift (K.sense u.args u.
 
 theorem Errand.tends (hop : K.Opens F) (hen : K.Enlisted Φ (K.sense u.args u.before) u.creator u.args u.before) (hr : Ringed T u) (ha : ∀ f c t s, T.assoc f c t s) : Tends (K.weave T u) (K.loom F) (Errand.ground T u) (K.view u) := by
   obtain ⟨⟨hn, hu, hsolo, hlow, hla, hle, hnr⟩, -, -, -, -, ⟨-, hfl, -⟩, -⟩ := hop
-  refine ⟨rfl, ⟨hen.reads, nofun, fun q i h => ?_⟩, rfl, fun i hi => Nat.lt_of_lt_of_le (hla i hi) (Nat.le_add_right ..), fun k => ?_, fun s s' h => ?_, nofun, fun k hk => ?_, fun _ => ⟨_, rfl⟩, ⟨rfl, rfl, nofun⟩, fun _ _ _ => ha _ _ _ _, nofun, ⟨rfl, nofun⟩, fun {l d o s s'} hl ho => ?_⟩
+  refine ⟨rfl, ⟨hen.reads, plain_sums hen.reads, fun q i h => ?_⟩, rfl, fun i hi => Nat.lt_of_lt_of_le (hla i hi) (Nat.le_add_right ..), fun k => ?_, fun s s' h => ?_, nofun, fun k hk => ?_, fun _ => ⟨_, rfl⟩, ⟨rfl, rfl, nofun⟩, fun _ _ _ => ha _ _ _ _, nofun, ⟨rfl, nofun⟩, fun {l d o s s'} hl ho => ?_⟩
   · rcases (Bool.or_eq_true _ _).mp h with h | h
     · obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le (show K.q.P.length ≤ q from of_decide_eq_true h)
       show onto _ K.q.P.length _ _ = onto _ K.q.P.length _ _ + i

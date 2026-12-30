@@ -56,8 +56,17 @@ def expects (P : Program (capΘ at4 sat ends) Empty) (c : Nat) (σ : Config (Ctl
   | none => .none
   | some q => match tauStep q, request P q with
     | none, some (.core (.readV _ p)) | none, some (.core (.follow _ p _)) => .content ((region σ.st.S p).map fun l => (σ.st.V l).getD 0)
-    | none, some (.core (.observe _ p _)) => .val (((region σ.st.S p).head?.bind σ.st.V).getD 0)
+    | none, some (.core (.observe _ p _)) | none, some (.core (.rmw _ p _ _ _)) => .val (((region σ.st.S p).head?.bind σ.st.V).getD 0)
     | _, _ => .none
+
+/-- The state after a transition, in evaluated form if the transition is an operation: a local one leaves it as it is. -/
+def refresh {Θ : Contracts} {β : Type} (a : Act Θ Empty) (st : Shared) (k : Shared → β) : β := match a with
+  | .op _ (.core (.pure _ _)) _ _ _ | .op _ (.core (.value _ _)) _ _ _ => k st
+  | .op _ _ _ _ _ => force st k
+  | _ => k st
+
+theorem refresh_eq {Θ : Contracts} {β : Type} (a : Act Θ Empty) (st : Shared) (k : Shared → β) : refresh a st k = k st := by
+  unfold refresh; split <;> first | rfl | exact Force.eq _ _
 
 variable [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)]
 
@@ -65,7 +74,7 @@ variable [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)
 def stroll (P : Program (capΘ at4 sat ends) Empty) (m : Mach) : List Nat → Config (Ctl (capΘ at4 sat ends) Empty) → List (Nat × Stride) → Option (List (Nat × Stride) × Config (Ctl (capΘ at4 sat ends) Empty))
   | [], σ, l => some (l, σ)
   | c :: cs, σ, l => if Ready P m c (expects P c σ) σ then
-      force (advance P c (expects P c σ) σ).2.st fun st => stroll P m cs ⟨(advance P c (expects P c σ) σ).2.Q, st⟩ (stridesOf [(σ, (advance P c (expects P c σ) σ).1)] ++ l)
+      refresh (advance P c (expects P c σ) σ).1 (advance P c (expects P c σ) σ).2.st fun st => stroll P m cs ⟨(advance P c (expects P c σ) σ).2.Q, st⟩ (stridesOf [(σ, (advance P c (expects P c σ) σ).1)] ++ l)
     else none
 
 omit [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)] in
@@ -84,7 +93,7 @@ theorem stroll_spec {P : Program (capΘ at4 sat ends) Empty} {m : Mach} : ∀ {c
     unfold stroll at h
     split at h
     · rename_i hr
-      rw [Force.eq] at h
+      rw [refresh_eq] at h
       obtain ⟨h₁, h₂, h₃⟩ := stroll_spec h
       refine ⟨⟨hr, h₁⟩, ?_, h₃⟩
       rw [h₂, List.reverse_append, strides_one, List.append_assoc]

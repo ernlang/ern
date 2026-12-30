@@ -174,7 +174,7 @@ theorem apt_any {P : Program (capΘ at4 sat ends) Empty} {c : Nat} {o : Obs} {σ
 def wend (P : Program (capΘ at4 sat ends) Empty) (m : Mach) : List (Nat × Nat) → Config (Ctl (capΘ at4 sat ends) Empty) → List (Nat × Stride) → Option (List (Nat × Stride) × Config (Ctl (capΘ at4 sat ends) Empty))
   | [], σ, l => some (l, σ)
   | x :: xs, σ, l => if Apt P m x.1 (hears P x σ) σ then
-      force (advance P x.1 (hears P x σ) σ).2.st fun st => wend P m xs ⟨(advance P x.1 (hears P x σ) σ).2.Q, st⟩ (stridesOf [(σ, (advance P x.1 (hears P x σ) σ).1)] ++ l)
+      refresh (advance P x.1 (hears P x σ) σ).1 (advance P x.1 (hears P x σ) σ).2.st fun st => wend P m xs ⟨(advance P x.1 (hears P x σ) σ).2.Q, st⟩ (stridesOf [(σ, (advance P x.1 (hears P x σ) σ).1)] ++ l)
     else none
 
 /-- Such a pass is an execution, on both machines. -/
@@ -185,7 +185,7 @@ theorem wend_spec {P : Program (capΘ at4 sat ends) Empty} (m : Mach) : ∀ {xs 
     unfold wend at h
     split at h
     · rename_i hr
-      rw [Force.eq] at h
+      rw [refresh_eq] at h
       obtain ⟨h₁, h₂, h₃⟩ := wend_spec m h
       refine ⟨.cons (apt_step (apt_any hr m)) h₁, ?_, h₃⟩
       rw [h₂, List.reverse_append, strides_one, List.append_assoc]

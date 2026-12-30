@@ -58,9 +58,10 @@ theorem eventsAt_some {i : Nat} {x : Happening Θ} (hx : H i = some x) : eventsA
 def Handed (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) (c t d q : Nat) : Prop := (ReleaseOrder ρ.orders.rel ∧ AcquireOrder ρ.orders.acq) ∧ t < q ∧ ∃ u m m' g sh o o', H t = some (.done c (.mutex (.unlock m g)) o (s t) (s (t + 1))) ∧ H q = some (.done d (.mutex (.acquire m' sh)) o' (s q) (s (q + 1))) ∧
   controllerAt Θ.L (s t).S m.2 = some u ∧ controllerAt Θ.L (s q).S m'.2 = some u ∧ ∀ k, t < k → k < q → ∀ x ∈ eventsAt ρ H k, ∀ v, writesUnit Θ x ≠ some (u, v)
 
-/-- **An order between two contexts that the program gives** (B7.26–28): each event of `c` up to the entry `i` comes before each event of `d` from the entry `j` on. Either `c` has created `d` at the entry `i` or later; or `c` has ended and `d` has observed it at the entry `j` or before; or `c` has released a lock at the entry `i` or later, and `d` has acquired it from this release at the entry `j` or before. -/
+/-- **An order between two contexts that the program gives** (B7.26–28): each event of `c` up to the entry `i` comes before each event of `d` from the entry `j` on. Either `c` has created `d` at the entry `i` or later; or `c` has ended and `d` has observed it at the entry `j` or before; or `c` has released a lock at the entry `i` or later, and `d` has acquired it from this release at the entry `j` or before; or `c` has ended, and a third context has observed it, then created `d`. -/
 def Linked (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) (c i d j : Nat) : Prop := (∃ i₀ ps sh vs o, i ≤ i₀ ∧ H i₀ = some (.done c (.launch ps sh vs) o (s i₀) (s (i₀ + 1))) ∧ d = (s i₀).S.C.length) ∨
-  (∃ t q o o', q ≤ j ∧ H t = some (.done c .finish o (s t) (s (t + 1))) ∧ H q = some (.done d (.join c) o' (s q) (s (q + 1)))) ∨ ∃ t q, i ≤ t ∧ q ≤ j ∧ Handed ρ H s c t d q
+  (∃ t q o o', q ≤ j ∧ H t = some (.done c .finish o (s t) (s (t + 1))) ∧ H q = some (.done d (.join c) o' (s q) (s (q + 1)))) ∨ (∃ t q, i ≤ t ∧ q ≤ j ∧ Handed ρ H s c t d q) ∨
+  ∃ e t q i₀ o o' ps sh vs o₀, q ≤ i₀ ∧ H t = some (.done c .finish o (s t) (s (t + 1))) ∧ H q = some (.done e (.join c) o' (s q) (s (q + 1))) ∧ H i₀ = some (.done e (.launch ps sh vs) o₀ (s i₀) (s (i₀ + 1))) ∧ d = (s i₀).S.C.length
 
 /-- Each read of a unit takes the last modification before it (S2 C31). -/
 def Late (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (rf : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop) : Prop :=
@@ -132,10 +133,12 @@ theorem Handed.hb {c t d q : Nat} (hh : Handed ρ H s c t d q) {rf mo : (ρ.chro
 
 theorem Linked.hb (h : Unfolding H s) {c i d j : Nat} (hl : Linked ρ H s c i d j) {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop} (hrf : Late ρ H rf) {a b : (ρ.chronicle H).Ev} (ha : (ρ.graph H rf mo).ctx a = c) (hi : a.1 ≤ i) (hb : (ρ.graph H rf mo).ctx b = d) (hj : j ≤ b.1) :
     (ρ.graph H rf mo).HB a b := by
-  rcases hl with ⟨i₀, ps, sh, vs, o, hle, hx, rfl⟩ | ⟨t, q, o, o', hle, ht, hq⟩ | ⟨t, q, h₁, h₂, hh⟩
+  rcases hl with ⟨i₀, ps, sh, vs, o, hle, hx, rfl⟩ | ⟨t, q, o, o', hle, ht, hq⟩ | ⟨t, q, h₁, h₂, hh⟩ | ⟨e, t, q, i₀, o, o', ps, sh, vs, o₀, hle, ht, hq, hx, rfl⟩
   · exact hb_launch h hx ha (Nat.le_trans hi hle) hb
   · exact hb_complete h ht hq ha hb (Nat.le_trans hle hj)
   · exact hh.hb hrf ha (Nat.le_trans hi h₁) hb (Nat.le_trans h₂ hj)
+  · obtain ⟨p, -, hp, -, hcp, -⟩ := transmitted (rf := rf) (mo := mo) (ρ := ρ) h hx rfl
+    exact (hb_complete h ht hq ha hcp (by omega)).trans (hb_launch h hx hcp (Nat.le_of_eq hp) hb)
 
 /-- The accesses of an operation in the sense of the classification (S2 C30), each with the mode that it uses. -/
 def touched (R : CtlOrders) : Happening Θ → List (Nat × Mode)

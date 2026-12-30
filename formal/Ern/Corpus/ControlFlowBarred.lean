@@ -23,9 +23,12 @@ variable {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Boundary 
 /-- The request that the context `c` asks for. -/
 def pendingOf (P : Program (capΘ at4 sat ends) Empty) (σ : Config (Ctl (capΘ at4 sat ends) Empty)) (c : Nat) : Option (Demand (capΘ at4 sat ends)) := (σ.Q c).bind fun q => match request P q with | some (.core d) => some d | _ => none
 
-/-- A reason for a refusal: a read without an exercise that covers its leaves, or on a leaf that is not initialized (S1 §66, §67); the end of the entry while a termination contract does not permit it (B2.3.2; B5.9.1). -/
+/-- A reason for a refusal: a read without an exercise that covers its leaves, or on a leaf that is not initialized (S1 §66, §67); a write without its right (S1 §67); a derivation or a division that the source does not permit (S1 §60, §61); the end of the entry while a termination contract does not permit it (B2.3.2; B5.9.1). -/
 def Bars (c : Nat) (d : Demand (capΘ at4 sat ends)) (st : Shared) : Prop := match d with
   | .readV a p => ¬ Read3Pre (st.S.view c) a (region st.S p)
+  | .write a p _ => ¬ Write3Pre (st.S.view c) a (region st.S p)
+  | .derive a p r => ¬ DerivePre (st.S.view c) a (region st.S p) r
+  | .split a _ rs => ¬ SplitPre (capΘ at4 sat ends).ks.toK (st.S.view c) a (splitRegions st.S rs)
   | .bootExit => ¬ EndsMet (at4 := at4) (sat := sat) (ends := ends) c .bootExit st
   | _ => False
 
@@ -34,6 +37,9 @@ instance [∀ e p k, Decidable (ends e p k)] (c : Nat) (d : Demand (capΘ at4 sa
 theorem Bars.illegal {c : Nat} {d : Demand (capΘ at4 sat ends)} {st : Shared} (h : Bars c d st) : ¬ Legal c d st := fun hl => by
   unfold Bars at h
   split at h
+  · exact h hl.1
+  · exact h hl.1
+  · exact h hl.1
   · exact h hl.1
   · refine h fun q hq => ?_
     by_cases he : Ended st.S c (.bootExit : Demand (capΘ at4 sat ends)) q

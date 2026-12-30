@@ -214,17 +214,6 @@ def Front.woven (E : Front) : Pass where
 /-- The start of the program, for the ordinary contracts: its statics, its contents, and the frame of its entry. -/
 def _root_.Ern.ControlFlow.Program.plain {Φ : List Nat} (P : Program (Θo Φ) Empty) : Program Θf Empty := { statics := P.statics, initV := P.initV, params := P.params, locals := P.locals, entryEnv := P.entryEnv, entry := .skip }
 
-/-- The sums of small literals, which the entry can compute (B1.4.6). -/
-def plainSums : List (Nat × Nat × Nat) := (List.range 25).flatMap fun a => (List.range 24).map fun b => (a, b, a + b)
-
-theorem plain_sums {ν : Nat → Nat} (h : Reads ν) : ∀ t ∈ plainSums, ν t.2.2 = ν t.1 + ν t.2.1 ∧ ν t.2.2 < 49 := fun t ht => by
-  obtain ⟨a, ha, ht⟩ := List.mem_flatMap.1 ht
-  obtain ⟨b, hb, rfl⟩ := List.mem_map.1 ht
-  have ha := List.mem_range.1 ha
-  have hb := List.mem_range.1 hb
-  show ν (a + b) = ν a + ν b ∧ ν (a + b) < 49
-  rw [h.lit (by omega), h.lit (by omega), h.lit (by omega)]; exact ⟨rfl, by omega⟩
-
 /-- What is fixed for the entry. -/
 def Front.loom (E : Front) (ts : Roll) (acts : List (ActDecl × Plan (Θo Φ) Empty) := []) : Loom Φ where
   K := { sums := plainSums }
