@@ -93,6 +93,32 @@ def Beat.of (l : List Trait) : Beat := match l.reverse with
   | [] => {}
   | x :: r => { before := r.reverse, main := x }
 
+/-- The accesses `l`, in their order, where the first one that `u` selects stands for the operation: the others come before it or after it, as they are. Without any, the last one stands for it. -/
+def Beat.on (u : Trait → Bool) (l : List Trait) : Beat := match l.dropWhile (!u ·) with
+  | [] => .of l
+  | x :: r => { before := l.takeWhile (!u ·), main := x, after := r }
+
+/-- The choice of the event that stands for an operation changes neither its events nor their order. -/
+theorem Beat.on_all {u : Trait → Bool} {l : List Trait} : (Beat.on u l).all = (Beat.of l).all := by
+  unfold Beat.on
+  split
+  · rfl
+  · rename_i x r e
+    have h : l = l.takeWhile (!u ·) ++ x :: r := by rw [← e, List.takeWhile_append_dropWhile]
+    have ho : ∀ m : List Trait, m ≠ [] → (Beat.of m).all = m := fun m hm => by
+      unfold Beat.of Beat.all
+      split
+      · rename_i e; exact absurd (List.reverse_eq_nil_iff.1 e) hm
+      · rename_i y t e; show t.reverse ++ [y] = m; rw [← List.reverse_reverse m, e]; simp
+    rw [ho l (by rw [h]; simp)]; exact h.symm
+
+theorem Beat.mem_on {u : Trait → Bool} {l : List Trait} {m : Trait} : m ∈ (Beat.on u l).all ↔ m ∈ (Beat.of l).all := by rw [Beat.on_all]
+
+/-- The access designates an atomic unit (S2 C31, C38, C42). -/
+def Trait.onUnit (Θ : Contracts) : Trait → Bool
+  | .read l _ | .write l _ | .load l _ _ | .store l _ _ | .update l _ _ _ => decide (AtomicLeaf Θ.ks l)
+  | _ => false
+
 /-- The access of an O11 to a leaf (S2 C38): atomic on an `Atomic` leaf. -/
 def stores (Θ : Contracts) (o : Option MemOrder) (l v : Nat) : Trait := if AtomicLeaf Θ.ks l then .store l (o.getD .relaxed) v else .write l v
 
@@ -114,10 +140,11 @@ def copies (P : List Place) (V : Content) (src dst : Nat) : List Trait :=
 * A creation: the births of the new frame, the copies of the values in their order, then `spawn`, which publishes them; the first event of the created context is added by its entry.
 * A C7: the ends that it causes, its marker, then `complete`.
 * A registration: the write of the controller, which is not atomic (S2 C13.11, C48). An acquisition: the read-modify-write that takes the controller, then the gain. A release: the loss of the grant, then the store that publishes it.
-* A composite store: the ordinary leaves, then the atomic one, which stands for it. -/
+* A composite store: the ordinary leaves, then the atomic one, which stands for it.
+* An ordinary read or write of a region with an `Atomic` leaf (S2 C36, C42): the access to this unit stands for it, at its place among the others. -/
 def Realization.beat (ρ : Realization Θ) (c : Nat) (st st' : Shared) (d : Demand Θ) (o : Obs) : Beat := match d, o with
-  | .readV _ p, .content vs | .follow _ p _, .content vs => .of ((region st.S p).map fun l => .read l ((assoc (region st.S p) vs l).getD 0))
-  | .write _ p vs, _ => .of ((region st.S p).map fun l => .write l ((assoc (region st.S p) vs l).getD 0))
+  | .readV _ p, .content vs | .follow _ p _, .content vs => .on (Trait.onUnit Θ) ((region st.S p).map fun l => .read l ((assoc (region st.S p) vs l).getD 0))
+  | .write _ p vs, _ => .on (Trait.onUnit Θ) ((region st.S p).map fun l => .write l ((assoc (region st.S p) vs l).getD 0))
   | .observe _ p ord, .val v => match unitOf (region st.S p) with
     | some l => { main := .load l ord v }
     | none => {}
@@ -203,11 +230,11 @@ theorem Realization.beat_role {ρ : Realization Θ} {c : Nat} {st st' : Shared} 
   | join e =>
     have h : m ∈ [Trait.role (.join e)] := h
     cases List.mem_singleton.1 h; cases hr; exact .inr (.inr ⟨e, rfl, rfl⟩)
-  | write a p vs => exact (none_of (fun x hx => by obtain ⟨l, -, rfl⟩ := List.mem_map.1 hx; rfl) h).elim
+  | write a p vs => exact (none_of (fun x hx => by obtain ⟨l, -, rfl⟩ := List.mem_map.1 hx; rfl) (Beat.mem_on.1 h)).elim
   | readV a p | follow a p =>
     exfalso
     cases o with
-    | content vs => exact none_of (fun x hx => by obtain ⟨l, -, rfl⟩ := List.mem_map.1 hx; rfl) h
+    | content vs => exact none_of (fun x hx => by obtain ⟨l, -, rfl⟩ := List.mem_map.1 hx; rfl) (Beat.mem_on.1 h)
     | _ => exact ends (l := []) nofun h
   | store a p ord vs =>
     refine (none_of (fun x hx => ?_) h).elim

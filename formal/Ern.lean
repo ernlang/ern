@@ -117,12 +117,15 @@ import Ern.ControlFlow.Designate
 import Ern.ControlFlow.Designated
 import Ern.ControlFlow.Destination
 import Ern.ControlFlow.Discipline
+import Ern.ControlFlow.Discreet
 import Ern.ControlFlow.Domains
+import Ern.ControlFlow.Elaborated
 import Ern.ControlFlow.Engagement
 import Ern.ControlFlow.Entrance
 import Ern.ControlFlow.Epilogue
 import Ern.ControlFlow.Escape
 import Ern.ControlFlow.Eval
+import Ern.ControlFlow.Eventful
 import Ern.ControlFlow.Exercise
 import Ern.ControlFlow.Exit
 import Ern.ControlFlow.Facts
@@ -131,6 +134,7 @@ import Ern.ControlFlow.Finite
 import Ern.ControlFlow.Flow
 import Ern.ControlFlow.Follow
 import Ern.ControlFlow.Foreign
+import Ern.ControlFlow.Fragment
 import Ern.ControlFlow.Governed
 import Ern.ControlFlow.Graph
 import Ern.ControlFlow.Handling
@@ -151,6 +155,7 @@ import Ern.ControlFlow.Lifespan
 import Ern.ControlFlow.Lifetime
 import Ern.ControlFlow.Lineage
 import Ern.ControlFlow.Literal
+import Ern.ControlFlow.Local
 import Ern.ControlFlow.LocalUse
 import Ern.ControlFlow.Located
 import Ern.ControlFlow.Locks
@@ -175,6 +180,7 @@ import Ern.ControlFlow.Phases
 import Ern.ControlFlow.Places
 import Ern.ControlFlow.Pointer
 import Ern.ControlFlow.Positions
+import Ern.ControlFlow.Precedence
 import Ern.ControlFlow.Prefixes
 import Ern.ControlFlow.Projection
 import Ern.ControlFlow.Prologue
@@ -186,6 +192,8 @@ import Ern.ControlFlow.Published
 import Ern.ControlFlow.Ready
 import Ern.ControlFlow.Realized
 import Ern.ControlFlow.Reasons
+import Ern.ControlFlow.Recorded
+import Ern.ControlFlow.Relabel
 import Ern.ControlFlow.Relocate
 import Ern.ControlFlow.Remitted
 import Ern.ControlFlow.Renaming
@@ -221,6 +229,7 @@ import Ern.ControlFlow.Stowing
 import Ern.ControlFlow.Structured
 import Ern.ControlFlow.Substitution
 import Ern.ControlFlow.Supply
+import Ern.ControlFlow.Textual
 import Ern.ControlFlow.Total
 import Ern.ControlFlow.Track
 import Ern.ControlFlow.Verdict
@@ -228,6 +237,7 @@ import Ern.ControlFlow.Verify
 import Ern.ControlFlow.Vocabulary
 import Ern.ControlFlow.Waiting
 import Ern.ControlFlow.Ways
+import Ern.ControlFlow.Window
 import Ern.ControlFlow.Withdrawal
 import Ern.Corpus.ConcurrencyEncap
 import Ern.Corpus.ConcurrencyExec
@@ -313,6 +323,7 @@ import Ern.Corpus.ControlFlowEnvironments
 import Ern.Corpus.ControlFlowErrand
 import Ern.Corpus.ControlFlowEscapes
 import Ern.Corpus.ControlFlowExact
+import Ern.Corpus.ControlFlowExcluded
 import Ern.Corpus.ControlFlowExit
 import Ern.Corpus.ControlFlowExits
 import Ern.Corpus.ControlFlowFacts
@@ -373,6 +384,7 @@ import Ern.Corpus.ControlFlowPointers
 import Ern.Corpus.ControlFlowPoints
 import Ern.Corpus.ControlFlowPosted
 import Ern.Corpus.ControlFlowPrefixes
+import Ern.Corpus.ControlFlowPremises
 import Ern.Corpus.ControlFlowProtected
 import Ern.Corpus.ControlFlowQuiet
 import Ern.Corpus.ControlFlowReceivers

@@ -62,10 +62,10 @@ theorem trait_usable (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
   | readV a p | follow a p s =>
     left
     cases o with
-    | content vs => exact of_ (fun x hx l hxl => by obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx; cases hxl; exact eff ((hpre : Read3Pre _ _ _).effectivePresent _ hy)) hm
+    | content vs => exact of_ (fun x hx l hxl => by obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx; cases hxl; exact eff ((hpre : Read3Pre _ _ _).effectivePresent _ hy)) (Beat.mem_on.1 hm)
     | _ => exact (ends (ls := []) nofun hm).elim
   | write a p vs =>
-    refine .inl (of_ (fun x hx l hxl => ?_) hm)
+    refine .inl (of_ (fun x hx l hxl => ?_) (Beat.mem_on.1 hm))
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
     obtain rfl : y = l := Option.some.inj hxl
     exact eff (by rw [show effective st.S.flat a y = _ from (hpre : Write3Pre _ _ _).effectiveModify _ hy]; nofun)
@@ -266,10 +266,10 @@ theorem trait_validity {c : Nat} {st st' : Shared} {d : Demand Θ} {o : Obs} {m 
         have := copies_access h
         exact ⟨fun e => absurd e (this l).1, fun e => absurd e (this l).2⟩
     · cases List.mem_singleton.1 h; exact ⟨nofun, nofun⟩
-  | write a p vs => exact plain (of_ fun x hx l => by obtain ⟨y, -, rfl⟩ := List.mem_map.1 hx; exact ⟨nofun, nofun⟩)
+  | write a p vs => exact plain fun t ht => of_ (fun x hx l => by obtain ⟨y, -, rfl⟩ := List.mem_map.1 hx; exact ⟨nofun, nofun⟩) t (Beat.mem_on.1 ht)
   | readV a p | follow a p =>
     cases o with
-    | content vs => exact plain (of_ fun x hx l => by obtain ⟨y, -, rfl⟩ := List.mem_map.1 hx; exact ⟨nofun, nofun⟩)
+    | content vs => exact plain fun t ht => of_ (fun x hx l => by obtain ⟨y, -, rfl⟩ := List.mem_map.1 hx; exact ⟨nofun, nofun⟩) t (Beat.mem_on.1 ht)
     | _ => exact plain fun x hx l => by cases List.mem_singleton.1 hx; exact ⟨nofun, nofun⟩
   | store a p ord vs =>
     refine plain (of_ fun x hx l => ?_)

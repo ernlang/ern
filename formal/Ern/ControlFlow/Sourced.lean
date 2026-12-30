@@ -72,7 +72,7 @@ theorem fix_event (hs : Succ c d st o w st') {l : Nat} (hne : st'.V l ≠ st.V l
   cases d with
   | write a p vs =>
     obtain ⟨ho, hl⟩ := wrote hne
-    exact .inl ⟨_, Beat.mem_of (List.mem_map_of_mem (f := fun l => Trait.write l ((assoc (region st.S p) vs l).getD 0)) hl), .inl ⟨_, rfl⟩, fun _ _ => ⟨_, rfl⟩⟩
+    exact .inl ⟨_, Beat.mem_on.2 (Beat.mem_of (List.mem_map_of_mem (f := fun l => Trait.write l ((assoc (region st.S p) vs l).getD 0)) hl)), .inl ⟨_, rfl⟩, fun _ _ => ⟨_, rfl⟩⟩
   | store a p ord vs =>
     obtain ⟨ho, hl⟩ := wrote hne
     have e : stores Θ ord l ((assoc (region st.S p) vs l).getD 0) = .write l ((assoc (region st.S p) vs l).getD 0) := ite_eq_right ho.1
@@ -214,7 +214,7 @@ theorem read_content (h : Unfolding H s) (hadm : ∀ i c d o st', Operates H s i
     | readV a p | follow a p _ =>
       cases o with
       | content vs =>
-        obtain ⟨y, hy, e⟩ := List.mem_map.1 (of_ hm)
+        obtain ⟨y, hy, e⟩ := List.mem_map.1 (of_ (Beat.mem_on.1 hm))
         cases e
         rw [(ha.2 l hy).1 ho, hv]; rfl
       | _ => exact absurd hm (none_ fun y hy => by cases List.mem_singleton.1 hy; nofun)
@@ -225,7 +225,7 @@ theorem read_content (h : Unfolding H s) (hadm : ∀ i c d o st', Operates H s i
         · obtain ⟨y, -, e⟩ := List.mem_map.1 hm; cases e
         · obtain ⟨u, -, hm⟩ := List.mem_flatMap.1 hm; exact copy hm
       · cases List.mem_singleton.1 hm
-    | write a p vs => obtain ⟨y, -, e⟩ := List.mem_map.1 (of_ hm); cases e
+    | write a p vs => obtain ⟨y, -, e⟩ := List.mem_map.1 (of_ (Beat.mem_on.1 hm)); cases e
     | store a p ord vs =>
       exfalso
       rcases List.mem_append.1 (of_ hm) with hm | hm <;> · obtain ⟨y, -, e⟩ := List.mem_map.1 hm; unfold stores at e; split at e <;> cases e

@@ -63,16 +63,16 @@ theorem classed (hs : Succ c d st o w st') (hd : ¬ d.Moves) : (labels st c d o 
     · obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; rfl
     · cases List.mem_singleton.1 h; rfl
   -- the accesses of an O9 or of an O10
-  have run : ∀ {ls : List Nat} {f : Nat → Trait} {g : Nat → LeafAccess}, (∀ l, (f l).leaf = some l ∧ (g l).leaf = l ∧ (f l).class? = some ((g l).kind, (g l).order)) → ρ.beat c st st' d o = .of (ls.map f) → Classes ρ st c d o st' (ls.map g) := fun {ls f g} h hb => by
+  have run : ∀ {ls : List Nat} {f : Nat → Trait} {g : Nat → LeafAccess}, (∀ l, (f l).leaf = some l ∧ (g l).leaf = l ∧ (f l).class? = some ((g l).kind, (g l).order)) → ρ.beat c st st' d o = .on (Trait.onUnit Θ) (ls.map f) → Classes ρ st c d o st' (ls.map g) := fun {ls f g} h hb => by
     refine ⟨fun m hm l hl => ?_, fun x hx => ?_⟩
     · rw [hb] at hm
-      rcases Beat.of_mem hm with hm | rfl
+      rcases Beat.of_mem (Beat.mem_on.1 hm) with hm | rfl
       · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hm
         rw [(h y).1] at hl; cases hl
         exact ⟨g l, List.mem_map_of_mem hy, (h l).2.1, (h l).2.2⟩
       · cases hl
     · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-      exact ⟨f y, by rw [hb]; exact Beat.mem_of (List.mem_map_of_mem hy), by rw [(h y).1, (h y).2.1], (h y).2.2⟩
+      exact ⟨f y, by rw [hb]; exact Beat.mem_on.2 (Beat.mem_of (List.mem_map_of_mem hy)), by rw [(h y).1, (h y).2.1], (h y).2.2⟩
   -- one access, on the leaf `u`
   have single : ∀ {b a : List Trait} {m₀ : Trait} {x₀ : LeafAccess}, ρ.beat c st st' d o = ⟨b, m₀, a⟩ → (∀ m ∈ b, m.leaf = none) → (∀ m ∈ a, m.leaf = none) → m₀.leaf = some x₀.leaf → m₀.class? = some (x₀.kind, x₀.order) → Classes ρ st c d o st' [x₀] := fun {b a m₀ x₀} hb h₁ h₂ h₃ h₄ => by
     have hall : (ρ.beat c st st' d o).all = b ++ m₀ :: a := by rw [hb]; rfl
