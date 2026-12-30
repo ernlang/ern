@@ -75,6 +75,79 @@ theorem atHome_step (hs : Succ a d st o w st') {p : Nat} (h : AtHome st.S f p) :
     | _ => exact same (by rw [hS]; rfl)
   | _ => exact same (by rw [hS]; rfl)
 
+/-- The shapes of the values and of their destinations agree wherever the new frame is placed (S1 §63.2; B7.6). -/
+theorem shapes_step {P : List Place} (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ a d st o w st') (hc : st.S.stk c ≠ []) (hc' : st'.S.stk c ≠ []) (hB : Billed Θ P c s vs) {v : Nat × Nat × Nat} (hv : v ∈ vs) (hp : v.2.1 < st.S.P.length)
+    (h : SameShape (spawnCreate st.S c (s.at st.S.P.length)).P v.2.1 (st.S.P.length + v.2.2)) : SameShape (spawnCreate st'.S c (s.at st'.S.P.length)).P v.2.1 (st'.S.P.length + v.2.2) := by
+  have base : ∀ {T : SC}, KInvCA T → T.stk c ≠ [] → WF3 (spawnCreate T c (s.at T.P.length)).flat := fun {T} hT hl =>
+    (underway_start (vs := []) hT hl (hB.locals _) nofun .nil).kernel.1.1.2
+  have hR := frame_renames (a := c) (s := s) (succ_extends hs) (base hk hc) (base hk' hc')
+  have hlen : (spawnCreate st.S c (s.at st.S.P.length)).P.length = st.S.P.length + s.length := by
+    show (shapeP st.S.P _ (s.at st.S.P.length).toShape).length = _
+    simp [shapeP, LocalShape.toShape, UnitShape.at]
+  have hq : v.2.2 < s.length := by
+    have := List.mem_range.1 (List.mem_filter.1 (hB.roots 0 v hv)).1
+    simpa [LocalShape.toShape, UnitShape.at] using this
+  have := hR.sameShape (fun h => ((base hk' hc').parent_lt h).1) (by rw [hlen]; omega) (by rw [hlen]; omega) h
+  rwa [shifted_old hp, shifted_new] at this
+
+/-- With reservations in `Observe` below it only, a provider still gives a capability on each leaf of its place (S1 §43; S2 C43). -/
+theorem Swayed.capable {S : SC} {p : Nat} {R : List Nat} (h : Swayed S c f R a p) (hf : f ∈ S.stk c) (hR : ∀ r ∈ R, ∀ z, S.A[r]? = some z → z.active = true → z.mode = .observe) : ∀ l ∈ region S p, cap S [] c l ≠ none := fun l hl => by
+  obtain ⟨y, hy, ya, ym, yh, hc⟩ := h.get
+  have hx : Access.Allows (Access.effective S.flat a l) .observe := by
+    rw [effective_eq (s := S.flat) hy ya (hc l hl), ym]
+    have : ∀ m ∈ descModes S.flat a l, m = .observe := fun m hm => by
+      unfold descModes at hm
+      obtain ⟨j, -, hj⟩ := List.mem_filterMap.1 hm
+      cases hz : S.flat.A[j]? with
+      | none => rw [hz] at hj; cases hj
+      | some z =>
+        rw [hz] at hj; dsimp only at hj
+        by_cases hj' : z.active = true ∧ l ∈ z.footprint ∧ a ∈ S.flat.ancs j
+        · rw [ite_eq_left hj'] at hj; cases hj
+          exact hR j (h.clear l hl j z hz hj'.1 hj'.2.2 hj'.2.1) z hz hj'.1
+        · rw [ite_eq_right hj'] at hj; cases hj
+    unfold effOf
+    split
+    · show Mode.le _ _; decide
+    · split
+      · next hm => exact absurd (this _ (by simpa using hm)) (by decide)
+      · exact Mode.le_refl _
+  have := cap_of (reg := []) (l := l) (m := .observe) (.base (c := c) (fun _ h => by cases h) hy ya (by rw [ym]; decide) yh hf) hx
+  intro e; rw [e] at this; exact this
+
+/-- **A step of another context keeps a source of the creation** (B7.2.5; B7.4), with its provider, its storage and its content, at any position of the protocol: `R` are the reservations that are still there. -/
+theorem value_foreign {b p : Nat} {R : List Nat} (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hL : st.L = ⟨[], []⟩) (hL' : st'.L = ⟨[], []⟩) (hs : Succ a d st o w st') (hac : a ≠ c) (hcf : ConfinedOnce Θ.ks st) (hf : f ∈ st.S.stk c) (hf' : f ∈ st'.S.stk c)
+    (h₁ : Cargo Θ.ks.toK st.S p) (h₂ : Swayed st.S c f R b p) (hR : ∀ r ∈ R, ∃ z, st.S.A[r]? = some z ∧ z.holder = .frame f ∧ z.mode = .observe) (h₃ : AtHome st.S f p) (h₄ : ∀ l ∈ region st.S p, Ordinary Θ l ∧ Θ.ks.SharedDiscipline l ≠ some .synchronized) :
+    Cargo Θ.ks.toK st'.S p ∧ Swayed st'.S c f R b p ∧ AtHome st'.S f p ∧ (∀ l ∈ region st'.S p, Ordinary Θ l ∧ Θ.ks.SharedDiscipline l ≠ some .synchronized) ∧ region st'.S p = region st.S p ∧ ∀ l ∈ region st.S p, st'.V l = st.V l := by
+  have he := succ_extends hs
+  have hr : region st'.S p = region st.S p := he.region_eq h₁.usable.lt
+  have h₂' := swayed_foreign hk hk' hs hac h₂ hf fun r hr z hz => by obtain ⟨y, hy, h₁, -⟩ := hR r hr; cases hz.symm.trans hy; exact h₁
+  have hc := h₂.capable hf fun r hr z hz _ => by obtain ⟨y, hy, -, h₁⟩ := hR r hr; cases hz.symm.trans hy; exact h₁
+  -- if a reservation is still there, its mode is the same
+  have hR' : ∀ r ∈ R, ∀ z, st'.S.A[r]? = some z → z.active = true → z.mode = .observe := fun r hr z hz za => by
+    obtain ⟨y, hy, -, h₁⟩ := hR r hr
+    rw [(succ_auth hs hy hz za).mode]; exact h₁
+  have hc' : ∀ l ∈ region st'.S p, cap st'.S [] c l ≠ none := h₂'.capable hf' hR'
+  refine ⟨cargo_foreign hk hk' hs hac h₁ hcf (fun l hl => (h₄ l hl).1) (by rw [hL]; exact hc) ?_, h₂', atHome_step hs h₃, by rw [hr]; exact h₄, hr, fun l hl => ?_⟩
+  · obtain ⟨l, hl⟩ := exists_mem_footprint (s := st'.S.flat) hk'.1.1.2 _ p (Nat.lt_succ_self _) (Nat.lt_of_lt_of_le h₁.usable.lt he.len)
+    exact ⟨l, hl, by rw [hL']; exact hc' l hl⟩
+  · exact (foreign_leaf hk hk' hs hcf (Ne.symm hac) (by rw [hL]; exact hc l hl) (by rw [hL']; exact hc' l (by rw [hr]; exact hl)) (h₄ l hl).1).2.2
+
+/-- **A step of another context keeps the origin of what the protocol has acquired** (S1 §41, §73.4; B7.4): the provider is still there, with its own mode below the acquired authority only. -/
+theorem origin_foreign {b t p : Nat} {m : Mode} (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ a d st o w st') (hac : a ≠ c) (hf : f ∈ st.S.stk c) (ha : Acquired st.S f t p m) (ha' : Acquired st'.S f t p m) (h₂ : ∀ y, st.S.A[t]? = some y → y.origin = some b) (h₃ : Swayed st.S c f [t] b p) :
+    (∀ y, st'.S.A[t]? = some y → y.origin = some b) ∧ Swayed st'.S c f [t] b p := by
+  obtain ⟨_, ⟨y, hy, -, -, yh, -⟩, -⟩ := ha.held
+  obtain ⟨_, ⟨y', hy', ya', -⟩, -⟩ := ha'.held
+  have h₃' := swayed_foreign hk hk' hs hac h₃ hf fun r hr z hz => by cases List.mem_singleton.1 hr; cases hz.symm.trans hy; exact yh
+  refine ⟨fun z hz => ?_, h₃'⟩
+  cases hz.symm.trans hy'
+  obtain ⟨u, hu, ua, -⟩ := h₃'.get
+  rw [succ_origin hk hk' hs hy hz ya']
+  have hanc : st.S.flat.ancs t = b :: st.S.flat.ancs b := by
+    have ho := h₂ y hy
+    exact chain_cons (by simp [S3.org, show st.S.flat.A[t]? = some y from hy, ho]) (hk.1.1.2.origins t y b hy ho)
+  rw [hanc, List.find?_cons, show decide (st'.S.flat.Active b) = true from decide_eq_true ⟨u, hu, ua⟩]
+
 /-- **A step of another context keeps the creator ready** (B7.2.5; B7.4), and the content of each source. The interference that is excluded is an O5 on what the protocol has reserved, and a second capability on a `Confined` leaf. -/
 theorem consigned_foreign (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hL' : st'.L = ⟨[], []⟩) (hs : Succ a d st o w st') (hac : a ≠ c) (hcf : ConfinedOnce Θ.ks st) (hP4 : ∀ b q x, d = .depend b q x → x ∉ kept.map (·.1) ++ got.map (·.1))
     (hB : Billed Θ st.S.P c s vs) (h : Consigned Θ st c f ps s vs kept got) : Consigned Θ st' c f ps s vs kept got ∧ ∀ v ∈ vs, region st'.S v.2.1 = region st.S v.2.1 ∧ ∀ l ∈ region st.S v.2.1, st'.V l = st.V l := by
@@ -85,54 +158,20 @@ theorem consigned_foreign (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hL' : st'.L =
   have hreg : ∀ {p}, p < st.S.P.length → region st'.S p = region st.S p := fun hp => he.region_eq hp
   have key : ∀ v ∈ vs, (Cargo Θ.ks.toK st'.S v.2.1 ∧ (∃ a, Swayed st'.S c f [] a v.2.1) ∧ AtHome st'.S f v.2.1 ∧ ∀ l ∈ region st'.S v.2.1, Ordinary Θ l ∧ Θ.ks.SharedDiscipline l ≠ some .synchronized) ∧ region st'.S v.2.1 = region st.S v.2.1 ∧ ∀ l ∈ region st.S v.2.1, st'.V l = st.V l := fun v hv => by
     obtain ⟨h₁, ⟨b, h₂⟩, h₃, h₄⟩ := h.values v hv
-    have hr := hreg h₁.usable.lt
-    have h₂' := swayed_foreign hk hk' hs hac h₂ hf nofun
-    have hc := h₂.master.capable hf
-    have hc' := h₂'.master.capable hC.frame
-    refine ⟨⟨cargo_foreign hk hk' hs hac h₁ hcf (fun l hl => (h₄ l hl).1) (by rw [hL]; exact hc) ?_, ⟨b, h₂'⟩, atHome_step hs h₃, by rw [hr]; exact h₄⟩, hr, fun l hl => ?_⟩
-    · obtain ⟨l, hl⟩ := exists_mem_footprint (s := st'.S.flat) hk'.1.1.2 _ v.2.1 (Nat.lt_succ_self _) (Nat.lt_of_lt_of_le h₁.usable.lt he.len)
-      exact ⟨l, hl, by rw [hL']; exact hc' l hl⟩
-    · exact (foreign_leaf hk hk' hs hcf (Ne.symm hac) (by rw [hL]; exact hc l hl) (by rw [hL']; exact hc' l (by rw [hr]; exact hl)) (h₄ l hl).1).2.2
+    obtain ⟨g₁, g₂, g₃, g₄, g₅⟩ := value_foreign hk hk' hL hL' hs hac hcf hf hC.frame h₁ h₂ nofun h₃ h₄
+    exact ⟨⟨g₁, ⟨b, g₂⟩, g₃, g₄⟩, g₅⟩
   have hlt : ∀ v ∈ vs, v.2.1 < st.S.P.length := fun v hv => (h.values v hv).1.usable.lt
   refine ⟨⟨hL', (top_same (foreign_stack hk hs (Ne.symm hac) (List.ne_nil_of_mem hf)) hf).trans h.top, hC, fun p hp => ?_, fun v hv => (key v hv).1, fun v hv => ?_, ?_⟩, fun v hv => (key v hv).2⟩
   · rcases h.yields p hp with ⟨x, hx, h₁, h₂⟩ | ⟨x, hx, h₁, ⟨b, hb, h₂, h₃⟩, h₄⟩
     · refine .inl ⟨x, hx, h₁, fun v hv l hl => ?_⟩
       rw [hreg (h.casting.yields x hx).place] at hl
       rw [(key v hv).2.1]; exact h₂ v hv l hl
-    · refine .inr ⟨x, hx, h₁, ⟨b, hb, fun z hz => ?_, swayed_foreign hk hk' hs hac h₃ hf fun r hr z hz => ?_⟩, fun v hv l hl => ?_⟩
-      · obtain ⟨_, ⟨y, hy, ya, -⟩, -⟩ := (h.casting.acquired x hx).held
-        obtain ⟨_, ⟨y', hy', ya', -⟩, -⟩ := (hC.acquired x hx).held
-        rw [h₁] at hy hy'
-        cases hz.symm.trans hy'
-        have hb' : st'.S.flat.Active b := by
-          obtain ⟨u, hu, ua, -⟩ := (swayed_foreign hk hk' hs hac h₃ hf fun r hr z hz => by
-            cases List.mem_singleton.1 hr
-            obtain ⟨_, ⟨y, hy, -, -, yh, -⟩, -⟩ := (h.casting.acquired x hx).held
-            rw [h₁] at hy; cases hz.symm.trans hy; exact yh).get
-          exact ⟨u, hu, ua⟩
-        rw [succ_origin hk hk' hs hy hz ya']
-        have hanc : st.S.flat.ancs p = b :: st.S.flat.ancs b := by
-          have ho := h₂ y hy
-          have hlt' : b < p := hk.1.1.2.origins p y b hy ho
-          exact chain_cons (by simp [S3.org, show st.S.flat.A[p]? = some y from hy, ho]) hlt'
-        rw [hanc, List.find?_cons, show decide (st'.S.flat.Active b) = true from decide_eq_true hb']
-      · cases List.mem_singleton.1 hr
-        obtain ⟨_, ⟨y, hy, -, -, yh, -⟩, -⟩ := (h.casting.acquired x hx).held
-        rw [h₁] at hy; cases hz.symm.trans hy; exact yh
-      · rw [hreg (h.casting.acquired x hx).place] at hl
-        rw [(key v hv).2.1]; exact h₄ v hv l hl
-  · have base : ∀ {T : SC}, KInvCA T → T.stk c ≠ [] → WF3 (spawnCreate T c (s.at T.P.length)).flat := fun {T} hT hl =>
-      (underway_start (vs := []) hT hl (hB.locals _) nofun .nil).kernel.1.1.2
-    have hR := frame_renames (a := c) (s := s) he (base hk (List.ne_nil_of_mem hf)) (base hk' (List.ne_nil_of_mem hC.frame))
-    have hp := hlt v hv
-    have hlen : (spawnCreate st.S c (s.at st.S.P.length)).P.length = st.S.P.length + s.length := by
-      show (shapeP st.S.P _ (s.at st.S.P.length).toShape).length = _
-      simp [shapeP, LocalShape.toShape, UnitShape.at]
-    have hq : v.2.2 < s.length := by
-      have := List.mem_range.1 (List.mem_filter.1 (hB.roots 0 v hv)).1
-      simpa [LocalShape.toShape, UnitShape.at] using this
-    have := hR.sameShape (fun h => ((base hk' (List.ne_nil_of_mem hC.frame)).parent_lt h).1) (by rw [hlen]; omega) (by rw [hlen]; omega) (h.shapes v hv)
-    rwa [shifted_old hp, shifted_new] at this
+    · obtain ⟨g₁, g₂⟩ := origin_foreign hk hk' hs hac hf (h.casting.acquired x hx) (hC.acquired x hx) (by rw [h₁]; exact h₂) (by rw [h₁]; exact h₃)
+      rw [h₁] at g₁ g₂
+      refine .inr ⟨x, hx, h₁, ⟨b, hb, g₁, g₂⟩, fun v hv l hl => ?_⟩
+      rw [hreg (h.casting.acquired x hx).place] at hl
+      rw [(key v hv).2.1]; exact h₄ v hv l hl
+  · exact shapes_step hk hk' hs (List.ne_nil_of_mem hf) (List.ne_nil_of_mem hC.frame) hB hv (hlt v hv) (h.shapes v hv)
   · exact h.apart.imp_of_mem fun {v w} hv hw h' ⟨l, h₁, h₂⟩ => h' ⟨l, by have : l ∈ region st'.S w.2.1 := h₁; rwa [(key w hw).2.1] at this, by have : l ∈ region st'.S v.2.1 := h₂; rwa [(key v hv).2.1] at this⟩
 
 /-- **The creation is legal where the creator is ready** (B7.3, step 4; B7.4; S2 C4, C5). -/
