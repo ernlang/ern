@@ -12,7 +12,7 @@ namespace Ern.Corpus.ControlFlow.Paths
 
 open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
 
-/-- A readable form of the operations: those of one context (`Event`), and those of the concurrency (S2 C4, C5, C7, C8, C13, C16–C18, C37–C40). -/
+/-- A readable form of the operations: those of one context (`Event`), the O2, and those of the concurrency (S2 C4, C5, C7, C8, C13, C16–C18, C37–C40). -/
 inductive Stride where
   | did (e : Event)
   | launch (d : Nat) (ps : List Nat) (vs : List (Nat × Nat))
@@ -24,6 +24,7 @@ inductive Stride where
   | acquire (p : Nat)
   | unlock (p g : Nat)
   | recover (p : Nat)
+  | split (a : Nat) (rs : List (List Nat))
 deriving DecidableEq, Repr
 
 section
@@ -39,6 +40,7 @@ def strideOf (S : SC) (d : Demand (capΘ at4 sat ends)) (o : Obs) : Stride := ma
   | .mutex (.acquire m _) => .acquire m.2
   | .mutex (.unlock m g) => .unlock m.2 g.1
   | .mutex (.recover m) => .recover m.2
+  | .split a _ rs => .split a rs
   | d => .did (eventOf d o)
 
 /-- The operations of a history, in order, each with its context: the values and the pure operations are left out. -/

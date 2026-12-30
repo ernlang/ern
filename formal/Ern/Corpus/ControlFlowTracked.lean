@@ -66,6 +66,44 @@ structure Branch where
   regs : List (List (Nat × Names)) := []
   fog : List Nat := []
 
+instance : Force LVal where
+  force v k := match v with
+    | .data l => force l fun l => k (.data l)
+    | .desig a q => force a fun a => force q fun q => k (.desig a q)
+    | .desigs l => force (l.map (·.1)) fun as => force (l.map (·.2)) fun qs => k (if as.zip qs = l then .desigs (as.zip qs) else .desigs l)
+  eq v _ := by
+    cases v with
+    | desigs l =>
+      simp only [Force.eq]
+      split
+      · rename_i h; rw [h]
+      · rfl
+    | _ => simp [Force.eq]
+
+/-- A pair in evaluated form. -/
+instance {A B : Type} [Force A] [Force B] : Force (A × B) where
+  force x k := match x with
+    | ⟨a, b⟩ => force a fun a => force b fun b => k ⟨a, b⟩
+  eq x _ := by cases x; simp [Force.eq]
+
+/-- The data in evaluated form: the pattern, the contents, the bindings and the created contexts. -/
+instance : Force Branch where
+  force c k := match c with
+    | ⟨⟨⟨ext, A, P, I, D, dead, solo⟩, V, env, kids⟩, regs, fog⟩ => force ext fun ext => force A fun A => force P fun P => force I fun I => force D fun D => force dead fun dead => force solo fun solo => force V fun V => force env fun env => force regs fun regs => force fog fun fog =>
+      k ⟨⟨⟨ext, A, P, I, D, dead, solo⟩, V, env, kids⟩, regs, fog⟩
+  eq c _ := by
+    obtain ⟨⟨⟨ext, A, P, I, D, dead, solo⟩, V, env, kids⟩, regs, fog⟩ := c
+    simp only [Force.eq]
+
+/-- The data at each exit in evaluated form; the exits stay as they are. -/
+def settle {β : Type} : List (Option Way × Branch) → (List (Option Way × Branch) → β) → β
+  | [], k => k []
+  | (w, c) :: O, k => force c fun c => settle O fun O => k ((w, c) :: O)
+
+theorem settle_eq {β : Type} : ∀ (O : List (Option Way × Branch)) (k : List (Option Way × Branch) → β), settle O k = k O
+  | [], _ => rfl
+  | (_, _) :: O, _ => by simp only [settle, Force.eq, settle_eq O]
+
 /-- The data at the exit `w`. -/
 def leaving (O : List (Option Way × Branch)) (w : Option Way) : List Branch := (O.filter fun x => decide (x.1 = w)).map (·.2)
 
@@ -175,7 +213,7 @@ def Loom.exec (G : Loom Φ) : Nat → Bool → Plan (Θo Φ) Empty → List Bran
   | n + 1, o, p, Cs => match p with
     | .skip => some (Cs.map (none, ·))
     | .op h x .skip .skip => (eachOne (G.pose · h x) Cs).map (·.map (none, ·))
-    | .seq p q => (G.exec n o p Cs).bind fun O => (G.exec n o q (leaving O none)).map (O.filter (·.1.isSome) ++ ·)
+    | .seq p q => (G.exec n o p Cs).bind fun O => settle O fun O => (G.exec n o q (leaving O none)).map (O.filter (·.1.isSome) ++ ·)
     | .cond t p q => if Opd.All (inside G.n) t = true then (eachOne (·.test t) Cs).bind fun _ =>
         (G.exec n o p (Cs.filter fun c => (c.test t).any (true ∈ ·))).bind fun O => (G.exec n o q (Cs.filter fun c => (c.test t).any (false ∈ ·))).map (O ++ ·) else none
     | .block ℓ none p => (G.exec n o p Cs).map (·.map fun x => (if (x.1.map Way.target) = some ℓ then none else x.1, x.2))
@@ -216,6 +254,19 @@ def Loom.Lists (G : Loom Φ) : Plan (Θo Φ) Empty → Prop
 
 /-- The same, for the plan and for the bodies of the table, which have the forms of this tool. -/
 def Loom.Drawn (G : Loom Φ) (p : Plan (Θo Φ) Empty) : Prop := G.Lists p ∧ ∀ e ∈ G.acts, G.Lists e.2 ∧ (G.simple (·.isNone) e.2 = true ∧ e.1.region.unit = none)
+
+/-- The deferred actions of the plan, in their order. -/
+def deferred : Plan (Θo Φ) Empty → List (ActDecl × Plan (Θo Φ) Empty)
+  | .op _ _ p q | .seq p q | .cond _ p q | .edge _ p q => deferred p ++ deferred q
+  | .loop p | .block _ _ p | .scope _ p => deferred p
+  | .register a p => [(a, p)]
+  | _ => []
+
+theorem Loom.lists_of {G : Loom Φ} : ∀ {p : Plan (Θo Φ) Empty}, (∀ e ∈ deferred p, G.entry e.1.site = some e) → G.Lists p
+  | .op _ _ _ _, h | .seq _ _, h | .cond _ _ _, h | .edge _ _ _, h => ⟨lists_of fun e he => h e (List.mem_append_left _ he), lists_of fun e he => h e (List.mem_append_right _ he)⟩
+  | .loop p, h | .block _ _ p, h | .scope _ p, h => lists_of (p := p) h
+  | .register _ _, h => h _ (.head _)
+  | .skip, _ | .trap, _ | .exit _ _, _ | .intro _ _, _ | .call _, _ | .launch _ _, _ => trivial
 
 theorem Loom.Lists.atEdge {G : Loom Φ} {v : Option Way} : ∀ {p : Plan (Θo Φ) Empty}, G.Lists p → G.Lists (p.atEdge v)
   | .op _ _ _ _, ⟨h₁, h₂⟩ | .seq _ _, ⟨h₁, h₂⟩ | .cond _ _ _, ⟨h₁, h₂⟩ => ⟨h₁.atEdge, h₂.atEdge⟩
@@ -602,6 +653,7 @@ theorem Loom.exec_sound (hN : ∀ e ∈ G.acts, G.Lists e.2 ∧ (G.simple (·.is
       exact .op (Loom.poses_sound h₁ fun _ hR => normal hR) (Loom.poses_minds h₁)
     | seq p q =>
       obtain ⟨O₁, h₁, h₂⟩ := Option.bind_eq_some_iff.1 h
+      rw [settle_eq] at h₂
       obtain ⟨O₂, h₃, e⟩ := Option.map_eq_some_iff.1 h₂
       cases e
       refine .seq (Loom.exec_sound hN n ho hl.1 h₁) ((Loom.exec_sound hN n ho hl.2 h₃).mono (fun _ _ _ _ h => h) fun w as l pt _ => G.facts_mono fun R hR => mem_leaving.2 (List.mem_append_right _ (mem_leaving.1 hR))) fun w as l pt _ => G.facts_mono fun R hR => ?_

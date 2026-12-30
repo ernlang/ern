@@ -85,8 +85,8 @@ instance decEngagedFindsSite (R : Pass) (t : Entering) (k : Nat) : Decidable (kd
 
 /-- **The operands `t` are those of the contract, and its roles, places and codes are found on them.** -/
 def finds (R : Pass) (t : Entering) : Prop := (kd.K.t.on kd.sense = t.bare kd.K.sig ∧ lowEntering kd.K.q.A.length kd.K.q.P.length kd.K.t) ∧ (∀ i < kd.K.q.A.length, kd.findsAuth R t i) ∧ (∀ k < kd.K.q.P.length, kd.findsSite R t k) ∧
-  (∀ e ∈ kd.K.codes, e.2 < kd.K.q.P.length ∧ (kd.iq.getD e.2 0 < R.p.P.length ∧ isLeaf R.p.P (kd.iq.getD e.2 0)) ∧ ∀ E ∈ endings R.kids.length, R.content E (kd.iq.getD e.2 0) = some (kd.code e.1)) ∧ (∀ e ∈ kd.K.codes, 50 ≤ e.1) ∧ (∀ e ∈ kd.codes, ((kd.K.codes.lookup e.1).isSome = true ∨ ∃ g ∈ kd.K.gifts, g.2 = e.1) ∧ e.2 ≠ 49) ∧
-  ∀ g ∈ kd.K.gifts, ∃ d ∈ t.names g.1, (d.2 < R.p.P.length ∧ isLeaf R.p.P d.2) ∧ ∀ E ∈ endings R.kids.length, R.content E d.2 = some (kd.code g.2)
+  (∀ e ∈ kd.K.codes, e.2 < kd.K.q.P.length ∧ (kd.iq.getD e.2 0 < R.p.P.length ∧ isLeaf R.p.P (kd.iq.getD e.2 0)) ∧ ∀ E ∈ R.endings, R.content E (kd.iq.getD e.2 0) = some (kd.code e.1)) ∧ (∀ e ∈ kd.K.codes, 50 ≤ e.1) ∧ (∀ e ∈ kd.codes, ((kd.K.codes.lookup e.1).isSome = true ∨ ∃ g ∈ kd.K.gifts, g.2 = e.1) ∧ e.2 ≠ 49) ∧
+  ∀ g ∈ kd.K.gifts, ∃ d ∈ t.names g.1, (d.2 < R.p.P.length ∧ isLeaf R.p.P d.2) ∧ ∀ E ∈ R.endings, R.content E d.2 = some (kd.code g.2)
 
 instance decEngagedFinds (R : Pass) (t : Entering) : Decidable (kd.finds R t) := by unfold finds; infer_instance
 
@@ -98,13 +98,13 @@ def fillsAt (R : Pass) (E : Nat → Bool) (k : Nat) : Prop := match kd.K.V.getD 
 instance decEngagedFillsAt (R : Pass) (E : Nat → Bool) (k : Nat) : Decidable (kd.fillsAt R E k) := by unfold fillsAt; split <;> infer_instance
 
 /-- **The precondition of the contract holds** (B7.3), on the places and the contents of the creator. -/
-def offers (R : Pass) : Prop := (∀ k < kd.K.q.P.length, kd.iq.getD k 0 < R.p.P.length ∧ (R.p.s.pframe (kd.iq.getD k 0) ≠ some 1 ∨ OptP (R.p.P[kd.iq.getD k 0]?) (fun z => z.owner = .frame 1) False) ∧ ∀ E ∈ endings R.kids.length, kd.fillsAt R E k) ∧
+def offers (R : Pass) : Prop := (∀ k < kd.K.q.P.length, kd.iq.getD k 0 < R.p.P.length ∧ (R.p.s.pframe (kd.iq.getD k 0) ≠ some 1 ∨ OptP (R.p.P[kd.iq.getD k 0]?) (fun z => z.owner = .frame 1) False) ∧ ∀ E ∈ R.endings, kd.fillsAt R E k) ∧
   (∀ j < kd.K.q.A.length, kd.ia.getD j 0 < R.p.A.length ∧ ∀ o < kd.K.q.ext, kd.K.q.ext ≤ j → kd.ia.getD o 0 < kd.ia.getD j 0)
 
 instance decEngagedOffers (R : Pass) : Decidable (kd.offers R) := by unfold offers; infer_instance
 
 /-- The need `n` of the contract is satisfied by a yielded role (B7.2.2). -/
-def serves (R : Pass) (n : Nat × Mode) : Prop := n.1 < kd.K.q.P.length ∧ ∃ i ∈ kd.received, OptP (R.p.A[i]?) (fun y => n.2.le y.mode) False ∧ ∀ E ∈ endings R.kids.length, Access.Allows (effective (R.p.quit E).s i (kd.iq.getD n.1 0)) n.2
+def serves (R : Pass) (n : Nat × Mode) : Prop := n.1 < kd.K.q.P.length ∧ ∃ i ∈ kd.received, OptP (R.p.A[i]?) (fun y => n.2.le y.mode) False ∧ ∀ E ∈ R.endings, Access.Allows (effective (R.p.quit E).s i (kd.iq.getD n.1 0)) n.2
 
 instance decEngagedServes (R : Pass) (n : Nat × Mode) : Decidable (kd.serves R n) := by unfold serves; infer_instance
 
@@ -121,19 +121,19 @@ instance decEngagedRoots (p : Pat) (k : Nat) : Decidable (p.roots k) := by
 
 /-- A launch without value (B4.4.1; B7.4): the yields are bound as the signature asks, and the contract receives whole storages. -/
 def plain (R : Pass) (t : Entering) : Prop := (t.Fits kd.K.sig ∧ t.ceded kd.K.sig = kd.received ∧ t.dest = none ∧ ∀ q ∈ kd.K.sig.params, q.mode.byValue = false) ∧ (∀ a ∈ t.ceded kd.K.sig, ∃ b ∈ t.bindings kd.K.sig, b.auth = a) ∧
-  (∀ E ∈ endings R.kids.length, ∀ b ∈ t.bindings kd.K.sig, (R.p.quit E).binds b) ∧ ∀ k < kd.K.q.P.length, parentOf kd.K.q.P k = none → R.p.roots (kd.iq.getD k 0)
+  (∀ E ∈ R.endings, ∀ b ∈ t.bindings kd.K.sig, (R.p.quit E).binds b) ∧ ∀ k < kd.K.q.P.length, parentOf kd.K.q.P k = none → R.p.roots (kd.iq.getD k 0)
 
 instance decEngagedPlain (R : Pass) (t : Entering) : Decidable (kd.plain R t) := by unfold plain; infer_instance
 
 /-- A launch with values (B7.3–5; S2 C5): each one is a leaf that can be transferred, apart from what is yielded, and the contract gives a code to its content. -/
-def laden (R : Pass) (t : Entering) : Prop := (∀ E ∈ endings R.kids.length, (∀ i ∈ kd.received, (R.p.quit E).clears kd.received (t.loads kd.K.sig) i) ∧ ∀ k ∈ t.loads kd.K.sig, (R.p.quit E).frees k) ∧
+def laden (R : Pass) (t : Entering) : Prop := (∀ E ∈ R.endings, (∀ i ∈ kd.received, (R.p.quit E).clears kd.received (t.loads kd.K.sig) i) ∧ ∀ k ∈ t.loads kd.K.sig, (R.p.quit E).frees k) ∧
   ((t.loads kd.K.sig).Nodup ∧ ∀ k ∈ t.loads kd.K.sig, (∀ j < kd.K.q.P.length, kd.iq.getD j 0 ≠ k) ∧ ∀ kd' ∈ R.kids, kd'.spares k) ∧ (∀ i < kd.K.sig.params.length, kd.K.sig.valued i = true → ∃ g ∈ kd.K.gifts, g.1 = i) ∧ ∀ q ∈ kd.K.sig.params, q.mode.byValue = true → q.shape = [(none, 0)]
 
 instance decEngagedLaden (R : Pass) (t : Entering) : Decidable (kd.laden R t) := by unfold laden; infer_instance
 
 /-- **The yields and the transfers are those of the signature, the creation is legal, and the entry needs are satisfied** (B4.4.1; B7.2.2; B7.4; S2 C4, C5). -/
 def lends (R : Pass) (t : Entering) : Prop := (t.Boards kd.K.sig ∧ kd.received = t.lent kd.K.sig) ∧ (∀ i ∈ kd.received, R.p.holds i ∧ ∃ j < kd.K.q.A.length, kd.ia.getD j 0 = i ∧ kd.K.q.hides j) ∧
-  (∀ E ∈ endings R.kids.length, (R.p.quit E).cedes kd.K.q kd.received kd.ia kd.iq) ∧ (∀ n ∈ kd.K.needs, kd.serves R n) ∧ ((∀ k ∈ kd.K.eff, k < kd.K.q.P.length) ∧ ∀ k ∈ kd.reach, R.V.getD k none ≠ some 49) ∧ (kd.plain R t ∨ kd.laden R t)
+  (∀ E ∈ R.endings, (R.p.quit E).cedes kd.K.q kd.received kd.ia kd.iq) ∧ (∀ n ∈ kd.K.needs, kd.serves R n) ∧ ((∀ k ∈ kd.K.eff, k < kd.K.q.P.length) ∧ ∀ k ∈ kd.reach, R.V.getD k none ≠ some 49) ∧ (kd.plain R t ∨ kd.laden R t)
 
 instance decEngagedLends (R : Pass) (t : Entering) : Decidable (kd.lends R t) := by unfold lends; infer_instance
 
@@ -150,7 +150,7 @@ def _root_.Ern.ControlFlow.Entering.freights (t : Entering) (g : Sig) : List (Na
 
 /-- **The launch respects the reserved roles `ds`** (B4.6.2; B5.9.1): none of them is yielded, and the frame exercises another authority, which it holds itself, on each source. -/
 def Kid.heeds (kd : Kid) (R : Pass) (t : Entering) (ds : List Nat) : Prop := ∀ x ∈ ds, x ∉ kd.received ∧ ∀ v ∈ t.freights kd.K.sig, v.1 ≠ x ∧ (v.2 < R.p.P.length ∧ isLeaf R.p.P v.2) ∧
-  ∀ E ∈ endings R.kids.length, (R.p.quit E).holds v.1 ∧ OptP ((R.p.quit E).A[v.1]?) (fun y => y.mode = .modify) False ∧ effective (R.p.quit E).s v.1 v.2 = some .modify
+  ∀ E ∈ R.endings, (R.p.quit E).holds v.1 ∧ OptP ((R.p.quit E).A[v.1]?) (fun y => y.mode = .modify) False ∧ effective (R.p.quit E).s v.1 v.2 = some .modify
 
 instance decEngagedHeeds (kd : Kid) (R : Pass) (t : Entering) (ds : List Nat) : Decidable (kd.heeds R t ds) := by unfold Kid.heeds; infer_instance
 
@@ -261,7 +261,7 @@ theorem Kid.finds.agree (hf : kd.finds R t) (h : Stands G U r R E α pt) (hν : 
           have hgv : g.2 = v := by simpa using List.find?_some hg
           obtain ⟨d, hd, ⟨g₂, g₃⟩, g₄⟩ := hgf g (List.mem_of_find?_eq_some hg)
           have hco := h.contents _ g₂ g₃
-          rw [Pass.fills_at g₂, g₄ E (mem_endings h.few)] at hco
+          rw [Pass.fills_at g₂, g₄ E (h.ending)] at hco
           show (pt.st.V ((t.on ⟨α, r.q, r.v⟩).named g.1).2).getD 0 = _
           rw [named_of, names_on', Option.mem_def.1 hd]
           show (pt.st.V (r.q d.2)).getD 0 = _
@@ -278,7 +278,7 @@ theorem Kid.finds.agree (hf : kd.finds R t) (h : Stands G U r R E α pt) (hν : 
       | some k =>
         obtain ⟨g₁, ⟨g₂, g₃⟩, g₄⟩ := hc (v, k) (mem_of_lookup hl)
         have hco := h.contents _ g₂ g₃
-        rw [Pass.fills_at g₂, g₄ E (mem_endings h.few)] at hco
+        rw [Pass.fills_at g₂, g₄ E (h.ending)] at hco
         show (pt.st.V ((kd.K.sense (t.on ⟨α, r.q, r.v⟩) pt.st).q k)).getD 0 = _
         rw [hQ k g₁, show pt.st.V (r.q (kd.iq.getD k 0)) = _ from hco]
         show r.v (kd.code v) = _
@@ -380,7 +380,7 @@ theorem Kid.lends.check (hl : kd.lends R t) (h : Stands G U r R E α pt) : Enter
   obtain ⟨-, l₃, l₄, -, -, hp⟩ := hl
   have hH := h.among.here
   have hk := hH.kernel
-  have hE := mem_endings h.few
+  have hE := h.ending
   rcases hp with ⟨⟨hfit, l₁, l₅, l₆⟩, hced, hb, hrt⟩ | ⟨hc, -⟩
   · have hck := (hH.admits (q := kd.K.q) (ia := kd.ia) (iq := kd.iq) (ν := r.v) hfit (hb E hE) hced (fun d hd => by rw [l₅] at hd; cases hd) (fun d hd => by rw [l₅] at hd; cases hd) (by rw [l₁]; exact l₄ E hE)
       (fun a ha => by rw [l₁] at ha; obtain ⟨j, -, e, hj⟩ := (l₃ a ha).2; exact ⟨j, e, hj⟩) (fun _ k hk₀ hp => by
@@ -402,7 +402,7 @@ theorem Kid.lends.check (hl : kd.lends R t) (h : Stands G U r R E α pt) : Enter
 theorem Kid.lends.sources (hl : kd.lends R t) (h : Stands G U r R E α pt) : (∀ k ∈ t.loads kd.K.sig, Loose pt.st.S (r.q k) ∧ k < R.p.P.length ∧ (∀ j < kd.K.q.P.length, kd.iq.getD j 0 ≠ k) ∧ (∀ kd' ∈ R.kids, kd'.spares k) ∧ pt.st.S.flat.pframe (r.q k) = some (pt.st.S.view U.ctx).top) ∧ ((t.loads kd.K.sig).map r.q).Nodup := by
   obtain ⟨-, -, -, -, -, hp⟩ := hl
   have hH := h.among.here
-  have hE := mem_endings h.few
+  have hE := h.ending
   rcases hp with ⟨⟨-, -, -, l₆⟩, -⟩ | ⟨hc, ⟨hn, hap⟩, -⟩
   · have : t.loads kd.K.sig = [] := List.filterMap_eq_nil_iff.2 fun v _ => ite_eq_right (by
       unfold Sig.valued
@@ -424,7 +424,7 @@ theorem Kid.offers.enlisted (hf : kd.finds R t) (ho : kd.offers R) (hl : kd.lend
   obtain ⟨hsrc, hsn⟩ := hl.sources h
   obtain ⟨⟨l₁, l₂⟩, l₃, l₄, -, -, hp⟩ := hl
   have hH := h.among.here
-  have hE := mem_endings h.few
+  have hE := h.ending
   have hlent : (t.on ⟨α, r.q, r.v⟩).lent kd.K.flat.sig = kd.received.map α := by show (t.on ⟨α, r.q, r.v⟩).lent kd.K.sig = _; rw [lent_on, ← l₂]
   obtain ⟨hcd, hgf⟩ := hf.2.2.2.2.2
   refine ⟨sT, boards_on l₁, by rw [hlent]; exact hck, ⟨fun y hy => ?_, by rw [loads_on]; exact hsn, fun i hi => ?_⟩, ?_, hH.live, fun a ha y hy => ?_, fun k hk hlf => ?_, fun v => ?_, ⟨hH.stored.1, hH.stored.2, hH.lib, hva⟩, ⟨fun _ _ => ⟨nofun, nofun⟩, nofun⟩, ⟨hH.pinned.1, hH.known⟩, fun k hk => ?_, fun o ho i hi => ?_, h.among.clean, fun e he => (by
@@ -529,7 +529,7 @@ theorem Kid.lends.legal (hl : kd.lends R t) (h : Stands G U r R E α pt) {F : Fu
   obtain ⟨⟨l₁, l₂⟩, -, -, -, -, hp⟩ := hl
   have hH := h.among.here
   have hk := hH.kernel
-  have hE := mem_endings h.few
+  have hE := h.ending
   refine ⟨by unfold Func.departs; rw [hs, lent_on, ← l₂], ?_⟩
   rcases hp with ⟨⟨-, -, -, l₆⟩, -⟩ | ⟨hc, -, -, hsh⟩
   · rw [moves_none (by rw [hs]; exact l₆)]
@@ -635,7 +635,7 @@ theorem Kid.lends.lending {C : Crew (Θo Φ) Empty} (hl : kd.lends R t) (hfi : k
   obtain ⟨⟨l₁, l₂⟩, l₃, l₄, l₇, -, hp⟩ := hl
   have hH := h.among.here
   have hk : KInvCA s.S := hH.kernel
-  have hE := mem_endings h.few
+  have hE := h.ending
   obtain ⟨B, hB⟩ : ∃ B, s.S.stk U.ctx = (s.S.view U.ctx).top :: B := running_stack hk hH.live
   have hstk : s.S.stk U.ctx ≠ [] := by rw [hB]; nofun
   obtain ⟨F₀, -, -, -⟩ := spawn_facts (st := s.over V) hk hstk hs₀
@@ -710,7 +710,7 @@ theorem Loom.send_sound {m : Mach} {hT : Tends W G U r} {R' : Pass} {cl : Call} 
         obtain ⟨hcnt, hc0⟩ := hst.count hG
         have hcnt : pt.st.S.C.length = 1 + R.kids.length := hcnt
         have hEn : E R.kids.length = false := hst.few _ (Nat.le_refl _)
-        have hE := mem_endings hst.few
+        have hE := hst.ending
         obtain ⟨-, sQ, sV, -⟩ := hfi.agree hst hν
         have sQ : ∀ k < K.q.P.length, (K.sense (t.on ⟨α, r.q, r.v⟩) (pt.st.over V)).q k = r.q ((H.kid K).iq.getD k 0) := sQ
         have sV : ∀ v, (K.sense (t.on ⟨α, r.q, r.v⟩) (pt.st.over V)).v v = r.v ((H.kid K).code v) := sV
@@ -886,7 +886,7 @@ theorem Loom.send_heeds {hT : Tends W G U r} {R' : Pass} {cl : Call} {x : Option
         obtain ⟨h₁, h₂⟩ := hhd d hdg
         obtain ⟨-, E, α, V, -, -, hst⟩ := hp
         have hH := hst.among.here
-        have hE := mem_endings hst.few
+        have hE := hst.ending
         have hα := hst.lits.1 d (hT.dest.2 d hdg)
         have hdl : d < R.p.A.length := Nat.lt_of_lt_of_le (hT.dest.2 d hdg) hst.lits.2
         have hb : (onCall (LVal.on r) cl).bound pt.env = some (t.on ⟨α, r.q, r.v⟩) := by rw [call_agree (fun v hv => (on_agree hst.lits.1 hv).symm) hcl, bound_on hst.env, ht]; rfl
@@ -953,7 +953,7 @@ def Loom.await (G : Loom Φ) (R : Pass) (o : Opd) : Option Pass :=
   if G.sent = false ∧ Opd.All (inside G.n) o = true then
     match (o.eval (look R.env)).bind LVal.one? with
     | some (j + 1) => (R.kids[j]?).bind fun kd =>
-        if j + 1 < 49 ∧ (∀ E ∈ endings R.kids.length, E j = true → (R.awaited j kd).p.quit E = R.p.quit E ∧ (R.awaited j kd).fills E = R.fills E) ∧ G.settled (R.awaited j kd) then some (R.awaited j kd) else none
+        if j + 1 < 49 ∧ (∀ E ∈ R.endings, E j = true → (R.awaited j kd).p.quit E = R.p.quit E ∧ (R.awaited j kd).fills E = R.fills E) ∧ G.settled (R.awaited j kd) then some (R.awaited j kd) else none
     | _ => none
   else none
 
@@ -1024,7 +1024,7 @@ theorem Loom.await_sound {m : Mach} {hT : Tends W G U r} {R' : Pass} {o : Opd} (
         subst hst'
         obtain ⟨u, hu⟩ := hst.kids j kd hkd
         have hEj : E j = true := hu.ended.2 hd
-        obtain ⟨e₁, e₂⟩ := hsame E (mem_endings hst.few) hEj
+        obtain ⟨e₁, e₂⟩ := hsame E (hst.ending) hEj
         obtain ⟨p₁, p₂⟩ := hT.plain hG
         refine ⟨by rw [hw], hT.owed ho ⟨⟨w, hs⟩, hk, by rw [p₁, p₂]; exact Aside.still rfl rfl rfl, trivial, live_iff_life.1 hlv, hst.home hset hT, hst.lone, hst.among.clean, hst.grown.1, hH.known, fun e => by rw [hG] at e; cases e⟩, hset', E, α, V, hsa, hV, ?_⟩
         rw [hw]

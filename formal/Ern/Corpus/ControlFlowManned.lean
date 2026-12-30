@@ -214,8 +214,20 @@ def Front.woven (E : Front) : Pass where
 /-- The start of the program, for the ordinary contracts: its statics, its contents, and the frame of its entry. -/
 def _root_.Ern.ControlFlow.Program.plain {Φ : List Nat} (P : Program (Θo Φ) Empty) : Program Θf Empty := { statics := P.statics, initV := P.initV, params := P.params, locals := P.locals, entryEnv := P.entryEnv, entry := .skip }
 
+/-- The sums of small literals, which the entry can compute (B1.4.6). -/
+def plainSums : List (Nat × Nat × Nat) := (List.range 25).flatMap fun a => (List.range 24).map fun b => (a, b, a + b)
+
+theorem plain_sums {ν : Nat → Nat} (h : Reads ν) : ∀ t ∈ plainSums, ν t.2.2 = ν t.1 + ν t.2.1 ∧ ν t.2.2 < 49 := fun t ht => by
+  obtain ⟨a, ha, ht⟩ := List.mem_flatMap.1 ht
+  obtain ⟨b, hb, rfl⟩ := List.mem_map.1 ht
+  have ha := List.mem_range.1 ha
+  have hb := List.mem_range.1 hb
+  show ν (a + b) = ν a + ν b ∧ ν (a + b) < 49
+  rw [h.lit (by omega), h.lit (by omega), h.lit (by omega)]; exact ⟨rfl, by omega⟩
+
 /-- What is fixed for the entry. -/
 def Front.loom (E : Front) (ts : Roll) (acts : List (ActDecl × Plan (Θo Φ) Empty) := []) : Loom Φ where
+  K := { sums := plainSums }
   n := (tops E.shape).length
   errands := hired ts
   hints := E.sheet.hints
@@ -223,7 +235,7 @@ def Front.loom (E : Front) (ts : Roll) (acts : List (ActDecl × Plan (Θo Φ) Em
   flags := Φ
 
 /-- The conditions of the O7 of the entry (B7.9; B7.13): whichever created contexts have ended, it has yielded nothing any more, and no content of its frame owes its end. -/
-def Pass.closes (R : Pass) : Prop := ∀ E ∈ endings R.kids.length, (R.p.quit E).ending ∧ ∀ k < R.p.P.length, R.p.s.pframe k = some 1 → R.content E k ≠ some 49
+def Pass.closes (R : Pass) : Prop := ∀ E ∈ R.endings, (R.p.quit E).ending ∧ ∀ k < R.p.P.length, R.p.s.pframe k = some 1 → R.content E k ≠ some 49
 
 instance Pass.decCloses (R : Pass) : Decidable R.closes := by unfold Pass.closes; infer_instance
 
@@ -253,10 +265,10 @@ def entryGround (ts : Roll) (ρ : Roster) (P : Program (Θo Φ) Empty) : Ground 
 theorem Aside.empty {a : Nat} {s s' : Shared} {L Y : List Nat} (h : Aside a L Y s s') (hL : L = []) (hY : Y = []) : Aside a [] [] s s' := by subst hL; subst hY; exact h
 
 /-- Data of a creator that has these functions fit the terms of the entry, if the interpretation of the roles is the identity. -/
-theorem entry_tends {G : Loom Φ} {r : Sense} (hr : ((∀ i, r.a i = i) ∧ ∀ i, r.q i = i) ∧ Reads r.v) (hG : G.K = {} ∧ G.sent = false ∧ G.L = [] ∧ G.Y = [] ∧ G.errands = hired ts ∧ (∀ x ∈ G.dest, x < G.n) ∧ G.flags = Φ) : Tends (entryWeave (Φ := Φ) ts m ρ G.dest) G (entryGround ts ρ P) r := by
+theorem entry_tends {G : Loom Φ} {r : Sense} (hr : ((∀ i, r.a i = i) ∧ ∀ i, r.q i = i) ∧ Reads r.v) (hG : ((∀ t ∈ G.K.sums, t ∈ plainSums) ∧ G.K.out = []) ∧ G.sent = false ∧ G.L = [] ∧ G.Y = [] ∧ G.errands = hired ts ∧ (∀ x ∈ G.dest, x < G.n) ∧ G.flags = Φ) : Tends (entryWeave (Φ := Φ) ts m ρ G.dest) G (entryGround ts ρ P) r := by
   obtain ⟨⟨hra, hrq⟩, hrv⟩ := hr
   obtain ⟨g₁, g₂, g₃, g₄, g₅, g₆, g₇⟩ := hG
-  refine ⟨rfl, by rw [g₁]; exact ⟨hrv, nofun, fun q i _ => by rw [hrq, hrq]⟩, by rw [g₁], by rw [g₄]; nofun, fun k => by rw [hrq, g₇], fun s s' h => ?_, fun _ => rfl, fun _ _ => Nat.zero_le _, fun h => absurd rfl h, ⟨rfl, rfl, fun f K h => by rw [g₅] at h; show (hired ts f).map _ = _; rw [h]; rfl⟩, fun _ _ _ => trivial, fun _ => ⟨g₃, g₄⟩, ⟨(List.map_congr_left fun x _ => hra x).trans (List.map_id' _) |>.symm, g₆⟩, fun {l d o s s'} hl ho => ?_⟩
+  refine ⟨rfl, ⟨hrv, fun t ht => plain_sums hrv t (g₁.1 t ht), fun q i _ => by rw [hrq, hrq]⟩, g₁.2, by rw [g₄]; nofun, fun k => by rw [hrq, g₇], fun s s' h => ?_, fun _ => rfl, fun _ _ => Nat.zero_le _, fun h => absurd rfl h, ⟨rfl, rfl, fun f K h => by rw [g₅] at h; show (hired ts f).map _ = _; rw [h]; rfl⟩, fun _ _ _ => trivial, fun _ => ⟨g₃, g₄⟩, ⟨(List.map_congr_left fun x _ => hra x).trans (List.map_id' _) |>.symm, g₆⟩, fun {l d o s s'} hl ho => ?_⟩
   · rw [g₂]
     rcases concert_step h with e | ⟨h₁, h₂, h₃, -⟩
     · exact .inl e
@@ -271,7 +283,7 @@ theorem entry_tends {G : Loom Φ} {r : Sense} (hr : ((∀ i, r.a i = i) ∧ ∀ 
     · cases (show (⟨.op _ (.core d) _ _ _, s, s'⟩ : Rec (Θo Φ) Empty) = ⟨.op _ (.core d') _ _ _, _, _⟩ from e); exact ho.orderly
 
 theorem Front.tends {E : Front} {acts : List (ActDecl × Plan (Θo Φ) Empty)} (hst : P.statics = []) : Tends (entryWeave (Φ := Φ) ts m ρ) (E.loom ts acts) (entryGround ts ρ P) (entrySense P.plain) :=
-  entry_tends (G := E.loom ts acts) ⟨entrySense_same hst, plainCodes_reads⟩ ⟨rfl, rfl, rfl, rfl, rfl, fun _ h => absurd h List.not_mem_nil, rfl⟩
+  entry_tends (G := E.loom ts acts) ⟨entrySense_same hst, plainCodes_reads⟩ ⟨⟨fun _ h => h, rfl⟩, rfl, rfl, rfl, rfl, fun _ h => absurd h List.not_mem_nil, rfl⟩
 
 /-- A pattern without external role is one beside other contexts. -/
 theorem Here.opened {p : Pat} {α π : Nat → Nat} {st : Shared} {c : Nat} (h : Here p α π st c) (hsolo : p.solo = true) (he : p.ext = 0) : Here { p with solo := false } α π st c := by
@@ -463,7 +475,7 @@ theorem Loom.quits {G : Loom Φ} {U : Ground Φ} {W : Weave (Θo Φ)} {r : Sense
     Legal 0 (.bootExit : Demand (Θo Φ)) pt.st ∧ ∀ o w st', Succ 0 (.bootExit : Demand (Θo Φ)) pt.st o w st' → Aside 0 [] [] pt.st st' := by
   obtain ⟨-, E₁, α, V, hsa, hV, hst⟩ := hp
   obtain ⟨h0, f, g, l', hf⟩ := hU
-  obtain ⟨c₁, c₂⟩ := hc E₁ (mem_endings hst.few)
+  obtain ⟨c₁, c₂⟩ := hc E₁ (hst.ending)
   have hstk : pt.st.S.stk 0 = f :: g :: l' := h0 ▸ hst.lone _ hf
   have hA := h0 ▸ hst.among
   have hd : ∀ k < R.p.P.length, R.p.s.pframe k = some 1 → isLeaf R.p.P k → V (r.q k) ≠ some 49 := fun k hk hp hlf e => by

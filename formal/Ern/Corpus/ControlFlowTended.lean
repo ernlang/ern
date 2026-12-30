@@ -28,9 +28,44 @@ structure Own {Φ : List Nat} (G : Loom Φ) (U : Ground Φ) (C : Crew (Θo Φ) E
   /-- A created context creates none here. -/
   still : G.sent = true → s'.S.C.length = s.S.C.length ∧ d.fresh s.S = none
 
+/-- A request whose effect on the pattern does not depend on which created contexts have ended. -/
+def _root_.Ern.ControlFlow.Demand.steady : Demand Θf → Bool
+  | .pure _ _ | .readV _ _ | .write _ _ _ | .derive _ _ _ => true
+  | _ => false
+
+theorem steady_quit {K : Known} {p : Pat} {E : Nat → Bool} {V V₀ : List (Option Nat)} {d : Demand Θf} {M M₀ : Move} (hd : d.steady = true) (h : next K (p.quit E) V d = some M) (h₀ : next K p V₀ d = some M₀) : M.p = M₀.p.quit E := by
+  cases d with
+  | pure f vs =>
+    obtain ⟨v, -, e⟩ := Option.bind_eq_some_iff.1 (show (pureOn K f vs).bind _ = _ from h)
+    obtain ⟨v₀, -, e₀⟩ := Option.bind_eq_some_iff.1 (show (pureOn K f vs).bind _ = _ from h₀)
+    split at e <;> cases e
+    split at e₀ <;> cases e₀
+    rfl
+  | readV i q =>
+    simp only [next] at h h₀
+    split at h <;> split at h₀ <;> first | (cases h; done) | (cases h₀; done) | skip
+    obtain ⟨v, -, rfl⟩ := Option.map_eq_some_iff.1 h
+    obtain ⟨v₀, -, rfl⟩ := Option.map_eq_some_iff.1 h₀
+    rfl
+  | write i q vs =>
+    match vs with
+    | [] | _ :: _ :: _ => cases h
+    | [v] =>
+      simp only [next] at h h₀
+      split at h <;> split at h₀ <;> first | (cases h; done) | (cases h₀; done) | skip
+      cases h; cases h₀; rfl
+  | derive i q m =>
+    simp only [next] at h h₀
+    split at h <;> split at h₀ <;> first | (cases h; done) | (cases h₀; done) | skip
+    cases h; cases h₀
+    show (p.quit E).derive i q m = (p.derive i q m).quit E
+    unfold Pat.derive Pat.quit
+    simp only [List.map_append, List.map_cons, List.map_nil]
+  | _ => cases hd
+
 /-- The request `d` leads from the data `R` to the data `R'`, with the local result `v`, if the created contexts `E` have ended. -/
 def Loom.moves {Φ : List Nat} (G : Loom Φ) (R R' : Pass) (d : Demand Θf) (v : Option LVal) (E : Nat → Bool) : Prop := match next G.K (R.p.quit E) (R.fills E) d with
-  | some M => M.p = R'.p.quit E ∧ M.V = R'.fills E ∧ M.v = v ∧ (R.p.quit E).touches M.p M.V M.ch G.L G.Y
+  | some M => (d.steady = true ∨ M.p = R'.p.quit E) ∧ M.V = R'.fills E ∧ M.v = v ∧ (R.p.quit E).touches M.p M.V M.ch G.L G.Y
   | none => False
 
 instance decTendedMoves {Φ : List Nat} (G : Loom Φ) (R R' : Pass) (d : Demand Θf) (v : Option LVal) (E : Nat → Bool) : Decidable (G.moves R R' d v E) := by unfold Loom.moves; split <;> infer_instance
@@ -51,7 +86,7 @@ def Loom.act {Φ : List Nat} (G : Loom Φ) (R : Pass) (h : Head (Θo Φ) Empty) 
   if headAll (inside G.n) h = true ∧ plainHead h = true then
     match h.request (look R.env) with
     | some (.core d) => (next G.K R.p (R.fills fun _ => false) d.down).bind fun M =>
-        if d.apart R.p G.flags ∧ (∀ E ∈ endings R.kids.length, G.moves R ⟨M.p, M.V, bindOn R.env x M.v, R.kids⟩ d.down M.v E) ∧ (∀ v ∈ M.v, inside M.p.A.length v = true) ∧ G.settled ⟨M.p, M.V, bindOn R.env x M.v, R.kids⟩ then some ⟨M.p, M.V, bindOn R.env x M.v, R.kids⟩ else none
+        if d.apart R.p G.flags ∧ (∀ E ∈ R.endings, G.moves R ⟨M.p, M.V, bindOn R.env x M.v, R.kids⟩ d.down M.v E) ∧ (∀ v ∈ M.v, inside M.p.A.length v = true) ∧ G.settled ⟨M.p, M.V, bindOn R.env x M.v, R.kids⟩ then some ⟨M.p, M.V, bindOn R.env x M.v, R.kids⟩ else none
     | _ => none
   else none
 
@@ -129,7 +164,7 @@ theorem down_on {d : Demand (Θo Φ)} {r : Sense} : (d.on r).down = d.down.on r 
 
 theorem down_fresh {d : Demand (Θo Φ)} {S : SC} : d.fresh S = d.down.fresh S := by cases d <;> rfl
 
-theorem mem_endings_length {R : Pass} {α : Nat → Nat} {E : Nat → Bool} {pt : Point} (h : Stands G U r R E α pt) : E ∈ endings R.kids.length := mem_endings h.few
+theorem mem_endings_length {R : Pass} {α : Nat → Nat} {E : Nat → Bool} {pt : Point} (h : Stands G U r R E α pt) : E ∈ R.endings := h.ending
 
 /-- The next bindings are those of the state after the request. -/
 theorem env_next {α α' : Nat → Nat} {env : Env} {e : Names} {n n' : Nat} {x : Option Nat} {v : Option LVal} (h : ∀ y, env y = (look e y).map (LVal.on ⟨α, r.q, r.v⟩)) (hin : ∀ t ∈ e, inside n t.2 = true) (hα : ∀ i < n, α' i = α i) (hn : n ≤ n') (hv : ∀ u ∈ v, inside n' u = true) :
@@ -194,7 +229,7 @@ theorem Loom.settled.cases {R : Pass} {E : Nat → Bool} {α : Nat → Nat} {pt 
     exact ⟨0, by rw [hun.quit]; exact hs, nofun⟩
   | false =>
     rw [ite_eq_right (by rw [hG]; nofun)] at hset
-    exact ⟨_, hset.2.1 E (mem_endings h.few), fun n _ => by rw [hT hG]; exact Nat.succ_ne_zero n⟩
+    exact ⟨_, hset.2.1 E (h.ending), fun n _ => by rw [hT hG]; exact Nat.succ_ne_zero n⟩
 
 /-- No place that was there before a created context is of its frame. -/
 theorem Stands.home {R : Pass} {E : Nat → Bool} {α : Nat → Nat} {pt : Point} (h : Stands G U r R E α pt) (hset : G.settled R) (hT : Tends W G U r) : ∀ q < U.old, ¬ Ours pt.st.S U.ctx (.place q) := fun q hq ⟨f, hf, e⟩ => by
@@ -276,11 +311,12 @@ theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head (Θo Φ) Emp
         cases ha
         rintro l pt ho ⟨hset, E, α, V, hsa, hV, hst⟩
         rw [hT.ctx]
-        have hmv := hall E (mem_endings hst.few)
+        have hmv := hall E (hst.ending)
         unfold Loom.moves at hmv
         split at hmv
         · rename_i M hM
           obtain ⟨e₁, e₂, e₃, htc⟩ := hmv
+          have e₁ : M.p = M₀.p.quit E := e₁.elim (fun hd => steady_quit hd hM hM₀) id
           have hHere := hst.among.here
           have he : onHead (LVal.on r) h = onHead (LVal.on ⟨α, r.q, r.v⟩) h := head_agree (P := inside G.n) (fun v hv => (on_agree hst.lits.1 hv).symm) hlit
           have hreq := request_on (r := ⟨α, r.q, r.v⟩) (env := pt.env) hst.env hpl hd
@@ -322,7 +358,7 @@ def routesFor : Head (Θo Φ) Empty → Routes
 /-- The head respects the reserved roles, by these routes, whichever created contexts have ended. -/
 def Loom.heeds (G : Loom Φ) (R : Pass) (h : Head (Θo Φ) Empty) : Prop := ∀ x ∈ G.dest, headAll (inside G.n) h = true ∧ match h with
   | .join _ => True
-  | h => ∀ E ∈ endings R.kids.length, (R.p.quit E).spares R.env h (routesFor h) x
+  | h => ∀ E ∈ R.endings, (R.p.quit E).spares R.env h (routesFor h) x
 
 instance decTendedHeeds (G : Loom Φ) (R : Pass) (h : Head (Θo Φ) Empty) : Decidable (G.heeds R h) := by
   unfold Loom.heeds
@@ -343,7 +379,7 @@ theorem Loom.heeds.sound {hT : Tends W G U r} {R : Pass} {h : Head (Θo Φ) Empt
     obtain ⟨d', -, e⟩ := Option.map_eq_some_iff.1 hd
     cases e
     rcases hc with hc | hc <;> exact hc
-  · have := hst.among.here.fit.disciplined hst.among.here.kernel hst.env (hh E (mem_endings hst.few))
+  · have := hst.among.here.fit.disciplined hst.among.here.kernel hst.env (hh E (hst.ending))
     rw [show onHead (LVal.on r) h = onHead (LVal.on ⟨α, r.q, r.v⟩) h from head_agree (P := inside G.n) (fun v hv => (on_agree hst.lits.1 hv).symm) hlit, ← hst.lits.1 x (hT.dest.2 x hxd)]
     have hr : routesOn ⟨α, r.q, r.v⟩ (routesFor h) = routesFor h := by cases h <;> rfl
     rwa [hr] at this

@@ -20,6 +20,18 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
 
 /-! ## The patterns -/
 
+/-- An implication whose conclusion compares two numbers is decided from its conclusion first: the hypothesis can be long to compute. -/
+instance (priority := high) decConclusion {A : Prop} [Decidable A] {m n : Nat} : Decidable (A → m ≤ n) :=
+  if h : m ≤ n then .isTrue fun _ => h else if hA : A then .isFalse fun f => h (f hA) else .isTrue fun h => absurd h hA
+
+/-- The footprint of a place, where a leaf is looked for among the parts only (S1 §40). It is the same list, with fewer tests. -/
+def leavesOf (P : List Place) (q : Nat) : List Nat := (List.range P.length).filter fun l => decide (partOf P l q) && decide (isLeaf P l)
+
+theorem leavesOf_eq {P : List Place} {q : Nat} : leavesOf P q = footprint P q := List.filter_congr fun l _ => by rw [Bool.decide_and, Bool.and_comm]
+
+instance (priority := high) decLeavesAll {P : List Place} {q : Nat} {A : Nat → Prop} [DecidablePred A] : Decidable (∀ l ∈ footprint P q, A l) := decidable_of_iff (∀ l ∈ leavesOf P q, A l) (by rw [leavesOf_eq])
+instance (priority := high) decLeavesEq {P : List Place} {q : Nat} {l : List Nat} : Decidable (footprint P q = l) := decidable_of_iff (leavesOf P q = l) (by rw [leavesOf_eq])
+
 /-- A finite pattern of roles. The first `ext` authorities are external: only their activity is known, and they are the origins of others. The frame 1 is the current one; a place that the frame 0 owns is external: a frame or a place outside the pattern owns it. If `solo` is false, other contexts can have
 frames, and an active authority that a frame other than 1 holds is a yielded one (`Lent`). -/
 structure Pat where

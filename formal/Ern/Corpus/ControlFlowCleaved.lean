@@ -197,7 +197,7 @@ variable {Φ : List Nat} {W : Weave (Θo Φ)} {G : Loom Φ} {U : Ground Φ} {r :
 def Loom.cleave (G : Loom Φ) (R : Pass) (h : Head (Θo Φ) Empty) (x : Option Nat) : Option Pass := if headAll (inside G.n) h = true then
     match h with
     | .split d rs => ((d.eval (look R.env)).bind LVal.desig?).bind fun t => (regionsOf (look R.env) rs).bind fun ps =>
-        if ps = ps.flatten.map (fun q => [q]) ∧ (∀ E ∈ endings R.kids.length, (R.p.quit E).splits t.1 t.2 ps.flatten ∧ (R.p.quit E).touches ((R.p.cleave t.1 ps.flatten).quit E) (R.fills E) [] G.L G.Y) ∧ G.settled (R.cleft t.1 ps.flatten x) then some (R.cleft t.1 ps.flatten x) else none
+        if ps = ps.flatten.map (fun q => [q]) ∧ (∀ E ∈ R.endings, (R.p.quit E).splits t.1 t.2 ps.flatten ∧ (R.p.quit E).touches ((R.p.cleave t.1 ps.flatten).quit E) (R.fills E) [] G.L G.Y) ∧ G.settled (R.cleft t.1 ps.flatten x) then some (R.cleft t.1 ps.flatten x) else none
     | _ => none
   else none
 
@@ -223,7 +223,7 @@ theorem Loom.cleave_sound {hT : Tends W G U r} {h : Head (Θo Φ) Empty} {x : Op
         rw [hT.ctx]
         generalize hqs : ps.flatten = qs at *
         have hH := hst.among.here
-        obtain ⟨hsp, htc⟩ := hall E (mem_endings hst.few)
+        obtain ⟨hsp, htc⟩ := hall E (hst.ending)
         have he : onHead (LVal.on r) (.split d rs : Head (Θo Φ) Empty) = onHead (LVal.on ⟨α, r.q, r.v⟩) (.split d rs) := head_agree (P := inside G.n) (fun v hv => (on_agree hst.lits.1 hv).symm) hlit
         obtain ⟨g₁, g₂⟩ := hH.cleave hsp
         have hlen : (R.p.quit E).A.length = R.p.A.length := Pat.quit_len

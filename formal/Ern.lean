@@ -245,6 +245,8 @@ import Ern.Corpus.ControlFlowAssign
 import Ern.Corpus.ControlFlowAuthority
 import Ern.Corpus.ControlFlowBase
 import Ern.Corpus.ControlFlowBased
+import Ern.Corpus.ControlFlowBatchRuns
+import Ern.Corpus.ControlFlowBatched
 import Ern.Corpus.ControlFlowBlocks
 import Ern.Corpus.ControlFlowBoot
 import Ern.Corpus.ControlFlowBorrowed

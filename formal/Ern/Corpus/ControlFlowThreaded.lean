@@ -236,6 +236,16 @@ theorem mem_endings : ∀ {n : Nat} {E : Nat → Bool}, (∀ j, n ≤ j → E j 
         · subst e; simp [hn]
         · simp [e]
 
+/-- The sets of contexts that can have ended: those whose end has been observed are in each of them. -/
+def Pass.endings (R : Pass) : List (Nat → Bool) := (Roles.endings R.kids.length).filter fun E => R.kids.zipIdx.all fun x => !x.1.met || E x.2
+
+theorem Pass.mem_endings {R : Pass} {E : Nat → Bool} (h : ∀ j, R.kids.length ≤ j → E j = false) (hm : ∀ j kd, R.kids[j]? = some kd → kd.met = true → E j = true) : E ∈ R.endings :=
+  List.mem_filter.2 ⟨Roles.mem_endings h, List.all_eq_true.2 fun ⟨kd, j⟩ hx => by
+    have hx := List.mem_zipIdx_iff_getElem?.1 hx
+    cases hk : kd.met with
+    | false => rfl
+    | true => simp [hm j kd hx hk]⟩
+
 /-- What is fixed for an activation: the literals of its code, what it has received if it is a created context, the contracts of the tasks that it can start, and the roles that each site gives. -/
 structure Loom (Φ : List Nat) where
   K : Known := {}
@@ -321,7 +331,7 @@ instance decThreadedLit (p : Pat) (l : List Nat) : Decidable (p.lit l) := by unf
 
 /-- **The data go through what the other contexts do** (B7.1): for a creator, whatever its created contexts are doing; for a created context, all what it uses is covered by its own rights. -/
 def Loom.settled {Φ : List Nat} (G : Loom Φ) (R : Pass) : Prop := ((∀ k < R.p.P.length, R.p.s.pframe k = some 1 → G.first ≤ k) ∧ R.p.lit G.flags) ∧ if G.sent then R.kids = [] ∧ R.p.settled 0 ∧ R.p.unyielded ∧ ∀ k < R.p.P.length, R.p.s.pframe k = some 1 → ∃ t ∈ footprint R.p.P k, t < R.p.P.length ∧ R.p.guards t
-  else (∀ E ∈ endings R.kids.length, (R.p.quit E).settled R.kids.length) ∧ R.guarded ∧ R.yields
+  else (∀ E ∈ R.endings, (R.p.quit E).settled R.kids.length) ∧ R.guarded ∧ R.yields
 
 instance decThreadedSettled (G : Loom Φ) (R : Pass) : Decidable (G.settled R) := by unfold Loom.settled; infer_instance
 
@@ -375,6 +385,10 @@ structure Stands {Φ : List Nat} (G : Loom Φ) (U : Ground Φ) (r : Sense) (R : 
   /-- For a creator the roles have the order of their identities. -/
   mono : G.sent = false → ∀ i j, i < j → j < R.p.A.length → α i < α j
   grown : U.Rooted pt.st.S
+
+/-- The contexts that have ended are among those that the data allow. -/
+theorem Stands.ending {Φ : List Nat} {G : Loom Φ} {U : Ground Φ} {r : Sense} {R : Pass} {E : Nat → Bool} {α : Nat → Nat} {pt : Point} (h : Stands G U r R E α pt) : E ∈ R.endings :=
+  Pass.mem_endings h.few fun j kd hj hm => let ⟨_, hu⟩ := h.kids j kd hj; hu.met hm
 
 section
 variable {Φ : List Nat} {G : Loom Φ} {U : Ground Φ} {r : Sense} {R : Pass} {E : Nat → Bool} {α : Nat → Nat} {env : Env} {pay : Option LVal} {s s' : Shared} {V V' : Content} {b : Nat} {d : Demand (Θo Φ)} {o : Obs} {w : Edge × Option LVal}
@@ -469,7 +483,7 @@ theorem Stands.creator (h : Stands G U r R E α ⟨env, pay, s.over V⟩) (hq : 
     exact ⟨hk', g₁, fun j' kd' hj' hne => g₂ j' (lt_of_getElem? hj') hne kd' hj'⟩
   let E₁ : Nat → Bool := fun n => decide (kidOf n = kidOf j ∧ lifeOf s'.S (kidOf j) = some .done)
   have hE₁ : ∀ n, E₁ n = true ↔ kidOf n = kidOf j ∧ lifeOf s'.S (kidOf j) = some .done := fun n => decide_eq_true_iff
-  obtain ⟨hstep, hcont⟩ := h.among.step ho.old ho.new ho.same ho.stored ho.held ho.lib (fun k hk hne t ht hF => hflag k hk (fun e => hne ((S3.pframe_congr (s := R.p.s) (s' := (R.p.quit E).s) rfl k).trans e)) t ht ((hq t).1 hF)) (hset E (mem_endings h.few)) hs (by rw [hc0]; exact Ne.symm hb) (by rw [hc0]; exact Ne.symm ha0) hi' hA (fun k hk hm _ => (hreach k hk hm).2.1.2.1) (fun i y n hi hy ya hh hn => by
+  obtain ⟨hstep, hcont⟩ := h.among.step ho.old ho.new ho.same ho.stored ho.held ho.lib (fun k hk hne t ht hF => hflag k hk (fun e => hne ((S3.pframe_congr (s := R.p.s) (s' := (R.p.quit E).s) rfl k).trans e)) t ht ((hq t).1 hF)) (hset E (h.ending)) hs (by rw [hc0]; exact Ne.symm hb) (by rw [hc0]; exact Ne.symm ha0) hi' hA (fun k hk hm _ => (hreach k hk hm).2.1.2.1) (fun i y n hi hy ya hh hn => by
     rw [Pat.quit_get] at hy
     obtain ⟨y₀, hy₀, rfl⟩ := Option.map_eq_some_iff.1 hy
     obtain ⟨-, -, -, q₄, q₅⟩ := quit_same y₀ E

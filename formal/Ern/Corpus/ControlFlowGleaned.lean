@@ -60,7 +60,7 @@ def Loom.glance (G : Loom Φ) (R : Pass) (x : Option Nat) : Head (Θo Φ) Empty 
 
 /-- **Such an operation on the data**: a load of an `Atomic` place, a store of a literal on one that is initialized, or the read of an ordinary leaf; the result has the name `x`. -/
 def Loom.gleans (G : Loom Φ) (R : Pass) (h : Head (Θo Φ) Empty) (x : Option Nat) : Prop := headAll (inside G.n) h = true ∧
-  OptP (G.glance R x h) (fun t => ∀ E ∈ endings R.kids.length, (R.p.quit E).glimpses G.L t.1 t.2) False
+  OptP (G.glance R x h) (fun t => ∀ E ∈ R.endings, (R.p.quit E).glimpses G.L t.1 t.2) False
 
 instance decGleans (G : Loom Φ) (R : Pass) (h : Head (Θo Φ) Empty) (x : Option Nat) : Decidable (G.gleans R h x) := by unfold Loom.gleans; infer_instance
 
@@ -84,7 +84,7 @@ theorem Loom.gleans_sound {hT : Tends W G U r} {R : Pass} {h : Head (Θo Φ) Emp
   rw [ht] at hg
   obtain ⟨hset, E, α, V, hsa, hV, hst⟩ := hp
   rw [hT.ctx]
-  have hE := mem_endings hst.few
+  have hE := hst.ending
   have hH := hst.among.here
   have hν := hT.known.reads
   have hk : KInvCA pt.st.S := hH.kernel

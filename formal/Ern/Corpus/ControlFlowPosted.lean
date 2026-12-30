@@ -234,7 +234,7 @@ def Pass.posted (R : Pass) (q : Nat) : Pass := { R with p := R.p.paint [q] [0], 
 
 /-- **The status can go from the place `q`, by the authority `a`, to the leaf of the base** (B4.6.1, step 3; B5.9.1; S1 §63), whichever created contexts have ended: `q` is a leaf of the frame with a known content without duty, which no created context can change; the leaves move alone, and nothing is held by them. -/
 def Pass.posts (R : Pass) (a q : Nat) : Prop := (OptP (R.V.getD q none) (· ≠ 49) False ∧ q ≠ 0 ∧ R.p.s.pframe q = some 1 ∧ R.V.length = R.p.P.length ∧ R.p.solo = false) ∧ (∀ kd ∈ R.kids, kd.leaves q = none ∧ kd.leaves 0 = none) ∧
-  (∀ E ∈ endings R.kids.length, (R.p.quit E).shifts a q 1 0 ∧ (∀ k < R.p.A.length, ¬ (R.p.quit E).bears q k)) ∧ ∀ k ∈ [q, 0], isLeaf R.p.P k ∧ R.p.s.D k = [] ∧ (∀ z ∈ R.p.P, z.owner ≠ .place k) ∧ ∀ y ∈ R.p.A, y.active = true → y.holder ≠ .place k
+  (∀ E ∈ R.endings, (R.p.quit E).shifts a q 1 0 ∧ (∀ k < R.p.A.length, ¬ (R.p.quit E).bears q k)) ∧ ∀ k ∈ [q, 0], isLeaf R.p.P k ∧ R.p.s.D k = [] ∧ (∀ z ∈ R.p.P, z.owner ≠ .place k) ∧ ∀ y ∈ R.p.A, y.active = true → y.holder ≠ .place k
 
 instance decPostedPosts (R : Pass) (a q : Nat) : Decidable (R.posts a q) := by unfold Pass.posts; infer_instance
 
@@ -258,7 +258,7 @@ theorem Stands.posts {R : Pass} {E : Nat → Bool} {α : Nat → Nat} {pt : Poin
   obtain ⟨⟨hv, hq0, hown, hlen, hsolo⟩, hkids, hsh, hloose⟩ := hp
   obtain ⟨hrv, hrq⟩ := hr
   obtain ⟨hc0, hfr, hba⟩ := hU
-  obtain ⟨hsh, hbr⟩ := hsh E (mem_endings h.few)
+  obtain ⟨hsh, hbr⟩ := hsh E (h.ending)
   have hAm := h.among
   rw [hc0] at hAm
   have hH := hAm.here
@@ -355,7 +355,7 @@ theorem Stands.leaves_status {q : Nat} {R : Pass} {E : Nat → Bool} {α : Nat �
   obtain ⟨⟨hv, hq0, hown, hlen, hsolo⟩, hkids, hsh, hloose⟩ := hp
   obtain ⟨hrv, hrq⟩ := hr
   obtain ⟨hc0, hfr, hba⟩ := hU
-  obtain ⟨hsh, -⟩ := hsh E (mem_endings h.few)
+  obtain ⟨hsh, -⟩ := hsh E (h.ending)
   have hAm := h.among
   rw [hc0] at hAm
   have hH := hAm.here
@@ -435,7 +435,7 @@ theorem Front.reporting {E : Front} {acts : List (ActDecl × Plan Θf Empty)} {a
   obtain ⟨⟨hu, hl, hn⟩, hsim, ⟨hset, hhome, han⟩, hex⟩ := hE
   split at hex
   · rename_i O hO
-    have hT : ∀ ρ, Tends (entryWeave (Φ := []) ts m ρ [1]) (E.posting ts acts) (entryGround (Φ := []) ts ρ P) plainSense := fun ρ => entry_tends (G := E.posting ts acts) ⟨⟨fun _ => rfl, fun _ => rfl⟩, plainCodes_reads⟩ ⟨rfl, rfl, rfl, rfl, rfl, fun x hx => by cases List.mem_singleton.1 hx; show 1 < 2 + _; omega, rfl⟩
+    have hT : ∀ ρ, Tends (entryWeave (Φ := []) ts m ρ [1]) (E.posting ts acts) (entryGround (Φ := []) ts ρ P) plainSense := fun ρ => entry_tends (G := E.posting ts acts) ⟨⟨fun _ => rfl, fun _ => rfl⟩, plainCodes_reads⟩ ⟨⟨nofun, rfl⟩, rfl, rfl, rfl, rfl, fun x hx => by cases List.mem_singleton.1 hx; show 1 < 2 + _; omega, rfl⟩
     have hS : P.initShared.S = SC.ofS3 (S3.init onePost) := by unfold Program.initShared; rw [h₀.1]
     have hU : ∀ ρ, (entryGround (Φ := []) ts ρ P).ctx = 0 ∧ (entryGround (Φ := []) ts ρ P).frame = some (1, [0]) ∧ 0 ∈ (entryGround (Φ := []) ts ρ P).based := fun ρ => ⟨rfl, rfl, by show 0 ∈ List.range P.statics.length; rw [h₀.1]; decide⟩
     let Ready : Nat → Point → Prop := fun n pt => pt.env = (fun _ => none) ∧ pt.pay = none ∧ if n = 0 then pt.st = P.initShared else ∃ o w, Succ 0 (.bootDerive 0 [0] .modify : Demand Θf) P.initShared o w pt.st
