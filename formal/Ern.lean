@@ -208,6 +208,7 @@ import Ern.ControlFlow.Sequential
 import Ern.ControlFlow.Shapes
 import Ern.ControlFlow.Signals
 import Ern.ControlFlow.Site
+import Ern.ControlFlow.Solitary
 import Ern.ControlFlow.Solve
 import Ern.ControlFlow.Sound
 import Ern.ControlFlow.Sourced
