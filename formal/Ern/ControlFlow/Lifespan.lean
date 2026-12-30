@@ -128,7 +128,7 @@ theorem trait_usable (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
     · exact part h₂ (SyncInitAux.corr_leaf' (t := st.S.flat) hw h₂.lt hp.sameShape h hc).1
   | install x a p =>
     have hp : StorePreC st.S c x p := hpre
-    cases List.mem_singleton.1 (show m ∈ [Trait.write p (Θ.repr x)] from hm); cases hml
+    rcases Realization.install_mem.1 hm with rfl | ⟨-, rfl⟩ <;> cases hml
     exact .inl (PreservationAux.view_usable_flat (SC.live_of_hasRight hp.right) hp.usable)
   | endV | free | exit | bootExit => exact (ends (fun x hx => by obtain ⟨l, -, rfl⟩ := List.mem_map.1 hx; rfl) hm).elim
   | alloc | enter | bootEnter => exact (ends (fun x hx => by obtain ⟨l, -, rfl⟩ := List.mem_map.1 hx; rfl) hm).elim
@@ -296,6 +296,7 @@ theorem trait_validity {c : Nat} {st st' : Shared} {d : Demand Θ} {o : Obs} {m 
     | create | acquire | unlock | recover =>
       unfold Realization.beat at hx; dsimp only at hx
       split at hx <;> simp [Beat.all] at hx <;> first | (subst hx; exact ⟨nofun, nofun⟩) | (rcases hx with rfl | rfl <;> exact ⟨nofun, nofun⟩)
+  | install => exact plain fun x hx l => by rcases Realization.install_mem.1 hx with rfl | ⟨-, rfl⟩ <;> exact ⟨nofun, nofun⟩
   | _ => exact plain fun x hx l => by cases List.mem_singleton.1 hx; exact ⟨nofun, nofun⟩
 
 /-- The operation of an entry, with the state that it gives: a successful one, or one that the program stops in its private phases, which ends the history. -/

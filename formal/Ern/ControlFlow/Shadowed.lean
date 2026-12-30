@@ -386,11 +386,11 @@ theorem Omission.quiet (hA : Accepted Γ P) (hB : Fragment B P) (h : Unrolled P 
 theorem Soundly.fixed (hB : Fragment B P) (hσ : Soundly Γ P B σ) (hb : ∀ q, σ.Q 0 = some q → q.phase.Begun) {c : Nat} {q : Ctl Θ Empty} {d : Demand Θ} (hq : σ.Q c = some q) (hr : request P q = some (.core d)) : Fixed Θ σ.st d :=
   ⟨fun ⟨a, s, a', t, e⟩ => hB.carried (by have := hσ.worded.asks hB.discreet hq hr; subst e; exact this), fun l hl => (hσ.scope hb).place l (hB.observed l hl)⟩
 
-/-- **The controller of each registered lock is of the class `Atomic`, on every execution** (B7.19–21; S2 C13.6). -/
-theorem Arrives.moored (hA : Accepted Γ P) (hB : Fragment B P) (h : Arrives P σ) : Moored Θ σ.st := by
+/-- The controller of each registered lock is of the class `Atomic`; and no lock is registered before the body of the entry has begun (B1.6; B7.19–21; S2 C13.6). -/
+theorem Arrives.moorings (hA : Accepted Γ P) (hB : Fragment B P) (h : Arrives P σ) : Moored Θ σ.st ∧ ((∀ q, σ.Q 0 = some q → q.phase.Begun) ∨ σ.st.L.reg = []) := by
   obtain ⟨t, hr⟩ := h
   have key := hr.invariant (Inv := fun σ => Arrives P σ ∧ Moored Θ σ.st ∧ ((∀ q, σ.Q 0 = some q → q.phase.Begun) ∨ σ.st.L.reg = [])) (fun σ a σ' hσ hs => ?_) fun σ₁ h => ?_
-  · exact (key.2 σ (.inl rfl)).2.1
+  · exact (key.2 σ (.inl rfl)).2
   · obtain ⟨hx, hm, hb⟩ := hσ
     rcases hs with hs | hs
     · have hx' := hx.next hs
@@ -422,6 +422,9 @@ theorem Arrives.moored (hA : Accepted Γ P) (hB : Fragment B P) (h : Arrives P �
     · cases hs <;> exact ⟨hx, hm, hb⟩
   · rcases h with h | h <;> cases h
     exact ⟨⟨[], .nil _⟩, (fun e he => by cases he), .inr rfl⟩
+
+/-- **The controller of each registered lock is of the class `Atomic`, on every execution** (B7.19–21; S2 C13.6). -/
+theorem Arrives.moored (hA : Accepted Γ P) (hB : Fragment B P) (h : Arrives P σ) : Moored Θ σ.st := (h.moorings hA hB).1
 
 /-- **What the slot of a lock stores before an entry was stored there before each earlier one, since a second context has existed** (B7.19–21; S2 C12, C22.3), and no step between them has filled it. -/
 theorem slot_past (hA : Accepted Γ P) (hB : Fragment B P) (h : Unrolled P cfg acts more) {j : Nat} (hC : 2 ≤ (cfg j).st.S.C.length) (hjk : j ≤ k) {g q : Nat} : (∃ y ∈ (cfg k).st.L.reg, y.guarded = g) → HeldBy (cfg k).st.S g q →

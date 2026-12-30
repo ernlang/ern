@@ -59,7 +59,7 @@ def Excludes (Θ : Contracts) : Prop := ∀ (st : SC × SyncReg × ArenaReg) (c 
 
 /-- **What a realization owes to the protocol of the locks, to the attempts and to the disposition of the storage** (B7.21–25; B8.7; P37; S2 C16–C18, C30, C38, C40, C48, C50):
 
-* `acquires`, `releases`, `resets`: the acquisition is at least an `acquire`, and what puts the lock at disposal, by a release or by a recovery, at least a `release`;
+* `acquires`, `releases`, `resets`: the acquisition is at least an `acquire`, and what puts the lock at disposal, by a release or by a recovery, at least a `release`; `published`: these publications are atomic stores, so their orders are in the row of the stores (S2 C40), and `acq_rel` is not;
 * `states`, `typed`: the available state is not the occupied one, and both are values of the type of a controller;
 * `probes`: an attempt that does not succeed reads the controller of the lock that is asked for, and nothing else; the attempt of a C8 makes no access. Its order is legal (`Realization.loads`);
 * `apart`: the bytes of two distinct leaves do not meet, so there is no reuse to order; `sized`: an atomic unit has some bytes. -/
@@ -67,6 +67,7 @@ structure Realization.Lawful {Θ : Contracts} (ρ : Realization Θ) : Prop where
   acquires : AcquireOrder ρ.orders.acq
   releases : ReleaseOrder ρ.orders.rel
   resets : ReleaseOrder ρ.orders.reset
+  published : StoreOrderOK ρ.orders.rel ∧ StoreOrderOK ρ.orders.reset
   states : ρ.free ≠ ρ.busy
   probes : ∀ st d v, ∀ t ∈ ρ.tests st d v, ∃ m s u o, d = .mutex (.acquire m s) ∧ controllerAt Θ.L st.S m.2 = some u ∧ t = .load u o v
   typed : ∀ S m u, controllerAt Θ.L S m = some u → AtomicLeaf Θ.ks u → Θ.Valid u ρ.free ∧ Θ.Valid u ρ.busy
@@ -78,6 +79,7 @@ theorem reference_lawful {Θ : Contracts} (h : ∀ l, AtomicLeaf Θ.ks l → Θ.
   acquires := .inl rfl
   releases := .inl rfl
   resets := .inl rfl
+  published := ⟨trivial, trivial⟩
   states := Nat.zero_ne_one
   typed _ _ u _ hu := h u hu
   probes st d v t ht := by

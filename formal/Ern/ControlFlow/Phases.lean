@@ -141,7 +141,8 @@ def copies (P : List Place) (V : Content) (src dst : Nat) : List Trait :=
 * A C7: the ends that it causes, its marker, then `complete`.
 * A registration: the write of the controller, which is not atomic (S2 C13.11, C48). An acquisition: the read-modify-write that takes the controller, then the gain. A release: the loss of the grant, then the store that publishes it.
 * A composite store: the ordinary leaves, then the atomic one, which stands for it.
-* An ordinary read or write of a region with an `Atomic` leaf (S2 C36, C42): the access to this unit stands for it, at its place among the others. -/
+* An ordinary read or write of a region with an `Atomic` leaf (S2 C36, C42): the access to this unit stands for it, at its place among the others.
+* An O8 writes its leaf; its step has no access in the classification of S2 C36, so on an `Atomic` leaf, that is a unit, the marker of the step stands for it, after this write. -/
 def Realization.beat (ρ : Realization Θ) (c : Nat) (st st' : Shared) (d : Demand Θ) (o : Obs) : Beat := match d, o with
   | .readV _ p, .content vs | .follow _ p _, .content vs => .on (Trait.onUnit Θ) ((region st.S p).map fun l => .read l ((assoc (region st.S p) vs l).getD 0))
   | .write _ p vs, _ => .on (Trait.onUnit Θ) ((region st.S p).map fun l => .write l ((assoc (region st.S p) vs l).getD 0))
@@ -157,7 +158,7 @@ def Realization.beat (ρ : Realization Θ) (c : Nat) (st st' : Shared) (d : Dema
     | some l => { main := if b then .update l sc v n else .load l fl v }
     | none => {}
   | .transfer _ src _ dst, _ => .of (copies st.S.P st.V src dst)
-  | .install x _ p, _ => { main := .write p (Θ.repr x) }
+  | .install x _ p, _ => if AtomicLeaf Θ.ks p then { before := [.write p (Θ.repr x)] } else { main := .write p (Θ.repr x) }
   | .endV _, _ | .free _ _, _ | .exit, _ | .bootExit, _ => { before := shuts st st' }
   | .alloc _ _ _, _ | .enter _ _, _ | .bootEnter _ _, _ => { before := opens st st' }
   | .launch _ _ vs, _ => { before := opens st st' ++ vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2), main := .role (.spawn st.S.C.length) }
@@ -176,6 +177,11 @@ def Realization.beat (ρ : Realization Θ) (c : Nat) (st st' : Shared) (d : Dema
     | some u => { main := .store u ρ.orders.reset ρ.free }
     | none => {}
   | _, _ => {}
+
+/-- The events of an O8: the write of its leaf, and the marker of the step on an `Atomic` leaf (S2 C27, C42). -/
+theorem Realization.install_mem {ρ : Realization Θ} {c : Nat} {st st' : Shared} {x p : Nat} {a : Nat} {o : Obs} {m : Trait} : m ∈ (ρ.beat c st st' (.install x a p) o).all ↔ m = .write p (Θ.repr x) ∨ AtomicLeaf Θ.ks p ∧ m = .marker := by
+  show m ∈ (if AtomicLeaf Θ.ks p then ({ before := [.write p (Θ.repr x)] } : Beat) else { main := .write p (Θ.repr x) }).all ↔ _
+  split <;> rename_i h <;> simp [Beat.all, h]
 
 /-! ## Which operation carries a lifecycle role (S2 C28, C32) -/
 
@@ -240,7 +246,7 @@ theorem Realization.beat_role {ρ : Realization Θ} {c : Nat} {st st' : Shared} 
     refine (none_of (fun x hx => ?_) h).elim
     rcases List.mem_append.1 hx with hx | hx <;> · obtain ⟨l, -, rfl⟩ := List.mem_map.1 hx; exact stores_role
   | transfer a src a' dst => exact (none_of (fun x hx => copies_role hx) h).elim
-  | install x a p => cases List.mem_singleton.1 (show m ∈ [Trait.write p (Θ.repr x)] from h); cases hr
+  | install x a p => rcases Realization.install_mem.1 h with rfl | ⟨-, rfl⟩ <;> cases hr
   | endV | free | exit | bootExit => exact (ends (fun x hx => opens_role (.inr hx)) h).elim
   | alloc | enter | bootEnter => exact (ends (fun x hx => opens_role (.inl hx)) h).elim
   | observe a p ord =>

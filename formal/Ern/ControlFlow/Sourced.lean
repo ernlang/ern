@@ -80,7 +80,7 @@ theorem fix_event (hs : Succ c d st o w st') {l : Nat} (hne : st'.V l ≠ st.V l
   | install x a p =>
     obtain ⟨ho, hl⟩ := wrote hne
     cases List.mem_singleton.1 hl
-    exact .inl ⟨.write l (Θ.repr x), .head _, .inl ⟨_, rfl⟩, fun _ _ => ⟨_, rfl⟩⟩
+    exact .inl ⟨.write l (Θ.repr x), Realization.install_mem.2 (.inl rfl), .inl ⟨_, rfl⟩, fun _ _ => ⟨_, rfl⟩⟩
   | endV p =>
     obtain ⟨h₁, h₂⟩ := dropped hne
     rcases h₂ with hl | h₂
@@ -254,6 +254,7 @@ theorem read_content (h : Unfolding H s) (hadm : ∀ i c d o st', Operates H s i
     | mutex op =>
       exfalso
       cases op <;> · unfold Realization.beat at hm; dsimp only at hm; split at hm <;> simp [Beat.all] at hm
+    | install => rcases Realization.install_mem.1 hm with h | ⟨-, h⟩ <;> cases h
     | _ => cases List.mem_singleton.1 hm
   · cases e
 

@@ -308,7 +308,10 @@ theorem moves_ordinary (hK : Depicts ρ H N K) {k : Nat} {e : (ρ.chronicle H).E
         exact .inl (hm.elim (fun e => ⟨_, _, .inl e⟩) fun e => ⟨_, _, .inr e⟩)
       · cases hm
     · right; rw [hm]; rfl
-  | install x a p => exact .inl ⟨p, Θ.repr x, .inr rfl⟩
+  | install x a p =>
+    by_cases hp : AtomicLeaf Θ.ks p
+    · exact .inr (by show (if AtomicLeaf Θ.ks p then ({ before := [.write p (Θ.repr x)] } : Beat) else { main := .write p (Θ.repr x) }).main.class? = none; rw [ite_eq_left hp]; rfl)
+    · exact .inl ⟨p, Θ.repr x, .inr (by show (if AtomicLeaf Θ.ks p then ({ before := [.write p (Θ.repr x)] } : Beat) else { main := .write p (Θ.repr x) }).main = _; rw [ite_eq_right hp])⟩
   | launch ps sh vs => exact .inr rfl
   | _ => exact hmv.elim
 

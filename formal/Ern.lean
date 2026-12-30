@@ -84,6 +84,7 @@ import Ern.ControlFlow.AlphaVerdict
 import Ern.ControlFlow.Arbitrated
 import Ern.ControlFlow.Ascent
 import Ern.ControlFlow.Assign
+import Ern.ControlFlow.Assured
 import Ern.ControlFlow.Attributed
 import Ern.ControlFlow.Awaited
 import Ern.ControlFlow.Bindings
@@ -107,6 +108,8 @@ import Ern.ControlFlow.Conserved
 import Ern.ControlFlow.Content
 import Ern.ControlFlow.Contested
 import Ern.ControlFlow.Contract
+import Ern.ControlFlow.Controlled
+import Ern.ControlFlow.Conveyed
 import Ern.ControlFlow.Correspondence
 import Ern.ControlFlow.Covered
 import Ern.ControlFlow.Crossed
@@ -128,6 +131,7 @@ import Ern.ControlFlow.Domains
 import Ern.ControlFlow.Echoes
 import Ern.ControlFlow.Elaborated
 import Ern.ControlFlow.Engagement
+import Ern.ControlFlow.Ensured
 import Ern.ControlFlow.Entrance
 import Ern.ControlFlow.Epilogue
 import Ern.ControlFlow.Equivariant
@@ -147,6 +151,7 @@ import Ern.ControlFlow.Governed
 import Ern.ControlFlow.Graph
 import Ern.ControlFlow.Growth
 import Ern.ControlFlow.Handling
+import Ern.ControlFlow.Handover
 import Ern.ControlFlow.HeadLink
 import Ern.ControlFlow.Heads
 import Ern.ControlFlow.Hidden
@@ -161,6 +166,7 @@ import Ern.ControlFlow.Isolation
 import Ern.ControlFlow.Itinerary
 import Ern.ControlFlow.Judgment
 import Ern.ControlFlow.Known
+import Ern.ControlFlow.Lending
 import Ern.ControlFlow.Lifespan
 import Ern.ControlFlow.Lifetime
 import Ern.ControlFlow.Likeness
@@ -180,6 +186,7 @@ import Ern.ControlFlow.Nameable
 import Ern.ControlFlow.Naming
 import Ern.ControlFlow.Nursery
 import Ern.ControlFlow.Obligations
+import Ern.ControlFlow.Observed
 import Ern.ControlFlow.Omitted
 import Ern.ControlFlow.Operate
 import Ern.ControlFlow.Order
@@ -251,6 +258,7 @@ import Ern.ControlFlow.Substitution
 import Ern.ControlFlow.Supply
 import Ern.ControlFlow.Textual
 import Ern.ControlFlow.Total
+import Ern.ControlFlow.Traced
 import Ern.ControlFlow.Track
 import Ern.ControlFlow.Trees
 import Ern.ControlFlow.Twins
@@ -328,6 +336,7 @@ import Ern.Corpus.ControlFlowDescriptions
 import Ern.Corpus.ControlFlowDesignate
 import Ern.Corpus.ControlFlowDestined
 import Ern.Corpus.ControlFlowDetached
+import Ern.Corpus.ControlFlowDiscriminating
 import Ern.Corpus.ControlFlowDisordered
 import Ern.Corpus.ControlFlowDomains
 import Ern.Corpus.ControlFlowDug
