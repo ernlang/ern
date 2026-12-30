@@ -117,7 +117,7 @@ theorem next_beside (h : Here p α π st c) {d : Demand Θf} {R : Move} (hn : ne
       refine ⟨⟨id, nofun, z₃, by rw [hS]; rfl⟩, q₁, q₂, h.stow_spares hp.1.1 hp.1.2.2.2.1 hs, fun hc r hr hu => ?_⟩
       have hne : r ≠ π q := fun e => by
         have hq := hp.1.2.2.2.1
-        have hpre := (h.stow hp.1).1.1
+        have hpre := (kout_ok hs.1 hs.2.2.1).1
         exact hu (hus r (by rw [e]; exact (usable_mem_congr (t := st.S.flat) (F' := (st.S.view c).F) fun _ => SC.mem_view_F (live_top h.live)).1 hpre.usable))
       have hD : st'.S.D r = st.S.D r := by
         rw [hS]; show (storeEff (st.S.view c) (α x) (π q)).D r = _
@@ -264,6 +264,8 @@ structure Loom (Φ : List Nat) where
   acts : List (ActDecl × Plan (Θo Φ) Empty) := []
   /-- The places whose leaves are `Atomic` (S2 C35). -/
   flags : List Nat := []
+  /-- The names of the providers of an access that the frame reaches through storages, from the access itself (B3.2.2). -/
+  via : List (Nat × List Nat) := []
 
 /-- The first created context is the context 1. -/
 def kidOf (n : Nat) : Nat := n + 1
@@ -330,7 +332,7 @@ def Pat.lit (p : Pat) (l : List Nat) : Prop := ∀ k < p.P.length, p.s.pframe k 
 instance decThreadedLit (p : Pat) (l : List Nat) : Decidable (p.lit l) := by unfold Pat.lit; infer_instance
 
 /-- **The data go through what the other contexts do** (B7.1): for a creator, whatever its created contexts are doing; for a created context, all what it uses is covered by its own rights. -/
-def Loom.settled {Φ : List Nat} (G : Loom Φ) (R : Pass) : Prop := ((∀ k < R.p.P.length, R.p.s.pframe k = some 1 → G.first ≤ k) ∧ R.p.lit G.flags) ∧ if G.sent then R.kids = [] ∧ R.p.settled 0 ∧ R.p.unyielded ∧ ∀ k < R.p.P.length, R.p.s.pframe k = some 1 → ∃ t ∈ footprint R.p.P k, t < R.p.P.length ∧ R.p.guards t
+def Loom.settled {Φ : List Nat} (G : Loom Φ) (R : Pass) : Prop := ((∀ k < R.p.P.length, R.p.s.pframe k = some 1 → G.first ≤ k) ∧ R.p.lit G.flags) ∧ if G.sent then R.kids = [] ∧ R.p.settled 0 ∧ R.p.unyielded ∧ R.p.nest = false ∧ ∀ k < R.p.P.length, R.p.s.pframe k = some 1 → ∃ t ∈ footprint R.p.P k, t < R.p.P.length ∧ R.p.guards t
   else (∀ E ∈ R.endings, (R.p.quit E).settled R.kids.length) ∧ R.guarded ∧ R.yields
 
 instance decThreadedSettled (G : Loom Φ) (R : Pass) : Decidable (G.settled R) := by unfold Loom.settled; infer_instance
@@ -515,11 +517,10 @@ theorem Stands.creator (h : Stands G U r R E α ⟨env, pay, s.over V⟩) (hq : 
           · exact ho.new.mild _ hF
           · rw [ho.new.same _ hF]
             have hno : ¬ Ours s.S (kidOf j) (.place (r.q k)) := fun ⟨f, hf', e⟩ => by
-              have := hf.frame (pframe_iff.1 hp)
-              rw [show s.S.flat.pframe (r.q k) = some f from e] at this
-              cases this
-              obtain ⟨B, hB⟩ := running_stack h.among.here.kernel h.among.here.live
-              refine absurd (ReparentAux.stk_unique h.among.here.kernel.1.1.1.nodup hf' (show _ ∈ s.S.stk U.ctx from by rw [show s.S.stk U.ctx = _ from hB]; exact .head _)) ?_
+              obtain ⟨g, hg, e'⟩ := h.among.homes hk hp
+              rw [show s.S.flat.pframe (r.q k) = some g from e'] at e
+              cases e
+              refine absurd (ReparentAux.stk_unique h.among.here.kernel.1.1.1.nodup hf' (show f ∈ s.S.stk U.ctx from hg)) ?_
               rw [hc0]; exact ha0
             refine ((hA.cells _ (hf.lenP k hk) hno).2.2 ((hf.leaf hk).2 hlf)).2.1 ?_
             rw [← ho.old.same _ hF]; exact h₀
@@ -615,7 +616,7 @@ theorem Stands.created (h : Stands G U r R E α ⟨env, pay, s.over V⟩) (hq : 
   obtain ⟨a, L, Y, ha, hA⟩ := hT
   unfold Loom.settled at hset
   rw [ite_eq_left hG] at hset
-  obtain ⟨⟨-, hflag⟩, hk₀, hset, hun, hcov⟩ := hset
+  obtain ⟨⟨-, hflag⟩, hk₀, hset, hun, hnn, hcov⟩ := hset
   have hf := h.among.here.fit
   have hk := h.among.here.kernel
   have hE : R.p.quit E = R.p := hun.quit E
@@ -626,12 +627,12 @@ theorem Stands.created (h : Stands G U r R E α ⟨env, pay, s.over V⟩) (hq : 
     have hrt := hA.lents _ hL
     have hF := hk.1.1.1
     exact (hAm.here.capable hset.2.2.2.1 ht' hg).1 (right_excludes hF.nodup hk.1.2.1.1.1 hk.1.1.2 (Ne.symm ha) (hF.nonempty a (SC.live_of_hasRight hrt)) hrt ((hAm.here.fit.region hk hk₁).2 ⟨t, ht, rfl⟩))
-  obtain ⟨h₁, h₂⟩ := hAm.step (E := fun n => decide (kidOf n = a ∧ lifeOf s'.S a = some .done)) ho.old ho.new ho.same ho.stored ho.held ho.lib (fun k hk hne t ht hF => hflag k hk hne t ht ((hq t).1 hF)) hset hs (Ne.symm hb) (Ne.symm ha) hi' hA (fun k hk₁ hL hp => absurd hp (home k hk₁ hL))
+  obtain ⟨h₁, h₂⟩ := hAm.step (E := fun n => decide (kidOf n = a ∧ lifeOf s'.S a = some .done)) ho.old ho.new ho.same ho.stored ho.held ho.lib (fun k hk hne t ht hF => hflag k hk hne t ht ((hq t).1 hF)) hset hs (Ne.symm hb) (Ne.symm ha) hi' hA (fun k hk₁ hL hp => absurd (hp.resolve_right fun e => by rw [hnn] at e; cases e) (home k hk₁ hL))
     (fun i y n hi hy ya hh _ => by have := hun y (List.mem_of_getElem? hy) ya; rw [hh] at this; cases this) fun n => decide_eq_true_iff
   rw [hun.quit] at h₁
   refine ⟨h.pay, h.lits, by rw [hE]; exact h₁, fun k hk₁ hlf => ?_, h.env, h.inside, h.few, fun j kd hj => (by rw [hk₀] at hj; cases hj), fun e => (by rw [hG] at e; cases e), fun f hf' => ?_, h.mono, Ground.Rooted.next (s := s) (s' := s') h.grown hs⟩
   · rcases h₂ k hk₁ hlf with ⟨g₁, g₂⟩ | e
-    · exact absurd g₁ (home k hk₁ g₂)
+    · exact absurd (g₁.resolve_right fun e => by rw [hnn] at e; cases e) (home k hk₁ g₂)
     · have := h.contents k hk₁ hlf
       show match (R.fills E).getD k none with
         | some v => V' (r.q k) = some (r.v v)

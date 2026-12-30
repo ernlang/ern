@@ -226,7 +226,7 @@ def foreign : Authority := ⟨.modify, none, [], .frame 0, true⟩
 /-! ## The entry (B1.6) -/
 
 /-- The entry receives nothing. -/
-def alone₀ : Case := { q := ⟨0, [], [], [], [], [], true⟩, V := [], t := ⟨[], [], none⟩, q' := ⟨0, [], [], [], [], [], true⟩, V' := [] }
+def alone₀ : Case := { q := ⟨0, [], [], [], [], [], true, false⟩, V := [], t := ⟨[], [], none⟩, q' := ⟨0, [], [], [], [], [], true, false⟩, V' := [] }
 
 /-- What is private to the check of an entry: the shape of its frame, its names, and the cases of its sites. -/
 structure Front where
@@ -400,7 +400,7 @@ theorem accepted_by_terms (ha : Agreed os ties) (hb : Bound os ties assoc) (hP :
     obtain ⟨hra, hrq⟩ : (∀ i, r.a i = i) ∧ ∀ i, r.q i = i := entrySense_same h₀.1
     have hzero : P.initShared.S.P.length = 0 := by unfold Program.initShared; rw [h₀.1]; rfl
     have hW : Owes (entryOwing os assoc) (E.stage (offered os) ties) r (some ⟨alone₀, nowhere, P.initShared⟩) 0 := by
-      refine ⟨rfl, nofun, fun h => ⟨fun _ b hb => ?_, fun _ => trivial⟩, fun b hb => ?_, ⟨plainCodes_reads, nofun, fun q i _ => by rw [hrq, hrq]⟩, nofun, (tabled_ok hb.shows).pacts, fun f t p V α st h₁ h₂ h₃ => hb.shows r f 0 t p V α st plainCodes_reads h₁ h₂ h₃⟩
+      refine ⟨rfl, nofun, fun h => ⟨fun _ b hb => ?_, fun _ => trivial⟩, fun b hb => ?_, ⟨plainCodes_reads, nofun, fun q i _ => by rw [hrq, hrq]⟩, nofun, (tabled_ok hb.shows).pacts, fun f t p V α st h₁ h₂ h₃ => hb.shows r f 0 t p V α st plainCodes_reads h₁ h₂ h₃, rfl⟩
       · cases hb; intro x _ l hl; have hl : l < P.initShared.S.P.length := hl; omega
       · cases hb; exact ⟨rfl, rfl⟩
     have hsame : onPlan (LVal.on r) P.entry = P.entry := by

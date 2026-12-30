@@ -123,8 +123,8 @@ theorem route_stored {s : S3} {x q : Nat} {y : Authority} (hy : s.A[x]? = some y
     rw [storeEff_P] at hk; exact h₅ k hk
 
 /-- **An O8 to a vacant leaf that the frame prepares is legal** (S1 §65.1–5; B6.3.2–3), contract included. The clauses on the state after the effect are derived: the other authority keeps its holder and its mode, so that the leaf stays under an
-exercised `Modify`; and the anchor of the stored authority, whose chain is unchanged, is ordered with the leaf. The conditions of the representation are those of the leaf (B1.4.2–5). No success is assumed. -/
-theorem Stowable.legal (hk : KInvCA st.S) (hL : st.L = ⟨[], []⟩) (ht : Topmost st.S (st.S.view c).top) {x a q : Nat} (h : Stowable st.S c x q)
+exercised `Modify`; and the anchor of the stored authority, whose chain is unchanged and which is ordered with the frame, is ordered with the leaf. The conditions of the representation are those of the leaf (B1.4.2–5). No success is assumed. -/
+theorem Stowable.legal_at (hk : KInvCA st.S) (hL : st.L = ⟨[], []⟩) {x a q : Nat} (hanc : EffAnchorOKC st.S x (some (st.S.view c).top)) (h : Stowable st.S c x q)
     (hp : Θ.ks.SharedDiscipline q ≠ some .synchronized) (hv : Ordinary Θ q → Θ.Valid q (Θ.repr x)) : Legal c (.install x a q : Demand Θ) st := by
   obtain ⟨hlt, hu⟩ := h.lt hk
   obtain ⟨⟨y, hy, ya, yo, yh, yn⟩, ⟨hlf, hpf⟩, hvac, b, r, hroute, hbx, he⟩ := h
@@ -137,7 +137,6 @@ theorem Stowable.legal (hk : KInvCA st.S) (hL : st.L = ⟨[], []⟩) (ht : Topmo
   have hself : ∀ {r}, partOf st.S.P r q → r = q := fun {r} h => h.2.resolve_right fun hm => leaf_not_above hlf (Nat.lt_succ_self _) h.1 hm
   have hreg : ∀ {l}, l ∈ footprint st.S.P q ↔ l = q := fun {l} => ⟨fun h => hself (mem_footprint.1 h).2.2, fun e => by subst e; exact mem_footprint.2 ⟨hlt, hlf, hlt, .inl rfl⟩⟩
   have hsk : SameSkel (st.S.view c) (storeEff (st.S.view c) x q) := PreservationAux.store_skel (t := st.S.view c) hy
-  have hanc := ht.anchor hk (x := x) ⟨y, hy, ya⟩
   have hroot : ∀ (i : Nat) (z : Authority), z.origin = none → ((storeEff (st.S.view c) x q).A[i]? = some z ↔ st.S.A[i]? = some z) := fun i z => PreservationAux.store_root (t := st.S.view c) hy yo i z
   have hP : (storeEff (st.S.view c) x q).P = st.S.P := storeEff_P _ _ _
   have hpre : StorePreC st.S c x q := by
@@ -170,6 +169,12 @@ theorem Stowable.legal (hk : KInvCA st.S) (hL : st.L = ⟨[], []⟩) (ht : Topmo
         rw [hpf]; exact hanc
       · exact hk.1.2.2.1 r hr j w hj wa hw
   exact ⟨hpre, encap_of_no_entry hL hpre, fun l hl hs => absurd hs (hreg.1 hl ▸ hp), hv⟩
+
+/-- The same where every live frame is an ancestor of the current one: the anchor of an active authority is then ordered with it. -/
+theorem Stowable.legal (hk : KInvCA st.S) (hL : st.L = ⟨[], []⟩) (ht : Topmost st.S (st.S.view c).top) {x a q : Nat} (h : Stowable st.S c x q)
+    (hp : Θ.ks.SharedDiscipline q ≠ some .synchronized) (hv : Ordinary Θ q → Θ.Valid q (Θ.repr x)) : Legal c (.install x a q : Demand Θ) st :=
+  have ⟨_, hy, ya, _⟩ := h.held
+  Stowable.legal_at hk hL (ht.anchor hk ⟨_, hy, ya⟩) h hp hv
 
 /-- **A vacant leaf stays vacant** (S1 §60–§65) through an O3, an O1, an O10, the O4 of a value that moves alone and the O8 of another leaf. -/
 theorem vacant_step {d : Demand Θ} {o : Obs} {w : Edge × Option LVal} (hk : KInvCA st.S) (hs : Succ c d st o w st') {q : Nat} (h : Vacant st.S q)

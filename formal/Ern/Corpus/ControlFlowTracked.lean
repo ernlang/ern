@@ -89,10 +89,10 @@ instance {A B : Type} [Force A] [Force B] : Force (A × B) where
 /-- The data in evaluated form: the pattern, the contents, the bindings and the created contexts. -/
 instance : Force Branch where
   force c k := match c with
-    | ⟨⟨⟨ext, A, P, I, D, dead, solo⟩, V, env, kids⟩, regs, fog⟩ => force ext fun ext => force A fun A => force P fun P => force I fun I => force D fun D => force dead fun dead => force solo fun solo => force V fun V => force env fun env => force regs fun regs => force fog fun fog =>
-      k ⟨⟨⟨ext, A, P, I, D, dead, solo⟩, V, env, kids⟩, regs, fog⟩
+    | ⟨⟨⟨ext, A, P, I, D, dead, solo, nest⟩, V, env, kids⟩, regs, fog⟩ => force ext fun ext => force A fun A => force P fun P => force I fun I => force D fun D => force dead fun dead => force solo fun solo => force nest fun nest => force V fun V => force env fun env => force regs fun regs => force fog fun fog =>
+      k ⟨⟨⟨ext, A, P, I, D, dead, solo, nest⟩, V, env, kids⟩, regs, fog⟩
   eq c _ := by
-    obtain ⟨⟨⟨ext, A, P, I, D, dead, solo⟩, V, env, kids⟩, regs, fog⟩ := c
+    obtain ⟨⟨⟨ext, A, P, I, D, dead, solo, nest⟩, V, env, kids⟩, regs, fog⟩ := c
     simp only [Force.eq]
 
 /-- The data at each exit in evaluated form; the exits stay as they are. -/
@@ -115,11 +115,11 @@ theorem mem_leaving {O : List (Option Way × Branch)} {w : Option Way} {R : Bran
 /-- The value of a test, if the data know it. -/
 def Pass.test (R : Pass) (t : Opd) : Option Bool := ((t.eval (look R.env)).bind LVal.one?).bind fun v => if v < 50 then some (decide (v ≠ 0)) else none
 
-/-- The values that a test can have: both, on an unknown datum. -/
+/-- The values that a test can have: both, on an unknown datum, or on one that the data know by its code only. -/
 def Branch.test (c : Branch) (t : Opd) : Option (List Bool) := match c.R.test t with
   | some i => some [i]
   | none => match t with
-    | .var x => if x ∈ c.fog then some [true, false] else none
+    | .var x => if x ∈ c.fog ∨ (((look c.R.env x).bind LVal.one?).isSome ∧ x ∉ c.fog) then some [true, false] else none
     | _ => none
 
 /-- An operation of the plan on the data: an awaiting, an O2, or another request. -/
@@ -460,7 +460,7 @@ theorem Loom.poses_sound {Cs Cs' : List Branch} {h : Head (Θo Φ) Empty} {x : O
     exact ⟨d, h₁.1, h₂⟩
 
 /-- What such an operation asks respects the reserved authorities at each point of the data (B4.6.2). -/
-theorem Loom.poses_minds {Cs Cs' : List Branch} {h : Head (Θo Φ) Empty} {x : Option Nat} (H : eachOne (G.pose · h x) Cs = some Cs') : Minds W (G.facts U r hT Cs) (.head (onHead (LVal.on r) h)) := ⟨routesFor h, fun as l pt ho ⟨c, hc, _, env₀, hv, hp⟩ a ha => by
+theorem Loom.poses_minds {Cs Cs' : List Branch} {h : Head (Θo Φ) Empty} {x : Option Nat} (H : eachOne (G.pose · h x) Cs = some Cs') : Minds W (G.facts U r hT Cs) (.head (onHead (LVal.on r) h)) := ⟨routesFor G.via h, fun as l pt ho ⟨c, hc, _, env₀, hv, hp⟩ a ha => by
   obtain ⟨c', -, e⟩ := (eachOne_some H).2 c hc
   obtain ⟨d₀, h₁, -⟩ := Loom.pose_sound (m := .typed) (hT := hT) e l env₀ pt ho hv hp
   have hh : G.heeds c.R h := by
@@ -694,7 +694,7 @@ theorem Loom.exec_sound (hN : ∀ e ∈ G.acts, G.Lists e.2 ∧ (G.simple (·.is
               rw [hT.known.reads.lit hv₀]
           · cases hi'
         · -- the value is one datum
-          obtain ⟨x, rfl, hx, rfl⟩ : ∃ x, t = .var x ∧ x ∈ c.fog ∧ is = [true, false] := by
+          obtain ⟨x, rfl, hx, rfl⟩ : ∃ x, t = .var x ∧ (x ∈ c.fog ∨ (((look c.R.env x).bind LVal.one?).isSome ∧ x ∉ c.fog)) ∧ is = [true, false] := by
             cases t with
             | var x =>
               dsimp only at hi
@@ -702,7 +702,14 @@ theorem Loom.exec_sound (hN : ∀ e ∈ G.acts, G.Lists e.2 ∧ (G.simple (·.is
               · rename_i hx; cases hi; exact ⟨x, rfl, hx, rfl⟩
               · cases hi
             | lit | nth => cases hi
-          obtain ⟨v, hv'⟩ := hv.2 x hx
+          obtain ⟨v, hv'⟩ : ∃ v, pt.env x = some (.data [v]) := by
+            rcases hx with hx | ⟨hx, hnf⟩
+            · exact hv.2 x hx
+            · obtain ⟨-, E, α, V, -, -, hst⟩ := hp
+              obtain ⟨u, hu⟩ := Option.isSome_iff_exists.1 hx
+              obtain ⟨u', hu', hone⟩ := Option.bind_eq_some_iff.1 hu
+              match u', hu', hone with
+              | .data [a], hu', _ => exact ⟨r.v a, hv.1 x _ ((hst.env x).trans (congrArg (Option.map _) hu'))⟩
           refine ⟨decide (v ≠ 0), ?_, c, pick (by cases decide (v ≠ 0) <;> decide), e₀, env₀, hv, hp⟩
           show testOf pt.env (.var x) = _
           unfold testOf

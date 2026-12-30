@@ -405,7 +405,19 @@ theorem Among.painted {p : Pat} {α π κ : Nat → Nat} {s s' : Shared} (h : Am
   have hfr : s'.S.frames = s.S.frames := by rw [hS]; rfl
   have hP : s'.S.P = s.S.P := by rw [hS]
   have hus : ∀ q, s.S.flat.Usable q → s'.S.flat.Usable q := fun q hu => (S3.Usable.congr (s := s.S.flat) (s' := s'.S.flat) hP hfr (by rw [hS]; rfl)).2 hu
-  refine ⟨⟨?_, hk', hm.lib.trans hH.lib, by rw [htop, hfr]; exact hH.live, fun e => ?_, hst, ⟨fun x hx l hl => ?_, fun e => ?_⟩, fun r hr' x hx => ?_⟩, fun i y n hi hy ya hh => ?_, fun k hk hne => ?_, h.low, fun r hr' hu => ?_⟩
+  refine ⟨⟨?_, hk', hm.lib.trans hH.lib, by rw [htop, hfr]; exact hH.live, fun e => ?_, hst, ⟨fun x hx l hl => ?_, fun e => ?_⟩, fun r hr' x hx => ?_⟩, fun i y n hi hy ya hh => ?_, fun k hk hne => ?_, h.low, fun r hr' hu => ?_, fun hn => ?_⟩
+  rotate_right
+  · obtain ⟨f, rest, e, g₁, g₂, g₃⟩ := h.nested hn
+    have back : ∀ {b : Nat} {y : Authority}, s'.S.A[b]? = some y → y.active = true → s.S.A[b]? = some y := fun hy ya => by
+      rw [hS] at hy
+      obtain ⟨z₀, k, -, -, e⟩ := hr.back hy
+      cases e ya; exact k
+    refine ⟨f, rest, by rw [hstk, htop]; exact e, fun k hk hne => ?_, fun o ho => ?_, ⟨fun b y hy ya hh => g₃.held b y (back hy ya) ya hh, fun b y hy ya o ho hyo => g₃.born b y (back hy ya) ya o ho hyo, fun r z hz hzo => g₃.owned r z (hP ▸ hz) hzo, fun r hr' o ho hx => g₃.tied r (hP ▸ hr') o ho (by rw [hS] at hx; exact hx)⟩⟩
+    · obtain ⟨z, hz, hzo, hzp⟩ := g₁ k hk ((S3.pframe_congr (s := p.s) (s' := (p.paint src dst).s) rfl k) ▸ hne)
+      exact ⟨z, by rw [hP]; exact hz, hzo, hzp⟩
+    · obtain ⟨z, hz, ⟨za, zh, zo⟩, hzy⟩ := g₂ o ho
+      obtain ⟨z', k, -, -, -, -, e⟩ := hr.2 _ z hz
+      exact ⟨z', by rw [hS]; exact k, by rw [e za]; exact ⟨za, zh, zo⟩, by rw [e za]; exact hzy⟩
   · rw [hS]
     exact hH.fit.painted hB hr fun k hk hlf => loadI_role h₁ h₂ h₃ h₄ hk (hH.fit.init k hk hlf)
   · rw [show (p.paint src dst).solo = p.solo from rfl, hsolo] at e; cases e

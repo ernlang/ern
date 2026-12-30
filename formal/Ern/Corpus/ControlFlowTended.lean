@@ -200,7 +200,89 @@ theorem env_next {α α' : Nat → Nat} {env : Env} {e : Names} {n n' : Nat} {x 
 theorem next_fresh {K : Known} {p : Pat} {V : List (Option Nat)} {d : Demand Θf} {M : Move} {r : Sense} {S : SC} (hn : next K p V d = some M) : (d.on r).fresh S = none := by
   cases d <;> first | rfl | cases hn
 
-/-- A request on roles is disciplined (B7.2; B7.33): it attaches no anchor, it creates no context, and its transfers stay in its frame. -/
+/-- The frame that the current one suspends is an ancestor of it (S2 C3). -/
+theorem suspended_above {S : SC} (hk : KInvCA S) {c f g : Nat} {rest : List Nat} (hstk : S.stk c = f :: g :: rest) : S.ancestorC g f := by
+  have hF := hk.1.1.1
+  have hf : f ∈ S.stk c := by rw [hstk]; exact .head _
+  have hp : S.parC f = some g := by
+    rw [ReparentAux.parC_of_mem hF.nodup hf, hstk]
+    show parIn _ f (f :: g :: rest) = some g
+    unfold parIn; simp
+  refine ⟨SC.mem_frames.2 ⟨c, hf⟩, .inr ?_⟩
+  rw [chain_cons hp (hF.parent f (SC.mem_frames.2 ⟨c, hf⟩) g hp).2]; exact .head _
+
+/-- **What rests on a root of the suspended frame can go to each place of the pattern** (S1 §44, §63.6–7, §65): each one is of this frame or of the current one. -/
+theorem Among.anchored {p : Pat} {α π κ : Nat → Nat} {s : Shared} {c : Nat} (h : Among p α π κ s c) {b k : Nat} (hb : b < p.P.length) (hk : k < p.A.length) (hr : p.based k) (ha : s.S.flat.Active (α k)) : EffAnchorOKC s.S (α k) (s.S.flat.pframe (π b)) := by
+  obtain ⟨hn, hx, t, ht, hte⟩ := hr
+  have hkk := h.here.kernel
+  have hw : WF3 s.S.flat := hkk.1.1.2
+  have hf := h.here.fit
+  obtain ⟨g, rest, hstk, hfar, hroots, -⟩ := h.nested hn
+  obtain ⟨z, hz, ⟨za, zh, zo⟩, -⟩ := hroots t hte
+  have hta : α t ∈ α k :: s.S.flat.ancs (α k) := by
+    rcases List.mem_cons.1 ht with rfl | ht
+    · exact .head _
+    · refine .tail _ ?_
+      have hke : p.ext ≤ k := Nat.le_of_not_lt fun e => by rw [show p.s.ancs k = [] from chain_none (hx k e)] at ht; cases ht
+      obtain ⟨y, hy⟩ : ∃ y, p.A[k]? = some y := ⟨_, List.getElem?_eq_getElem hk⟩
+      obtain ⟨z', h₁, h₂, -⟩ := hf.row k y hke hy
+      obtain ⟨v, hv, va⟩ := ha
+      cases (show s.S.A[α k]? = some v from hv).symm.trans h₁
+      exact (hf.anc_image (fun b y t hy ho => ⟨hw.origins b y t hy ho, fun ya => (hkk.1.2.1.1.2.1 b y t hy ho).elim fun v hv => ⟨v, hv.1, hv.2.2.2 ya⟩⟩) hx _ k (Nat.lt_succ_self _) hke ⟨y, hy, h₂.symm.trans va⟩ t ht).1
+  have ho : s.S.flat.org (α t) = none := by unfold S3.org; rw [show s.S.flat.A[α t]? = some z from hz]; exact zo
+  have hh₀ : s.S.flat.org (s.S.flat.effAnchor (α k)) = none := Frames.effAnchor_root hw (α k)
+  have e : s.S.flat.effAnchor (α k) = α t := by
+    rcases chain_linear _ (α k) (Nat.lt_succ_self _) _ (List.mem_cons.2 (Frames.effAnchor_mem s.S.flat (α k))) (α t) hta with e | hm' | hm'
+    · exact e
+    · rw [show Access.chain s.S.flat.org (α t) = [] from chain_none ho] at hm'; cases hm'
+    · rw [show Access.chain s.S.flat.org (s.S.flat.effAnchor (α k)) = [] from chain_none hh₀] at hm'; cases hm'
+  have hgl : g ∈ s.S.frames := SC.mem_frames.2 ⟨c, by rw [hstk]; exact .tail _ (.head _)⟩
+  unfold EffAnchorOKC
+  rw [e, hz]; simp only [OptP]; rw [zh]
+  by_cases hp : p.s.pframe b = some 1
+  · rw [hf.frame (pframe_iff.1 hp)]; exact suspended_above hkk hstk
+  · obtain ⟨v, hv, hvo, -⟩ := hfar b hb hp
+    rw [show s.S.flat.pframe (π b) = some g from pframe_iff.2 (.frame hv hvo)]; exact ancestorC_refl hgl
+
+/-- **No derivative of another context follows a value that owns no storage and holds no root** (B7.33, R1-M). -/
+theorem Here.unlent {p : Pat} {α π : Nat → Nat} {st : Shared} {c c' : Nat} (h : Here p α π st c) {i a j b : Nat} (hp : p.shifts i a j b) (hbare : p.bare a) : Unlent st.S c' (π a) := fun x _ hw ht => by
+  obtain ⟨⟨ha, -⟩, -, -, -, -, -, -, hal, -⟩ := hp
+  have hk := h.kernel
+  have hf := h.fit
+  have none' : ∀ q, st.S.flat.Usable q → ¬ OwnedIn st.S.P (π a) q := fun q hq ho => by
+    obtain ⟨k, -, -, ho'⟩ := hf.ownedIn hk ha hq ho
+    have : ∀ {u}, OwnedIn p.P a u → False := fun hu => by
+      induction hu with
+      | direct m₁ m₂ m₃ => exact hbare _ (lt_of_getElem? m₁) _ m₁ (by rw [m₂]; exact m₃)
+      | step _ _ _ ih => exact ih
+    exact this ho'
+  unfold Withheld at hw
+  cases hy : st.S.A[x]? with
+  | none => rw [hy] at hw; exact hw
+  | some y =>
+    rw [hy] at hw
+    obtain ⟨ya, -, -⟩ := hw
+    rcases ht with ⟨l, hl, ho⟩ | ⟨w, -, hw'⟩
+    · have hl : l ∈ y.footprint := by simpa only [S3.afp, show st.S.flat.A[x]? = some y from hy] using hl
+      exact none' l (covered_usable hk hy ya hl).2.2 ho
+    · cases hz : st.S.A[w]? with
+      | none => rw [hz] at hw'; exact hw'
+      | some z =>
+        rw [hz] at hw'
+        obtain ⟨za, zo, q, -, zh, hq⟩ := hw'
+        have hu : st.S.flat.Usable q := by have := hk.1.1.2.holders w z hz za; rw [zh] at this; exact this
+        obtain ⟨k, rfl, hka⟩ := (hf.part hk ha).1 (hq.resolve_right (none' q hu))
+        rcases inside_or p α w with ⟨t, ht, rfl⟩ | hout
+        · obtain ⟨v, hv⟩ : ∃ v, p.A[t]? = some v := ⟨_, List.getElem?_eq_getElem ht.2⟩
+          obtain ⟨z', hz', hza, hr⟩ := hf.row t v ht.1 hv
+          cases hz.symm.trans hz'
+          have va := hza.symm.trans za
+          obtain ⟨-, h₂, h₃, h₄, -⟩ := hr va
+          refine (hal.at ht.2 ht.1 hv va ((image_place h₄ hf hka.1 (fun r e => hf.holders t r v ht.1 hv e) h₃).1 zh)).1 (.inl hka) ?_
+          rw [h₂] at zo; exact Option.map_eq_none_iff.1 zo
+        · exact (hf.shut w z hz za hout).2.2 k hka.1 zh
+
+/-- A request on roles is disciplined (B7.2; B7.33): it attaches no anchor, it creates no context, and its transfers stay in its frame, or carry nothing that another context has. -/
 theorem next_orderly {C : Crew (Θo Φ) Empty} {K : Known} {p : Pat} {α π ν : Nat → Nat} {V : List (Option Nat)} {st : Shared} {V₁ : Content} {c : Nat} {l : Past (Θo Φ) Empty} (h : Here p α π (st.over V₁) c) (hs : p.solo = false) (hK : K.out = []) {d : Demand (Θo Φ)} {M : Move} (hn : next K p V d.down = some M) : C.Orderly c l (d.on ⟨α, π, ν⟩) st := by
   cases d with
   | transfer i a j b =>
@@ -208,10 +290,12 @@ theorem next_orderly {C : Crew (Θo Φ) Empty} {K : Known} {p : Pat} {α π ν :
     simp only [next] at hn
     split at hn
     · rename_i hp
-      obtain ⟨hp, ho, -, -⟩ := hp
-      obtain ⟨-, -, -, -, -, -, -, -, hpa, -⟩ := id hp
+      obtain ⟨hp, ho, hbare, -⟩ := hp
+      rcases ho with ho | ⟨-, -⟩
+      rotate_left
+      · exact .inr (h.unlent hp hbare)
+      obtain ⟨hpb, hpa⟩ := ho.resolve_right (by rw [hK]; exact fun h => nomatch h.1)
       have hpa := hpa.resolve_left (by rw [hs]; nofun)
-      have hpb := ho.resolve_right (by rw [hK]; exact fun h => nomatch h.1)
       refine .inl ?_
       show OptP (st.S.flat.pframe (π a)) (fun f => OptP (st.S.flat.pframe (π b)) (fun g => st.S.ancestorC g f) False) False
       rw [show st.S.flat.pframe (π a) = some (st.S.view c).top from h.fit.frame (pframe_iff.1 hpa), show st.S.flat.pframe (π b) = some (st.S.view c).top from h.fit.frame (pframe_iff.1 hpb)]
@@ -263,7 +347,7 @@ theorem Loom.leads_sound {hT : Tends W G U r} {R R' : Pass} {x : Option Nat} {v 
   have hL := hT.known.reads
   have k₁q : ∀ i < (R.p.quit E).A.length, α' i = α i := fun i hi => k₁ i (by rwa [Pat.quit_len] at hi)
   have hAs₀ := hst.among.touches hsm hκ hs hbs.stays k₄ k₁q hbs.fresh hbs.above hbs.spares k₅ hL hbs.clean k₆ htc
-  have hAm := hst.among.next hκ hsm hs k₄ k₁q hbs.above hAs₀ htc
+  have hAm := hst.among.next hκ hsm hs k₄ k₁q hbs.above hAs₀ htc hbs.stays.2.2.2 hbs.spares hbs.fresh hbs.stays.2.2.1
   have hAs := hAs₀.raw hV hV' ⟨hsa.stored, hsa'.stored⟩ hL'
   have hC : st'.S.C = pt.st.S.C := hbs.stays.2.2.2
   have hlf : ∀ b, lifeOf st'.S b = lifeOf pt.st.S b := fun b => by unfold lifeOf; rw [hC]
@@ -329,7 +413,7 @@ theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head (Θo Φ) Emp
             · rename_i hp; exact hHere.fit.sameShape hk hp.1.1.1 hp.1.1.2.1 hp.1.2.2.1
             · cases hM'
           obtain ⟨m₀, hsm, -⟩ := hset.cases hT.apart hst
-          obtain ⟨g₁, -, g₃⟩ := next_sound hHere hst.contents hT.known hM fun b hb => by rw [hT.still] at hb; cases hb
+          obtain ⟨g₁, -, g₃⟩ := next_sound hHere hst.contents hT.known hM (fun b hb => by rw [hT.still] at hb; cases hb) fun _ b hb k hk hr ha => hst.among.anchored hb hk hr ha
           rw [e₁, e₂] at htc
           have hgrow := (next_sizes hM).2
           rw [e₁, Pat.quit_len, Pat.quit_len] at hgrow
@@ -349,16 +433,27 @@ theorem Loom.act_sound {hT : Tends W G U r} {R R' : Pass} {h : Head (Θo Φ) Emp
 
 /-! ### The reserved authorities (B4.6.2; B5.9.1) -/
 
-/-- The declared routes of a head, whose authorities the frame holds itself: one for each need. -/
-def routesFor : Head (Θo Φ) Empty → Routes
+/-- The providers of the access that an operand names, for a reservation or a right that the frame does not hold itself (B3.2.2). -/
+def wayOf (via : List (Nat × List Nat)) : Opd → List Opd
+  | .var x => ((via.lookup x).getD []).map .var
+  | _ => []
+
+theorem wayOf_on {r : Sense} {via : List (Nat × List Nat)} (o : Opd) : (wayOf via o).map (onOpd (LVal.on r)) = wayOf via o := by
+  cases o with
+  | var x => exact (List.map_map ..).trans (List.map_congr_left fun _ _ => rfl)
+  | _ => rfl
+
+/-- The declared routes of a head: for each need, the providers that `via` gives, and none for an authority that the frame holds itself. -/
+def routesFor (via : List (Nat × List Nat)) : Head (Θo Φ) Empty → Routes
   | .value _ _ | .pure _ _ | .join _ | .ext _ _ => []
-  | .transfer _ _ => [[], []]
+  | .transfer s d => [wayOf via s, wayOf via d]
+  | .readV d | .follow d _ | .write d _ | .derive d _ | .release d | .install _ d | .fin (.release d) => [wayOf via d]
   | _ => [[]]
 
 /-- The head respects the reserved roles, by these routes, whichever created contexts have ended. -/
 def Loom.heeds (G : Loom Φ) (R : Pass) (h : Head (Θo Φ) Empty) : Prop := ∀ x ∈ G.dest, headAll (inside G.n) h = true ∧ match h with
   | .join _ => True
-  | h => ∀ E ∈ R.endings, (R.p.quit E).spares R.env h (routesFor h) x
+  | h => ∀ E ∈ R.endings, (R.p.quit E).spares R.env h (routesFor G.via h) x
 
 instance decTendedHeeds (G : Loom Φ) (R : Pass) (h : Head (Θo Φ) Empty) : Decidable (G.heeds R h) := by
   unfold Loom.heeds
@@ -366,7 +461,7 @@ instance decTendedHeeds (G : Loom Φ) (R : Pass) (h : Head (Θo Φ) Empty) : Dec
   split <;> infer_instance
 
 /-- **A head that respects the reserved roles on the data respects their authorities in the state** (B4.6.2), with the same routes at each point. -/
-theorem Loom.heeds.sound {hT : Tends W G U r} {R : Pass} {h : Head (Θo Φ) Empty} (hh : G.heeds R h) {l : Past (Θo Φ) Empty} {pt : Point} (hp : (G.fact U r hT R).holds l pt) : ∀ x ∈ W.dest, Disciplined x (pt.st.S.view W.ctx) pt.env (.head (onHead (LVal.on r) h)) (routesFor h) := by
+theorem Loom.heeds.sound {hT : Tends W G U r} {R : Pass} {h : Head (Θo Φ) Empty} (hh : G.heeds R h) {l : Past (Θo Φ) Empty} {pt : Point} (hp : (G.fact U r hT R).holds l pt) : ∀ x ∈ W.dest, Disciplined x (pt.st.S.view W.ctx) pt.env (.head (onHead (LVal.on r) h)) (routesFor G.via h) := by
   intro x hx
   rw [hT.dest.1] at hx
   obtain ⟨x, hxd, rfl⟩ := List.mem_map.1 hx
@@ -381,7 +476,11 @@ theorem Loom.heeds.sound {hT : Tends W G U r} {R : Pass} {h : Head (Θo Φ) Empt
     rcases hc with hc | hc <;> exact hc
   · have := hst.among.here.fit.disciplined hst.among.here.kernel hst.env (hh E (hst.ending))
     rw [show onHead (LVal.on r) h = onHead (LVal.on ⟨α, r.q, r.v⟩) h from head_agree (P := inside G.n) (fun v hv => (on_agree hst.lits.1 hv).symm) hlit, ← hst.lits.1 x (hT.dest.2 x hxd)]
-    have hr : routesOn ⟨α, r.q, r.v⟩ (routesFor h) = routesFor h := by cases h <;> rfl
+    have hr : routesOn ⟨α, r.q, r.v⟩ (routesFor G.via h) = routesFor G.via h := by
+      cases h with
+      | fin e => cases e <;> first | rfl | exact congrArg (· :: []) (wayOf_on _)
+      | transfer s d => exact (congrArg (· :: _) (wayOf_on s)).trans (congrArg (fun b => [wayOf G.via s, b]) (wayOf_on d))
+      | _ => first | rfl | exact congrArg (· :: []) (wayOf_on _)
     rwa [hr] at this
 
 end

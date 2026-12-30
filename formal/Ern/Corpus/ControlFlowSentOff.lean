@@ -225,7 +225,52 @@ theorem Among.sent (h : Among p α π κ st c) (hsolo : p.solo = false) (hys : �
     · rename_i hlt
       have hlt := Nat.not_le.1 hlt
       exact hcl r hlt fun hu' => hu ((F.usable hw hlt).1.2 hu')
-  refine ⟨⟨fun b y hy ya hno => ?_, fun b y hy ya => ?_, fun r z hz => ?_, fun r hr _ => ?_, fun r _ x hx => ?_, F.pins, hL, nofun, fun b _ hb => F.life b hb, hcl, nofun⟩, h.here.sent hsolo (Nat.le_add_left ..) hys hs, fun i y n' hi hy ya hh => ?_, fun k hk₀ hne => ?_, fun o ho i hi => h.low o ho i ⟨hi.1, Nat.lt_of_lt_of_eq hi.2 Pat.give_len⟩, hcl h.clean⟩
+  refine ⟨⟨fun b y hy ya hno => ?_, fun b y hy ya => ?_, fun r z hz => ?_, fun r hr _ => ?_, fun r _ x hx => ?_, F.pins, hL, nofun, fun b _ hb => F.life b hb, hcl, nofun⟩, h.here.sent hsolo (Nat.le_add_left ..) hys hs, fun i y n' hi hy ya hh => ?_, fun k hk₀ hne => ?_, fun o ho i hi => h.low o ho i ⟨hi.1, Nat.lt_of_lt_of_eq hi.2 Pat.give_len⟩, hcl h.clean, fun hn => ?_⟩
+  rotate_right
+  · obtain ⟨f, rest, e, h₁, h₂, h₃⟩ := h.nested hn
+    have hstk : st'.S.stk c = st.S.stk c := by rw [F.stk, ite_eq_left F.creator]
+    have hfl : f < st.S.nF := hk.1.1.1.bound _ (SC.mem_frames.2 ⟨c, by rw [e]; exact .tail _ (.head _)⟩)
+    have ing : ∀ {i}, p.Inner i → (p.give (n + 2) ys).Inner i := fun hi => ⟨hi.1, by rw [Pat.give_len]; exact hi.2⟩
+    have back : ∀ {b : Nat} {y : Authority}, st'.S.A[b]? = some y → y.active = true → (∃ y₀ : Authority, st.S.A[b]? = some y₀ ∧ y₀.active = true ∧ y₀.origin = y.origin ∧ (y.holder = y₀.holder ∨ y.holder = .frame st.S.nF)) ∨ y.origin = none ∧ y.holder = .frame st.S.nF := fun {b y} hy ya => by
+      rcases Nat.lt_or_ge b st.S.A.length with hb | hb
+      · rw [F.old b hb] at hy
+        obtain ⟨y₀, hy₀, rfl⟩ := Option.map_eq_some_iff.1 hy
+        refine .inl ⟨y₀, hy₀, ?_⟩
+        by_cases hm : b ∈ ys.map α
+        · rw [ite_eq_left hm] at ya ⊢; exact ⟨ya, rfl, .inr rfl⟩
+        · rw [ite_eq_right hm] at ya ⊢; exact ⟨ya, rfl, .inl rfl⟩
+      · exact .inr (F.new b y hb hy)
+    refine ⟨f, rest, by rw [hstk, SC.view_top (hstk.trans hB)]; exact e, fun k hk₀ hne => ?_, fun o ho => ?_, ⟨fun b y hy ya hh => ?_, fun b y hy ya o ho hyo => ?_, fun r z hz hzo => ?_, fun r _ o ho hx => ?_⟩⟩
+    rotate_left 2
+    · have hno : y.holder ≠ .frame st.S.nF := fun e' => by rw [hh] at e'; have := Holder.frame.inj e'; omega
+      rcases back hy ya with ⟨y₀, hy₀, ya₀, -, e'⟩ | ⟨-, e'⟩
+      · exact h₃.held b y₀ hy₀ ya₀ ((e'.resolve_right hno).symm.trans hh)
+      · exact absurd e' hno
+    · rcases back hy ya with ⟨y₀, hy₀, ya₀, e', -⟩ | ⟨e', -⟩
+      · obtain ⟨i, hi, e⟩ := h₃.born b y₀ hy₀ ya₀ o ho (e'.trans hyo); exact ⟨i, ing hi, e⟩
+      · rw [e'] at hyo; cases hyo
+    · rcases old_or_new st.S.P.length r with hr | ⟨j, rfl⟩
+      · exact h₃.owned r z ((hold hr).symm.trans hz) hzo
+      · rw [F.places, grafts_new] at hz
+        obtain ⟨x, -, rfl⟩ := Option.map_eq_some_iff.1 hz
+        have := Holder.frame.inj (show Holder.frame st.S.nF = .frame f from hzo); omega
+    · rw [F.deps] at hx
+      split at hx
+      · cases hx
+      · rename_i hr; exact h₃.tied r (Nat.not_le.1 hr) o ho hx
+    · obtain ⟨z, hz, hzo, hzp⟩ := h₁ k hk₀ (by rw [← S3.pframe_congr (s := p.s) (s' := (p.give (n + 2) ys).s) rfl k]; exact hne)
+      exact ⟨z, (hold (hf.lenP k hk₀)).trans hz, hzo, hzp⟩
+    · obtain ⟨z, hz, ⟨za, zh, zo⟩, hzy⟩ := h₂ o ho
+      have hm : α o ∉ ys.map α := fun hm => by
+        obtain ⟨i, hi, e⟩ := List.mem_map.1 hm
+        have := hf.injA i (hys i hi).1.2 o (hf.extern o ho).1 e
+        have h₃ := (hys i hi).1.1
+        have ho : o < p.ext := ho
+        omega
+      refine ⟨z, by rw [F.old _ (lt_of_getElem? hz), hz]; exact congrArg some (ite_eq_right hm), ⟨za, zh, zo⟩, fun y' hy' => ?_⟩
+      rw [Pat.give_get] at hy'
+      obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 hy'
+      split <;> exact hzy y hy
   · rw [F.old b (lt_of_getElem? hy), hy]
     refine congrArg some (ite_eq_right fun hm => hno ?_)
     obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hm

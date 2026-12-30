@@ -838,7 +838,7 @@ def Pat.stores (p : Pat) (x i q : Nat) : Prop := p.Inner x ∧ p.Inner i ∧ x �
     | some y => y.active = true ∧ y.origin ≠ none ∧ y.holder = .frame 1 ∧ q ∉ y.footprint
     | none => False) ∧ (match p.A[i]? with
     | some y => y.active = true ∧ y.mode = .modify ∧ y.holder = .frame 1
-    | none => False) ∧ effective p.s i q = some .modify ∧ footprint p.P q = [q] ∧ p.s.pframe q = some 1 ∧ p.unheld q ∧ (∀ r ∈ p.P, r.owner ≠ .place q) ∧ p.I.length = p.P.length ∧ p.D.length = p.P.length ∧ p.solo = true
+    | none => False) ∧ effective p.s i q = some .modify ∧ footprint p.P q = [q] ∧ p.s.pframe q = some 1 ∧ p.unheld q ∧ (∀ r ∈ p.P, r.owner ≠ .place q) ∧ p.I.length = p.P.length ∧ p.D.length = p.P.length ∧ (p.solo = true ∨ p.nest = true)
 
 instance (p : Pat) (x i q : Nat) : Decidable (p.stores x i q) := by
   unfold Pat.stores
@@ -851,9 +851,9 @@ def Pat.stow (p : Pat) (x q : Nat) : Pat := match p.A[x]? with
   | none => p
 
 /-- **A store on roles** (S1 §65; B6.3.2): it is legal, the leaf holds the authority and contains its representation, and the other contents are the same. -/
-theorem Here.stow (h : Here p α π st c) {x i q : Nat} (hp : p.stores x i q) : Legal c (.install (α x) (α i) (π q) : Demand Θf) st ∧
+theorem Here.stow (h : Here p α π st c) {x i q : Nat} (hp : p.stores x i q) (hanc : p.solo = true ∨ EffAnchorOKC st.S (α x) (some (st.S.view c).top)) : Legal c (.install (α x) (α i) (π q) : Demand Θf) st ∧
     ∀ o w st', Succ c (.install (α x) (α i) (π q) : Demand Θf) st o w st' → w = (.normal, none) ∧ Here (p.stow x q) α π st' c ∧ st'.V (π q) = some (Θf.repr (α x)) ∧ (∀ l, l ≠ π q → st'.V l = st.V l) := by
-  obtain ⟨hx, hi, hne, hq, hmx, hmi, hm, hl, hfq, hh, hown, hlenI, hlenD, hsolo⟩ := hp
+  obtain ⟨hx, hi, hne, hq, hmx, hmi, hm, hl, hfq, hh, hown, hlenI, hlenD, -⟩ := hp
   have hf := h.fit
   have hc := fit_cell hf hq hl
   obtain ⟨y, hy⟩ : ∃ y, p.A[x]? = some y := ⟨_, List.getElem?_eq_getElem hx.2⟩
@@ -870,7 +870,7 @@ theorem Here.stow (h : Here p α π st c) {x i q : Nat} (hp : p.stores x i q) : 
   have k₄ : z₁.holder = .frame (st.S.view c).top := k₄
   have hlf : isLeaf st.S.P (π q) := (hf.leaf hq).2 (leaf_of hl)
   have hst : Stowable st.S c (α x) (π q) := by
-    refine ⟨⟨z, hz, hza.trans ya, fun e => yo (Option.map_eq_none_iff.1 (h₂.symm.trans e)), h₄, fun hm' => ?_⟩, ⟨hlf, hf.frame (pframe_iff.1 hfq)⟩, ⟨hf.unheld hq hh, fun r hr pl hpl ho => ?_⟩, α i, [], ⟨z₁, hz₁, hza₁.trans ya₁, by rw [k₁, ym₁]; trivial, k₄⟩, ?_, by rw [hf.eff h.kernel hi (fun hl => by have := hl.1; rw [hsolo] at this; cases this) hq]; exact hm⟩
+    refine ⟨⟨z, hz, hza.trans ya, fun e => yo (Option.map_eq_none_iff.1 (h₂.symm.trans e)), h₄, fun hm' => ?_⟩, ⟨hlf, hf.frame (pframe_iff.1 hfq)⟩, ⟨hf.unheld hq hh, fun r hr pl hpl ho => ?_⟩, α i, [], ⟨z₁, hz₁, hza₁.trans ya₁, by rw [k₁, ym₁]; trivial, k₄⟩, ?_, by rw [hf.eff h.kernel hi (fun ⟨_, hl⟩ => by rw [hy₁] at hl; obtain ⟨-, n, hn, hne⟩ := hl; rw [yh₁] at hn; cases hn; exact absurd rfl hne) hq]; exact hm⟩
     · obtain ⟨k, e₁, e₂, e₃⟩ := (h₆ _).1 hm'
       exact yq (hf.injP k e₂ q hq e₃ ▸ e₁)
     · by_cases hin : ∃ k < p.P.length, r = π k
@@ -893,7 +893,7 @@ theorem Here.stow (h : Here p α π st c) {x i q : Nat} (hp : p.stores x i q) : 
       rcases List.mem_cons.1 hm' with e | e
       · exact hne (hf.injA x hx.2 i hi.2 e)
       · cases e
-  refine ⟨hst.legal h.kernel h.lib (h.above hsolo) (unsyncedF _) (fun _ => by show 50 + α x % 50 < 100; have := Nat.mod_lt (α x) (show 0 < 50 by decide); omega), fun o w st' hs => ?_⟩
+  refine ⟨hst.legal_at h.kernel h.lib (hanc.elim (fun hs => (h.above hs).anchor h.kernel ⟨z, hz, hza.trans ya⟩) id) (unsyncedF _) (fun _ => by show 50 + α x % 50 < 100; have := Nat.mod_lt (α x) (show 0 < 50 by decide); omega), fun o w st' hs => ?_⟩
   obtain ⟨hk', hL', htop, hfr, hlv, hab, hst'⟩ := h.next hs trivial
   obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
   have hS : st'.S = st.S.set (storeEff (st.S.view c) (α x) (π q)) := hS
@@ -911,7 +911,7 @@ theorem Here.stow (h : Here p α π st c) {x i q : Nat} (hp : p.stores x i q) : 
   have hsl : (p.stow x q).solo = p.solo := by rw [hpr]
   refine ⟨hs.2.2.2.2.2, ⟨?_, hk', hL', hlv, by rw [hsl]; exact hab, hst'.1, ⟨hst'.2.1.1, by rw [hsl]; exact cl⟩, hst'.2.2⟩, hV.2.1 (ordinaryF _), hV.2.2.2⟩
   refine hf.touch hx hy hz (y' := { y with holder := .place q }) (z' := { z with holder := .place (π q) }) ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl⟩ hza id (fun _ => ⟨nofun, rfl⟩) (fun r e => by cases e; exact hq) (by rw [hS]; rfl) (by rw [hS]; rfl) hfr htop (by rw [hS]; rfl) (by rw [hS]; rfl)
-    (by rw [hpr]) (by rw [hpr]) (by rw [hpr]) (by rw [hpr]) hsl (fun e => by have := e.1; rw [hsolo] at this; cases this) (fun k hk hkl => ?_) (fun k hk => ?_) fun r hr hn a ha => ?_
+    (by rw [hpr]) (by rw [hpr]) (by rw [hpr]) (by rw [hpr]) hsl (fun ⟨_, e⟩ => by rw [hy] at e; obtain ⟨-, n, hn, hne⟩ := e; rw [yh] at hn; cases hn; exact absurd rfl hne) (fun k hk hkl => ?_) (fun k hk => ?_) fun r hr hn a ha => ?_
   · rw [show st'.S.I (π k) = if π k = π q then .init else st.S.I (π k) by rw [hS]; rfl, show (p.stow x q).s.I k = (p.filled q).s.I k by rw [hpr]; rfl, filled_I hlenI hq]
     by_cases e : k = q
     · subst e; simp

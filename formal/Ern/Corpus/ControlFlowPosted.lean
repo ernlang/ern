@@ -37,7 +37,7 @@ theorem Sane.over {s : Shared} (h : Sane [] s) : s.over s.V = s := h.overlay.pla
 def onePost : Statics := [((none, none, 0), false)]
 
 /-- What the entry receives: the leaf of the base, and an authority derived from that of the base. -/
-def posted₀ : Pat := ⟨1, [⟨.modify, none, [0], .frame 0, true⟩, ⟨.modify, some 0, [0], .frame 1, true⟩], [⟨none, .frame 0, 0⟩], [.uninit], [[]], [false], false⟩
+def posted₀ : Pat := ⟨1, [⟨.modify, none, [0], .frame 0, true⟩, ⟨.modify, some 0, [0], .frame 1, true⟩], [⟨none, .frame 0, 0⟩], [.uninit], [[]], [false], false, false⟩
 
 /-- The names of the roles are the identities. -/
 def plainSense : Sense := ⟨id, id, plainCodes⟩
@@ -193,7 +193,7 @@ theorem posted_starts {E : Front} {acts : List (ActDecl × Plan Θf Empty)} (hu 
     rw [show [InitSt.uninit] ++ List.replicate E.shape.length InitSt.uninit = List.replicate (1 + E.shape.length) InitSt.uninit from List.replicate_append_replicate (n := 1), List.getD_eq_getElem?_getD, List.getElem?_replicate, ite_eq_left hk]; rfl
   refine ⟨rfl, ⟨fun _ _ => rfl, by simp [Front.posting, Front.manned, Pat.extend, posted₀]; omega⟩, ?_, fun k hk hlf => ?_, fun x => ?_, fun e he => ?_, fun _ _ => rfl, nofun, fun _ => ⟨hC, rfl⟩, fun l hl => ?_, fun _ i j hij _ => hij, ⟨Nat.zero_le _, fun q hq => ?_, nofun⟩⟩
   · rw [Pat.quit_none]
-    refine ⟨hH, fun i y n hi hy ya hh => ?_, fun k hk hne => ?_, fun o ho i hi => Nat.lt_of_lt_of_le ho hi.1, fun r _ _ => hD r⟩
+    refine ⟨hH, fun i y n hi hy ya hh => ?_, fun k hk hne => ?_, fun o ho i hi => Nat.lt_of_lt_of_le ho hi.1, fun r _ _ => hD r, fun e => absurd (show false = true from e) nofun⟩
     · have := hs₂.2.1 i (lt_of_getElem? hy) hi y hy ya
       rw [hh] at this; exact absurd this (Nat.not_lt_zero _)
     · by_cases h : k = 0

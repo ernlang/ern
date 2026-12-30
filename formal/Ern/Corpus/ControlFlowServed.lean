@@ -376,7 +376,7 @@ theorem tops_lt {s : UnitShape} : (tops s).length ≤ s.length := Nat.le_trans (
 /-- What the activation owes at each point, for its stage and for that of its delivery. -/
 theorem owes_stage (hT : Tabled T terms ties) (ho : Offered C r F.sig c t st₀) (hop : C.Opens F) (hlive : (st₀.S.view c).top ∈ st₀.S.frames) : Owes (C.owing T r t st₀) (C.stage F terms ties S) (C.sense r st₀) (some ⟨C, r, st₀⟩) c := by
   obtain ⟨⟨hn, hu, hlow, hin⟩, -, -, -, hnear, hhome⟩ := hop
-  refine ⟨?_, fun d hd => ?_, fun h => ?_, fun b hb => ?_, ⟨ho.reads, ho.sums, fun q i h => ?_⟩, fun b hb R' l α st hh hsv k hk hr ha => ?_, hT.pacts, fun f t p V α st h₁ h₂ h₃ => hT.assoc (C.sense r st₀) f c t p V α st ho.reads h₁ h₂ h₃⟩
+  refine ⟨?_, fun d hd => ?_, fun h => ?_, fun b hb => ?_, ⟨ho.reads, ho.sums, fun q i h => ?_⟩, fun b hb R' l α st hh hsv k hk hr ha => ?_, hT.pacts, fun f t p V α st h₁ h₂ h₃ => hT.assoc (C.sense r st₀) f c t p V α st ho.reads h₁ h₂ h₃, rfl⟩
   · show t.dest.map (·.1) = (C.t.dest.map (·.1)).map _
     rw [ho.args]
     cases hd : C.t.dest with
@@ -763,7 +763,7 @@ theorem Terms.implements {T' : Terms} (hT : Tabled T terms ties) {m : Mach} (hf 
           have hend : (C.stage F terms ties (sheets k₀)).last.act R₁ (handing v) none = some R := hend
           let W' : Owing Θf := { C.owing T r t st₀ with dest := none }
           have hW' : Owes W' (C.stage F terms ties (sheets k₀)).last (C.sense r st₀) (some ⟨C, r, st₀⟩) c := by
-            exact ⟨rfl, nofun, hW.owed, hW.base, hW.known, hW.out, hW.pacts, hW.assoc⟩
+            exact ⟨rfl, nofun, hW.owed, hW.base, hW.known, hW.out, hW.pacts, hW.assoc, hW.sub⟩
           obtain ⟨hask, -⟩ := act_sound (mc := m) (c := c) hW' hend
           obtain ⟨d', e₁, e₂, -, e₃⟩ := hask h pt hat
           cases e₁

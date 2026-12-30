@@ -57,7 +57,7 @@ def Errand.start (K : Errand) (F : Func (Θo Φ) Empty) : Pass where
   env := namesOn F.plain K.case
 
 /-- The conditions of the start. -/
-def Errand.Opens (K : Errand) (F : Func (Θo Φ) Empty) : Prop := (K.q.neat ∧ Upward F.frame ∧ K.q.solo = false ∧ lowEntering K.q.A.length K.q.P.length K.t ∧ (∀ a ∈ K.t.lent K.sig, a < K.q.A.length) ∧ (∀ k ∈ K.eff, k < K.q.P.length) ∧ ∀ e ∈ K.near, e.1 + e.2 < K.q.P.length) ∧
+def Errand.Opens (K : Errand) (F : Func (Θo Φ) Empty) : Prop := (K.q.neat ∧ Upward F.frame ∧ (K.q.solo = false ∧ K.q.nest = false) ∧ lowEntering K.q.A.length K.q.P.length K.t ∧ (∀ a ∈ K.t.lent K.sig, a < K.q.A.length) ∧ (∀ k ∈ K.eff, k < K.q.P.length) ∧ ∀ e ∈ K.near, e.1 + e.2 < K.q.P.length) ∧
   (∀ e ∈ namesOn F.plain K.case, inside (K.q.A.length + (tops F.frame).length) e.2 = true) ∧ (planAll plainLit F.body = true ∧ F.schema.cell < 50) ∧ (K.loom F).settled (K.start F) ∧ (K.q.extend (.frame 1) F.frame).settled 0 ∧ ((∀ q ∈ K.sig.params, q.mode.byValue = true → q.shape = [(none, 0)]) ∧ (∀ k ∈ K.flags, k < K.q.P.length ∧ K.V'.getD k none = none) ∧ (∀ i < K.sig.params.length, K.sig.valued i = true → ∃ g ∈ K.gifts, g.1 = i) ∧ (K.gifts.map (·.1)).Nodup ∧ ∀ k ∈ K.docks F, k < K.q.P.length + F.frame.length ∧ isLeaf (K.q.extend (.frame 1) F.frame).P k) ∧
   ∀ k < (K.q.extend (.frame 1) F.frame).P.length, (K.q.extend (.frame 1) F.frame).s.pframe k ≠ some 1 → k < K.q.P.length
 

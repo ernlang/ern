@@ -231,7 +231,7 @@ variable {K : Errand} {r : Sense} {cr : Nat} {t : Entering} {s st : Shared} {o :
 def Errand.shift (K : Errand) (r : Sense) (s : Shared) : Sense := ⟨onto r.a K.q.A.length s.S.A.length, onto r.q K.q.P.length s.S.P.length, r.v⟩
 
 /-- **The state after a creation without transfer contains the pattern of the contract with the private frame** (B7.5; S2 C4), seen from the created context. -/
-theorem Errand.begins (h : K.Enlisted [] r cr t s) (hk : KInvCA s.S) {sh : UnitShape} (hs : Succ cr (.launch (t.lent K.sig) sh [] : Demand Θf) s o w st) (hn : K.q.neat) (hu : Upward sh) (hsolo : K.q.solo = false) (hlod : (K.q.extend (.frame 1) sh).settled 0)
+theorem Errand.begins (h : K.Enlisted [] r cr t s) (hk : KInvCA s.S) {sh : UnitShape} (hs : Succ cr (.launch (t.lent K.sig) sh [] : Demand Θf) s o w st) (hn : K.q.neat) (hu : Upward sh) (hsolo : K.q.solo = false ∧ K.q.nest = false) (hlod : (K.q.extend (.frame 1) sh).settled 0)
     (hhome : ∀ k < (K.q.extend (.frame 1) sh).P.length, (K.q.extend (.frame 1) sh).s.pframe k ≠ some 1 → k < K.q.P.length) :
     Among (K.q.extend (.frame 1) sh) (K.shift r s).a (K.shift r s).q κ st s.S.C.length ∧ st.V = s.V ∧ st.S.stk s.S.C.length = [s.S.nF] ∧ st.S.A.length = s.S.A.length + (tops sh).length ∧ st.S.P.length = s.S.P.length + sh.length := by
   obtain ⟨B, hB⟩ := running_stack hk h.live
@@ -265,10 +265,10 @@ theorem Errand.begins (h : K.Enlisted [] r cr t s) (hk : KInvCA s.S) {sh : UnitS
   have lA : (K.q.extend (.frame 1) sh).A.length = K.q.A.length + (tops sh).length := by simp [Pat.extend]
   have hAs : st.S.A.length = s.S.A.length + (tops sh).length := by rw [hS]; show (enterEffC s.S cr (t.lent K.sig) (sh.at s.S.P.length)).A.length = _; rw [h₃]; simp [hAl]
   have hPs : st.S.P.length = s.S.P.length + sh.length := by rw [hS]; show (enterEffC s.S cr (t.lent K.sig) (sh.at s.S.P.length)).P.length = _; rw [h₁, grafts_len, h₂]
-  refine ⟨⟨⟨hfit', hk', hs.2.2.2.2.1.trans h.sane.lib, by rw [ht']; exact SC.mem_frames.2 ⟨_, by rw [hstk]; exact .head _⟩, fun e => ?_, storedInv_preserved hk h.sane.held h.sane.stored hs, ⟨fun x hx l hl => ?_, fun e => ?_⟩, fun r _ x hx => ?_⟩, fun i y n hi hy ya hh => ?_, fun k hk₀ hne => ?_, fun o' ho i hi => ?_, fun r hr hu' => ?_⟩, hs.2.2.2.1, hstk, hAs, hPs⟩
-  · rw [show (K.q.extend (.frame 1) sh).solo = K.q.solo from rfl, hsolo] at e; cases e
+  refine ⟨⟨⟨hfit', hk', hs.2.2.2.2.1.trans h.sane.lib, by rw [ht']; exact SC.mem_frames.2 ⟨_, by rw [hstk]; exact .head _⟩, fun e => ?_, storedInv_preserved hk h.sane.held h.sane.stored hs, ⟨fun x hx l hl => ?_, fun e => ?_⟩, fun r _ x hx => ?_⟩, fun i y n hi hy ya hh => ?_, fun k hk₀ hne => ?_, fun o' ho i hi => ?_, fun r hr hu' => ?_, fun e => by rw [show (K.q.extend (.frame 1) sh).nest = K.q.nest from rfl, hsolo.2] at e; cases e⟩, hs.2.2.2.1, hstk, hAs, hPs⟩
+  · rw [show (K.q.extend (.frame 1) sh).solo = K.q.solo from rfl, hsolo.1] at e; cases e
   · exact Nat.lt_of_lt_of_le (h.known.1 x (by rw [hS] at hx; exact hx) l hl) hlen
-  · rw [show (K.q.extend (.frame 1) sh).solo = K.q.solo from rfl, hsolo] at e; cases e
+  · rw [show (K.q.extend (.frame 1) sh).solo = K.q.solo from rfl, hsolo.1] at e; cases e
   · rw [hS] at hx; exact Nat.lt_of_lt_of_le (low hx) (auths_grow hs)
   · have := hlod.2.1 i (lt_of_getElem? hy) hi y hy ya
     rw [hh] at this; exact absurd this (Nat.not_lt_zero _)
@@ -346,7 +346,7 @@ theorem inj_of_nodup {A B : Type} {f : A → B} : ∀ {l : List A}, (l.map f).No
     · exact inj_of_nodup hn.2 ha' hb' e
 
 /-- **The state after a creation contains the pattern of the contract with the private frame, where the values have arrived** (B7.5; S2 C4, C5), seen from the created context. -/
-theorem Errand.arrives (h : K.Enlisted [] r cr t s) (hk : KInvCA s.S) (hF : F.Formed) (hsig : F.sig = K.sig) (hs : Succ cr (.launch (t.lent F.sig) F.frame (F.moves t) : Demand Θf) s o w st) (hn : K.q.neat) (hu : Upward F.frame) (hsolo : K.q.solo = false) (hlod : (K.q.extend (.frame 1) F.frame).settled 0)
+theorem Errand.arrives (h : K.Enlisted [] r cr t s) (hk : KInvCA s.S) (hF : F.Formed) (hsig : F.sig = K.sig) (hs : Succ cr (.launch (t.lent F.sig) F.frame (F.moves t) : Demand Θf) s o w st) (hn : K.q.neat) (hu : Upward F.frame) (hsolo : K.q.solo = false ∧ K.q.nest = false) (hlod : (K.q.extend (.frame 1) F.frame).settled 0)
     (hhome : ∀ k < (K.q.extend (.frame 1) F.frame).P.length, (K.q.extend (.frame 1) F.frame).s.pframe k ≠ some 1 → k < K.q.P.length)
     (hleaf : ∀ k ∈ K.docks F, k < K.q.P.length + F.frame.length ∧ isLeaf (K.q.extend (.frame 1) F.frame).P k) :
     Among (K.launched F) (K.shift r s).a (K.shift r s).q κ st s.S.C.length ∧ (∀ l < s.S.P.length, l ∉ t.loads K.sig → st.V l = s.V l) ∧ (∀ i, K.sig.valued i = true → st.V (s.S.P.length + F.place (F.home i)) = s.V (t.named i).2) ∧
@@ -400,7 +400,7 @@ theorem Errand.arrives (h : K.Enlisted [] r cr t s) (hk : KInvCA s.S) (hF : F.Fo
   have hsrcm : ∀ x, x ∈ (boards s.S (F.moves t)).map (·.1) ↔ x ∈ t.loads K.sig := fun x => by rw [← hsrcs]; unfold boards; rw [List.map_map]; exact Iff.rfl
   have hdstm : ∀ x, x ∈ (boards s.S (F.moves t)).map (·.2) ↔ ∃ u ∈ F.moves t, s.S.P.length + u.2.2 = x := fun x => by unfold boards; rw [List.map_map]; exact List.mem_map
   obtain ⟨A', hr, hS⟩ := hm.kernel
-  refine ⟨hA.painted hm hk' (storedInv_preserved hk h.sane.held h.sane.stored hs) (show K.q.solo = false from hsolo) (src := []) (dst := K.docks F) (fun k hk₀ hm' => ?_) (fun k hk₀ hm' => ?_) nofun (fun k hk₀ => ?_), fun l hl hn' => ?_, fun i hi => ?_, by rw [hS]; exact hstk, by rw [hS]; exact hr.1.trans hAl, by rw [hS]; exact hPl⟩
+  refine ⟨hA.painted hm hk' (storedInv_preserved hk h.sane.held h.sane.stored hs) (show K.q.solo = false from hsolo.1) (src := []) (dst := K.docks F) (fun k hk₀ hm' => ?_) (fun k hk₀ hm' => ?_) nofun (fun k hk₀ => ?_), fun l hl hn' => ?_, fun i hi => ?_, by rw [hS]; exact hstk, by rw [hS]; exact hr.1.trans hAl, by rw [hS]; exact hPl⟩
   · -- no source is a role
     exfalso
     have hx := (hsrcm _).1 hm'
@@ -462,7 +462,7 @@ end
 /-! ## The end of the created context (B7.11; S2 C7) -/
 
 /-- The pattern of a created context that can end: it has yielded nothing, its own places have no anchor, and those of the other contexts have external ones only. -/
-def Pat.ending (p : Pat) : Prop := p.settled 0 ∧ (∀ k < p.P.length, p.s.pframe k = some 1 → p.s.D k = []) ∧ (∀ k < p.P.length, p.s.pframe k ≠ some 1 → ∀ j ∈ p.s.D k, j < p.ext) ∧ ∀ b < p.A.length, p.s.ExercisableAt b .modify → p.ext ≤ b
+def Pat.ending (p : Pat) : Prop := (p.settled 0 ∧ p.nest = false) ∧ (∀ k < p.P.length, p.s.pframe k = some 1 → p.s.D k = []) ∧ (∀ k < p.P.length, p.s.pframe k ≠ some 1 → ∀ j ∈ p.s.D k, j < p.ext) ∧ ∀ b < p.A.length, p.s.ExercisableAt b .modify → p.ext ≤ b
 
 instance decErrandEnding (p : Pat) : Decidable p.ending := by unfold Pat.ending; infer_instance
 
@@ -531,7 +531,7 @@ theorem survives_end (hk : KInvCA s.S) (hP : ReparentAux.Pop s.S S' c f g) {b : 
 theorem Among.vacates (h : Among p α π κ s c) (hp : p.ending) (hP : ReparentAux.Pop s.S S' c f g) (htop : (s.S.view c).top = f) (hd : ∀ k < p.P.length, p.s.pframe k = some 1 → isLeaf p.P k → s.V (π k) ≠ some 49) :
     Vacates Θf s.S c f ∧ (∀ b, s.S.flat.Active b → Outside p α b → Survives (s.S.view c) (s.S.view c).F.tail b) ∧ (∀ q, s.S.flat.Usable q → s.S.flat.pframe q ≠ some f → ∀ x ∈ s.S.D q, Outside p α x ∧ s.S.flat.Active x) ∧
       (∀ i, p.Inner i → ∀ z, s.S.A[α i]? = some z → z.active = true → Under s.S f z.holder) ∧ ∀ q, s.S.flat.pframe q = some f → ∀ l ∈ region s.S q, s.V l ≠ some 49 := by
-  obtain ⟨hset, hown, hfar, hin⟩ := hp
+  obtain ⟨⟨hset, hnest⟩, hown, hfar, hin⟩ := hp
   have hk := h.here.kernel
   have hf := h.here.fit
   have hw : WF3 s.S.flat := hk.1.1.2
@@ -563,7 +563,7 @@ theorem Among.vacates (h : Among p α π κ s c) (hp : p.ending) (hP : ReparentA
       rw [hh] at hl h₄
       rw [show z.holder = .place (π k) from h₄]
       show s.S.flat.pframe (π k) = some f
-      rw [← htop]; exact hf.frame (pframe_iff.1 hl)
+      rw [← htop]; exact hf.frame (pframe_iff.1 (hl.resolve_right fun e => by rw [hnest] at e; cases e))
     | frame n =>
       rw [hh] at hl h₄
       match n, hl, h₄ with
@@ -621,7 +621,7 @@ structure Popped (s s' : Shared) (c f g : Nat) : Prop where
 theorem Among.leaves (h : Among p α π κ s c) (hp : p.ending) (htop : (s.S.view c).top = f) (hP : Popped s s' c f g) (hd : ∀ k < p.P.length, p.s.pframe k = some 1 → isLeaf p.P k → s.V (π k) ≠ some 49) (hL : ∀ k ∈ L, k < p.P.length ∧ HasRight p.s .modify k ∧ p.s.pframe k ≠ some 1) :
     Aside c (L.map π) [] s s' ∧ s'.S.C.length = s.S.C.length ∧ (∀ k < p.P.length, p.s.pframe k ≠ some 1 → isLeaf p.P k → s'.V (π k) = s.V (π k)) ∧ ∀ i, p.Inner i → ¬ s'.S.flat.Active (α i) ∧ ∀ r < s'.S.P.length, α i ∉ s'.S.D r := by
   obtain ⟨-, out, anc, role, -⟩ := h.vacates hp hP.pop htop hd
-  obtain ⟨hset, hown, hfar, hin⟩ := hp
+  obtain ⟨⟨hset, hnest⟩, hown, hfar, hin⟩ := hp
   have hk := h.here.kernel
   have hf := h.here.fit
   have hw : WF3 s.S.flat := hk.1.1.2

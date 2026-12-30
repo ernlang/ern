@@ -144,24 +144,28 @@ theorem ended_stays (hs : Succ a d s o w s') {b : Nat} {y : Authority} (hy : s.S
   | true => have := (succ_auth hs hy (List.getElem?_eq_getElem hlt) h).active; rw [ya] at this; cases this
 
 /-- What is known of a place of the pattern that is not of the current frame, after the step of another context: nothing of it has changed, and nothing is given to it. -/
-structure Kept₁ (s s' : Shared) (a r : Nat) : Prop where
+structure Kept₀ (s s' : Shared) (a r : Nat) : Prop where
   site : s'.S.P[r]? = s.S.P[r]?
   usable : s'.S.flat.Usable r
   frame : s'.S.flat.pframe r = s.S.flat.pframe r
   dead : s'.S.dead r = s.S.dead r
-  anchors : s'.S.D r = s.S.D r
-  init : isLeaf s.S.P r → s'.S.I r = s.S.I r ∧ s'.V r = s.V r
+  anchors : ∀ x, x ∈ s'.S.D r ↔ x ∈ s.S.D r
+  init : isLeaf s.S.P r → s'.S.I r = s.S.I r
   spared : ¬ Taken s a (.place r)
+
+/-- The same, with its content. -/
+structure Kept₁ (s s' : Shared) (a r : Nat) : Prop extends Kept₀ s s' a r where
+  cont : isLeaf s.S.P r → s'.V r = s.V r
 
 /-- **A pattern goes through the step of another context** (B7.1; B7.2.2) that touches its own things only. The roles that this context had received are ended if the step ends it; all the others are the same. What is known of the places that are not of the current frame, and of the external roles, is a premise
 (`Kept₁`): the step can be one of the context that has yielded them. -/
 theorem Fit.aside {κ : Nat → Nat} {E : Nat → Bool} (h : Fit p α π s.S c) (hk : KInvCA s.S) (hk' : KInvCA s'.S) (hs : Succ b d s o w s') (hbc : c ≠ b) (hac : c ≠ a) (hl : (s.S.view c).top ∈ s.S.frames) (ha : Aside a L Y s s') (hsolo : p.solo = false)
-    (hext : ∀ o < p.ext, s'.S.flat.Active (α o)) (hbase : ∀ o < p.ext, ∀ i, p.Inner i → α i ∉ s'.S.flat.ancs (α o)) (hfar : ∀ k < p.P.length, p.s.pframe k ≠ some 1 → Kept₁ s s' a (π k)) (hL : ∀ k < p.P.length, π k ∈ L → p.s.pframe k = some 1 → p.s.I k = .init)
+    (hext : ∀ o < p.ext, s'.S.flat.Active (α o)) (hbase : ∀ o < p.ext, ∀ i, p.Inner i → α i ∉ s'.S.flat.ancs (α o)) (hfar : ∀ k < p.P.length, p.s.pframe k ≠ some 1 → Kept₀ s s' a (π k)) (hL : ∀ k < p.P.length, π k ∈ L → p.s.pframe k = some 1 → p.s.I k = .init)
     (hown : ∀ (i : Nat) (y : Authority), p.ext ≤ i → p.A[i]? = some y → y.active = true → match y.holder with
       | .frame 0 => False
       | .frame 1 => True
       | .frame (n + 2) => ∃ f ∈ s.S.stk (κ n), ∃ z, s.S.A[α i]? = some z ∧ z.holder = .frame f
-      | .place k => p.s.pframe k = some 1)
+      | .place k => p.s.pframe k = some 1 ∨ ¬ Ours s.S a (.place (π k)))
     (hY : ∀ (i : Nat) (y : Authority) (n : Nat), p.ext ≤ i → p.A[i]? = some y → y.active = true → y.holder = .frame (n + 2) → κ n = a → α i ∈ Y) (hE : ∀ n, E n = true ↔ κ n = a ∧ lifeOf s'.S a = some .done) :
     Fit (p.quit E) α π s'.S c := by
   have hw : WF3 s.S.flat := hk.1.1.2
@@ -176,6 +180,7 @@ theorem Fit.aside {κ : Nat → Nat} {E : Nat → Bool} (h : Fit p α π s.S c) 
   have hsl : (p.quit E).solo = false := hsolo
   have home : ∀ {k}, k < p.P.length → p.s.pframe k = some 1 → ¬ Ours s.S a (.place (π k)) := fun hk₀ hp ⟨f, hf, e⟩ => by
     rw [h.frame (pframe_iff.1 hp)] at e; cases e; exact hta hf
+  have away : ∀ {k}, k < p.P.length → p.s.pframe k = some 1 ∨ ¬ Ours s.S a (.place (π k)) → ¬ Ours s.S a (.place (π k)) := fun hk₀ h => h.elim (home hk₀) id
   -- the places of the pattern
   have site : ∀ {k}, k < p.P.length → s'.S.P[π k]? = s.S.P[π k]? := fun {k} hk₀ => by
     by_cases hp : p.s.pframe k = some 1
@@ -203,7 +208,7 @@ theorem Fit.aside {κ : Nat → Nat} {E : Nat → Bool} (h : Fit p α π s.S c) 
     cases hh : y.holder with
     | place k =>
       rw [hh] at ho h₄
-      exact ha.rows _ z hz za (by rw [show z.holder = .place (π k) from h₄]; exact home (h.holders i k y hi hy hh) ho)
+      exact ha.rows _ z hz za (by rw [show z.holder = .place (π k) from h₄]; exact away (h.holders i k y hi hy hh) ho)
     | frame n =>
       match n, hh with
       | 0, hh => rw [hh] at ho; exact ho.elim
@@ -326,13 +331,13 @@ theorem Fit.aside {κ : Nat → Nat} {E : Nat → Bool} (h : Fit p α π s.S c) 
         by_cases hm : π k ∈ L
         · rw [m₃ (by rw [h.init k hk₀ hlf]; exact hL k hk₀ hm hp), hL k hk₀ hm hp]
         · rw [(m₄ hm).1]; exact h.init k hk₀ hlf
-      · rw [((hfar k hk₀ hp).init ((h.leaf hk₀).2 hlf)).1]; exact h.init k hk₀ hlf
+      · rw [(hfar k hk₀ hp).init ((h.leaf hk₀).2 hlf)]; exact h.init k hk₀ hlf
     deps := fun k hk₀ => by
       obtain ⟨d₁, d₂⟩ := h.deps k hk₀
       refine ⟨?_, by rw [Pat.quit_len]; exact d₂⟩
       by_cases hp : p.s.pframe k = some 1
       · exact fun x => ((ha.cells _ (h.lenP k hk₀) (home hk₀ hp)).2.1 x).trans (d₁ x)
-      · rw [(hfar k hk₀ hp).anchors]; exact d₁
+      · exact fun x => ((hfar k hk₀ hp).anchors x).trans (d₁ x)
     pins := fun k hk₀ => by
       have : s'.S.flat.pin (π k) = s.S.flat.pin (π k) := by unfold S3.pin; show s'.S.pins.any _ = s.S.pins.any _; rw [ha.pins]
       rw [this]; exact h.pins k hk₀
@@ -366,7 +371,7 @@ theorem Fit.aside {κ : Nat → Nat} {E : Nat → Bool} (h : Fit p α π s.S c) 
           | place k =>
             rw [hh] at hw₁ n₄
             rw [show v.holder = .place (π k) from n₄] at ho
-            exact absurd ho (home (h.holders i k y₁ hi.1 hy₁ hh) hw₁)
+            exact absurd ho (away (h.holders i k y₁ hi.1 hy₁ hh) hw₁)
           | frame n =>
             refine ⟨ya₁, n, by rw [hh]; rfl, fun e => ?_⟩
             subst e
@@ -396,7 +401,7 @@ theorem Fit.aside {κ : Nat → Nat} {E : Nat → Bool} (h : Fit p α π s.S c) 
             | place k =>
               rw [hh] at hw₁ n₄
               rw [show v.holder = .place (π k) from n₄] at ho
-              exact absurd ho (home (h.holders i k y₁ hi.1 hy₁ hh) hw₁)
+              exact absurd ho (away (h.holders i k y₁ hi.1 hy₁ hh) hw₁)
             | frame n =>
               refine ⟨ya₁, n, by rw [hh]; rfl, fun e => ?_⟩
               subst e
@@ -464,18 +469,21 @@ theorem kept_place (hk : KInvCA s.S) (hk' : KInvCA s'.S) (hs : Succ b d s o w s'
   obtain ⟨y, hy, ya, yl, -⟩ := eff_present (allows_present he)
   obtain ⟨-, hd⟩ := usable hk hz ⟨x, y, hy, ya, yl⟩ hplr
   obtain ⟨hu', hd'⟩ := usable hk' hz' (hcov l hl) (mem_footprint.1 (hreg hl)).2.2
-  refine ⟨hz'.trans hz.symm, hu', (pframe_iff.2 (.frame hz' ho)).trans (pframe_iff.2 (.frame hz ho)).symm, hd'.trans hd.symm, ?_, fun hlf => ?_, ?_⟩
+  have hcont : isLeaf s.S.P r → s'.S.I r = s.S.I r ∧ s'.V r = s.V r := fun hlf => by
+    have hm : r ∈ region s.S r := by show r ∈ footprint s.S.P r; rw [footprint_leaf hlf hr]; exact .head _
+    rcases (hcap r hm).2 with ho | ⟨hi, hv, hv'⟩
+    · exact unaltered hk hs hlf hr (foreign_apart hk hs hcf hbc (hcap r hm).1 ho) hu'
+    · exact ⟨(foreign_init hk hs hbc hlf hr (hcap r hm).1 hi hu').trans hi.symm, hv'.trans hv.symm⟩
+  refine ⟨⟨hz'.trans hz.symm, hu', (pframe_iff.2 (.frame hz' ho)).trans (pframe_iff.2 (.frame hz ho)).symm, hd'.trans hd.symm, ?_, fun hlf => (hcont hlf).1, ?_⟩, fun hlf => (hcont hlf).2⟩
   · have := foreign_anchors hk hs hbc hr hl (hcap l hl).1
     unfold Reanchored at this
+    have e : s'.S.D r = s.S.D r := ?_
+    · exact fun x => by rw [e]
     rw [this]
     split
     · refine (List.map_congr_left fun x hx => ?_).trans (List.map_id' _)
       rw [List.find?_cons_of_pos (by simpa using hdep x hx)]; rfl
     · rfl
-  · have hm : r ∈ region s.S r := by show r ∈ footprint s.S.P r; rw [footprint_leaf hlf hr]; exact .head _
-    rcases (hcap r hm).2 with ho | ⟨hi, hv, hv'⟩
-    · exact unaltered hk hs hlf hr (foreign_apart hk hs hcf hbc (hcap r hm).1 ho) hu'
-    · exact ⟨(foreign_init hk hs hbc hlf hr (hcap r hm).1 hi hu').trans hi.symm, hv'.trans hv.symm⟩
   · rintro (⟨-, hrt⟩ | hge)
     · have hF := hk.1.1.1
       exact (hcap l hl).1 (right_excludes hF.nodup hk.1.2.1.1.1 hw hac (hF.nonempty a (SC.live_of_hasRight hrt)) hrt hl)
@@ -485,12 +493,23 @@ end
 
 /-! ## A pattern that the other contexts leave (B7.1; B7.2) -/
 
-/-- The holder is the current frame, a place of it, or one of the first `m` created contexts. -/
+/-- The external roles and the places of the pattern are all what the frame `f` holds and owns: an active authority that it holds is an external role, one that derives from it is a role, a place that it owns is a place of the pattern, and so is each one that depends on it. -/
+structure Sealed (p : Pat) (α π : Nat → Nat) (S : SC) (f : Nat) : Prop where
+  held : ∀ (b : Nat) (y : Authority), S.A[b]? = some y → y.active = true → y.holder = .frame f → ∃ o < p.ext, b = α o
+  born : ∀ (b : Nat) (y : Authority), S.A[b]? = some y → y.active = true → ∀ o < p.ext, y.origin = some (α o) → ∃ i, p.Inner i ∧ b = α i
+  owned : ∀ (r : Nat) (z : Place), S.P[r]? = some z → z.owner = .frame f → ∃ k < p.P.length, r = π k
+  tied : ∀ r < S.P.length, ∀ o < p.ext, α o ∈ S.D r → ∃ k < p.P.length, r = π k
+
+/-- If the pattern says what the current frame suspends, the places that are not of the current frame are of the frame just below it, the external authorities are the roots that this frame holds, with their modes and their leaves, and this frame has nothing else (S1 §72; B4.4.2). -/
+def Nested (p : Pat) (α π : Nat → Nat) (S : SC) (c : Nat) : Prop := p.nest = true → ∃ f rest, S.stk c = (S.view c).top :: f :: rest ∧ (∀ k < p.P.length, p.s.pframe k ≠ some 1 → ∃ z, S.P[π k]? = some z ∧ z.owner = .frame f ∧ z.parent = (parentOf p.P k).map π) ∧
+  (∀ o < p.ext, ∃ z, S.A[α o]? = some z ∧ (z.active = true ∧ z.holder = .frame f ∧ z.origin = none) ∧ ∀ y ∈ p.A[o]?, z.mode = y.mode ∧ ∀ l, l ∈ z.footprint ↔ ∃ k ∈ y.footprint, k < p.P.length ∧ π k = l) ∧ Sealed p α π S f
+
+/-- The holder is the current frame, a place of it or of the frame that it suspends, or one of the first `m` created contexts. -/
 def Pat.lodges (p : Pat) (m : Nat) : Holder → Prop
   | .frame 0 => False
   | .frame 1 => True
   | .frame (n + 2) => n < m
-  | .place k => p.s.pframe k = some 1
+  | .place k => p.s.pframe k = some 1 ∨ p.nest = true
 
 instance decAsideLodges (p : Pat) (m : Nat) (h : Holder) : Decidable (p.lodges m h) := by unfold Pat.lodges; split <;> infer_instance
 
@@ -510,9 +529,19 @@ theorem Pat.near.row {p : Pat} {j : Nat} (h : p.near j) : ∃ y, p.A[j]? = some 
   | none => rw [hy] at h; exact h.elim
   | some y => rw [hy] at h; exact ⟨y, rfl, h⟩
 
-/-- **The pattern does not depend on what the other contexts do**: each active role is held by the current frame, by a place of it, or by a created context; each place that is not of the current frame is covered by a right of this frame; and each external role is the origin of an active one. -/
-def Pat.settled (p : Pat) (m : Nat) : Prop := p.solo = false ∧ (∀ i < p.A.length, p.ext ≤ i → ∀ y ∈ p.A[i]?, y.active = true → p.lodges m y.holder) ∧ (∀ k < p.P.length, p.s.pframe k ≠ some 1 → (∀ l ∈ footprint p.P k, p.guards l) ∧ ∀ j ∈ p.s.D k, j < p.ext ∨ p.near j) ∧ (∀ b < p.A.length, p.s.ExercisableAt b .observe → p.ext ≤ b) ∧
-  ∀ o < p.ext, ∃ i < p.A.length, p.ext ≤ i ∧ p.near i ∧ p.s.org i = some o
+/-- No other context touches the place `k`, which is not of the current frame: it is of the frame that this one suspends, or the current frame covers it and holds its anchors. -/
+def Pat.watched (p : Pat) (k : Nat) : Prop := p.nest = true ∨ (∀ l ∈ footprint p.P k, p.guards l) ∧ ∀ j ∈ p.s.D k, j < p.ext ∨ p.near j
+
+instance decAsideWatched (p : Pat) (k : Nat) : Decidable (p.watched k) := by unfold Pat.watched; infer_instance
+
+/-- The external role `o` stays active: the frame that the current one suspends holds it, or it is the origin of an active role of the current frame. -/
+def Pat.fed (p : Pat) (o : Nat) : Prop := p.nest = true ∨ ∃ i < p.A.length, p.ext ≤ i ∧ p.near i ∧ p.s.org i = some o
+
+instance decAsideFed (p : Pat) (o : Nat) : Decidable (p.fed o) := by unfold Pat.fed; infer_instance
+
+/-- **The pattern does not depend on what the other contexts do**: each active role is held by the current frame, by a place of it, or by a created context; each place that is not of the current frame is covered by a right of this frame, or is of the frame that it suspends; and each external role is the origin of an active one, or is held by this other frame. -/
+def Pat.settled (p : Pat) (m : Nat) : Prop := p.solo = false ∧ (∀ i < p.A.length, p.ext ≤ i → ∀ y ∈ p.A[i]?, y.active = true → p.lodges m y.holder) ∧ (∀ k < p.P.length, p.s.pframe k ≠ some 1 → p.watched k) ∧ (∀ b < p.A.length, p.s.ExercisableAt b .observe → p.ext ≤ b) ∧
+  ∀ o < p.ext, p.fed o
 
 instance decAsideSettled (p : Pat) (m : Nat) : Decidable (p.settled m) := by unfold Pat.settled; infer_instance
 
@@ -523,9 +552,19 @@ structure Among (p : Pat) (α π κ : Nat → Nat) (s : Shared) (c : Nat) : Prop
   far : ∀ k < p.P.length, p.s.pframe k ≠ some 1 → ∃ (z : Place) (f : Nat), s.S.P[π k]? = some z ∧ z.owner = .frame f
   low : ∀ o < p.ext, ∀ i, p.Inner i → α o < α i
   clean : Clean s.S
+  nested : Nested p α π s.S c
 
 section
 variable {p : Pat} {α π κ ν : Nat → Nat} {s s' : Shared} {a b c m : Nat} {d : Demand Θf} {o : Obs} {w : Edge × Option LVal} {L Y : List Nat} {E : Nat → Bool} {V : List (Option Nat)}
+
+/-- A place of the current frame, or of the frame that it suspends if the pattern says so, is of a frame of the context. -/
+theorem Among.homes (h : Among p α π κ s c) {k : Nat} (hk₀ : k < p.P.length) (hp : p.s.pframe k = some 1 ∨ p.nest = true) : Ours s.S c (.place (π k)) := by
+  by_cases h₁ : p.s.pframe k = some 1
+  · obtain ⟨B, hB⟩ := running_stack h.here.kernel h.here.live
+    exact ⟨_, by rw [hB]; exact .head _, h.here.fit.frame (pframe_iff.1 h₁)⟩
+  · obtain ⟨f, rest, e, h₂, -⟩ := h.nested (hp.resolve_left h₁)
+    obtain ⟨z, hz, hzo, -⟩ := h₂ k hk₀ h₁
+    exact ⟨f, by rw [e]; exact .tail _ (.head _), pframe_iff.2 (.frame hz hzo)⟩
 
 theorem confinedF (s : Shared) : ConfinedOnce Θf.ks s := fun _ h => nomatch h
 
@@ -547,7 +586,7 @@ end
 /-- To what the current frame can give an authority. -/
 def Pat.lodgesIn (p : Pat) : Holder → Prop
   | .frame n => n = 1
-  | .place k => k < p.P.length ∧ p.s.pframe k = some 1 ∧ HasRight p.s .modify k
+  | .place k => k < p.P.length ∧ (p.s.pframe k = some 1 ∨ p.nest = true) ∧ HasRight p.s .modify k
 
 instance decAsideLodgesIn (p : Pat) (h : Holder) : Decidable (p.lodgesIn h) := by unfold Pat.lodgesIn; split <;> infer_instance
 
@@ -562,12 +601,17 @@ def Pat.brings (p : Pat) (y' : Authority) : Prop := y'.active = true → (∀ t 
 instance decAsideBrings (p : Pat) (y' : Authority) : Decidable (p.brings y') := by unfold Pat.brings; infer_instance
 
 /-- The place `k`, which is not of the frame, is as before, but for its content if it is one of `L`. -/
-def Pat.leavesFar (p p' : Pat) (V' : List (Option Nat)) (ch L : List Nat) (k : Nat) : Prop := p'.s.dead k = p.s.dead k ∧ ((∀ x ∈ p'.s.D k, x ∈ p.s.D k) ∧ ∀ x ∈ p.s.D k, x ∈ p'.s.D k) ∧ p'.s.I k = p.s.I k ∧ (k ∈ ch → k ∈ L ∧ V'.getD k none ≠ some 49)
+def Pat.leavesFar (p p' : Pat) (V' : List (Option Nat)) (ch L : List Nat) (k : Nat) : Prop := p.nest = true ∨ p'.s.dead k = p.s.dead k ∧ ((∀ x ∈ p'.s.D k, x ∈ p.s.D k) ∧ ∀ x ∈ p.s.D k, x ∈ p'.s.D k) ∧ p'.s.I k = p.s.I k ∧ (k ∈ ch → k ∈ L ∧ V'.getD k none ≠ some 49)
 
 instance decAsideLeavesFar (p p' : Pat) (V' : List (Option Nat)) (ch L : List Nat) (k : Nat) : Decidable (p.leavesFar p' V' ch L k) := by unfold Pat.leavesFar; infer_instance
 
+/-- The patterns say the same of the frame that the current one suspends. -/
+def Pat.abides (p p' : Pat) : Prop := p'.nest = p.nest ∧ ∀ o < p.ext, p'.A[o]? = p.A[o]?
+
+instance decAsideAbides (p p' : Pat) : Decidable (p.abides p') := by unfold Pat.abides; infer_instance
+
 /-- **The change of the pattern `p` to `p'`, with the contents of `ch`, touches the own things of the frame only**, with the contents of `L`, and keeps the roles `Y`. -/
-def Pat.touches (p p' : Pat) (V' : List (Option Nat)) (ch L Y : List Nat) : Prop := (p'.P = p.P ∧ p'.ext = p.ext ∧ p.A.length ≤ p'.A.length) ∧
+def Pat.touches (p p' : Pat) (V' : List (Option Nat)) (ch L Y : List Nat) : Prop := (p'.P = p.P ∧ p'.ext = p.ext ∧ p.A.length ≤ p'.A.length ∧ p.abides p') ∧
   (∀ i < p.A.length, p.ext ≤ i → ∀ y ∈ p.A[i]?, ∀ y' ∈ p'.A[i]?, p.moves y y') ∧ (∀ j < p'.A.length, p.A.length ≤ j → ∀ y' ∈ p'.A[j]?, p.brings y') ∧
   (∀ k < p.P.length, p.s.pframe k ≠ some 1 → p.leavesFar p' V' ch L k) ∧ (∀ k < p.P.length, ∀ j ∈ p'.s.D k, j ∈ p.s.D k ∨ p.A.length ≤ j ∨ (p.ext ≤ j ∧ p.near j)) ∧
   (∀ b < p.A.length, p.s.ExercisableAt b .modify → p.ext ≤ b) ∧ (∀ i ∈ Y, p.Inner i ∧ p'.A[i]? = p.A[i]?) ∧ ∀ k ∈ L, k < p.P.length ∧ HasRight p.s .modify k
@@ -581,7 +625,7 @@ variable {p p' : Pat} {α α' π κ ν : Nat → Nat} {s s' : Shared} {c m : Nat
 theorem Among.touches (h : Among p α π κ s c) (hp : p.settled m) (hκ : ∀ n < m, κ n ≠ c) (hs : Succ c d s o w s') (hd : ¬ d.Pops ∧ (∀ u b, d ≠ .free u b) ∧ s'.S.P.length = s.S.P.length ∧ s'.S.C = s.S.C) (h' : Here p' α' π s' c) (hα : ∀ i < p.A.length, α' i = α i)
     (hnew : ∀ b, s.S.A.length ≤ b → s'.S.flat.Active b → ∃ j, p'.Inner j ∧ p.A.length ≤ j ∧ b = α' j) (hge : ∀ j < p'.A.length, p.A.length ≤ j → s.S.A.length ≤ α' j) (hsp : Spares p α π s s') (hV : Contents p' π ν V' s') (hν : Reads ν) (hcl : Clean s.S → Clean s'.S)
     (hch : ∀ k < p.P.length, k ∉ ch → s'.V (π k) = s.V (π k)) (ht : p.touches p' V' ch L Y) : Aside c (L.map π) (Y.map α) s s' := by
-  obtain ⟨⟨t₁, t₂, t₃⟩, t₄, t₅, t₆, t₇, t₈, t₉, t₁₀⟩ := ht
+  obtain ⟨⟨t₁, t₂, t₃, -⟩, t₄, t₅, t₆, t₇, t₈, t₉, t₁₀⟩ := ht
   obtain ⟨hsolo, hlod, -, -, -⟩ := hp
   obtain ⟨hpop, hfree, hlP, hC⟩ := hd
   have hstk : s'.S.stk c = s.S.stk c := by unfold SC.stk; rw [hC]
@@ -594,6 +638,7 @@ theorem Among.touches (h : Among p α π κ s c) (hp : p.settled m) (hκ : ∀ n
   have hnd := hk.1.1.1.nodup
   have htop : (s'.S.view c).top = (s.S.view c).top := by rw [SC.view_top (hstk.trans hB)]
   have home : ∀ {k}, k < p.P.length → p.s.pframe k = some 1 → Ours s.S c (.place (π k)) := fun hk₀ hp => ⟨_, htc, hf.frame (pframe_iff.1 hp)⟩
+  have homes : ∀ {k}, k < p.P.length → p.s.pframe k = some 1 ∨ p.nest = true → Ours s.S c (.place (π k)) := fun hk₀ hp => h.homes hk₀ hp
   have inn : ∀ {i}, p.Inner i → p'.Inner i := fun hi => ⟨t₂ ▸ hi.1, Nat.lt_of_lt_of_le hi.2 t₃⟩
   -- an authority that keeps its holder is the same
   have same : ∀ {b : Nat} {y z : Authority}, s.S.A[b]? = some y → s'.S.A[b]? = some z → z.active = true → z.holder = y.holder → z = y := fun {b y z} hy hz za hh => by
@@ -610,7 +655,7 @@ theorem Among.touches (h : Among p α π κ s c) (hp : p.settled m) (hκ : ∀ n
     obtain ⟨-, -, -, h₄, -⟩ := hr ya
     have hl := hlod i (lt_of_getElem? hy) hi y hy ya
     cases hh : y.holder with
-    | place k => rw [hh] at hl h₄; rw [show z.holder = .place (π k) from h₄]; exact home (hf.holders i k y hi hy hh) hl
+    | place k => rw [hh] at hl h₄; rw [show z.holder = .place (π k) from h₄]; exact homes (hf.holders i k y hi hy hh) hl
     | frame n =>
       match n, hh with
       | 0, hh => rw [hh] at hl; exact hl.elim
@@ -645,7 +690,7 @@ theorem Among.touches (h : Among p α π κ s c) (hp : p.settled m) (hκ : ∀ n
       rw [hh] at hg h₄
       obtain ⟨g₁, g₂, g₃⟩ := hg
       rw [show z.holder = .place (π k) from h₄]
-      exact .inl ⟨home g₁ g₂, hf.right hk (in_ext t₈) g₁ g₃⟩
+      exact .inl ⟨homes g₁ g₂, hf.right hk (in_ext t₈) g₁ g₃⟩
   have nearOurs : ∀ {t}, p.ext ≤ t → p.near t → OursA s.S c (α t) := fun {t} ht hn => by
     obtain ⟨v, hv, va, hl⟩ := hn.row
     obtain ⟨z, hz, hza, -⟩ := hf.row t v ht hv
@@ -712,7 +757,7 @@ theorem Among.touches (h : Among p α π κ s c) (hp : p.settled m) (hκ : ∀ n
     · obtain ⟨k, hk₀, rfl⟩ := hin
       have hne : p.s.pframe k ≠ some 1 := fun e => hno (home hk₀ e)
       have hk₁ : k < p'.P.length := by rw [t₁]; exact hk₀
-      obtain ⟨g₁, ⟨g₂, g₃⟩, g₄, g₅⟩ := t₆ k hk₀ hne
+      obtain ⟨g₁, ⟨g₂, g₃⟩, g₄, g₅⟩ := (t₆ k hk₀ hne).resolve_left fun e => hno (homes hk₀ (.inr e))
       obtain ⟨_, _, _, _, e₁, _⟩ := hf.spot k _ (List.getElem?_eq_getElem hk₀)
       obtain ⟨_, _, _, _, e₂, _⟩ := hf'.spot k _ (List.getElem?_eq_getElem hk₁)
       obtain ⟨d₁, d₂⟩ := hf.deps k hk₀
@@ -779,13 +824,14 @@ theorem Among.touches (h : Among p α π κ s c) (hp : p.settled m) (hκ : ∀ n
 
 /-- The state after a step on roles contains the new pattern, with the same created contexts. -/
 theorem Among.next (h : Among p α π κ s c) (hκ : ∀ n < m, κ n ≠ c) (hp : p.settled m) (hs : Succ c d s o w s') (h' : Here p' α' π s' c) (hα : ∀ i < p.A.length, α' i = α i) (hge : ∀ j < p'.A.length, p.A.length ≤ j → s.S.A.length ≤ α' j)
-    (ha : Aside c (L.map π) (Y.map α) s s') (ht : p.touches p' V' ch L Y) : Among p' α' π κ s' c := by
-  obtain ⟨⟨t₁, t₂, t₃⟩, t₄, t₅, -, -, -, -, -⟩ := ht
+    (ha : Aside c (L.map π) (Y.map α) s s') (ht : p.touches p' V' ch L Y) (hC : s'.S.C = s.S.C) (hsp : Spares p α π s s')
+    (hnew : ∀ b, s.S.A.length ≤ b → s'.S.flat.Active b → ∃ j, p'.Inner j ∧ p.A.length ≤ j ∧ b = α' j) (hlP : s'.S.P.length = s.S.P.length) : Among p' α' π κ s' c := by
+  obtain ⟨⟨t₁, t₂, t₃, tn, hexA⟩, t₄, t₅, -, -, -, -, -⟩ := ht
   obtain ⟨-, hlod, -, -, -⟩ := hp
   have hk := h.here.kernel
   have hf := h.here.fit
   have hnd := hk.1.1.1.nodup
-  refine ⟨h', fun i y' n hi hy' ya' hh => ?_, fun k hk₀ hne => ?_, fun o ho i hi => ?_, ha.clean h.clean⟩
+  refine ⟨h', fun i y' n hi hy' ya' hh => ?_, fun k hk₀ hne => ?_, fun o ho i hi => ?_, ha.clean h.clean, fun hn => ?_⟩
   · have hil : i < p.A.length := Nat.lt_of_not_le fun hge => by
       have := (t₅ i (lt_of_getElem? hy') hge y' hy' ya').2
       rw [hh] at this; exact absurd (show n + 2 = 1 from this) (by omega)
@@ -815,6 +861,79 @@ theorem Among.next (h : Among p α π κ s c) (hκ : ∀ n < m, κ n ≠ c) (hp 
     rcases Nat.lt_or_ge i p.A.length with hil | hil
     · rw [hα i hil]; exact h.low o ho' i ⟨t₂ ▸ hi.1, hil⟩
     · exact Nat.lt_of_lt_of_le (hf.lenA o hol) (hge i hi.2 hil)
+  · obtain ⟨f, rest, e, h₁, h₂, hz₀⟩ := h.nested (tn ▸ hn)
+    have hstk : s'.S.stk c = s.S.stk c := by unfold SC.stk; rw [hC]
+    have hfm : f ∈ s.S.stk c := by rw [e]; exact .tail _ (.head _)
+    have htop : (s'.S.view c).top = (s.S.view c).top := SC.view_top (hstk.trans e)
+    have hft : f ≠ (s.S.view c).top := fun e' => by
+      have := SC.stk_nodup hnd c; rw [e, ← e'] at this; exact (List.nodup_cons.1 this).1 (.head _)
+    -- a role that the frame can hold or give to is not held by the suspended frame
+    have away : ∀ {i : Nat} {y' z' : Authority}, p'.Inner i → p'.A[i]? = some y' → y'.active = true → s'.S.A[α' i]? = some z' → z'.holder ≠ .frame f := fun {i y' z'} hi hy' ya' hz' hh => by
+      obtain ⟨z, hz, hza, hr⟩ := h'.fit.row i y' hi.1 hy'
+      cases hz'.symm.trans hz
+      obtain ⟨-, -, -, h₄, -⟩ := hr ya'
+      rcases Nat.lt_or_ge i p.A.length with hil | hil
+      · obtain ⟨y, hy⟩ : ∃ y, p.A[i]? = some y := ⟨_, List.getElem?_eq_getElem hil⟩
+        rcases t₄ i hil (t₂ ▸ hi.1) y hy y' hy' ya' with e₁ | e₁
+        · rw [hα i hil] at hz'
+          obtain ⟨z₀, hz₁, hza₁, -⟩ := hf.row i y (t₂ ▸ hi.1) hy
+          have ya := hza₁.symm.trans (succ_auth hs hz₁ hz' (hza.trans ya')).active
+          have hl := hlod i hil (t₂ ▸ hi.1) y hy ya
+          cases hyh : y.holder with
+          | place k => rw [e₁, hyh, hh] at h₄; cases (show Holder.frame _ = .place _ from h₄)
+          | frame n =>
+            match n, hyh, hl with
+            | 0, hyh, hl => rw [hyh] at hl; exact hl
+            | 1, hyh, _ => rw [e₁, hyh, hh, htop] at h₄; exact hft (Holder.frame.inj (show Holder.frame f = .frame _ from h₄))
+            | n + 2, hyh, hl =>
+              rw [hyh] at hl
+              obtain ⟨g, hg, z₂, hz₂, hzg⟩ := h.yielded i y n (t₂ ▸ hi.1) hy ya hyh
+              cases hz₁.symm.trans hz₂
+              have := ha.rows _ z₀ hz₁ (hza₁.trans ya) (by rw [hzg]; exact fun e => hκ n hl (ReparentAux.stk_unique hnd hg e))
+              cases hz'.symm.trans this
+              rw [hzg] at hh; cases hh
+              exact hκ n hl (ReparentAux.stk_unique hnd hg hfm)
+        · cases hyh : y'.holder with
+          | place k => rw [hyh, hh] at h₄; cases (show Holder.frame _ = .place _ from h₄)
+          | frame n => rw [hyh] at e₁ h₄; obtain rfl : n = 1 := e₁; rw [hh, htop] at h₄; exact hft (Holder.frame.inj (show Holder.frame f = .frame _ from h₄))
+      · have e₁ := (t₅ i hi.2 hil y' hy' ya').2
+        cases hyh : y'.holder with
+        | place k => rw [hyh, hh] at h₄; cases (show Holder.frame _ = .place _ from h₄)
+        | frame n => rw [hyh] at e₁ h₄; obtain rfl : n = 1 := e₁; rw [hh, htop] at h₄; exact hft (Holder.frame.inj (show Holder.frame f = .frame _ from h₄))
+    -- an active authority that is no role was there
+    have old : ∀ {b : Nat} {y : Authority}, s'.S.A[b]? = some y → y.active = true → Outside p' α' b → s.S.A[b]? = some y := fun {b y} hy ya ho => by
+      have hb : b < s.S.A.length := Nat.lt_of_not_le fun hge => by obtain ⟨j, hj, -, e⟩ := hnew b hge ⟨y, hy, ya⟩; exact ho j hj e
+      obtain ⟨y₀, hy₀⟩ : ∃ y, s.S.A[b]? = some y := ⟨_, List.getElem?_eq_getElem hb⟩
+      have ho₀ : Outside p α b := fun i hi e => ho i ⟨t₂ ▸ hi.1, Nat.lt_of_lt_of_le hi.2 t₃⟩ (by rw [hα i hi.2]; exact e)
+      obtain ⟨y₁, g₁, g₂, g₃⟩ := hsp.rows b y₀ hy₀ ho₀
+      cases hy.symm.trans g₁
+      rw [g₃ (g₂.symm.trans ya)]; exact hy₀
+    refine ⟨f, rest, by rw [hstk, htop]; exact e, fun k hk₀ hne => ?_, fun o ho => ?_, ⟨fun b y hy ya hh => ?_, fun b y hy ya o ho hyo => ?_, fun r z hz hzo => ?_, fun r hr o ho hx => ?_⟩⟩
+    rotate_left 2
+    · rcases inside_or p' α' b with ⟨i, hi, rfl⟩ | hout
+      · exact absurd hh (away hi (List.getElem?_eq_getElem hi.2) (by obtain ⟨z, hz, hza, -⟩ := h'.fit.row i _ hi.1 (List.getElem?_eq_getElem hi.2); cases hy.symm.trans hz; exact hza.symm.trans ya) hy)
+      · obtain ⟨o, ho, e⟩ := hz₀.held b y (old hy ya hout) ya hh
+        exact ⟨o, t₂ ▸ ho, by rw [e, hα o (hf.extern o ho).1]⟩
+    · rcases inside_or p' α' b with ⟨i, hi, rfl⟩ | hout
+      · exact ⟨i, hi, rfl⟩
+      · have ho' : o < p.ext := t₂ ▸ ho
+        rw [hα o (hf.extern o ho').1] at hyo
+        obtain ⟨i, hi, rfl⟩ := hz₀.born b y (old hy ya hout) ya o ho' hyo
+        exact ⟨i, ⟨t₂ ▸ hi.1, Nat.lt_of_lt_of_le hi.2 t₃⟩, (hα i hi.2).symm⟩
+    · obtain ⟨k, hk₀, e⟩ := hz₀.owned r z ((hsp.spots r (hlP ▸ lt_of_getElem? hz)).symm.trans hz) hzo
+      exact ⟨k, t₁ ▸ hk₀, e⟩
+    · have ho' : o < p.ext := t₂ ▸ ho
+      by_cases hin : ∃ k < p.P.length, r = π k
+      · obtain ⟨k, hk₀, e⟩ := hin; exact ⟨k, t₁ ▸ hk₀, e⟩
+      · rw [(hsp.cells r (hlP ▸ hr) fun k hk₀ e => hin ⟨k, hk₀, e⟩).1, hα o (hf.extern o ho').1] at hx
+        exact absurd (hz₀.tied r (hlP ▸ hr) o ho' hx) hin
+    · obtain ⟨z, hz, hzo, hzp⟩ := h₁ k (t₁ ▸ hk₀) (by rw [← S3.pframe_congr (s := p.s) (s' := p'.s) t₁ k]; exact hne)
+      exact ⟨z, succ_framed hs hz hzo, hzo, by rw [t₁]; exact hzp⟩
+    · have ho' : o < p.ext := t₂ ▸ ho
+      obtain ⟨z, hz, ⟨za, zh, zo⟩, hzy⟩ := h₂ o ho'
+      obtain ⟨z', hz', -, hzz⟩ := hsp.rows _ z hz (hf.outside_ext ho')
+      rw [hα o (hf.extern o ho').1]
+      exact ⟨z, by rw [hz', hzz za], ⟨za, zh, zo⟩, by rw [hexA o ho', t₁]; exact hzy⟩
 
 end
 

@@ -44,7 +44,7 @@ theorem Pat.lonely.at {p : Pat} {a b : Nat} (h : p.lonely a b) {k r : Nat} {y : 
 
 /-- The condition of an O4 from `a`, through the role `i`, to `b`, through the role `j`. -/
 def Pat.shifts (p : Pat) (i a j b : Nat) : Prop := (a < p.P.length ∧ b < p.P.length ∧ p.s.Usable a ∧ p.s.Usable b) ∧ (p.Inner i ∧ p.Inner j ∧ Grounds p.s .modify a i ∧ Grounds p.s .modify b j) ∧ SameShape p.P a b ∧ (∀ l ∈ footprint p.P a, p.s.I l = .init) ∧
-  (∀ l ∈ footprint p.P b, p.s.I l ≠ .init) ∧ ¬ OwnedIn p.P a b ∧ ¬ overlap p.P a b ∧ p.lonely a b ∧ (p.solo = true ∨ p.s.pframe a = some 1) ∧ ∀ k < p.A.length, p.s.ExercisableAt k .modify → p.ext ≤ k
+  (∀ l ∈ footprint p.P b, p.s.I l ≠ .init) ∧ ¬ OwnedIn p.P a b ∧ ¬ overlap p.P a b ∧ p.lonely a b ∧ (p.solo = true ∨ p.s.pframe a = some 1 ∨ p.nest = true) ∧ ∀ k < p.A.length, p.s.ExercisableAt k .modify → p.ext ≤ k
 
 instance (p : Pat) (i a j b : Nat) : Decidable (p.shifts i a j b) := by unfold Pat.shifts; infer_instance
 
@@ -71,9 +71,9 @@ theorem Fit.bearing (h : Fit p α π st.S c) {q : Nat} (hq : q < p.P.length) {x 
     · exact absurd zh ((h.shut x z hz za hout).2.2 q hq)
 
 /-- **The O4 is legal** (S1 §63.1–9), towards a place of the current frame, or towards a place that outlives what the value rests on. -/
-theorem Here.shift_legal (h : Here p α π st c) {i a j b : Nat} (hp : p.shifts i a j b) (hfar : p.s.pframe b = some 1 ∨ ∀ k < p.A.length, p.bears a k → EffAnchorOKC st.S (α k) (st.S.flat.pframe (π b))) :
+theorem Here.shift_legal (h : Here p α π st c) {i a j b : Nat} (hp : p.shifts i a j b) (hfar : (p.s.pframe b = some 1 ∧ (p.solo = true ∨ p.s.pframe a = some 1)) ∨ ∀ k < p.A.length, p.bears a k → EffAnchorOKC st.S (α k) (st.S.flat.pframe (π b))) :
     Legal c (.transfer (α i) (π a) (α j) (π b) : Demand Θf) st := by
-  obtain ⟨⟨ha, hb, hua, hub⟩, ⟨hi, hj, hga, hgb⟩, hsh, hin, hbl, hap, hov, hal, hnear, hext⟩ := hp
+  obtain ⟨⟨ha, hb, hua, hub⟩, ⟨hi, hj, hga, hgb⟩, hsh, hin, hbl, hap, hov, hal, -, hext⟩ := hp
   have hf := h.fit
   have hk := h.kernel
   have hia : st.S.flat.Usable (π a) := hf.usable h.live hua
@@ -90,7 +90,7 @@ theorem Here.shift_legal (h : Here p α π st c) {i a j b : Nat} (hp : p.shifts 
     · obtain ⟨k, hk', rfl⟩ := (hf.region hk ha).1 hl
       exact hf.pins k (hlf hk').1
     · obtain ⟨k, hk', rfl, hgk⟩ := hf.goes hk ha hq hg
-      rcases hfar with hfar | hfar
+      rcases hfar with ⟨hfar, hnear⟩ | hfar
       · rw [hf.frame (pframe_iff.1 hfar)]
         rcases hnear with hnear | hnear
         · exact (h.above hnear).anchor hk (carried_active hk hq hx)

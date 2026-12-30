@@ -527,9 +527,9 @@ theorem Fit.usable_home {p : Pat} {α π : Nat → Nat} {S : SC} {c k : Nat} (h 
 
 /-- **A settled pattern goes through each step of another context** that touches its own things only (B7.1; B7.2.2): the step can be one of the context that has yielded roles to this one, or of one that has received some. -/
 theorem Among.step {F : List Nat} {V V' : Content} {d : Demand (Θo F)} (h : Among p α π κ (s.over V) c) (hV : Overlay F s V) (hV' : Overlay F s' V') (hsame : ∀ l ∈ F, SameHold s.S s'.S l → V' l = V l) (hst : StoredInv (Θo F) s ∧ StoredInv (Θo F) s') (hat : HeldAtLeaf s'.S) (hL₀ : s.L = ⟨[], []⟩)
-    (hflag : ∀ k < p.P.length, p.s.pframe k ≠ some 1 → ∀ t ∈ footprint p.P k, π t ∈ F → p.s.I t = .init) (hp : p.settled m) (hs : Succ b d s o w s') (hbc : c ≠ b) (hac : c ≠ a) (hi' : IdsBound s'.S) (ha : Aside a L Y s s') (hL : ∀ k < p.P.length, π k ∈ L → p.s.pframe k = some 1 → p.s.I k = .init)
+    (hflag : ∀ k < p.P.length, p.s.pframe k ≠ some 1 → ∀ t ∈ footprint p.P k, π t ∈ F → p.s.I t = .init) (hp : p.settled m) (hs : Succ b d s o w s') (hbc : c ≠ b) (hac : c ≠ a) (hi' : IdsBound s'.S) (ha : Aside a L Y s s') (hL : ∀ k < p.P.length, π k ∈ L → p.s.pframe k = some 1 ∨ p.nest = true → p.s.I k = .init)
     (hY : ∀ (i : Nat) (y : Authority) (n : Nat), p.ext ≤ i → p.A[i]? = some y → y.active = true → y.holder = .frame (n + 2) → κ n = a → α i ∈ Y) (hE : ∀ n, E n = true ↔ κ n = a ∧ lifeOf s'.S a = some .done) :
-    Among (p.quit E) α π κ (s'.over V') c ∧ (∀ k < p.P.length, isLeaf p.P k → (p.s.pframe k = some 1 ∧ π k ∈ L) ∨ V' (π k) = V (π k)) := by
+    Among (p.quit E) α π κ (s'.over V') c ∧ (∀ k < p.P.length, isLeaf p.P k → ((p.s.pframe k = some 1 ∨ p.nest = true) ∧ π k ∈ L) ∨ V' (π k) = V (π k)) := by
   obtain ⟨hsolo, hlod, hfar, hin, hext⟩ := hp
   have hk : KInvCA s.S := h.here.kernel
   have hf : Fit p α π s.S c := h.here.fit
@@ -543,6 +543,10 @@ theorem Among.step {F : List Nat} {V V' : Content} {d : Demand (Θo F)} (h : Amo
   have hta : (s.S.view c).top ∉ s.S.stk a := fun h' => hac (ReparentAux.stk_unique hnd htc h')
   have home : ∀ {k}, k < p.P.length → p.s.pframe k = some 1 → ¬ Ours s.S a (.place (π k)) := fun hk₀ hp ⟨f, hf', e⟩ => by
     rw [hf.frame (pframe_iff.1 hp)] at e; cases e; exact hta hf'
+  have homes : ∀ {k}, k < p.P.length → p.s.pframe k = some 1 ∨ p.nest = true → ¬ Ours s.S a (.place (π k)) := fun hk₀ hp ⟨f, hf', e⟩ => by
+    obtain ⟨g, hg, e'⟩ := h.homes hk₀ hp
+    cases e.symm.trans e'
+    exact hac (ReparentAux.stk_unique hnd hg hf')
   -- an authority of the current frame, or of a place of it, is the same
   have mine : ∀ (i : Nat) (y : Authority), p.ext ≤ i → p.A[i]? = some y → y.active = true → (∀ n, y.holder ≠ .frame (n + 2)) → ∃ z, s.S.A[α i]? = some z ∧ s'.S.A[α i]? = some z ∧ z.active = true := fun i y hi hy ya hn => by
     obtain ⟨z, hz, hza, hr⟩ := hf.row i y hi hy
@@ -553,7 +557,7 @@ theorem Among.step {F : List Nat} {V V' : Content} {d : Demand (Θo F)} (h : Amo
     cases hh : y.holder with
     | place k =>
       rw [hh] at hl h₄
-      rw [show z.holder = .place (π k) from h₄]; exact home (hf.holders i k y hi hy hh) hl
+      rw [show z.holder = .place (π k) from h₄]; exact homes (hf.holders i k y hi hy hh) hl
     | frame n =>
       match n, hh with
       | 0, hh => rw [hh] at hl; exact hl.elim
@@ -562,7 +566,12 @@ theorem Among.step {F : List Nat} {V V' : Content} {d : Demand (Θo F)} (h : Amo
   have own : ∀ {h : Holder}, p.lodges 0 h → ∀ n, h ≠ .frame (n + 2) := fun {h} hl n e => by subst e; exact absurd hl (Nat.not_lt_zero _)
   -- the external roles are active: each is the origin of an active one
   have ext' : ∀ o < p.ext, s'.S.flat.Active (α o) := fun o ho => by
-    obtain ⟨i, hi, hie, hnr, hyo⟩ := hext o ho
+    rcases hext o ho with hn | ⟨i, hi, hie, hnr, hyo⟩
+    · obtain ⟨f, rest, e, -, h₂, -⟩ := h.nested hn
+      obtain ⟨z, hz, ⟨za, zh, -⟩, -⟩ := h₂ o ho
+      refine ⟨z, ha.rows _ z hz za ?_, za⟩
+      rw [zh]
+      exact fun h' => hac (ReparentAux.stk_unique hnd (show f ∈ s.S.stk c by rw [show s.S.stk c = _ from e]; exact .tail _ (.head _)) h')
     obtain ⟨y, hy, ya, hlo⟩ := hnr.row
     have yo : y.origin = some o := (Pat.org_row hy).symm.trans hyo
     obtain ⟨z, hz, hza, hr⟩ := hf.row i y hie hy
@@ -582,9 +591,28 @@ theorem Among.step {F : List Nat} {V V' : Content} {d : Demand (Θo F)} (h : Amo
     | frame n =>
       refine (hx ⟨n, ho, fun e => hne ?_⟩).1
       exact pframe_iff.2 (.frame (List.getElem?_eq_getElem hk₀) (by rw [ho, e]))
-  have far : ∀ k < p.P.length, p.s.pframe k ≠ some 1 → Kept₁ s s' a (π k) := fun k hk₀ hne => by
+  -- those of the frame that the current one suspends are not of the context that acts
+  have near : p.nest = true → ∀ k < p.P.length, p.s.pframe k ≠ some 1 → Kept₀ s s' a (π k) := fun hn k hk₀ hne => by
+    have hno := homes hk₀ (.inr hn)
+    obtain ⟨f, rest, e, h₁, -⟩ := h.nested hn
+    obtain ⟨z, hz, hzo, -⟩ := h₁ k hk₀ hne
+    have hz : s.S.P[π k]? = some z := hz
+    have hz' := succ_framed hs hz hzo
+    have hfm : f ∈ s.S.stk c := by rw [show s.S.stk c = _ from e]; exact .tail _ (.head _)
+    obtain ⟨m₁, m₂, m₃⟩ := ha.cells _ (hf.lenP k hk₀) hno
+    have hd : s.S.dead (π k) = false := by
+      cases farUsable k hk₀ hne with
+      | frame _ h₂ _ _ => exact h₂
+      | place g₁ _ g₃ _ => cases (show s.S.P[π k]? = _ from g₁).symm.trans hz; rw [hzo] at g₃; cases g₃
+    refine ⟨hz'.trans hz.symm, .frame hz' (m₁.trans hd) hzo (SC.mem_frames.2 ⟨c, by rw [hstk]; exact hfm⟩), (pframe_iff.2 (.frame hz' hzo)).trans (pframe_iff.2 (.frame hz hzo)).symm, m₁, m₂, fun hlf => ?_, fun ht => ht.elim (fun h => hno h.1) fun h => Nat.not_le.2 (hf.lenP k hk₀) h⟩
+    obtain ⟨n₁, -, n₂⟩ := m₃ hlf
+    by_cases hm : π k ∈ L
+    · have := (hf.init k hk₀ ((hf.leaf hk₀).1 hlf)).trans (hL k hk₀ hm (.inr hn))
+      rw [n₁ this, this]
+    · exact (n₂ hm).1
+  have far : ¬ p.nest = true → ∀ k < p.P.length, p.s.pframe k ≠ some 1 → Kept₁ s s' a (π k) := fun hnn k hk₀ hne => by
     obtain ⟨z, f, hz, hzo⟩ := h.far k hk₀ hne
-    obtain ⟨hg, hd⟩ := hfar k hk₀ hne
+    obtain ⟨hg, hd⟩ := (hfar k hk₀ hne).resolve_left hnn
     obtain ⟨z', hz', -, hi, -, hx⟩ := hf.spot k _ (List.getElem?_eq_getElem hk₀)
     cases hz.symm.trans hz'
     have hus : s.S.flat.Usable (π k) := by
@@ -624,20 +652,57 @@ theorem Among.step {F : List Nat} {V V' : Content} {d : Demand (Θo F)} (h : Amo
       | .frame 0 => False
       | .frame 1 => True
       | .frame (n + 2) => ∃ f ∈ s.S.stk (κ n), ∃ z, s.S.A[α i]? = some z ∧ z.holder = .frame f
-      | .place k => p.s.pframe k = some 1 := fun i y hi hy ya => by
+      | .place k => p.s.pframe k = some 1 ∨ ¬ Ours s.S a (.place (π k)) := fun i y hi hy ya => by
     have hl := hlod i (lt_of_getElem? hy) hi y hy ya
     have hyd := h.yielded i y
     cases hh : y.holder with
-    | place k => rw [hh] at hl; exact hl
+    | place k => rw [hh] at hl; exact .inr (homes (hf.holders i k y hi hy hh) hl)
     | frame n =>
       match n, hh with
       | 0, hh => rw [hh] at hl; exact hl
       | 1, _ => trivial
       | n + 2, hh => exact hyd n hi hy ya hh
-  have hfit := hf.aside hk hk' hs hbc hac h.here.live ha hsolo ext' base far hL held hY hE
+  have hfit := hf.aside hk hk' hs hbc hac h.here.live ha hsolo ext' base (fun k hk₀ hne => Classical.byCases (fun hn => near hn k hk₀ hne) fun hn => (far hn k hk₀ hne).toKept₀) (fun k hk₀ hm hp => hL k hk₀ hm (.inl hp)) held hY hE
   have hlen := (succ_extends hs).len
   have hpf : ∀ k, (p.quit E).s.pframe k = p.s.pframe k := fun k => S3.pframe_congr (s := p.s) (s' := (p.quit E).s) rfl k
-  refine ⟨⟨⟨hfit, hk', rfl, by show (s'.S.view c).top ∈ s'.S.frames; rw [htop]; exact SC.mem_frames.2 ⟨c, by rw [hstk]; exact htc⟩, fun e => ?_, ⟨hV'.stored, hat⟩, ⟨fun x hx l hl => ?_, fun e => ?_⟩, fun r _ => hi'.deps r⟩, fun i y' n hi hy' ya' hh => ?_, fun k hk₀ hne => ?_, fun o ho i hi => ?_, ha.clean h.clean⟩, fun k hk₀ hlf => ?_⟩
+  refine ⟨⟨⟨hfit, hk', rfl, by show (s'.S.view c).top ∈ s'.S.frames; rw [htop]; exact SC.mem_frames.2 ⟨c, by rw [hstk]; exact htc⟩, fun e => ?_, ⟨hV'.stored, hat⟩, ⟨fun x hx l hl => ?_, fun e => ?_⟩, fun r _ => hi'.deps r⟩, fun i y' n hi hy' ya' hh => ?_, fun k hk₀ hne => ?_, fun o ho i hi => ?_, ha.clean h.clean, fun hn => ?_⟩, fun k hk₀ hlf => ?_⟩
+  rotate_right 2
+  · obtain ⟨f, rest, e, h₁, h₂, hz₀⟩ := h.nested hn
+    have hfm : f ∈ s.S.stk c := by rw [show s.S.stk c = _ from e]; exact .tail _ (.head _)
+    have hfa : f ∉ s.S.stk a := fun h' => hac (ReparentAux.stk_unique hnd hfm h')
+    have hft : ¬ Taken s a (.frame f) := fun e => e.elim hfa fun e => absurd (hk.1.1.1.bound _ (SC.mem_frames.2 ⟨_, hfm⟩)) (Nat.not_lt.2 e)
+    have noto : ∀ o < p.ext, ¬ OursA s.S a (α o) := fun o ho ⟨z, hz, _, hzo⟩ => by
+      obtain ⟨z', hz', ⟨-, zh, -⟩, -⟩ := h₂ o ho
+      cases (show s.S.A[α o]? = some z' from hz').symm.trans hz
+      rw [zh] at hzo; exact hfa hzo
+    have inq : ∀ {i}, p.Inner i → (p.quit E).Inner i := fun hi => ⟨hi.1, by rw [Pat.quit_len]; exact hi.2⟩
+    refine ⟨f, rest, by rw [show (s'.over V').S.stk c = _ from hstk]; exact e.trans (congrArg (· :: _) htop.symm), fun k hk₀ hne => ?_, fun o ho => ?_, ⟨fun x y hy ya hh => ?_, fun x y hy ya o ho hyo => ?_, fun r z hz hzo => ?_, fun r hr o ho hx => ?_⟩⟩
+    rotate_left 2
+    · rcases ha.made x y hy ya with hy₀ | ⟨-, ht⟩
+      · exact hz₀.held x y hy₀ ya hh
+      · rw [hh] at ht; exact absurd ht hft
+    · rcases ha.made x y hy ya with hy₀ | ⟨h', -⟩
+      · obtain ⟨i, hi, e⟩ := hz₀.born x y hy₀ ya o ho hyo; exact ⟨i, inq hi, e⟩
+      · rcases h' _ hyo with h' | h' | ⟨y₀, hy₀, ya₀, hyo₀⟩
+        · exact absurd h' (noto o ho)
+        · exact absurd (hf.lenA o (hf.extern o ho).1) (Nat.not_lt.2 h')
+        · obtain ⟨i, hi, e⟩ := hz₀.born x y₀ hy₀ ya₀ o ho hyo₀; exact ⟨i, inq hi, e⟩
+    · rcases ha.sites r z hz with hz' | ⟨-, ht⟩
+      · exact hz₀.owned r z hz' hzo
+      · rw [hzo] at ht; exact absurd ht hft
+    · rcases ha.anchors r hr _ hx with ⟨hr', hx'⟩ | h' | h'
+      · exact hz₀.tied r hr' o ho hx'
+      · exact absurd h' (noto o ho)
+      · exact absurd (hf.lenA o (hf.extern o ho).1) (Nat.not_lt.2 h')
+    · obtain ⟨z, hz, hzo, hzp⟩ := h₁ k hk₀ (by rw [← hpf k]; exact hne)
+      exact ⟨z, succ_framed hs hz hzo, hzo, hzp⟩
+    · obtain ⟨z, hz, ⟨za, zh, zo⟩, hzy⟩ := h₂ o ho
+      refine ⟨z, ha.rows _ z hz za (by rw [zh]; exact hfa), ⟨za, zh, zo⟩, fun y' hy' => ?_⟩
+      rw [Pat.quit_get] at hy'
+      obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 hy'
+      obtain ⟨q₁, -, q₃, -, -⟩ := quit_same y E
+      rw [q₁, q₃]; exact hzy y hy
+  rotate_left
   · rw [show (p.quit E).solo = p.solo from rfl, hsolo] at e; cases e
   · have hx : x ∈ s'.S.pins := hx
     rw [ha.pins] at hx; exact Nat.lt_of_lt_of_le (h.here.pinned.1 x hx l hl) hlen
@@ -698,12 +763,18 @@ theorem Among.step {F : List Nat} {V V' : Content} {d : Demand (Θo F)} (h : Amo
     · obtain ⟨-, -, m₀⟩ := ha.cells _ (hf.lenP k hk₀) (home hk₀ hp₁)
       obtain ⟨-, -, m₅⟩ := m₀ ((hf.leaf hk₀).2 hlf)
       by_cases hm : π k ∈ L
-      · exact .inl ⟨hp₁, hm⟩
+      · exact .inl ⟨.inl hp₁, hm⟩
       · refine .inr (still ?_ (m₅ hm).1 (m₅ hm).2)
         exact ((hf.usable_home h.here.live hp₁).trans (S3.Usable.congr (s := (p.quit E).s) (s' := p.s) rfl rfl rfl)).trans (hfit.usable_home (by rw [htop]; exact SC.mem_frames.2 ⟨c, by rw [hstk]; exact htc⟩) ((hpf k).trans hp₁)).symm
-    · have hkp := far k hk₀ hp₁
-      obtain ⟨m₁, m₂⟩ := hkp.init ((hf.leaf hk₀).2 hlf)
-      exact .inr (still ⟨fun _ => hkp.usable, fun _ => farUsable k hk₀ hp₁⟩ m₁ m₂)
+    · by_cases hn : p.nest = true
+      · have hkp := near hn k hk₀ hp₁
+        obtain ⟨-, -, m₀⟩ := ha.cells _ (hf.lenP k hk₀) (homes hk₀ (.inr hn))
+        obtain ⟨-, -, m₅⟩ := m₀ ((hf.leaf hk₀).2 hlf)
+        by_cases hm : π k ∈ L
+        · exact .inl ⟨.inr hn, hm⟩
+        · exact .inr (still ⟨fun _ => hkp.usable, fun _ => farUsable k hk₀ hp₁⟩ (m₅ hm).1 (m₅ hm).2)
+      · have hkp := far hn k hk₀ hp₁
+        exact .inr (still ⟨fun _ => hkp.usable, fun _ => farUsable k hk₀ hp₁⟩ (hkp.init ((hf.leaf hk₀).2 hlf)) (hkp.cont ((hf.leaf hk₀).2 hlf)))
 
 end
 

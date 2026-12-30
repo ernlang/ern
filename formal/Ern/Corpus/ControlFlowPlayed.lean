@@ -20,6 +20,8 @@ structure Known where
   own : Nat := 0
   /-- The places of the frame of the caller, to which an O4 can go. -/
   out : List Nat := []
+  /-- The patterns can say what the suspended frame holds and owns (`Pat.nest`). -/
+  sub : Bool := false
 
 /-- The part at the distance `i` of the role `q` is the role `q + i`. -/
 def Known.next (K : Known) (q i : Nat) : Bool := decide (K.own ≤ q) || K.near.contains (q, i)
@@ -62,6 +64,11 @@ instance (p : Pat) (a : Nat) : Decidable (p.bare a) := by unfold Pat.bare; infer
 def Pat.rooted (p : Pat) (k : Nat) : Prop := p.solo = true ∧ (∀ u < p.ext, p.s.org u = none) ∧ ∃ t ∈ k :: p.s.ancs k, t < p.ext
 
 instance (p : Pat) (k : Nat) : Decidable (p.rooted k) := by unfold Pat.rooted; infer_instance
+
+/-- The same where the external authorities are roots that the suspended frame holds: other contexts can have frames. -/
+def Pat.based (p : Pat) (k : Nat) : Prop := p.nest = true ∧ (∀ u < p.ext, p.s.org u = none) ∧ ∃ t ∈ k :: p.s.ancs k, t < p.ext
+
+instance (p : Pat) (k : Nat) : Decidable (p.based k) := by unfold Pat.based; infer_instance
 
 section
 variable {P Q : List Place} {π : Nat → Nat} {s : UnitShape}
@@ -150,8 +157,8 @@ def next (K : Known) (p : Pat) (V : List (Option Nat)) : Demand Θf → Option M
   | .write i q [v] => if p.writes i q ∧ V.length = p.P.length then some ⟨p.filled q, V.set q (some v), none, [q]⟩ else none
   | .derive i q m => if p.derives i q m then some ⟨p.derive i q m, V, some (.desig p.A.length q), []⟩ else none
   | .release i => if p.releases i then some ⟨p.release i, V, none, []⟩ else none
-  | .install x i q => if p.stores x i q ∧ V.length = p.P.length then some ⟨p.stow x q, V.set q none, none, [q]⟩ else none
-  | .transfer i a j b => if p.shifts i a j b ∧ (p.s.pframe b = some 1 ∨ b ∈ K.out ∧ ∀ k < p.A.length, p.bears a k → p.rooted k) ∧ p.bare a ∧ ∀ k ∈ footprint p.P b, ∃ t ∈ footprint p.P a, corr p.P a b t = some k then some ⟨p.shift a b, shiftV p V a b, none, footprint p.P a ++ footprint p.P b⟩ else none
+  | .install x i q => if p.stores x i q ∧ V.length = p.P.length ∧ (p.solo = true ∨ K.sub = true ∧ p.based x) then some ⟨p.stow x q, V.set q none, none, [q]⟩ else none
+  | .transfer i a j b => if p.shifts i a j b ∧ ((p.s.pframe b = some 1 ∧ (p.solo = true ∨ p.s.pframe a = some 1) ∨ b ∈ K.out ∧ ∀ k < p.A.length, p.bears a k → p.rooted k) ∨ K.sub = true ∧ ∀ k < p.A.length, p.bears a k → p.based k) ∧ p.bare a ∧ ∀ k ∈ footprint p.P b, ∃ t ∈ footprint p.P a, corr p.P a b t = some k then some ⟨p.shift a b, shiftV p V a b, none, footprint p.P a ++ footprint p.P b⟩ else none
   | _ => none
 
 section
@@ -237,7 +244,8 @@ def _root_.Ern.ControlFlow.Demand.grows : Demand Θf → Bool
 
 /-- **The request on roles is executed in every state that contains the pattern.** -/
 theorem next_sound (h : Here p α π st c) (hV : Contents p π ν V st) (hK : Knows K π ν) {d : Demand Θf} {R : Move} (hn : next K p V d = some R)
-    (hout : ∀ b ∈ K.out, ∀ k < p.A.length, p.rooted k → st.S.flat.Active (α k) → EffAnchorOKC st.S (α k) (st.S.flat.pframe (π b))) :
+    (hout : ∀ b ∈ K.out, ∀ k < p.A.length, p.rooted k → st.S.flat.Active (α k) → EffAnchorOKC st.S (α k) (st.S.flat.pframe (π b)))
+    (hsub : K.sub = true → ∀ b < p.P.length, ∀ k < p.A.length, p.based k → st.S.flat.Active (α k) → EffAnchorOKC st.S (α k) (st.S.flat.pframe (π b))) :
     Legal c (d.on ⟨α, π, ν⟩) st ∧ Covered Θf st.S (d.on ⟨α, π, ν⟩) ∧ ∀ m o w st', Adm m (d.on ⟨α, π, ν⟩) st o → Succ c (d.on ⟨α, π, ν⟩) st o w st' →
       ∃ α' : Nat → Nat, (∀ i < p.A.length, α' i = α i) ∧ p.A.length ≤ R.p.A.length ∧ w = (.normal, R.v.map (LVal.on ⟨α', π, ν⟩)) ∧ Here R.p α' π st' c ∧ Contents R.p π ν R.V st' ∧ (∀ k < p.P.length, k ∉ R.ch → st'.V (π k) = st.V (π k)) ∧ Around p α π st R.p α' st' c ∧
         if d.grows then α' p.A.length + 1 = st'.S.A.length else st'.S.A.length = st.S.A.length := by
@@ -316,9 +324,16 @@ theorem next_sound (h : Here p α π st c) (hV : Contents p π ν V st) (hK : Kn
     simp only [next] at hn
     split at hn
     · rename_i hp
-      obtain ⟨hp, hl⟩ := hp
+      obtain ⟨hp, hl, hanc⟩ := hp
       cases hn
-      obtain ⟨h₁, h₂⟩ := h.stow hp
+      obtain ⟨h₁, h₂⟩ := h.stow hp (hanc.imp id fun ⟨e, hb⟩ => by
+        have hq := hp.2.2.2.1
+        obtain ⟨y, hy⟩ : ∃ y, p.A[x]? = some y := ⟨_, List.getElem?_eq_getElem hp.1.2⟩
+        have hya := hp.2.2.2.2.1
+        rw [hy] at hya
+        obtain ⟨z, hz, hza, -⟩ := hf.row x y hp.1.1 hy
+        have := hsub e q hq x hp.1.2 hb ⟨z, hz, hza.trans hya.1⟩
+        rwa [hf.frame (pframe_iff.1 hp.2.2.2.2.2.2.2.2.1)] at this)
       refine ⟨h₁, ordinaryF _, fun m' o w st' _ hs => ?_⟩
       obtain ⟨hw, hh, hv, hv'⟩ := h₂ o w st' hs
       have hq := hp.2.2.2.1
@@ -345,13 +360,22 @@ theorem next_sound (h : Here p α π st c) (hV : Contents p π ν V st) (hK : Kn
       obtain ⟨hp, hfr, hbare, honto⟩ := hp
       cases hn
       have hk := h.kernel
-      have hfar : p.s.pframe b = some 1 ∨ ∀ k < p.A.length, p.bears a k → EffAnchorOKC st.S (α k) (st.S.flat.pframe (π b)) := hfr.imp id fun ⟨e, hr⟩ k hk' hb => by
-        refine hout b e k hk' (hr k hk' hb) ?_
-        have hb' := hb
-        obtain ⟨q, hq, -, hb | ⟨hx, y, hy, ya, -⟩⟩ := hb
-        · exact h.pinned.2 (hr k hk' hb').1 _ (hf.lenP q hq) _ (((hf.deps q hq).1 _).2 ⟨k, hb, rfl⟩)
+      have hact : ∀ k, p.bears a k → st.S.flat.Active (α k) := fun k hb => by
+        obtain ⟨q, hq, hg, hb | ⟨hx, y, hy, ya, -⟩⟩ := hb
+        · have hpq : partOf p.P q a := hg.resolve_right fun ho => by
+            have : ∀ {u}, OwnedIn p.P a u → False := fun hu => by
+              induction hu with
+              | direct m₁ m₂ m₃ => exact hbare _ (lt_of_getElem? m₁) _ m₁ (by rw [m₂]; exact m₃)
+              | step _ _ _ ih => exact ih
+            exact this ho
+          exact hk.1.2.1.1.2.2.1 _ (usable_of_partOf hk.1.1.2 _ _ _ (Nat.lt_succ_self _) ((hf.part hk hp.1.1).2 ⟨q, rfl, hpq⟩) (hf.usable h.live hp.1.2.2.1)) _ (((hf.deps q hq).1 _).2 ⟨k, hb, rfl⟩)
         · obtain ⟨z, h₁, h₂, -⟩ := hf.row k y hx hy
           exact ⟨z, h₁, h₂.trans ya⟩
+      have hfar : (p.s.pframe b = some 1 ∧ (p.solo = true ∨ p.s.pframe a = some 1)) ∨ ∀ k < p.A.length, p.bears a k → EffAnchorOKC st.S (α k) (st.S.flat.pframe (π b)) := by
+        rcases hfr with (hfr | ⟨e, hr⟩) | ⟨e, hr⟩
+        · exact .inl hfr
+        · exact .inr fun k hk' hb => hout b e k hk' (hr k hk' hb) (hact k hb)
+        · exact .inr fun k hk' hb => hsub e b hp.1.2.1 k hk' (hr k hk' hb) (hact k hb)
       refine ⟨h.shift_legal hp hfar, fun l _ => ordinaryF l, fun m' o w st' _ hs => ?_⟩
       obtain ⟨hw, hh, hv₁, hv₂, hv₃⟩ := h.shift hp hs
       obtain ⟨⟨ha, hb, -, -⟩, -, hsh, -, -, -, hov, -⟩ := id hp

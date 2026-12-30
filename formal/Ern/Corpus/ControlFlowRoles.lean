@@ -33,7 +33,7 @@ instance (priority := high) decLeavesAll {P : List Place} {q : Nat} {A : Nat →
 instance (priority := high) decLeavesEq {P : List Place} {q : Nat} {l : List Nat} : Decidable (footprint P q = l) := decidable_of_iff (leavesOf P q = l) (by rw [leavesOf_eq])
 
 /-- A finite pattern of roles. The first `ext` authorities are external: only their activity is known, and they are the origins of others. The frame 1 is the current one; a place that the frame 0 owns is external: a frame or a place outside the pattern owns it. If `solo` is false, other contexts can have
-frames, and an active authority that a frame other than 1 holds is a yielded one (`Lent`). -/
+frames, and an active authority that a frame other than 1 holds is a yielded one (`Lent`). If `nest` is true, the external authorities and places are those of the frame that the current one suspends (B4.4.2). -/
 structure Pat where
   ext : Nat
   A : List Authority
@@ -42,6 +42,7 @@ structure Pat where
   D : List (List Nat)
   dead : List Bool
   solo : Bool := true
+  nest : Bool := false
 deriving DecidableEq
 
 /-- The state that the pattern alone makes. -/

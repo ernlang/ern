@@ -26,7 +26,7 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
 /-- **The contract of the task** (B7.1; B7.12): it owns its value, of any initialized content, and has nothing of its creator; so it owes nothing to it. -/
 def setting : Errand where
   sig := { params := [⟨.move, leaf⟩] }
-  q := ⟨0, [], [], [], [], [], false⟩
+  q := ⟨0, [], [], [], [], [], false, false⟩
   V := []
   t := ⟨[(0, .data [])], [], none⟩
   who := []

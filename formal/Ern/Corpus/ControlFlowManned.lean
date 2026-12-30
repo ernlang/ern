@@ -337,7 +337,7 @@ theorem Front.starts {E : Front} {acts : List (ActDecl × Plan (Θo Φ) Empty)} 
   have hPl : st.S.P.length = E.shape.length := by rw [hS]; show (enterP P.initShared.S.flat P.locals).length = _; rw [Frames.enterP_len, show P.initShared.S.flat.P.length = 0 from hP₀, hl]; simp [UnitShape.at]
   refine ⟨α, V, hsa, hV', rfl, ⟨a₁, a₂⟩, ?_, fun k hk hlf => ?_, henv, hin, fun _ _ => rfl, nofun, fun _ => ⟨hC, rfl⟩, fun l hl => ?_, fun _ i j hij hj => ?_, ⟨Nat.zero_le _, fun q hq => (by have hq : q ∈ List.range P.statics.length := hq; rw [h₀.1] at hq; cases hq), fun l hl => by show l < st.S.P.length; rw [hPl]; exact hΦ l hl⟩⟩
   · rw [Pat.quit_none]
-    refine ⟨hH', fun i y n hi hy ya hh => ?_, fun k hk hne => absurd (hhome k hk) hne, fun o ho => absurd (show o < 0 from ho) (Nat.not_lt_zero _), fun r _ _ => hD r⟩
+    refine ⟨hH', fun i y n hi hy ya hh => ?_, fun k hk hne => absurd (hhome k hk) hne, fun o ho => absurd (show o < 0 from ho) (Nat.not_lt_zero _), fun r _ _ => hD r, fun e => absurd (show false = true from e) nofun⟩
     have := hs₂.2.1 i (lt_of_getElem? hy) hi y hy ya
     rw [hh] at this; exact absurd this (Nat.not_lt_zero _)
   · rw [Pass.fills_at hk, Pass.content_free (E := fun _ => false) fun j kd _ _ e => (by cases e)]; exact hV k hk hlf

@@ -108,15 +108,15 @@ def serves (R : Pass) (n : Nat × Mode) : Prop := n.1 < kd.K.q.P.length ∧ ∃ 
 
 instance decEngagedServes (R : Pass) (n : Nat × Mode) : Decidable (kd.serves R n) := by unfold serves; infer_instance
 
-/-- The role `k` is a whole storage of the frame. -/
-def _root_.Ern.Corpus.ControlFlow.Roles.Pat.roots (p : Pat) (k : Nat) : Prop := OptP (p.P[k]?) (fun z => z.parent = none ∧ ∀ n, z.owner = .frame n → n = 1) False
+/-- The role `k` is a whole storage of the frame, or of the one that it suspends. -/
+def _root_.Ern.Corpus.ControlFlow.Roles.Pat.roots (p : Pat) (k : Nat) : Prop := OptP (p.P[k]?) (fun z => z.parent = none ∧ ∀ n, z.owner = .frame n → n = 1 ∨ p.nest = true) False
 
 instance decEngagedRoots (p : Pat) (k : Nat) : Decidable (p.roots k) := by
   unfold Pat.roots
   cases p.P[k]? with
   | none => exact .isFalse id
   | some z => exact match h : z.owner with
-    | .frame n => decidable_of_iff (z.parent = none ∧ n = 1) (and_congr_right fun _ => ⟨fun h' m e => by rw [h] at e; cases e; exact h', fun h' => h' n h⟩)
+    | .frame n => decidable_of_iff (z.parent = none ∧ (n = 1 ∨ p.nest = true)) (and_congr_right fun _ => ⟨fun h' m e => by rw [h] at e; cases e; exact h', fun h' => h' n h⟩)
     | .place _ => decidable_of_iff (z.parent = none) ⟨fun h' => ⟨h', fun _ e => by rw [h] at e; cases e⟩, (·.1)⟩
 
 /-- A launch without value (B4.4.1; B7.4): the yields are bound as the signature asks, and the contract receives whole storages. -/
@@ -391,8 +391,16 @@ theorem Kid.lends.check (hl : kd.lends R t) (h : Stands G U r R E α pt) : Enter
         | some z =>
           rw [hz] at hrt
           obtain ⟨z', hz', hs⟩ := hH.fit.stem hz
-          have := hs.resolve_right fun ⟨_, ⟨_, n, h₁, h₂⟩, _⟩ => h₂ (hrt.2 n h₁)
-          unfold parentOf; rw [hz']; show z'.parent = none; rw [this, hrt.1]; rfl)).check
+          unfold parentOf; rw [hz']; show z'.parent = none
+          rcases hs with this | ⟨_, ⟨_, n, h₁, h₂⟩, _⟩
+          · rw [this, hrt.1]; rfl
+          · -- a place of the suspended frame, whose parent is known
+            obtain ⟨f, rest, -, hfar, -⟩ := h.among.nested ((hrt.2 n h₁).resolve_left h₂)
+            obtain ⟨z₁, hz₁, -, hzp⟩ := hfar (kd.iq.getD k 0) (lt_of_getElem? hz) (fun e => by
+              have := pframe_iff.2 (.frame (s := (R.p.quit E).s) (show R.p.P[kd.iq.getD k 0]? = some z from hz) h₁)
+              rw [this] at e; cases e; exact h₂ rfl)
+            cases (show pt.st.S.P[r.q (kd.iq.getD k 0)]? = some z' from hz').symm.trans hz₁
+            rw [hzp, show parentOf (R.p.quit E).P (kd.iq.getD k 0) = z.parent by unfold parentOf; rw [show (R.p.quit E).P[kd.iq.getD k 0]? = some z from hz]; rfl, hrt.1]; rfl)).check
     rwa [Entering.ceded_on, l₁] at hck
   · have hsh : ∀ n, ShapeOK n (UnitShape.at [] n).toShape := fun n i hi => (List.not_mem_nil hi).elim
     have := hH.ships (ks := t.loads kd.K.sig) (vs := []) (hc E hE).1 (hc E hE).2 hsh nofun nofun ⟨.nil, .nil⟩ nofun

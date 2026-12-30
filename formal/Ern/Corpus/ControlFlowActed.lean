@@ -198,6 +198,8 @@ structure Owes (W : Owing Θf) (G : Stage) (r : Sense) (B : Option Base) (c : Na
   out : ∀ b ∈ G.K.out, ∀ (R : Run) (l : Past Θf Empty) (α : Nat → Nat) (st : Shared), Here R.p α r.q st c → (∀ x ∈ B, Serving x R c α r.q l st) → ∀ k < R.p.A.length, R.p.rooted k → st.S.flat.Active (α k) → EffAnchorOKC st.S (α k) (st.S.flat.pframe (r.q b))
   pacts : ∀ f T, G.terms f = some T → W.pacts f = some T.pact
   assoc : ∀ (f : Nat) (t : Entering) (p : Pat) (V : List (Option Nat)) (α : Nat → Nat) (st : Shared), G.ties f t p V = true → Here p α r.q st c → Contents p r.q r.v V st → W.assoc f c (t.on ⟨α, r.q, r.v⟩) st
+  /-- The patterns say nothing of the frame that the current one suspends. -/
+  sub : G.K.sub = false
 
 section
 variable {W : Owing Θf} {G : Stage} {r : Sense} {B : Option Base} {c : Nat} {mc : Mach}
@@ -286,7 +288,7 @@ theorem act_sound (hW : Owes W G r B c) {R R' : Run} {h : Head Θf Empty} {x : O
         · obtain ⟨hpay, α, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉⟩ := hat
           have he : onHead (LVal.on r) h = onHead (LVal.on ⟨α, r.q, r.v⟩) h := (head_agree (P := inside G.n) (fun v hv => (on_agree h₁ hv).symm) hlit)
           have hreq := request_on h₅ hpl hd
-          obtain ⟨g₁, g₂, g₃⟩ := next_sound h₃ h₄ hW.known hM fun b hb => hW.out b hb R l α pt.st h₃ h₈
+          obtain ⟨g₁, g₂, g₃⟩ := next_sound h₃ h₄ hW.known hM (fun b hb => hW.out b hb R l α pt.st h₃ h₈) (fun e => by rw [hW.sub] at e; cases e)
           refine ⟨d.on ⟨α, r.q, r.v⟩, by rw [he]; exact hreq, g₁, g₂, fun o w st' ho hs => ?_⟩
           obtain ⟨α', k₁, k₂, k₃, k₄, k₅, k₆, k₇, k₈⟩ := g₃ mc o w st' ho hs
           have hin : ∀ {v : LVal}, inside R.p.A.length v = true → LVal.on ⟨α, r.q, r.v⟩ v = LVal.on ⟨α', r.q, r.v⟩ v := fun hv => (on_agree (r := ⟨α, r.q, r.v⟩) k₁ hv).symm

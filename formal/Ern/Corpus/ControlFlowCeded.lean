@@ -36,11 +36,11 @@ def Pat.cedesSites (p q : Pat) (iq : List Nat) : Prop := (∀ k < q.P.length, iq
 set_option synthInstance.maxSize 1000 in
 instance (p q : Pat) (iq : List Nat) : Decidable (p.cedesSites q iq) := by unfold Pat.cedesSites; infer_instance
 
-/-- The record `y` of the authority `j` of `q` is that of the role `ia[j]`, whose record is `z`: the callee holds what is yielded, and nothing else that the caller holds. -/
+/-- The record `y` of the authority `j` of `q` is that of the role `ia[j]`, whose record is `z`: the callee holds what is yielded, and nothing else that the caller holds; what another context holds stays there. -/
 def Pat.cedesRow (q : Pat) (ys ia iq : List Nat) (j : Nat) (y z : Authority) : Prop := z.active = y.active ∧ (∀ t ∈ y.origin, t < j) ∧ (∀ k ∈ z.footprint, ∃ t ∈ y.footprint, t < q.P.length ∧ iq.getD t 0 = k) ∧ (∀ t ∈ y.footprint, t < q.P.length → iq.getD t 0 ∈ z.footprint) ∧
   z.mode = y.mode ∧ (y.active = true → z.origin = y.origin.map (ia.getD · 0)) ∧ match y.holder with
     | .place t => t < q.P.length ∧ (y.active = true → z.holder = .place (iq.getD t 0) ∧ ia.getD j 0 ∉ ys)
-    | .frame n => y.active = true → n = 1 ∧ ia.getD j 0 ∈ ys
+    | .frame n => y.active = true → (n = 1 ∧ ia.getD j 0 ∈ ys) ∨ (n ≠ 1 ∧ q.solo = false) ∧ z.holder = .frame n ∧ ia.getD j 0 ∉ ys
 
 instance (q : Pat) (ys ia iq : List Nat) (j : Nat) (y z : Authority) : Decidable (q.cedesRow ys ia iq j y z) := by
   unfold Pat.cedesRow
@@ -66,8 +66,8 @@ def Pat.cedesDeps (p q : Pat) (ia iq : List Nat) : Prop := (∀ k < q.P.length, 
 set_option synthInstance.maxSize 1000 in
 instance (p q : Pat) (ia iq : List Nat) : Decidable (p.cedesDeps q ia iq) := by unfold Pat.cedesDeps; infer_instance
 
-/-- With other contexts: what is given is not yielded to one of them, and no external role descends from what is given. -/
-def Pat.cedesFree (p q : Pat) (ia : List Nat) : Prop := (q.solo = true → p.solo = true) ∧ (q.solo = false → (∀ j < q.A.length, q.ext ≤ j → ¬ p.Lent (ia.getD j 0)) ∧ ∀ o < q.ext, ∀ j < q.A.length, q.ext ≤ j → ia.getD j 0 ∉ p.s.ancs (ia.getD o 0))
+/-- With other contexts: what one of them holds stays a yielded role, and no external role descends from what is given. -/
+def Pat.cedesFree (p q : Pat) (ia : List Nat) : Prop := (q.solo = true → p.solo = true) ∧ (q.solo = false → (∀ j < q.A.length, q.ext ≤ j → ¬ p.Lent (ia.getD j 0) ∨ q.Lent j) ∧ ∀ o < q.ext, ∀ j < q.A.length, q.ext ≤ j → ia.getD j 0 ∉ p.s.ancs (ia.getD o 0))
 
 instance (p q : Pat) (ia : List Nat) : Decidable (p.cedesFree q ia) := by unfold Pat.cedesFree; infer_instance
 
@@ -83,10 +83,10 @@ theorem Here.cede (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes q 
   have hf := h.fit
   have hw : WF3 st.S.flat := hk.1.1.2
   obtain ⟨B, hB⟩ := running_stack hk h.live
-  have free : ∀ {j}, q.Inner j → ¬ p.Lent (ia.getD j 0) := fun {j} hj => by
+  have free : ∀ {j}, q.Inner j → p.Lent (ia.getD j 0) → q.Lent j := fun {j} hj hl => by
     cases hs : q.solo with
-    | true => exact Pat.unlent (hs₁ hs) _
-    | false => exact (hs₂ hs).1 j hj.2 hj.1
+    | true => exact absurd hl (Pat.unlent (hs₁ hs) _)
+    | false => exact ((hs₂ hs).1 j hj.2 hj.1).resolve_left fun h => h hl
   have hc : st.S.stk c ≠ [] := by rw [hB]; nofun
   have hP : (entry st.S c (ys.map α)).P = st.S.P := List.append_nil _
   have hlA : (entry st.S c (ys.map α)).A.length = st.S.A.length := by show (mapI _ 0 st.S.A ++ []).length = _; simp [length_mapI]
@@ -200,10 +200,19 @@ theorem Here.cede (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes q 
       cases hh : y.holder with
       | frame n =>
         rw [hh] at m₇
-        obtain ⟨rfl, hm⟩ := m₇ ya
-        dsimp only
-        rw [ite_eq_left ((hys hil).2 hm)]
-        exact ⟨k₁.trans m₅, horg, fun n e => .inl (by cases e; rfl), by rw [etop]; rfl, hol, hfp⟩
+        rcases m₇ ya with ⟨rfl, hm⟩ | ⟨⟨hn, hqs⟩, e₁, hm⟩
+        · dsimp only
+          rw [ite_eq_left ((hys hil).2 hm)]
+          exact ⟨k₁.trans m₅, horg, fun n e => .inl (by cases e; rfl), by rw [etop]; rfl, hol, hfp⟩
+        · dsimp only
+          rw [ite_eq_right fun e => hm ((hys hil).1 e)]
+          obtain ⟨-, f, hf₁⟩ := (k₃ n e₁).resolve_left hn
+          refine ⟨k₁.trans m₅, horg, fun _ _ => .inr ⟨hqs, f, hf₁⟩, ?_, hol, hfp⟩
+          rw [etop]
+          simp only [Image, hn, ite_false]
+          intro e
+          have hl := hw.holders _ zS hzS (hza.trans (m₁.trans ya))
+          rw [e] at hl; exact Nat.lt_irrefl _ (hw.frames.2.2 _ hl)
       | place t =>
         rw [hh] at m₇
         obtain ⟨ht, hm⟩ := m₇
@@ -296,7 +305,7 @@ theorem Here.cede (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes q 
       rw [hA hb] at hy'
       obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 hy'
       have ya : y.active = true := by split at ya' <;> exact ya'
-      have key : (∀ t, y.origin = some t → ∀ j, q.Inner j → t ≠ α (ia.getD j 0)) ∧ b ∉ ys.map α ∧ ∀ k < q.P.length, y.holder ≠ .place (π (iq.getD k 0)) := by
+      have key : (∀ t, y.origin = some t → ∀ j, q.Inner j → t = α (ia.getD j 0) → q.Lent j) ∧ b ∉ ys.map α ∧ ∀ k < q.P.length, y.holder ≠ .place (π (iq.getD k 0)) := by
         rcases inside_or p α b with ⟨i, hi, rfl⟩ | hout
         · obtain ⟨x, hx⟩ : ∃ y, p.A[i]? = some y := ⟨_, List.getElem?_eq_getElem hi.2⟩
           obtain ⟨z, hz, hza, hrow⟩ := hf.row i x hi.1 hx
@@ -307,7 +316,7 @@ theorem Here.cede (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes q 
           refine ⟨fun t ht j hj e => ?_, fun e => n₂ ((hys hi.2).1 e), fun k hk₀ e => ?_⟩
           · rw [k₂] at ht
             obtain ⟨t', ht', e'⟩ := Option.map_eq_some_iff.1 ht
-            exact n₁ t' ht' j hj.2 hj.1 (hf.injA t' (k₅ t' ht') _ (h₁ j hj.2).1 (e'.trans e))
+            exact absurd (hf.injA t' (k₅ t' ht') _ (h₁ j hj.2).1 (e'.trans e)) (n₁ t' ht' j hj.2 hj.1)
           · exact n₃ k hk₀ ((image_place k₄ hf (hiq hk₀) (fun r e => hf.holders i r x hi.1 hx e) k₃).1 e)
         · obtain ⟨n₁, n₂, n₃⟩ := hf.shut b y hy ya hout
           refine ⟨fun t ht j hj e => free hj (n₁ t ht _ ⟨(r₂ j hj.2 hj.1).1, (h₁ j hj.2).1⟩ e), fun e => ?_, fun k hk₀ => n₃ _ (hiq hk₀)⟩
@@ -315,7 +324,7 @@ theorem Here.cede (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes q 
           exact hout i (r₅ i hi) rfl
       obtain ⟨n₁, n₂, n₃⟩ := key
       rw [ite_eq_right n₂, etop]
-      refine ⟨fun t ht j hj e => absurd e (n₁ t ht j hj), fun e => ?_, n₃⟩
+      refine ⟨n₁, fun e => ?_, n₃⟩
       have hl := hw.holders b y hy ya
       rw [e] at hl; exact Nat.lt_irrefl _ (hw.frames.2.2 _ hl)
     apart := fun r z hz hn => by
@@ -329,7 +338,7 @@ theorem Here.cede (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes q 
         obtain ⟨a₁, a₂⟩ := hf.deps t ht
         obtain ⟨i, hi, e'⟩ := (a₁ x).1 hx
         exact (d₂ t ht (fun k hk₀ e'' => hn k hk₀ (by rw [e''])) i hi j hj.2 hj.1 (hf.injA i (a₂ i hi) _ hin'.2 (e'.trans e))).elim
-      · exact absurd ((hf.apart r z hz fun t ht e => hin ⟨t, ht, e⟩).2.2 x hx _ hin' e) (free hj) }
+      · exact free hj ((hf.apart r z hz fun t ht e => hin ⟨t, ht, e⟩).2.2 x hx _ hin' e) }
 
 end
 
