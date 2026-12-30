@@ -124,6 +124,22 @@ theorem effective_at {a l : Nat} {y : Authority} (ha : 4 ≤ a) (hy : s.S.A[a]? 
     obtain ⟨z, hz, za, hm, -⟩ := outstandingUse_iff.1 hj
     exact h.above ha ⟨z, hz, za⟩ hm
 
+/-- What descends from the access of the entry derives from it directly. -/
+theorem direct {j : Nat} {z : Authority} (hz : s.S.A[j]? = some z) (za : z.active = true) (hm : 2 ∈ s.S.flat.ancs j) : z.origin = some 2 := by
+  obtain ⟨o, ho, -, hm⟩ := mem_chain hm
+  have hzo : z.origin = some o := by unfold S3.org at ho; rw [show s.S.flat.A[j]? = _ from hz] at ho; exact ho
+  rcases hm with e | hm
+  · rw [hzo, ← e]
+  · exfalso
+    have ho4 := h.kin j z o hz za hzo
+    have h₃ : s.S.flat.org 3 = some 1 := by unfold S3.org; rw [show s.S.flat.A[3]? = _ from h.slot]; rfl
+    have h₁ : s.S.flat.org 1 = none := by unfold S3.org; rw [show s.S.flat.A[1]? = _ from h.root]; rfl
+    have := (chain_lt hm : 2 < o)
+    have e : o = 3 := by omega
+    subst e
+    rw [chain_cons h₃ (by decide), chain_none h₁] at hm
+    cases List.mem_singleton.1 hm
+
 /-! ## The lock value designates its entry (S2 C12) -/
 
 theorem kids_at {q : Nat} (hq : q < 7) : kids s.S.P q = kids ground q := h.base.kids hq
@@ -540,23 +556,7 @@ theorem popped (hd : d.Pops) (hf : f ≠ 0) {R : List Nat} (hstk : s.S.stk c = f
     · split at e
       · rename_i ho; subst e; exact ⟨y, hy, za, rfl, rfl, fun x hx => (by rw [ho] at hx; cases hx), id⟩
       · subst e; refine ⟨y, hy, za, rfl, rfl, fun x hx => (Frames.firstSurv_some hx).1, fun hx => ?_⟩
-        -- only a direct origin can be the access of the entry
-        rename_i x₀ ho
-        have hm : 2 ∈ s.S.flat.ancs j := (Frames.firstSurv_some hx).1
-        have hoj : s.S.flat.org j = some x₀ := by unfold S3.org; rw [show s.S.flat.A[j]? = _ from hy]; exact ho
-        have hm : 2 ∈ chain s.S.flat.org j := hm
-        rw [chain_cons hoj (hw.origins j y x₀ hy ho), List.mem_cons] at hm
-        rcases hm with e | hm
-        · rw [ho, ← e]
-        · exfalso
-          have hx₀ := h.kin j y x₀ hy za ho
-          have h₃ : s.S.flat.org 3 = some 1 := by unfold S3.org; rw [show s.S.flat.A[3]? = _ from h.slot]; rfl
-          have h₁ : s.S.flat.org 1 = none := by unfold S3.org; rw [show s.S.flat.A[1]? = _ from h.root]; rfl
-          have := (chain_lt hm : 2 < x₀)
-          have e : x₀ = 3 := by omega
-          subst e
-          rw [chain_cons h₃ (by decide), chain_none h₁] at hm
-          cases List.mem_singleton.1 hm
+        exact h.direct hy za (Frames.firstSurv_some hx).1
     · subst e; cases za
   have hP : s'.S.P = s.S.P := by rw [hS]; cases d <;> first | exact hd.elim | rfl
   have hdead : s'.S.dead = s.S.dead := by rw [hS]; cases d <;> first | exact hd.elim | rfl
@@ -703,19 +703,7 @@ theorem derives (hh : Holds s c f 2 .modify [1, 2]) : Legal c (.derive 2 0 .obse
       · -- what descends from the access derives from it directly
         obtain ⟨z', hz', za, hm, -⟩ := outstandingUse_iff.1 hj
         cases hz.symm.trans hz'
-        obtain ⟨o, ho, hlt, hm⟩ := mem_chain hm
-        have hzo : z.origin = some o := by unfold S3.org at ho; rw [show s.S.flat.A[j]? = _ from hz] at ho; exact ho
-        rcases hm with e | hm
-        · exact h.shares j z hz za (e ▸ hzo)
-        · exfalso
-          have ho4 := h.kin j z o hz za hzo
-          have h₃ : s.S.flat.org 3 = some 1 := by unfold S3.org; rw [show s.S.flat.A[3]? = _ from h.slot]; rfl
-          have h₁ : s.S.flat.org 1 = none := by unfold S3.org; rw [show s.S.flat.A[1]? = _ from h.root]; rfl
-          have := (chain_lt hm : 2 < o)
-          have e : o = 3 := by omega
-          subst e
-          rw [chain_cons h₃ (by decide), chain_none h₁] at hm
-          cases List.mem_singleton.1 hm
+        exact h.shares j z hz za (h.direct hz za hm)
     · rw [h₁ fun j hj' => hj ⟨j, hj'⟩]; exact .inl rfl
   -- the kernel conditions do not read the registry
   have hpre : KPre c (.derive 2 0 .observe : Demand Θy) s := (derive_ok (st := { s with L := ⟨[], []⟩ }) hk rfl hf hu hx hm).1

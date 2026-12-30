@@ -51,7 +51,7 @@ structure Enrolled (i c : Nat) (t : Entering) (s : Shared) : Prop where
 /-- The public signature of the tasks. -/
 def tallySig : Sig := { params := [⟨.observe, frameM⟩] }
 
-/-- **The public contract of the task whose mark is the number `i`** (B7.1; B6.15.2). -/
+/-- **The public contract of the task whose mark is the number `i`** (B7.1; B6.15.2). Its entry need is the observation of the controller (B7.2.2). -/
 def tally (i : Nat) : Task Θy Empty where
   pact := {
     sig := tallySig
@@ -63,6 +63,7 @@ def tally (i : Nat) : Task Θy Empty where
   param := fun _ _ _ => ()
   gives := fun _ _ _ s x x' => Turns i s.S.C.length x x'
   takes := fun _ _ _ s x x' => Abides i s.S.C.length x x'
+  needs := fun _ _ _ _ => [(2, .observe)]
 
 /-! ## The interference of these terms -/
 
@@ -536,16 +537,18 @@ theorem counting_sited {S : Nat → Option Sig} {k : Nat} (p : Plan Θy Empty) (
   simp only [counting, List.mem_cons, List.not_mem_nil, or_false] at hp
   rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact .op .skip .skip
 
+/-- A sequence of such plans is one. -/
+theorem series_frag {W : Weave Θy} : ∀ (l : List (Plan Θy Empty)) (A : Option Way → Bool), A none = true → (∀ p ∈ l, ∀ B : Option Way → Bool, B none = true → Frag W B p) → Frag W A (series l) := fun l => by
+  induction l with
+  | nil => exact fun _ h _ => h
+  | cons p l ih =>
+    intro A h hl
+    cases l with
+    | nil => exact hl p (.head _) A h
+    | cons q l => exact ⟨hl p (.head _) _ rfl, ih A h fun x hx => hl x (.tail _ hx)⟩
+
 theorem counting_frag {W : Weave Θy} {k : Nat} : Frag W (fun | none => true | some w => decide (w.target = 0) || false) (series (counting k)) := by
-  have key : ∀ (l : List (Plan Θy Empty)) (A : Option Way → Bool), A none = true → (∀ p ∈ l, ∀ B : Option Way → Bool, B none = true → Frag W B p) → Frag W A (series l) := fun l => by
-    induction l with
-    | nil => exact fun _ h _ => h
-    | cons p l ih =>
-      intro A h hl
-      cases l with
-      | nil => exact hl p (.head _) A h
-      | cons q l => exact ⟨hl p (.head _) _ rfl, ih A h fun x hx => hl x (.tail _ hx)⟩
-  refine key _ _ rfl fun p hp B hB => ?_
+  refine series_frag _ _ rfl fun p hp B hB => ?_
   simp only [counting, List.mem_cons, List.not_mem_nil, or_false] at hp
   rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨hB, rfl, rfl, nofun⟩
 
