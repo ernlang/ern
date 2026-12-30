@@ -65,6 +65,10 @@ def program : Program Θf Empty where
   entry := chained [once (.write (.var 1) (datum 5)), launching.plan set.sig, once (.write (.var 2) (datum 3)), once (.join (.var 22)), once (.readV (.var 1)) (some 41)]
   funs := [set]
 
+/-- The public contracts of the tasks. -/
+def terms : Roll := [(10, setting)]
+
+/-- The functions, with these contracts. -/
 def hires : List Hire := [{ F := set, K := setting }]
 
 /-- The roles of the contract at the launch: `y`, its owner, and the fresh `Modify` that replaces the reservation. -/
@@ -93,13 +97,13 @@ theorem program_sited : program.Sited := by
     · exact ops
   · cases List.mem_singleton.1 hg; exact ops
 
-theorem entry_weaves : front.Weaves program hires := by decide +kernel
+theorem entry_weaves : front.Weaves program terms := by decide +kernel
 
 /-- **The program is accepted with its concurrent terms** (B1.7; B7.1), on both machines: every interleaving of the entry and of the task is covered. -/
-theorem launch_accepted (m : Mach) : SafeConcurrent (concert hires) (fun ρ => Woven.weaving (entryWeave hires m ρ)) (Ext.empty Θf) m program :=
-  Front.concurrent (E := front) set_holds program_formed program_sited rfl ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ entry_weaves
+theorem launch_accepted (m : Mach) : SafeConcurrent (concert terms) (fun ρ => Woven.weaving (entryWeave terms m ρ)) (Ext.empty Θf) m program :=
+  Front.concurrent (E := front) set_holds program_formed program_sited ⟨rfl, rfl⟩ ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ entry_weaves
 
-theorem launch_safe (m : Mach) (ρ : Roster) : SafeAccepted (Woven.weaving (entryWeave hires m ρ)) (Ext.empty Θf) m program := (launch_accepted m).accepted ρ
+theorem launch_safe (m : Mach) (ρ : Roster) : SafeAccepted (Woven.weaving (entryWeave terms m ρ)) (Ext.empty Θf) m program := (launch_accepted m).accepted ρ
 
 theorem launch_grounded : program.Grounded :=
   front_grounded (names := names) (fun _ => rfl) (by decide) (n := 2) (m := 2) ⟨fun _ h => h, fun _ h => h⟩ (by decide) (by decide)

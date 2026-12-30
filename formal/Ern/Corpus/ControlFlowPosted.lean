@@ -35,9 +35,9 @@ def Front.manned (E : Front) : Pass where
   env := E.names
 
 /-- What is fixed for an entry with a status: the code respects the authority of the status. -/
-def Front.posting (E : Front) (hs : List Hire) : Loom where
+def Front.posting (E : Front) (ts : Roll) : Loom where
   n := 2 + (tops E.shape).length
-  errands := hired hs
+  errands := hired ts
   hints := E.sheet.hints
   dest := [1]
 
@@ -45,7 +45,7 @@ def Front.posting (E : Front) (hs : List Hire) : Loom where
 def readyBase : SC := (SC.ofS3 (S3.init onePost)).set (deriveEff ((SC.ofS3 (S3.init onePost)).view 0) 0 [0] .modify)
 
 section
-variable {hs : List Hire} {P : Program Θf Empty} {m : Mach} {ρ : Roster}
+variable {hs : List Hire} {ts : Roll} {P : Program Θf Empty} {m : Mach} {ρ : Roster}
 
 theorem ready_fit : Fit posted₀ id id (entry readyBase 0 [1]) 0 := by
   have two : ∀ i < posted₀.A.length, i = 0 ∨ i = 1 := fun i hi => by have : i < 2 := hi; omega
@@ -134,9 +134,9 @@ theorem posted_ready (hP : InitContract P) (h₀ : P.statics = onePost) {o : Obs
 
 /-- **The state after the O6 of the entry is that of its data** (B1.6), whatever its frame is. -/
 theorem posted_starts {E : Front} (hu : Upward E.shape) (hl : P.locals = E.shape.at 1) (hn : ∀ e ∈ E.names, inside (2 + (tops E.shape).length) e.2 = true ∧ plainLit e.2 = true) (h₀ : P.statics = onePost ∧ P.params = [1] ∧ ∀ x, P.entryEnv x = look E.names x)
-    (hset : (E.posting hs).settled E.manned) (hhome : ∀ k < E.manned.p.P.length, k ≠ 0 → E.manned.p.s.pframe k = some 1) {st₁ : Shared} (hr : st₁.S = readyBase ∧ st₁.L = ⟨[], []⟩ ∧ KInvCA st₁.S ∧ StoredInv Θf st₁ ∧ HeldAtLeaf st₁.S) :
+    (hset : (E.posting ts).settled E.manned) (hhome : ∀ k < E.manned.p.P.length, k ≠ 0 → E.manned.p.s.pframe k = some 1) {st₁ : Shared} (hr : st₁.S = readyBase ∧ st₁.L = ⟨[], []⟩ ∧ KInvCA st₁.S ∧ StoredInv Θf st₁ ∧ HeldAtLeaf st₁.S) :
     Legal 0 (.bootEnter P.params P.locals : Demand Θf) st₁ ∧ ∀ {o : Obs} {w : Edge × Option LVal} {st : Shared}, Succ 0 (.bootEnter P.params P.locals : Demand Θf) st₁ o w st →
-      Stands (E.posting hs) (entryGround hs ρ P) plainSense E.manned (fun _ => false) id ⟨P.entryEnv, none, st⟩ := by
+      Stands (E.posting ts) (entryGround ts ρ P) plainSense E.manned (fun _ => false) id ⟨P.entryEnv, none, st⟩ := by
   obtain ⟨hst, hps, henv⟩ := h₀
   obtain ⟨hS₁, hL, hk, hstored⟩ := hr
   have hA : st₁.S.A.length = 2 := by rw [hS₁]; decide +kernel
@@ -168,7 +168,7 @@ theorem posted_starts {E : Front} (hu : Upward E.shape) (hl : P.locals = E.shape
   have hC : st.S.C.length = 1 := by rw [hS]; show (st₁.S.C.modify _ _).length = 1; rw [List.length_modify, hS₁]; decide +kernel
   have hbase : st.S.P[0]? = some ⟨none, .frame 0, 0⟩ := succ_framed hs' (by rw [hPl]; rfl) rfl
   have hs₂ := hset.2
-  rw [ite_eq_right (show ¬ (E.posting hs).sent = true from nofun)] at hs₂
+  rw [ite_eq_right (show ¬ (E.posting ts).sent = true from nofun)] at hs₂
   have hs₂ := hs₂.1 _ (mem_endings (n := 0) (E := fun _ => false) fun _ _ => rfl)
   rw [Pat.quit_none] at hs₂
   have hlen : E.manned.p.P.length = 1 + E.shape.length := by simp [Front.manned, Pat.extend, posted₀, grafts]; omega
@@ -401,35 +401,35 @@ theorem Stands.leaves_status {q : Nat} {R : Pass} {E : Nat → Bool} {α : Nat �
 /-! ## The acceptance (B1.7; B7.1) -/
 
 /-- **What is computed for an entry with a status**: its execution on the data, by the public contracts of what it launches, ends normally, in data from which its status goes to the base and its O7 is legal. -/
-def Front.Posts (E : Front) (P : Program Θf Empty) (hs : List Hire) (a q : Nat) : Prop :=
-  (Upward E.shape ∧ P.locals = E.shape.at 1 ∧ (∀ e ∈ E.names, inside (2 + (tops E.shape).length) e.2 = true ∧ plainLit e.2 = true)) ∧ ((E.posting hs).simple (·.isNone) P.entry = true ∧ planAll plainLit P.entry = true) ∧
-  ((E.posting hs).settled E.manned ∧ (∀ k < E.manned.p.P.length, k ≠ 0 → E.manned.p.s.pframe k = some 1) ∧ a < (E.posting hs).n) ∧
-  match (E.posting hs).exec E.sheet.fuel P.entry [E.manned] with
-  | some O => ∀ x ∈ O, x.1 = none ∧ x.2.posts a q ∧ (E.posting hs).settled (x.2.posted q) ∧ (x.2.posted q).closes
+def Front.Posts (E : Front) (P : Program Θf Empty) (ts : Roll) (a q : Nat) : Prop :=
+  (Upward E.shape ∧ P.locals = E.shape.at 1 ∧ (∀ e ∈ E.names, inside (2 + (tops E.shape).length) e.2 = true ∧ plainLit e.2 = true)) ∧ ((E.posting ts).simple (·.isNone) P.entry = true ∧ planAll plainLit P.entry = true) ∧
+  ((E.posting ts).settled E.manned ∧ (∀ k < E.manned.p.P.length, k ≠ 0 → E.manned.p.s.pframe k = some 1) ∧ a < (E.posting ts).n) ∧
+  match (E.posting ts).exec E.sheet.fuel P.entry [E.manned] with
+  | some O => ∀ x ∈ O, x.1 = none ∧ x.2.posts a q ∧ (E.posting ts).settled (x.2.posted q) ∧ (x.2.posted q).closes
   | none => False
 
-instance Front.decPosts (E : Front) (P : Program Θf Empty) (hs : List Hire) (a q : Nat) : Decidable (E.Posts P hs a q) := by
+instance Front.decPosts (E : Front) (P : Program Θf Empty) (ts : Roll) (a q : Nat) : Decidable (E.Posts P ts a q) := by
   unfold Front.Posts Upward
   refine @instDecidableAnd _ _ _ (@instDecidableAnd _ _ _ (@instDecidableAnd _ _ _ ?_))
   split <;> infer_instance
 
 /-- **A program whose tasks keep their public contracts, and whose entry passes its check against them and delivers its status, is accepted with its concurrent terms** (B1.7; B5.9.1; B7.1; B7.13), on each machine: the acceptance covers every interleaving. -/
-theorem Front.reporting {E : Front} {a q : Nat} (hh : ∀ x ∈ hs, x.Holds) (hP : InitContract P) (hsi : P.Sited) (hfun : P.funs = hs.map (·.F)) (h₀ : P.statics = onePost ∧ P.params = [1] ∧ ∀ x, P.entryEnv x = look E.names x)
-    (hprep : P.prep = [(0, [0], .modify)]) (hstat : P.status = some { a := a, p := q, r := 1, d := 0 }) (hE : E.Posts P hs a q) :
-    SafeConcurrent (concert hs) (fun ρ => weaving (entryWeave hs m ρ [1])) (Ext.empty Θf) m P := by
+theorem Front.reporting {E : Front} {a q : Nat} (hh : ∀ x ∈ hs, x.Holds) (hP : InitContract P) (hsi : P.Sited) (hfun : P.funs = hs.map (·.F) ∧ ts = roll hs) (h₀ : P.statics = onePost ∧ P.params = [1] ∧ ∀ x, P.entryEnv x = look E.names x)
+    (hprep : P.prep = [(0, [0], .modify)]) (hstat : P.status = some { a := a, p := q, r := 1, d := 0 }) (hE : E.Posts P ts a q) :
+    SafeConcurrent (concert ts) (fun ρ => weaving (entryWeave ts m ρ [1])) (Ext.empty Θf) m P := by
   obtain ⟨⟨hu, hl, hn⟩, hsim, ⟨hset, hhome, han⟩, hex⟩ := hE
   split at hex
   · rename_i O hO
-    have hT : ∀ ρ, Tends (entryWeave hs m ρ [1]) (E.posting hs) (entryGround hs ρ P) plainSense := fun ρ => entry_tends (G := E.posting hs) ⟨⟨fun _ => rfl, fun _ => rfl⟩, plainCodes_reads⟩ ⟨rfl, rfl, rfl, rfl, rfl, fun x hx => by cases List.mem_singleton.1 hx; show 1 < 2 + _; omega⟩
+    have hT : ∀ ρ, Tends (entryWeave ts m ρ [1]) (E.posting ts) (entryGround ts ρ P) plainSense := fun ρ => entry_tends (G := E.posting ts) ⟨⟨fun _ => rfl, fun _ => rfl⟩, plainCodes_reads⟩ ⟨rfl, rfl, rfl, rfl, rfl, fun x hx => by cases List.mem_singleton.1 hx; show 1 < 2 + _; omega⟩
     have hS : P.initShared.S = SC.ofS3 (S3.init onePost) := by unfold Program.initShared; rw [h₀.1]
-    have hU : ∀ ρ, (entryGround hs ρ P).ctx = 0 ∧ (entryGround hs ρ P).frame = some (1, [0]) ∧ 0 ∈ (entryGround hs ρ P).based := fun ρ => ⟨rfl, rfl, by show 0 ∈ List.range P.statics.length; rw [h₀.1]; decide⟩
+    have hU : ∀ ρ, (entryGround ts ρ P).ctx = 0 ∧ (entryGround ts ρ P).frame = some (1, [0]) ∧ 0 ∈ (entryGround ts ρ P).based := fun ρ => ⟨rfl, rfl, by show 0 ∈ List.range P.statics.length; rw [h₀.1]; decide⟩
     let Ready : Nat → Point → Prop := fun n pt => pt.env = (fun _ => none) ∧ pt.pay = none ∧ if n = 0 then pt.st = P.initShared else ∃ o w, Succ 0 (.bootDerive 0 [0] .modify : Demand Θf) P.initShared o w pt.st
     have calm : ∀ n pt, Ready n pt → pt.st.S.C.length = 1 := fun n pt ⟨_, _, h⟩ => by
       split at h
       · rw [h, hS]; rfl
       · obtain ⟨o, w, h⟩ := h
         rw [(posted_ready hP h₀.1 h).1]; decide +kernel
-    refine Front.composed (G := E.posting hs) hh hP hsi hfun ⟨⟨fun _ => rfl, fun _ => rfl⟩, rfl⟩ hT hsim hO (fun ρ n => ⟨fun l pt => l = [] ∧ Ready n pt, fun l pt s' ⟨h₁, h₂⟩ hr => by rw [alone_rests (calm n pt h₂) hr]; exact ⟨h₁, h₂⟩⟩)
+    refine Front.composed (G := E.posting ts) hh hP hsi hfun ⟨⟨fun _ => rfl, fun _ => rfl⟩, rfl⟩ hT hsim hO (fun ρ n => ⟨fun l pt => l = [] ∧ Ready n pt, fun l pt s' ⟨h₁, h₂⟩ hr => by rw [alone_rests (calm n pt h₂) hr]; exact ⟨h₁, h₂⟩⟩)
       (fun _ => ⟨rfl, rfl, rfl, rfl⟩) (fun ρ n src rg md h l pt hp => ?_) (fun ρ l pt hp => ?_) (fun ρ => ?_) ⟨by rw [hstat]; intro t ht; cases ht; exact .head _, by unfold Program.Channeled; rw [hstat]; intro t ht; cases ht; exact nofun⟩
     · rw [hprep] at h
       match n with
@@ -447,7 +447,7 @@ theorem Front.reporting {E : Front} {a q : Nat} (hh : ∀ x ∈ hs, x.Holds) (hP
       exact ⟨g₁, fun o w st' hs => ⟨⟨_, .head _, hset, _, _, g₂ hs⟩, (g₂ hs).among.here.lib⟩⟩
     · unfold Epilogue
       rw [hstat]
-      refine ⟨(E.posting hs).facts (entryGround hs ρ P) plainSense (hT ρ) ((leaving O none).map (·.posted q)), fun l pt ho ⟨R, hR, hset', E₁, α, hst⟩ => ?_, fun l pt ⟨R', hR', hp⟩ => ?_⟩
+      refine ⟨(E.posting ts).facts (entryGround ts ρ P) plainSense (hT ρ) ((leaving O none).map (·.posted q)), fun l pt ho ⟨R, hR, hset', E₁, α, hst⟩ => ?_, fun l pt ⟨R', hR', hp⟩ => ?_⟩
       · obtain ⟨-, hps, hset₂, -⟩ := hex _ (mem_leaving.1 hR)
         obtain ⟨g₁, g₂⟩ := hst.posts ⟨plainCodes_reads, fun _ => rfl⟩ (hU ρ) hps
         have e₁ : α a = a := hst.lits.1 a han

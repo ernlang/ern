@@ -20,15 +20,15 @@ def launchedBy (P : Program Θf Empty) (σ : Config (Ctl Θf Empty)) (c : Nat) :
   | _, _ => none
 
 /-- **The precondition of the public contract holds at each launch that is reached** (B7.1; B7.3), on the state of the execution. -/
-theorem used {hs : List Hire} {P : Program Θf Empty} {m : Mach} {D : Roster → Dom Θf Empty} (hS : SafeConcurrent (concert hs) D (Ext.empty Θf) m P) {l : List (Nat × Stride)} {c f : Nat} {args : List (Nat × LVal)} {ψ : Shared → Prop}
-    (h : Strolled P m l fun σ => launchedBy P σ c = some (f, args) ∧ ψ σ.st) {K : Errand} (hK : hired hs f = some K) : ∃ t st, K.Enlisted (K.sense t st) c t st ∧ t.args = args ∧ ψ st := by
+theorem used {ts : Roll} {P : Program Θf Empty} {m : Mach} {D : Roster → Dom Θf Empty} (hS : SafeConcurrent (concert ts) D (Ext.empty Θf) m P) {l : List (Nat × Stride)} {c f : Nat} {args : List (Nat × LVal)} {ψ : Shared → Prop}
+    (h : Strolled P m l fun σ => launchedBy P σ c = some (f, args) ∧ ψ σ.st) {K : Errand} (hK : hired ts f = some K) : ∃ t st, K.Enlisted (K.sense t st) c t st ∧ t.args = args ∧ ψ st := by
   obtain ⟨h, σ, hr, -, hl, hψ⟩ := h
   obtain ⟨q, hq, hl⟩ := Option.bind_eq_some_iff.1 hl
   have key : ∀ {cl : Call} {x : Option Nat}, q.phase.User → q.cur = .run (.launch cl x) → ((P.launching q.env cl).map fun t => (t.1.name, t.2.args)) = some (f, args) → ∃ t st, K.Enlisted (K.sense t st) c t st ∧ t.args = args ∧ ψ st := fun {cl x} hu hc ht => by
     obtain ⟨K', F, t, h₁, -, h₂, -, h₃⟩ := concurrent_launch hS hr hq hu hc
     rw [h₂] at ht
     cases ht
-    have h₁ : (hired hs F.name).map Errand.task = some K' := h₁
+    have h₁ : (hired ts F.name).map Errand.task = some K' := h₁
     rw [hK] at h₁; cases h₁
     exact ⟨t, σ.st, h₃, rfl, hψ⟩
   split at hl

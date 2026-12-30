@@ -69,6 +69,10 @@ def program (n : Nat) : Program Θf Empty where
   entry := chained [once (.write (.var 1) (datum 5)), once (.write (.var 2) (datum n)), once (.derive (.var 1) .modify) (some 30), launching.plan work.sig, once (.write (.var 3) (datum 3)), once (.join (.var 22)), once (.release (.var 30)), once (.readV (.var 1)) (some 41)]
   funs := [work]
 
+/-- The public contracts of the tasks. -/
+def terms : Roll := [(12, setting)]
+
+/-- The functions, with these contracts. -/
 def hires : List Hire := [{ F := work, K := setting }]
 
 /-- The roles of the contract at the launch: `y`, the access `d` that its creator keeps, and the fresh `Modify` that replaces the reservation; and the content of `z`. -/
@@ -85,7 +89,7 @@ theorem work_holds : ∀ x ∈ hires, x.Holds := by decide +kernel
 /-- Two contents of `z`, for the same contract. -/
 abbrev Tried (n : Nat) : Prop := n = 7 ∨ n = 9
 
-theorem entry_weaves {n : Nat} (hn : Tried n) : (front n).Weaves (program n) hires := by
+theorem entry_weaves {n : Nat} (hn : Tried n) : (front n).Weaves (program n) terms := by
   rcases hn with rfl | rfl <;> decide +kernel
 
 theorem program_formed (n : Nat) : InitContract (program n) := init_of rfl fun _ => rfl
@@ -100,10 +104,10 @@ theorem program_sited (n : Nat) : (program n).Sited := by
   · cases List.mem_singleton.1 hg; exact .seq ops ops
 
 /-- **The program is accepted with its concurrent terms** (B1.7; B7.1; B7.35), on both machines: every interleaving of the entry and of the task is covered. -/
-theorem loan_accepted {n : Nat} (hn : Tried n) (m : Mach) : SafeConcurrent (concert hires) (fun ρ => Woven.weaving (entryWeave hires m ρ)) (Ext.empty Θf) m (program n) :=
-  Front.concurrent (E := front n) work_holds (program_formed n) (program_sited n) rfl ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ (entry_weaves hn)
+theorem loan_accepted {n : Nat} (hn : Tried n) (m : Mach) : SafeConcurrent (concert terms) (fun ρ => Woven.weaving (entryWeave terms m ρ)) (Ext.empty Θf) m (program n) :=
+  Front.concurrent (E := front n) work_holds (program_formed n) (program_sited n) ⟨rfl, rfl⟩ ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ (entry_weaves hn)
 
-theorem loan_safe {n : Nat} (hn : Tried n) (m : Mach) (ρ : Roster) : SafeAccepted (Woven.weaving (entryWeave hires m ρ)) (Ext.empty Θf) m (program n) := (loan_accepted hn m).accepted ρ
+theorem loan_safe {n : Nat} (hn : Tried n) (m : Mach) (ρ : Roster) : SafeAccepted (Woven.weaving (entryWeave terms m ρ)) (Ext.empty Θf) m (program n) := (loan_accepted hn m).accepted ρ
 
 theorem loan_grounded {n : Nat} (hn : Tried n) : (program n).Grounded := by
   rcases hn with rfl | rfl <;> exact front_grounded (names := names) (fun _ => rfl) (by decide) (n := 3) (m := 3) ⟨fun _ h => h, fun _ h => h⟩ (by decide) (by decide)
@@ -174,6 +178,10 @@ def crossed : Program Θf Empty where
     once (.readV (.var 1)) (some 41), once (.join (.var 27))]
   funs := [work, Launched.set]
 
+/-- The public contracts of the tasks. -/
+def terms₂ : Roll := [(12, setting), (10, Launched.setting)]
+
+/-- The functions, with these contracts. -/
 def hires₂ : List Hire := [{ F := work, K := setting }, { F := Launched.set, K := Launched.setting }]
 
 def front₂ : Front where
@@ -183,7 +191,7 @@ def front₂ : Front where
 
 theorem both_hold : ∀ x ∈ hires₂, x.Holds := by decide +kernel
 
-theorem crossed_weaves : front₂.Weaves crossed hires₂ := by decide +kernel
+theorem crossed_weaves : front₂.Weaves crossed terms₂ := by decide +kernel
 
 theorem crossed_formed : InitContract crossed := init_of rfl fun _ => rfl
 
@@ -201,8 +209,8 @@ theorem crossed_sited : crossed.Sited := by
     · exact ops
 
 /-- **The variant is accepted too** (B1.7; B7.1), on both machines. -/
-theorem crossed_accepted (m : Mach) : SafeConcurrent (concert hires₂) (fun ρ => Woven.weaving (entryWeave hires₂ m ρ)) (Ext.empty Θf) m crossed :=
-  Front.concurrent (E := front₂) both_hold crossed_formed crossed_sited rfl ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ crossed_weaves
+theorem crossed_accepted (m : Mach) : SafeConcurrent (concert terms₂) (fun ρ => Woven.weaving (entryWeave terms₂ m ρ)) (Ext.empty Θf) m crossed :=
+  Front.concurrent (E := front₂) both_hold crossed_formed crossed_sited ⟨rfl, rfl⟩ ⟨⟨rfl, rfl, fun _ => rfl⟩, rfl, rfl⟩ crossed_weaves
 
 theorem crossed_grounded : crossed.Grounded :=
   front_grounded (names := names₂) (fun _ => rfl) (by decide) (n := 4) (m := 4) ⟨fun _ h => h, fun _ h => h⟩ (by decide) (by decide)

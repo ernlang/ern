@@ -16,16 +16,22 @@ namespace Ern.Corpus.ControlFlow.Roles
 
 open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Ern.Corpus.ControlFlow.Points Ern.Corpus.ControlFlow.Woven
 
-/-- A function that a launch starts, with its public contract (B7.1). -/
+/-- The public contracts of the tasks of a program, by the names of their functions (B7.1). It says nothing of the functions. -/
+abbrev Roll := List (Nat × Errand)
+
+/-- The contract of the function that a name designates, if it designates one only. -/
+def hired (ts : Roll) (f : Nat) : Option Errand := match ts.filter fun h => decide (h.1 = f) with
+  | [h] => some h.2
+  | _ => none
+
+/-- A function that a launch starts, with its contract: what an implementation gives, and no client sees. -/
 structure Hire where
   F : Func Θf Empty
   K : Errand
   fuel : Nat := 60
 
-/-- The contract of the function that a name designates, if it designates one only. -/
-def hired (hs : List Hire) (f : Nat) : Option Errand := match hs.filter fun h => decide (h.F.name = f) with
-  | [h] => some h.K
-  | _ => none
+/-- The contracts of these functions. -/
+def roll (hs : List Hire) : Roll := hs.map fun h => (h.F.name, h.K)
 
 /-- **The public terms of a program** (B7.1): the contracts of its tasks; no mutex is registered; the entry touches its own things only; and it tolerates what the contracts of the created contexts guarantee. -/
 def concertOf (tasks : Nat → Option (Task Θf Empty)) : Concert Θf Empty where
@@ -34,7 +40,7 @@ def concertOf (tasks : Nat → Option (Task Θf Empty)) : Concert Θf Empty wher
   gives := fun _ s s' => Aside 0 [] [] s s'
   takes := fun ρ s s' => ∃ a u K, a ≠ 0 ∧ s.S.Live a ∧ ρ a = some u ∧ tasks u.fn = some K ∧ K.gives (K.Lam u) u.creator u.args u.before s s'
 
-def concert (hs : List Hire) : Concert Θf Empty := concertOf fun f => (hired hs f).map Errand.task
+def concert (ts : Roll) : Concert Θf Empty := concertOf fun f => (hired ts f).map Errand.task
 
 /-- What is computed for one function. -/
 def Hire.Holds (h : Hire) : Prop := h.F.sig = h.K.sig ∧ h.F.Formed ∧ (h.K.sig.result = none ∧ h.K.sig.channel = none ∧ h.K.sig.endSelf = false) ∧ h.K.Serves h.F h.fuel
@@ -42,16 +48,21 @@ def Hire.Holds (h : Hire) : Prop := h.F.sig = h.K.sig ∧ h.F.Formed ∧ (h.K.si
 instance Hire.decHolds (h : Hire) : Decidable h.Holds := by unfold Hire.Holds; infer_instance
 
 section
-variable {hs : List Hire} {P : Program Θf Empty} {m : Mach} {ρ : Roster}
+variable {hs : List Hire} {ts : Roll} {P : Program Θf Empty} {m : Mach} {ρ : Roster}
 
-theorem hired_some {f : Nat} {K : Errand} (h : hired hs f = some K) : ∃ x ∈ hs, x.F.name = f ∧ x.K = K ∧ hs.filter (fun h => decide (h.F.name = f)) = [x] := by
-  unfold hired at h
-  split at h
-  · rename_i x hx
-    cases h
-    have : x ∈ hs.filter fun h => decide (h.F.name = f) := by rw [hx]; exact .head _
-    exact ⟨x, (List.mem_filter.1 this).1, by simpa using (List.mem_filter.1 this).2, rfl, hx⟩
-  · cases h
+theorem hired_some {f : Nat} {K : Errand} (h : hired (roll hs) f = some K) : ∃ x ∈ hs, x.F.name = f ∧ x.K = K ∧ hs.filter (fun h => decide (h.F.name = f)) = [x] := by
+  unfold hired roll at h
+  rw [List.filter_map, show ((fun h : Nat × Errand => decide (h.1 = f)) ∘ fun h : Hire => (h.F.name, h.K)) = fun x => decide (x.F.name = f) from rfl] at h
+  cases hx : hs.filter fun h => decide (h.F.name = f) with
+  | nil => rw [hx] at h; cases h
+  | cons x l =>
+    cases l with
+    | nil =>
+      rw [hx] at h
+      cases h
+      have : x ∈ hs.filter fun h => decide (h.F.name = f) := by rw [hx]; exact .head _
+      exact ⟨x, (List.mem_filter.1 this).1, by simpa using (List.mem_filter.1 this).2, rfl, rfl⟩
+    | cons => rw [hx] at h; cases h
 
 theorem hired_resolve (hP : P.funs = hs.map (·.F)) (ha : ∀ x ∈ hs, x.F.Formed) (f : Nat) : P.resolve f = match hs.filter fun h => decide (h.F.name = f) with
     | [x] => some x.F
@@ -69,14 +80,14 @@ theorem hired_resolve (hP : P.funs = hs.map (·.F)) (ha : ∀ x ∈ hs, x.F.Form
     | cons => rfl
 
 /-- A step of another context, in the interference that the terms allow (B7.1). -/
-theorem concert_step {c : Nat} {s s' : Shared} (h : (concert hs).rely m ρ c s s') : s' = s ∨ (IdsBound s'.S ∧ (∃ (b : Nat) (d : Demand Θf) (o : Obs) (w : Edge × Option LVal), b ≠ c ∧ Succ b d s o w s') ∧ (concert hs).Takes ρ c s s' ∧ (concert hs).Staffed ρ s' ∧ s.S.Live c) := by
+theorem concert_step {c : Nat} {s s' : Shared} (h : (concert ts).rely m ρ c s s') : s' = s ∨ (IdsBound s'.S ∧ (∃ (b : Nat) (d : Demand Θf) (o : Obs) (w : Edge × Option LVal), b ≠ c ∧ Succ b d s o w s') ∧ (concert ts).Takes ρ c s s' ∧ (concert ts).Staffed ρ s' ∧ s.S.Live c) := by
   rcases h with e | ⟨hl, -, -, hst, ht, a, ha, hop⟩
   · exact .inl e
   · obtain ⟨d, o, w, -, -, hs, -⟩ := hop.op
     exact .inr ⟨succ_idsBound (show DDSound Θf.ks.toK from fun _ _ h => h.elim) hop.kernel hs hop.ids, ⟨a, d, o, w, ha, hs⟩, ht, hst, hl⟩
 
 /-- The contracts tolerate what the terms allow around a created context. -/
-theorem ringed {T : Table Θf Empty} (hT : T.rely = (concert hs).rely m ρ ∧ T.cast = ρ) {u : TaskUse} (hu : ρ u.ctx = some u) {K : Errand} (hK : hired hs u.fn = some K) (hk : KInvCA u.before.S) : Ringed T u := fun s s' h => by
+theorem ringed {T : Table Θf Empty} (hT : T.rely = (concert ts).rely m ρ ∧ T.cast = ρ) {u : TaskUse} (hu : ρ u.ctx = some u) {K : Errand} (hK : hired ts u.fn = some K) (hk : KInvCA u.before.S) : Ringed T u := fun s s' h => by
   rw [hT.1] at h
   have hc : u.ctx ≠ 0 := fun e => by
     have := hk.1.1.1.initial
@@ -87,18 +98,18 @@ theorem ringed {T : Table Θf Empty} (hT : T.rely = (concert hs).rely m ρ ∧ T
   · refine .inr ⟨h₁, h₂, ?_⟩
     unfold Concert.Takes at h₃
     rw [ite_eq_right hc] at h₃
-    exact h₃ u K.task hu (by show (hired hs u.fn).map _ = _; rw [hK]; rfl)
+    exact h₃ u K.task hu (by show (hired ts u.fn).map _ = _; rw [hK]; rfl)
 
 /-- The guarantee of each participant keeps the common invariant, and each other one tolerates it (B7.1). -/
-theorem concert_agrees : (∀ ρ c s s', (concert hs).inv ρ s → (concert hs).Operates m ρ c s s' → (concert hs).Gives ρ c s s' → (concert hs).inv ρ s') ∧
-    ∀ ρ a c s s', a ≠ c → s.S.Live c → (concert hs).Operates m ρ a s s' → (concert hs).Gives ρ a s s' → (concert hs).Takes ρ c s s' := by
-  have key : ∀ {ρ : Roster} {c : Nat} {s s' : Shared}, c ≠ 0 → (concert hs).Operates m ρ c s s' → (concert hs).Gives ρ c s s' → ∃ u K, ρ c = some u ∧ u.ctx = c ∧ (concert hs).tasks u.fn = some K ∧ K.gives (K.Lam u) u.creator u.args u.before s s' ∧ ∃ L Y, Aside c L Y s s' := fun {ρ c s s'} hc hop hg => by
+theorem concert_agrees : (∀ ρ c s s', (concert ts).inv ρ s → (concert ts).Operates m ρ c s s' → (concert ts).Gives ρ c s s' → (concert ts).inv ρ s') ∧
+    ∀ ρ a c s s', a ≠ c → s.S.Live c → (concert ts).Operates m ρ a s s' → (concert ts).Gives ρ a s s' → (concert ts).Takes ρ c s s' := by
+  have key : ∀ {ρ : Roster} {c : Nat} {s s' : Shared}, c ≠ 0 → (concert ts).Operates m ρ c s s' → (concert ts).Gives ρ c s s' → ∃ u K, ρ c = some u ∧ u.ctx = c ∧ (concert ts).tasks u.fn = some K ∧ K.gives (K.Lam u) u.creator u.args u.before s s' ∧ ∃ L Y, Aside c L Y s s' := fun {ρ c s s'} hc hop hg => by
     obtain ⟨u, K, h₁, h₂, h₃, -⟩ := hop.staffed c hc (by rw [live_iff_life.1 hop.live]; nofun)
     unfold Concert.Gives at hg
     rw [ite_eq_right hc] at hg
     have hg := hg u K h₁ h₃.task
     refine ⟨u, K, h₁, h₂, h₃.task, hg, ?_⟩
-    obtain ⟨K', hK', e⟩ := Option.map_eq_some_iff.1 (show (hired hs u.fn).map Errand.task = some K from h₃.task)
+    obtain ⟨K', hK', e⟩ := Option.map_eq_some_iff.1 (show (hired ts u.fn).map Errand.task = some K from h₃.task)
     subst e
     have hA := (show K'.Gives _ _ _ _ _ from hg).1
     rw [show u.before.S.C.length = c from h₂] at hA
@@ -115,7 +126,7 @@ theorem concert_agrees : (∀ ρ c s s', (concert hs).inv ρ s → (concert hs).
     · unfold Concert.Takes
       rw [ite_eq_right hc]
       intro u K hu hK
-      obtain ⟨K', hK', e⟩ := Option.map_eq_some_iff.1 (show (hired hs u.fn).map Errand.task = some K from hK)
+      obtain ⟨K', hK', e⟩ := Option.map_eq_some_iff.1 (show (hired ts u.fn).map Errand.task = some K from hK)
       subst e
       obtain ⟨u', -, h₁, h₂, -⟩ := hop.staffed c hc (by rw [live_iff_life.1 hl]; nofun)
       cases hu.symm.trans h₁
@@ -126,8 +137,8 @@ theorem concert_agrees : (∀ ρ c s s', (concert hs).inv ρ s → (concert hs).
         exact ⟨a, L, Y, fun e => hac (e.trans h₂), hA⟩
 
 /-- The contract of each task permits no `trap`. -/
-theorem concert_silent {ρ : Roster} {h : Past Θf Empty} : ¬ ((concert hs).crew ρ).MayTrap h := fun ⟨_, u, K, _, ⟨_, _, hK⟩, ht⟩ => by
-  obtain ⟨K', -, e⟩ := Option.map_eq_some_iff.1 (show (hired hs u.fn).map Errand.task = some K from hK)
+theorem concert_silent {ρ : Roster} {h : Past Θf Empty} : ¬ ((concert ts).crew ρ).MayTrap h := fun ⟨_, u, K, _, ⟨_, _, hK⟩, ht⟩ => by
+  obtain ⟨K', -, e⟩ := Option.map_eq_some_iff.1 (show (hired ts u.fn).map Errand.task = some K from hK)
   subst e; exact ht
 
 /-! ## The entry (B1.6; B7.13) -/
@@ -139,9 +150,9 @@ def Front.woven (E : Front) : Pass where
   env := E.names
 
 /-- What is fixed for the entry. -/
-def Front.loom (E : Front) (hs : List Hire) : Loom where
+def Front.loom (E : Front) (ts : Roll) : Loom where
   n := (tops E.shape).length
-  errands := hired hs
+  errands := hired ts
   hints := E.sheet.hints
 
 /-- The conditions of the O7 of the entry (B7.9; B7.13): whichever created contexts have ended, it has yielded nothing any more, and no content of its frame owes its end. -/
@@ -150,35 +161,35 @@ def Pass.closes (R : Pass) : Prop := ∀ E ∈ endings R.kids.length, (R.p.quit 
 instance Pass.decCloses (R : Pass) : Decidable R.closes := by unfold Pass.closes; infer_instance
 
 /-- **What is computed for the entry**: its execution on the data, by the public contracts of what it launches, ends normally, in data from which its O7 is legal. -/
-def Front.Weaves (E : Front) (P : Program Θf Empty) (hs : List Hire) : Prop :=
-  (Upward E.shape ∧ P.locals = E.shape.at 0 ∧ (∀ e ∈ E.names, inside (tops E.shape).length e.2 = true ∧ plainLit e.2 = true)) ∧ ((E.loom hs).simple (·.isNone) P.entry = true ∧ planAll plainLit P.entry = true) ∧ ((E.loom hs).settled E.woven ∧ ∀ k < E.woven.p.P.length, E.woven.p.s.pframe k = some 1) ∧
-  match (E.loom hs).exec E.sheet.fuel P.entry [E.woven] with
+def Front.Weaves (E : Front) (P : Program Θf Empty) (ts : Roll) : Prop :=
+  (Upward E.shape ∧ P.locals = E.shape.at 0 ∧ (∀ e ∈ E.names, inside (tops E.shape).length e.2 = true ∧ plainLit e.2 = true)) ∧ ((E.loom ts).simple (·.isNone) P.entry = true ∧ planAll plainLit P.entry = true) ∧ ((E.loom ts).settled E.woven ∧ ∀ k < E.woven.p.P.length, E.woven.p.s.pframe k = some 1) ∧
+  match (E.loom ts).exec E.sheet.fuel P.entry [E.woven] with
   | some O => ∀ x ∈ O, x.1 = none ∧ x.2.closes
   | none => False
 
-instance Front.decWeaves (E : Front) (P : Program Θf Empty) (hs : List Hire) : Decidable (E.Weaves P hs) := by
+instance Front.decWeaves (E : Front) (P : Program Θf Empty) (ts : Roll) : Decidable (E.Weaves P ts) := by
   unfold Front.Weaves Upward
   refine @instDecidableAnd _ _ _ (@instDecidableAnd _ _ _ (@instDecidableAnd _ _ _ ?_))
   split <;> infer_instance
 
 /-- The judgment of the entry: each prefix satisfies the guarantee and the discipline, and the code respects the authorities `ds`. -/
-def entryWeave (hs : List Hire) (m : Mach) (ρ : Roster) (ds : List Nat := []) : Weave Θf where
+def entryWeave (ts : Roll) (m : Mach) (ρ : Roster) (ds : List Nat := []) : Weave Θf where
   ctx := 0
-  rely := (concert hs).rely m ρ
-  tasks := (concert hs).tasks
+  rely := (concert ts).rely m ρ
+  tasks := (concert ts).tasks
   cast := ρ
-  owed h := (∀ y ∈ h, Aside 0 [] [] y.pre y.post) ∧ ((concert hs).crew ρ).Governed 0 h
+  owed h := (∀ y ∈ h, Aside 0 [] [] y.pre y.post) ∧ ((concert ts).crew ρ).Governed 0 h
   dest := ds
 
-def entryGround (hs : List Hire) (ρ : Roster) (P : Program Θf Empty) : Ground := { ctx := 0, tasks := (concert hs).tasks, cast := ρ, frame := some (P.initShared.S.nF, [0]), based := List.range P.statics.length }
+def entryGround (ts : Roll) (ρ : Roster) (P : Program Θf Empty) : Ground := { ctx := 0, tasks := (concert ts).tasks, cast := ρ, frame := some (P.initShared.S.nF, [0]), based := List.range P.statics.length }
 
 theorem Aside.empty {a : Nat} {s s' : Shared} {L Y : List Nat} (h : Aside a L Y s s') (hL : L = []) (hY : Y = []) : Aside a [] [] s s' := by subst hL; subst hY; exact h
 
 /-- Data of a creator that has these functions fit the terms of the entry, if the interpretation of the roles is the identity. -/
-theorem entry_tends {G : Loom} {r : Sense} (hr : ((∀ i, r.a i = i) ∧ ∀ i, r.q i = i) ∧ Reads r.v) (hG : G.K = {} ∧ G.sent = false ∧ G.L = [] ∧ G.Y = [] ∧ G.errands = hired hs ∧ ∀ x ∈ G.dest, x < G.n) : Tends (entryWeave hs m ρ G.dest) G (entryGround hs ρ P) r := by
+theorem entry_tends {G : Loom} {r : Sense} (hr : ((∀ i, r.a i = i) ∧ ∀ i, r.q i = i) ∧ Reads r.v) (hG : G.K = {} ∧ G.sent = false ∧ G.L = [] ∧ G.Y = [] ∧ G.errands = hired ts ∧ ∀ x ∈ G.dest, x < G.n) : Tends (entryWeave ts m ρ G.dest) G (entryGround ts ρ P) r := by
   obtain ⟨⟨hra, hrq⟩, hrv⟩ := hr
   obtain ⟨g₁, g₂, g₃, g₄, g₅, g₆⟩ := hG
-  refine ⟨rfl, by rw [g₁]; exact ⟨hrv, nofun, fun q i _ => by rw [hrq, hrq]⟩, by rw [g₁], by rw [g₄]; nofun, fun s s' h => ?_, fun _ => rfl, fun _ _ => Nat.zero_le _, fun h => absurd rfl h, ⟨rfl, rfl, fun f K h => by rw [g₅] at h; show (hired hs f).map _ = _; rw [h]; rfl⟩, fun _ _ _ => trivial, fun _ => ⟨g₃, g₄⟩, ⟨(List.map_congr_left fun x _ => hra x).trans (List.map_id' _) |>.symm, g₆⟩, fun {l d o s s'} hl ho => ?_⟩
+  refine ⟨rfl, by rw [g₁]; exact ⟨hrv, nofun, fun q i _ => by rw [hrq, hrq]⟩, by rw [g₁], by rw [g₄]; nofun, fun s s' h => ?_, fun _ => rfl, fun _ _ => Nat.zero_le _, fun h => absurd rfl h, ⟨rfl, rfl, fun f K h => by rw [g₅] at h; show (hired ts f).map _ = _; rw [h]; rfl⟩, fun _ _ _ => trivial, fun _ => ⟨g₃, g₄⟩, ⟨(List.map_congr_left fun x _ => hra x).trans (List.map_id' _) |>.symm, g₆⟩, fun {l d o s s'} hl ho => ?_⟩
   · rw [g₂]
     rcases concert_step h with e | ⟨h₁, h₂, h₃, -⟩
     · exact .inl e
@@ -192,8 +203,8 @@ theorem entry_tends {G : Loom} {r : Sense} (hr : ((∀ i, r.a i = i) ∧ ∀ i, 
         exact this
     · cases (show (⟨.op _ (.core d) _ _ _, s, s'⟩ : Rec Θf Empty) = ⟨.op _ (.core d') _ _ _, _, _⟩ from e); exact ho.orderly
 
-theorem Front.tends {E : Front} (hst : P.statics = []) : Tends (entryWeave hs m ρ) (E.loom hs) (entryGround hs ρ P) (entrySense P) :=
-  entry_tends (G := E.loom hs) ⟨entrySense_same hst, plainCodes_reads⟩ ⟨rfl, rfl, rfl, rfl, rfl, fun _ h => absurd h List.not_mem_nil⟩
+theorem Front.tends {E : Front} (hst : P.statics = []) : Tends (entryWeave ts m ρ) (E.loom ts) (entryGround ts ρ P) (entrySense P) :=
+  entry_tends (G := E.loom ts) ⟨entrySense_same hst, plainCodes_reads⟩ ⟨rfl, rfl, rfl, rfl, rfl, fun _ h => absurd h List.not_mem_nil⟩
 
 /-- A pattern without external role is one beside other contexts. -/
 theorem Here.opened {p : Pat} {α π : Nat → Nat} {st : Shared} {c : Nat} (h : Here p α π st c) (hsolo : p.solo = true) (he : p.ext = 0) : Here { p with solo := false } α π st c := by
@@ -211,8 +222,8 @@ theorem Here.opened {p : Pat} {α π : Nat → Nat} {st : Shared} {c : Nat} (h :
     h.kernel, h.lib, h.live, nofun, h.stored, ⟨h.pinned.1, nofun⟩, h.known⟩
 
 /-- **The state after the O6 of the entry is that of its data**, for a program with several contexts. -/
-theorem Front.starts {E : Front} (hP : InitContract P) (h₀ : P.statics = [] ∧ P.params = [] ∧ ∀ x, P.entryEnv x = look E.names x) (hE : E.Weaves P hs) {o : Obs} {w : Edge × Option LVal} {st : Shared} (hsu : Succ 0 (.bootEnter P.params P.locals : Demand Θf) P.initShared o w st) :
-    ∃ α, Stands (E.loom hs) (entryGround hs ρ P) (entrySense P) E.woven (fun _ => false) α ⟨P.entryEnv, none, st⟩ := by
+theorem Front.starts {E : Front} (hP : InitContract P) (h₀ : P.statics = [] ∧ P.params = [] ∧ ∀ x, P.entryEnv x = look E.names x) (hE : E.Weaves P ts) {o : Obs} {w : Edge × Option LVal} {st : Shared} (hsu : Succ 0 (.bootEnter P.params P.locals : Demand Θf) P.initShared o w st) :
+    ∃ α, Stands (E.loom ts) (entryGround ts ρ P) (entrySense P) E.woven (fun _ => false) α ⟨P.entryEnv, none, st⟩ := by
   obtain ⟨⟨hu, hl, hn⟩, -, ⟨hset, hhome⟩, -⟩ := hE
   obtain ⟨hra, hrq⟩ : (∀ i, (entrySense P).a i = i) ∧ ∀ i, (entrySense P).q i = i := entrySense_same h₀.1
   obtain ⟨hpay, α, a₁, a₂, hH, hV, henv, hin, -, hserv, -⟩ := front_at hP h₀ hu hl hn hsu
@@ -228,11 +239,11 @@ theorem Front.starts {E : Front} (hP : InitContract P) (h₀ : P.statics = [] �
   have hH' := (hH.opened rfl rfl)
   have hC : st.S.C.length = 1 := by rw [hS]; show (P.initShared.S.C.modify _ _).length = 1; rw [List.length_modify, hS₀]; rfl
   have hs₂ := hset.2
-  rw [ite_eq_right (show ¬ (E.loom hs).sent = true from nofun)] at hs₂
+  rw [ite_eq_right (show ¬ (E.loom ts).sent = true from nofun)] at hs₂
   obtain ⟨hs₂, -⟩ := hs₂
   have hs₂ := hs₂ _ (mem_endings (n := 0) (E := fun _ => false) fun _ _ => rfl)
   rw [Pat.quit_none] at hs₂
-  refine ⟨α, rfl, ⟨a₁, a₂⟩, ?_, fun k hk hlf => ?_, henv, hin, fun _ _ => rfl, nofun, fun _ => ⟨hC, rfl⟩, fun l hl => ?_, fun _ i j hij hj => ?_, Nat.zero_le _, fun q hq => by rw [show (entryGround hs ρ P).based = [] by show List.range P.statics.length = _; rw [h₀.1]; rfl] at hq; cases hq⟩
+  refine ⟨α, rfl, ⟨a₁, a₂⟩, ?_, fun k hk hlf => ?_, henv, hin, fun _ _ => rfl, nofun, fun _ => ⟨hC, rfl⟩, fun l hl => ?_, fun _ i j hij hj => ?_, Nat.zero_le _, fun q hq => by rw [show (entryGround ts ρ P).based = [] by show List.range P.statics.length = _; rw [h₀.1]; rfl] at hq; cases hq⟩
   · rw [Pat.quit_none]
     refine ⟨hH', fun i y n hi hy ya hh => ?_, fun k hk hne => absurd (hhome k hk) hne, fun o ho => absurd (show o < 0 from ho) (Nat.not_lt_zero _), fun r _ _ => hD r⟩
     have := hs₂.2.1 i (lt_of_getElem? hy) hi y hy ya
@@ -245,11 +256,13 @@ theorem Front.starts {E : Front} (hP : InitContract P) (h₀ : P.statics = [] �
   · rw [hα i (Nat.lt_trans hij hj), hα j hj, hra, hra]; exact hij
 
 /-- The public signatures of the terms are those of the functions of the program. -/
-theorem hired_sigs (hfun : P.funs = hs.map (·.F)) (hh : ∀ x ∈ hs, x.Holds) : (weaving (entryWeave hs m ρ)).table.sigs = P.sigs := by
+theorem hired_sigs (hfun : P.funs = hs.map (·.F)) (hh : ∀ x ∈ hs, x.Holds) (hts : ts = roll hs) : (weaving (entryWeave ts m ρ)).table.sigs = P.sigs := by
+  subst hts
   funext f
-  show ((none : Option (Pact Θf Empty)).map (·.sig)).or (((hired hs f).map Errand.task).map (·.pact.sig)) = (P.resolve f).map (·.sig)
+  show ((none : Option (Pact Θf Empty)).map (·.sig)).or (((hired (roll hs) f).map Errand.task).map (·.pact.sig)) = (P.resolve f).map (·.sig)
   rw [hired_resolve hfun (fun x hx => (hh x hx).2.1)]
-  unfold hired
+  unfold hired roll
+  rw [List.filter_map, show ((fun h : Nat × Errand => decide (h.1 = f)) ∘ fun h : Hire => (h.F.name, h.K)) = fun x => decide (x.F.name = f) from rfl]
   cases h : hs.filter fun x => decide (x.F.name = f) with
   | nil => rfl
   | cons x l =>
@@ -260,62 +273,63 @@ theorem hired_sigs (hfun : P.funs = hs.map (·.F)) (hh : ∀ x ∈ hs, x.Holds) 
     | cons => rfl
 
 /-- What the entry owes on the empty history. -/
-theorem entry_owed {ds : List Nat} : (entryWeave hs m ρ ds).owed [] := ⟨fun _ h => absurd h List.not_mem_nil, Crew.governed_nil⟩
+theorem entry_owed {ds : List Nat} : (entryWeave ts m ρ ds).owed [] := ⟨fun _ h => absurd h List.not_mem_nil, Crew.governed_nil⟩
 
 /-- Nothing changes while the entry is the only context (B1.6). -/
-theorem alone_rests {st s' : Shared} (hst : st.S.C.length = 1) (h : (concert hs).rely m ρ 0 st s') : s' = st := by
+theorem alone_rests {st s' : Shared} (hst : st.S.C.length = 1) (h : (concert ts).rely m ρ 0 st s') : s' = st := by
   rcases h with e | ⟨-, -, -, -, -, a, ha, hop⟩
   · exact e
   · have hl := lifeOf_ne_none.1 (show lifeOf st.S a ≠ none by rw [live_iff_life.1 hop.live]; nofun)
     omega
 
-variable (hs m ρ P) in
+variable (ts m ρ P) in
 /-- What the end of the code of the entry must give, from the fact `C` (B1.6; B4.6.1; B5.9.1; B7.13): its O7 is legal and touches its own things only; before it, the O4 of its status, if it has one, which is then autonomous in the base. -/
-def Epilogue (ds : List Nat) (C : Sure (entryWeave hs m ρ ds)) : Prop := match P.status with
+def Epilogue (ds : List Nat) (C : Sure (entryWeave ts m ρ ds)) : Prop := match P.status with
   | none => ∀ l pt, C.holds l pt → Legal 0 (.bootExit : Demand Θf) pt.st ∧ ∀ o w st', Succ 0 (.bootExit : Demand Θf) pt.st o w st' → Aside 0 [] [] pt.st st'
-  | some t => ∃ M : Sure (entryWeave hs m ρ ds), (∀ l pt, (entryWeave hs m ρ ds).owed l → C.holds l pt → Legal 0 (t.demand : Demand Θf) pt.st ∧
-      ∀ o w st', Succ 0 (t.demand : Demand Θf) pt.st o w st' → (entryWeave hs m ρ ds).owed (l ++ [Rec.of 0 t.demand o pt.st st']) ∧ M.holds (l ++ [Rec.of 0 t.demand o pt.st st']) { pt with st := st' }) ∧
+  | some t => ∃ M : Sure (entryWeave ts m ρ ds), (∀ l pt, (entryWeave ts m ρ ds).owed l → C.holds l pt → Legal 0 (t.demand : Demand Θf) pt.st ∧
+      ∀ o w st', Succ 0 (t.demand : Demand Θf) pt.st o w st' → (entryWeave ts m ρ ds).owed (l ++ [Rec.of 0 t.demand o pt.st st']) ∧ M.holds (l ++ [Rec.of 0 t.demand o pt.st st']) { pt with st := st' }) ∧
       ∀ l pt, M.holds l pt → Legal 0 (.bootExit : Demand Θf) pt.st ∧ ∀ o w st', Succ 0 (.bootExit : Demand Θf) pt.st o w st' → Aside 0 [] [] pt.st st' ∧ Autonomous (Θ := Θf) st' t.d ∧ ∃ x, t.Carries st' x
 
 /-- **A program whose tasks keep their public contracts, and whose entry passes its check against them, is accepted with its concurrent terms** (B1.7; B7.1), on each machine: the acceptance covers every interleaving. The start of the entry (`S₀`, B1.6) and its end (`Epilogue`) are those of its statics and of its status. -/
-theorem Front.composed {G : Loom} {r : Sense} {R₀ : Pass} {n : Nat} {O : List (Option Way × Pass)} (hh : ∀ x ∈ hs, x.Holds) (hP : InitContract P) (hsi : P.Sited) (hfun : P.funs = hs.map (·.F))
-    (hr : ((∀ i, r.a i = i) ∧ ∀ i, r.q i = i) ∧ r.v = plainCodes) (hT : ∀ ρ, Tends (entryWeave hs m ρ G.dest) G (entryGround hs ρ P) r)
+theorem Front.composed {G : Loom} {r : Sense} {R₀ : Pass} {n : Nat} {O : List (Option Way × Pass)} (hh : ∀ x ∈ hs, x.Holds) (hP : InitContract P) (hsi : P.Sited) (hfun : P.funs = hs.map (·.F) ∧ ts = roll hs)
+    (hr : ((∀ i, r.a i = i) ∧ ∀ i, r.q i = i) ∧ r.v = plainCodes) (hT : ∀ ρ, Tends (entryWeave ts m ρ G.dest) G (entryGround ts ρ P) r)
     (hsim : G.simple (·.isNone) P.entry = true ∧ planAll plainLit P.entry = true) (hO : G.exec n P.entry [R₀] = some O)
-    (S₀ : ∀ ρ, Nat → Sure (entryWeave hs m ρ G.dest)) (b₀ : ∀ ρ, (S₀ ρ 0).holds [] ⟨fun _ => none, none, P.initShared⟩)
+    (S₀ : ∀ ρ, Nat → Sure (entryWeave ts m ρ G.dest)) (b₀ : ∀ ρ, (S₀ ρ 0).holds [] ⟨fun _ => none, none, P.initShared⟩)
     (b₁ : ∀ ρ n src rg md, P.prep[n]? = some (src, rg, md) → ∀ l pt, (S₀ ρ n).holds l pt → Legal 0 (.bootDerive src rg md : Demand Θf) pt.st ∧ ∀ o w st', Succ 0 (.bootDerive src rg md : Demand Θf) pt.st o w st' → (S₀ ρ (n + 1)).holds l { pt with st := st' })
     (b₂ : ∀ ρ l pt, (S₀ ρ P.prep.length).holds l pt → Legal 0 (.bootEnter P.params P.locals : Demand Θf) pt.st ∧ ∀ o w st', Succ 0 (.bootEnter P.params P.locals : Demand Θf) pt.st o w st' →
-      (G.facts (entryGround hs ρ P) r (hT ρ) [R₀]).holds l ⟨P.entryEnv, none, st'⟩ ∧ st'.L = ⟨[], []⟩)
-    (he : ∀ ρ, Epilogue hs P m ρ G.dest (G.facts (entryGround hs ρ P) r (hT ρ) (leaving O none))) (hds : (∀ t ∈ P.status, t.r ∈ G.dest) ∧ P.Channeled) :
-    SafeConcurrent (concert hs) (fun ρ => weaving (entryWeave hs m ρ G.dest)) (Ext.empty Θf) m P := by
+      (G.facts (entryGround ts ρ P) r (hT ρ) [R₀]).holds l ⟨P.entryEnv, none, st'⟩ ∧ st'.L = ⟨[], []⟩)
+    (he : ∀ ρ, Epilogue ts P m ρ G.dest (G.facts (entryGround ts ρ P) r (hT ρ) (leaving O none))) (hds : (∀ t ∈ P.status, t.r ∈ G.dest) ∧ P.Channeled) :
+    SafeConcurrent (concert ts) (fun ρ => weaving (entryWeave ts m ρ G.dest)) (Ext.empty Θf) m P := by
   obtain ⟨⟨hra, hrq⟩, hrv⟩ := hr
+  obtain ⟨hfun, hts⟩ := hfun
   have hsame : onPlan (LVal.on r) P.entry = P.entry := by
     rw [plan_agree (φ := LVal.on r) (ψ := id) (P := plainLit) (fun v hv => ?_) _ hsim.2, plan_same]
     cases v with
     | data vs => exact congrArg LVal.data ((List.map_congr_left fun v hm => (by rw [hrv]; exact plainCodes_reads.lit (of_decide_eq_true (List.all_eq_true.1 hv v hm)))).trans (List.map_id' vs))
     | desig a q => show LVal.desig _ _ = .desig a q; rw [hra, hrq]
     | desigs l => exact congrArg LVal.desigs ((List.map_congr_left fun t _ => Prod.ext (hra t.1) (hrq t.2)).trans (List.map_id' l))
-  have hW : ∀ (b : Bool) (ρ : Roster), Derives (weaving (entryWeave hs m ρ G.dest)) (Ext.empty Θf) m 0 (under (entryWeave hs m ρ G.dest) b [] (G.facts (entryGround hs ρ P) r (hT ρ) [R₀])) (.run P.entry)
-      (outs (entryWeave hs m ρ G.dest) b [] (·.isNone) fun w => G.facts (entryGround hs ρ P) r (hT ρ) (leaving O w)) [] := fun b ρ => by
+  have hW : ∀ (b : Bool) (ρ : Roster), Derives (weaving (entryWeave ts m ρ G.dest)) (Ext.empty Θf) m 0 (under (entryWeave ts m ρ G.dest) b [] (G.facts (entryGround ts ρ P) r (hT ρ) [R₀])) (.run P.entry)
+      (outs (entryWeave ts m ρ G.dest) b [] (·.isNone) fun w => G.facts (entryGround ts ρ P) r (hT ρ) (leaving O w)) [] := fun b ρ => by
     have h₁ := Loom.exec_sound (m := m) (b := b) (hT := hT ρ) (ds := []) _ hO (fun w => w.isNone) (Loom.simple_frag (hT ρ).tasks.2.2 _ _ hsim.1)
     rw [hsame] at h₁; exact h₁
-  let A : ∀ (_ : Bool) ρ, (weaving (entryWeave hs m ρ G.dest)).Fact := fun b ρ => under (entryWeave hs m ρ G.dest) b [] (G.facts (entryGround hs ρ P) r (hT ρ) [R₀])
-  let C : ∀ (_ : Bool) ρ, (weaving (entryWeave hs m ρ G.dest)).Fact := fun b ρ => under (entryWeave hs m ρ G.dest) b [] (G.facts (entryGround hs ρ P) r (hT ρ) (leaving O none))
-  let Q : ∀ (_ : Bool) ρ, Outs (weaving (entryWeave hs m ρ G.dest)) := fun b ρ => outs (entryWeave hs m ρ G.dest) b [] (·.isNone) fun w => G.facts (entryGround hs ρ P) r (hT ρ) (leaving O w)
+  let A : ∀ (_ : Bool) ρ, (weaving (entryWeave ts m ρ G.dest)).Fact := fun b ρ => under (entryWeave ts m ρ G.dest) b [] (G.facts (entryGround ts ρ P) r (hT ρ) [R₀])
+  let C : ∀ (_ : Bool) ρ, (weaving (entryWeave ts m ρ G.dest)).Fact := fun b ρ => under (entryWeave ts m ρ G.dest) b [] (G.facts (entryGround ts ρ P) r (hT ρ) (leaving O none))
+  let Q : ∀ (_ : Bool) ρ, Outs (weaving (entryWeave ts m ρ G.dest)) := fun b ρ => outs (entryWeave ts m ρ G.dest) b [] (·.isNone) fun w => G.facts (entryGround ts ρ P) r (hT ρ) (leaving O w)
   have hQ : ∀ b ρ C', Q b ρ none = some C' → C' = C b ρ := fun b ρ C' hC => (Option.some.inj ((outs_at (w := none) rfl).symm.trans hC)).symm
-  refine ⟨fun ρ => ⟨rfl, rfl, rfl⟩, fun ρ => ⟨hP, hsi, nofun, fun f K hK => ?_, ⟨fun n => under (entryWeave hs m ρ G.dest) false [] (S₀ ρ n), A false ρ, C false ρ, Q false ρ, [], ⟨⟨[], rfl, entry_owed (m := m) (ρ := ρ) (ds := G.dest), b₀ ρ⟩, fun n => ?_, fun n src rg md h pt hp => ?_, fun pt hp => ?_, ?_⟩, hW false ρ, hQ false ρ, fun w => rfl, fun _ h => absurd h List.not_mem_nil⟩, fun t ht k Rs pt hg => hg t.r (hds.1 t ht), hds.2⟩,
-    fun ρ => ⟨fun n => under (entryWeave hs m ρ G.dest) true [] (S₀ ρ n), A true ρ, C true ρ, Q true ρ, [], ?_⟩, fun ρ c s s' hi hop hg _ => concert_agrees.1 ρ c s s' hi hop hg, fun ρ a c s s' hac hl _ _ hop hg => concert_agrees.2 ρ a c s s' hac hl hop hg⟩
+  refine ⟨fun ρ => ⟨rfl, rfl, rfl⟩, fun ρ => ⟨hP, hsi, nofun, fun f K hK => ?_, ⟨fun n => under (entryWeave ts m ρ G.dest) false [] (S₀ ρ n), A false ρ, C false ρ, Q false ρ, [], ⟨⟨[], rfl, entry_owed (m := m) (ρ := ρ) (ds := G.dest), b₀ ρ⟩, fun n => ?_, fun n src rg md h pt hp => ?_, fun pt hp => ?_, ?_⟩, hW false ρ, hQ false ρ, fun w => rfl, fun _ h => absurd h List.not_mem_nil⟩, fun t ht k Rs pt hg => hg t.r (hds.1 t ht), hds.2⟩,
+    fun ρ => ⟨fun n => under (entryWeave ts m ρ G.dest) true [] (S₀ ρ n), A true ρ, C true ρ, Q true ρ, [], ?_⟩, fun ρ c s s' hi hop hg _ => concert_agrees.1 ρ c s s' hi hop hg, fun ρ a c s s' hac hl _ _ hop hg => concert_agrees.2 ρ a c s s' hac hl hop hg⟩
   · -- the functions that a launch starts
-    obtain ⟨K', hK', e⟩ := Option.map_eq_some_iff.1 (show (hired hs f).map Errand.task = some K from hK)
+    obtain ⟨K', hK', e⟩ := Option.map_eq_some_iff.1 (show (hired ts f).map Errand.task = some K from hK)
     subst e
-    obtain ⟨x, hx, hxn, hxK, hfl⟩ := hired_some hK'
+    obtain ⟨x, hx, hxn, hxK, hfl⟩ := hired_some (hs := hs) (hts ▸ hK')
     obtain ⟨g₁, g₂, g₃, g₄⟩ := hh x hx
     refine ⟨x.F, by rw [hired_resolve hfun (fun x hx => (hh x hx).2.1), hfl], ?_⟩
     subst hxK
-    refine Errand.undertaken g₄ g₁ g₂ ?_ g₃ (fun u hu hun hk => ringed (hs := hs) (m := m) (ρ := ρ) ⟨rfl, rfl⟩ hu (by rw [hun, hxn]; exact hK') hk) fun _ _ _ _ => trivial
-    have := hired_sigs (m := m) (ρ := ρ) hfun hh
-    rw [show (weaving (entryWeave hs m ρ G.dest)).table.sigs = _ from this]
+    refine Errand.undertaken g₄ g₁ g₂ ?_ g₃ (fun u hu hun hk => ringed (ts := ts) (m := m) (ρ := ρ) ⟨rfl, rfl⟩ hu (by rw [hun, hxn]; exact hK') hk) fun _ _ _ _ => trivial
+    have := hired_sigs (m := m) (ρ := ρ) hfun hh hts
+    rw [show (weaving (entryWeave ts m ρ G.dest)).table.sigs = _ from this]
     exact hsi.2 x.F (by rw [hfun]; exact List.mem_map_of_mem hx)
-  · exact fun pt st' h hr => kept (W := entryWeave hs m ρ G.dest) _ [] pt st' h hr
+  · exact fun pt st' h hr => kept (W := entryWeave ts m ρ G.dest) _ [] pt st' h hr
   · obtain ⟨l, hL, ho, hp⟩ := hp
     obtain ⟨h₁, h₂⟩ := b₁ ρ n src rg md h l pt hp
     exact ⟨h₁, fun o w st' hx => ⟨l, hL, ho, h₂ o w st' hx⟩⟩
@@ -330,7 +344,7 @@ theorem Front.composed {G : Loom} {r : Sense} {R₀ : Pass} {n : Nat} {O : List 
       exact (he l pt hp).1
     · rename_i t hst; rw [hst]
       obtain ⟨M, m₁, m₂⟩ := he
-      refine ⟨under (entryWeave hs m ρ G.dest) false [] M, fun pt st' h hr => kept (W := entryWeave hs m ρ G.dest) _ [] pt st' h hr, ?_, ?_⟩
+      refine ⟨under (entryWeave ts m ρ G.dest) false [] M, fun pt st' h hr => kept (W := entryWeave ts m ρ G.dest) _ [] pt st' h hr, ?_, ?_⟩
       · rintro pt ⟨l, hL, ho, hp⟩
         obtain ⟨g₁, g₂⟩ := m₁ l pt ho hp
         exact ⟨g₁, fun o w st' hx => ⟨_, hL.extend, g₂ o w st' hx⟩⟩
@@ -354,7 +368,7 @@ theorem Front.composed {G : Loom} {r : Sense} {R₀ : Pass} {n : Nat} {O : List 
         exact ⟨g₁, fun o w st' hx => ⟨g₂ o w st' hx, confinedF _⟩⟩
       · rename_i t hst; rw [hst]
         obtain ⟨M, m₁, m₂⟩ := he
-        refine ⟨under (entryWeave hs m ρ G.dest) true [] M, kept (W := entryWeave hs m ρ G.dest) _, ?_, ?_⟩
+        refine ⟨under (entryWeave ts m ρ G.dest) true [] M, kept (W := entryWeave ts m ρ G.dest) _, ?_, ?_⟩
         · rintro h pt ⟨l, hL, ho, hp⟩
           obtain ⟨g₁, g₂⟩ := m₁ l pt ho hp
           exact ⟨g₁, fun o w st' hx => ⟨_, hL.extend, g₂ o w st' hx⟩⟩
@@ -384,16 +398,16 @@ theorem Loom.quits {G : Loom} {U : Ground} {W : Weave Θf} {r : Sense} {hT : Ten
   exact (hA.leaves (L := []) c₁ (SC.view_top hstk) (exit_pops hA.here.kernel hsu hstk).1 hd' nofun).1
 
 /-- The same for an entry that has no static storage, no preparation and no status. -/
-theorem Front.concurrent {E : Front} (hh : ∀ x ∈ hs, x.Holds) (hP : InitContract P) (hsi : P.Sited) (hfun : P.funs = hs.map (·.F)) (h₀ : (P.statics = [] ∧ P.params = [] ∧ ∀ x, P.entryEnv x = look E.names x) ∧ P.prep = [] ∧ P.status = none) (hE : E.Weaves P hs) :
-    SafeConcurrent (concert hs) (fun ρ => weaving (entryWeave hs m ρ)) (Ext.empty Θf) m P := by
+theorem Front.concurrent {E : Front} (hh : ∀ x ∈ hs, x.Holds) (hP : InitContract P) (hsi : P.Sited) (hfun : P.funs = hs.map (·.F) ∧ ts = roll hs) (h₀ : (P.statics = [] ∧ P.params = [] ∧ ∀ x, P.entryEnv x = look E.names x) ∧ P.prep = [] ∧ P.status = none) (hE : E.Weaves P ts) :
+    SafeConcurrent (concert ts) (fun ρ => weaving (entryWeave ts m ρ)) (Ext.empty Θf) m P := by
   obtain ⟨h₀, hprep, hstat⟩ := h₀
   have hE' := hE
   obtain ⟨⟨hu, hl, hn⟩, hsim, ⟨hset, -⟩, hex⟩ := hE
   split at hex
   · rename_i O hO
-    have hT : ∀ ρ, Tends (entryWeave hs m ρ) (E.loom hs) (entryGround hs ρ P) (entrySense P) := fun ρ => Front.tends h₀.1
+    have hT : ∀ ρ, Tends (entryWeave ts m ρ) (E.loom ts) (entryGround ts ρ P) (entrySense P) := fun ρ => Front.tends h₀.1
     have hC : P.initShared.S.C.length = 1 := by unfold Program.initShared; rw [h₀.1]; rfl
-    refine Front.composed (G := E.loom hs) hh hP hsi hfun ⟨entrySense_same h₀.1, rfl⟩ hT hsim hO
+    refine Front.composed (G := E.loom ts) hh hP hsi hfun ⟨entrySense_same h₀.1, rfl⟩ hT hsim hO
       (fun ρ _ => ⟨fun l pt => l = [] ∧ pt = ⟨fun _ => none, none, P.initShared⟩, fun l pt s' h hr => by
         obtain ⟨rfl, rfl⟩ := h
         rw [alone_rests hC hr]; exact ⟨rfl, rfl⟩⟩)
@@ -406,7 +420,7 @@ theorem Front.concurrent {E : Front} (hh : ∀ x ∈ hs, x.Holds) (hP : InitCont
         rw [h₀.2.1, hl]
         exact ⟨by rw [hstk]; nofun, nofun, by rw [hzero]; exact upward_ok hu 0, nofun, enter_anchored hk (by rw [hstk]; nofun) nofun⟩
       refine ⟨⟨hpre, encap_of_no_entry rfl hpre, trivial⟩, fun o w st' hx => ?_⟩
-      obtain ⟨α, hst⟩ := Front.starts (hs := hs) (ρ := ρ) hP h₀ hE' hx
+      obtain ⟨α, hst⟩ := Front.starts (ts := ts) (ρ := ρ) hP h₀ hE' hx
       exact ⟨⟨_, .head _, hset, _, α, hst⟩, hst.among.here.lib⟩
     · unfold Epilogue
       rw [hstat]

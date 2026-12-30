@@ -61,6 +61,10 @@ def program (n : Nat) : Program Θf Empty where
   funs := [keep]
   status := some { a := 3, p := 2, r := 1, d := 0 }
 
+/-- The public contracts of the tasks. -/
+def terms : Roll := [(13, setting)]
+
+/-- The functions, with these contracts. -/
 def hires : List Hire := [{ F := keep, K := setting }]
 
 def front (n : Nat) : Front where
@@ -76,7 +80,7 @@ theorem keep_holds : ∀ x ∈ hires, x.Holds := by decide +kernel
 /-- Two contents of `x`, for the same contract. -/
 abbrev Tried (n : Nat) : Prop := n = 7 ∨ n = 9
 
-theorem entry_posts {n : Nat} (hn : Tried n) : (front n).Posts (program n) hires 3 2 := by
+theorem entry_posts {n : Nat} (hn : Tried n) : (front n).Posts (program n) terms 3 2 := by
   rcases hn with rfl | rfl <;> decide +kernel
 
 theorem program_formed (n : Nat) : InitContract (program n) := posted_formed rfl fun _ => rfl
@@ -91,10 +95,10 @@ theorem program_sited (n : Nat) : (program n).Sited := by
   · cases List.mem_singleton.1 hg; exact .seq ops ops
 
 /-- **The program is accepted with its concurrent terms** (B1.7; B5.9.1; B7.1; B7.12; B7.13), on both machines: every interleaving of the entry and of the task is covered, those where the task survives the entry included. -/
-theorem detached_accepted {n : Nat} (hn : Tried n) (m : Mach) : SafeConcurrent (concert hires) (fun ρ => Woven.weaving (entryWeave hires m ρ [1])) (Ext.empty Θf) m (program n) :=
-  Front.reporting (E := front n) keep_holds (program_formed n) (program_sited n) rfl ⟨rfl, rfl, fun _ => rfl⟩ rfl rfl (entry_posts hn)
+theorem detached_accepted {n : Nat} (hn : Tried n) (m : Mach) : SafeConcurrent (concert terms) (fun ρ => Woven.weaving (entryWeave terms m ρ [1])) (Ext.empty Θf) m (program n) :=
+  Front.reporting (E := front n) keep_holds (program_formed n) (program_sited n) ⟨rfl, rfl⟩ ⟨rfl, rfl, fun _ => rfl⟩ rfl rfl (entry_posts hn)
 
-theorem detached_safe {n : Nat} (hn : Tried n) (m : Mach) (ρ : Roster) : SafeAccepted (Woven.weaving (entryWeave hires m ρ [1])) (Ext.empty Θf) m (program n) := (detached_accepted hn m).accepted ρ
+theorem detached_safe {n : Nat} (hn : Tried n) (m : Mach) (ρ : Roster) : SafeAccepted (Woven.weaving (entryWeave terms m ρ [1])) (Ext.empty Θf) m (program n) := (detached_accepted hn m).accepted ρ
 
 theorem detached_grounded {n : Nat} (hn : Tried n) : (program n).Grounded := by
   rcases hn with rfl | rfl <;> exact front_grounded (names := names) (fun _ => rfl) (by decide) (n := 4) (m := 3) ⟨fun _ h => h, fun _ h => h⟩ (by decide) (by decide)
