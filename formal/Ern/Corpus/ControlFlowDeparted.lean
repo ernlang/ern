@@ -524,7 +524,7 @@ theorem Here.leave (h : Here p α π st c) (hs : Succ c (.exit : Demand Θf) st 
       obtain ⟨y, e₁, e₂, e₃, e₄, e₅, e₆, -⟩ := at' hk₀
       cases e₂.symm.trans hr
       obtain ⟨z, g₁, g₂, g₃, g₄, g₅⟩ := hf.spot k _ e₁
-      refine ⟨z, by rw [eP, hP]; exact g₁, g₂, ?_, ?_, fun hx => ?_⟩
+      refine ⟨z, by rw [eP, hP]; exact g₁, (show Stem q.solo q.P π _ z from .inl (g₂.resolve_right fun h => by rw [hsolo] at h; cases h.1)), ?_, ?_, fun hx => ?_⟩
       · rw [etop]
         cases ho : r.owner with
         | frame n =>
@@ -556,10 +556,7 @@ theorem Here.leave (h : Here p α π st c) (hs : Succ c (.exit : Demand Θf) st 
       obtain ⟨k', hk', rfl⟩ := hf.kids r k (hlen hk₀) e
       rcases Nat.lt_or_ge k' q.P.length with hr' | hr'
       · exact ⟨k', hr', rfl⟩
-      · rw [hf.parent hk'] at e
-        obtain ⟨t, ht, e'⟩ := Option.map_eq_some_iff.1 e
-        have := (h₄ k' hk' hr').2.2 t ht
-        have := hf.injP t (Nat.lt_trans (hf.down.2 _ _ ht) hk') k (hlen hk₀) e'
+      · have := (h₄ k' hk' hr').2.2 k ((hf.sites.parent_iff hk' (hlen hk₀)).1 e)
         omega
     order := fun a b t e e' => hf.order a b t (by rw [← hpar (parent_in e)]; exact e) (by rw [← hpar (parent_in e')]; exact e')
     init := fun k hk₀ hl => by

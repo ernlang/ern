@@ -108,9 +108,20 @@ def serves (R : Pass) (n : Nat × Mode) : Prop := n.1 < kd.K.q.P.length ∧ ∃ 
 
 instance decEngagedServes (R : Pass) (n : Nat × Mode) : Decidable (kd.serves R n) := by unfold serves; infer_instance
 
-/-- A launch without value (B4.4.1; B7.4): the yields are bound as the signature asks. -/
+/-- The role `k` is a whole storage of the frame. -/
+def _root_.Ern.Corpus.ControlFlow.Roles.Pat.roots (p : Pat) (k : Nat) : Prop := OptP (p.P[k]?) (fun z => z.parent = none ∧ ∀ n, z.owner = .frame n → n = 1) False
+
+instance decEngagedRoots (p : Pat) (k : Nat) : Decidable (p.roots k) := by
+  unfold Pat.roots
+  cases p.P[k]? with
+  | none => exact .isFalse id
+  | some z => exact match h : z.owner with
+    | .frame n => decidable_of_iff (z.parent = none ∧ n = 1) (and_congr_right fun _ => ⟨fun h' m e => by rw [h] at e; cases e; exact h', fun h' => h' n h⟩)
+    | .place _ => decidable_of_iff (z.parent = none) ⟨fun h' => ⟨h', fun _ e => by rw [h] at e; cases e⟩, (·.1)⟩
+
+/-- A launch without value (B4.4.1; B7.4): the yields are bound as the signature asks, and the contract receives whole storages. -/
 def plain (R : Pass) (t : Entering) : Prop := (t.Fits kd.K.sig ∧ t.ceded kd.K.sig = kd.received ∧ t.dest = none ∧ ∀ q ∈ kd.K.sig.params, q.mode.byValue = false) ∧ (∀ a ∈ t.ceded kd.K.sig, ∃ b ∈ t.bindings kd.K.sig, b.auth = a) ∧
-  ∀ E ∈ endings R.kids.length, ∀ b ∈ t.bindings kd.K.sig, (R.p.quit E).binds b
+  (∀ E ∈ endings R.kids.length, ∀ b ∈ t.bindings kd.K.sig, (R.p.quit E).binds b) ∧ ∀ k < kd.K.q.P.length, parentOf kd.K.q.P k = none → R.p.roots (kd.iq.getD k 0)
 
 instance decEngagedPlain (R : Pass) (t : Entering) : Decidable (kd.plain R t) := by unfold plain; infer_instance
 
@@ -370,9 +381,18 @@ theorem Kid.lends.check (hl : kd.lends R t) (h : Stands G U r R E α pt) : Enter
   have hH := h.among.here
   have hk := hH.kernel
   have hE := mem_endings h.few
-  rcases hp with ⟨⟨hfit, l₁, l₅, l₆⟩, hced, hb⟩ | ⟨hc, -⟩
+  rcases hp with ⟨⟨hfit, l₁, l₅, l₆⟩, hced, hb, hrt⟩ | ⟨hc, -⟩
   · have hck := (hH.admits (q := kd.K.q) (ia := kd.ia) (iq := kd.iq) (ν := r.v) hfit (hb E hE) hced (fun d hd => by rw [l₅] at hd; cases hd) (fun d hd => by rw [l₅] at hd; cases hd) (by rw [l₁]; exact l₄ E hE)
-      fun a ha => by rw [l₁] at ha; obtain ⟨j, -, e, hj⟩ := (l₃ a ha).2; exact ⟨j, e, hj⟩).check
+      (fun a ha => by rw [l₁] at ha; obtain ⟨j, -, e, hj⟩ := (l₃ a ha).2; exact ⟨j, e, hj⟩) (fun _ k hk₀ hp => by
+        have hrt := hrt k hk₀ hp
+        unfold Pat.roots at hrt
+        cases hz : R.p.P[kd.iq.getD k 0]? with
+        | none => rw [hz] at hrt; exact hrt.elim
+        | some z =>
+          rw [hz] at hrt
+          obtain ⟨z', hz', hs⟩ := hH.fit.stem hz
+          have := hs.resolve_right fun ⟨_, ⟨_, n, h₁, h₂⟩, _⟩ => h₂ (hrt.2 n h₁)
+          unfold parentOf; rw [hz']; show z'.parent = none; rw [this, hrt.1]; rfl)).check
     rwa [Entering.ceded_on, l₁] at hck
   · have hsh : ∀ n, ShapeOK n (UnitShape.at [] n).toShape := fun n i hi => (List.not_mem_nil hi).elim
     have := hH.ships (ks := t.loads kd.K.sig) (vs := []) (hc E hE).1 (hc E hE).2 hsh nofun nofun ⟨.nil, .nil⟩ nofun

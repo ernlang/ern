@@ -90,7 +90,8 @@ theorem Sites.laid (h : Sites P π Q) (hb : ∀ q r, parentOf Q q = some r → r
   have := h.extend hb (.frame 0) (.frame 0) (oneRoot_upward hs)
   have l₁ : (s.laid P).length = (grafts P (.frame 0) s).length := by rw [laid_len, grafts_len]
   have l₂ : (s.laid Q).length = (grafts Q (.frame 0) s).length := by rw [laid_len, grafts_len]
-  exact ⟨fun q hq => by rw [l₂]; exact this.len q (l₁ ▸ hq), fun q hq r hr => this.inj q (l₁ ▸ hq) r (l₁ ▸ hr), fun q r e => this.down q r (laid_parent.symm.trans e), fun q hq => by rw [laid_parent, laid_parent]; exact this.parent q (l₁ ▸ hq),
+  exact ⟨fun q hq => by rw [l₂]; exact this.len q (l₁ ▸ hq), fun q hq r hr => this.inj q (l₁ ▸ hq) r (l₁ ▸ hr), fun q r e => this.down q r (laid_parent.symm.trans e), fun q hq t hp => laid_parent.trans (this.parent q (l₁ ▸ hq) t (laid_parent.symm.trans hp)),
+    fun q hq hp k hk e => this.roots q (l₁ ▸ hq) (laid_parent.symm.trans hp) k (l₁ ▸ hk) (laid_parent.symm.trans e),
     fun r q hq e => by rw [l₁] at hq ⊢; exact this.kids r q hq (laid_parent.symm.trans e)⟩
 
 theorem laid_order (h : Sites P π Q) (ho : ∀ q r t, parentOf P q = some t → parentOf P r = some t → q < r → π q < π r) : ∀ q r t, parentOf (s.laid P) q = some t → parentOf (s.laid P) r = some t → q < r →

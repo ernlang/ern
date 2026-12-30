@@ -75,16 +75,23 @@ theorem Sites.extend {P Q : List Place} {π : Nat → Nat} (h : Sites P π Q) (h
     · rw [onto_old h₂, onto_new] at e; have := h.len r h₂; omega
     · rw [onto_new, onto_new] at e; omega
   down := grafts_down h.down hs
-  parent q hq := by
+  parent q hq t hp := by
     rcases old_or_new P.length q with h₁ | ⟨i, rfl⟩
-    · rw [onto_old h₁, grafts_parent_old (h.len q h₁), grafts_parent_old h₁, h.parent q h₁]
-      cases hp : parentOf P q with
-      | none => rfl
-      | some r => show some _ = some _; rw [onto_old (Nat.lt_trans (h.down q r hp) h₁)]
-    · rw [onto_new, grafts_parent_new, grafts_parent_new]
-      cases s.up i with
-      | none => rfl
-      | some j => show some _ = some _; rw [onto_new]
+    · rw [grafts_parent_old h₁] at hp
+      rw [onto_old h₁, grafts_parent_old (h.len q h₁), h.parent q h₁ t hp, onto_old (Nat.lt_trans (h.down q t hp) h₁)]
+    · rw [grafts_parent_new] at hp
+      rw [onto_new, grafts_parent_new]
+      obtain ⟨j, hj, rfl⟩ := Option.map_eq_some_iff.1 hp
+      rw [hj, onto_new]; rfl
+  roots q hq hp k hk e := by
+    rcases old_or_new P.length q with h₁ | ⟨i, rfl⟩
+    · rw [grafts_parent_old h₁] at hp
+      rw [onto_old h₁, grafts_parent_old (h.len q h₁)] at e
+      rcases old_or_new P.length k with h₂ | ⟨j, rfl⟩
+      · rw [onto_old h₂] at e; exact h.roots q h₁ hp k h₂ e
+      · rw [onto_new] at e; have := hb _ _ e; have := h.len q h₁; omega
+    · rw [grafts_parent_new] at hp
+      rw [onto_new, grafts_parent_new, Option.map_eq_none_iff.1 hp] at e; cases e
   kids r q hq hr := by
     have hlr := parent_in hr
     rw [grafts_len] at hlr hq
@@ -248,12 +255,20 @@ theorem Fit.extend {p : Pat} {α π : Nat → Nat} {S S' : SC} {c : Nat} (h : Fi
       · rw [oldp h'] at hr
         obtain ⟨z, hz, k₁, k₂, k₃, k₄⟩ := h.spot q r hr
         have hl := lt_of_getElem? hz
-        refine ⟨z, by rw [onto_old h', oldP hl]; exact hz, k₁.trans ?_, im (fun o e => h.owners q o r hr e) k₂, ?_, fun hx => ?_⟩
-        · cases hp : r.parent with
-          | none => rfl
-          | some t =>
-            have : t < q := h.down.2 q t (by unfold parentOf; rw [hr]; exact hp)
-            show some _ = some _; rw [onto_old (by omega)]
+        refine ⟨z, by rw [onto_old h', oldP hl]; exact hz, ?_, im (fun o e => h.owners q o r hr e) k₂, ?_, fun hx => ?_⟩
+        · rcases k₁ with k₁ | ⟨k₀, k₁, k₅⟩
+          · refine .inl (k₁.trans ?_)
+            cases hp : r.parent with
+            | none => rfl
+            | some t =>
+              have : t < q := h.down.2 q t (by unfold parentOf; rw [hr]; exact hp)
+              show some _ = some _; rw [onto_old (by omega)]
+          · refine .inr ⟨k₀, k₁, fun k hk' e => ?_⟩
+            rcases old_or_new p.P.length k with h₂ | ⟨j, rfl⟩
+            · rw [onto_old h₂] at e; exact k₅ k h₂ e
+            · rw [onto_new] at e
+              have := parents_before hw _ _ (show parentOf S.P (π q) = some (S.P.length + j) by unfold parentOf; rw [hz]; exact e)
+              omega
         · rw [onto_old h', hdd, ite_eq_right (by omega), k₃]
           show p.dead.getD q false = (p.dead ++ _).getD q false
           rw [getD_grown hn.2.2.1, ite_eq_left h']
@@ -270,7 +285,8 @@ theorem Fit.extend {p : Pat} {α π : Nat → Nat} {S S' : SC} {c : Nat} (h : Fi
         rw [grafts_new] at hr
         obtain ⟨e, he, rfl⟩ := Option.map_eq_some_iff.1 hr
         refine ⟨⟨e.1.map (S.P.length + ·), hd', e.2⟩, by rw [onto_new, hP, grafts_new, he]; rfl, ?_, im h₂ hi, ?_, fun ⟨n, e₁, e₂⟩ => absurd (h₁ n e₁) e₂⟩
-        · show e.1.map _ = (e.1.map _).map _
+        · refine .inl ?_
+          show e.1.map _ = (e.1.map _).map _
           cases e.1 with
           | none => rfl
           | some j => show some _ = some _; rw [onto_new]

@@ -56,7 +56,7 @@ variable {p : Pat} {α π : Nat → Nat} {st : Shared} {S : SC} {c : Nat}
 /-! ## What a frame can exercise -/
 
 /-- An authority that the current frame can exercise is a role, and the pattern says so (S1 §43): the frame holds roles only, and what it covers is in the pattern. -/
-theorem Fit.reached (h : Fit p α π S c) (hk : KInvCA S) {m : Mode} {x : Nat} (hx : (S.view c).ExercisableAt x m) : ∃ i, p.Inner i ∧ x = α i ∧ p.s.ExercisableAt i m := by
+theorem Fit.reached (h : Fit p α π S c) (hk : KInvCA S) (hrt : p.solo = false → ∀ q < p.P.length, parentOf p.P q = none → parentOf S.P (π q) = none) {m : Mode} {x : Nat} (hx : (S.view c).ExercisableAt x m) : ∃ i, p.Inner i ∧ x = α i ∧ p.s.ExercisableAt i m := by
   have hw : WF3 S.flat := hk.1.1.2
   induction hx with
   | @base x m y hy ya hm hh =>
@@ -95,7 +95,11 @@ theorem Fit.reached (h : Fit p α π S c) (hk : KInvCA S) {m : Mode} {x : Nat} (
         obtain ⟨t, -, ht, rfl⟩ := (k₆ l).1 hyl
         rcases (mem_footprint.1 hcov).2.2.2 with e | hm'
         · exact ⟨t, ht, e.symm⟩
-        · obtain ⟨u, hu, rfl⟩ := (h.sites.parents (parents_before hw) _ t (Nat.lt_succ_self _) ht r).1 hm'
+        · have hr : ∀ q < p.P.length, parentOf p.P q = none → parentOf S.P (π q) = none := fun q hq hp => by
+            cases hs : p.solo with
+            | true => exact h.roots hs hq hp
+            | false => exact hrt hs q hq hp
+          obtain ⟨u, hu, rfl⟩ := (h.sites.above (parents_before hw) hr _ t (Nat.lt_succ_self _) ht r).1 hm'
           exact ⟨u, Nat.lt_trans (chain_lt hu) ht, rfl⟩
     obtain ⟨k, hk', rfl⟩ := hrole
     rcases inside_or p α x with ⟨i, hi, rfl⟩ | ho
@@ -186,7 +190,8 @@ theorem _root_.Ern.ControlFlow.Entering.fits_on {t : Entering} {g : Sig} {r : Se
 
 /-- **The operands of the site satisfy the public condition of the O6** (B4.3; S1 §72). -/
 theorem Here.admits (h : Here p α π st c) {q : Pat} {ia iq : List Nat} {ν : Nat → Nat} {g : Sig} {t : Entering} (hfit : t.Fits g) (hb : ∀ b ∈ t.bindings g, p.binds b) (hceded : ∀ a ∈ t.ceded g, ∃ b ∈ t.bindings g, b.auth = a)
-    (hd : ∀ d ∈ t.dest, ∃ b ∈ t.bindings g, b.auth = d.1 ∧ b.place = d.2 ∧ b.mode = .modify) (hlast : ∀ d ∈ t.dest, α d.1 + 1 = st.S.A.length) (hc : p.cedes q (t.ceded g) ia iq) (hh : ∀ a ∈ t.ceded g, ∃ j, ia.getD j 0 = a ∧ q.hides j) :
+    (hd : ∀ d ∈ t.dest, ∃ b ∈ t.bindings g, b.auth = d.1 ∧ b.place = d.2 ∧ b.mode = .modify) (hlast : ∀ d ∈ t.dest, α d.1 + 1 = st.S.A.length) (hc : p.cedes q (t.ceded g) ia iq) (hh : ∀ a ∈ t.ceded g, ∃ j, ia.getD j 0 = a ∧ q.hides j)
+    (hrt : q.solo = false → ∀ k < q.P.length, parentOf q.P k = none → parentOf st.S.P (π (iq.getD k 0)) = none) :
     Admits (Θ := Θf) g c (t.on ⟨α, π, ν⟩) st := by
   have hk := h.kernel
   have hf := h.fit
@@ -255,7 +260,7 @@ theorem Here.admits (h : Here p α π st c) {q : Pat} {ia iq : List Nat} {ν : N
     | some o' =>
       obtain ⟨hol, ho'⟩ := hm (k₁ ▸ zm) o' ho
       have key : ∀ m, ((entry st.S c ((t.ceded g).map α)).view c).ExercisableAt (α (ia.getD o' 0)) m → ¬ o' < q.ext ∧ q.s.ExercisableAt o' m := fun m hx => by
-        obtain ⟨i, hi, e, hx⟩ := hq.reached hk' hx
+        obtain ⟨i, hi, e, hx⟩ := hq.reached hk' (fun hs k hk₀ hp => by rw [show (entry st.S c ((t.ceded g).map α)).P = st.S.P from List.append_nil _]; exact hrt hs k hk₀ hp) hx
         have := hq.injA o' hol i hi.2 e
         subst this; exact ⟨Nat.not_lt.2 hi.1, hx⟩
       exact ⟨fun hx => ho'.elim (key _ hx).1 fun h => h.1 (key _ hx).2, fun hx => ho'.elim (key _ hx).1 fun h => h.2 (key _ hx).2⟩

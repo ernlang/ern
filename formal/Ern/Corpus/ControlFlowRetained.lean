@@ -320,7 +320,7 @@ theorem Left.stays (hl : Left q q' α π α' c st st') (hk : Calm c st) (hc : st
     rw [hPe] at hs
     rcases h.2 with e | h
     · exact ⟨k, hk₀, e.symm, hk₀, .inl rfl⟩
-    · obtain ⟨t, ht, rfl⟩ := (hs.parents (parents_before hw) _ k (Nat.lt_succ_self _) hk₀ r).1 h
+    · obtain ⟨t, ht, rfl⟩ := (hs.above (parents_before hw) (fun q hq hp => by have := hf.roots hsq hq hp; rwa [hPe] at this) _ k (Nat.lt_succ_self _) hk₀ r).1 h
       exact ⟨t, Nat.lt_trans (chain_lt ht) hk₀, rfl, hk₀, .inr ht⟩
   -- a place that is no role owes its end exactly if it did
   have due : ∀ {r}, r < st.S.P.length → (∀ k < q.P.length, r = π k → sameDue q V V' k) → ∀ t, partOf st.S.P t r → ((∃ l ∈ footprint st'.S.P t, st'.V l = some 49) ↔ ∃ l ∈ footprint st.S.P t, st.V l = some 49) := fun {r} hr hs t ht => by

@@ -68,6 +68,26 @@ def Image (π : Nat → Nat) (f : Nat) : Holder → Holder → Prop
   | .frame n, h' => if n = 1 then h' = .frame f else h' ≠ .frame f
   | .place q, h' => h' = .place (π q)
 
+/-- The parent of the place `z` of the state is that of its role `r`. If the pattern is not that of the only context (`alone`), a role of a foreign frame that has no parent can stand for a part of a place that the pattern does not have: another context can use the other parts. -/
+def Stem (alone : Bool) (P : List Place) (π : Nat → Nat) (r z : Place) : Prop := z.parent = r.parent.map π ∨ alone = false ∧ (r.parent = none ∧ ∃ n, r.owner = .frame n ∧ n ≠ 1) ∧ ∀ k < P.length, z.parent ≠ some (π k)
+
+instance (b : Bool) (P : List Place) (π : Nat → Nat) (r z : Place) : Decidable (Stem b P π r z) :=
+  have : Decidable (∃ n, r.owner = .frame n ∧ n ≠ 1) := match r.owner with
+    | .frame n => decidable_of_iff (n ≠ 1) ⟨fun h => ⟨n, rfl, h⟩, fun ⟨_, e, h⟩ => by cases e; exact h⟩
+    | .place _ => .isFalse fun ⟨_, e, _⟩ => by cases e
+  inferInstanceAs (Decidable (_ ∨ _))
+
+/-- A role that has a parent stands for a place that has it. -/
+theorem Stem.parent {b : Bool} {P : List Place} {π : Nat → Nat} {r z : Place} {t : Nat} (h : Stem b P π r z) (hp : r.parent = some t) : z.parent = some (π t) := by
+  rcases h with h | ⟨-, ⟨h, -⟩, -⟩
+  · rw [h, hp]; rfl
+  · rw [hp] at h; cases h
+
+theorem Stem.same {b : Bool} {P P' : List Place} {π : Nat → Nat} {r r' z z' : Place} (h : Stem b P π r z) (hp : r'.parent = r.parent) (hz : z'.parent = z.parent) (ho : ∀ n, r.owner = .frame n → r'.owner = .frame n) (hl : P'.length = P.length) : Stem b P' π r' z' := by
+  unfold Stem at h ⊢
+  rw [hp, hz, hl]
+  exact h.imp id fun ⟨h₀, ⟨h₁, n, h₂, h₃⟩, h₄⟩ => ⟨h₀, ⟨h₁, n, ho n h₂, h₃⟩, h₄⟩
+
 /-- **The state `S` contains the pattern `p`** for the current frame of `c`: the roles are the authorities `α i` and the places `π q`. -/
 structure Fit (p : Pat) (α π : Nat → Nat) (S : SC) (c : Nat) : Prop where
   /-- The origins and the parents of the pattern go down. -/
@@ -84,7 +104,7 @@ structure Fit (p : Pat) (α π : Nat → Nat) (S : SC) (c : Nat) : Prop where
   row : ∀ i y, p.ext ≤ i → p.A[i]? = some y → ∃ z, S.A[α i]? = some z ∧ z.active = y.active ∧ (y.active = true → z.mode = y.mode ∧ z.origin = y.origin.map α ∧ (∀ n, y.holder = .frame n → n = 1 ∨ p.solo = false ∧ ∃ f, z.holder = .frame f) ∧ Image π (S.view c).top y.holder z.holder ∧
     (∀ o, y.origin = some o → o < p.A.length) ∧ ∀ l, l ∈ z.footprint ↔ ∃ k ∈ y.footprint, k < p.P.length ∧ π k = l)
   /-- The places have the parent and the owner of their role. -/
-  spot : ∀ q r, p.P[q]? = some r → ∃ z, S.P[π q]? = some z ∧ z.parent = r.parent.map π ∧ Image π (S.view c).top r.owner z.owner ∧ S.dead (π q) = p.s.dead q ∧
+  spot : ∀ q r, p.P[q]? = some r → ∃ z, S.P[π q]? = some z ∧ Stem p.solo p.P π r z ∧ Image π (S.view c).top r.owner z.owner ∧ S.dead (π q) = p.s.dead q ∧
     ((∃ n, r.owner = .frame n ∧ n ≠ 1) → S.flat.Usable (π q) ∧ S.flat.pframe (π q) ≠ some (S.view c).top ∧ ∀ k < p.P.length, z.owner ≠ .place (π k))
   owners : ∀ (q o : Nat) (r : Place), p.P[q]? = some r → r.owner = .place o → o < p.P.length
   holders : ∀ (i q : Nat) (y : Authority), p.ext ≤ i → p.A[i]? = some y → y.holder = .place q → q < p.P.length
@@ -114,23 +134,56 @@ structure Sites (P : List Place) (π : Nat → Nat) (Q : List Place) : Prop wher
   len : ∀ q < P.length, π q < Q.length
   inj : ∀ q < P.length, ∀ r < P.length, π q = π r → q = r
   down : ∀ q r, parentOf P q = some r → r < q
-  parent : ∀ q < P.length, parentOf Q (π q) = (parentOf P q).map π
+  parent : ∀ q < P.length, ∀ t, parentOf P q = some t → parentOf Q (π q) = some (π t)
+  /-- What a root of the pattern is a part of is none of its places. -/
+  roots : ∀ q < P.length, parentOf P q = none → ∀ k < P.length, parentOf Q (π q) ≠ some (π k)
   kids : ∀ r, ∀ q < P.length, parentOf Q r = some (π q) → ∃ k < P.length, r = π k
 
 namespace Sites
 variable {P Q : List Place} (h : Sites P π Q) (hb : ∀ q r, parentOf Q q = some r → r < q)
 include h hb
 
-/-- The chain of parents of a role is that of the pattern. -/
-theorem parents : ∀ n q, q < n → q < P.length → ∀ x, x ∈ chain (parentOf Q) (π q) ↔ ∃ k ∈ chain (parentOf P) q, π k = x
+/-- The roles in the chain of parents of a role are those of the pattern. -/
+theorem parents : ∀ n q, q < n → q < P.length → ∀ k < P.length, π k ∈ chain (parentOf Q) (π q) ↔ k ∈ chain (parentOf P) q
+  | 0, _, hn, _, _, _ => absurd hn (Nat.not_lt_zero _)
+  | n + 1, q, hn, hq, k, hk => by
+    cases hp : parentOf P q with
+    | none =>
+      rw [chain_none hp]
+      refine ⟨fun hm => ?_, nofun⟩
+      -- a role above the root would have it as a part
+      have key : ∀ n r, r < n → π k ∈ chain (parentOf Q) r → ∃ t < P.length, r = π t := by
+        intro n
+        induction n with
+        | zero => exact fun r hn _ => absurd hn (Nat.not_lt_zero _)
+        | succ n ih =>
+          intro r hn hm
+          obtain ⟨o, ho, hlt, hm⟩ := mem_chain hm
+          rcases hm with e | hm
+          · exact h.kids r k hk (e ▸ ho)
+          · obtain ⟨t, ht, rfl⟩ := ih o (by omega) hm
+            exact h.kids r t ht ho
+      obtain ⟨o, ho, -, hm⟩ := mem_chain hm
+      rcases hm with e | hm
+      · exact absurd (e ▸ ho) (h.roots q hq hp k hk)
+      · obtain ⟨t, ht, rfl⟩ := key _ o (Nat.lt_succ_self _) hm
+        exact absurd ho (h.roots q hq hp t ht)
+    | some t =>
+      have ht := h.down q t hp
+      have hs : parentOf Q (π q) = some (π t) := h.parent q hq t hp
+      rw [chain_cons hs (hb _ _ hs), chain_cons hp ht, List.mem_cons, parents n t (by omega) (by omega) k hk, List.mem_cons]
+      exact or_congr_left ⟨fun e => h.inj k hk t (by omega) e, congrArg π⟩
+
+/-- If the roots of the pattern are roots of the state, all that is above a role is a role. -/
+theorem above (hr : ∀ q < P.length, parentOf P q = none → parentOf Q (π q) = none) : ∀ n q, q < n → q < P.length → ∀ x, x ∈ chain (parentOf Q) (π q) ↔ ∃ k ∈ chain (parentOf P) q, π k = x
   | 0, _, hn, _, _ => absurd hn (Nat.not_lt_zero _)
   | n + 1, q, hn, hq, x => by
     cases hp : parentOf P q with
-    | none => rw [chain_none (by rw [h.parent q hq, hp]; rfl), chain_none hp]; simp
+    | none => rw [chain_none (hr q hq hp), chain_none hp]; simp
     | some t =>
       have ht := h.down q t hp
-      have hs : parentOf Q (π q) = some (π t) := by rw [h.parent q hq, hp]; rfl
-      rw [chain_cons hs (hb _ _ hs), chain_cons hp ht, List.mem_cons, parents n t (by omega) (by omega) x]
+      have hs : parentOf Q (π q) = some (π t) := h.parent q hq t hp
+      rw [chain_cons hs (hb _ _ hs), chain_cons hp ht, List.mem_cons, above hr n t (by omega) (by omega) x]
       simp only [List.mem_cons, exists_eq_or_imp]
       exact or_congr_left eq_comm
 
@@ -153,26 +206,30 @@ theorem part {q : Nat} (hq : q < P.length) {r : Nat} : partOf Q r (π q) ↔ ∃
     rcases h₁ with rfl | h₁
     · exact ⟨q, rfl, hq, .inl rfl⟩
     · obtain ⟨k, hk', rfl⟩ := key _ r (Nat.lt_succ_self _) hr h₁
-      obtain ⟨q', h₂, h₃⟩ := (h.parents hb _ k (Nat.lt_succ_self _) hk' _).1 h₁
-      have : q' < P.length := Nat.lt_trans (chain_lt h₂) hk'
-      exact ⟨k, rfl, hk', .inr (h.inj q' this q hq h₃ ▸ h₂)⟩
+      exact ⟨k, rfl, hk', .inr ((h.parents hb _ k (Nat.lt_succ_self _) hk' q hq).1 h₁)⟩
   · rintro ⟨k, rfl, hk', h₁⟩
     refine ⟨h.len k hk', ?_⟩
     rcases h₁ with rfl | h₁
     · exact .inl rfl
-    · exact .inr ((h.parents hb _ k (Nat.lt_succ_self _) hk' _).2 ⟨q, h₁, rfl⟩)
+    · exact .inr ((h.parents hb _ k (Nat.lt_succ_self _) hk' q hq).2 h₁)
+
+omit hb in
+theorem parent_iff {k q : Nat} (hk : k < P.length) (hq : q < P.length) : parentOf Q (π k) = some (π q) ↔ parentOf P k = some q := by
+  refine ⟨fun hp => ?_, h.parent k hk q⟩
+  cases ht : parentOf P k with
+  | none => exact absurd hp (h.roots k hk ht q hq)
+  | some t =>
+    rw [h.parent k hk t ht] at hp
+    exact congrArg some (h.inj t (Nat.lt_trans (h.down k t ht) hk) q hq (Option.some.inj hp))
 
 omit hb in
 theorem leaf {q : Nat} (hq : q < P.length) : isLeaf Q (π q) ↔ isLeaf P q := by
   constructor
   · intro hl r hr hp
-    exact hl (π r) (h.len r hr) (by rw [h.parent r hr, hp]; rfl)
+    exact hl (π r) (h.len r hr) (h.parent r hr q hp)
   · intro hl r _ hp
     obtain ⟨k, hk, rfl⟩ := h.kids r q hq hp
-    rw [h.parent k hk] at hp
-    obtain ⟨t, ht, e⟩ := Option.map_eq_some_iff.1 hp
-    have := h.inj t (Nat.lt_trans (h.down k t ht) hk) q hq e
-    exact hl k hk (this ▸ ht)
+    exact hl k hk (h.parent_iff hk hq |>.1 hp)
 
 /-- The leaves of a role are the roles of its leaves. -/
 theorem region {q : Nat} (hq : q < P.length) {l : Nat} : l ∈ footprint Q (π q) ↔ ∃ k ∈ footprint P q, π k = l := by
@@ -187,13 +244,28 @@ theorem region {q : Nat} (hq : q < P.length) {l : Nat} : l ∈ footprint Q (π q
 
 end Sites
 
-theorem Fit.parent (h : Fit p α π S c) {q : Nat} (hq : q < p.P.length) : parentOf S.P (π q) = (parentOf p.P q).map π := by
-  obtain ⟨z, hz, hp, -⟩ := h.spot q _ (List.getElem?_eq_getElem hq)
-  unfold parentOf
-  rw [hz, List.getElem?_eq_getElem hq]
-  exact hp
+theorem Fit.stem (h : Fit p α π S c) {q : Nat} {r : Place} (hr : p.P[q]? = some r) : ∃ z, S.P[π q]? = some z ∧ Stem p.solo p.P π r z := let ⟨z, h₁, h₂, _⟩ := h.spot q r hr; ⟨z, h₁, h₂⟩
 
-theorem Fit.sites (h : Fit p α π S c) : Sites p.P π S.P := ⟨h.lenP, h.injP, h.down.2, fun _ hq => h.parent hq, h.kids⟩
+theorem Fit.parent (h : Fit p α π S c) {q t : Nat} (hp : parentOf p.P q = some t) : parentOf S.P (π q) = some (π t) := by
+  obtain ⟨r, hr, hp⟩ := Option.bind_eq_some_iff.1 hp
+  obtain ⟨z, hz, h₁⟩ := h.stem hr
+  unfold parentOf; rw [hz]; exact h₁.parent hp
+
+theorem Fit.sites (h : Fit p α π S c) : Sites p.P π S.P := ⟨h.lenP, h.injP, h.down.2, fun _ _ _ hp => h.parent hp, fun q hq hp k hk e => by
+  obtain ⟨z, hz, h₁⟩ := h.stem (List.getElem?_eq_getElem hq)
+  have hp : (p.P[q]).parent = none := by unfold parentOf at hp; rw [List.getElem?_eq_getElem hq] at hp; exact hp
+  have e : z.parent = some (π k) := by unfold parentOf at e; rw [hz] at e; exact e
+  rcases h₁ with h₁ | ⟨-, -, h₁⟩
+  · rw [h₁, hp] at e; cases e
+  · exact h₁ k hk e, h.kids⟩
+
+/-- The roots of the pattern of the only context are roots of the state. -/
+theorem Fit.roots (h : Fit p α π S c) (hs : p.solo = true) {q : Nat} (hq : q < p.P.length) (hp : parentOf p.P q = none) : parentOf S.P (π q) = none := by
+  obtain ⟨z, hz, h₁⟩ := h.stem (List.getElem?_eq_getElem hq)
+  have h₁ := h₁.resolve_right fun h => by rw [hs] at h; cases h.1
+  unfold parentOf at hp ⊢
+  rw [List.getElem?_eq_getElem hq] at hp
+  rw [hz]; show z.parent = _; rw [h₁, show (p.P[q]).parent = none from hp]; rfl
 
 /-- What is part of a role is a role, with the relation of the pattern (S1 §40). -/
 theorem Fit.part (h : Fit p α π S c) (hk : KInvCA S) {q : Nat} (hq : q < p.P.length) {r : Nat} : partOf S.P r (π q) ↔ ∃ k, r = π k ∧ partOf p.P k q := h.sites.part (parents_before hk.1.1.2) hq
@@ -488,13 +560,10 @@ theorem Sites.kids_eq {P Q : List Place} (h : Sites P π Q) (ho : ∀ q r t, par
       constructor
       · intro hp
         obtain ⟨k, hk, rfl⟩ := h.kids r q hq hp
-        rw [h.parent k hk] at hp
-        obtain ⟨t, ht, e⟩ := Option.map_eq_some_iff.1 hp
-        have := h.inj t (Nat.lt_trans (h.down k t ht) hk) q hq e
-        exact ⟨k, mem_kids'.2 (this ▸ ht), rfl⟩
+        exact ⟨k, mem_kids'.2 ((h.parent_iff hk hq).1 hp), rfl⟩
       · rintro ⟨k, hk, rfl⟩
         have := mem_kids'.1 hk
-        rw [h.parent k (parent_in this), this]; rfl
+        exact h.parent k (parent_in this) q this
 
 theorem posIn_map {f : Nat → Nat} {r : Nat} : ∀ {l : List Nat}, (∀ x ∈ l, f x = f r → x = r) → posIn (f r) (l.map f) = posIn r l
   | [], _ => rfl
@@ -552,6 +621,17 @@ theorem corr_self' {P : List Place} {a b : Nat} : corr P a b a = some b := by
 theorem corr_none {P : List Place} {a b r : Nat} (hr : r ≠ a) (hp : parentOf P r = none) : corr P a b r = none := by
   unfold corr; cases r <;> simp [corrF, hr, hp]
 
+/-- What is not a part of `a` has no correspondent. -/
+theorem corr_apart {P : List Place} {a b : Nat} (hd : ∀ q r, parentOf P q = some r → r < q) : ∀ n r, r < n → r ≠ a → a ∉ chain (parentOf P) r → Access.corr P a b r = none
+  | 0, _, hn, _, _ => absurd hn (Nat.not_lt_zero _)
+  | n + 1, r, hn, hr, hm => by
+    cases hp : parentOf P r with
+    | none => exact corr_none hr hp
+    | some t =>
+      have ht := hd r t hp
+      rw [chain_cons hp ht, List.mem_cons, not_or] at hm
+      rw [corr_step hd hr hp, corr_apart hd n t (by omega) (Ne.symm hm.1) hm.2]; rfl
+
 /-- The correspondent of a part is a role, when the parts have one in the pattern. -/
 theorem Sites.corr {P Q : List Place} (h : Sites P π Q) (hd' : ∀ q r, parentOf Q q = some r → r < q) (ho : ∀ q r t, parentOf P q = some t → parentOf P r = some t → q < r → π q < π r) {a b : Nat} (ha : a < P.length) (hb : b < P.length) : ∀ n r, r < n → r < P.length → Access.corr Q (π a) (π b) (π r) = (Access.corr P a b r).map π ∧ ∀ x, Access.corr P a b r = some x → x < P.length
   | 0, _, hn, _ => absurd hn (Nat.not_lt_zero _)
@@ -560,11 +640,11 @@ theorem Sites.corr {P Q : List Place} (h : Sites P π Q) (hd' : ∀ q r, parentO
     · subst e; rw [corr_self', corr_self']; exact ⟨rfl, fun x hx => by cases hx; exact hb⟩
     · have e' : π r ≠ π a := fun h' => e (h.inj r hr a ha h')
       cases hp : parentOf P r with
-      | none => rw [corr_none e hp, corr_none e' (by rw [h.parent r hr, hp]; rfl)]; exact ⟨rfl, nofun⟩
+      | none => rw [corr_none e hp, corr_apart hd' _ _ (Nat.lt_succ_self _) e' (fun hm => by rw [h.parents hd' _ r (Nat.lt_succ_self _) hr a ha, chain_none hp] at hm; cases hm)]; exact ⟨rfl, nofun⟩
       | some t =>
         have ht := h.down r t hp
         have htl : t < P.length := Nat.lt_trans ht hr
-        rw [corr_step h.down e hp, corr_step (hd') e' (by rw [h.parent r hr, hp]; rfl)]
+        rw [corr_step h.down e hp, corr_step (hd') e' (h.parent r hr t hp)]
         obtain ⟨h₁, h₂⟩ := h.corr hd' ho ha hb n t (by omega) htl
         rw [h₁]
         cases hc : Access.corr P a b t with

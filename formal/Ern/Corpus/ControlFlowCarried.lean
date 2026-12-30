@@ -295,8 +295,8 @@ theorem Here.shift (h : Here p α π st c) {i a j b : Nat} (hp : p.shifts i a j 
         have h₇ : heldIn st.S.P (π a) z.owner ↔ heldIn p.P a r.owner := h₇.trans ⟨fun h => h.elim id fun ⟨n, e, hn, h⟩ => absurd h (hnm ⟨n, e, hn⟩), .inl⟩
         refine ⟨_, by rw [hSP, hz]; rfl, ?_, ?_, hdd, fun hn => ?_⟩ <;> dsimp only
         · by_cases e : heldIn p.P a r.owner
-          · rw [ite_eq_left e, ite_eq_left (h₇.2 e)]; exact h₁
-          · rw [ite_eq_right e, ite_eq_right (fun h => e (h₇.1 h))]; exact h₁
+          · rw [ite_eq_left e, ite_eq_left (h₇.2 e)]; exact h₁.same rfl rfl (fun n hn => by rw [hn] at e; exact e.elim) (show List.length (List.map _ _) = _ from List.length_map _)
+          · rw [ite_eq_right e, ite_eq_right (fun h => e (h₇.1 h))]; exact h₁.same rfl rfl (fun _ h => h) (show List.length (List.map _ _) = _ from List.length_map _)
         · rw [htop]
           by_cases e : heldIn p.P a r.owner
           · rw [ite_eq_left e, ite_eq_left (h₇.2 e)]; exact h₈ e

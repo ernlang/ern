@@ -256,7 +256,7 @@ theorem Here.next (h : Here p α π st c) {d : Demand Θf} (hs : Succ c d st o w
 
 /-- What an operation that changes neither the places nor their owners has to give for the pattern after it. -/
 theorem Fit.remake (h : Fit p α π st.S c) {p' : Pat} {α' : Nat → Nat} {S' : SC} (hP : S'.P = st.S.P) (hfr : S'.frames = st.S.frames) (htop : (S'.view c).top = (st.S.view c).top) (hdd : S'.dead = st.S.dead) (hpn : S'.pins = st.S.pins)
-    (hp : p'.P = p.P) (hd : p'.dead = p.dead)
+    (hp : p'.P = p.P) (hd : p'.dead = p.dead) (hso : p'.solo = p.solo)
     (down : ∀ i o, p'.s.org i = some o → o < i) (lenA : ∀ i < p'.A.length, α' i < S'.A.length) (injA : ∀ i < p'.A.length, ∀ j < p'.A.length, α' i = α' j → i = j) (extern : ∀ i < p'.ext, i < p'.A.length ∧ S'.flat.Active (α' i))
     (base : p'.solo = false → ∀ o < p'.ext, ∀ i, p'.Inner i → α' i ∉ S'.flat.ancs (α' o))
     (row : ∀ i y, p'.ext ≤ i → p'.A[i]? = some y → ∃ z, S'.A[α' i]? = some z ∧ z.active = y.active ∧ (y.active = true → z.mode = y.mode ∧ z.origin = y.origin.map α' ∧ (∀ n, y.holder = .frame n → n = 1 ∨ p'.solo = false ∧ ∃ f, z.holder = .frame f) ∧ Image π (st.S.view c).top y.holder z.holder ∧
@@ -279,7 +279,7 @@ theorem Fit.remake (h : Fit p α π st.S c) {p' : Pat} {α' : Nat → Nat} {S' :
       rw [hp, hP, htop, hdd, hs]
       intro q r hr
       obtain ⟨z, h₁, h₂, h₃, h₄, h₅⟩ := h.spot q r hr
-      exact ⟨z, h₁, h₂, h₃, h₄, fun hn => by rw [hu, hpf]; exact h₅ hn⟩
+      exact ⟨z, h₁, by rw [hso]; exact h₂, h₃, h₄, fun hn => by rw [hu, hpf]; exact h₅ hn⟩
     owners := by rw [hp]; exact h.owners
     holders := by rw [hp]; exact holders
     kids := by rw [hp, hP]; exact h.kids
@@ -336,7 +336,7 @@ theorem Here.enlarge (h : Here p α π st c) {i q : Nat} {m : Mode} (hi : p.Inne
   have lentD : ∀ {j}, j < p.A.length → p.Lent j → (p.derive i q m).Lent j := fun hj h => ⟨h.1, by rw [oldP hj]; exact h.2⟩
   have hαo : ∀ {j}, j < p.A.length → grow α p.A.length st.S.A.length j < st.S.A.length := fun hj => by rw [grow_old hj]; exact hf.lenA _ hj
   refine ⟨?_, hk', hL.trans h.lib, by rw [htop, hfr]; exact h.live, fun hb d hd => by rw [hS]; exact h.alone hb d hd, hst, ⟨by rw [hS]; exact h.pinned.1, fun hb r hr x hx => act (h.pinned.2 hb r (by rw [hS] at hr; exact hr) x (by rw [hS] at hx; exact hx))⟩, fun r hr x hx => by rw [len]; exact Nat.lt_succ_of_lt (h.known r (by rw [hS] at hr; exact hr) x (by rw [hS] at hx; exact hx))⟩
-  refine hf.remake (p' := p.derive i q m) (by rw [hS]; rfl) hfr htop (by rw [hS]; rfl) (by rw [hS]; rfl) rfl rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine hf.remake (p' := p.derive i q m) (by rw [hS]; rfl) hfr htop (by rw [hS]; rfl) (by rw [hS]; rfl) rfl rfl rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   · intro j x hx
     have hj : j < p.A.length + 1 := by
       unfold S3.org at hx
@@ -468,7 +468,7 @@ theorem Fit.touch (h : Fit p α π st.S c) {i : Nat} (hi : p.Inner i) {y y' z z'
     by_cases e : j = i
     · subst e; exact hln hl
     · exact ⟨hps.trans hl.1, by rw [oldP e]; exact hl.2⟩
-  refine h.remake hP hfr htop hdd hpn hpP hpd ?_ ?_ ?_ ?_ ?_ ?_ ?_ init (fun q hq => by rw [len]; exact deps q hq) ?_ fun r hr hn x hx j hj => ?_
+  refine h.remake hP hfr htop hdd hpn hpP hpd hps ?_ ?_ ?_ ?_ ?_ ?_ ?_ init (fun q hq => by rw [len]; exact deps q hq) ?_ fun r hr hn x hx j hj => ?_
   · intro j x hx
     refine h.down.1 j x ?_
     unfold S3.org at hx ⊢
@@ -799,7 +799,7 @@ theorem filled_I {q k : Nat} (h : p.I.length = p.P.length) (hq : q < p.P.length)
 /-- A change of the initialization of one leaf. -/
 theorem Fit.fill (h : Fit p α π st.S c) {q : Nat} (hq : q < p.P.length) (hlen : p.I.length = p.P.length) {S' : SC} (hP : S'.P = st.S.P) (hfr : S'.frames = st.S.frames) (htop : (S'.view c).top = (st.S.view c).top) (hdd : S'.dead = st.S.dead) (hpn : S'.pins = st.S.pins)
     (hA : S'.A = st.S.A) (hD : S'.D = st.S.D) (hI : ∀ k < p.P.length, S'.I (π k) = if k = q then .init else st.S.I (π k)) : Fit (p.filled q) α π S' c := by
-  refine h.remake hP hfr htop hdd hpn rfl rfl h.down.1 (by rw [hA]; exact h.lenA) h.injA (fun j hj => ?_) (by rw [ancs_same (S := st.S) (S' := S') fun b => by unfold S3.org; rw [show S'.flat.A = st.S.flat.A from hA]]; exact h.base) (by rw [hA]; exact h.row) h.holders (fun k hk hl => ?_) (fun k hk => by rw [hD]; exact h.deps k hk) (by rw [hA]; exact h.shut) fun r hr hn x hx j hj => ?_
+  refine h.remake hP hfr htop hdd hpn rfl rfl rfl h.down.1 (by rw [hA]; exact h.lenA) h.injA (fun j hj => ?_) (by rw [ancs_same (S := st.S) (S' := S') fun b => by unfold S3.org; rw [show S'.flat.A = st.S.flat.A from hA]]; exact h.base) (by rw [hA]; exact h.row) h.holders (fun k hk hl => ?_) (fun k hk => by rw [hD]; exact h.deps k hk) (by rw [hA]; exact h.shut) fun r hr hn x hx j hj => ?_
   · obtain ⟨h₁, y, hy, ya⟩ := h.extern j hj
     exact ⟨h₁, y, by show S'.A[_]? = _; rw [hA]; exact hy, ya⟩
   · rw [hI k hk, filled_I hlen hq]

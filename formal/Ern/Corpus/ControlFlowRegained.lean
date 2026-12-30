@@ -328,7 +328,7 @@ theorem Here.resume (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes 
         rw [List.getElem?_eq_getElem hk'] at e'
         rw [List.getElem?_eq_getElem (hiq hk')]
         have e' : (q.P[k']).parent = some k := e'
-        rw [e'] at e₃; exact e₃
+        exact e₃.parent e'
       · rw [e, (cells hr hn).2.2]; exact hf.init r hr hlr
     deps := fun r hr => by
       rcases cell hr with ⟨k, hk₀, rfl, -, e, -⟩ | ⟨hn, -, e, -⟩

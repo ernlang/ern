@@ -46,7 +46,7 @@ theorem Fit.congr {p : Pat} {α π α' π' : Nat → Nat} {S : SC} {c : Nat} (h 
       have hq := lt_of_getElem? hr
       obtain ⟨z, h₁, h₂, h₃, h₄, h₅⟩ := h.spot q r hr
       refine ⟨z, by rw [hp q hq]; exact h₁, ?_, img (fun t e => h.owners q t r hr e) h₃, by rw [hp q hq]; exact h₄, fun hx => ?_⟩
-      · rw [h₂]
+      · refine h₂.imp (fun h => h.trans ?_) fun ⟨h₀, h, h'⟩ => ⟨h₀, h, fun k hk => by rw [hp k hk]; exact h' k hk⟩
         cases ho : r.parent with
         | none => rfl
         | some t => show some _ = some _; rw [hp t (hpar q r t hr ho)]

@@ -257,6 +257,7 @@ theorem Here.free (h : Here p α π st c) {u r : Nat} (hp : p.releasesUnit u r) 
       obtain ⟨h₁, h₂⟩ := hor
       obtain ⟨z', hz', h₃, h₄, -⟩ := hf.spot u ru hru
       rw [show (st.S.view c).P[π u]? = some z' from hz']
+      have h₃ : z'.parent = ru.parent.map π := h₃.resolve_right fun ⟨_, ⟨_, n, hn, _⟩, _⟩ => by rw [hn] at h₂; cases h₂
       refine ⟨by rw [h₃, h₁]; rfl, ?_⟩
       cases ho : ru.owner with
       | frame => rw [ho] at h₂; cases h₂
@@ -404,7 +405,7 @@ theorem Here.free (h : Here p α π st c) {u r : Nat} (hp : p.releasesUnit u r) 
           rw [hPP] at hq ⊢; rw [hP, htop]
           obtain ⟨z', h₁, h₂, h₃, h₄, h₅⟩ := hf.spot q rr hq
           have hql := lt_of_getElem? hq
-          refine ⟨z', h₁, h₂, h₃, ?_, fun hx => ?_⟩
+          refine ⟨z', h₁, by rw [show (p.free u r).solo = p.solo by rw [hpr]]; exact h₂, h₃, ?_, fun hx => ?_⟩
           · rw [hdd q hql, ← h₄, hS]
             show (st.S.dead (π q) || decide (FreedPlace st.S.P (π u) (π q))) = _
             refine congrArg (_ || ·) (decide_eq_decide.2 ⟨fun hx => ?_, fun hx => ?_⟩)

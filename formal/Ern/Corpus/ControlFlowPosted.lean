@@ -94,7 +94,7 @@ theorem ready_fit : Fit posted₀ id id (entry readyBase 0 [1]) 0 := by
       show (if 1 = 1 then _ else _); rw [ite_eq_left rfl, htop]
     spot := fun q r h => by
       obtain ⟨rfl, rfl⟩ := p1 h
-      refine ⟨_, by rw [hP]; rfl, rfl, ?_, by decide +kernel, fun _ => ⟨by decide +kernel, by decide +kernel, by decide⟩⟩
+      refine ⟨_, by rw [hP]; rfl, .inl rfl, ?_, by decide +kernel, fun _ => ⟨by decide +kernel, by decide +kernel, by decide⟩⟩
       show (if 0 = 1 then _ else _); rw [ite_eq_right (by decide), htop]; decide
     owners := fun q o r h e => by obtain ⟨rfl, rfl⟩ := p1 h; cases e
     holders := fun i q y hi hy e => by

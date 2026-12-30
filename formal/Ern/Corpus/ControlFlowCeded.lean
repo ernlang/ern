@@ -19,7 +19,7 @@ section
 variable {p q : Pat} {α π : Nat → Nat} {st st' : Shared} {c : Nat} {o : Obs} {w : Edge × Option LVal}
 
 /-- The record `y` of the place `k` of `q` is that of the role `iq[k]`, whose record is `z`: an owner that is not in `q` is external. -/
-def Pat.cedesSite (p q : Pat) (iq : List Nat) (k : Nat) (y z : Place) : Prop := (z.parent = y.parent.map (iq.getD · 0) ∧ (∀ t ∈ y.parent, t < k) ∧ match y.owner with
+def Pat.cedesSite (p q : Pat) (iq : List Nat) (k : Nat) (y z : Place) : Prop := (Stem q.solo q.P (iq.getD · 0) y z ∧ (∀ t ∈ y.parent, t < k) ∧ match y.owner with
     | .place t => t < q.P.length ∧ z.owner = .place (iq.getD t 0)
     | .frame n => n ≠ 1 ∧ (∀ t < q.P.length, z.owner ≠ .place (iq.getD t 0)) ∧ p.s.Usable (iq.getD k 0)) ∧ q.s.dead k = p.s.dead (iq.getD k 0) ∧ q.s.I k = p.s.I (iq.getD k 0)
 
@@ -101,14 +101,34 @@ theorem Here.cede (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes q 
   have hlS : ∀ {k}, k < q.P.length → π (iq.getD k 0) < st.S.P.length := fun hk => hf.lenP _ (hiq hk)
   have site : ∀ {k}, k < q.P.length → ∃ y z, q.P[k]? = some y ∧ p.P[iq.getD k 0]? = some z ∧ p.cedesSite q iq k y z := fun {k} hk =>
     ⟨_, _, List.getElem?_eq_getElem hk, List.getElem?_eq_getElem (hiq hk), s₂ k hk _ (List.getElem?_eq_getElem hk) _ (List.getElem?_eq_getElem (hiq hk))⟩
-  have par : ∀ {k}, k < q.P.length → parentOf p.P (iq.getD k 0) = (parentOf q.P k).map (iq.getD · 0) := fun hk => by
-    obtain ⟨y, z, e₁, e₂, ⟨e₃, -⟩, -⟩ := site hk
-    unfold parentOf; rw [e₁, e₂]; exact e₃
+  have par : ∀ {k t}, parentOf q.P k = some t → parentOf p.P (iq.getD k 0) = some (iq.getD t 0) := fun e => by
+    obtain ⟨y, z, e₁, e₂, ⟨e₃, -⟩, -⟩ := site (parent_in e)
+    unfold parentOf at e ⊢
+    rw [e₁] at e; rw [e₂]
+    exact e₃.parent e
   have hinj : ∀ {k k'}, k < q.P.length → k' < q.P.length → iq.getD k 0 = iq.getD k' 0 → k = k' := fun hk hk' e => ((s₁ _ hk).2 _ hk').1 e
   have hqdown : ∀ k t, parentOf q.P k = some t → t < k := fun k t e => by
     obtain ⟨y, z, e₁, -, ⟨-, e₃, -⟩, -⟩ := site (parent_in e)
     refine e₃ t ?_
     unfold parentOf at e; rw [e₁] at e; exact e
+  have stem : ∀ {k y z zS}, k < q.P.length → q.P[k]? = some y → p.P[iq.getD k 0]? = some z → Stem p.solo p.P π z zS → Stem q.solo q.P (fun k => π (iq.getD k 0)) y zS := fun {k y z zS} hk e₁ e₂ h => by
+    obtain ⟨y', z', e₁', e₂', ⟨e₃, -, e₅⟩, -⟩ := site hk
+    cases e₁.symm.trans e₁'; cases e₂.symm.trans e₂'
+    rcases e₃ with e₃ | ⟨e₀, e₃, e₄⟩
+    · rcases h with h | ⟨h₀, ⟨h₁, n, h₂, h₃⟩, h₄⟩
+      · refine .inl ?_
+        rw [h, e₃, Option.map_map]; rfl
+      · refine .inr ⟨Bool.eq_false_iff.2 fun e => (by rw [hs₁ e] at h₀; cases h₀), ⟨Option.map_eq_none_iff.1 (e₃.symm.trans h₁), ?_⟩, fun k' hk' => h₄ _ (hiq hk')⟩
+        cases ho : y.owner with
+        | frame m => rw [ho] at e₅; exact ⟨m, rfl, e₅.1⟩
+        | place t => rw [ho, h₂] at e₅; cases e₅.2
+    · refine .inr ⟨e₀, e₃, fun k' hk' e => ?_⟩
+      rcases h with h | ⟨-, -, h⟩
+      · rw [h] at e
+        obtain ⟨t, ht, e⟩ := Option.map_eq_some_iff.1 e
+        have htl : t < p.P.length := Nat.lt_trans (hf.down.2 _ t (by unfold parentOf; rw [e₂]; exact ht)) (hiq hk)
+        exact e₄ k' hk' (by rw [ht, hf.injP t htl _ (hiq hk') e])
+      · exact h _ (hiq hk') e
   -- a place outside, or a role that is not given
   have outer : ∀ {r : Nat} {z : Place}, st.S.P[r]? = some z → (∀ k < q.P.length, r ≠ π (iq.getD k 0)) → ∀ k < q.P.length, z.owner ≠ .place (π (iq.getD k 0)) := fun {r z} hz hn k hk₀ e => by
     by_cases hin : ∃ t < p.P.length, r = π t
@@ -197,7 +217,7 @@ theorem Here.cede (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes q 
       obtain ⟨y, z, e₁, e₂, ⟨e₃, e₄, e₅⟩, e₆, -⟩ := site hk₀
       cases e₁.symm.trans hr
       obtain ⟨zS, g₁, g₂, g₃, g₄, g₅⟩ := hf.spot _ _ e₂
-      refine ⟨zS, by rw [hP]; exact g₁, by rw [g₂, e₃, Option.map_map]; rfl, ?_, by rw [(hC _ (hlS hk₀)).2.2, g₄, e₆], ?_⟩
+      refine ⟨zS, by rw [hP]; exact g₁, stem hk₀ e₁ e₂ g₂, ?_, by rw [(hC _ (hlS hk₀)).2.2, g₄, e₆], ?_⟩
       · rw [etop]
         cases ho : r.owner with
         | frame n =>
@@ -241,25 +261,25 @@ theorem Here.cede (h : Here p α π st c) {ys ia iq : List Nat} (hp : p.cedes q 
     kids := fun r k hk₀ e => by
       rw [hP] at e
       obtain ⟨t, ht, rfl⟩ := hf.kids r _ (hiq hk₀) e
-      rw [hf.parent ht] at e
-      obtain ⟨t', ht', e'⟩ := Option.map_eq_some_iff.1 e
-      have := hf.injP t' (Nat.lt_trans (hf.down.2 _ _ ht') ht) _ (hiq hk₀) e'
-      subst this
-      obtain ⟨k', hk', rfl⟩ := s₃ t ht k hk₀ ht'
+      obtain ⟨k', hk', rfl⟩ := s₃ t ht k hk₀ ((hf.sites.parent_iff ht (hiq hk₀)).1 e)
       exact ⟨k', hk', rfl⟩
     order := fun a b t e e' hab => by
       have ha := parent_in e
       have hb := parent_in e'
-      exact hf.order _ _ (iq.getD t 0) (by rw [par ha, e]; rfl) (by rw [par hb, e']; rfl) (((s₁ a ha).2 b hb).2 (by rw [e]; nofun) (e.trans e'.symm) hab)
+      exact hf.order _ _ (iq.getD t 0) (par e) (par e') (((s₁ a ha).2 b hb).2 (by rw [e]; nofun) (e.trans e'.symm) hab)
     init := fun k hk₀ hl => by
       obtain ⟨y, z, -, -, -, -, e₇⟩ := site hk₀
       rw [(hC _ (hlS hk₀)).1, e₇]
       refine hf.init _ (hiq hk₀) fun r hr e => ?_
       obtain ⟨k', hk', rfl⟩ := s₃ r hr k hk₀ e
-      rw [par hk'] at e
-      obtain ⟨t, ht, e'⟩ := Option.map_eq_some_iff.1 e
-      have := hinj (Nat.lt_trans (hqdown _ _ ht) hk') hk₀ e'
-      exact hl k' hk' (this ▸ ht)
+      refine hl k' hk' ?_
+      obtain ⟨y, z, e₁, e₂, ⟨e₃, -⟩, -⟩ := site hk'
+      have e : z.parent = some (iq.getD k 0) := by unfold parentOf at e; rw [e₂] at e; exact e
+      rcases e₃ with e₃ | ⟨-, -, e₃⟩
+      · obtain ⟨t, ht, e'⟩ := Option.map_eq_some_iff.1 (e₃.symm.trans e)
+        have ht : parentOf q.P k' = some t := by unfold parentOf; rw [e₁]; exact ht
+        exact hinj (Nat.lt_trans (hqdown _ _ ht) hk') hk₀ e' ▸ ht
+      · exact absurd e (e₃ k hk₀)
     deps := fun k hk₀ => by
       obtain ⟨g₁, g₂⟩ := d₁ k hk₀
       refine ⟨fun x => ?_, fun j hj => (g₂ j hj).1⟩

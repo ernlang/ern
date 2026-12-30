@@ -278,6 +278,7 @@ theorem Here.opened {p : Pat} {α π : Nat → Nat} {st : Shared} {c : Nat} (h :
   have hf := h.fit
   have no : ∀ {i}, ¬ p.Lent i := fun {i} hl => by have := hl.1; rw [hsolo] at this; cases this
   exact ⟨{ hf with
+    spot := fun q r hr => let ⟨z, h₁, h₂, h₃⟩ := hf.spot q r hr; ⟨z, h₁, .inl (h₂.resolve_right fun h => by rw [hsolo] at h; cases h.1), h₃⟩
     base := fun _ o ho => absurd (he ▸ ho : o < 0) (Nat.not_lt_zero _)
     row := fun i y hi hy => by
       obtain ⟨z, h₁, h₂, h₃⟩ := hf.row i y hi hy
