@@ -369,12 +369,15 @@ import Ern.Corpus.ControlFlowExact
 import Ern.Corpus.ControlFlowExcluded
 import Ern.Corpus.ControlFlowExit
 import Ern.Corpus.ControlFlowExits
+import Ern.Corpus.ControlFlowExternal
+import Ern.Corpus.ControlFlowExternalLock
 import Ern.Corpus.ControlFlowFacts
 import Ern.Corpus.ControlFlowFields
 import Ern.Corpus.ControlFlowFile
 import Ern.Corpus.ControlFlowFilePaths
 import Ern.Corpus.ControlFlowForce
 import Ern.Corpus.ControlFlowForms
+import Ern.Corpus.ControlFlowFourSites
 import Ern.Corpus.ControlFlowFreed
 import Ern.Corpus.ControlFlowFreight
 import Ern.Corpus.ControlFlowGleaned
