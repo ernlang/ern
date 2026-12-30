@@ -136,12 +136,10 @@ theorem transmitted (h : Unfolding H s) {i c n : Nat} {ps : List Nat} {sh : Unit
       rw [hb, low b.2.1 hk (by omega)] at hc
       exact hcn hc.symm
 
-/-- **What an observed completion restitutes** (B7.27, second row; S2 C32.3, C47): `p` is the completion of the context `n` and `q` its observation by `c`, with an edge between them; every event of `n`, whatever it is, precedes `p`; `q` precedes every later event of `c`. -/
-theorem restituted (h : Unfolding H s) {t q c n : Nat} {o o' : Obs} (ht : H t = some (.done n .finish o (s t) (s (t + 1)))) (hq : H q = some (.done c (.join n) o' (s q) (s (q + 1)))) :
-    ∃ p r : (ρ.chronicle H).Ev, p.1 = t ∧ r.1 = q ∧ (ρ.graph H rf mo).ctx p = n ∧ (ρ.graph H rf mo).ctx r = c ∧ (ρ.graph H rf mo).sync? p = some (.complete n) ∧ (ρ.graph H rf mo).sync? r = some (.join n) ∧ (ρ.graph H rf mo).SW p r ∧
-      (∀ a, (ρ.graph H rf mo).ctx a = n → a = p ∨ (ρ.graph H rf mo).po a p) ∧ ∀ b, (ρ.graph H rf mo).ctx b = c → q < b.1 → (ρ.graph H rf mo).po r b := by
+/-- **What a completion closes** (B7.27, second row; B7.11; S2 C28): `p` is the completion of the context `n`, and every other event of `n`, whatever it is, precedes it: its accesses, its losses, the ends that its C7 causes, and its attempts. -/
+theorem completed_last (h : Unfolding H s) {t n : Nat} {o : Obs} (ht : H t = some (.done n .finish o (s t) (s (t + 1)))) :
+    ∃ p : (ρ.chronicle H).Ev, p.1 = t ∧ (ρ.graph H rf mo).ctx p = n ∧ (ρ.graph H rf mo).sync? p = some (.complete n) ∧ ∀ a, (ρ.graph H rf mo).ctx a = n → a = p ∨ (ρ.graph H rf mo).po a p := by
   obtain ⟨-, -, hlv, w, hs⟩ := h.done _ _ _ _ _ _ ht
-  obtain ⟨-, -, hlc, w', hs'⟩ := h.done _ _ _ _ _ _ hq
   have hdone : lifeOf (s (t + 1)).S n = some .done := (finish_effect (h.kernels t) hs).2.2.1
   obtain ⟨L, hL⟩ : ∃ L : List Trait, ρ.events (.done n .finish o (s t) (s (t + 1))) = L.map (n, ·) ++ [(n, .role (.complete n))] :=
     ⟨shuts (s t) (s (t + 1)) ++ [.marker], by
@@ -152,10 +150,7 @@ theorem restituted (h : Unfolding H s) {t q c n : Nat} {o o' : Obs} (ht : H t = 
   have gp : (ρ.events (.done n .finish o (s t) (s (t + 1))))[L.length] = (n, .role (.complete n)) := by simp only [hL]; simp
   have hrp : (ρ.graph H rf mo).sync? (produced ht L.length hp) = some (.complete n) := by rw [produced_role, gp]; rfl
   have hcp : (ρ.graph H rf mo).ctx (produced ht L.length hp) = n := by rw [produced_ctx, gp]
-  have hr₀ : 0 < (ρ.events (.done c (.join n) o' (s q) (s (q + 1)))).length := Nat.zero_lt_one
-  have hrr : (ρ.graph H rf mo).sync? (produced hq 0 hr₀) = some (.join n) := by rw [produced_role]; rfl
-  have hcr : (ρ.graph H rf mo).ctx (produced hq 0 hr₀) = c := by rw [produced_ctx]; rfl
-  refine ⟨produced ht L.length hp, produced hq 0 hr₀, rfl, rfl, hcp, hcr, hrp, hrr, .inr (.inr ⟨n, hrp, hrr⟩), fun a ha => ?_, fun b hb hlt => ⟨hcr.trans hb.symm, .inl hlt⟩⟩
+  refine ⟨produced ht L.length hp, rfl, hcp, hrp, fun a ha => ?_⟩
   -- a context that has ended has no later event
   have hle : a.1 ≤ t := Nat.le_of_not_lt fun hgt => by
     have hd := (h.lives (show t + 1 ≤ a.1 from hgt)).2 n hdone
@@ -172,6 +167,16 @@ theorem restituted (h : Unfolding H s) {t q c n : Nat} {o o' : Obs} (ht : H t = 
     rcases Nat.lt_or_ge a.2.1 L.length with hlt | hge
     · exact .inr ⟨ha.trans hcp.symm, .inr ⟨heq, hlt⟩⟩
     · exact .inl (ev_ext heq (show a.2.1 = L.length by omega))
+
+/-- **What an observed completion restitutes** (B7.27, second row; S2 C32.3, C47): `p` is the completion of the context `n` and `r` its observation by `c`, with an edge between them; every event of `n`, whatever it is, precedes `p`; `r` precedes every later event of `c`. -/
+theorem restituted (h : Unfolding H s) {t q c n : Nat} {o o' : Obs} (ht : H t = some (.done n .finish o (s t) (s (t + 1)))) (hq : H q = some (.done c (.join n) o' (s q) (s (q + 1)))) :
+    ∃ p r : (ρ.chronicle H).Ev, p.1 = t ∧ r.1 = q ∧ (ρ.graph H rf mo).ctx p = n ∧ (ρ.graph H rf mo).ctx r = c ∧ (ρ.graph H rf mo).sync? p = some (.complete n) ∧ (ρ.graph H rf mo).sync? r = some (.join n) ∧ (ρ.graph H rf mo).SW p r ∧
+      (∀ a, (ρ.graph H rf mo).ctx a = n → a = p ∨ (ρ.graph H rf mo).po a p) ∧ ∀ b, (ρ.graph H rf mo).ctx b = c → q < b.1 → (ρ.graph H rf mo).po r b := by
+  obtain ⟨p, hp, hcp, hrp, hlast⟩ := completed_last (ρ := ρ) (rf := rf) (mo := mo) h ht
+  have hr₀ : 0 < (ρ.events (.done c (.join n) o' (s q) (s (q + 1)))).length := Nat.zero_lt_one
+  have hrr : (ρ.graph H rf mo).sync? (produced hq 0 hr₀) = some (.join n) := by rw [produced_role]; rfl
+  have hcr : (ρ.graph H rf mo).ctx (produced hq 0 hr₀) = c := by rw [produced_ctx]; rfl
+  exact ⟨p, produced hq 0 hr₀, hp, rfl, hcp, hcr, hrp, hrr, .inr (.inr ⟨n, hrp, hrr⟩), hlast, fun b hb hlt => ⟨hcr.trans hb.symm, .inl hlt⟩⟩
 
 end
 

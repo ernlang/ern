@@ -113,7 +113,7 @@ def copies (P : List Place) (V : Content) (src dst : Nat) : List Trait :=
 
 * A creation: the births of the new frame, the copies of the values in their order, then `spawn`, which publishes them; the first event of the created context is added by its entry.
 * A C7: the ends that it causes, its marker, then `complete`.
-* An acquisition: the read-modify-write that takes the controller, then the gain. A release: the loss of the grant, then the store that publishes it.
+* A registration: the write of the controller, which is not atomic (S2 C13.11, C48). An acquisition: the read-modify-write that takes the controller, then the gain. A release: the loss of the grant, then the store that publishes it.
 * A composite store: the ordinary leaves, then the atomic one, which stands for it. -/
 def Realization.beat (ρ : Realization Θ) (c : Nat) (st st' : Shared) (d : Demand Θ) (o : Obs) : Beat := match d, o with
   | .readV _ p, .content vs | .follow _ p _, .content vs => .of ((region st.S p).map fun l => .read l ((assoc (region st.S p) vs l).getD 0))
@@ -136,6 +136,9 @@ def Realization.beat (ρ : Realization Θ) (c : Nat) (st st' : Shared) (d : Dema
   | .launch _ _ vs, _ => { before := opens st st' ++ vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2), main := .role (.spawn st.S.C.length) }
   | .finish, _ => { before := shuts st st', after := [.role (.complete c)] }
   | .join e, _ => { main := .role (.join e) }
+  | .mutex (.create m), _ => match controllerAt Θ.L st.S m.2 with
+    | some u => { main := .write u ρ.free }
+    | none => {}
   | .mutex (.acquire m _), _ => match controllerAt Θ.L st.S m.2 with
     | some u => { main := .update u ρ.orders.acq ρ.free ρ.busy, after := [.marker] }
     | none => {}
@@ -243,8 +246,7 @@ theorem Realization.beat_role {ρ : Realization Θ} {c : Nat} {st st' : Shared} 
   | mutex op =>
     exfalso
     cases op with
-    | create => exact ends (l := []) nofun h
-    | acquire | unlock | recover =>
+    | create | acquire | unlock | recover =>
       unfold Realization.beat at h; dsimp only at h
       split at h <;> simp [Beat.all] at h <;> first | (subst h; cases hr; done) | (rcases h with rfl | rfl <;> cases hr)
   | _ => exact (ends (l := []) nofun h).elim

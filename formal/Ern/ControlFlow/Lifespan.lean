@@ -42,7 +42,7 @@ theorem phases_usable {k : K} {fin : S3} : ∀ {vs : List (Nat × Nat)} {T : SC}
       exact ⟨transfer_usable_back (s := T.flat) hk.2.1 hsu h₁, transfer_usable_back (s := T.flat) hk.2.1 hsu h₂⟩
 
 /-- **The accesses of an operation reach storage that is valid when it starts**, or that this very step has made (B7.28; S2 C51): the constructions of a creation, after its births. -/
-theorem trait_usable (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hl : LibInv Θ.L st.kern) (hs : Succ c d st o w st') {m : Trait} (hm : m ∈ (ρ.beat c st st' d o).all) {l : Nat} (hml : m.leaf = some l) :
+theorem trait_usable (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o w st') {m : Trait} (hm : m ∈ (ρ.beat c st st' d o).all) {l : Nat} (hml : m.leaf = some l) :
     st.S.flat.Usable l ∨ st.S.P.length ≤ l ∧ l < st'.S.P.length ∧ isLeaf st'.S.P l ∧ ∃ ps s vs, d = .launch ps s vs := by
   have hw : WF3 st.S.flat := hk.1.1.2
   obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
@@ -141,64 +141,18 @@ theorem trait_usable (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hl : LibInv Θ.L s
   | join e => cases List.mem_singleton.1 (show m ∈ [Trait.role (.join e)] from hm); cases hml
   | mutex op =>
     left
-    -- the controller of an entry is a usable leaf
-    have ctl : ∀ {m' u}, OptP (lockAt Θ.L st.S st.L.reg m') (fun i => ∃ e, st.L.reg[i]? = some e ∧ e.Live st.S) False → controllerAt Θ.L st.S m' = some u → st.S.flat.Usable u := fun {m' u} h hu => by
-      cases hi : lockAt Θ.L st.S st.L.reg m' with
-      | none => rw [hi] at h; exact h.elim
-      | some i =>
-        rw [hi] at h
-        obtain ⟨e, he, hv⟩ := h
-        obtain ⟨e', he', hg⟩ := lockAt_some hi
-        cases he.symm.trans he'
-        have := hl.1.1.control e (List.mem_of_getElem? he) hv
-        rw [show ControlOf Θ.L st.kern.1 e = some u from (controller_of hg).trans hu] at this
-        exact this.1
+    -- the leaf is the controller, which every operation of a mutex reaches
+    have ctl : ∀ {u}, controllerAt Θ.L st.S op.value.2 = some u → st.S.flat.Usable u := fun hu => by
+      obtain ⟨_, _, _, -, -, -, he⟩ := mutex_reaches (hpre : KPre c (.mutex op : Demand Θ) st) hu
+      exact eff he
     cases op with
-    | create => exact (ends (ls := []) nofun hm).elim
-    | acquire m' s' =>
-      have h₀ : OptP (lockAt Θ.L st.S st.L.reg m'.2) (fun i => AcquireLegal Θ.L st.S st.L.reg c i) False := hpre
+    | create | acquire | unlock | recover =>
       unfold Realization.beat at hm; dsimp only at hm
       split at hm
       · rename_i u hu
-        have : m = .update u ρ.orders.acq ρ.free ρ.busy ∨ m = .marker := by simpa [Beat.all] using hm
-        rcases this with rfl | rfl
-        · cases hml
-          refine ctl (m' := m'.2) ?_ hu
-          revert h₀; cases lockAt Θ.L st.S st.L.reg m'.2 with
-          | none => exact id
-          | some i => exact fun ⟨e, he, hv, _⟩ => ⟨e, he, hv⟩
-        · cases hml
-      · cases List.mem_singleton.1 hm; cases hml
-    | unlock m' g =>
-      have h₀ : OptP (lockAt Θ.L st.S st.L.reg m'.2) (fun i => UnlockPre Θ.L st.S st.L.reg c i ∧ (st.L.reg[i]?).bind (·.grant) = some g.1) False := hpre
-      unfold Realization.beat at hm; dsimp only at hm
-      split at hm
-      · rename_i u hu
-        have : m = .marker ∨ m = .store u ρ.orders.rel ρ.free := by simpa [Beat.all] using hm
-        rcases this with rfl | rfl
-        · cases hml
-        · cases hml
-          refine ctl (m' := m'.2) ?_ hu
-          revert h₀; cases lockAt Θ.L st.S st.L.reg m'.2 with
-          | none => exact id
-          | some i => exact fun ⟨⟨e, _, he, hv, _⟩, _⟩ => ⟨e, he, hv⟩
-      · cases List.mem_singleton.1 hm; cases hml
-    | recover m' =>
-      have h₀ : OptP (lockAt Θ.L st.S st.L.reg m'.2) (fun i => ResetLockPre Θ.L st.S st.L.reg c i) False := hpre
-      unfold Realization.beat at hm; dsimp only at hm
-      split at hm
-      · rename_i u hu
-        cases List.mem_singleton.1 hm; cases hml
-        refine ctl (m' := m'.2) ?_ hu
-        revert h₀; cases lockAt Θ.L st.S st.L.reg m'.2 with
-        | none => exact id
-        | some i =>
-          -- the exercise of the `guarded` authority makes the entry live
-          rintro ⟨e, he, hx, _⟩
-          refine ⟨e, he, ?_⟩
-          cases hx with
-          | base h₁ h₂ => exact ⟨_, h₁, h₂⟩
-          | held h₁ h₂ => exact ⟨_, h₁, h₂⟩
+        have hu := ctl hu
+        simp [Beat.all] at hm
+        first | (subst hm; cases hml; exact hu) | (rcases hm with rfl | rfl <;> first | (cases hml; done) | (cases hml; exact hu))
       · cases List.mem_singleton.1 hm; cases hml
   | launch ps s vs =>
     have hm : m ∈ (opens st st' ++ vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.role (.spawn st.S.C.length)] := hm
@@ -339,8 +293,7 @@ theorem trait_validity {c : Nat} {st st' : Shared} {d : Demand Θ} {o : Obs} {m 
   | mutex op =>
     refine plain fun x hx l => ?_
     cases op with
-    | create => cases List.mem_singleton.1 hx; exact ⟨nofun, nofun⟩
-    | acquire | unlock | recover =>
+    | create | acquire | unlock | recover =>
       unfold Realization.beat at hx; dsimp only at hx
       split at hx <;> simp [Beat.all] at hx <;> first | (subst hx; exact ⟨nofun, nofun⟩) | (rcases hx with rfl | rfl <;> exact ⟨nofun, nofun⟩)
   | _ => exact plain fun x hx l => by cases List.mem_singleton.1 hx; exact ⟨nofun, nofun⟩
@@ -372,9 +325,8 @@ theorem trait_cases (h : Unfolding H s) {a : (ρ.chronicle H).Ev} {t : Trait} (h
       exact .inr ⟨n, rfl⟩
 
 /-- **Each access lies within the life of its storage** (B7.28; S2 C51), in the order of the history: after the birth of its leaf, the constructions of a step included, and before its end. The attempts are asked to read storage that is valid. This is an order of the history; `lifetime_ordered` says what the graph still has to order. -/
-theorem within_life (h : Unfolding H s) (h₀ : LibInv Θ.L (s 0).kern) (htests : ∀ i c d v st, H i = some (.tried c d v st) → ∀ t ∈ ρ.tests st d v, ∀ l, t.leaf = some l → st.S.flat.Usable l) {a : (ρ.chronicle H).Ev} {t : Trait} {l : Nat} (ha : traitAt ρ H a = some t) (hl : t.leaf = some l) :
+theorem within_life (h : Unfolding H s) (htests : ∀ i c d v st, H i = some (.tried c d v st) → ∀ t ∈ ρ.tests st d v, ∀ l, t.leaf = some l → st.S.flat.Usable l) {a : (ρ.chronicle H).Ev} {t : Trait} {l : Nat} (ha : traitAt ρ H a = some t) (hl : t.leaf = some l) :
     (∀ b, traitAt ρ H b = some (.begins l) → (ρ.chronicle H).Before b a) ∧ ∀ e, traitAt ρ H e = some (.ends l) → (ρ.chronicle H).Before a e := by
-  have hlib := h.library h₀
   have hlt : ∀ {i l}, (s i).S.flat.Usable l → l < (s i).S.P.length := fun hu => hu.lt
   -- where an access is, and in which state its leaf is
   have hacc : ((s a.1).S.flat.Usable l ∨ (s a.1).S.P.length ≤ l ∧ l < (s (a.1 + 1)).S.P.length ∧ ∃ c ps sh vs o, H a.1 = some (.done c (.launch ps sh vs) o (s a.1) (s (a.1 + 1)))) ∧
@@ -383,7 +335,7 @@ theorem within_life (h : Unfolding H s) (h₀ : LibInv Θ.L (s 0).kern) (htests 
     · exact ⟨.inl (htests _ _ _ _ _ hx t ht l hl), fun c' d' o' h' => by rw [hx] at h'; cases h'⟩
     · rcases ht with ht | ⟨n, rfl⟩
       · refine ⟨?_, fun c' d' o' h' => by rw [hx] at h'; cases h'; exact ht⟩
-        rcases trait_usable (h.kernels _) (h.kernels _) (hlib _) hs (List.mem_of_getElem? ht) hl with hu | ⟨h₁, h₂, -, ps, sh, vs, rfl⟩
+        rcases trait_usable (h.kernels _) (h.kernels _) hs (List.mem_of_getElem? ht) hl with hu | ⟨h₁, h₂, -, ps, sh, vs, rfl⟩
         · exact .inl hu
         · exact .inr ⟨h₁, h₂, c, ps, sh, vs, o, hx⟩
       · cases hl
@@ -457,7 +409,7 @@ def storageOf (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (lbls : 
   init_origin := nofun
 
 /-- **The condition of C51 on the lives of the storage, reduced to what a protocol has to give** (B7.28; S2 C51): within one context, the order of its events gives it; between two contexts, an edge has to be shown, for the birth as for the end. The history gives which one comes first, and no edge: neither a fresh identity nor the same address orders anything. -/
-theorem lifetime_ordered (h : Unfolding H s) (h₀ : LibInv Θ.L (s 0).kern) (htests : ∀ i c d v st, H i = some (.tried c d v st) → ∀ t ∈ ρ.tests st d v, ∀ l, t.leaf = some l → st.S.flat.Usable l) {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop} {lbls : List Label} {K : StepEvents (ρ.chronicle H).Ev}
+theorem lifetime_ordered (h : Unfolding H s) (htests : ∀ i c d v st, H i = some (.tried c d v st) → ∀ t ∈ ρ.tests st d v, ∀ l, t.leaf = some l → st.S.flat.Usable l) {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop} {lbls : List Label} {K : StepEvents (ρ.chronicle H).Ev}
     (hcross : ∀ a v l t, traitAt ρ H a = some t → t.leaf = some l → (ρ.graph H rf mo).ctx a ≠ (ρ.graph H rf mo).ctx v → (traitAt ρ H v = some (.begins l) → (ρ.chronicle H).Before v a → (ρ.graph H rf mo).HB v a) ∧ (traitAt ρ H v = some (.ends l) → (ρ.chronicle H).Before a v → (ρ.graph H rf mo).HB a v)) :
     LifetimeOrdered (ρ.graph H rf mo) (storageOf ρ H lbls (ρ.graph H rf mo) K) := by
   have mark : ∀ e : (ρ.chronicle H).Ev, ∃ t, traitAt ρ H e = some t ∧ ((ρ.graph H rf mo).ev e).attrs = ρ.mark t := fun e => by
@@ -484,14 +436,14 @@ theorem lifetime_ordered (h : Unfolding H s) (h₀ : LibInv Θ.L (s 0).kern) (ht
   · obtain ⟨t, l, ht, hl, hsid⟩ := access a ha
     have hb := bound v true _ hv
     rw [hsid] at hb
-    have hbf := (within_life h h₀ htests ht hl).1 v hb
+    have hbf := (within_life h htests ht hl).1 v hb
     by_cases hc : (ρ.graph H rf mo).ctx a = (ρ.graph H rf mo).ctx v
     · exact within hc.symm hbf
     · exact (hcross a v l t ht hl hc).1 hb hbf
   · obtain ⟨t, l, ht, hl, hsid⟩ := access a ha
     have hb := bound v false _ hv
     rw [hsid] at hb
-    have hbf := (within_life h h₀ htests ht hl).2 v hb
+    have hbf := (within_life h htests ht hl).2 v hb
     by_cases hc : (ρ.graph H rf mo).ctx a = (ρ.graph H rf mo).ctx v
     · exact within hc hbf
     · exact (hcross a v l t ht hl hc).2 hb hbf

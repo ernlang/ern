@@ -94,6 +94,7 @@ import Ern.ControlFlow.Capture
 import Ern.ControlFlow.Casting
 import Ern.ControlFlow.Channel
 import Ern.ControlFlow.Chronicle
+import Ern.ControlFlow.Classed
 import Ern.ControlFlow.Closed
 import Ern.ControlFlow.Complete
 import Ern.ControlFlow.Completion
@@ -109,6 +110,7 @@ import Ern.ControlFlow.Defer
 import Ern.ControlFlow.Delivery
 import Ern.ControlFlow.Demand
 import Ern.ControlFlow.Departure
+import Ern.ControlFlow.Depicted
 import Ern.ControlFlow.Derive
 import Ern.ControlFlow.Description
 import Ern.ControlFlow.Designate
@@ -162,6 +164,7 @@ import Ern.ControlFlow.Nursery
 import Ern.ControlFlow.Obligations
 import Ern.ControlFlow.Operate
 import Ern.ControlFlow.Order
+import Ern.ControlFlow.Ordered
 import Ern.ControlFlow.Origin
 import Ern.ControlFlow.Outcome
 import Ern.ControlFlow.Outcomes
