@@ -450,11 +450,12 @@ end Literal
 /-! ## The site of a launch (B7.3–4) -/
 
 /-- **A launch whose operands are resolved** (B7.3): the callable, the written operands in the textual order, the receiver first, each with its evaluation and its internal names, the preparation of the resources of the creation and of the publication (B7.4), and the implicit accesses in the declared order, as for a call: `site`,
-without destination; `task`, the name that receives the identity of the created context; and `kept`, the parameters of the direct moves for which the creator keeps a separate witness after the creation (R2; B7.3, B7.6). For another direct move, the transfer uses the provider that its operand designates. -/
+without destination; `task`, the name that receives the identity of the created context; and `kept`, the parameters of the direct moves for which the creator keeps a separate witness after the creation (R2; B7.3, B7.6). For another direct move, the transfer uses the provider that its operand designates. `direct` are the parameters of the `ModifyAccess` whose operand designates a derivative that the creator holds, and yields itself (B7.35, step 3): their reservations end as the other ones, and no reborrow is taken. -/
 structure Launch (Θ : Contracts) (X : Type) where
   site : Site Θ X
   task : Nat
   kept : List Nat := []
+  direct : List Nat := []
 
 namespace Launch
 
@@ -465,16 +466,16 @@ def keeps (w : Written Θ X) : Bool := match Site.modeOf g w with
   | some .move => decide (w.param ∈ L.kept)
   | _ => false
 
-/-- The reservation of the operand is replaced by a fresh `Modify` after the boundary (B7.3, table): that of a `ModifyAccess`, and that of a direct move whose witness is kept. -/
+/-- The reservation of the operand is replaced by a fresh `Modify` after the boundary (B7.3, table): that of a `ModifyAccess` which is a reborrow, and that of a direct move whose witness is kept. -/
 def renews (w : Written Θ X) : Bool := match Site.modeOf g w with
-  | some .modify => true
+  | some .modify => decide (w.param ∉ L.direct)
   | some .move => decide (w.param ∈ L.kept)
   | _ => false
 
-/-- What a written operand gives to the creation (B7.3, table): the reservation itself for an `ObserveAccess`; its replacement for a `ModifyAccess`; for a direct move the source, through its witness or through the provider that the operand designates; and for a copy its staging place. -/
+/-- What a written operand gives to the creation (B7.3, table): the reservation itself for an `ObserveAccess`; its replacement for a `ModifyAccess`, or the derivative that the operand designates if it is yielded directly; for a direct move the source, through its witness or through the provider that the operand designates; and for a copy its staging place. -/
 def yielded (w : Written Θ X) : Opd := match Site.modeOf g w with
   | some .observe => .var w.held
-  | some .modify => .var w.taken
+  | some .modify => if w.param ∈ L.direct then w.opd else .var w.taken
   | some .move => if w.param ∈ L.kept then .var w.taken else w.opd
   | _ => w.opd
 
@@ -502,9 +503,9 @@ def plan : Plan Θ X := Site.operands g L.site.args (L.site.admitting (L.beyond 
 /-- The same in the region of its protocol, whose ends are the withdrawals of an interrupted launch (B7.7; B5.5.3): on each transfer that leaves it before the boundary, the O3 of the reservations that are still due there, the last one first. -/
 def sealed : Plan Θ X := .scope (protocolRegion L.site.site (L.site.early g)) (L.plan g)
 
-/-- The formation of a launch for the signature `g` (B7.3; B4.4.1): that of its site, without result nor destination: the initial function of a context has no channel of return and no receiver by `end self` (B7.11); the kept witnesses are those of direct moves; and the name of the created context is none of the internal names. An operand without association is an error of
+/-- The formation of a launch for the signature `g` (B7.3; B4.4.1): that of its site, without result nor destination: the initial function of a context has no channel of return and no receiver by `end self` (B7.11); the kept witnesses are those of direct moves, and the direct cessions those of `ModifyAccess`; and the name of the created context is none of the internal names. An operand without association is an error of
 formation: no request is formed. -/
-def Formed : Prop := L.site.Formed g ∧ L.site.dest = none ∧ g.result = none ∧ g.channel = none ∧ g.endSelf = false ∧ (∀ i ∈ L.kept, ∃ w ∈ L.site.args, w.param = i ∧ Site.modeOf g w = some .move) ∧ L.task ∉ L.site.internal
+def Formed : Prop := L.site.Formed g ∧ L.site.dest = none ∧ g.result = none ∧ g.channel = none ∧ g.endSelf = false ∧ (∀ i ∈ L.kept, ∃ w ∈ L.site.args, w.param = i ∧ Site.modeOf g w = some .move) ∧ (∀ i ∈ L.direct, ∃ w ∈ L.site.args, w.param = i ∧ Site.modeOf g w = some .modify) ∧ L.task ∉ L.site.internal
 
 instance : Decidable (L.Formed g) := by unfold Formed; infer_instance
 
@@ -632,73 +633,77 @@ private theorem line_path {z : Option Nat} {c : Call} : ∀ {l : List (Head Θ X
         · exact .inl ⟨rfl, by simpa using hi⟩
         · exact .inr ⟨rfl, by simp⟩
 
-/-- The paths of the elaboration of a site are those of its order (B4.4.1–3). -/
-theorem site_path {g : Sig} {z : Option Nat} {s : Site Θ X} {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave}
-    (hp : Path z (s.plan g) is R e) : ∃ o, SiteOrder g z s is o e := by
+/-- What a site or a launch can issue after its operands (B4.4.1–2; B7.3): a part of the preparation of the entry, which does not complete; or all of it, then a prefix of `T`, the requests that follow the boundary. -/
+def After (z : Option Nat) (s : Site Θ X) (T i₂ : List (Item Θ X)) (e : Leave) : Prop := (∃ r R, s.admission = some r ∧ Path z r i₂ R e ∧ e ≠ .normal) ∨
+  ∃ j i, i₂ = j ++ i ∧ s.Admits z j ∧ ((e = .cut ∧ i <+: T) ∨ (e = .normal ∧ i = T))
+
+/-- The paths of the operands of a site, then of its preparation, then of a plan `B` that issues the requests `T` in their order. -/
+theorem operands_path {g : Sig} {z : Option Nat} {s : Site Θ X} {B : Plan Θ X} {T : List (Item Θ X)} (bound : ∀ {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave}, Path z B is R e → (e = .cut ∧ is <+: T) ∨ (e = .normal ∧ is = T)) :
+    ∀ {ws : List (Written Θ X)} {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave}, Path z (Site.operands g ws (s.admitting B)) is R e →
+      (∃ rs, Operands g z ws is rs e ∧ e ≠ .normal) ∨ ∃ i₁ i₂ rs, is = i₁ ++ i₂ ∧ Operands g z ws i₁ rs .normal ∧ After z s T i₂ e := by
   -- what comes after the operands
-  let Tail : List (Item Θ X) → Leave → Prop := fun i₂ e => (∃ r R, s.admission = some r ∧ Path z r i₂ R e ∧ e ≠ .normal) ∨
-    ∃ j i, i₂ = j ++ i ∧ s.Admits z j ∧ ((e = .cut ∧ i <+: s.after g z) ∨ (e = .normal ∧ i = s.after g z))
-  have tail : Tail [] .cut := by
+  have tail : After z s T [] .cut := by
     cases ha : s.admission with
     | none => exact .inr ⟨[], [], rfl, by unfold Site.Admits; rw [ha], .inl ⟨rfl, List.nil_prefix⟩⟩
     | some r => exact .inl ⟨r, [], ha, .cut z r, nofun⟩
-  have key : ∀ {ws : List (Written Θ X)} {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave},
-      Path z (Site.operands g ws (s.admitting (s.beyond g))) is R e →
-      (∃ rs, Operands g z ws is rs e ∧ e ≠ .normal) ∨ ∃ i₁ i₂ rs, is = i₁ ++ i₂ ∧ Operands g z ws i₁ rs .normal ∧ Tail i₂ e := by
-    intro ws
-    induction ws with
-    | nil =>
-      intro is R e hp
-      refine .inr ⟨[], is, [], rfl, .done, ?_⟩
-      replace hp : Path z (s.admitting (s.beyond g)) is R e := hp
-      have bound : ∀ {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave}, Path z (s.beyond g) is R e → (e = .cut ∧ is <+: s.after g z) ∨ (e = .normal ∧ is = s.after g z) := fun hp => by
-        cases hp with
-        | cut => exact .inl ⟨rfl, List.nil_prefix⟩
-        | seqLeft hn hp => cases hp with
-          | cut => exact .inl ⟨rfl, List.nil_prefix⟩
-          | skip => exact absurd rfl hn
-        | seqRight hp hq => cases hp with
-          | skip => exact line_path protocol_heads hq
-      unfold Site.admitting at hp
-      split at hp
-      · rename_i ha; exact .inr ⟨[], is, rfl, by unfold Site.Admits; rw [ha], bound hp⟩
-      · rename_i r ha
-        cases hp with
-        | cut => exact .inl ⟨r, [], ha, .cut z r, nofun⟩
-        | seqLeft hn hp => exact .inl ⟨r, _, ha, hp, hn⟩
-        | seqRight hp hq => exact .inr ⟨_, _, rfl, by unfold Site.Admits; rw [ha]; exact ⟨_, hp⟩, bound hq⟩
-    | cons w ws ih =>
-      intro is R e hp
+  intro ws
+  induction ws with
+  | nil =>
+    intro is R e hp
+    refine .inr ⟨[], is, [], rfl, .done, ?_⟩
+    replace hp : Path z (s.admitting B) is R e := hp
+    unfold Site.admitting at hp
+    split at hp
+    · rename_i ha; exact .inr ⟨[], is, rfl, by unfold Site.Admits; rw [ha], bound hp⟩
+    · rename_i r ha
       cases hp with
-      | cut => exact .inl ⟨[], .inside (.cut z w.eval) nofun, nofun⟩
-      | seqLeft hn hp => exact .inl ⟨[], .inside hp hn, hn⟩
-      | @seqRight _ _ _ i₁ i₂ _ _ _ hp hq =>
-        cases hr : Site.reserve g w with
-        | none =>
-          rw [hr] at hq
-          rcases ih hq with ⟨rs, h₁, h₂⟩ | ⟨j₁, j₂, rs, rfl, h₁, h₂⟩
-          · exact .inl ⟨rs, .copied hr hp h₁, h₂⟩
-          · exact .inr ⟨i₁ ++ j₁, j₂, rs, (List.append_assoc ..).symm, .copied hr hp h₁, h₂⟩
-        | some h =>
-          rw [hr] at hq
-          have hx : ∀ y os, h ≠ .ext y os := by
-            unfold Site.reserve at hr; split at hr <;> cases hr <;> nofun
-          cases hq with
-          | cut => rw [List.append_nil]; exact .inl ⟨[], .evaluated hp, nofun⟩
-          | seqLeft hn hq =>
-            rcases (op_path (x := some w.held) hx hq).2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl | rfl⟩
-            · rw [List.append_nil]; exact .inl ⟨[], .evaluated hp, nofun⟩
-            · cases ws with
-              | nil => exact .inr ⟨i₁ ++ [.head z h], [], [w], (List.append_nil _).symm, .reserved hr hp .done, tail⟩
-              | cons w' ws => exact .inl ⟨[w], .reserved hr hp (.inside (.cut z w'.eval) nofun), nofun⟩
-            · exact absurd rfl hn
-          | seqRight hp' hq =>
-            rcases (op_path (x := some w.held) hx hp').2 with ⟨-, h'⟩ | ⟨rfl, -⟩
-            · cases h'
-            · rcases ih hq with ⟨rs, h₁, h₂⟩ | ⟨j₁, j₂, rs, rfl, h₁, h₂⟩
-              · exact .inl ⟨w :: rs, .reserved hr hp h₁, h₂⟩
-              · exact .inr ⟨i₁ ++ .head z h :: j₁, j₂, w :: rs, by simp, .reserved hr hp h₁, h₂⟩
-  rcases key hp with ⟨rs, h₁, h₂⟩ | ⟨i₁, i₂, rs, rfl, h₁, ⟨r, R, ha, h₂, h₃⟩ | ⟨j, i, rfl, ha, ⟨rfl, h₂⟩ | ⟨rfl, rfl⟩⟩⟩
+      | cut => exact .inl ⟨r, [], ha, .cut z r, nofun⟩
+      | seqLeft hn hp => exact .inl ⟨r, _, ha, hp, hn⟩
+      | seqRight hp hq => exact .inr ⟨_, _, rfl, by unfold Site.Admits; rw [ha]; exact ⟨_, hp⟩, bound hq⟩
+  | cons w ws ih =>
+    intro is R e hp
+    cases hp with
+    | cut => exact .inl ⟨[], .inside (.cut z w.eval) nofun, nofun⟩
+    | seqLeft hn hp => exact .inl ⟨[], .inside hp hn, hn⟩
+    | @seqRight _ _ _ i₁ i₂ _ _ _ hp hq =>
+      cases hr : Site.reserve g w with
+      | none =>
+        rw [hr] at hq
+        rcases ih hq with ⟨rs, h₁, h₂⟩ | ⟨j₁, j₂, rs, rfl, h₁, h₂⟩
+        · exact .inl ⟨rs, .copied hr hp h₁, h₂⟩
+        · exact .inr ⟨i₁ ++ j₁, j₂, rs, (List.append_assoc ..).symm, .copied hr hp h₁, h₂⟩
+      | some h =>
+        rw [hr] at hq
+        have hx : ∀ y os, h ≠ .ext y os := by
+          unfold Site.reserve at hr; split at hr <;> cases hr <;> nofun
+        cases hq with
+        | cut => rw [List.append_nil]; exact .inl ⟨[], .evaluated hp, nofun⟩
+        | seqLeft hn hq =>
+          rcases (op_path (x := some w.held) hx hq).2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl | rfl⟩
+          · rw [List.append_nil]; exact .inl ⟨[], .evaluated hp, nofun⟩
+          · cases ws with
+            | nil => exact .inr ⟨i₁ ++ [.head z h], [], [w], (List.append_nil _).symm, .reserved hr hp .done, tail⟩
+            | cons w' ws => exact .inl ⟨[w], .reserved hr hp (.inside (.cut z w'.eval) nofun), nofun⟩
+          · exact absurd rfl hn
+        | seqRight hp' hq =>
+          rcases (op_path (x := some w.held) hx hp').2 with ⟨-, h'⟩ | ⟨rfl, -⟩
+          · cases h'
+          · rcases ih hq with ⟨rs, h₁, h₂⟩ | ⟨j₁, j₂, rs, rfl, h₁, h₂⟩
+            · exact .inl ⟨w :: rs, .reserved hr hp h₁, h₂⟩
+            · exact .inr ⟨i₁ ++ .head z h :: j₁, j₂, w :: rs, by simp, .reserved hr hp h₁, h₂⟩
+
+/-- The paths of the elaboration of a site are those of its order (B4.4.1–3). -/
+theorem site_path {g : Sig} {z : Option Nat} {s : Site Θ X} {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave}
+    (hp : Path z (s.plan g) is R e) : ∃ o, SiteOrder g z s is o e := by
+  have bound : ∀ {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave}, Path z (s.beyond g) is R e → (e = .cut ∧ is <+: s.after g z) ∨ (e = .normal ∧ is = s.after g z) := fun hp => by
+    cases hp with
+    | cut => exact .inl ⟨rfl, List.nil_prefix⟩
+    | seqLeft hn hp => cases hp with
+      | cut => exact .inl ⟨rfl, List.nil_prefix⟩
+      | skip => exact absurd rfl hn
+    | seqRight hp hq => cases hp with
+      | skip => exact line_path protocol_heads hq
+  rcases operands_path bound hp with ⟨rs, h₁, h₂⟩ | ⟨i₁, i₂, rs, rfl, h₁, ⟨r, R, ha, h₂, h₃⟩ | ⟨j, i, rfl, ha, ⟨rfl, h₂⟩ | ⟨rfl, rfl⟩⟩⟩
   · exact ⟨none, .before h₁ h₂⟩
   · exact ⟨none, .admitting h₁ ha h₂ h₃⟩
   · exact ⟨some i, .beyond h₁ ha h₂⟩
@@ -723,6 +728,122 @@ theorem site_order {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m
   obtain ⟨i₁, i₂, R, e, h₁, h₂, h₃⟩ := hp
   obtain ⟨o, h₁⟩ := site_path h₁
   exact ⟨i₁, i₂, o, e, h₂, h₁, fun he => by subst he; exact KPath.cut_iff.1 h₃⟩
+
+/-! ## The order of a launch (B7.3; B7.4) -/
+
+/-- The requests of a launch from its boundary on (B7.3): the ends of the reservations to replace, the acquisitions, the single creation, then the ends of the kept witnesses. -/
+def Launch.after (g : Sig) (z : Option Nat) (L : Launch Θ X) : List (Item Θ X) := (L.protocol g).map (fun h => .head z h.1) ++ .launch z (L.call g) :: (L.witnesses g).map fun h => .head z h.1
+
+/-- **`LaunchOrder g z L is o e`**: an occurrence of the launch `L` can issue the requests `is`, after which it is left by `e`, or cut (B7.3; B7.4). Either it is before `CommitBegin` (`o = none`), and these requests are those of its operands in the textual order, the receiver first, each one followed by its reservation, then those of the admission; or it is committed
+(`o = some i`), all this has completed, and `i`, what it has issued since, is a prefix of the phases. `CommitBegin` is this point of the sequence: it is there even if no reservation is replaced. This relation does not mention the elaboration. -/
+inductive LaunchOrder (g : Sig) (z : Option Nat) (L : Launch Θ X) : List (Item Θ X) → Option (List (Item Θ X)) → Leave → Prop where
+  | before {is : List (Item Θ X)} {rs : List (Written Θ X)} {e : Leave} : Operands g z L.site.args is rs e → e ≠ .normal → LaunchOrder g z L is none e
+  | admitting {is j : List (Item Θ X)} {rs : List (Written Θ X)} {p : Plan Θ X} {R : List (Action Θ X)} {e : Leave} : Operands g z L.site.args is rs .normal → L.site.admission = some p → Path z p j R e → e ≠ .normal →
+      LaunchOrder g z L (is ++ j) none e
+  | committed {is j i : List (Item Θ X)} {rs : List (Written Θ X)} : Operands g z L.site.args is rs .normal → L.site.Admits z j → i <+: L.after g z → LaunchOrder g z L (is ++ (j ++ i)) (some i) .cut
+  | complete {is j : List (Item Θ X)} {rs : List (Written Θ X)} : Operands g z L.site.args is rs .normal → L.site.Admits z j → LaunchOrder g z L (is ++ (j ++ L.after g z)) (some (L.after g z)) .normal
+
+private theorem line_then {z : Option Nat} {C : Plan Θ X} {T : List (Item Θ X)} (bound : ∀ {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave}, Path z C is R e → (e = .cut ∧ is <+: T) ∨ (e = .normal ∧ is = T)) :
+    ∀ {l : List (Head Θ X × Option Nat)} {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave}, (∀ h ∈ l, ∀ y os, h.1 ≠ .ext y os) → Path z (Site.line l C) is R e →
+      (e = .cut ∧ is <+: l.map (fun h => .head z h.1) ++ T) ∨ (e = .normal ∧ is = l.map (fun h => .head z h.1) ++ T)
+  | [], is, R, e, _, hp => bound hp
+  | h :: l, is, R, e, hx, hp => by
+    have hx₁ := hx h List.mem_cons_self
+    have hx₂ := fun h' hm => hx h' (List.mem_cons_of_mem _ hm)
+    cases hp with
+    | cut => exact .inl ⟨rfl, List.nil_prefix⟩
+    | seqLeft hn hp =>
+      rcases (op_path (x := h.2) hx₁ hp).2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl | rfl⟩
+      · exact .inl ⟨rfl, List.nil_prefix⟩
+      · exact .inl ⟨rfl, by simp⟩
+      · exact absurd rfl hn
+    | seqRight hp hq =>
+      rcases (op_path (x := h.2) hx₁ hp).2 with ⟨-, h'⟩ | ⟨rfl, -⟩
+      · cases h'
+      · rcases line_then bound hx₂ hq with ⟨rfl, hi⟩ | ⟨rfl, rfl⟩
+        · exact .inl ⟨rfl, by simpa using hi⟩
+        · exact .inr ⟨rfl, by simp⟩
+
+/-- The heads that a launch issues after its boundary are ends and acquisitions only (B7.3): no observation, no user operation. -/
+theorem launch_heads {g : Sig} {L : Launch Θ X} : ∀ h ∈ L.protocol g ++ L.witnesses g, (∃ x, h.1 = .release (.var x)) ∨ ∃ o m, h.1 = .derive o m := by
+  intro h hm
+  simp only [Launch.protocol, Launch.witnesses, List.mem_append, List.mem_map] at hm
+  rcases hm with (⟨w, -, rfl⟩ | ⟨w, -, rfl⟩ | ⟨w, -, rfl⟩) | ⟨w, -, rfl⟩
+  · exact .inl ⟨_, rfl⟩
+  · exact .inr ⟨_, _, rfl⟩
+  · exact .inr ⟨_, _, rfl⟩
+  · exact .inl ⟨_, rfl⟩
+
+private theorem launch_no_ext {g : Sig} {L : Launch Θ X} {l : List (Head Θ X × Option Nat)} (hl : ∀ h ∈ l, h ∈ L.protocol g ++ L.witnesses g) : ∀ h ∈ l, ∀ y os, h.1 ≠ .ext y os := fun h hm y os => by
+  rcases launch_heads h (hl h hm) with ⟨x, e⟩ | ⟨o, m, e⟩ <;> rw [e] <;> nofun
+
+/-- The paths of the elaboration of a launch are those of its order. -/
+theorem launch_path {g : Sig} {z : Option Nat} {L : Launch Θ X} {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave} (hp : Path z (L.plan g) is R e) : ∃ o, LaunchOrder g z L is o e := by
+  have last : ∀ {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave}, Path z (.seq (.launch (L.call g) (some L.task)) (Site.line (L.witnesses g) .skip)) is R e →
+      (e = .cut ∧ is <+: .launch z (L.call g) :: (L.witnesses g).map fun h => .head z h.1) ∨ (e = .normal ∧ is = .launch z (L.call g) :: (L.witnesses g).map fun h => .head z h.1) := fun hp => by
+    have skip : ∀ {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave}, Path z (.skip : Plan Θ X) is R e → (e = .cut ∧ is <+: []) ∨ (e = .normal ∧ is = []) := fun hp => by
+      cases hp with
+      | cut => exact .inl ⟨rfl, List.nil_prefix⟩
+      | skip => exact .inr ⟨rfl, rfl⟩
+    cases hp with
+    | cut => exact .inl ⟨rfl, List.nil_prefix⟩
+    | seqLeft hn hp => cases hp with
+      | cut => exact .inl ⟨rfl, List.nil_prefix⟩
+      | launch => exact absurd rfl hn
+    | seqRight hp hq => cases hp with
+      | launch =>
+        rcases line_then skip (launch_no_ext fun h hm => List.mem_append_right _ hm) hq with ⟨rfl, h⟩ | ⟨rfl, rfl⟩
+        · exact .inl ⟨rfl, by simpa using h⟩
+        · exact .inr ⟨rfl, by simp⟩
+  have bound : ∀ {is : List (Item Θ X)} {R : List (Action Θ X)} {e : Leave}, Path z (L.beyond g) is R e → (e = .cut ∧ is <+: L.after g z) ∨ (e = .normal ∧ is = L.after g z) := fun hp => by
+    cases hp with
+    | cut => exact .inl ⟨rfl, List.nil_prefix⟩
+    | seqLeft hn hp => cases hp with
+      | cut => exact .inl ⟨rfl, List.nil_prefix⟩
+      | skip => exact absurd rfl hn
+    | seqRight hp hq => cases hp with
+      | skip => exact line_then last (launch_no_ext fun h hm => List.mem_append_left _ hm) hq
+  rcases operands_path bound hp with ⟨rs, h₁, h₂⟩ | ⟨i₁, i₂, rs, rfl, h₁, ⟨r, R, ha, h₂, h₃⟩ | ⟨j, i, rfl, ha, ⟨rfl, h₂⟩ | ⟨rfl, rfl⟩⟩⟩
+  · exact ⟨none, .before h₁ h₂⟩
+  · exact ⟨none, .admitting h₁ ha h₂ h₃⟩
+  · exact ⟨some i, .committed h₁ ha h₂⟩
+  · exact ⟨some _, .complete h₁ ha⟩
+
+/-- **The order of each occurrence of a launch** (B7.3; B7.4; B1.5), on every prefix of every execution, whatever the other contexts do, from any point where an activation starts to evaluate it, as long as this activation is not left: the requests that it performs, with the one at its head whatever its class, a request that is refused included, are those of the launch in its order,
+followed by those of what comes after it, if the launch is complete or if an operand or the admission has left it. -/
+theorem launch_order {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {c n : Nat} {g : Sig} {L : Launch Θ X} {h : List (Config (Ctl Θ X) × Act Θ X)} {σ : Config (Ctl Θ X)} {st : RunState (Ctl Θ X)} {q : Ctl Θ X} (hr : Run (Step P E m) (.running σ) h st)
+    (hσ : ControlLive σ) (hq : σ.Q c = some q) (hu : q.phase.User) (hc : q.cur = .run (L.plan g)) (hn : q.depth = n) (hw : StaysIn n c h) :
+    ∃ i₁ i₂ o e, itemsAt n c h ++ pendingAt n c st = i₁ ++ i₂ ∧ LaunchOrder g (siteOf q.kont) L i₁ o e ∧ (e = .cut → i₂ = []) := by
+  have ha := AllowsAt.pending (n := n) P c st fun h0 σ' q' he hq' => run_user hE h0 hr hσ hq hu hw σ' q' he hq'
+  have hp := (PathIn.user hu hn).1 (run_in hE hr hσ hq (.inl hu) hw ha.2)
+  rw [hc] at hp
+  obtain ⟨i₁, i₂, R, e, h₁, h₂, h₃⟩ := hp
+  obtain ⟨o, h₁⟩ := launch_path h₁
+  exact ⟨i₁, i₂, o, e, h₂, h₁, fun he => by subst he; exact KPath.cut_iff.1 h₃⟩
+
+/-- **What a launch issues once it is committed** (B7.3; B7.4), in a prefix `i` of its phases: at most one creation, C4 or C5; before it, ends and acquisitions only; after it, the ends of the kept witnesses only. There is no observation of a cancellation, nor any user operation, between `CommitBegin` and the last of them. -/
+theorem launch_once {g : Sig} {z : Option Nat} {L : Launch Θ X} {i : List (Item Θ X)} (h : i <+: L.after g z) :
+    (∀ x ∈ i, (∃ y, x = .head z (.release (.var y))) ∨ (∃ o m, x = .head z (.derive o m)) ∨ x = .launch z (L.call g)) ∧ (i.filter fun x => match x with | .launch _ _ => true | _ => false).length ≤ 1 := by
+  have heads : ∀ {l : List (Head Θ X × Option Nat)}, (∀ h ∈ l, h ∈ L.protocol g ++ L.witnesses g) → ∀ x ∈ l.map (fun h => Item.head z h.1), (∃ y, x = .head z (.release (.var y))) ∨ ∃ o m, x = .head z (.derive o m) := fun hl x hx => by
+    obtain ⟨h, hm, rfl⟩ := List.mem_map.1 hx
+    rcases launch_heads h (hl h hm) with ⟨y, e⟩ | ⟨o, m, e⟩
+    · exact .inl ⟨y, by rw [e]⟩
+    · exact .inr ⟨o, m, by rw [e]⟩
+  constructor
+  · intro x hx
+    have hx := h.subset hx
+    unfold Launch.after at hx
+    rcases List.mem_append.1 hx with hx | hx
+    · exact (heads (fun h hm => List.mem_append_left _ hm) x hx).imp_right .inl
+    · rcases List.mem_cons.1 hx with rfl | hx
+      · exact .inr (.inr rfl)
+      · exact (heads (fun h hm => List.mem_append_right _ hm) x hx).imp_right .inl
+  · refine Nat.le_trans (h.sublist.filter _).length_le ?_
+    have none : ∀ {l : List (Item Θ X)}, (∀ x ∈ l, ∃ s h, x = .head s h) → l.filter (fun x => match x with | .launch _ _ => true | _ => false) = [] := fun hl =>
+      List.filter_eq_nil_iff.2 fun x hx => by obtain ⟨s, h, rfl⟩ := hl x hx; simp
+    unfold Launch.after
+    rw [List.filter_append, List.filter_cons, none (fun x hx => by obtain ⟨h, -, rfl⟩ := List.mem_map.1 hx; exact ⟨_, _, rfl⟩), none (fun x hx => by obtain ⟨h, -, rfl⟩ := List.mem_map.1 hx; exact ⟨_, _, rfl⟩)]
+    simp
 
 /-- **All the ends of the second phase come before all the acquisitions of the third one** (B4.4.2, DS-B4-2): in what a site issues from
 its boundary on, an acquisition is after each designated end of a reservation. -/

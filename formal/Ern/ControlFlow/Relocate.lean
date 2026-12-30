@@ -334,7 +334,7 @@ theorem Launch.plan_rebase {L : Launch Θ X} : (L.plan g).rebase a p = (L.rebase
   have h₁ : ∀ w : Written Θ X, (L.yielded g w).rebase a p = (L.rebase a p).yielded g (w.rebase a p) := fun w => by
     unfold Launch.yielded
     rw [show Site.modeOf g (w.rebase a p) = Site.modeOf g w from rfl]
-    split <;> first | rfl | (show (if w.param ∈ L.kept then _ else _ : Opd).rebase a p = if w.param ∈ L.kept then _ else _; split <;> rfl)
+    split <;> first | rfl | (show (if w.param ∈ L.kept then _ else _ : Opd).rebase a p = if w.param ∈ L.kept then _ else _; split <;> rfl) | (show (if w.param ∈ L.direct then _ else _ : Opd).rebase a p = if w.param ∈ L.direct then _ else _; split <;> rfl)
   have hcall : (L.call g).rebase a p = (L.rebase a p).call g := by
     unfold Launch.call Call.rebase Launch.rebase Site.rebase
     simp only [List.map_map]
@@ -370,10 +370,12 @@ theorem Launch.sealed_rebase {L : Launch Θ X} : (L.sealed g).rebase a p = (L.re
   rw [protocolRegion_rebase, ← Site.early_rebase, ← Launch.plan_rebase]; rfl
 
 theorem Launch.Formed.rebase {L : Launch Θ X} (h : L.Formed g) : (L.rebase a p).Formed g := by
-  obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇⟩ := h
-  refine ⟨h₁.rebase, by show (L.site.dest.map _) = none; rw [h₂]; rfl, h₃, h₄, h₅, fun i hi => ?_, by show L.task ∉ (L.site.rebase a p).internal; rw [Site.internal_rebase]; exact h₇⟩
-  obtain ⟨w, hw, h⟩ := h₆ i hi
-  exact ⟨w.rebase a p, List.mem_map.2 ⟨w, hw, rfl⟩, h⟩
+  obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₈, h₇⟩ := h
+  refine ⟨h₁.rebase, by show (L.site.dest.map _) = none; rw [h₂]; rfl, h₃, h₄, h₅, fun i hi => ?_, fun i hi => ?_, by show L.task ∉ (L.site.rebase a p).internal; rw [Site.internal_rebase]; exact h₇⟩
+  · obtain ⟨w, hw, h⟩ := h₆ i hi
+    exact ⟨w.rebase a p, List.mem_map.2 ⟨w, hw, rfl⟩, h⟩
+  · obtain ⟨w, hw, h⟩ := h₈ i hi
+    exact ⟨w.rebase a p, List.mem_map.2 ⟨w, hw, rfl⟩, h⟩
 
 /-! ## Literals -/
 

@@ -519,6 +519,18 @@ private theorem joined_roots : ∀ (l : List UnitShape) (m : Nat), (∀ s ∈ l,
     rw [h₁, h₂, ih, List.length_cons, List.range_succ_eq_map]
     simp [Function.comp_def]
 
+/-- The `k`-th root element of the frame is the first one of its `k`-th place (B4.5.1; S1 §72). -/
+theorem Func.frame_roots {F : Func Θ X} (hF : F.Formed) (n : Nat) {k : Nat} (hkl : k < F.parts.length) : (rootIdx (F.frame.at n).toShape)[k]? = some (F.place k) := by
+  have e : rootIdx (F.frame.at n).toShape = (List.range F.parts.length).map F.place := by
+    unfold Func.place
+    rw [← joined_roots F.parts 0 hF.2.2.2.1]
+    unfold rootIdx
+    rw [show (F.frame.at n).toShape.length = (Func.joined 0 F.parts).length by simp [LocalShape.toShape, UnitShape.at, Func.frame]]
+    refine List.filter_congr fun i _ => ?_
+    simp only [UnitShape.at, LocalShape.toShape, List.getElem?_map, Func.frame]
+    cases (Func.joined 0 F.parts)[i]? <;> simp
+  rw [e, List.getElem?_map, List.getElem?_range hkl]; rfl
+
 /-- **The frame of an activation** (B4.5.1): the `k`-th place of the schema is a root place of the new frame, with the `k`-th new root authority on all of
 its leaves, which are `Uninit`; it is a plain place, and no authority derives from its root authority. -/
 theorem frame_placed {F : Func Θ X} (hF : F.Formed) {S : SC} (hk : KInvCA S) {c : Nat} {ps : List Nat} (h : EnterPreC S c ps (F.frame.at S.P.length))
@@ -535,16 +547,7 @@ theorem frame_placed {F : Func Θ X} (hF : F.Formed) {S : SC} (hk : KInvCA S) {c
       (fun _ _ h => h.elim) hk (op := .enter ps (F.frame.at S.P.length)) (c := c) nofun (.ok h)
     exact this.1.1.2
   have hlen : (F.frame.at S.P.length).length = F.frame.length := by simp [UnitShape.at]
-  have hroots : (rootIdx (F.frame.at S.P.length).toShape)[k]? = some (F.place k) := by
-    have e : rootIdx (F.frame.at S.P.length).toShape = (List.range F.parts.length).map F.place := by
-      unfold Func.place
-      rw [← joined_roots F.parts 0 hF.2.2.2.1]
-      unfold rootIdx
-      rw [show (F.frame.at S.P.length).toShape.length = (Func.joined 0 F.parts).length by simp [LocalShape.toShape, UnitShape.at, Func.frame]]
-      refine List.filter_congr fun i _ => ?_
-      simp only [UnitShape.at, LocalShape.toShape, List.getElem?_map, Func.frame]
-      cases (Func.joined 0 F.parts)[i]? <;> simp
-    rw [e, List.getElem?_map, List.getElem?_range hkl]; rfl
+  have hroots := Func.frame_roots hF S.P.length hkl
   have hA : (enterEffC S c ps (F.frame.at S.P.length)).A[S.A.length + k]? =
       some ⟨.modify, none, footprint (enterP (S.view c) (F.frame.at S.P.length)) (S.P.length + F.place k), .frame S.nF, true⟩ := by
     have hlt : S.A.length + k < (enterEffC S c ps (F.frame.at S.P.length)).A.length := by
