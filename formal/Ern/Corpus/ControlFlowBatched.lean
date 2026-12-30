@@ -1,5 +1,5 @@
 import Ern.Corpus.ControlFlowUsages
-import Ern.Corpus.ControlFlowHeard
+import Ern.Corpus.ControlFlowCharted
 
 /-!
 # Control flow corpus: a batch of three tasks (test module)

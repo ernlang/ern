@@ -1,6 +1,6 @@
 import Ern.Corpus.ControlFlowManned
 import Ern.Corpus.ControlFlowScenes
-import Ern.Corpus.ControlFlowSchedules
+import Ern.Corpus.ControlFlowCharted
 
 /-!
 # Control flow corpus: a task that writes through a `Modify` access (test module)
@@ -16,7 +16,7 @@ This is a test module: no model module imports it.
 
 namespace Ern.Corpus.ControlFlow.Launched
 
-open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Ern.Corpus.ControlFlow.Points Ern.Corpus.ControlFlow.Paths Ern.Corpus.ControlFlow.Roles
+open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Ern.Corpus.ControlFlow.Points Ern.Corpus.ControlFlow.Paths Ern.Corpus.ControlFlow.Roles Ern.Corpus.ControlFlow.Events
 
 /-! ## The public contract -/
 
@@ -111,15 +111,13 @@ theorem launch_grounded : program.Grounded :=
 /-! ## Two executions -/
 
 /-- The entry writes `z` while the task has done nothing yet; it waits for its end, and reads 7. -/
-theorem launch_runs (m : Mach) : Strolled program m [(0, .did (.enter [] 2)), (0, .did (.write 0 0 [5])), (0, .did (.derive 0 0 .observe)), (0, .did (.release 2)), (0, .did (.derive 0 0 .modify)), (0, .launch 1 [3] []), (0, .did (.write 1 1 [3])),
+theorem launch_runs (m : Mach) : Realized (reference _) program m [(0, .did (.enter [] 2)), (0, .did (.write 0 0 [5])), (0, .did (.derive 0 0 .observe)), (0, .did (.release 2)), (0, .did (.derive 0 0 .modify)), (0, .launch 1 [3] []), (0, .did (.write 1 1 [3])),
       (1, .did (.write 4 2 [0])), (1, .did (.write 3 0 [7])), (1, .finish), (0, .join 1), (0, .did (.read 0 0)), (0, .did .exit)] fun σ => standing σ = some (.completed, [0], 0) ∧ seenAt σ 41 = some (.data [7]) := by
-  refine strolled [(0, 26), (1, 9), (0, 5)] ?_
-  decide +kernel
+  refine charted program_formed [(0, 26, 0), (1, 9, 0), (0, 5, 0)] ?_ ?_ <;> decide +kernel
 
 /-- The task has ended before its creator goes on. -/
-theorem launch_overtaken (m : Mach) : Strolled program m [(0, .did (.enter [] 2)), (0, .did (.write 0 0 [5])), (0, .did (.derive 0 0 .observe)), (0, .did (.release 2)), (0, .did (.derive 0 0 .modify)), (0, .launch 1 [3] []),
+theorem launch_overtaken (m : Mach) : Realized (reference _) program m [(0, .did (.enter [] 2)), (0, .did (.write 0 0 [5])), (0, .did (.derive 0 0 .observe)), (0, .did (.release 2)), (0, .did (.derive 0 0 .modify)), (0, .launch 1 [3] []),
       (1, .did (.write 4 2 [0])), (1, .did (.write 3 0 [7])), (1, .finish), (0, .did (.write 1 1 [3])), (0, .join 1), (0, .did (.read 0 0)), (0, .did .exit)] fun σ => standing σ = some (.completed, [0], 0) ∧ seenAt σ 41 = some (.data [7]) := by
-  refine strolled [(0, 23), (1, 9), (0, 8)] ?_
-  decide +kernel
+  refine charted program_formed [(0, 23, 0), (1, 9, 0), (0, 8, 0)] ?_ ?_ <;> decide +kernel
 
 end Ern.Corpus.ControlFlow.Launched

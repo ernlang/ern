@@ -17,7 +17,7 @@ This is a test module: no model module imports it.
 
 namespace Ern.Corpus.ControlFlow.Loaned
 
-open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Ern.Corpus.ControlFlow.Points Ern.Corpus.ControlFlow.Paths Ern.Corpus.ControlFlow.Roles
+open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Ern.Corpus.ControlFlow.Points Ern.Corpus.ControlFlow.Paths Ern.Corpus.ControlFlow.Roles Ern.Corpus.ControlFlow.Events
 
 /-! ## The public contract -/
 
@@ -115,25 +115,22 @@ theorem loan_grounded {n : Nat} (hn : Tried n) : (program n).Grounded := by
 /-! ## Executions -/
 
 /-- The entry writes `w` while the task has done nothing yet; it waits for its end, ends `d`, and reads what the task has received. -/
-theorem loan_runs (m : Mach) : Strolled (program 7) m [(0, .did (.enter [] 3)), (0, .did (.write 0 0 [5])), (0, .did (.write 1 1 [7])), (0, .did (.derive 0 0 .modify)), (0, .did (.derive 3 0 .observe)), (0, .did (.derive 1 1 .observe)), (0, .did (.release 4)), (0, .did (.release 5)),
+theorem loan_runs (m : Mach) : Realized (reference _) (program 7) m [(0, .did (.enter [] 3)), (0, .did (.write 0 0 [5])), (0, .did (.write 1 1 [7])), (0, .did (.derive 0 0 .modify)), (0, .did (.derive 3 0 .observe)), (0, .did (.derive 1 1 .observe)), (0, .did (.release 4)), (0, .did (.release 5)),
       (0, .did (.derive 3 0 .modify)), (0, .did (.derive 1 1 .modify)), (0, .launch 1 [6] [(7, 1)]), (0, .did (.release 7)), (0, .did (.write 2 2 [3])), (1, .did (.write 8 3 [0])), (1, .did (.read 9 4)), (1, .did (.write 6 0 [7])), (1, .finish), (0, .join 1),
       (0, .did (.release 3)), (0, .did (.read 0 0)), (0, .did .exit)] fun σ => standing σ = some (.completed, [0], 0) ∧ seenAt σ 41 = some (.data [7]) := by
-  refine strolled [(0, 46), (1, 12), (0, 8)] ?_
-  decide +kernel
+  refine charted (program_formed _) [(0, 46, 0), (1, 12, 0), (0, 8, 0)] ?_ ?_ <;> decide +kernel
 
 /-- The task has ended before its creator goes on. -/
-theorem loan_overtaken (m : Mach) : Strolled (program 7) m [(0, .did (.enter [] 3)), (0, .did (.write 0 0 [5])), (0, .did (.write 1 1 [7])), (0, .did (.derive 0 0 .modify)), (0, .did (.derive 3 0 .observe)), (0, .did (.derive 1 1 .observe)), (0, .did (.release 4)), (0, .did (.release 5)),
+theorem loan_overtaken (m : Mach) : Realized (reference _) (program 7) m [(0, .did (.enter [] 3)), (0, .did (.write 0 0 [5])), (0, .did (.write 1 1 [7])), (0, .did (.derive 0 0 .modify)), (0, .did (.derive 3 0 .observe)), (0, .did (.derive 1 1 .observe)), (0, .did (.release 4)), (0, .did (.release 5)),
       (0, .did (.derive 3 0 .modify)), (0, .did (.derive 1 1 .modify)), (0, .launch 1 [6] [(7, 1)]), (0, .did (.release 7)), (1, .did (.write 8 3 [0])), (1, .did (.read 9 4)), (1, .did (.write 6 0 [7])), (1, .finish), (0, .did (.write 2 2 [3])), (0, .join 1),
       (0, .did (.release 3)), (0, .did (.read 0 0)), (0, .did .exit)] fun σ => standing σ = some (.completed, [0], 0) ∧ seenAt σ 41 = some (.data [7]) := by
-  refine strolled [(0, 40), (1, 12), (0, 14)] ?_
-  decide +kernel
+  refine charted (program_formed _) [(0, 40, 0), (1, 12, 0), (0, 14, 0)] ?_ ?_ <;> decide +kernel
 
 /-- With another content, the same contract gives another result. -/
-theorem loan_other (m : Mach) : Strolled (program 9) m [(0, .did (.enter [] 3)), (0, .did (.write 0 0 [5])), (0, .did (.write 1 1 [9])), (0, .did (.derive 0 0 .modify)), (0, .did (.derive 3 0 .observe)), (0, .did (.derive 1 1 .observe)), (0, .did (.release 4)), (0, .did (.release 5)),
+theorem loan_other (m : Mach) : Realized (reference _) (program 9) m [(0, .did (.enter [] 3)), (0, .did (.write 0 0 [5])), (0, .did (.write 1 1 [9])), (0, .did (.derive 0 0 .modify)), (0, .did (.derive 3 0 .observe)), (0, .did (.derive 1 1 .observe)), (0, .did (.release 4)), (0, .did (.release 5)),
       (0, .did (.derive 3 0 .modify)), (0, .did (.derive 1 1 .modify)), (0, .launch 1 [6] [(7, 1)]), (0, .did (.release 7)), (0, .did (.write 2 2 [3])), (1, .did (.write 8 3 [0])), (1, .did (.read 9 4)), (1, .did (.write 6 0 [9])), (1, .finish), (0, .join 1),
       (0, .did (.release 3)), (0, .did (.read 0 0)), (0, .did .exit)] fun σ => standing σ = some (.completed, [0], 0) ∧ seenAt σ 41 = some (.data [9]) := by
-  refine strolled [(0, 46), (1, 12), (0, 8)] ?_
-  decide +kernel
+  refine charted (program_formed _) [(0, 46, 0), (1, 12, 0), (0, 8, 0)] ?_ ?_ <;> decide +kernel
 
 /-- **The witness of `z` is that of the rule R2** (B7.3; B7.6): where the operands are resolved, the created context will not reach `z`. -/
 theorem loan_ruled (m : Mach) : Strolled (program 7) m [(0, .did (.enter [] 3)), (0, .did (.write 0 0 [5])), (0, .did (.write 1 1 [7])), (0, .did (.derive 0 0 .modify)), (0, .did (.derive 3 0 .observe)), (0, .did (.derive 1 1 .observe))] fun σ => launching.Ruled work.sig σ.st.S [1] [] [[0]] fun i => if i = 1 then some 1 else none := by
@@ -216,20 +213,18 @@ theorem crossed_grounded : crossed.Grounded :=
   front_grounded (names := names₂) (fun _ => rfl) (by decide) (n := 4) (m := 4) ⟨fun _ h => h, fun _ h => h⟩ (by decide) (by decide)
 
 /-- The neighbour acts before the C5 that moves the content. -/
-theorem crossed_before (m : Mach) : Strolled crossed m [(0, .did (.enter [] 4)), (0, .did (.write 0 0 [5])), (0, .did (.write 1 1 [7])), (0, .did (.write 3 3 [2])), (0, .did (.derive 0 0 .modify)), (0, .did (.derive 3 3 .observe)), (0, .did (.release 5)), (0, .did (.derive 3 3 .modify)), (0, .launch 1 [6] []),
+theorem crossed_before (m : Mach) : Realized (reference _) crossed m [(0, .did (.enter [] 4)), (0, .did (.write 0 0 [5])), (0, .did (.write 1 1 [7])), (0, .did (.write 3 3 [2])), (0, .did (.derive 0 0 .modify)), (0, .did (.derive 3 3 .observe)), (0, .did (.release 5)), (0, .did (.derive 3 3 .modify)), (0, .launch 1 [6] []),
       (1, .did (.write 7 4 [0])), (1, .did (.write 6 3 [7])), (1, .finish), (0, .did (.derive 4 0 .observe)), (0, .did (.derive 1 1 .observe)), (0, .did (.release 8)), (0, .did (.release 9)), (0, .did (.derive 4 0 .modify)), (0, .did (.derive 1 1 .modify)),
       (0, .launch 2 [10] [(11, 1)]), (0, .did (.release 11)), (0, .did (.write 2 2 [3])), (2, .did (.write 12 5 [0])), (2, .did (.read 13 6)), (2, .did (.write 10 0 [7])), (2, .finish), (0, .join 2), (0, .did (.release 4)), (0, .did (.read 0 0)), (0, .join 1),
       (0, .did .exit)] fun σ => standing σ = some (.completed, [0], 0) ∧ seenAt σ 41 = some (.data [7]) := by
-  refine strolled [(0, 29), (1, 9), (0, 38), (2, 12), (0, 11)] ?_
-  decide +kernel
+  refine charted crossed_formed [(0, 29, 0), (1, 9, 0), (0, 38, 0), (2, 12, 0), (0, 11, 0)] ?_ ?_ <;> decide +kernel
 
 /-- It acts after the C5, and after the read of the content that has moved. -/
-theorem crossed_after (m : Mach) : Strolled crossed m [(0, .did (.enter [] 4)), (0, .did (.write 0 0 [5])), (0, .did (.write 1 1 [7])), (0, .did (.write 3 3 [2])), (0, .did (.derive 0 0 .modify)), (0, .did (.derive 3 3 .observe)), (0, .did (.release 5)), (0, .did (.derive 3 3 .modify)), (0, .launch 1 [6] []),
+theorem crossed_after (m : Mach) : Realized (reference _) crossed m [(0, .did (.enter [] 4)), (0, .did (.write 0 0 [5])), (0, .did (.write 1 1 [7])), (0, .did (.write 3 3 [2])), (0, .did (.derive 0 0 .modify)), (0, .did (.derive 3 3 .observe)), (0, .did (.release 5)), (0, .did (.derive 3 3 .modify)), (0, .launch 1 [6] []),
       (0, .did (.derive 4 0 .observe)), (0, .did (.derive 1 1 .observe)), (0, .did (.release 8)), (0, .did (.release 9)), (0, .did (.derive 4 0 .modify)), (0, .did (.derive 1 1 .modify)), (0, .launch 2 [10] [(11, 1)]), (0, .did (.release 11)),
       (0, .did (.write 2 2 [3])), (2, .did (.write 12 5 [0])), (2, .did (.read 13 6)), (2, .did (.write 10 0 [7])), (2, .finish), (1, .did (.write 7 4 [0])), (1, .did (.write 6 3 [7])), (1, .finish), (0, .join 2), (0, .did (.release 4)), (0, .did (.read 0 0)),
       (0, .join 1), (0, .did .exit)] fun σ => standing σ = some (.completed, [0], 0) ∧ seenAt σ 41 = some (.data [7]) := by
-  refine strolled [(0, 67), (2, 12), (1, 9), (0, 11)] ?_
-  decide +kernel
+  refine charted crossed_formed [(0, 67, 0), (2, 12, 0), (1, 9, 0), (0, 11, 0)] ?_ ?_ <;> decide +kernel
 
 /-! ### The control: a tolerance that admits the loss of a content alone -/
 

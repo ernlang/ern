@@ -260,6 +260,7 @@ import Ern.Corpus.ControlFlowCaptures
 import Ern.Corpus.ControlFlowCarried
 import Ern.Corpus.ControlFlowCases
 import Ern.Corpus.ControlFlowCeded
+import Ern.Corpus.ControlFlowCharted
 import Ern.Corpus.ControlFlowChosen
 import Ern.Corpus.ControlFlowClauses
 import Ern.Corpus.ControlFlowCleared
@@ -269,6 +270,7 @@ import Ern.Corpus.ControlFlowClosing
 import Ern.Corpus.ControlFlowCommitted
 import Ern.Corpus.ControlFlowCommon
 import Ern.Corpus.ControlFlowComplete
+import Ern.Corpus.ControlFlowConforming
 import Ern.Corpus.ControlFlowConservative
 import Ern.Corpus.ControlFlowContent
 import Ern.Corpus.ControlFlowContracted
@@ -349,6 +351,7 @@ import Ern.Corpus.ControlFlowOperands
 import Ern.Corpus.ControlFlowOrigins
 import Ern.Corpus.ControlFlowOverlay
 import Ern.Corpus.ControlFlowOwners
+import Ern.Corpus.ControlFlowPairs
 import Ern.Corpus.ControlFlowPaths
 import Ern.Corpus.ControlFlowPlaced
 import Ern.Corpus.ControlFlowPlay

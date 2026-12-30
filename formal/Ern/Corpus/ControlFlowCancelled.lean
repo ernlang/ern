@@ -1,5 +1,5 @@
 import Ern.Corpus.ControlFlowUsages
-import Ern.Corpus.ControlFlowHeard
+import Ern.Corpus.ControlFlowCharted
 
 /-!
 # Control flow corpus: a cooperative cancellation (test module)
@@ -13,7 +13,7 @@ creator keeps its owner, by which it can signal, and yields an `Observe` only. T
 * `signalling`, `working`: the public contracts, fixed before the bodies;
 * `cancelled_accepted`, `cancelled_safe`, `cancelled_grounded`: the program is accepted with its concurrent terms, on both machines, for two contents of `state`;
 * `cancelled_aborts`: the first control sees the signal: nothing is launched, and the creator settles `env`, which has stayed with it;
-* `cancelled_forwards`: the first control misses the publication (B7.18); the task is launched and registered, the second control sees the signal, and the creator signals the task, which stops and settles `env`;
+* `cancelled_forwards`: the first control sees nothing (B7.18); the task is launched and registered, the second control sees the signal, and the creator signals the task, which stops and settles `env`; `cancelled_misses`: the same operations, where the first control comes after the store that it does not see;
 * `cancelled_late`: the signal comes between the first control and the creation: the published task is registered all the same; the task has already made its control, so it completes;
 * `cancelled_completes`: no control sees a signal.
 
@@ -22,7 +22,7 @@ The deferred action observes the identity that the launch has returned, and exis
 
 namespace Ern.Corpus.ControlFlow.Cancelled
 
-open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Ern.Corpus.ControlFlow.Points Ern.Corpus.ControlFlow.Paths Ern.Corpus.ControlFlow.Roles
+open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Ern.Corpus.ControlFlow.Points Ern.Corpus.ControlFlow.Paths Ern.Corpus.ControlFlow.Roles Ern.Corpus.ControlFlow.Events
 
 /-! ## The public contracts -/
 
@@ -190,34 +190,38 @@ theorem cancelled_grounded {n : Nat} (hn : Tried n) : (program n).Grounded := by
 /-! ## Executions -/
 
 /-- **The first control sees the signal** (B7.18): nothing is launched, no task is awaited but the emitter, and the creator settles the value that has stayed with it. -/
-theorem cancelled_aborts (m : Mach) : Strolled (program 5) m [(0, .did (.enter [] 5)), (0, .did (.write 0 0 [0])), (0, .did (.write 1 1 [0])), (0, .did (.write 2 2 [49])), (0, .did (.write 3 3 [5])), (0, .did (.derive 0 0 .observe)), (0, .launch 1 [5] []), (1, .did (.write 6 5 [0])), (1, .store 0 [1]), (1, .finish),
+theorem cancelled_aborts (m : Mach) : Realized (reference _) (program 5) m [(0, .did (.enter [] 5)), (0, .did (.write 0 0 [0])), (0, .did (.write 1 1 [0])), (0, .did (.write 2 2 [49])), (0, .did (.write 3 3 [5])), (0, .did (.derive 0 0 .observe)), (0, .launch 1 [5] []), (1, .did (.write 6 5 [0])), (1, .store 0 [1]), (1, .finish),
       (0, .see 0 1), (0, .did (.write 2 2 [0])), (0, .did (.write 4 4 [2])), (0, .join 1), (0, .did (.read 4 4)), (0, .did .exit)] fun σ => standing σ = some (.completed, [0], 0) ∧ seenAt σ 41 = some (.data [2]) ∧ σ.st.S.C.length = 2 := by
-  refine roamed [(0, 23, 0), (1, 9, 0), (0, 18, 1)] ?_
-  decide +kernel
+  refine charted (program_formed _) [(0, 23, 0), (1, 9, 0), (0, 18, 1)] ?_ ?_ <;> decide +kernel
 
-/-- **The first control misses the publication** (S2 C37; B7.18): the emitter has stored 1 before, and the load gives 0. The task is launched and registered; the second control sees the signal, which the creator forwards; the task stops at its first control, and settles what it has received. -/
-theorem cancelled_forwards (m : Mach) : Strolled (program 5) m [(0, .did (.enter [] 5)), (0, .did (.write 0 0 [0])), (0, .did (.write 1 1 [0])), (0, .did (.write 2 2 [49])), (0, .did (.write 3 3 [5])), (0, .did (.derive 0 0 .observe)), (0, .launch 1 [5] []), (1, .did (.write 6 5 [0])), (1, .store 0 [1]), (1, .finish),
+/-- **The signal is forwarded** (B7.18): the first control has not seen it, the task is launched and registered; the second control sees it, and the creator signals the task, which stops at its first control and settles what it has received. -/
+theorem cancelled_forwards (m : Mach) : Realized (reference _) (program 5) m [(0, .did (.enter [] 5)), (0, .did (.write 0 0 [0])), (0, .did (.write 1 1 [0])), (0, .did (.write 2 2 [49])), (0, .did (.write 3 3 [5])), (0, .did (.derive 0 0 .observe)), (0, .launch 1 [5] []), (0, .see 0 0), (1, .did (.write 6 5 [0])), (1, .store 0 [1]),
+      (1, .finish), (0, .did (.derive 1 1 .observe)), (0, .did (.derive 3 3 .observe)), (0, .did (.derive 2 2 .observe)), (0, .did (.release 8)), (0, .did (.release 9)), (0, .did (.derive 3 3 .modify)), (0, .did (.derive 2 2 .modify)),
+      (0, .launch 2 [7, 10] [(11, 2)]), (0, .did (.release 11)), (0, .see 0 1), (0, .store 1 [1]), (2, .did (.write 12 6 [0])), (2, .see 1 1), (2, .did (.write 13 7 [0])), (2, .did (.write 10 3 [1])), (2, .finish), (0, .join 2), (0, .did (.read 3 3)),
+      (0, .did (.write 4 4 [1])), (0, .join 1), (0, .did (.read 4 4)), (0, .did .exit)] fun σ => standing σ = some (.completed, [0], 0) ∧ seenAt σ 41 = some (.data [1]) := by
+  refine charted (program_formed _) [(0, 27, 0), (1, 9, 0), (0, 55, 1), (2, 16, 1), (0, 18, 0)] ?_ ?_ <;> decide +kernel
+
+/-- **The first control misses the publication** (S2 C37; B7.18): in the interleaving the emitter has stored 1 before, and the load gives 0. The machine allows it, since nothing orders the two events; the operations and the values of each context are those of `cancelled_forwards`. -/
+theorem cancelled_misses (m : Mach) : Strolled (program 5) m [(0, .did (.enter [] 5)), (0, .did (.write 0 0 [0])), (0, .did (.write 1 1 [0])), (0, .did (.write 2 2 [49])), (0, .did (.write 3 3 [5])), (0, .did (.derive 0 0 .observe)), (0, .launch 1 [5] []), (1, .did (.write 6 5 [0])), (1, .store 0 [1]), (1, .finish),
       (0, .see 0 0), (0, .did (.derive 1 1 .observe)), (0, .did (.derive 3 3 .observe)), (0, .did (.derive 2 2 .observe)), (0, .did (.release 8)), (0, .did (.release 9)), (0, .did (.derive 3 3 .modify)), (0, .did (.derive 2 2 .modify)),
       (0, .launch 2 [7, 10] [(11, 2)]), (0, .did (.release 11)), (0, .see 0 1), (0, .store 1 [1]), (2, .did (.write 12 6 [0])), (2, .see 1 1), (2, .did (.write 13 7 [0])), (2, .did (.write 10 3 [1])), (2, .finish), (0, .join 2), (0, .did (.read 3 3)),
       (0, .did (.write 4 4 [1])), (0, .join 1), (0, .did (.read 4 4)), (0, .did .exit)] fun σ => standing σ = some (.completed, [0], 0) ∧ seenAt σ 41 = some (.data [1]) := by
   refine roamed [(0, 23, 0), (1, 9, 0), (0, 4, 0), (0, 55, 1), (2, 16, 1), (0, 18, 0)] ?_
   decide +kernel
 
-/-- **The signal comes during the preparation, after the first control** (B7.18): the task that is published is registered all the same. It makes its control before the signal of its creator, so it completes, and the deferred action awaits it. -/
-theorem cancelled_late (m : Mach) : Strolled (program 5) m [(0, .did (.enter [] 5)), (0, .did (.write 0 0 [0])), (0, .did (.write 1 1 [0])), (0, .did (.write 2 2 [49])), (0, .did (.write 3 3 [5])), (0, .did (.derive 0 0 .observe)), (0, .launch 1 [5] []), (0, .see 0 0), (0, .did (.derive 1 1 .observe)),
+/-- **The signal comes during the preparation, after the first control** (B7.18): the task that is published is registered all the same. It makes its control before the signal of its creator, which it misses, so it completes, and the deferred action awaits it. -/
+theorem cancelled_late (m : Mach) : Realized (reference _) (program 5) m [(0, .did (.enter [] 5)), (0, .did (.write 0 0 [0])), (0, .did (.write 1 1 [0])), (0, .did (.write 2 2 [49])), (0, .did (.write 3 3 [5])), (0, .did (.derive 0 0 .observe)), (0, .launch 1 [5] []), (0, .see 0 0), (0, .did (.derive 1 1 .observe)),
       (0, .did (.derive 3 3 .observe)), (0, .did (.derive 2 2 .observe)), (0, .did (.release 8)), (1, .did (.write 6 5 [0])), (1, .store 0 [1]), (1, .finish), (0, .did (.release 9)), (0, .did (.derive 3 3 .modify)), (0, .did (.derive 2 2 .modify)),
       (0, .launch 2 [7, 10] [(11, 2)]), (0, .did (.release 11)), (2, .did (.write 12 6 [0])), (2, .see 1 0), (2, .did (.write 13 7 [0])), (2, .did (.write 10 3 [0])), (2, .finish), (0, .see 0 1), (0, .store 1 [1]), (0, .join 2), (0, .did (.read 3 3)),
       (0, .did (.write 4 4 [0])), (0, .join 1), (0, .did (.read 4 4)), (0, .did .exit)] fun σ => standing σ = some (.completed, [0], 0) ∧ seenAt σ 41 = some (.data [0]) := by
-  refine roamed [(0, 53, 0), (1, 9, 0), (0, 15, 0), (2, 16, 0), (0, 32, 1)] ?_
-  decide +kernel
+  refine charted (program_formed _) [(0, 53, 0), (1, 9, 0), (0, 15, 0), (2, 16, 0), (0, 32, 1)] ?_ ?_ <;> decide +kernel
 
 /-- No control sees a signal: the emitter acts last. -/
-theorem cancelled_completes (m : Mach) : Strolled (program 5) m [(0, .did (.enter [] 5)), (0, .did (.write 0 0 [0])), (0, .did (.write 1 1 [0])), (0, .did (.write 2 2 [49])), (0, .did (.write 3 3 [5])), (0, .did (.derive 0 0 .observe)), (0, .launch 1 [5] []), (0, .see 0 0), (0, .did (.derive 1 1 .observe)),
+theorem cancelled_completes (m : Mach) : Realized (reference _) (program 5) m [(0, .did (.enter [] 5)), (0, .did (.write 0 0 [0])), (0, .did (.write 1 1 [0])), (0, .did (.write 2 2 [49])), (0, .did (.write 3 3 [5])), (0, .did (.derive 0 0 .observe)), (0, .launch 1 [5] []), (0, .see 0 0), (0, .did (.derive 1 1 .observe)),
       (0, .did (.derive 3 3 .observe)), (0, .did (.derive 2 2 .observe)), (0, .did (.release 8)), (0, .did (.release 9)), (0, .did (.derive 3 3 .modify)), (0, .did (.derive 2 2 .modify)), (0, .launch 2 [7, 10] [(11, 2)]), (0, .did (.release 11)),
       (0, .see 0 0), (2, .did (.write 12 6 [0])), (2, .see 1 0), (2, .did (.write 13 7 [0])), (2, .did (.write 10 3 [0])), (2, .finish), (0, .join 2), (0, .did (.read 3 3)), (0, .did (.write 4 4 [0])), (1, .did (.write 6 5 [0])), (1, .store 0 [1]),
       (1, .finish), (0, .join 1), (0, .did (.read 4 4)), (0, .did .exit)] fun σ => standing σ = some (.completed, [0], 0) ∧ seenAt σ 41 = some (.data [0]) := by
-  refine roamed [(0, 81, 0), (2, 16, 0), (0, 11, 0), (1, 9, 0), (0, 7, 0)] ?_
-  decide +kernel
+  refine charted (program_formed _) [(0, 81, 0), (2, 16, 0), (0, 11, 0), (1, 9, 0), (0, 7, 0)] ?_ ?_ <;> decide +kernel
 
 /-- **The witness of `env` is that of the rule R2** (B7.3; B7.6): where the operands are resolved, the created context will not reach `env`. -/
 theorem cancelled_ruled (m : Mach) : Strolled (program 5) m [(0, .did (.enter [] 5)), (0, .did (.write 0 0 [0])), (0, .did (.write 1 1 [0])), (0, .did (.write 2 2 [49])), (0, .did (.write 3 3 [5])), (0, .did (.derive 0 0 .observe)), (0, .launch 1 [5] []), (0, .see 0 0), (0, .did (.derive 1 1 .observe)),

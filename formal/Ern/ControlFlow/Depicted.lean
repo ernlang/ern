@@ -194,36 +194,39 @@ theorem publics_index {i : Nat} {l : Label} {c : Nat} {d : Demand Θ} {o : Obs} 
   obtain ⟨k, hk, e⟩ := List.getElem_of_mem this
   exact ⟨k, hk, e⟩
 
+/-- The state after a public step is that of the next one: nothing public is between two that follow each other. -/
+theorem publicState_next (h : Unfolding H s) {k : Nat} (hk : k < (publics H N).length) : publicState H s N (k + 1) = (s ((publics H N)[k].1 + 1)).kern := by
+  have hN := (publics_mem.1 (List.getElem_mem hk)).1
+  -- no public step between two that follow each other
+  have none_of : ∀ j, (publics H N)[k].1 + 1 ≤ j → j ≤ N → (∀ hk' : k + 1 < (publics H N).length, j ≤ (publics H N)[k + 1].1) → (s j).kern = (s ((publics H N)[k].1 + 1)).kern := fun j h₁ h₂ h₃ => by
+    refine kern_still h h₁ fun m hm₁ hm₂ => ?_
+    rcases publicAt_length (H := H) m with e | ⟨l, e⟩
+    · exact e
+    exfalso
+    have : (m, l) ∈ publics H N := publics_mem.2 ⟨Nat.lt_of_lt_of_le hm₂ h₂, by show (m, l) ∈ publicAt H m; rw [e]; exact .head _⟩
+    obtain ⟨q, hq, e'⟩ := List.getElem_of_mem this
+    have hkq : k < q := (publics_lt hk hq).1 (by rw [e']; exact hm₁)
+    have hk' : k + 1 < (publics H N).length := Nat.lt_of_le_of_lt hkq hq
+    have h₄ := h₃ hk'
+    have h₅ : (publics H N)[q].1 = m := by rw [e']
+    rcases Nat.lt_or_eq_of_le (show k + 1 ≤ q from hkq) with h₆ | h₆
+    · have := (publics_lt hk' hq).2 h₆; omega
+    · subst h₆; omega
+  unfold publicState
+  by_cases hk' : k + 1 < (publics H N).length
+  · rw [List.getElem?_eq_getElem hk']
+    exact none_of _ ((publics_lt hk hk').2 (Nat.lt_succ_self _)) (Nat.le_of_lt (publics_mem.1 (List.getElem_mem hk')).1) fun _ => Nat.le_refl _
+  · rw [List.getElem?_eq_none (Nat.le_of_not_lt hk')]
+    exact none_of N hN (Nat.le_refl _) fun h' => absurd h' hk'
+
 /-- **The projection is a run of the inherited rules, encapsulated** (B1.1.8–9; B7.23–25; S2 C22, C51.1): each public step goes from its state to that of the next one. -/
 theorem publics_run (h : Unfolding H s) : EncapRun Θ.pm Θ.ks Θ.L (publicState H s N) ((publics H N).map (·.2)) := by
   intro k hk
   have hk : k < (publics H N).length := by simpa using hk
   obtain ⟨c, d, o, w, hN, hx, hs, hl⟩ := publics_at h hk
-  have hnext : publicState H s N (k + 1) = (s ((publics H N)[k].1 + 1)).kern := by
-    -- no public step between two that follow each other
-    have none_of : ∀ j, (publics H N)[k].1 + 1 ≤ j → j ≤ N → (∀ hk' : k + 1 < (publics H N).length, j ≤ (publics H N)[k + 1].1) → (s j).kern = (s ((publics H N)[k].1 + 1)).kern := fun j h₁ h₂ h₃ => by
-      refine kern_still h h₁ fun m hm₁ hm₂ => ?_
-      rcases publicAt_length (H := H) m with e | ⟨l, e⟩
-      · exact e
-      exfalso
-      have : (m, l) ∈ publics H N := publics_mem.2 ⟨Nat.lt_of_lt_of_le hm₂ h₂, by show (m, l) ∈ publicAt H m; rw [e]; exact .head _⟩
-      obtain ⟨q, hq, e'⟩ := List.getElem_of_mem this
-      have hkq : k < q := (publics_lt hk hq).1 (by rw [e']; exact hm₁)
-      have hk' : k + 1 < (publics H N).length := Nat.lt_of_le_of_lt hkq hq
-      have h₄ := h₃ hk'
-      have h₅ : (publics H N)[q].1 = m := by rw [e']
-      rcases Nat.lt_or_eq_of_le (show k + 1 ≤ q from hkq) with h₆ | h₆
-      · have := (publics_lt hk' hq).2 h₆; omega
-      · subst h₆; omega
-    unfold publicState
-    by_cases hk' : k + 1 < (publics H N).length
-    · rw [List.getElem?_eq_getElem hk']
-      exact none_of _ ((publics_lt hk hk').2 (Nat.lt_succ_self _)) (Nat.le_of_lt (publics_mem.1 (List.getElem_mem hk')).1) fun _ => Nat.le_refl _
-    · rw [List.getElem?_eq_none (Nat.le_of_not_lt hk')]
-      exact none_of N hN (Nat.le_refl _) fun h' => absurd h' hk'
   have ht := succ_trace hs
   rw [(public_label hl).1] at ht
-  rw [publicState_at hk, hnext, List.getElem_map]
+  rw [publicState_at hk, publicState_next h hk, List.getElem_map]
   cases ht with
   | cons he hs' hn => cases hn; exact ⟨he, hs'⟩
 

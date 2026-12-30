@@ -1,4 +1,5 @@
 import Ern.Corpus.ControlFlowPosted
+import Ern.Corpus.ControlFlowCharted
 import Ern.Corpus.ControlFlowUsages
 
 /-!
@@ -18,7 +19,7 @@ This is a test module: no model module imports it.
 
 namespace Ern.Corpus.ControlFlow.Detached
 
-open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Ern.Corpus.ControlFlow.Points Ern.Corpus.ControlFlow.Paths Ern.Corpus.ControlFlow.Roles
+open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Ern.Corpus.ControlFlow.Points Ern.Corpus.ControlFlow.Paths Ern.Corpus.ControlFlow.Roles Ern.Corpus.ControlFlow.Events
 
 /-! ## The public contract -/
 
@@ -130,10 +131,9 @@ theorem detached_waits (m : Mach) : Strolled (program 7) m [(0, .did (.boot 0 [0
   decide +kernel
 
 /-- **The task survives the entry** (B7.12; B7.13): after the completion of the boot it reads what its creation has built, writes it, and ends by its C7; the program is over then. -/
-theorem detached_survives (m : Mach) : Strolled (program 7) m [(0, .did (.boot 0 [0] .modify)), (0, .did (.enter [1] 2)), (0, .did (.write 2 1 [7])), (0, .did (.derive 2 1 .observe)), (0, .did (.release 4)), (0, .did (.derive 2 1 .modify)), (0, .launch 1 [] [(5, 1)]), (0, .did (.release 5)), (0, .did (.write 3 2 [5])),
+theorem detached_survives (m : Mach) : Realized (reference _) (program 7) m [(0, .did (.boot 0 [0] .modify)), (0, .did (.enter [1] 2)), (0, .did (.write 2 1 [7])), (0, .did (.derive 2 1 .observe)), (0, .did (.release 4)), (0, .did (.derive 2 1 .modify)), (0, .launch 1 [] [(5, 1)]), (0, .did (.release 5)), (0, .did (.write 3 2 [5])),
       (0, .did (.move 3 2 1 0)), (0, .did .exit), (1, .did (.write 6 3 [0])), (1, .did (.read 7 4)), (1, .did (.write 8 5 [7])), (1, .finish)] fun σ => standing σ = some (.completed, [0], 0) ∧ σ.st.V 0 = some 5 ∧ NormalTerminal σ := by
-  refine strolled [(0, 30), (1, 12)] ?_
-  decide +kernel
+  refine charted (program_formed _) [(0, 30, 0), (1, 12, 0)] ?_ ?_ <;> decide +kernel
 
 /-- The task has ended and the entry has not: the second condition holds, the first does not, and the program is not over. -/
 theorem detached_quits (m : Mach) : Strolled (program 7) m [(0, .did (.boot 0 [0] .modify)), (0, .did (.enter [1] 2)), (0, .did (.write 2 1 [7])), (0, .did (.derive 2 1 .observe)), (0, .did (.release 4)), (0, .did (.derive 2 1 .modify)), (0, .launch 1 [] [(5, 1)]), (0, .did (.release 5)), (1, .did (.write 6 3 [0])),
@@ -142,10 +142,9 @@ theorem detached_quits (m : Mach) : Strolled (program 7) m [(0, .did (.boot 0 [0
   decide +kernel
 
 /-- The task has ended before its creator: the program is over with the completion of the boot. -/
-theorem detached_ends (m : Mach) : Strolled (program 7) m [(0, .did (.boot 0 [0] .modify)), (0, .did (.enter [1] 2)), (0, .did (.write 2 1 [7])), (0, .did (.derive 2 1 .observe)), (0, .did (.release 4)), (0, .did (.derive 2 1 .modify)), (0, .launch 1 [] [(5, 1)]), (0, .did (.release 5)), (1, .did (.write 6 3 [0])),
+theorem detached_ends (m : Mach) : Realized (reference _) (program 7) m [(0, .did (.boot 0 [0] .modify)), (0, .did (.enter [1] 2)), (0, .did (.write 2 1 [7])), (0, .did (.derive 2 1 .observe)), (0, .did (.release 4)), (0, .did (.derive 2 1 .modify)), (0, .launch 1 [] [(5, 1)]), (0, .did (.release 5)), (1, .did (.write 6 3 [0])),
       (1, .did (.read 7 4)), (1, .did (.write 8 5 [7])), (1, .finish), (0, .did (.write 3 2 [5])), (0, .did (.move 3 2 1 0)), (0, .did .exit)] fun σ => standing σ = some (.completed, [0], 0) ∧ σ.st.V 0 = some 5 ∧ NormalTerminal σ := by
-  refine strolled [(0, 24), (1, 12), (0, 6)] ?_
-  decide +kernel
+  refine charted (program_formed _) [(0, 24, 0), (1, 12, 0), (0, 6, 0)] ?_ ?_ <;> decide +kernel
 
 /-- **The witness of `x` is that of the rule R2** (B7.3; B7.6): the created context reaches nothing of its creator. -/
 theorem detached_ruled (m : Mach) : Strolled (program 7) m [(0, .did (.boot 0 [0] .modify)), (0, .did (.enter [1] 2)), (0, .did (.write 2 1 [7])), (0, .did (.derive 2 1 .observe))] fun σ => launching.Ruled keep.sig σ.st.S [1] [] [] fun i => if i = 0 then some 1 else none := by

@@ -144,27 +144,27 @@ theorem used_allowed (h : Unfolding H s) {R : CtlOrders} {j : Nat} {y : LeafAcce
 
 /-- **The conditions of C51 on the exclusive pairs, reduced to one edge** (B7.28–30; S2 C44–C46, C51.2(f)): the loss exists before the later access, as a step of the earlier context; what remains is an edge from the event of this loss to the later access. The run starts from an initial state with empty registries. -/
 theorem handoff_ordered (h : Unfolding H s) (hst : StaticsOK statics) (h₀ : (s 0).kern = (SC.ofS3 (S3.init statics), [], [])) (hK : Depicts ρ H N K) (R : CtlOrders)
-    (hedge : ∀ i j r x y b d, ConflictPair Θ.ks Θ.L R (publicState H s N) ((publics H N).map (·.2)) i j x y → i ≤ r → r < j → ctxAt ((publics H N).map (·.2)) r = ctxAt ((publics H N).map (·.2)) i →
-      ¬ IncompatModify (cap (publicState H s N (r + 1)).1 (publicState H s N (r + 1)).2.1 (ctxAt ((publics H N).map (·.2)) i) x.leaf) (usedMode Θ.ks (publicState H s N) ((publics H N).map (·.2)) j y) → K.ev r = some b → K.ev j = some d → (ρ.graph H rf mo).HB b d) :
+    (hedge : ∀ i j r x y b d, ConflictPair Θ.ks Θ.L R (publicState H s N) ((publics H N).map (·.2)) i j x y → r < j → ctxAt ((publics H N).map (·.2)) r = ctxAt ((publics H N).map (·.2)) i →
+      FirstCompatible IncompatModify (publicState H s N) i (ctxAt ((publics H N).map (·.2)) i) x.leaf (usedMode Θ.ks (publicState H s N) ((publics H N).map (·.2)) j y) r → K.ev r = some b → K.ev j = some d → (ρ.graph H rf mo).HB b d) :
     HandoffOrdered Θ.ks Θ.L R (publicState H s N) ((publics H N).map (·.2)) (ρ.graph H rf mo) K := fun i j x y hp hx _ a d _ hd => by
   obtain ⟨hj, -⟩ := id hp.right
   have hal := used_allowed h hp.right
   rw [← hp.leaf] at hal
   obtain ⟨r, hf, -, hr, hrl, hreq⟩ := loss_marker_modify h.disjoint hst ((publicState_zero h).trans h₀) (publics_run h) hp.lt (Nat.le_of_lt hj) (Ne.symm hp.ctx) hal hx
   obtain ⟨b, hb⟩ := hK.present h (k := r) (by simpa using hrl)
-  exact ⟨r, hr, hf, b, hb, hedge i j r x y b d hp hf.1 hr ((ctxAt_eq hrl).trans hreq) hf.2.1 hb hd⟩
+  exact ⟨r, hr, hf, b, hb, hedge i j r x y b d hp hr ((ctxAt_eq hrl).trans hreq) hf hb hd⟩
 
 /-- **The same for the leaves of the class `Confined`** (B7.22; S2 C35, C43, C46, C51.2(c)), with its own criterion, from the exclusion of the capabilities of two contexts. -/
 theorem confined_ordered (h : Unfolding H s) (hst : StaticsOK statics) (h₀ : (s 0).kern = (SC.ofS3 (S3.init statics), [], [])) (hK : Depicts ρ H N K) (R : CtlOrders) (hex : ConfinedExcl Θ.ks (publicState H s N) ((publics H N).map (·.2)))
-    (hedge : ∀ i j r x y b d, ConflictPair Θ.ks Θ.L R (publicState H s N) ((publics H N).map (·.2)) i j x y → i ≤ r → r < j → ctxAt ((publics H N).map (·.2)) r = ctxAt ((publics H N).map (·.2)) i →
-      cap (publicState H s N (r + 1)).1 (publicState H s N (r + 1)).2.1 (ctxAt ((publics H N).map (·.2)) i) x.leaf = none → K.ev r = some b → K.ev j = some d → (ρ.graph H rf mo).HB b d) :
+    (hedge : ∀ i j r x y b d, ConflictPair Θ.ks Θ.L R (publicState H s N) ((publics H N).map (·.2)) i j x y → r < j → ctxAt ((publics H N).map (·.2)) r = ctxAt ((publics H N).map (·.2)) i →
+      FirstCompatible IncompatConfined (publicState H s N) i (ctxAt ((publics H N).map (·.2)) i) x.leaf (usedMode Θ.ks (publicState H s N) ((publics H N).map (·.2)) j y) r → K.ev r = some b → K.ev j = some d → (ρ.graph H rf mo).HB b d) :
     ConfinedHandoff Θ.ks Θ.L R (publicState H s N) ((publics H N).map (·.2)) (ρ.graph H rf mo) K := fun i j x y hp hcl a d _ hd => by
   obtain ⟨hj, -⟩ := id hp.right
   have hal := used_allowed h hp.right
   rw [← hp.leaf] at hal
   obtain ⟨r, hf, -, hr, hrl, hreq⟩ := loss_marker_confined h.disjoint hst ((publicState_zero h).trans h₀) (publics_run h) (fun k hk d d' hne => hex k hk _ hcl d d' hne) hp.lt (Nat.le_of_lt hj) (Ne.symm hp.ctx) hal (allows_present (used_allowed h hp.left))
   obtain ⟨b, hb⟩ := hK.present h (k := r) (by simpa using hrl)
-  exact ⟨r, hr, hf, b, hb, hedge i j r x y b d hp hf.1 hr ((ctxAt_eq hrl).trans hreq) (Decidable.byContradiction hf.2.1) hb hd⟩
+  exact ⟨r, hr, hf, b, hb, hedge i j r x y b d hp hr ((ctxAt_eq hrl).trans hreq) hf hb hd⟩
 
 end
 
