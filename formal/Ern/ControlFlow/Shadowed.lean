@@ -35,7 +35,7 @@ theorem Shadow.idle (h : Unrolled P cfg acts more) (ω : Omission cfg acts more 
     by_cases hK : K k
     · rw [hn.kept k hik hkn hK, hr]; omega
     · exact hn.left k hik hkn hK
-  refine ⟨?_, .skip hs.replay fun _ => ha, hs.arrives, hs.auths.trans (num (f := fun σ => σ.st.S.A.length) ω.auths).symm, hs.places.trans (num (f := fun σ => σ.st.S.P.length) ω.places).symm, hs.frames.trans (num (f := fun σ => σ.st.S.nF) ω.frames).symm, fun c hc q hq => ?_, fun c hc => hs.still c fun j h₁ h₂ => hc j h₁ (Nat.lt_succ_of_lt h₂), fun c hc => ?_, fun e v he hn => ?_⟩
+  refine ⟨?_, .skip hs.replay fun _ => ha, hs.arrives, hs.auths.trans (num (f := fun σ => σ.st.S.A.length) ω.auths).symm, hs.places.trans (num (f := fun σ => σ.st.S.P.length) ω.places).symm, hs.frames.trans (num (f := fun σ => σ.st.S.nF) ω.frames).symm, fun c hc q hq => ?_, by rw [hS, hr]; exact fun p hp hw => hs.housed p hp hw.prev, fun c hc => hs.still c fun j h₁ h₂ => hc j h₁ (Nat.lt_succ_of_lt h₂), fun c hc => ?_, fun e v he hn => ?_⟩
   · rw [hS, hr]; exact hs.like.fewer (fun _ => .prev) (fun _ => .prev) (fun _ h => ⟨h.1, h.2.prev⟩) fun _ => .prev
   · rw [hr] at hq; rw [hS]; exact hs.inside c hc.prev q hq
   · rw [hr] at hc; exact hs.ended_on hc
@@ -147,7 +147,7 @@ theorem Shadow.left (hA : Accepted Γ P) (hB : Fragment B P) (h : Unrolled P cfg
     · rw [e] at hq; exact hs.inside c hc.prev q hq
     · exact absurd e (hborn hc hl)
   have rest : ∀ {Q : Demand Θ → SC → Nat → Prop} {l}, Unspoiled cfg acts K Q i (k + 1) l → ∀ c d o lbls new, a = .op c (.core d) o lbls new → ¬ Q d (cfg k).st.S l := fun hu c d o lbls new e => hu k hik (Nat.lt_succ_self k) hK c d o lbls new (e ▸ ha)
-  refine ⟨?_, .skip hs.replay fun h => absurd h hK, hs.arrives, hs.auths.trans (ω.auths.left k hik hkn hK).symm, hs.places.trans (ω.places.left k hik hkn hK).symm, hs.frames.trans (ω.frames.left k hik hkn hK).symm, hin, fun c hc => hs.still c fun j h₁ h₂ => hc j h₁ (Nat.lt_succ_of_lt h₂), fun e he => ?_, fun e v he hn => ?_⟩
+  refine ⟨?_, .skip hs.replay fun h => absurd h hK, hs.arrives, hs.auths.trans (ω.auths.left k hik hkn hK).symm, hs.places.trans (ω.places.left k hik hkn hK).symm, hs.frames.trans (ω.frames.left k hik hkn hK).symm, hin, ?_, fun c hc => hs.still c fun j h₁ h₂ => hc j h₁ (Nat.lt_succ_of_lt h₂), fun e he => ?_, fun e v he hn => ?_⟩
   · rw [hS]
     rcases step_shapes hstep with ⟨c, q, q', hq, hc, hσ'⟩ | ⟨c, q, d, o, w, rfl, hq, hr, -, hsu, hσ'⟩
     · have hac : a.ctx = c := by rcases hc with ⟨rfl, -⟩ | ⟨rfl, rfl, -⟩ <;> rfl
@@ -157,6 +157,10 @@ theorem Shadow.left (hA : Accepted Γ P) (hB : Fragment B P) (h : Unrolled P cfg
       rw [hσ']
       refine hs.like.aside hσ.content hA.contract.disjoint hr hsu hns hcr (fun l _ hl => ⟨hl.prev, rest hl _ _ _ _ _ rfl⟩) (fun l _ hl => ⟨hl.prev, rest hl _ _ _ _ _ rfl⟩) (fun l _ hl => ⟨⟨hl.1, hl.2.prev⟩, rest hl.2 _ _ _ _ _ rfl, hum hl.1⟩) (fun e he => ⟨he.prev, hself he, fun hl => hborn he ?_⟩) h0
       cases d <;> first | exact hl.elim | exact trivial
+  · rw [hS]
+    rcases step_shapes hstep with ⟨c, q, q', hq, hc, hσ'⟩ | ⟨c, q, d, o, w, rfl, hq, hr, -, hsu, hσ'⟩
+    · rw [hσ']; exact fun p hp hw => hs.housed p hp hw.prev
+    · exact hs.housed.left hsu (fun p hp => hs.like.twin.trees.dom p hp) fun p _ hw => ⟨hw.prev, rest hw _ _ _ _ _ rfl⟩
   · rcases step_shapes hstep with ⟨c, q, q', hq, hc, hσ'⟩ | ⟨c, q, d, o, w, rfl, hq, hr, -, hsu, hσ'⟩
     · rw [hσ'] at he; exact hs.ended_on he
     · rcases (ended_step hσ.kernel hsu e).2 he with he | ⟨rfl, rfl⟩
@@ -257,7 +261,7 @@ theorem Shadow.tau (hA : Accepted Γ P) (hB : Fragment B P) (h : Unrolled P cfg 
     · rintro ⟨_, _, _, _, _, hH, -⟩; obtain ⟨⟨_, _, h'⟩, -⟩ := h.logged _ _ _ _ _ _ hH; rw [ha] at h'; rcases hc with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> cases h'
     · rintro ⟨_, _, _, _, _, _, hH, -⟩; obtain ⟨⟨_, _, h'⟩, -⟩ := h.logged _ _ _ _ _ _ hH; rw [ha] at h'; rcases hc with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> cases h'
   refine ⟨σ.next c ⟨some (q'.over φ), none⟩ σ.st, ?_, .step hs.replay hK ha him hstep, hs.arrives.next hstep, hs.auths.trans (num (f := fun S => S.A.length) ω.auths).symm, hs.places.trans (num (f := fun S => S.P.length) ω.places).symm, hs.frames.trans (num (f := fun S => S.nF) ω.frames).symm,
-    inside_kept hA hB h hik hK ha hC hw (hs.like.opens hσ.kernel hσ'.kernel) hs.inside, fun e hj => ?_, fun e hj => ?_, fun e v hg hn => ?_⟩
+    inside_kept hA hB h hik hK ha hC hw (hs.like.opens hσ.kernel hσ'.kernel) hs.inside, by rw [hS, hst]; exact fun p hp hw => hs.housed p hp hw.prev, fun e hj => ?_, fun e hj => ?_, fun e v hg hn => ?_⟩
   · rw [hS, he]
     exact (hs.like.local_again q').fewer (fun _ => .prev) (fun _ => .prev) (fun _ h => ⟨h.1, h.2.prev⟩) fun _ => .prev
   · rw [← hs.still e fun j h₁ h₂ => hj j h₁ (Nat.lt_succ_of_lt h₂)]
@@ -656,10 +660,12 @@ theorem Shadow.done (hA : Accepted Γ P) (hB : Fragment B P) (hbl : Blind Θ) (h
   rw [Demand.mints_over] at g₁'
   rw [Demand.laid_over] at g₂'
   rw [Demand.frames_over] at g₃'
-  refine ⟨σ', hlike.fewer (fun _ => id) (fun _ => id) (fun _ => id) fun e he => .inl he.prev, .step hs.replay hK ha him hstep, hs.arrives.next hstep, ?_, ?_, ?_, inside_kept hA hB h hik hK ha hCk hw (hs.like.opens hso.kernel hso'.kernel) hs.inside, fun e hj => ?_, fun e hj => ?_, fun e v hg hn => ?_⟩
+  refine ⟨σ', hlike.fewer (fun _ => id) (fun _ => id) (fun _ => id) fun e he => .inl he.prev, .step hs.replay hK ha him hstep, hs.arrives.next hstep, ?_, ?_, ?_, inside_kept hA hB h hik hK ha hCk hw (hs.like.opens hso.kernel hso'.kernel) hs.inside, ?_, fun e hj => ?_, fun e hj => ?_, fun e v hg hn => ?_⟩
   · have := ω.auths.kept k hik hkn hK; have := hs.auths; omega
   · have := ω.places.kept k hik hkn hK; have := hs.places; omega
   · have := ω.frames.kept k hik hkn hK; have := hs.frames; omega
+  · have hho := hs.housed.step (W' := Unspoiled cfg acts K (fun d S p => d.Reowns S p) i (k + 1)) hs.like.twin.trees hso.kernel ((h.arrives (k + 1)).soundly hA hB).kernel hsu hsu' hub hb.place hb.frame hin fun p _ hw => hw.prev
+    rw [eP] at hho; exact hho
   · obtain ⟨n₁, n₂⟩ := hj k hik (Nat.lt_succ_self k) hK
     rw [← hs.still e fun j h₁ h₂ => hj j h₁ (Nat.lt_succ_of_lt h₂)]
     refine (others_cases hstep (d := e) fun e' => n₁ (by rw [h.who k _ ha]; exact congrArg some e'.symm)).resolve_right fun ⟨hl, e', _⟩ => n₂ ?_

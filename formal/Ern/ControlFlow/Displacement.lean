@@ -198,8 +198,33 @@ theorem Omission.frozen (hA : Accepted Γ P) (hB : Fragment B P) (h : Unrolled P
         unfold going at this; rw [h₃] at this; cases this
       · exact hr t (Nat.le_trans ω.first h₁) h₂ hKt
 
-/-- **A window without the steps on which nothing kept depends** (B1.5; B7.26–29; B8.4; P26; S1 §49; S2 C4), for a recorded execution of an accepted program of the fragment. -/
-theorem Unrolled.displaces (hA : Accepted Γ P) (hB : Fragment B P) (hbl : Blind Θ) (h : Unrolled P cfg acts more) : ∀ (D i n : Nat) (K : Nat → Prop), n - i = D → i ≤ n → (∀ k k', i ≤ k → k' < n → Earlier (doer acts more) (annals cfg acts more) k k' → K k' → K k) → ∃ φ R σ', Displaced P cfg acts more K i n φ R σ' := by
+/-- The owners in the same case (B1.5; S1 §40). -/
+theorem Unrolled.housed_past (hA : Accepted Γ P) (hB : Fragment B P) (h : Unrolled P cfg acts more) (ω : Omission cfg acts more K φ gA gP gF i x n) (hC : (cfg x).st.S.C.length = 1) {a : Act Θ Empty} (hx : going acts x = some a) (hK : ¬ K x) (hxn : x < n) :
+    Housed φ (Survivors cfg K i n).place (Unspoiled cfg acts K (fun d S p => d.Reowns S p) i n) (cfg n).st.S (cfg x).st.S := by
+  have hh := ω.halted hA hB h hC hx hK
+  have hS₀ := (ω.start (B := B) hA hB h)
+  have key : ∀ m, x ≤ m → m ≤ n → Housed φ (Survivors cfg K i m).place (Unspoiled cfg acts K (fun d S p => d.Reowns S p) i m) (cfg m).st.S (cfg x).st.S := fun m hxm => by
+    induction hxm with
+    | refl => exact fun _ => hS₀.housed
+    | @step m hxm ih =>
+      intro hmn
+      replace hxm : x ≤ m := hxm
+      replace hmn : m + 1 ≤ n := hmn
+      have ih := ih (by omega)
+      show Housed φ (Survivors cfg K i (m + 1)).place _ (cfg (m + 1)).st.S _
+      rw [survivors_same (fun hk => by rw [h.rest m (hh m hxm (by omega) hk)]) fun hk => by rw [h.rest m (hh m hxm (by omega) hk)]]
+      cases ha : going acts m with
+      | none => rw [h.rest m ha]; exact fun p hp hw => ih p hp hw.prev
+      | some b =>
+        have hKm : ¬ K m := fun hk => by rw [hh m hxm hmn hk] at ha; cases ha
+        rcases step_shapes (h.step m b ha) with ⟨_, _, _, _, _, e⟩ | ⟨c, q, d, o, w, rfl, hq, hr, -, hsu, -⟩
+        · rw [e]; exact fun p hp hw => ih p hp hw.prev
+        · exact ih.left hsu (fun p hp => Retained.lt (f := fun k => (cfg k).st.S.P.length) (fun k => (h.counted k).places) (Nat.le_trans ω.first hxm) hp) fun p _ hw => ⟨hw.prev, hw m (Nat.le_trans ω.first hxm) (Nat.lt_succ_self m) hKm _ _ _ _ _ ha⟩
+  exact key n (Nat.le_of_lt hxn) (Nat.le_refl _)
+
+/-- **A window without the steps on which nothing kept depends** (B1.5; B7.26–29; B8.4; P26; S1 §49; S2 C4), for a recorded execution of an accepted program of the fragment; the places that remain keep their whole structure, and their owners but for a step left out that has moved them (S1 §40, §63). -/
+theorem Unrolled.displaces (hA : Accepted Γ P) (hB : Fragment B P) (hbl : Blind Θ) (h : Unrolled P cfg acts more) : ∀ (D i n : Nat) (K : Nat → Prop), n - i = D → i ≤ n → (∀ k k', i ≤ k → k' < n → Earlier (doer acts more) (annals cfg acts more) k k' → K k' → K k) →
+    ∃ φ R σ', Displaced P cfg acts more K i n φ R σ' ∧ Trees φ.place R.place (cfg n).st.S.P σ'.st.S.P ∧ Housed φ R.place (Unspoiled cfg acts K (fun d S p => d.Reowns S p) i n) (cfg n).st.S σ'.st.S := by
   intro D
   induction D using Nat.strongRecOn with
   | ind D ih =>
@@ -226,9 +251,24 @@ theorem Unrolled.displaces (hA : Accepted Γ P) (hB : Fragment B P) (hbl : Blind
     have ω : Omission cfg acts more K ⟨rA, rP, rF⟩ gA gP gF i x n := ⟨h₁, h₂, hcl, h₃, nA, nP, nF⟩
     have hker := ((h.arrives n).soundly hA hB).kernel
     rcases h₄ with rfl | ⟨hxn, hKx, a, hax⟩
-    · exact ⟨_, _, _, (ω.start (B := B) hA hB h).displaced hker ω⟩
+    · exact ⟨_, _, _, (ω.start (B := B) hA hB h).displaced hker ω, (ω.start (B := B) hA hB h).like.twin.trees, (ω.start (B := B) hA hB h).housed⟩
     by_cases hC : (cfg x).st.S.C.length = 1
-    · exact ⟨_, _, _, ω.frozen hA hB h hC hax hKx hxn⟩
+    · have hD := ω.frozen hA hB h hC hax hKx hxn
+      refine ⟨_, _, _, hD, ?_, ?_⟩
+      rotate_left
+      · exact h.housed_past hA hB ω hC hax hKx hxn
+      have h₀ := (ω.start (B := B) hA hB h).like.twin.trees.skip (h.widens (Nat.le_of_lt hxn))
+      have e : (Survivors cfg K i n).place = (Survivors cfg K i x).place := funext fun p => propext ⟨fun hp => ((ω.same h ω.first (Nat.le_refl _)).2.2.2 p).2 ?_, fun hp => retained_mono (f := fun k => (cfg k).st.S.P.length) (Nat.le_of_lt hxn) hp⟩
+      · rw [e]; exact h₀
+      · exact Classical.byContradiction fun hge => by
+          rcases hp with hp | ⟨j, g₁, g₂, g₃, g₄, g₅⟩
+          · exact hge (Nat.lt_of_lt_of_le hp (h.widens ω.first).len)
+          · by_cases hxj : x ≤ j
+            · have := h.rest j (ω.halted hA hB h hC hax hKx j hxj g₂ g₃)
+              replace g₅ : p < (cfg (j + 1)).st.S.P.length := g₅
+              replace g₄ : (cfg j).st.S.P.length ≤ p := g₄
+              rw [this] at g₅; omega
+            · exact hge (Nat.lt_of_lt_of_le g₅ (h.widens (by omega)).len)
     have hCx : 2 ≤ (cfg x).st.S.C.length := by
       obtain ⟨q, hq⟩ := acting_control (h.step x a hax)
       have hv := (((h.arrives x).soundly hA hB).live a.ctx).1 (by rw [hq]; nofun)
@@ -251,14 +291,15 @@ theorem Unrolled.displaces (hA : Accepted Γ P) (hB : Fragment B P) (hbl : Blind
           · rcases step_shapes (h.step k b hak) with ⟨c, q, q', hq, hc, he⟩ | ⟨c, q, d, o, w, rfl, -⟩
             · exact hs.tau hA hB h ω hik hkn hCk hK hak hq hc he
             · refine hs.done hA hB hbl h ω hCx hxk hkn hK hak fun y a' dx ox lx nx hxy hyk hKy hay => ?_
-              obtain ⟨φ', R, σ', hD'⟩ := ih (k - y) (by omega) y k (fun j => Earlier (doer acts more) (annals cfg acts more) j k) rfl (Nat.le_of_lt hyk) fun j j' _ _ g₁ g₂ => g₁.trans g₂
+              obtain ⟨φ', R, σ', hD', -, -⟩ := ih (k - y) (by omega) y k (fun j => Earlier (doer acts more) (annals cfg acts more) j k) rfl (Nat.le_of_lt hyk) fun j j' _ _ g₁ g₂ => g₁.trans g₂
               exact ⟨φ', R, σ', hD'.facing hA hB h hyk (Nat.le_trans hCx (h.contexts hxy)) hay hak fun he => hKy (hcl y k (Nat.le_trans h₁ hxy) hkn he hK)⟩
           · exact ⟨σ, hs.left hA hB h ω hik hkn hCk hK hak⟩
     obtain ⟨σ, hs⟩ := key n h₂ (Nat.le_refl _)
-    exact ⟨_, _, _, hs.displaced hker ω⟩
+    exact ⟨_, _, _, hs.displaced hker ω, hs.like.twin.trees, hs.housed⟩
 
 /-- **`Aim.Displaces`** (B1.5; B7.26–29; B8.4; P26), under the acceptance, the fragment, and the contract of the declared operations. -/
 theorem displaces (hA : Accepted Γ P) (hB : Fragment B P) (hbl : Blind Θ) : Aim.Displaces P := fun _ _ _ _ ht hr i n K hin hcl =>
-  (hr.unrolled hA.contract ht).displaces hA hB hbl _ i n K rfl hin hcl
+  let ⟨φ, R, σ', h, _, _⟩ := (hr.unrolled hA.contract ht).displaces hA hB hbl _ i n K rfl hin hcl
+  ⟨φ, R, σ', h⟩
 
 end Ern.ControlFlow

@@ -1,5 +1,6 @@
 import Ern.ControlFlow.Crossed
 import Ern.ControlFlow.Depicted
+import Ern.ControlFlow.Housing
 
 /-!
 # A window without some of its steps, one step after the other (B1.5; B7.26–29; B8.4; S1 §49; S2 C4)
@@ -122,6 +123,7 @@ def Survivors (i k : Nat) : IdSet := ⟨Retained (fun k => (cfg k).st.S.A.length
 
 * `like`: the relation of the two; `replay`, `arrives`: it is reached by these images, and by the machine; `auths`, `places`, `frames`: its identities are those of the kept steps;
 * `inside`: the contexts whose steps are all kept name these identities only;
+* `housed`: each storage has the same owner, but if a step left out has given it to another one with a value;
 * `still`: the contexts with no kept step have the control that they had before the window;
 * `ended`: a context that is over in the execution is over there, but if its end is left out;
 * `grants`: a lock that is at disposal in the execution is at disposal there, but if the step that has put it at disposal is left out, and nothing has been done of the lock since. -/
@@ -134,6 +136,7 @@ structure Shadow (P : Program Θ Empty) (B : Bounds) (φ : Relabel) (gA gP gF : 
   places : σ.st.S.P.length = gP k
   frames : σ.st.S.nF = gF k
   inside : ∀ c, AllKept cfg acts more K i k c → ∀ q, (cfg k).Q c = some q → q.Inside (Survivors cfg K i k) .none []
+  housed : Housed φ (Survivors cfg K i k).place (Unspoiled cfg acts K (fun d S p => d.Reowns S p) i k) (cfg k).st.S σ.st.S
   still : ∀ c, (∀ j, i ≤ j → j < k → K j → doer acts more j ≠ some c ∧ ¬ Begets (annals cfg acts more) j c) → σ.Q c = (cfg i).Q c
   ended : ∀ c, JoinEnabled (cfg k).st.S c → JoinEnabled σ.st.S c ∨ ∃ y, i ≤ y ∧ y < k ∧ ¬ K y ∧ ∃ o st st', annals cfg acts more y = some (.done c .finish o st st')
   grants : ∀ e v, (σ.st.L.reg[e]?).bind (·.grant) = some v → (∀ x, (cfg k).st.L.reg[e]? = some x → x.grant = none) → ∃ y u, i ≤ y ∧ y < k ∧ ¬ K y ∧ Relinquishes (annals cfg acts more) y e u ∧
@@ -158,6 +161,18 @@ theorem Twin.itself {φ : Relabel} {C H U : Nat → Prop} {st : Shared} {n : Nat
   · rw [hf.place l hl] at hy; rw [hA hx]; exact hi.storedUnique _ _ _ hy hx
   · rw [hA hx, hf.place l hl]; exact hx
   · rw [hf.place l hl] at hy; exact ⟨y, hy, (hA hy).symm⟩
+
+/-- The owners of a state are those of itself, under such a renaming (S1 §49.3). -/
+theorem Housed.itself {φ : Relabel} {W : Nat → Prop} {S : SC} (hk : KInvCA S) (hf : φ.Fixes (idsOf S) S.nF) : Housed φ (fun p => p < S.P.length) W S S := fun p hp _ => by
+  have hpl : S.P[p]? = some S.P[p] := List.getElem?_eq_getElem hp
+  have hall : ∀ o, S.P[p].owner = .place o → o < S.P.length := fun o e => hk.1.1.2.owners.2.1 p _ o hpl e
+  refine ⟨S.P[p].owner, by unfold ownerOf; rw [hpl]; rfl, ?_, hall⟩
+  rw [hf.place p hp]
+  unfold ownerOf; rw [hpl]
+  refine congrArg some (show S.P[p].owner = _ from ?_)
+  cases h : S.P[p].owner with
+  | frame f => exact congrArg Holder.frame (hf.frame f (hk.1.1.2.owners.1 p _ f hpl h)).symm
+  | place o => exact congrArg Holder.place (hf.place o (hall o h)).symm
 
 section
 variable {cfg : Nat → Config (Ctl Θ Empty)} {acts : Nat → Option (Act Θ Empty)} {more : Nat → Option (Happening Θ)} {K : Nat → Prop} {φ : Relabel} {gA gP gF : Nat → Nat} {i x n : Nat}
@@ -250,7 +265,7 @@ theorem Omission.start (hA : Accepted Γ P) (hB : Fragment B P) (h : Unrolled P 
   have hs := (h.arrives x).soundly hA hB
   have eA : (Survivors cfg K i x).auth = fun a => a < (cfg x).st.S.A.length := funext fun a => propext (h₄ a)
   have eP : (Survivors cfg K i x).place = fun a => a < (cfg x).st.S.P.length := funext fun a => propext (h₅ a)
-  refine ⟨?_, ω.replays hA hB h x ω.first (Nat.le_refl _), h.arrives x, h₁.symm, h₂.symm, h₃.symm, fun c _ q hq => ((hs.seated c q hq).inside.mono (free_ids _)).mono ⟨fun a ha => (h₄ a).2 ha, fun p hp => (h₅ p).2 hp⟩, fun c hc => ω.unmoved h x ω.first (Nat.le_refl _) hc, fun c hc => .inl hc, fun e v he hn => ?_⟩
+  refine ⟨?_, ω.replays hA hB h x ω.first (Nat.le_refl _), h.arrives x, h₁.symm, h₂.symm, h₃.symm, fun c _ q hq => ((hs.seated c q hq).inside.mono (free_ids _)).mono ⟨fun a ha => (h₄ a).2 ha, fun p hp => (h₅ p).2 hp⟩, by rw [eP]; exact Housed.itself hs.kernel hf, fun c hc => ω.unmoved h x ω.first (Nat.le_refl _) hc, fun c hc => .inl hc, fun e v he hn => ?_⟩
   · rw [eA, eP]
     refine ⟨Twin.itself hs.kernel hs.content.stored hf, fun a ha => ⟨ha, by rw [hf.auth a ha]; exact ha⟩, fun a b ha hb e => by rwa [hf.auth a ha, hf.auth b hb] at e, fun a l ⟨_, hy, _⟩ => lt_of_getElem? hy, fun a l ⟨z, hz, _⟩ y y' hy hy' => ?_, fun c _ => ?_, fun c _ => ?_, fun _ => ⟨rfl, rfl⟩, rfl⟩
     · rw [hf.auth a (lt_of_getElem? hz)] at hy'
