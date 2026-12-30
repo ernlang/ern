@@ -4,7 +4,8 @@ import Ern.ControlFlow.Positions
 # What a creation carries to the new frame (B7.5, phase 2; S2 C5; S1 §63)
 
 * `Ferried`: a part of a source and the corresponding part of its destination: the contents, the authorities, the owned storages and the dependences have gone from the first one to the second one, in the same relation, and nothing is on both;
-* `launch_ferries`: for each value of a creation, each part of it, whatever the other values and their order.
+* `launch_ferries`: for each value of a creation, each part of it, whatever the other values and their order;
+* `launch_duty`: the duties go with the values.
 -/
 
 namespace Ern.ControlFlow
@@ -251,6 +252,81 @@ theorem launch_ferries (hk : KInvCA st.S) (hs : Succ c (.launch ps s vs : Demand
   · rw [hE]; exact hF.deps.2
   · obtain ⟨h₁, h₂, h₃, h₄⟩ := hF.leaf ((hx.leaf hlt).2 hlf)
     exact ⟨by rw [hE]; exact h₁, by rw [hV]; exact h₂, by rw [hE]; exact h₃, by rw [hV]; exact h₄⟩
+
+/-- The phases of a legal creation have the shapes of its values (S1 §63.2; S2 C5.2). -/
+theorem phases_shape {k : K} {fin : S3} : ∀ {vs : List (Nat × Nat)} {T : SC}, ValTransfersPre k fin c T vs → ∀ v ∈ vs, SameShape T.P v.1 v.2
+  | [], _, _, _, hv => by cases hv
+  | u :: vs, T, ⟨hp, hrest⟩, v, hv => by
+    rcases List.mem_cons.1 hv with rfl | hv
+    · exact hp.sameShape
+    · have h := phases_shape (T := transferEffC T c u.1 u.2) hrest v hv
+      have hl : (transferEffC T c u.1 u.2).P.length = T.P.length := transfer_len T.flat u.1 u.2
+      have hpp : parentOf (transferEffC T c u.1 u.2).P = parentOf T.P := transfer_parentOf T.flat u.1 u.2
+      have hk : ∀ x, kids (transferEffC T c u.1 u.2).P x = kids T.P x := fun x => by unfold kids; rw [hl, hpp]
+      have hpart : ∀ {a b}, partOf (transferEffC T c u.1 u.2).P a b ↔ partOf T.P a b := fun {a b} => transfer_partOf T.flat u.1 u.2 a b
+      unfold SameShape at h ⊢
+      simpa only [hl, hk, hpart, corr_congr hl hpp] using h
+
+/-- **A duty goes with its value into the new frame** (B2.3.2; B5.6.4; B7.5): it is due at the part of the destination exactly when it was at the part of the source; the creation discharges none, and makes none. -/
+theorem launch_duty (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hT : ByContents Θ) (hs : Succ c (.launch ps s vs : Demand Θ) st o w st') (hold : ∀ v ∈ vs, v.2.1 < st.S.P.length) (hroot : ∀ v ∈ vs, ∀ v' ∈ vs, v ≠ v' → v.2.2 ≠ v'.2.2) (hnd : vs.Nodup)
+    {v : Nat × Nat × Nat} (hv : v ∈ vs) (hu₀ : st.S.flat.Usable v.2.1) (hu₁ : st'.S.flat.Usable (st.S.P.length + v.2.2)) {r r' : Nat} (hr : partOf st.S.P r v.2.1) (hc : corr st'.S.P v.2.1 (st.S.P.length + v.2.2) r = some r') : Owing Θ st r ↔ Owing Θ st' r' := by
+  have hpre : LaunchPre Θ.ks.toK st.S c ps (s.at st.S.P.length) (boards st.S vs) := (kout_ok hs.1 hs.2.2.1).1
+  have hS : st'.S = launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs) := (kout_ok hs.1 hs.2.2.1).2.2.2
+  obtain ⟨fin, htr⟩ := hpre.loaded.transfers
+  obtain ⟨hp₁, hp₂⟩ := launch_parents st.S c ps (s.at st.S.P.length) (boards st.S vs)
+  have hw : WF3 st'.S.flat := hk'.1.1.2
+  have he := succ_extends hs
+  have hd : st.S.P.length + v.2.2 < st'.S.P.length := hu₁.lt
+  have hsh : SameShape st'.S.P v.2.1 (st.S.P.length + v.2.2) := by
+    have h := phases_shape htr _ (List.mem_map_of_mem (f := fun v : Nat × Nat × Nat => (v.2.1, st.S.P.length + v.2.2)) hv)
+    have hk₀ : ∀ x, kids st'.S.P x = kids (spawnCreate st.S c (s.at st.S.P.length)).P x := fun x => by unfold kids; rw [hS, hp₁, hp₂]; rfl
+    have hl : st'.S.P.length = (spawnCreate st.S c (s.at st.S.P.length)).P.length := by rw [hS]; exact hp₁
+    have hpp : parentOf st'.S.P = parentOf (spawnCreate st.S c (s.at st.S.P.length)).P := by rw [hS]; exact hp₂
+    have hpart : ∀ {a b}, partOf st'.S.P a b ↔ partOf (spawnCreate st.S c (s.at st.S.P.length)).P a b := fun {a b} => by unfold partOf; rw [hl, hpp]
+    unfold SameShape at h ⊢
+    simpa only [hl, hk₀, hpart, corr_congr hl hpp] using h
+  have hreg : region st'.S r = region st.S r := he.region_eq hr.1
+  have hr₀ : partOf st'.S.P r v.2.1 := (he.partOf hr.1).2 hr
+  have hr' : partOf st'.S.P r' (st.S.P.length + v.2.2) := corr_partOf (s := st'.S.flat) hw hd _ _ _ (Nat.lt_succ_self _) hc
+  have hu : st.S.flat.Usable r := usable_of_partOf hk.1.1.2 _ _ _ (Nat.lt_succ_self _) hr hu₀
+  have hu' : st'.S.flat.Usable r' := usable_of_partOf hw _ _ _ (Nat.lt_succ_self _) hr' hu₁
+  have hin : ∀ {l}, l ∈ region st'.S r → l ∈ region st'.S v.2.1 := fun hl => footprint_sub (s := st'.S.flat) hw hr₀ hl
+  have hcorr : ∀ l ∈ region st'.S r, ∃ l', corr st'.S.P v.2.1 (st.S.P.length + v.2.2) l = some l' := fun l hl => by
+    have := hsh.1 l (List.mem_range.2 (mem_footprint.1 hl).1) (mem_footprint.1 (hin hl)).2.2
+    cases hc : corr st'.S.P v.2.1 (st.S.P.length + v.2.2) l with
+    | none => rw [hc] at this; exact this.elim
+    | some r' => exact ⟨r', rfl⟩
+  let φ : Nat → Nat := fun l => (corr st'.S.P v.2.1 (st.S.P.length + v.2.2) l).getD 0
+  have hφ : ∀ l ∈ region st'.S r, corr st'.S.P v.2.1 (st.S.P.length + v.2.2) l = some (φ l) := fun l hl => by obtain ⟨l', h⟩ := hcorr l hl; show _ = some ((corr st'.S.P v.2.1 (st.S.P.length + v.2.2) l).getD 0); rw [h]; rfl
+  have hperm : ((region st'.S r).map φ).Perm (region st'.S r') := by
+    refine (List.perm_ext_iff_of_nodup ?_ (region_nodup _ _)).2 fun l' => ?_
+    · refine List.pairwise_map.2 ((region_nodup _ _).imp_of_mem fun {l q} hl hq hne e => hne ?_)
+      exact SyncInitAux.corr_inj (t := st'.S.flat) hw hd (l + q + 1) l q (by omega) (by omega) (hφ l hl) (e ▸ hφ q hq) (mem_footprint.1 (hin hl)).2.2 (mem_footprint.1 (hin hq)).2.2
+    · rw [List.mem_map]
+      constructor
+      · rintro ⟨l, hl, rfl⟩
+        obtain ⟨h₁, h₂⟩ := SyncInitAux.corr_leaf' (t := st'.S.flat) hw hd hsh (hin hl) (hφ l hl)
+        refine mem_footprint.2 ⟨(mem_footprint.1 h₁).1, h₂, ?_⟩
+        exact (corr_parts (s := st'.S.flat) hw hd hr₀ hc _ l _ (Nat.lt_succ_self _) (mem_footprint.1 (hin hl)).2.2 (hφ l hl)).1 (mem_footprint.1 hl).2.2
+      · intro hl'
+        obtain ⟨l, e⟩ := sourceOf_dst (S := st'.S) hw hsh hd (footprint_sub (s := st'.S.flat) hw hr' hl')
+        obtain ⟨h₁, h₂⟩ := sourceOf_some e
+        have hl : l ∈ region st'.S r := mem_footprint.2 ⟨(mem_footprint.1 h₁).1, (mem_footprint.1 h₁).2.1,
+          (corr_parts (s := st'.S.flat) hw hd hr₀ hc _ l l' (Nat.lt_succ_self _) (mem_footprint.1 h₁).2.2 h₂).2 (mem_footprint.1 hl').2.2⟩
+        exact ⟨l, hl, by show (corr st'.S.P v.2.1 (st.S.P.length + v.2.2) l).getD 0 = l'; rw [h₂]; rfl⟩
+  have hF := (launch_ferries hk hs hold hroot hnd).2 v hv
+  have hcont : ∀ l ∈ region st'.S r, st'.V (φ l) = st.V l := fun l hl => by
+    have hl₀ : l ∈ region st.S r := by rw [← hreg]; exact hl
+    exact ((hF l (φ l) (SyncInitAux.partOf_trans (t := st.S.flat) hk.1.1.2 (mem_footprint.1 hl₀).2.2 hr) (hφ l hl)).leaf (mem_footprint.1 hl₀).2.1).2.1
+  have hsame : (((region st.S r).map fun l => (l, st.V l)).map (·.2)).Perm (((region st'.S r').map fun l => (l, st'.V l)).map (·.2)) := by
+    rw [List.map_map, List.map_map, ← hreg]
+    refine (List.Perm.of_eq ?_).trans (hperm.map st'.V)
+    rw [List.map_map]
+    exact List.map_congr_left fun l hl => (hcont l hl).symm
+  unfold Owing
+  constructor
+  · rintro ⟨-, c', k, h⟩; exact ⟨hu', c', k, fun h' => h ((hT _ _ _ _ _ _ k hsame).2 h')⟩
+  · rintro ⟨-, c', k, h⟩; exact ⟨hu, c', k, fun h' => h ((hT _ _ _ _ _ _ k hsame).1 h')⟩
 
 end
 
