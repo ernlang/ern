@@ -175,7 +175,7 @@ instance (R out : Pass) (ia : List Nat) : Decidable (R.Leaves out ia) := by unfo
 /-- **The O7 of the callee is legal, touches the own things of the context only, and leaves the data of the caller** (S1 §73; B4.6.1; B7.1), whichever tasks have ended. The roles of the caller are those of the callee, and its places are the ones that it had. -/
 theorem Stands.leaves {G : Loom []} {U₀ : Ground []} {r r₀ : Sense} {R out : Pass} {ia : List Nat} {E : Nat → Bool} {α : Nat → Nat} {env : Env} {pay : Option LVal} {st : Shared} (h : Stands G U₀ r R E α ⟨env, pay, st⟩) (hG : G.sent = false) (hU : U₀.tasks = U.tasks ∧ U₀.cast = U.cast ∧ U₀.bare = true) {f : Nat} {g : Nat}
     (hf : U₀.frame = some (f, [g, 0])) (hsa : Sane [] st) (hl : R.Leaves out ia) (hr : Reads r.v ∧ r₀.v = r.v ∧ ∀ k < out.p.P.length, r₀.q k = r.q k) :
-    Legal 0 (.exit : Demand Θf) st ∧ ∀ o w st', Succ 0 (.exit : Demand Θf) st o w st' → Aside 0 [] [] st st' ∧ Poised U ⟨fun j => α (ia.getD j 0), r₀.q, r₀.v⟩ out E st' := by
+    Legal 0 (.exit : Demand Θf) st ∧ ∀ o w st', Succ 0 (.exit : Demand Θf) st o w st' → Aside 0 [] [] st st' ∧ Poised U ⟨fun j => α (ia.getD j 0), r₀.q, r₀.v⟩ out E st' ∧ st'.S.stk 0 = [g, 0] := by
   obtain ⟨hall, ⟨hkl, hkids⟩, hmono⟩ := hl
   obtain ⟨hret, hdep, hdue, hcon⟩ := hall E h.ending
   have hct : U₀.ctx = 0 := (h.count hG).2
@@ -198,7 +198,7 @@ theorem Stands.leaves {G : Loom []} {U₀ : Ground []} {r r₀ : Sense} {R out :
   have hlife : ∀ b, b ≠ 0 → lifeOf st'.S b = lifeOf st.S b := hpop.1.life
   have hCl : st'.S.C.length = st.S.C.length := hpop.1.pop.len
   have hplen : out.p.P.length ≤ R.p.P.length := hret.1.2.2.2.2.2
-  refine ⟨hsa', ⟨?_, hAm'.yielded, fun k hk₀ hne => ?_, hAm'.low, hAm'.clean, fun e => absurd (show out.p.nest = true from e) (by rw [show out.p.nest = false from hret.1.2.2.2.2.1]; nofun)⟩, fun k hk₀ hlf => ?_, by rw [hr.2.1]; exact hr.1, fun j hj => h.few j (hkl ▸ hj), fun j kd' hj => ?_, by rw [hCl, hkl]; exact (h.count hG).1, fun i j hij hj => ?_, ⟨⟨g, hpop.2⟩, (h.grown.2.2.2 hU.2.2).next hs⟩⟩
+  refine ⟨⟨hsa', ⟨?_, hAm'.yielded, fun k hk₀ hne => ?_, hAm'.low, hAm'.clean, fun e => absurd (show out.p.nest = true from e) (by rw [show out.p.nest = false from hret.1.2.2.2.2.1]; nofun)⟩, fun k hk₀ hlf => ?_, by rw [hr.2.1]; exact hr.1, fun j hj => h.few j (hkl ▸ hj), fun j kd' hj => ?_, by rw [hCl, hkl]; exact (h.count hG).1, fun i j hij hj => ?_, ⟨⟨g, hpop.2⟩, (h.grown.2.2.2 hU.2.2).next hs⟩⟩, hpop.2⟩
   · exact ⟨hAm'.here.fit.congr (fun _ _ => rfl) hr.2.2, hAm'.here.kernel, hAm'.here.lib, hAm'.here.live, hAm'.here.alone, hAm'.here.stored, hAm'.here.pinned, hAm'.here.known⟩
   · obtain ⟨z, f, hz, hzo⟩ := hAm'.far k hk₀ hne; exact ⟨z, f, by rw [show r₀.q k = r.q k from hr.2.2 k hk₀]; exact hz, hzo⟩
   · -- the contents
@@ -374,15 +374,15 @@ structure Visit where
 /-- What the created contexts of the program are: the contracts of their tasks, and the uses `ρ` of these contracts. -/
 def staff (tasks : Nat → Option (Task (Θo []) Empty)) (ρ : Roster) : Ground [] := { ctx := 0, tasks := tasks, cast := ρ }
 
-/-- **The public contract** (B4.3; B4.7.2; B7.1), for the created contexts `ρ`. The logical parameters are the case and the interpretation of the roles. Before: the entry calls, and its state contains the data of the case. On each prefix: each operation touches the own things of the context only, and is disciplined. After: the state
-contains the data of an outcome, whichever tasks have ended; the first roles, the places and the codes are the same. No `trap` is permitted. -/
+/-- **The public contract** (B4.3; B4.7.2; B7.1), for the created contexts `ρ`. The logical parameters are the case and the interpretation of the roles. Before: the entry calls, and its state contains the data of the case. On each prefix, and at the end: each operation touches the own things of the context only, and is disciplined. After: the state
+contains the data of an outcome, whichever tasks have ended; the caller has its activations again; the first roles, the places and the codes are the same. No `trap` is permitted. -/
 def Visit.pact (K : Visit) (tasks : Nat → Option (Task (Θo []) Empty)) (ρ : Roster) : Pact (Θo []) Empty where
   sig := K.sig
   Param := Nat × Sense
   pre lam c t st := c = 0 ∧ ∃ x ∈ K.ins[lam.1]?, t = x.2.on lam.2 ∧ Scene (staff tasks ρ) lam.2 x.1 st
   during _ _ _ _ h := (∀ y ∈ h, Aside 0 [] [] y.pre y.post) ∧ (⟨tasks, ρ⟩ : Crew (Θo []) Empty).Governed 0 h
   halts _ _ _ _ _ _ := False
-  post lam _ _ _ i _ st' := i = .returned ∧ ∃ R ∈ K.outs lam.1, ∃ a : Nat → Nat, (∀ k < K.keep, a k = lam.2.a k) ∧ Scene (staff tasks ρ) ⟨a, lam.2.q, lam.2.v⟩ R st'
+  post lam _ _ st i h st' := (i = .returned ∧ (∀ y ∈ h, Aside 0 [] [] y.pre y.post) ∧ (⟨tasks, ρ⟩ : Crew (Θo []) Empty).Governed 0 h) ∧ st'.S.stk 0 = st.S.stk 0 ∧ ∃ R ∈ K.outs lam.1, ∃ a : Nat → Nat, (∀ k < K.keep, a k = lam.2.a k) ∧ Scene (staff tasks ρ) ⟨a, lam.2.q, lam.2.v⟩ R st'
   bound _ lam _ _ st := K.bound lam.1 lam.2 st
 
 /-- The judgment of the code of the entry, or of a function that it calls, against the contracts `P`. -/
@@ -456,7 +456,7 @@ theorem concert_declares {h : Past (Θo []) Empty} {st : Shared} {B : Allowance}
 
 /-- **The end of the callee satisfies its contract** (B4.6.1, steps 4 and 5; B4.7.2; B7.1): from the data at the end of its code, once its result is delivered, the O7 is legal, and each state after it is one of an outcome, whose survivors the bound covers. The requirements on a receiver by `end self` are a premise. -/
 theorem Visit.leaves {K : Visit} {n : Nat} {r : Sense} {t : Entering} {st s₀ : Shared} {G : Loom []} {N M : Nat} {R out : Pass} {ia : List Nat} {E : Nat → Bool} {α : Nat → Nat} {env : Env} {pay : Option LVal} {l : Past (Θo []) Empty} {g : Nat} (hrd : Reads r.v) (hstk : st.S.stk 0 = [g, 0]) (hG : G.sent = false)
-    (h : Stands G ((staff (concert (Φ := []) ts).tasks ρ).under st) (r.deep N M st) R E α ⟨env, pay, s₀⟩) (hsa : Sane [] s₀) (hl : R.Leaves out ia) (hmem : out ∈ K.outs n) (hsig : K.sig.channel = none) (hNM : out.p.P.length ≤ M ∧ K.keep ≤ G.n ∧ K.keep ≤ N ∧ ∀ k < K.keep, ia.getD k 0 = k)
+    (h : Stands G ((staff (concert (Φ := []) ts).tasks ρ).under st) (r.deep N M st) R E α ⟨env, pay, s₀⟩) (hsa : Sane [] s₀) (ho : (∀ y ∈ l, Aside 0 [] [] y.pre y.post) ∧ (⟨(concert (Φ := []) ts).tasks, ρ⟩ : Crew (Θo []) Empty).Governed 0 l) (hl : R.Leaves out ia) (hmem : out ∈ K.outs n) (hsig : K.sig.channel = none) (hNM : out.p.P.length ≤ M ∧ K.keep ≤ G.n ∧ K.keep ≤ N ∧ ∀ k < K.keep, ia.getD k 0 = k)
     (hown : ∀ k < out.p.P.length, OptP (out.p.P[k]?) (fun y => y.owner = .frame 1) False) (hext : out.p.ext = 0)
     (hrest : ∀ o w st', Succ 0 (.exit : Demand Θf) s₀ o w st' → Poised (staff (concert (Φ := []) ts).tasks ρ) ⟨fun j => α (ia.getD j 0), r.q, r.v⟩ out E st' →
       (∀ q < st.S.P.length, st'.S.flat.Usable q → ∃ k < out.p.P.length, q = r.q k) ∧ (∀ k < out.p.P.length, out.Bears E ⟨fun j => α (ia.getD j 0), r.q, r.v⟩ (K.bound n r st) k) ∧
@@ -465,9 +465,9 @@ theorem Visit.leaves {K : Visit} {n : Nat} {r : Sense} {t : Entering} {st s₀ :
     (⟨K.pact (concert (Φ := []) ts).tasks ρ, (n, r), 0, t, st⟩ : Engaged (Θo []) Empty).Leaves (callTable P ts m ρ).crew l s₀ := by
   obtain ⟨hleg, hsu⟩ := h.leaves (U := staff (concert (Φ := []) ts).tasks ρ) (r₀ := r) (f := st.S.nF) (g := g) hG ⟨rfl, rfl, rfl⟩ (by show some (st.S.nF, st.S.stk 0) = _; rw [hstk]) hsa hl ⟨hrd, rfl, fun k hk => (onto_old (Nat.lt_of_lt_of_le hk hNM.1)).symm⟩
   refine ⟨hleg, fun o w st' hs => ?_⟩
-  obtain ⟨-, hp⟩ := hsu o w st' hs
+  obtain ⟨has, hp, hback⟩ := hsu o w st' hs
   obtain ⟨h₁, h₂, h₃, h₄⟩ := hrest o w st' hs hp
-  refine ⟨.returned, ?_, ⟨rfl, out, hmem, fun j => α (ia.getD j 0), fun k hk => ?_, E, hp⟩, hp.covered hown hext h₁ h₂ h₃, h₄, concert_declares⟩
+  refine ⟨.returned, ?_, ⟨⟨rfl, fun y hy => (List.mem_append.1 hy).elim (ho.1 y) fun hy => by cases List.mem_singleton.1 hy; exact has, Crew.governed_snoc ho.2 (fun d' o' e => by cases (show (⟨.op _ (.core .exit) _ _ _, _, _⟩ : Rec (Θo []) Empty) = ⟨.op _ (.core d') _ _ _, _, _⟩ from e); trivial) (confined_free _)⟩, hback.trans hstk.symm, out, hmem, fun j => α (ia.getD j 0), fun k hk => ?_, E, hp⟩, hp.covered hown hext h₁ h₂ h₃, h₄, concert_declares⟩
   · show K.sig.Gives t st' .returned
     unfold Sig.Gives; rw [hsig]
   · show α (ia.getD k 0) = r.a k

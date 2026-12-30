@@ -140,7 +140,7 @@ theorem start_verified (hS : Sited (callTable P terms m ρ).sigs start.body) : V
       · have h6 : 6 < R.p.A.length := by
           have := ((hl.1 E' hst.ending).1.2.2.1 2 (by rw [Pat.quit_len]; decide)).1
           rwa [Pat.quit_len] at this
-        refine Visit.leaves (K := starting) (n := 0) (r := r) (N := 4) (M := 5) hp.reads hstk rfl hst hsa hl (.head _) rfl (by decide) (by decide) rfl fun o w st' hs hq => ⟨hcl hs, busy_bears ?_ ?_, fun d x hd _ _ => ?_, nofun⟩
+        refine Visit.leaves (K := starting) (n := 0) (r := r) (N := 4) (M := 5) hp.reads hstk rfl hst hsa ho' hl (.head _) rfl (by decide) (by decide) rfl fun o w st' hs hq => ⟨hcl hs, busy_bears ?_ ?_, fun d x hd _ _ => ?_, nofun⟩
         · exact (hlow 0 (by decide)).trans (onto_old (α := r.a) (n := 4) (a := st.S.A.length) (i := 0) (by decide))
         · have h₄ : α 4 = st.S.A.length := (hlow 4 (by decide)).trans (onto_new (α := r.a) (n := 4) (a := st.S.A.length) (i := 0))
           have := hst.mono rfl 4 6 (by decide) h6
@@ -152,7 +152,7 @@ theorem start_verified (hS : Sited (callTable P terms m ρ).sigs start.body) : V
           have h₄ : st.S.C.length = 1 := hp.count
           show d = st.S.C.length
           omega
-      · refine Visit.leaves (K := starting) (n := 0) (r := r) (N := 4) (M := 5) hp.reads hstk rfl hst hsa hl (.tail _ (.head _)) rfl (by decide) (by decide) rfl fun o w st' hs hq => ⟨hcl hs, quiet_bears, fun d x hd _ _ => ?_, nofun⟩
+      · refine Visit.leaves (K := starting) (n := 0) (r := r) (N := 4) (M := 5) hp.reads hstk rfl hst hsa ho' hl (.tail _ (.head _)) rfl (by decide) (by decide) rfl fun o w st' hs hq => ⟨hcl hs, quiet_bears, fun d x hd _ _ => ?_, nofun⟩
         have h₁ : d < st'.S.C.length := lifeOf_ne_none.1 (by rw [live_iff_life.1 hd.1]; nofun)
         have h₂ := hlive h₁ hd.2
         have h₃ : st'.S.C.length = 1 := hq.count
@@ -431,7 +431,7 @@ theorem finish_verified (hS : Sited (callTable P terms m ρ).sigs finish.body) :
     · obtain ⟨-, ⟨-, E', α, V, hsa, hV, hst⟩, htr⟩ := hq
       cases overlay_same hV
       rw [over_same hsa] at hst
-      refine Visit.leaves (K := finishing) (n := 0) (r := r) (N := 5) (M := 5) (out := joined) hp.reads hstk rfl hst hsa held_ends.1 (.head _) rfl (by decide) (by decide) rfl fun o w st' hs hq => ⟨fun q _ hu => hq.closed (by decide) q hu, emptied_bears outcomes_emptied.1 (joined_content E'), fun d x hd _ _ => ?_, fun _ => ⟨r.q 1, rfl, ?_, ?_⟩⟩
+      refine Visit.leaves (K := finishing) (n := 0) (r := r) (N := 5) (M := 5) (out := joined) hp.reads hstk rfl hst hsa ho held_ends.1 (.head _) rfl (by decide) (by decide) rfl fun o w st' hs hq => ⟨fun q _ hu => hq.closed (by decide) q hu, emptied_bears outcomes_emptied.1 (joined_content E'), fun d x hd _ _ => ?_, fun _ => ⟨r.q 1, rfl, ?_, ?_⟩⟩
       · -- the only task has ended
         have hl := hd.1
         have h₁ : d < st'.S.C.length := lifeOf_ne_none.1 (by rw [live_iff_life.1 hl]; nofun)
@@ -473,7 +473,7 @@ theorem finish_verified (hS : Sited (callTable P terms m ρ).sigs finish.body) :
       have hl := hex _ (mem_leaving.1 hc)
       cases overlay_same hV
       rw [over_same hsa] at hst
-      refine Visit.leaves (K := finishing) (n := 1) (r := r) (N := 3) (M := 5) (out := untasked) hp.reads hstk rfl hst hsa hl (.head _) rfl (by decide) (by decide) rfl fun o w st' hs hq => ⟨fun q _ hu => hq.closed nofun q hu, emptied_bears outcomes_emptied.2 (fun _ => rfl), fun d x hd _ _ => ?_, fun _ => ⟨r.q 1, rfl, ?_, fun x hb hr => absurd hr (hnone x hb)⟩⟩
+      refine Visit.leaves (K := finishing) (n := 1) (r := r) (N := 3) (M := 5) (out := untasked) hp.reads hstk rfl hst hsa ho hl (.head _) rfl (by decide) (by decide) rfl fun o w st' hs hq => ⟨fun q _ hu => hq.closed nofun q hu, emptied_bears outcomes_emptied.2 (fun _ => rfl), fun d x hd _ _ => ?_, fun _ => ⟨r.q 1, rfl, ?_, fun x hb hr => absurd hr (hnone x hb)⟩⟩
       · have h₁ : d < st'.S.C.length := lifeOf_ne_none.1 (by rw [live_iff_life.1 hd.1]; nofun)
         have h₃ : st'.S.C.length = 1 := hq.count
         have h₄ : d ≠ 0 := fun e => by subst e; exact hd.2 (SC.live_of_stk (by rw [hstk]; nofun))

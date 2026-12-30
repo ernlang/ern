@@ -253,6 +253,7 @@ import Ern.Corpus.ControlFlowBorrowed
 import Ern.Corpus.ControlFlowBorrowedPaths
 import Ern.Corpus.ControlFlowBounds
 import Ern.Corpus.ControlFlowBranching
+import Ern.Corpus.ControlFlowCalling
 import Ern.Corpus.ControlFlowCalls
 import Ern.Corpus.ControlFlowCancelled
 import Ern.Corpus.ControlFlowCapacity
@@ -376,6 +377,7 @@ import Ern.Corpus.ControlFlowRegained
 import Ern.Corpus.ControlFlowRegimes
 import Ern.Corpus.ControlFlowRegistered
 import Ern.Corpus.ControlFlowReinvoked
+import Ern.Corpus.ControlFlowRejoined
 import Ern.Corpus.ControlFlowRenaming
 import Ern.Corpus.ControlFlowRepeated
 import Ern.Corpus.ControlFlowReserved
