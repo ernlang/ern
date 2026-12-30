@@ -318,6 +318,7 @@ import Ern.Corpus.ControlFlowCleared
 import Ern.Corpus.ControlFlowCleaved
 import Ern.Corpus.ControlFlowClosed
 import Ern.Corpus.ControlFlowClosing
+import Ern.Corpus.ControlFlowCombined
 import Ern.Corpus.ControlFlowCommitted
 import Ern.Corpus.ControlFlowCommon
 import Ern.Corpus.ControlFlowComplete
@@ -398,6 +399,7 @@ import Ern.Corpus.ControlFlowKernel
 import Ern.Corpus.ControlFlowLaden
 import Ern.Corpus.ControlFlowLaunched
 import Ern.Corpus.ControlFlowLineage
+import Ern.Corpus.ControlFlowLinearized
 import Ern.Corpus.ControlFlowLiteral
 import Ern.Corpus.ControlFlowLoaned
 import Ern.Corpus.ControlFlowLoops
@@ -408,6 +410,7 @@ import Ern.Corpus.ControlFlowManned
 import Ern.Corpus.ControlFlowMixed
 import Ern.Corpus.ControlFlowMovements
 import Ern.Corpus.ControlFlowMoves
+import Ern.Corpus.ControlFlowNumbers
 import Ern.Corpus.ControlFlowOccurrences
 import Ern.Corpus.ControlFlowOpened
 import Ern.Corpus.ControlFlowOperands
@@ -488,6 +491,7 @@ import Ern.Corpus.ControlFlowTrial
 import Ern.Corpus.ControlFlowTries
 import Ern.Corpus.ControlFlowTurns
 import Ern.Corpus.ControlFlowTwice
+import Ern.Corpus.ControlFlowUnfounded
 import Ern.Corpus.ControlFlowUnordered
 import Ern.Corpus.ControlFlowUsages
 import Ern.Corpus.ControlFlowUses
