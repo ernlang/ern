@@ -144,6 +144,7 @@ import Ern.ControlFlow.Isolation
 import Ern.ControlFlow.Itinerary
 import Ern.ControlFlow.Judgment
 import Ern.ControlFlow.Known
+import Ern.ControlFlow.Lifetime
 import Ern.ControlFlow.Lineage
 import Ern.ControlFlow.Literal
 import Ern.ControlFlow.LocalUse
@@ -196,6 +197,7 @@ import Ern.ControlFlow.Selection
 import Ern.ControlFlow.Sending
 import Ern.ControlFlow.Sequential
 import Ern.ControlFlow.Shapes
+import Ern.ControlFlow.Signals
 import Ern.ControlFlow.Site
 import Ern.ControlFlow.Solve
 import Ern.ControlFlow.Sound
