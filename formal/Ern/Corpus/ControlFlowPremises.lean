@@ -14,7 +14,8 @@ The premises of the composition (B8.4; B8.7) hold together on the accepted progr
 
 * `caps_blind`, `caps_represents`, `caps_excludes`, `caps_established`: the contracts of others, for the contracts of the witnesses and the reference realization. No leaf is `Synchronized` there, so the law of the protocols says nothing: it is inhabited elsewhere;
 * `*_fits`: the acceptance, the fragment and the uniqueness of the representative, for each program;
-* `relayed_outside`: a task that creates a context is outside of the fragment, and is refused by no rule here.
+* `relayed_outside`: a task that creates a context is outside of the fragment, and is refused by no rule here;
+* `test_grounded`: the literal of a test is among what a text names: a test on a place that does not exist is refused, and the same one on a datum is accepted.
 
 This is a test module: no model module imports it.
 -/
@@ -127,5 +128,20 @@ theorem handled_fits {v : Nat} (hv : v < 49) : Suited ⟨concert (Φ := []) Hand
 theorem relayed_outside : ¬ (Handled.relayed).Discreet { tasks := [32, 33], first := [30], late := [31], moves := true, reads := true } := by decide +kernel
 
 end
+
+/-! ## What a test names (B4.5.1) -/
+
+/-- An entry that tests the value `v` only. -/
+def tested (v : LVal) : Program (capΘ [] (fun _ _ _ => True) (fun _ _ _ => True)) Empty where
+  statics := []
+  initV := fun _ => none
+  locals := []
+  entryEnv := fun _ => none
+  entry := .cond (.lit v) .skip .skip
+  funs := []
+
+/-- **The literal of a test names identities as any other operand** (B4.5.1): the entry is not grounded if they do not exist. -/
+theorem test_grounded : ¬ (tested (.desig 1000 1000)).Grounded ∧ (tested (.data [1])).Grounded :=
+  ⟨fun h => absurd (show 1000 < 0 from h.entry.1.1) (by decide), ⟨fun _ h => absurd h List.not_mem_nil, ⟨trivial, trivial, trivial⟩, nofun⟩⟩
 
 end Ern.Corpus.ControlFlow.Premises

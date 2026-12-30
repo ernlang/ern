@@ -416,6 +416,7 @@ import Ern.Corpus.ControlFlowReinvoked
 import Ern.Corpus.ControlFlowRejoined
 import Ern.Corpus.ControlFlowRejoins
 import Ern.Corpus.ControlFlowRenaming
+import Ern.Corpus.ControlFlowReordered
 import Ern.Corpus.ControlFlowRepeated
 import Ern.Corpus.ControlFlowReserved
 import Ern.Corpus.ControlFlowReservedPaths
