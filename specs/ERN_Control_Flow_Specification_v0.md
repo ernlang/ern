@@ -1,6 +1,6 @@
 # ERN — Control Flow Specification v0
 
-**Edition v0 — December 31, 2026. Status: English text validated by the owner. Freeze pending.**
+**Edition v0 — December 31, 2026. Status: validated. Freeze pending.**
 
 **Higher normative authority:** ERN Charter v0. The Memory Model Specification v0.1 (S1) and the Concurrency Model Specification v0.1 (S2) govern their respective domains. S2 governs C34, C41, C53 and both of its obligation registers. This specification changes neither frozen text.
 
@@ -2684,7 +2684,7 @@ For `writeShared` under the additional concurrent contract prove `ok_concurrent 
 
 **Open obligations and questions.** Keep arena administration distinct from an ordinary borrow dependency. A handle used for tensor dispatch supplies neither access nor `MetaRight`. Assignment or return spelling for named noncopyable values, capture notation, `in`, injection-attribute syntax and placement, unreachable-filter diagnostics and possible fallback or `catch` forms remain open at the relevant S3/4/6 and Spec 12 boundaries. The reference rules require resolved effects and support explicit matching. EX-22 remains a decision for the owner if adoption is sought. It is not a universal linear-type rule. No hidden runtime recycling, automatic destructor, unconditional fairness, progress, leak freedom, deadlock freedom or stack bound is inferred. Any GAI argument remains conditional on equal authorized observations and the other nondeterminism being fixed.
 
-**Evidence.** The reference reconstruction at `08aff50187b5a872def18e1ea2b83f5712cf4cd6` concerns this text. Its local result concerns accepted programs of the modeled machine under the stated premises. The concurrent result uses `EventSafe` on `Fragment` under established contracts. The inherited single-representative projection additionally uses `Single`. Coverage of the C51 obligations and of initial sources must be checked independently of these names.
+**Evidence.** The reference reconstruction in `formal/` concerns this text. Its local result concerns accepted programs of the modeled machine under the stated premises. The concurrent result uses `EventSafe` on `Fragment` under established contracts. The inherited single-representative projection additionally uses `Single`. Coverage of the C51 obligations and of initial sources must be checked independently of these names.
 
 **Evidence and outstanding obligations.** The event proof restricts fresh identities and operations of created contexts, including nested creation, pinning, storage of authorities, lock registration and pointer-field reads. It also restricts storage of authorities and lock registration after creation, the locations and transport of Atomic and Synchronized leaves, and the Synchronized protocols covered by its exclusion contract. Numeric exposure of fresh identities in the model limits its renaming argument. These proof restrictions do not reject programs. Acceptance with calls or creation is derived. The computed judgment does not decide those cases. `Realize`, physical correspondence including prefixes before danger and the application of C52 under its full premises remain separate obligations.
 
