@@ -1,10 +1,10 @@
 # ERN — Control Flow Specification v0
 
-**Edition v0 — Proposed freeze text, December 31, 2026. Pending owner approval. This text is not frozen.**
+**Edition v0 — December 31, 2026. Status: English text validated by the owner. Freeze pending.**
 
 **Higher normative authority:** ERN Charter v0. The Memory Model Specification v0.1 (S1) and the Concurrency Model Specification v0.1 (S2) govern their respective domains. S2 governs C34, C41, C53 and both of its obligation registers. This specification changes neither frozen text.
 
-**Basis of this edition.** The owner validated the complete English text of `ERN_Spec_3_Control_Flow_Specification_Candidate_v0.5.2.md` (SHA-256 `94ab19b94d4a4492e194f384f0dfca08ce10a244fc17fa36c7c16c2e55b357d9`). The reference reconstruction used edition v0 of December 23, 2026 (SHA-256 `5f80440fc8df680f1f9bb932b7608cc934afd7e7cc003e596c4933f313aa6f04`). The amendments in this proposed text have no effect pending the owner’s decision. The French edition is informative.
+**Basis of this edition.** The owner validated the complete English text of `ERN_Spec_3_Control_Flow_Specification_Candidate_v0.5.2.md` (SHA-256 `94ab19b94d4a4492e194f384f0dfca08ce10a244fc17fa36c7c16c2e55b357d9`). The reference reconstruction used edition v0 of December 23, 2026 (SHA-256 `5f80440fc8df680f1f9bb932b7608cc934afd7e7cc003e596c4933f313aa6f04`). The owner validated the amendments of December 31, 2026 as part of this text. The French edition is informative.
 
 ## Validation and Revision Procedure
 
