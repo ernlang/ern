@@ -148,6 +148,7 @@ import Ern.ControlFlow.Finite
 import Ern.ControlFlow.Flow
 import Ern.ControlFlow.Follow
 import Ern.ControlFlow.Foreign
+import Ern.ControlFlow.Founding
 import Ern.ControlFlow.Fragment
 import Ern.ControlFlow.Governed
 import Ern.ControlFlow.Graph
@@ -180,6 +181,7 @@ import Ern.ControlFlow.LocalUse
 import Ern.ControlFlow.Located
 import Ern.ControlFlow.Locks
 import Ern.ControlFlow.Lone
+import Ern.ControlFlow.Losses
 import Ern.ControlFlow.Machine
 import Ern.ControlFlow.Mapped
 import Ern.ControlFlow.Matching
@@ -487,11 +489,13 @@ import Ern.Corpus.ControlFlowScope
 import Ern.Corpus.ControlFlowScripted
 import Ern.Corpus.ControlFlowScripts
 import Ern.Corpus.ControlFlowSeated
+import Ern.Corpus.ControlFlowSeeded
 import Ern.Corpus.ControlFlowSelected
 import Ern.Corpus.ControlFlowSelections
 import Ern.Corpus.ControlFlowSentOff
 import Ern.Corpus.ControlFlowSequenced
 import Ern.Corpus.ControlFlowServed
+import Ern.Corpus.ControlFlowSignalled
 import Ern.Corpus.ControlFlowSilent
 import Ern.Corpus.ControlFlowSites
 import Ern.Corpus.ControlFlowSource
@@ -519,6 +523,7 @@ import Ern.Corpus.ControlFlowTrial
 import Ern.Corpus.ControlFlowTries
 import Ern.Corpus.ControlFlowTurns
 import Ern.Corpus.ControlFlowTwice
+import Ern.Corpus.ControlFlowTwofold
 import Ern.Corpus.ControlFlowUnfounded
 import Ern.Corpus.ControlFlowUnits
 import Ern.Corpus.ControlFlowUnordered

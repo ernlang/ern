@@ -54,7 +54,7 @@ theorem no_order_from (hl : Lists ys H) (h : Unfolding H s) (hs : Sources ρ H) 
       | store l o' v | update l o' v v' => cases hacc; exact ho
       | load l o' v => cases hacc; exact hw.elim
       | read l v | write l v =>
-        by_cases ha : AtomicLeaf Θ.ks l <;> simp [Realization.mark, ha] at hacc
+        by_cases ha : OneUnit Θ l <;> simp [Realization.mark, ha] at hacc
       | _ => cases hacc
     · -- a creation: the event of the created context
       obtain ⟨c', d, o, w, hz, -, hr⟩ := h.roles x _ h₁

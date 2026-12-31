@@ -73,6 +73,12 @@ theorem caps_sized (l : Nat) : ¬ ZeroAtomic (capΘ at4 sat ends).ks l := fun �
   have h : (if l ∈ at4 then some (Discipline.atomic 4 4) else none) = some (.atomic 0 al) := h
   split at h <;> cases h
 
+/-- Each leaf that is not ordinary is an atomic unit here (S2 C38). -/
+theorem caps_unit {l : Nat} (h : ¬ Ordinary (capΘ at4 sat ends) l) : OneUnit (capΘ at4 sat ends) l := by
+  refine ⟨?_, caps_sized l⟩
+  show Option.map Discipline.cls (if l ∈ at4 then some (Discipline.atomic 4 4) else none) = some 0
+  rw [ite_eq_left (caps_observed.1 h)]; rfl
+
 /-- The fragment, for these contracts: its conditions are decided on the text. -/
 theorem caps_fragment {P : Program (capΘ at4 sat ends) Empty} {B : Bounds} (h : P.Discreet B) (hs : ∀ t, P.status = some t → P.scope.auth t.a ∧ P.scope.auth t.r) (ho : ∀ l ∈ at4, l < (S3.init P.statics).P.length + P.locals.length) (hm : B.moves = false ∨ at4 = []) : Fragment B P :=
   ⟨h, hs, fun l hl => ho l (caps_observed.1 hl), fun hb l _ hl _ _ => by

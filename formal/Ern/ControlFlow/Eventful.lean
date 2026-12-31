@@ -6,7 +6,7 @@ import Ern.ControlFlow.Fragment
 `specs/ERN_Control_Flow_Specification_v0.md`, B1.8, B7.23–29, B8.3–4 and Appendix A, P35–P37. The event side of the domains of B1.8, at the grain of the producing phases, for a program and a realization.
 
 * `Produced`: the data of a triple: the history of the producers, on whose events the graph is; `Mirrors`: the graph is one of a recorded pre-execution, with any `rf` and `mo`, and `mo` agrees on each controller with the successes of the protocol (`Linear`);
-* `Eligible`, `Justified`: the source of each observation of a `Synchronized` leaf (P35, P36, `VSource`). The other observations are justified by the domain itself: that of an atomic unit by `rf` and its value (S2 C34.1), that of an ordinary leaf by the contents of the machine (O9.3), and the values that an operation writes by its request and its observation;
+* `Eligible`, `Original`, `Justified`: the source of each observation of a `Synchronized` leaf (P35, P36, `VSource`), an initial write included, or the declaration itself for a content without byte (B1.6). The other observations are justified by the domain itself: that of an atomic unit by `rf` and its value (S2 C34.1), that of an ordinary leaf by the contents of the machine (O9.3), and the values that an operation writes by its request and its observation;
 * `side`: this event side; `ExecType (side P ρ)` and `ExecVal (side P ρ)` are the domains of B1.8. Neither the acceptance, nor a condition of S2 C51, nor the validity of a value is in them;
 * `EventSafe`: the conditions of S2 C51 on the whole producing history, finite or infinite, with the accesses that no public step represents.
 -/
@@ -36,7 +36,7 @@ structure Produced (ρ : Realization Θ) (Ev : Type) where
   states : Nat → Shared
   same : Ev = (ρ.chronicle hist).Ev
 
-/-- **The graph corresponds to the pre-execution** (B7.23–25; B8.3): it is on the events of a time of this pre-execution, with the attempts and the interrupted phases that the realization adds; each event has the context, the kind and the attributes that its producer gives, at its place in the order of its context; `rf` and `mo` are any relations, a source to come included, but that `mo` follows the protocol on each controller. A pre-execution that nothing completes, that waits or that is cut corresponds to graphs as another one. -/
+/-- **The graph corresponds to the pre-execution** (B7.23–25; B8.3): it is on the events of a time of this pre-execution, with the initial writes of its declarations, and with the attempts and the interrupted phases that the realization adds; each event has the context, the kind and the attributes that its producer gives, at its place in the order of its context; `rf` and `mo` are any relations, a source to come included, but that `mo` follows the protocol on each controller. A pre-execution that nothing completes, that waits or that is cut corresponds to graphs as another one. -/
 inductive Mirrors (P : Program Θ Empty) (ρ : Realization Θ) : {Ev : Type} → Trace Θ Empty → Graph Ev Nat Nat Nat Nat → Produced ρ Ev → Prop where
   | mk {t : Trace Θ Empty} {cfg : Nat → Config (Ctl Θ Empty)} {acts : Nat → Option (Act Θ Empty)} {more : Nat → Option (Happening Θ)} (h : Records P t cfg acts more) (rf mo : (ρ.chronicle (annals cfg acts more)).Ev → (ρ.chronicle (annals cfg acts more)).Ev → Prop)
       (hmo : Linear ρ (annals cfg acts more) mo) : Mirrors P ρ t (ρ.graph (annals cfg acts more) rf mo) ⟨annals cfg acts more, fun i => (cfg i).st, rfl⟩
@@ -55,11 +55,17 @@ structure Eligible (G : Graph (ρ.chronicle H).Ev Nat Nat Nat Nat) (l v : Nat) (
   before : G.HB w r
   last : ∀ x, Unsettles ρ H l x → G.HB w x → ¬ G.HB x r
 
+/-- **The start is the source of the observation `r` of the value `v` on the leaf `l`** (B1.6; P35; P36, `VSource`): the declarations give this content to the leaf, it has no byte, so no write stands for it, and nothing has acted on it before `r` for `hb`. The content of a leaf with bytes, or of an atomic unit, has its initial write, which is `Eligible` or an `rf` source as another one. -/
+structure Original (G : Graph (ρ.chronicle H).Ev Nat Nat Nat Nat) (l v : Nat) (r : (ρ.chronicle H).Ev) : Prop where
+  declared : ∃ ws st, H 0 = some (.initial ws st) ∧ (l, v) ∈ ws
+  bare : ¬ ρ.Material l
+  last : ∀ x, Unsettles ρ H l x → ¬ G.HB x r
+
 end
 
-/-- **`ContentJustified`** (P35; P36, `SourceOK`), on the observations that neither `rf` nor the contents of the machine justify: each observation of a `Synchronized` leaf has an eligible source. No declaration gives an initial content to such a leaf (`InitContract.sources`), so none comes from the start. It asks for no validity of the value, and no unique source. -/
+/-- **`ContentJustified`** (P35; P36, `SourceOK`), on the observations that neither `rf` nor the contents of the machine justify: each observation of a leaf of the class `Synchronized` has an eligible source, or the start for a content without byte (B1.6). An `Atomic` leaf of size zero is no unit (S2 C38), so that an ordinary read of it has no `rf`, and is here too. It asks for no validity of the value, and no unique source. -/
 inductive Justified (ρ : Realization Θ) : {Ev : Type} → Trace Θ Empty → Graph Ev Nat Nat Nat Nat → Produced ρ Ev → Prop where
-  | mk {t : Trace Θ Empty} {hist : Nat → Option (Happening Θ)} {states : Nat → Shared} {G : Graph (ρ.chronicle hist).Ev Nat Nat Nat Nat} (h : ∀ r l v, traitAt ρ hist r = some (.read l v) → Θ.ks.SharedDiscipline l = some .synchronized → ∃ w, Eligible ρ hist G l v w r) : Justified ρ t G ⟨hist, states, rfl⟩
+  | mk {t : Trace Θ Empty} {hist : Nat → Option (Happening Θ)} {states : Nat → Shared} {G : Graph (ρ.chronicle hist).Ev Nat Nat Nat Nat} (h : ∀ r l v, traitAt ρ hist r = some (.read l v) → ¬ Ordinary Θ l → ¬ OneUnit Θ l → (∃ w, Eligible ρ hist G l v w r) ∨ Original ρ hist G l v r) : Justified ρ t G ⟨hist, states, rfl⟩
 
 /-- **The event side of the executions** (B1.8; B7.23–29; B8.3; P35), at the grain of the producing phases, for a program and a realization. Units, values and storage identities are numbers: a unit is an `Atomic` leaf, a storage identity a leaf. -/
 def side (P : Program Θ Empty) (ρ : Realization Θ) : EventSide Θ Empty where
@@ -72,21 +78,36 @@ def side (P : Program Θ Empty) (ρ : Realization Θ) : EventSide Θ Empty where
 
 /-! ## The conditions of S2 C51 on the producing history -/
 
+/-- An operation that lowers the capability of a context on a leaf (S2 C45). -/
+def Lowers (st st' : Shared) (c l : Nat) : Prop := capRank (cap st'.S st'.L.reg c l) < capRank (cap st.S st.L.reg c l)
+
+/-- The operation is a release of a lock (B7.21; S2 C17). -/
+def Demand.Unlocks : Demand Θ → Prop
+  | .mutex (.unlock _ _) => True
+  | _ => False
+
 /-- **The mode with which the operation exercises a right on the leaf `l`** (S2 C42–C44; S1 §§60–75): `Modify` for an exclusive access, the ordinary read of an `Atomic` leaf included, for a transfer, for an O8 and for a registration; `Observe` for the other reads and for the shared accesses. The destination of a construction is storage of the created context. -/
 def Demand.exerts (Θ : Contracts) : Demand Θ → Nat → Mode
   | .readV _ _, l | .follow _ _ _, l => if AtomicLeaf Θ.ks l then .modify else .observe
   | .write _ _ _, _ | .transfer _ _ _ _, _ | .install _ _ _, _ | .launch _ _ _, _ | .mutex (.create _), _ => .modify
   | _, _ => .observe
 
-/-- What produces the entry: its context, its request and the state before it. -/
+/-- A modification of the protocol of a lock is no initial write (B1.6; S2 C13.11): the registration writes the controller again. -/
+theorem OnController.apart {ρ : Realization Θ} {H : Nat → Option (Happening Θ)} {e : (ρ.chronicle H).Ev} {u : Nat} (h : OnController ρ H e u) : ¬ Opening ρ H e := by
+  rintro ⟨ws, st, h'⟩
+  obtain ⟨c, op, o, st, st', h, -⟩ := h
+  cases h.symm.trans h'
+
+/-- What produces the entry: its context, its request and the state before it. The initial writes have no request (`Happening.Opens`): what stands here for one touches nothing, and every statement on a request leaves them out. -/
 def Happening.source : Happening Θ → Nat × Demand Θ × Shared
+  | .initial _ st => (0, .release 0, st)
   | .done c d _ st _ | .tried c d _ st | .begun c d _ st _ _ => (c, d, st)
 
 section
 variable (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) (rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop)
 
-/-- The event `a` is an access to the leaf `l` by the context `c`, that the producer of its entry makes with the mode `m` (S2 C27, C36, C43). -/
-def Reaching (a : (ρ.chronicle H).Ev) (c l : Nat) (m : Mode) : Prop := ∃ x t, H a.1 = some x ∧ traitAt ρ H a = some t ∧ t.leaf = some l ∧ x.source.1 = c ∧ (ρ.graph H rf mo).ctx a = c ∧ m = Demand.exerts Θ x.source.2.1 l
+/-- The event `a` is an access to the leaf `l` by the context `c`, that the producer of its entry makes with the mode `m` (S2 C27, C36, C43). An initial write is none: no request makes it, and it exercises no capability. -/
+def Reaching (a : (ρ.chronicle H).Ev) (c l : Nat) (m : Mode) : Prop := ∃ x t, H a.1 = some x ∧ ¬ x.Opens ∧ traitAt ρ H a = some t ∧ t.leaf = some l ∧ x.source.1 = c ∧ (ρ.graph H rf mo).ctx a = c ∧ m = Demand.exerts Θ x.source.2.1 l
 
 /-- **Two accesses of distinct contexts in conflict on one leaf** (S2 C30, C33), the first one before the second one in the history: one of them writes. -/
 structure Clash (a b : (ρ.chronicle H).Ev) (c d l : Nat) (m : Mode) : Prop where
@@ -96,12 +117,13 @@ structure Clash (a b : (ρ.chronicle H).Ev) (c d l : Nat) (m : Mode) : Prop wher
   before : (ρ.chronicle H).Before a b
   conflict : (ρ.graph H rf mo).Conflict a b
 
-/-- **The loss of the first context is ordered before the access of the second one** (S2 C45, C46), for the criterion `Inc` of C43: there is a first entry `r`, from that of the access `a` on, at the end of which the capability of the first context is compatible with the mode `m` of the second access; it is one of the first context; and it has an event of this context, at `a` or after it, that comes before `b` for `hb`. -/
+/-- **The loss of the first context is ordered before the access of the second one** (S2 C45, C46), for the criterion `Inc` of C43: there is a first entry `r`, from that of the access `a` on, at the end of which the capability of the first context is compatible with the mode `m` of the second access. The event `w` is the loss of this very entry (`Trait.loss`), unique there (`loss_once`): it is one of the first context, strictly after the access `a` in its order (L1), at another position if the access is of the same step, and it comes before `b` for `hb`. The access itself, a gain or another event of the step does not stand for the loss. -/
 def HandsOver (Inc : Option Mode → Mode → Prop) (a b : (ρ.chronicle H).Ev) (c l : Nat) (m : Mode) : Prop := ∃ r, a.1 ≤ r ∧ r < b.1 ∧ (∀ k, a.1 ≤ k → k ≤ r → Inc (cap (s k).S (s k).L.reg c l) m) ∧ ¬ Inc (cap (s (r + 1)).S (s (r + 1)).L.reg c l) m ∧
-  ∃ w : (ρ.chronicle H).Ev, w.1 = r ∧ (ρ.graph H rf mo).ctx w = c ∧ (w = a ∨ (ρ.graph H rf mo).po a w) ∧ (ρ.graph H rf mo).HB w b
+  ∃ w : (ρ.chronicle H).Ev, w.1 = r ∧ traitAt ρ H w = some .loss ∧ (ρ.graph H rf mo).ctx w = c ∧ (ρ.graph H rf mo).po a w ∧ (ρ.graph H rf mo).HB w b
 
 /-- **The conditions of S2 C51 on a producing history** (B8.4, point 4; P37, `EventSafe`), finite or infinite, on the graph with its `rf` and its `mo`. Each access has its producer: those of an O4, of an O8, of a C5, of an attempt and of an interrupted phase are among them.
 
+* `opened`, `founded`, `clashes`: the initial writes (B1.6), which no pair of `Clash` has: each one comes before every other event but an initial one; it is the first modification of its unit; and two events of two contexts in conflict are a pair of `Clash`, in one of the two directions, or one of them is an initial write, and is ordered before the other. An initial write exercises no capability that existed before it, so it has no loss (S2 C45);
 * `encapsulated`: C51.1, on the public steps of each prefix;
 * `consistent`, `past`: C51.2(a);
 * `ordinary`, `orders`, `atoms`, `cut`, `probes`, `units`: C51.2(b): C42, the legality of the orders, the kind and the order of each atomic event, none in interrupted phases, those of an attempt, and its unit;
@@ -110,10 +132,14 @@ def HandsOver (Inc : Option Mode → Mode → Prop) (a b : (ρ.chronicle H).Ev) 
 * `shared`, `inherited`: C51.2(e), for each O11;
 * `ordered`: two accesses in conflict, one of them at least not atomic, are in the order of the history; two atomic accesses are not concerned;
 * `handoff`: C51.2(f), C44–C46, for an exclusive pair outside `Confined`;
-* `born`, `ended`: C51.2(f), `LifetimeOrdered`: the birth of a leaf comes before each access, the constructions included, and each access before its end;
+* `born`, `ended`: C51.2(f), `LifetimeOrdered`, for the initial writes too: the birth of a leaf comes before each access, the constructions included, and each access before its end;
 * `spawned`, `awaited`: C51.2(f), K3 and K4: the creation and the first event of the created context, the completion and its observation, with their edge; `started`, `completed`: every other event of a context is after its first one, and before its completion;
 * `locks`: C51.2(f), C48–C49, `LockOrder`, up to the protected accesses: an acquisition reads what has put the lock at disposal, and each event of the context that released, up to it, comes before each event of the one that acquires, from it on. -/
 structure EventSafe : Prop where
+  opened : ∀ a b, Opening ρ H a → ¬ Opening ρ H b → (ρ.graph H rf mo).HB a b
+  founded : ∀ a u, Opening ρ H a → (ρ.graph H rf mo).ModOn a u → ∀ w, (ρ.graph H rf mo).ModOn w u → w = a ∨ mo a w
+  clashes : ∀ a b, (ρ.graph H rf mo).Conflict a b →
+    (∃ c d l m, Clash ρ H rf mo a b c d l m ∨ Clash ρ H rf mo b a c d l m) ∨ (Opening ρ H a ∧ ¬ Opening ρ H b ∧ (ρ.graph H rf mo).HB a b) ∨ (Opening ρ H b ∧ ¬ Opening ρ H a ∧ (ρ.graph H rf mo).HB b a)
   encapsulated : ∀ N, EncapRun Θ.pm Θ.ks Θ.L (publicState H s N) ((publics H N).map (·.2))
   consistent : (ρ.graph H rf mo).EventConsistent
   past : (ρ.graph H rf mo).FiniteCausalPast

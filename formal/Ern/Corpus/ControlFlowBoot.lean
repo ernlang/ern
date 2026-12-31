@@ -226,6 +226,8 @@ theorem closed_init (k : Nat) (p : Plan Θ₂ WX) : InitContract (closed k p) wh
     split at h
     · cases h; show 5 < 100; decide
     · cases h
+  observed := And.left (plain_start (fun _ => rfl) fun l hl _ => (by decide : ∀ l < 2, Ordinary Θ₂ l) l hl)
+  typed := And.right (plain_start (fun _ => rfl) fun l hl _ => (by decide : ∀ l < 2, Ordinary Θ₂ l) l hl)
   holders a q h := absurd h (init_no_holder _ a q)
 
 /-- The observations of a schedule in which the contexts `cs` act in turn without observation. -/

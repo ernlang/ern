@@ -40,6 +40,14 @@ def Program.initShared (P : Program Θ X) : Shared :=
 def Program.init (P : Program Θ X) : Config (Ctl Θ X) :=
   ⟨fun c => if c = 0 then some bootCtl else none, P.initShared⟩
 
+/-- A static leaf that is initialized at the start and whose content `V` does not follow (B1.1.5; B1.6): one of the class `Atomic` or `Synchronized`. -/
+def ObservedLeaf (Θ : Contracts) (S : SC) (l : Nat) : Prop := isLeaf S.P l ∧ S.flat.Usable l ∧ S.I l = .init ∧ ¬ Ordinary Θ l
+
+instance (S : SC) (l : Nat) : Decidable (ObservedLeaf Θ S l) := by unfold ObservedLeaf; infer_instance
+
+/-- The declared initial content of a leaf (B1.6), whatever its class. -/
+def Program.declared (P : Program Θ X) (l : Nat) : Option Nat := (P.initV l).or (P.initObs l)
+
 /-- The static, library and host contracts of the start (B1.6). They are premises on the declarations,
 each checked on the program alone and none on an execution. -/
 structure InitContract (P : Program Θ X) : Prop where
@@ -52,6 +60,10 @@ structure InitContract (P : Program Θ X) : Prop where
   sources : ∀ l, P.initV l ≠ none ↔ ContentLeaf Θ P.initShared.S l
   /-- The declared contents satisfy their type contract (B1.6). -/
   valid : ∀ l v, P.initV l = some v → Θ.Valid l v
+  /-- Each initialized static leaf of the class `Atomic` or `Synchronized` has its declared content too, and no other leaf has one here (B1.6). `V` receives none of them: the producing history has their sources (`Program.opening`). -/
+  observed : ∀ l, P.initObs l ≠ none ↔ ObservedLeaf Θ P.initShared.S l
+  /-- These contents satisfy their type contract (B1.6). -/
+  typed : ∀ l v, P.initObs l = some v → Θ.Valid l v
   /-- The static that holds a stored authority is a leaf with its passive representation, initialized,
   and holds no other one (B1.1.5). The clause holds for every program (`init_no_holder`). -/
   holders : ∀ a q, HeldBy P.initShared.S a q → isLeaf P.initShared.S.P q ∧
@@ -72,6 +84,44 @@ theorem init_contentInv {P : Program Θ X} (hP : InitContract P) :
       fun _ => by simp [Program.init]⟩
   · refine ⟨fun h => absurd (by simp [Program.init, hc]) h, fun h => absurd h (not_live_of_ge ?_)⟩
     show 1 ≤ c; omega
+
+/-- A static leaf that is initialized at the start is usable there (S1 §40, §47). -/
+theorem static_usable {P : Program Θ X} (hP : InitContract P) {l : Nat} (hl : isLeaf P.initShared.S.P l) (hlt : l < P.initShared.S.P.length) : P.initShared.S.flat.Usable l := by
+  obtain ⟨q, hq, hm⟩ := reachable_i5 (k := { Θ.ks.toK with Pinned := fun _ => True }) hP.disjoint hP.statics .init l hlt hl (.inl trivial)
+  exact usable_of_partOf (init_contentInv hP).1.kernel.1.1.2 _ _ _ (Nat.lt_succ_self _) (mem_footprint.1 hm).2.2 hq
+
+/-- **Each static leaf that is initialized at the start has exactly one declared content, and it is valid for its type** (B1.6), whatever the class of the leaf; no other leaf has one. `V` receives those of the ordinary leaves, and no other one. -/
+theorem InitContract.contents {P : Program Θ X} (hP : InitContract P) : (∀ l, P.declared l ≠ none ↔ isLeaf P.initShared.S.P l ∧ P.initShared.S.flat.Usable l ∧ P.initShared.S.I l = .init) ∧
+    (∀ l v, P.declared l = some v → Θ.Valid l v) ∧ (∀ l, P.initV l = none ∨ P.initObs l = none) ∧ ∀ l, P.initShared.V l = if Ordinary Θ l then P.declared l else none := by
+  have one : ∀ l, P.initV l = none ∨ P.initObs l = none := fun l => by
+    by_cases h : Ordinary Θ l
+    · exact .inr (Classical.byContradiction fun hn => ((hP.observed l).1 hn).2.2.2 h)
+    · exact .inl (Classical.byContradiction fun hn => h ((hP.sources l).1 hn).2.2.2)
+  refine ⟨fun l => ⟨fun h => ?_, fun ⟨h₁, h₂, h₃⟩ => ?_⟩, fun l v h => ?_, one, fun l => ?_⟩
+  · unfold Program.declared at h
+    cases hv : P.initV l with
+    | some v => have := (hP.sources l).1 (by rw [hv]; nofun); exact ⟨this.1, this.2.1, this.2.2.1⟩
+    | none => rw [hv] at h; have := (hP.observed l).1 h; exact ⟨this.1, this.2.1, this.2.2.1⟩
+  · unfold Program.declared
+    by_cases ho : Ordinary Θ l
+    · obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.1 ((hP.sources l).2 ⟨h₁, h₂, h₃, ho⟩); rw [hv]; nofun
+    · rw [(one l).resolve_right ((hP.observed l).2 ⟨h₁, h₂, h₃, ho⟩)]; exact (hP.observed l).2 ⟨h₁, h₂, h₃, ho⟩
+  · unfold Program.declared at h
+    cases hv : P.initV l with
+    | some u => rw [hv] at h; cases h; exact hP.valid l _ hv
+    | none => rw [hv] at h; exact hP.typed l v h
+  · show P.initV l = _
+    unfold Program.declared
+    split
+    · rename_i ho
+      rw [Classical.byContradiction fun hn => ((hP.observed l).1 hn).2.2.2 ho]; cases P.initV l <;> rfl
+    · rename_i ho
+      exact Classical.byContradiction fun hn => ho ((hP.sources l).1 hn).2.2.2
+
+/-- A program whose initialized statics are ordinary leaves has no other content to declare (B1.6). -/
+theorem plain_start {P : Program Θ X} (h₀ : ∀ l, P.initObs l = none) (h : ∀ l < P.statics.length, P.initShared.S.I l = .init → Ordinary Θ l) : (∀ l, P.initObs l ≠ none ↔ ObservedLeaf Θ P.initShared.S l) ∧ ∀ l v, P.initObs l = some v → Θ.Valid l v := by
+  refine ⟨fun l => ⟨fun hn => absurd (h₀ l) hn, fun ⟨_, hu, hi, hn⟩ => absurd (h l ?_ hi) hn⟩, fun l v hv => by rw [h₀] at hv; cases hv⟩
+  have := hu.lt; simpa [Program.initShared, SC.ofS3, SC.flat, S3.init, shapeP] using this
 
 /-- The clause `holders` holds for every program: no derived authority exists at the start (S1 §47). -/
 theorem init_no_holder (P : Program Θ X) (a q : Nat) :

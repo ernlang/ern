@@ -7,7 +7,7 @@ import Ern.Corpus.ControlFlowScripted
 The contents `V` are those of the ordinary leaves. A move of a leaf of the class `Synchronized` or `Atomic` has events with the value 0 in their place (`copies`), and the correspondence of types accepts such a move (`HXfer`). The value has no source.
 
 * `unfounded_read`: the events of such a move;
-* `unfounded_synchronized`: the justification of the contents (P35; P36, `SourceOK`) refuses it, for each graph, if no write has put 0 there; `unfounded_atomic`: the clause C34.1 does, on an atomic unit;
+* `unfounded_synchronized`: the justification of the contents (P35; P36, `SourceOK`) refuses it, for each graph, if neither a write nor a declaration has put 0 there; `unfounded_atomic`: the clause C34.1 does, on an atomic unit;
 * `moved_synchronized`, `moved_atomic`: two real moves, of a leaf that was written with 5. They succeed on the machine, and have no justified execution. They are outside of the fragment, that moves ordinary leaves only; the observation that a transport of such a leaf needs is not represented.
 
 This is a test module: no model module imports it.
@@ -23,18 +23,19 @@ variable {Θ : Contracts} {ρ : Realization Θ} {H : Nat → Option (Happening �
 /-- **The events of the move of a leaf without content in `V`**: a read of the value 0, and its write at the destination (B3.9.1; S1 §63). -/
 theorem unfounded_read (hi : H i = some (.done c (.transfer a src a' dst) o st st')) (hl : l ∈ region st.S src) (hc : corr st.S.P src dst l = some l') (hv : st.V l = none) :
     (∃ r : (ρ.chronicle H).Ev, r.1 = i ∧ traitAt ρ H r = some (.read l 0)) ∧ ∃ w : (ρ.chronicle H).Ev, w.1 = i ∧ traitAt ρ H w = some (.write l' 0) := by
-  have h : ∀ m, m = .read l 0 ∨ m = .write l' 0 → m ∈ (ρ.beat c st st' (.transfer a src a' dst) o).all := fun m hm => Beat.mem_of (List.mem_flatMap.2 ⟨l, hl, by rw [hc, hv]; rcases hm with rfl | rfl <;> simp⟩)
+  have h : ∀ m, m = .read l 0 ∨ m = .write l' 0 → m ∈ (ρ.beat c st st' (.transfer a src a' dst) o).all := fun m hm => Realization.transfer_in (Beat.mem_of (List.mem_flatMap.2 ⟨l, hl, by rw [hc, hv]; rcases hm with rfl | rfl <;> simp⟩))
   exact ⟨event_of hi (h _ (.inl rfl)), event_of hi (h _ (.inr rfl))⟩
 
-/-- **`ContentJustified` does not accept it on a `Synchronized` leaf** (P35; P36, `SourceOK`; S2 C52), whatever the graph: an eligible source writes the value that is read. -/
-theorem unfounded_synchronized (hi : H i = some (.done c (.transfer a src a' dst) o st st')) (hl : l ∈ region st.S src) (hc : corr st.S.P src dst l = some l') (hv : st.V l = none) (hs : Θ.ks.SharedDiscipline l = some .synchronized) (hn : ∀ w, traitAt ρ H w ≠ some (.write l 0)) (t : Trace Θ Empty) (rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop) :
+/-- **`ContentJustified` does not accept it on a `Synchronized` leaf** (P35; P36, `SourceOK`; S2 C52), whatever the graph: an eligible source writes the value that is read, and the start gives its declared value only. -/
+theorem unfounded_synchronized (hi : H i = some (.done c (.transfer a src a' dst) o st st')) (hl : l ∈ region st.S src) (hc : corr st.S.P src dst l = some l') (hv : st.V l = none) (hs : Θ.ks.SharedDiscipline l = some .synchronized) (hn : ∀ w, traitAt ρ H w ≠ some (.write l 0)) (ho : ∀ ws st, H 0 = some (.initial ws st) → (l, 0) ∉ ws) (t : Trace Θ Empty) (rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop) :
     ¬ Justified ρ t (ρ.graph H rf mo) ⟨H, s, rfl⟩ := fun h => by
   obtain ⟨r, -, hr⟩ := (unfounded_read (ρ := ρ) hi hl hc hv).1
-  obtain ⟨w, hw, -⟩ := h.sources r l 0 hr hs
-  exact hn w hw
+  rcases h.sources r l 0 hr (fun h => h.2 hs) (fun h => by have h := h.1; unfold AtomicLeaf at h; rw [hs] at h; cases h) with ⟨w, hw, -⟩ | ⟨ws, st₀, h₀, hm⟩
+  · exact hn w hw
+  · exact ho ws st₀ h₀ hm
 
 /-- **The consistency of the graph does not accept it on an atomic unit** (S2 C34.1), whatever `rf` and `mo`: the source of the read writes the value that is read. -/
-theorem unfounded_atomic (hi : H i = some (.done c (.transfer a src a' dst) o st st')) (hl : l ∈ region st.S src) (hc : corr st.S.P src dst l = some l') (hv : st.V l = none) (ha : AtomicLeaf Θ.ks l) (hn : ∀ w m, traitAt ρ H w = some m → m.puts ≠ some (l, 0)) (rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop) :
+theorem unfounded_atomic (hi : H i = some (.done c (.transfer a src a' dst) o st st')) (hl : l ∈ region st.S src) (hc : corr st.S.P src dst l = some l') (hv : st.V l = none) (ha : OneUnit Θ l) (hn : ∀ w m, traitAt ρ H w = some m → m.puts ≠ some (l, 0)) (rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop) :
     ¬ (ρ.graph H rf mo).EventConsistent := fun h => by
   obtain ⟨r, -, hr⟩ := (unfounded_read (ρ := ρ) hi hl hc hv).1
   have hacc := trait_acc (rf := rf) (mo := mo) hr
@@ -102,7 +103,7 @@ theorem written_five {d : Discipline} (hd : d = .synchronized ∨ d = .atomic 4 
 
 /-- **The move of a `Synchronized` leaf has no justified execution** (B1.4.6–8; P35; P36): the machine makes it, and its two events have the value 0, where the last write has put 5. -/
 theorem moved_synchronized : (∃ w, Succ 0 (request₁ .synchronized) (after 2) .none w (last .synchronized)) ∧ ∀ (s : Nat → Shared) (t : Trace (Θz .synchronized) Empty) rf mo, ¬ Justified (reference _) t ((reference _).graph (moving .synchronized) rf mo) ⟨moving .synchronized, s, rfl⟩ :=
-  ⟨move_succeeds _ (.inl rfl), fun s t rf mo => unfounded_synchronized (i := 1) (l := 0) (l' := 1) (s := s) rfl (by decide +kernel) (by decide +kernel) rfl rfl (fun w hw => written_five (.inl rfl) w _ hw rfl) t rf mo⟩
+  ⟨move_succeeds _ (.inl rfl), fun s t rf mo => unfounded_synchronized (i := 1) (l := 0) (l' := 1) (s := s) rfl (by decide +kernel) (by decide +kernel) rfl rfl (fun w hw => written_five (.inl rfl) w _ hw rfl) (fun _ _ h => by cases h) t rf mo⟩
 
 /-- **The move of an `Atomic` leaf has no consistent graph** (S2 C34.1). -/
 theorem moved_atomic : (∃ w, Succ 0 (request₁ (.atomic 4 4)) (after 2) .none w (last (.atomic 4 4))) ∧ ∀ rf mo, ¬ ((reference _).graph (moving (.atomic 4 4)) rf mo).EventConsistent :=

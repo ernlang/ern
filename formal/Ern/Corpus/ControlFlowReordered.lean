@@ -185,9 +185,9 @@ theorem batched_orders (m : Mach) : Joined (Batched.program 3 7) m [1, 2] .same 
 section
 variable {Θ : Contracts} {P : Program Θ Empty} {h : Trail Θ} {σ : Config (Ctl Θ Empty)}
 
-/-- The pre-execution of a finite history is recorded, with nothing added to it (B1.8). -/
-theorem recorded : Records P (.fin h (.running σ)) (cfgOf h σ) (actOf h) fun _ => none where
-  time := ⟨id, fun k => Nat.lt_succ_self k, fun k σ₁ a e => by
+/-- A finite history has its own time: the transition of rank `k` is at the point `k`. -/
+theorem timed : Timeline (.fin h (.running σ)) (cfgOf h σ) (actOf h) id :=
+  ⟨fun k => Nat.lt_succ_self k, fun k σ₁ a e => by
       have e : h[k]? = some (σ₁, a) := e
       exact ⟨by unfold cfgOf; rw [id, e]; rfl, by unfold actOf; rw [id, e]; rfl⟩, fun i a e => by
       obtain ⟨⟨σ₁, a'⟩, h₁, rfl⟩ := Option.map_eq_some_iff.1 e
@@ -199,8 +199,13 @@ theorem recorded : Records P (.fin h (.running σ)) (cfgOf h σ) (actOf h) fun _
       cases e' : h[i]? with
       | none => unfold cfgOf; rw [e']; rfl
       | some p => exact absurd (hi i p e') (Nat.lt_irrefl _)⟩
-  added := ⟨nofun, nofun, nofun, nofun, nofun⟩
+
+/-- The pre-execution of a finite history of a program that declares no observed content is recorded, with nothing added to it (B1.6; B1.8). -/
+theorem recorded (ho : P.founds = []) : Records P (.fin h (.running σ)) (cfgOf h σ) (actOf h) fun _ => none where
+  time := ⟨id, timed⟩
+  added := ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
   apart := nofun
+  opens := fun _ hx => absurd ho (Program.opening_some.1 hx).1
 
 theorem annals_recorded : annals (cfgOf h σ) (actOf h) (fun _ => none) = historyOf (cfgOf h σ) (actOf h) := funext fun i => by
   show (none : Option (Happening Θ)).or ((going (actOf h) i).bind _) = _

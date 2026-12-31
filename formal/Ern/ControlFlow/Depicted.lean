@@ -139,7 +139,7 @@ theorem Unfolding.cut (h : Unfolding H s) (N : Nat) : Unfolding (cut H N) fun i 
     unfold Ern.ControlFlow.cut at hx; split at hx
     · exact ⟨‹_›, hx⟩
     · cases hx
-  refine ⟨by simpa using h.kernel, h.disjoint, fun i c d o st st' hx => ?_, fun i c d v st hx => ?_, fun i c d o st st' n hx => ?_, fun i hx => ?_⟩
+  refine ⟨by simpa using h.kernel, h.disjoint, fun i c d o st st' hx => ?_, fun i c d v st hx => ?_, fun i c d o st st' n hx => ?_, fun i hx => ?_, fun i ws st hx => ?_⟩
   · obtain ⟨hi, hx⟩ := hc hx
     show st = s (min i N) ∧ st' = s (min (i + 1) N) ∧ _
     rw [Nat.min_eq_left (Nat.le_of_lt hi), Nat.min_eq_left hi]; exact h.done _ _ _ _ _ _ hx
@@ -160,6 +160,9 @@ theorem Unfolding.cut (h : Unfolding H s) (N : Nat) : Unfolding (cut H N) fun i 
     · rw [Nat.min_eq_left (Nat.le_of_lt hi), Nat.min_eq_left hi]
       exact h.idle i (by unfold Ern.ControlFlow.cut at hx; rwa [ite_eq_left hi] at hx)
     · rw [Nat.min_eq_right (Nat.le_of_not_lt hi), Nat.min_eq_right (by omega)]
+  · obtain ⟨hi, hx⟩ := hc hx
+    show i = 0 ∧ st = s (min i N) ∧ s (min (i + 1) N) = s (min i N) ∧ (∃ statics, (s (min i N)).S = _) ∧ (∀ w ∈ ws, w.1 < (s (min i N)).S.P.length) ∧ _
+    rw [Nat.min_eq_left (Nat.le_of_lt hi), Nat.min_eq_left hi]; exact h.initial _ _ _ hx
 
 /-- Entries without public step keep the kernel and the registries (B1.1.8–9). -/
 theorem kern_still (h : Unfolding H s) {i j : Nat} (hij : i ≤ j) (hq : ∀ m, i ≤ m → m < j → publicAt H m = []) : (s j).kern = (s i).kern := by
@@ -238,6 +241,12 @@ structure Depicts (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (N :
   start : ∀ c e, K.start c = some e ↔ ((ρ.chronicle H).bare ρ.bytes).sync? e = some (.start c)
   complete : ∀ c e, K.complete c = some e ↔ ((ρ.chronicle H).bare ρ.bytes).sync? e = some (.complete c)
 
+/-- No public step has an initial write (B1.6; S2 C31). -/
+theorem Depicts.stepped {K : StepEvents (ρ.chronicle H).Ev} (hK : Depicts ρ H N K) {k : Nat} {e : (ρ.chronicle H).Ev} (he : K.ev k = some e) : ¬ Opening ρ H e := by
+  rintro ⟨ws, st, h⟩
+  obtain ⟨p, -, h₁, c, d, o, st, st', hx, -⟩ := (hK.ev k e).1 he
+  rw [h₁, hx] at h; cases h
+
 /-- The place of a lifecycle role in its operation (S2 C28): the main event for `spawn` and `join`; the event after it for `complete`. -/
 theorem role_position {c : Nat} {st st' : Shared} {d : Demand Θ} {o : Obs} {k : Nat} (hk : k < (ρ.beat c st st' d o).all.length) {r : SyncRole Nat} (hr : ((ρ.beat c st st' d o).all[k]).role? = some r) :
     k = (ρ.beat c st st' d o).before.length ∨ d = .finish ∧ k = (ρ.beat c st st' d o).before.length + 1 := by
@@ -246,15 +255,18 @@ theorem role_position {c : Nat} {st st' : Shared} {d : Demand Θ} {o : Obs} {k :
     · rw [List.getElem_append_left hlt, hb _ (List.getElem_mem hlt)] at h; cases h
     · simp at hk; omega
   rcases Realization.beat_role (List.getElem_mem hk) hr with ⟨-, ps, sh, vs, rfl⟩ | ⟨-, rfl⟩ | ⟨e, -, rfl⟩
-  · exact .inl (main (b := opens st st' ++ vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) (x := .role (.spawn st.S.C.length)) hk (fun y hy => by
+  · exact .inl (main (b := opens st st' ++ (vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.loss]) (x := .role (.spawn st.S.C.length)) hk (fun y hy => by
+      by_cases hx : y = .loss
+      · rw [hx]; rfl
+      replace hy := (List.mem_append.1 hy).resolve_right fun h => hx (List.mem_singleton.1 h)
       rcases List.mem_append.1 hy with hy | hy
       · exact opens_role (.inl hy)
       · obtain ⟨v, -, hy⟩ := List.mem_flatMap.1 hy; exact copies_role hy) hr)
   · right
     refine ⟨rfl, ?_⟩
-    have hk : k < ((shuts st st' ++ [Trait.marker]) ++ [Trait.role (.complete c)]).length := by simpa [Realization.beat, Beat.all] using hk
-    have hr : (((shuts st st' ++ [Trait.marker]) ++ [Trait.role (.complete c)])[k]).role? = some r := by
-      have e : (ρ.beat c st st' (.finish : Demand Θ) o).all = (shuts st st' ++ [Trait.marker]) ++ [Trait.role (.complete c)] := by simp [Realization.beat, Beat.all]
+    have hk : k < ((shuts st st' ++ [Trait.loss]) ++ [Trait.role (.complete c)]).length := by simpa [Realization.beat, Beat.all] using hk
+    have hr : (((shuts st st' ++ [Trait.loss]) ++ [Trait.role (.complete c)])[k]).role? = some r := by
+      have e : (ρ.beat c st st' (.finish : Demand Θ) o).all = (shuts st st' ++ [Trait.loss]) ++ [Trait.role (.complete c)] := by simp [Realization.beat, Beat.all]
       rw [← hr]; congr 1; simp only [e]
     have := main hk (fun y hy => by
       rcases List.mem_append.1 hy with hy | hy
@@ -283,9 +295,9 @@ theorem role_at (h : Unfolding H s) {e : (ρ.chronicle H).Ev} {r : SyncRole Nat}
     · exact .inl ⟨ps, sh, vs, rfl, .inl ⟨rfl, hpos.resolve_right fun h => by cases h.1⟩⟩
     · refine .inr (.inl ⟨rfl, rfl, ?_⟩)
       rcases hpos with hp | hp
-      · -- the main event of a C7 is its marker
+      · -- the main event of a C7 is its loss
         exfalso
-        have : (((ρ.beat c (s e.1) (s (e.1 + 1)) (.finish : Demand Θ) o).all)[e.2.1]'hlt) = .marker := by
+        have : (((ρ.beat c (s e.1) (s (e.1 + 1)) (.finish : Demand Θ) o).all)[e.2.1]'hlt) = .loss := by
           have e' : ∀ {b : List Trait} {x : Trait} {a : List Trait} {k : Nat} (hk : k < (b ++ x :: a).length), k = b.length → (b ++ x :: a)[k] = x := fun hk hb => by subst hb; simp
           exact e' (b := shuts (s e.1) (s (e.1 + 1))) hlt hp
         rw [this] at hr'; cases hr'

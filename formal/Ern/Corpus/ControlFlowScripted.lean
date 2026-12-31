@@ -41,8 +41,8 @@ instance decOverlapping (ρ : Realization Θ) (t t' : Trait) : Decidable (Overla
 
 theorem plain_mark {t : Trait} {x : Nat × Bool} (h : plainAt t = some x) (hx : ¬ AtomicLeaf Θ.ks x.1) : ρ.mark t = .marks (some (.plain (ρ.bytes x.1) (if x.2 then .write else .read))) none := by
   cases t <;> cases h
-  · show (if _ then _ else _) = _; rw [ite_eq_right hx]; rfl
-  · show (if _ then _ else _) = _; rw [ite_eq_right hx]; rfl
+  · show (if _ then _ else _) = _; rw [ite_eq_right fun h => hx h.1]; rfl
+  · show (if _ then _ else _) = _; rw [ite_eq_right fun h => hx h.1]; rfl
 
 theorem traitAt_mark {a : (ρ.chronicle H).Ev} {t : Trait} (h : traitAt ρ H a = some t) : (((ρ.chronicle H).last ρ.bytes).ev a).attrs = ρ.mark t := by
   obtain ⟨x, hx, hk, he⟩ := Realization.event a
@@ -276,7 +276,7 @@ def Went (statics : Statics) (v : Nat → Option Nat) (l : List (Nat × Demand �
 
 theorem went_unfolding (hdd : DDSound Θ.ks.toK) {statics : Statics} {v : Nat → Option Nat} {l : List (Nat × Demand Θ × Obs)} (hst : StaticsOK statics) (h : ∀ i x, l[i]? = some x → Goes x (stateAt l (origin statics v) i) (stateAt l (origin statics v) (i + 1))) :
     Unfolding (historyAt l (origin statics v)) (stateAt l (origin statics v)) := by
-  refine ⟨(init_inv (k := Θ.ks.toK) hdd hst Θ.L).1, hdd, fun i c d o st st' hi => ?_, fun i c d v st hi => ?_, fun i c d o st st' n hi => ?_, fun i hi => ?_⟩
+  refine ⟨(init_inv (k := Θ.ks.toK) hdd hst Θ.L).1, hdd, fun i c d o st st' hi => ?_, fun i c d v st hi => ?_, fun i c d o st st' n hi => ?_, fun i hi => ?_, fun i ws st hi => ?_⟩
   · obtain ⟨x, hx, e⟩ := Option.map_eq_some_iff.1 hi
     obtain ⟨hl, hs⟩ := h i x hx
     unfold happening at e
@@ -301,6 +301,9 @@ theorem went_unfolding (hdd : DDSound Θ.ks.toK) {statics : Statics} {v : Nat �
       | none => exact List.getElem?_eq_none_iff.1 hx
       | some x => unfold historyAt at hi; rw [hx] at hi; cases hi
     rw [stateAt_late (Nat.le_succ_of_le this), stateAt_late this]
+  · obtain ⟨x, hx, e⟩ := Option.map_eq_some_iff.1 hi
+    unfold happening at e
+    split at e <;> cases e
 
 section
 variable (Can : Nat × Demand Θ × Obs → Shared → Prop) [∀ x st, Decidable (Can x st)]

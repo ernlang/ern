@@ -263,6 +263,7 @@ theorem Unrolled.frame_back (hA : Accepted Γ P) (hB : Fragment B P) (h : Unroll
 theorem Records.claim_earlier (hA : Accepted Γ P) (hB : Fragment B P) (hbl : Blind Θ) (ht : Progress P (Ext.empty Θ) .typed P.init t) (h : Records P t cfg acts more) (hij : i < j) (hx : annals cfg acts more i = some x) (hy : annals cfg acts more j = some y)
     (htx : x.source.2.1.Touches (cfg i).st l) (hl : l < (cfg (i + 1)).st.S.P.length) {p : Nat} (hd : y.source.2.1 = .endV p ∨ ∃ a, y.source.2.1 = .free p a) (hr : l ∈ region (cfg j).st.S p) : Earlier (doer acts more) (annals cfg acts more) i j := by
   have hu := h.unrolled hA.contract ht
+  have hoy : ¬ y.Opens := fun ho => by rw [ho.request] at hd; rcases hd with hd | ⟨a, hd⟩ <;> cases hd
   obtain ⟨-, wi, q₀, hq₀, hr₀⟩ := h.pending hA.contract ht hx
   obtain ⟨-, wj, qy, hqy, -⟩ := h.pending hA.contract ht hy
   by_cases hne : x.source.1 = y.source.1
@@ -433,6 +434,7 @@ theorem Records.end_deep (hA : Accepted Γ P) (hB : Fragment B P) (hbl : Blind �
   have hsj := (hu.arrives j).soundly hA hB
   have hsi := (hu.arrives i).soundly hA hB
   have hlj : l < (cfg j).st.S.P.length := Nat.lt_of_lt_of_le hl (hu.widens (Nat.succ_le_of_lt hij)).len
+  have hoy : ¬ y.Opens := fun ho => by rw [ho.request] at hd; exact hd
   rcases dies_cases hd with ⟨p, hd', hp⟩ | hun
   · exact h.claim_earlier hA hB hbl ht hij hx hy htx hl hd' (mem_footprint.2 ⟨hlj, hleaf, hp⟩)
   obtain ⟨-, wi, q₀, hq₀, hr₀⟩ := h.pending hA.contract ht hx

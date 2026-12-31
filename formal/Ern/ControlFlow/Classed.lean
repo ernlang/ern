@@ -54,11 +54,12 @@ theorem classed (hs : Succ c d st o w st') (hd : ¬ d.Moves) : (labels st c d o 
   have plain : ∀ {lbl}, labels st c d o = [lbl] → classify Θ.ks Θ.L ρ.orders st.kern lbl = some [] → (∀ m ∈ (ρ.beat c st st' d o).all, m.leaf = none) → (labels st c d o = [] ∧ ∀ m ∈ (ρ.beat c st st' d o).all, m.leaf = none) ∨ ∃ lbl acc, labels st c d o = [lbl] ∧ classify Θ.ks Θ.L ρ.orders st.kern lbl = some acc ∧ Classes ρ st c d o st' acc := fun h₁ h₂ h₃ =>
     .inr ⟨_, _, h₁, h₂, fun m hm l hl => (by rw [h₃ m hm] at hl; cases hl), nofun⟩
   have alone : ∀ m ∈ ([] ++ [Trait.marker] : List Trait), m.leaf = none := fun m hm => by cases List.mem_singleton.1 hm; rfl
-  have ends : ∀ m ∈ shuts st st' ++ [Trait.marker], m.leaf = none := fun m hm => by
+  have lost : ∀ m ∈ ([] ++ [Trait.loss] : List Trait), m.leaf = none := fun m hm => by cases List.mem_singleton.1 hm; rfl
+  have ends : ∀ m ∈ shuts st st' ++ [Trait.loss], m.leaf = none := fun m hm => by
     rcases List.mem_append.1 hm with h | h
     · obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; rfl
     · cases List.mem_singleton.1 h; rfl
-  have begs : ∀ m ∈ opens st st' ++ [Trait.marker], m.leaf = none := fun m hm => by
+  have begs : ∀ m ∈ opens st st' ++ [Trait.loss], m.leaf = none := fun m hm => by
     rcases List.mem_append.1 hm with h | h
     · obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; rfl
     · cases List.mem_singleton.1 h; rfl
@@ -85,7 +86,7 @@ theorem classed (hs : Succ c d st o w st') (hd : ¬ d.Moves) : (labels st c d o 
         · rw [h₂ m hm] at hl; cases hl
     · cases List.mem_singleton.1 hx
       exact ⟨m₀, by rw [hall]; simp, h₃, h₄⟩
-  have none_ : ρ.beat c st st' d o = {} → Classes ρ st c d o st' [] := fun h => ⟨fun m hm l hl => (by rw [h] at hm; rw [alone m hm] at hl; cases hl), nofun⟩
+  have none_ : ρ.beat c st st' d o = {} ∨ ρ.beat c st st' d o = { main := .loss } → Classes ρ st c d o st' [] := fun h => ⟨fun m hm l hl => (by rcases h with h | h <;> rw [h] at hm <;> first | (rw [alone m hm] at hl; cases hl; done) | (rw [lost m hm] at hl; cases hl)), nofun⟩
   cases d with
   | value | pure => exact .inl ⟨rfl, alone⟩
   | transfer | install | launch => exact absurd trivial hd
@@ -152,7 +153,7 @@ theorem classed (hs : Succ c d st o w st') (hd : ¬ d.Moves) : (labels st c d o 
   | alloc | enter | bootEnter => exact plain rfl rfl begs
   | finish =>
     refine plain rfl rfl fun m hm => ?_
-    rcases List.mem_append.1 (show m ∈ shuts st st' ++ [.marker, .role (.complete c)] from hm) with h | h
+    rcases List.mem_append.1 (show m ∈ shuts st st' ++ [.loss, .role (.complete c)] from hm) with h | h
     · obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; rfl
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at h
       rcases h with rfl | rfl <;> rfl
@@ -174,7 +175,7 @@ theorem classed (hs : Succ c d st o w st') (hd : ¬ d.Moves) : (labels st c d o 
         rw [controller_of (e := ⟨g, none⟩) hg]
         cases hu : controllerAt Θ.L st.S m'.2 with
         | none => exact none_ (by simp [Realization.beat, hu])
-        | some u => exact single (m₀ := .write u ρ.free) (b := []) (a := []) (by simp [Realization.beat, hu]) nofun nofun rfl rfl
+        | some u => exact single (m₀ := .write u ρ.free) (b := []) (a := [.loss]) (by simp [Realization.beat, hu]) nofun lost rfl rfl
     | acquire m' s' =>
       have h₀ : OptP (lockAt Θ.L st.S st.L.reg m'.2) (fun i => AcquireLegal Θ.L st.S st.L.reg c i) False := hpre
       cases hi : lockAt Θ.L st.S st.L.reg m'.2 with
@@ -194,7 +195,7 @@ theorem classed (hs : Succ c d st o w st') (hd : ¬ d.Moves) : (labels st c d o 
         rw [ctl hi]
         cases hu : controllerAt Θ.L st.S m'.2 with
         | none => exact none_ (by simp [Realization.beat, hu])
-        | some u => exact single (m₀ := .store u ρ.orders.rel ρ.free) (b := [.marker]) (a := []) (by simp [Realization.beat, hu]) mark nofun rfl rfl
+        | some u => exact single (m₀ := .store u ρ.orders.rel ρ.free) (b := [.loss]) (a := []) (by simp [Realization.beat, hu]) lost nofun rfl rfl
     | recover m' =>
       have h₀ : OptP (lockAt Θ.L st.S st.L.reg m'.2) (fun i => ResetLockPre Θ.L st.S st.L.reg c i) False := hpre
       cases hi : lockAt Θ.L st.S st.L.reg m'.2 with
@@ -205,6 +206,7 @@ theorem classed (hs : Succ c d st o w st') (hd : ¬ d.Moves) : (labels st c d o 
         cases hu : controllerAt Θ.L st.S m'.2 with
         | none => exact none_ (by simp [Realization.beat, hu])
         | some u => exact single (m₀ := .store u ρ.orders.reset ρ.free) (b := []) (a := []) (by simp [Realization.beat, hu]) nofun nofun rfl rfl
+  | derive | bootDerive | release | split => exact plain rfl rfl lost
   | _ => exact plain rfl rfl alone
 
 end
@@ -225,7 +227,7 @@ theorem acc_of {G : Graph (ρ.chronicle H).Ev Nat Nat Nat Nat} {e : (ρ.chronicl
 /-- An access has a leaf, a kind and, if it is atomic, an order (S2 C30, C38). -/
 theorem mark_acc {t : Trait} : accOf (ρ.mark t) ≠ none → ∃ l k ord, t.leaf = some l ∧ t.class? = some (k, ord) := by
   cases t with
-  | begins | ends | role | marker => exact fun h => absurd rfl h
+  | begins | ends | role | loss | marker => exact fun h => absurd rfl h
   | _ => exact fun _ => ⟨_, _, _, rfl, rfl⟩
 
 /-- The attributes of an access event: its kind, whether it is atomic, and its unit, which is its leaf (S2 C30, C31, C38). -/
@@ -238,7 +240,7 @@ theorem access_attrs {e : (ρ.chronicle H).Ev} {t : Trait} (ht : traitAt ρ H e 
   cases t with
   | read l v | write l v =>
     cases hc
-    by_cases h : AtomicLeaf Θ.ks l <;> simp [Realization.mark, h, accOf] at hacc <;> simp [Graph.kind?, Graph.Atomic, Graph.unitOf, hacc, UKind.kind, Trait.leaf]
+    by_cases h : OneUnit Θ l <;> simp [Realization.mark, h, accOf] at hacc <;> simp [Graph.kind?, Graph.Atomic, Graph.unitOf, hacc, UKind.kind, Trait.leaf]
   | load l o v | store l o v | update l o v v' =>
     cases hc
     simp [Realization.mark, accOf] at hacc
@@ -295,13 +297,13 @@ theorem moves_ordinary (hK : Depicts ρ H N K) {k : Nat} {e : (ρ.chronicle H).E
     have hm : ((ρ.graph H rf mo).ev e).attrs = ρ.mark t := by rw [traitAt_some hx₁ hk₁] at ht; rw [← Option.some.inj ht]; exact congrArg Event.attrs he₁
     rw [acc_of hm] at ha
     rcases h with ⟨l, v, rfl | rfl⟩ | h
-    · by_cases h : AtomicLeaf Θ.ks l <;> simp [Realization.mark, h, accOf] at ha
-    · by_cases h : AtomicLeaf Θ.ks l <;> simp [Realization.mark, h, accOf] at ha
+    · by_cases h : OneUnit Θ l <;> simp [Realization.mark, h, accOf] at ha
+    · by_cases h : OneUnit Θ l <;> simp [Realization.mark, h, accOf] at ha
     · cases t <;> first | (cases ha; done) | (cases h; done)
   refine ordinary _ ?_ ht
   cases d with
   | transfer a src a' dst =>
-    rcases Beat.of_mem (l := copies st.S.P st.V src dst) (m := (ρ.beat c st st' (.transfer a src a' dst) o').main) (by show _ ∈ (Beat.of _).all; unfold Beat.all; simp [Realization.beat]) with hm | hm
+    rcases Beat.of_mem (l := copies st.S.P st.V src dst) (m := (ρ.beat c st st' (.transfer a src a' dst) o').main) (by show (Beat.of (copies st.S.P st.V src dst)).main ∈ (Beat.of (copies st.S.P st.V src dst)).all; unfold Beat.all; simp) with hm | hm
     · obtain ⟨l, -, hm⟩ := List.mem_flatMap.1 hm
       split at hm
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
@@ -310,8 +312,8 @@ theorem moves_ordinary (hK : Depicts ρ H N K) {k : Nat} {e : (ρ.chronicle H).E
     · right; rw [hm]; rfl
   | install x a p =>
     by_cases hp : AtomicLeaf Θ.ks p
-    · exact .inr (by show (if AtomicLeaf Θ.ks p then ({ before := [.write p (Θ.repr x)] } : Beat) else { main := .write p (Θ.repr x) }).main.class? = none; rw [ite_eq_left hp]; rfl)
-    · exact .inl ⟨p, Θ.repr x, .inr (by show (if AtomicLeaf Θ.ks p then ({ before := [.write p (Θ.repr x)] } : Beat) else { main := .write p (Θ.repr x) }).main = _; rw [ite_eq_right hp])⟩
+    · exact .inr (by show (if AtomicLeaf Θ.ks p then ({ before := [.write p (Θ.repr x)], main := .loss } : Beat) else { main := .write p (Θ.repr x), after := [.loss] }).main.class? = none; rw [ite_eq_left hp]; rfl)
+    · exact .inl ⟨p, Θ.repr x, .inr (by show (if AtomicLeaf Θ.ks p then ({ before := [.write p (Θ.repr x)], main := .loss } : Beat) else { main := .write p (Θ.repr x), after := [.loss] }).main = _; rw [ite_eq_right hp])⟩
   | launch ps sh vs => exact .inr rfl
   | _ => exact hmv.elim
 
@@ -363,7 +365,7 @@ theorem no_reuse {lbls : List Label} (hb : ∀ l l', l ≠ l' → ¬ (ρ.bytes l
     unfold Graph.range? at he
     rw [hacc] at he
     cases t with
-    | read l v | write l v => by_cases h : AtomicLeaf Θ.ks l <;> simp [Realization.mark, h, accOf] at he <;> exact he
+    | read l v | write l v => by_cases h : OneUnit Θ l <;> simp [Realization.mark, h, accOf] at he <;> exact he
     | load l o v | store l o v | update l o v v' => exact Option.some.inj he
     | _ => cases he
   rw [← leaf ha, ← leaf hb'] at hi

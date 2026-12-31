@@ -99,7 +99,7 @@ section
 variable {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Boundary → Prop} [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)]
 
 /-- **No terms accept a program of the fragment with such an execution** (B7.28–31; B8.1; B8.4; S2 C33, C51.2(c, d)). -/
-theorem scattered_refused {P : Program (capΘ at4 sat ends) Empty} {B : Bounds} (hg : P.Grounded) (hst : P.StatusIn) (hB : Fragment B P) (cs : List (Nat × Nat × Nat)) (i j l : Nat) (h : (roam P .typed (phrases cs) P.init []).isSome = true)
+theorem scattered_refused {P : Program (capΘ at4 sat ends) Empty} {B : Bounds} (hg : P.Grounded) (hst : P.StatusIn) (hB : Fragment B P) (hf : P.founds = []) (cs : List (Nat × Nat × Nat)) (i j l : Nat) (h : (roam P .typed (phrases cs) P.init []).isSome = true)
     (hd : gather P 0 (phrases cs) P.init [] (fun ys => decide (Scattered ys i j l)) = true) (N : Concert (capΘ at4 sat ends) Empty) (D : Roster → Dom (capΘ at4 sat ends) Empty) : ¬ SafeConcurrent N D (Ext.empty _) .typed P := by
   obtain ⟨⟨l', σ'⟩, h₁⟩ := Option.isSome_iff_exists.1 h
   obtain ⟨h₃, -, -⟩ := roam_spec h₁
@@ -107,7 +107,7 @@ theorem scattered_refused {P : Program (capΘ at4 sat ends) Empty} {B : Bounds} 
   rw [gather_eq, List.reverse_nil, List.nil_append] at hd
   obtain ⟨c₁, c₂, -⟩ := chart_lists (P := P) (ts := tread P (phrases cs) P.init) (n := 0) (σ := P.init)
   have hL : Lists _ _ := ⟨fun i x => by have := c₁ i x; rwa [Nat.zero_add] at this, c₂⟩
-  exact disorder_refused hg hst hB caps_blind caps_excludes (t := .fin _ (.running _)) hr recorded ((of_decide_eq_true hd : Scattered _ i j l).disorder hL) N D
+  exact disorder_refused hg hst hB caps_blind caps_excludes (t := .fin _ (.running _)) hr (recorded hf) ((of_decide_eq_true hd : Scattered _ i j l).disorder hL) N D
 
 end
 
@@ -122,11 +122,11 @@ theorem flag_grounded : flagProgram.Grounded :=
 
 /-- **No terms accept the program where the end of a right stands for an awaiting** (B7.10; B7.28; B8.1; S2 C33, C45). -/
 theorem early_refused (N : Concert Θf Empty) (D : Roster → Dom Θf Empty) : ¬ SafeConcurrent N D (Ext.empty Θf) .typed earlyProgram :=
-  scattered_refused (B := { tasks := [10] }) early_grounded nofun (caps_fragment (by decide +kernel) nofun nofun (.inl rfl)) [(0, 23, 0), (1, 10, 0), (0, 1, 0)] 30 33 0 (by decide +kernel) (by decide +kernel) N D
+  scattered_refused (B := { tasks := [10] }) early_grounded nofun (caps_fragment (by decide +kernel) nofun nofun (.inl rfl)) rfl [(0, 23, 0), (1, 10, 0), (0, 1, 0)] 30 33 0 (by decide +kernel) (by decide +kernel) N D
 
 /-- **Nor the program where the value of a relaxed flag stands for a synchronization** (B7.22, B7.23; B7.28; B8.1; S2 C32.1, C33, C40). -/
 theorem flag_refused (N : Concert (Θo Φ) Empty) (D : Roster → Dom (Θo Φ) Empty) : ¬ SafeConcurrent N D (Ext.empty (Θo Φ)) .typed flagProgram :=
-  scattered_refused (B := { tasks := [13] }) flag_grounded nofun (caps_fragment (by decide +kernel) nofun (by decide +kernel) (.inl rfl)) [(0, 28, 0), (1, 13, 0), (0, 9, 1)] 35 48 0 (by decide +kernel) (by decide +kernel) N D
+  scattered_refused (B := { tasks := [13] }) flag_grounded nofun (caps_fragment (by decide +kernel) nofun (by decide +kernel) (.inl rfl)) rfl [(0, 28, 0), (1, 13, 0), (0, 9, 1)] 35 48 0 (by decide +kernel) (by decide +kernel) N D
 
 /-- **Nor the program where a task lends again what it has received, and ends** (B7.10, B7.27; B7.31; B8.1; S2 C43): the first task has ended, its awaiting succeeds, and the creator asks to read the place on which the delegate, which has not begun, has the only right. This program is outside the fragment, since a task there launches another one; so its refusal does not come from the order of its history. -/
 theorem nested_refused (m : Mach) (N : Concert Θf Empty) (D : Roster → Dom Θf Empty) : ¬ SafeConcurrent N D (Ext.empty Θf) m nestedProgram := by

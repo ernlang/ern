@@ -131,6 +131,8 @@ theorem nest_entry (cap : Nat) (hc : cap ∈ [4, 5]) (m : Mach) :
     statics := by show StaticsOK []; decide
     sources := fun l => ⟨fun h => absurd rfl h, fun h => absurd h.2.1.lt (Nat.not_lt_zero _)⟩
     valid := fun l v h => by cases h
+    observed := And.left (plain_start (fun _ => rfl) fun l hl => absurd hl (Nat.not_lt_zero l))
+    typed := And.right (plain_start (fun _ => rfl) fun l hl => absurd hl (Nat.not_lt_zero l))
     holders := fun a q h => absurd h (init_no_holder _ a q) }
   have hb := run_bootInv hP (Ext.empty_lawful m) Ext.empty_keepsBoot (runs_run hr) _ (.inl rfl)
   have hres : ∀ x, kept.Has x → Reserved (begun cap).st.S 1 x := by

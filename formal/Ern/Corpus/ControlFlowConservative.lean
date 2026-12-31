@@ -43,7 +43,7 @@ theorem tested_safe : ∀ v < 100,
   have h₃ : ∀ v < 100, Ready (asked v tested) .typed 0 .none
       (after (asked v tested) (advance (asked v tested) 0 .none (asked v tested).init).2 (askedPath v)) := by decide +kernel
   have hP := frame_init 4 tested
-  exact accepted_of_path (P := asked v tested) (Program.sited_alone rfl ⟨⟨trivial, trivial⟩, (by decide : tested.CallFree)⟩) ⟨hP.1, hP.2, hP.3, hP.4, hP.5⟩ rfl (h₁ v hv) (h₂ v hv) (h₃ v hv)
+  exact accepted_of_path (P := asked v tested) (Program.sited_alone rfl ⟨⟨trivial, trivial⟩, (by decide : tested.CallFree)⟩) ⟨hP.1, hP.2, hP.3, hP.4, hP.5, hP.6, hP.7⟩ rfl (h₁ v hv) (h₂ v hv) (h₃ v hv)
 
 /-- **The static judgment is conservative** (B3.6.2): it refuses `tested`, and it accepts the source whose two branches write. -/
 theorem tested_refused : ¬ Judged four plain tested ∧

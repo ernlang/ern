@@ -7,7 +7,7 @@ import Ern.ControlFlow.Eventful
 `specs/ERN_Control_Flow_Specification_v0.md`, B7.19–21, B7.28 and P37, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C31, C34, C48 and C49. The graph has any `rf` and any `mo`, a source to come included; `mo` follows the protocol on each controller (`Linear`), and nothing is said of the other modifications.
 
 * `Enacted`: a recorded pre-execution of the typed machine, for an accepted program of the fragment, with such a graph, consistent and with a finite causal past;
-* `mod_access`: each modification of a unit is a write access of the request of its producer; `controller_event`: an operation of a lock has one access, on its controller;
+* `mod_access`: each modification of a unit is a write access of the request of its producer, or an initial write; `controller_event`: an operation of a lock has one access, on its controller;
 * `Enacted.between`: a modification between the disposal and the acquisition for `mo` comes from the past or from the future of the two entries, outside the protocol;
 * `Enacted.reads`: **the acquisition reads the disposal**, where nothing reads from its own future;
 * `Enacted.conveyed`, `Enacted.disposed`: **the order of the history is in `hb`, at its exact ends**. A source to come would give an infinite causal past.
@@ -46,12 +46,11 @@ theorem unit_leaf {e : (ρ.chronicle H).Ev} {u : Nat} (h : (ρ.graph H rf mo).un
   obtain ⟨l, k, ord, hl, hc⟩ := mark_acc hne
   exact (access_attrs (rf := rf) (mo := mo) ht hc).2.2.2 u h
 
-/-- **A modification of a unit is an access that writes, for the request of its producer** (S2 C31). -/
+/-- **A modification of a unit is an access that writes, for the request of its producer, or an initial write** (B1.6; S2 C31). -/
 theorem mod_access (h : Unfolding H s) (hρ : ρ.Lawful) (hat : ∀ i x, H i = some x → ∀ op, x.source.2.1 = .mutex op → ∀ u, controllerAt Θ.L (s i).S op.value.2 = some u → AtomicLeaf Θ.ks u) {e : (ρ.chronicle H).Ev} {u : Nat} (hm : (ρ.graph H rf mo).ModOn e u) :
-    ∃ x, Accessing ρ H s rf mo e u x ∧ x.source.2.1.Writes (s e.1) u := by
+    (∃ x, Accessing ρ H s rf mo e u x ∧ x.source.2.1.Writes (s e.1) u) ∨ Opening ρ H e := by
   obtain ⟨t, ht, hl⟩ := unit_leaf hm.1
-  obtain ⟨x, hx⟩ := h.accesses (rf := rf) (mo := mo) hρ hat ht hl
-  exact ⟨x, hx, hx.writes hm.2⟩
+  exact (h.accesses (rf := rf) (mo := mo) hρ hat ht hl).imp_left fun ⟨x, hx⟩ => ⟨x, hx, hx.writes hm.2⟩
 
 /-- An event is one of the context that acts at its entry, or the first one of the context that this entry creates (S2 C28). -/
 theorem event_acts (h : Unfolding H s) {e : (ρ.chronicle H).Ev} {x : Happening Θ} (hx : H e.1 = some x) : (ρ.graph H rf mo).ctx e = x.source.1 ∨ (ρ.graph H rf mo).ctx e = (s e.1).S.C.length := by
@@ -61,6 +60,7 @@ theorem event_acts (h : Unfolding H s) {e : (ρ.chronicle H).Ev} {x : Happening 
   have hm := List.getElem_mem hk
   generalize (ρ.events x)[e.2.1] = z at hm
   cases x with
+  | initial ws st => obtain ⟨m, -, rfl⟩ := List.mem_map.1 (show z ∈ (ws.filter fun w => decide (ρ.Material w.1)).map fun w => (0, Trait.write w.1 w.2) from hm); exact .inl rfl
   | tried c d v st => obtain ⟨m, -, rfl⟩ := List.mem_map.1 (show z ∈ (ρ.tests st d v).map (c, ·) from hm); exact .inl rfl
   | begun c d o st st' n => obtain ⟨m, -, rfl⟩ := List.mem_map.1 (show z ∈ ((ρ.beat c st st' d o).before.take n).map (c, ·) from hm); exact .inl rfl
   | done c d o st st' =>
@@ -99,12 +99,18 @@ theorem controller_event {e e' : (ρ.chronicle H).Ev} {x : Happening Θ} {op : M
     cases k with
     | zero => rfl
     | succ k => exact absurd (h z (List.mem_of_getElem? (by simpa using hz))) hn
+  have posₙ : ∀ {z₀ z₁ : Nat × Trait}, z₁.2.leaf = none → ∀ k z, [z₀, z₁][k]? = some z → z.2.leaf ≠ none → k = 0 := fun h k z hz hn => by
+    match k with
+    | 0 => rfl
+    | 1 => cases hz; exact absurd h hn
+    | k + 2 => cases hz
   have pos₁ : ∀ {z₀ z₁ : Nat × Trait}, z₀.2.leaf = none → ∀ k z, [z₀, z₁][k]? = some z → z.2.leaf ≠ none → k = 1 := fun h k z hz hn => by
     match k with
     | 0 => cases hz; exact absurd h hn
     | 1 => rfl
     | k + 2 => cases hz
   cases x with
+  | initial => cases hop
   | tried c d v st => cases hop; exact absurd rfl (hd c v st)
   | begun c d o st st' n =>
     exfalso
@@ -125,36 +131,19 @@ theorem controller_event {e e' : (ρ.chronicle H).Ev} {x : Happening Θ} {op : M
     obtain ⟨n, h₁, h₂⟩ : ∃ n, e.2.1 = n ∧ e'.2.1 = n := by
       cases hu : controllerAt Θ.L st.S op.value.2 with
       | none =>
-        refine ⟨0, only (l := [(c, .marker)]) (pos₀ nofun) ?_⟩
-        refine (ev (B := {}) ?_).trans rfl
-        cases op <;> · simp only [MutexOp.value] at hu; unfold Realization.beat; dsimp only; rw [hu]
+        have : ∃ t : Trait, t.leaf = none ∧ ρ.beat c st st' (.mutex op) o = { main := t } := by
+          cases op <;> simp only [MutexOp.value] at hu <;> first
+            | (refine ⟨.marker, rfl, ?_⟩; unfold Realization.beat; dsimp only; rw [hu]; done)
+            | (refine ⟨.loss, rfl, ?_⟩; unfold Realization.beat; dsimp only; rw [hu]; done)
+        obtain ⟨t, ht, hb⟩ := this
+        exact ⟨0, only (l := [(c, t)]) (pos₀ nofun) ((ev hb).trans rfl)⟩
       | some u =>
         cases op with
-        | create m => exact ⟨0, only (l := [(c, .write u ρ.free)]) (pos₀ nofun) ((ev (B := { main := .write u ρ.free }) (by simp only [MutexOp.value] at hu; unfold Realization.beat; dsimp only; rw [hu])).trans rfl)⟩
+        | create m => exact ⟨0, only (l := [(c, .write u ρ.free), (c, .loss)]) (posₙ rfl) ((ev (B := { main := .write u ρ.free, after := [.loss] }) (by simp only [MutexOp.value] at hu; unfold Realization.beat; dsimp only; rw [hu])).trans rfl)⟩
         | acquire m sh => exact ⟨0, only (l := [(c, .update u ρ.orders.acq ρ.free ρ.busy), (c, .marker)]) (pos₀ fun z hz => by cases List.mem_singleton.1 hz; rfl) ((ev (B := { main := .update u ρ.orders.acq ρ.free ρ.busy, after := [.marker] }) (by simp only [MutexOp.value] at hu; unfold Realization.beat; dsimp only; rw [hu])).trans rfl)⟩
-        | unlock m g => exact ⟨1, only (l := [(c, .marker), (c, .store u ρ.orders.rel ρ.free)]) (pos₁ rfl) ((ev (B := { before := [.marker], main := .store u ρ.orders.rel ρ.free }) (by simp only [MutexOp.value] at hu; unfold Realization.beat; dsimp only; rw [hu])).trans rfl)⟩
+        | unlock m g => exact ⟨1, only (l := [(c, .loss), (c, .store u ρ.orders.rel ρ.free)]) (pos₁ rfl) ((ev (B := { before := [.loss], main := .store u ρ.orders.rel ρ.free }) (by simp only [MutexOp.value] at hu; unfold Realization.beat; dsimp only; rw [hu])).trans rfl)⟩
         | recover m => exact ⟨0, only (l := [(c, .store u ρ.orders.reset ρ.free)]) (pos₀ nofun) ((ev (B := { main := .store u ρ.orders.reset ρ.free }) (by simp only [MutexOp.value] at hu; unfold Realization.beat; dsimp only; rw [hu])).trans rfl)⟩
     exact ev_ext he.symm (h₁.trans h₂.symm)
-
-/-- A context that exists later has been created in between (S2 C4). -/
-theorem Unfolding.creation (h : Unfolding H s) {k i c : Nat} (hki : k ≤ i) (hc : c < (s i).S.C.length) (hk : (s k).S.C.length ≤ c) : ∃ a a' ps sh vs o, k ≤ a ∧ a < i ∧ H a = some (.done a' (.launch ps sh vs) o (s a) (s (a + 1))) ∧ (s a).S.C.length = c := by
-  induction hki with
-  | refl => omega
-  | @step i hki ih =>
-    replace hki : k ≤ i := hki
-    replace hc : c < (s (i + 1)).S.C.length := hc
-    by_cases hci : c < (s i).S.C.length
-    · obtain ⟨a, a', ps, sh, vs, o, h₁, h₂, h₃⟩ := ih hci
-      exact ⟨a, a', ps, sh, vs, o, h₁, Nat.lt_succ_of_lt h₂, h₃⟩
-    · rcases h.step i with ⟨a', d, o, w, hH, hs⟩ | ⟨e, -⟩
-      · have hcr := succ_created hs
-        by_cases hd : d.Creates
-        · rw [ite_eq_left hd] at hcr
-          cases d with
-          | launch ps sh vs => exact ⟨i, a', ps, sh, vs, o, hki, Nat.lt_succ_self i, hH, by omega⟩
-          | _ => exact absurd hd (by simp [Demand.Creates])
-        · rw [ite_eq_right hd] at hcr; omega
-      · rw [e] at hc; exact absurd hc hci
 
 end
 
@@ -186,8 +175,8 @@ theorem sound (E : Enacted Γ P B t cfg acts more ρ rf mo) (k : Nat) : Soundly 
 
 theorem controls (E : Enacted Γ P B t cfg acts more ρ rf mo) : ∀ i x, annals cfg acts more i = some x → ∀ op, x.source.2.1 = .mutex op → ∀ u, controllerAt Θ.L (cfg i).st.S op.value.2 = some u → AtomicLeaf Θ.ks u := fun _ _ hx => E.records.controls E.accepted E.fragment E.run hx
 
-/-- Each access event, with its producer. -/
-theorem accesses (E : Enacted Γ P B t cfg acts more ρ rf mo) {a : (ρ.chronicle (annals cfg acts more)).Ev} {t : Trait} {l : Nat} (ha : traitAt ρ (annals cfg acts more) a = some t) (hl : t.leaf = some l) : ∃ x, Accessing ρ (annals cfg acts more) (fun i => (cfg i).st) rf mo a l x :=
+/-- Each access event, with its producer; or it is an initial write (B1.6). -/
+theorem accesses (E : Enacted Γ P B t cfg acts more ρ rf mo) {a : (ρ.chronicle (annals cfg acts more)).Ev} {t : Trait} {l : Nat} (ha : traitAt ρ (annals cfg acts more) a = some t) (hl : t.leaf = some l) : (∃ x, Accessing ρ (annals cfg acts more) (fun i => (cfg i).st) rf mo a l x) ∨ Opening ρ (annals cfg acts more) a :=
   E.unfolding.accesses E.lawful E.controls ha hl
 
 /-- **An event of an entry where the initial context is alone comes before each later event** (B7.26; S2 C4, C32.2): in the same context, or through the creation of the other one, which the initial context makes. -/
@@ -246,7 +235,11 @@ theorem between (E : Enacted Γ P B t cfg acts more ρ rf mo) (hi : Relinquishes
   have hwm : (ρ.graph (annals cfg acts more) rf mo).ModOn w u := by
     obtain ⟨u', g₁, g₂⟩ := hmod _ _ h₁
     cases Chronicle.unit_unique hpm.1 g₁.1; exact g₂
-  obtain ⟨x, hx, hxw⟩ := mod_access hU E.lawful E.controls hwm
+  rcases (mod_access hU E.lawful E.controls hwm).symm with ⟨ws, st, hop⟩ | ⟨x, hx, hxw⟩
+  · -- an initial write is before the disposal
+    exfalso
+    have hp₀ : p.1 ≠ 0 := fun h₀ => by rw [← (hU.initial _ _ _ hop).1] at h₀; rw [← h₀, hp, hHi] at hop; cases hop
+    exact E.consistent.2.2.2.1 _ _ (hU.opens_first hop hp₀) (.inr (.single (.inr (.inl h₁))))
   have hui' : u < (cfg i).st.S.P.length := (mem_kids.1 (List.mem_of_getElem? hui)).1
   obtain ⟨tp, htp, hlp⟩ := unit_leaf hpm.1
   obtain ⟨tq, htq, hlq⟩ := unit_leaf hqm.1
@@ -436,7 +429,7 @@ theorem disposal_event (E : Enacted Γ P B t cfg acts more ρ rf mo) {i e u : Na
   obtain ⟨⟨_, _, hg⟩, rfl, rfl⟩ := hun.logged _ _ _ _ _ _ hHi
   obtain ⟨B, ord, hB, hd, hord⟩ : ∃ B ord, ρ.beat c (cfg i).st (cfg (i + 1)).st (.mutex op) o = { before := B, main := .store u ord ρ.free } ∧ Disposes ρ op.value.2 (.mutex op) ord ∧ ReleaseOrder ord := by
     rcases hop with ⟨m, g, rfl⟩ | ⟨m, rfl⟩ <;> simp only [MutexOp.value] at hui
-    · exact ⟨[.marker], _, by unfold Realization.beat; dsimp only; rw [hui], .inl ⟨m.1, g, rfl, rfl⟩, E.lawful.releases⟩
+    · exact ⟨[.loss], _, by unfold Realization.beat; dsimp only; rw [hui], .inl ⟨m.1, g, rfl, rfl⟩, E.lawful.releases⟩
     · exact ⟨[], _, by unfold Realization.beat; dsimp only; rw [hui], .inr ⟨m.1, rfl, rfl⟩, E.lawful.resets⟩
   have hlen : B.length < (ρ.events (.done c (.mutex op) o (cfg i).st (cfg (i + 1)).st)).length := by
     show _ < ((Beat.all _).map _ ++ _).length
@@ -490,9 +483,9 @@ theorem reads_disposal (E : Enacted Γ P B t cfg acts more ρ rf mo) {i j e u : 
     · exact .inr ((E.records.control_earlier E.accepted E.fragment E.blind E.run (x := .done c _ o _ _) hHj hx rfl (fun _ => nofun) huj hmx ht hw' hl hc).1 hjw))
   exact E.consistent.2.2.2.1 _ _ hb (.inr (.single (.inr (.inl hwq))))
 
-/-- A modification has the context that acts at its entry. -/
-theorem mod_ctx (E : Enacted Γ P B t cfg acts more ρ rf mo) {e : (ρ.chronicle (annals cfg acts more)).Ev} {u : Nat} (h : (ρ.graph (annals cfg acts more) rf mo).ModOn e u) : doer acts more e.1 = some ((ρ.graph (annals cfg acts more) rf mo).ctx e) := by
-  obtain ⟨x, hx, -⟩ := mod_access E.unfolding E.lawful E.controls h
+/-- A modification has the context that acts at its entry, but for the initial writes. -/
+theorem mod_ctx (E : Enacted Γ P B t cfg acts more ρ rf mo) {e : (ρ.chronicle (annals cfg acts more)).Ev} {u : Nat} (h : (ρ.graph (annals cfg acts more) rf mo).ModOn e u) (ho : ¬ Opening ρ (annals cfg acts more) e) : doer acts more e.1 = some ((ρ.graph (annals cfg acts more) rf mo).ctx e) := by
+  obtain ⟨x, hx, -⟩ := (mod_access E.unfolding E.lawful E.controls h).resolve_right ho
   rw [hx.ctx]; exact (E.records.pending E.accepted.contract E.run hx.entry).2.1
 
 /-- **Each link of a lock is conveyed by the graph** (B7.19–21; B7.28, third row; P35, P37; S2 C31–C34, C48, C49). A chain of acquisitions that would each read from a step to come would give one of them an infinite causal past. -/
@@ -511,14 +504,14 @@ theorem served (E : Enacted Γ P B t cfg acts more ρ rf mo) (j : Nat) : Served 
       intro j hj hq i e u hi hs hij hno
       obtain ⟨p, ord, hp₁, hor, hpa, c, op, o, hHi, wi, hd, hui, hpc⟩ := E.disposal_event hi
       obtain ⟨q, hq₁, hqa, c', m, sh, o', hHj, wj, huj, hqc⟩ := E.acquisition_event hs
-      have hqd := E.mod_ctx (acc_mod hqa trivial)
+      have hqd := E.mod_ctx (acc_mod hqa trivial) hqc.apart
       have hqq := hq q u hq₁ hqc
       have hrf : rf p q := E.reads_disposal hi hs hij hno hp₁ hpc hq₁ hqa hqc fun w hw hjw hwd hns hc => by
         rcases hc with hc | hc
         · rw [← hq₁, hqd, hwd] at hc
           exact .single (.inl ⟨Option.some.inj hc, .inl (by omega)⟩)
         · refine E.along (w := w) rfl hwd (fun _ e' u' _ h => absurd h (hns e' u')) (fun j' hjj hq' => ih j' (by omega) fun q' u' h₁ h₂ => ?_) hc (Nat.le_refl _) q (Nat.le_of_eq hq₁) (hq₁ ▸ hqd)
-          have h₂' := E.mod_ctx (rf := rf) (e := q') h₂.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.2.2
+          have h₂' := E.mod_ctx (rf := rf) (e := q') h₂.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.2.2 h₂.apart
           have h₃ : Relation.TransGen (ρ.graph (annals cfg acts more) rf mo).PoSwRf q' q := (hb_past (hq' q' h₁ (h₁ ▸ h₂'))).tail (.inr (.inr hw))
           exact .inr (hqq.elim (fun h => h ▸ h₃) h₃.trans)
       intro a b ha had hb hbd
@@ -556,6 +549,7 @@ theorem conveyed (E : Enacted Γ P B t cfg acts more ρ rf mo) {i k : Nat} (h : 
   · -- an event of the same context at the entry `k` or before
     have hd : doer acts more b.1 = some ((ρ.graph (annals cfg acts more) rf mo).ctx b) := by
       obtain ⟨x, hx, -⟩ := Realization.event b
+      have ho : ¬ x.Opens := fun ho => by have := (E.records.at_start E.accepted.contract E.run hx ho).1; omega
       rcases event_acts (rf := rf) (mo := mo) E.unfolding hx with h' | h'
       · rw [h']; exact (E.records.pending E.accepted.contract E.run hx).2.1
       · obtain ⟨q, hq⟩ := E.records.doer_control E.accepted.contract E.run hbd

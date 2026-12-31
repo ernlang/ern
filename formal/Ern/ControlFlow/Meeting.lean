@@ -22,6 +22,7 @@ theorem Records.doer_control {t : Trace Θ Empty} (hP : InitContract P) (ht : Pr
   | some x =>
     unfold doer at hw; rw [hm] at hw
     cases x with
+    | initial => cases hw
     | done => exact absurd hm (h.added.only i _ _ _ _ _)
     | tried c' d v st => cases hw; obtain ⟨-, q, hq, -⟩ := h.added.tried i _ _ _ _ hm; exact ⟨q, hq⟩
     | begun c' d o st st' n => cases hw; obtain ⟨-, ⟨q, hq, -⟩, -⟩ := h.added.begun i _ _ _ _ _ _ hm; exact ⟨q, hq⟩

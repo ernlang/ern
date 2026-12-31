@@ -57,6 +57,8 @@ theorem frame_init (k : Nat) (p : Plan Θ₂ WX) : InitContract (frame k p) wher
   statics := by show StaticsOK []; decide
   sources l := ⟨fun h => absurd rfl h, fun h => absurd h.2.1.lt (Nat.not_lt_zero _)⟩
   valid l v h := by cases h
+  observed := And.left (plain_start (fun _ => rfl) fun l hl => absurd hl (Nat.not_lt_zero l))
+  typed := And.right (plain_start (fun _ => rfl) fun l hl => absurd hl (Nat.not_lt_zero l))
   holders a q h := absurd h (init_no_holder _ a q)
 
 /-- The start of `p` is reached by the machine from the initial configuration of the program, for the

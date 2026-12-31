@@ -22,10 +22,11 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
 def asked : Plan Θa Empty :=
   .seq ((again 10 11).plan asks) (.seq (op1 (.readV (.var 11)) (some 16)) (.seq (op1 (.pure (.below 7) [.var 16]) (some 17)) (.cond (.var 17) .trap .skip)))
 
-/-- One shared leaf, whose observation the boot derives and yields, and one place in the frame of the entry. -/
+/-- One shared leaf, whose observation the boot derives and yields, with its declared content 0 (B1.6), and one place in the frame of the entry. -/
 def asking (F : Func Θa Empty) : Program Θa Empty where
   statics := [((none, none, 0), true)]
   initV := fun _ => none
+  initObs := fun l => if l = 0 then some 0 else none
   prep := [(0, [0], .observe)]
   params := [1]
   locals := [(none, 0)]
@@ -42,6 +43,23 @@ theorem asking_init (F : Func Θa Empty) : InitContract (asking F) where
     obtain rfl : l = 0 := by omega
     exact absurd h.2.2.2 (by decide)
   valid _ _ h := by cases h
+  observed l := by
+    show (if l = 0 then some 0 else none) ≠ none ↔ _
+    constructor
+    · intro h
+      have hl : l = 0 := Decidable.byContradiction fun hn => h (ite_eq_right hn)
+      subst hl; exact (by decide : ObservedLeaf Θa (SC.ofS3 (S3.init [((none, none, 0), true)])) 0)
+    · intro h
+      have hl : l < 1 := h.2.1.lt
+      by_cases e : l = 0
+      · rw [ite_eq_left e]; nofun
+      · exfalso
+        have key : ∀ l < 1, l ≠ 0 → ¬ ObservedLeaf Θa (SC.ofS3 (S3.init [((none, none, 0), true)])) l := by decide
+        exact key l hl e h
+  typed l v h := by
+    have h : (if l = 0 then some 0 else none) = some v := h
+    split at h <;> cases h
+    exact (by decide : (0 : Nat) < 100)
   holders a q h := absurd h (init_no_holder _ a q)
 
 /-- The states of the start: the initial one, after the preparation, and after the O6 of the entry. -/

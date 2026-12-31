@@ -172,7 +172,7 @@ theorem silent_sited {S : Nat → Option Sig} {s : Site (capΘ at4 sat ends) Emp
 instance (g : Func (capΘ at4 sat ends) Empty) : Decidable g.Local := inferInstanceAs (Decidable (g.body.Inside (upTo g.parts.length g.frame.length) .none))
 
 /-- The start of a program without static place (B1.6). -/
-theorem init_of {P : Program (capΘ at4 sat ends) Empty} (hs : P.statics = []) (hv : ∀ l, P.initV l = none) : InitContract P where
+theorem init_of {P : Program (capΘ at4 sat ends) Empty} (hs : P.statics = []) (hv : ∀ l, P.initV l = none) (ho : ∀ l, P.initObs l = none := by exact fun _ => rfl) : InitContract P where
   disjoint := wΘ_dd _
   statics := by rw [hs]; decide
   sources l := ⟨fun h => absurd (hv l) h, fun h => by
@@ -180,6 +180,8 @@ theorem init_of {P : Program (capΘ at4 sat ends) Empty} (hs : P.statics = []) (
     unfold Program.initShared at hl; rw [hs] at hl
     exact absurd hl (Nat.not_lt.2 (Nat.zero_le l))⟩
   valid l _ h := by rw [hv l] at h; cases h
+  observed := And.left (plain_start ho fun l hl => by rw [hs] at hl; exact absurd hl (Nat.not_lt_zero l))
+  typed := And.right (plain_start ho fun l hl => by rw [hs] at hl; exact absurd hl (Nat.not_lt_zero l))
   holders a q h := absurd h (init_no_holder _ a q)
 
 /-- A program resolves the functions of its table (B4.2). -/

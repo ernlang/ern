@@ -16,8 +16,27 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel
 
 variable {Θ : Contracts} {Γ : Judging Θ} {P : Program Θ Empty} {B : Bounds} {cfg : Nat → Config (Ctl Θ Empty)} {acts : Nat → Option (Act Θ Empty)} {more : Nat → Option (Happening Θ)} {t : Trace Θ Empty}
 
-/-- **What produces an entry is a pending request of its context** (B1.1.7; B7.14; B7.23–25): that of its operation, of its attempt, or of its interrupted operation. -/
-theorem Records.pending (hP : InitContract P) (ht : Progress P (Ext.empty Θ) .typed P.init t) (h : Records P t cfg acts more) {i : Nat} {x : Happening Θ} (hx : annals cfg acts more i = some x) :
+/-- The initial writes take the first point, change nothing, and are those that the declarations of the program give (B1.6). -/
+theorem Records.at_start {m : Mach} (hP : InitContract P) (ht : Progress P (Ext.empty Θ) m P.init t) (h : Records P t cfg acts more) {i : Nat} {x : Happening Θ} (hx : annals cfg acts more i = some x) (ho : x.Opens) : i = 0 ∧ x = .initial P.founds P.initShared ∧ cfg 0 = P.init ∧ cfg (i + 1) = cfg i := by
+  cases hm : more i with
+  | some y =>
+    have e : annals cfg acts more i = some y := by show (more i).or _ = _; rw [hm]; rfl
+    rw [hx] at e; cases e
+    cases x with
+    | initial ws st =>
+      obtain ⟨h₁, -, h₂⟩ := h.added.initial _ _ _ hm
+      obtain ⟨_, hτ⟩ := h.time
+      exact ⟨h₁, (Program.opening_some.1 h₂).2, (h.proceeds hP ht).2, hτ.rest i (h.apart i _ hm)⟩
+    | _ => exact ho.elim
+  | none =>
+    have e : annals cfg acts more i = historyOf cfg (going acts) i := by show (more i).or _ = _; rw [hm]; rfl
+    rw [e] at hx
+    obtain ⟨a, -, hh⟩ := Option.bind_eq_some_iff.1 hx
+    obtain ⟨c, d, o, rfl⟩ := happens_done hh
+    exact ho.elim
+
+/-- **What produces an entry is a pending request of its context** (B1.1.7; B7.14; B7.23–25): that of its operation, of its attempt, or of its interrupted operation. The initial writes have none. -/
+theorem Records.pending (hP : InitContract P) (ht : Progress P (Ext.empty Θ) .typed P.init t) (h : Records P t cfg acts more) {i : Nat} {x : Happening Θ} (hx : annals cfg acts more i = some x) (ho : ¬ x.Opens := by asked) :
     x.source.2.2 = (cfg i).st ∧ doer acts more i = some x.source.1 ∧ ∃ q, (cfg i).Q x.source.1 = some q ∧ request P q = some (.core x.source.2.1) := by
   have hu := h.unrolled hP ht
   cases hm : more i with
@@ -25,6 +44,7 @@ theorem Records.pending (hP : InitContract P) (ht : Progress P (Ext.empty Θ) .t
     have e : annals cfg acts more i = some y := by show (more i).or _ = _; rw [hm]; rfl
     rw [hx] at e; cases e
     cases x with
+    | initial => exact absurd trivial ho
     | done => exact absurd hm (h.added.only i _ _ _ _ _)
     | tried c' d v st => obtain ⟨h₁, h₂⟩ := h.added.tried i _ _ _ _ hm; exact ⟨h₁, by unfold doer; rw [hm]; rfl, h₂⟩
     | begun c' d o st st' n => obtain ⟨h₁, h₂, -⟩ := h.added.begun i _ _ _ _ _ _ hm; exact ⟨h₁, by unfold doer; rw [hm]; rfl, h₂⟩
@@ -39,7 +59,7 @@ theorem Records.pending (hP : InitContract P) (ht : Progress P (Ext.empty Θ) .t
 
 /-- **Where two entries of two contexts are not ordered, their requests face each other** (B7.26–29; B8.4; S2 C44–C46), in a configuration that keeps the whole structure of the places that remain, their owners but for a step that is left out, and the frames of the second context. -/
 theorem Records.faces (hA : Accepted Γ P) (hB : Fragment B P) (hbl : Blind Θ) (ht : Progress P (Ext.empty Θ) .typed P.init t) (h : Records P t cfg acts more) {i j : Nat} {x y : Happening Θ} (hij : i < j) (hx : annals cfg acts more i = some x) (hy : annals cfg acts more j = some y) (hne : x.source.1 ≠ y.source.1)
-    (hn : ¬ Earlier (doer acts more) (annals cfg acts more) i j) :
+    (hn : ¬ Earlier (doer acts more) (annals cfg acts more) i j) (hox : ¬ x.Opens := by asked) (hoy : ¬ y.Opens := by asked) :
     ∃ φ R σ, Facing Γ P B (cfg i) (cfg j) σ x.source.1 y.source.1 x.source.2.1 y.source.2.1 φ R ∧ Trees φ.place R.place (cfg j).st.S.P σ.st.S.P ∧ Arrives P σ ∧
       (∀ p, R.place p ↔ p < (cfg i).st.S.P.length ∨ ∃ k, i ≤ k ∧ k < j ∧ Earlier (doer acts more) (annals cfg acts more) k j ∧ (cfg k).st.S.P.length ≤ p ∧ p < (cfg (k + 1)).st.S.P.length) ∧
       Housed φ R.place (Unspoiled cfg acts (fun k => Earlier (doer acts more) (annals cfg acts more) k j) (fun d S p => d.Reowns S p) i j) (cfg j).st.S σ.st.S ∧ σ.st.S.stk y.source.1 = ((cfg j).st.S.stk y.source.1).map φ.frame := by
@@ -147,6 +167,8 @@ variable {i j l : Nat} {x y : Happening Θ}
 
 /-- The shape of a creation is well formed where it is pending. -/
 theorem Records.shaped (hA : Accepted Γ P) (hB : Fragment B P) (ht : Progress P (Ext.empty Θ) .typed P.init t) (h : Records P t cfg acts more) (hx : annals cfg acts more i = some x) : ∀ ps s vs, x.source.2.1 = .launch ps s vs → ShapeOK (cfg i).st.S.P.length (s.at (cfg i).st.S.P.length).toShape := by
+  by_cases ho : x.Opens
+  · obtain ⟨-, rfl, -⟩ := h.at_start hA.contract ht hx ho; intro _ _ _ e; cases e
   obtain ⟨-, -, q, hq, hr⟩ := h.pending hA.contract ht hx
   exact (((h.unrolled hA.contract ht).arrives i).soundly hA hB).shaped hq hr
 
@@ -163,6 +185,8 @@ theorem Unrolled.remaining (hu : Unrolled P cfg acts more) (hn : ¬ Earlier (doe
 /-- A leaf that an entry accesses after another one that has accessed it, or created it, exists there, and existed before the first one if nothing orders them (B1.5; B7.5). -/
 theorem Records.older (hA : Accepted Γ P) (hB : Fragment B P) (hbl : Blind Θ) (ht : Progress P (Ext.empty Θ) .typed P.init t) (h : Records P t cfg acts more) (hij : i < j) (hx : annals cfg acts more i = some x) (hy : annals cfg acts more j = some y) (hne : x.source.1 ≠ y.source.1)
     (hty : y.source.2.1.Touches (cfg j).st l) (hl : l < (cfg (i + 1)).st.S.P.length) (hn : ¬ Earlier (doer acts more) (annals cfg acts more) i j) : l < (cfg i).st.S.P.length := by
+  by_cases ho : x.Opens
+  · rwa [(h.at_start hA.contract ht hx ho).2.2.2] at hl
   obtain ⟨φ, R, σ, hf, hT, -, hR, -⟩ := h.faces hA hB hbl ht hij hx hy hne hn
   have hu := h.unrolled hA.contract ht
   have hlj : l < (cfg j).st.S.P.length := Nat.lt_of_lt_of_le hl (hu.widens (Nat.succ_le_of_lt hij)).len
@@ -266,6 +290,7 @@ theorem Records.birth_earlier (hA : Accepted Γ P) (hB : Fragment B P) (hbl : Bl
     (hty : y.source.2.1.Touches (cfg j).st l) (hlj : l < (cfg (j + 1)).st.S.P.length) : i = j ∨ Earlier (doer acts more) (annals cfg acts more) i j := by
   have hu := h.unrolled hA.contract ht
   have hij : i ≤ j := Classical.byContradiction fun hn => by have := (hu.widens (show j + 1 ≤ i by omega)).len; omega
+  have ho : ¬ x.Opens := fun ho => by rw [(h.at_start hA.contract ht hx ho).2.2.2] at hl; omega
   rcases Nat.lt_or_eq_of_le hij with hij | rfl
   · refine .inr ?_
     by_cases hne : x.source.1 = y.source.1

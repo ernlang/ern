@@ -49,10 +49,10 @@ theorem beat_touches (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
     rcases Beat.of_mem hm with hm | rfl
     · exact h hm
     · cases hml
-  have ends : ∀ {ls : List Trait}, (∀ x ∈ ls, x.leaf = none) → m ∈ ls ++ [.marker] → False := fun h hm => by
+  have ends : ∀ {ls : List Trait} {t : Trait}, t.leaf = none → (∀ x ∈ ls, x.leaf = none) → m ∈ ls ++ [t] → False := fun ht h hm => by
     rcases List.mem_append.1 hm with hm | hm
     · rw [h m hm] at hml; cases hml
-    · cases List.mem_singleton.1 hm; cases hml
+    · cases List.mem_singleton.1 hm; rw [ht] at hml; cases hml
   cases d with
   | readV a p | follow a p s =>
     cases o with
@@ -61,7 +61,7 @@ theorem beat_touches (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
       obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
       cases hml
       exact ⟨hy, fun k ord e => by cases e; exact ⟨False.elim, ⟨nofun, False.elim⟩, nofun⟩⟩
-    | _ => exact (ends (ls := []) nofun hm).elim
+    | _ => exact (ends (ls := []) rfl nofun hm).elim
   | write a p vs =>
     refine of_ (fun hx => ?_) (Beat.mem_on.1 hm)
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
@@ -91,7 +91,7 @@ theorem beat_touches (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
         have ha : AtomicLeaf Θ.ks l := by unfold AtomicLeaf; rw [hd]; rfl
         exact ⟨show l ∈ region st.S p by rw [unitOf_eq hu]; exact .head _, fun k ord e => by cases e; exact ⟨False.elim, ⟨fun _ => ha, fun _ => rfl⟩, fun _ => ha⟩⟩
       · cases List.mem_singleton.1 hm; cases hml
-    | _ => exact (ends (ls := []) nofun hm).elim
+    | _ => exact (ends (ls := []) rfl nofun hm).elim
   | rmw a p ord' f args =>
     cases o with
     | val v =>
@@ -106,7 +106,7 @@ theorem beat_touches (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
           unfold AtomicLeaf; rw [hd]; rfl
         exact ⟨show l ∈ region st.S p by rw [unitOf_eq hu]; exact .head _, fun k ord e => by cases e; exact ⟨fun _ => trivial, ⟨fun _ => ha, fun _ => rfl⟩, fun _ => ha⟩⟩
       · cases List.mem_singleton.1 hm; cases hml
-    | _ => exact (ends (ls := []) nofun hm).elim
+    | _ => exact (ends (ls := []) rfl nofun hm).elim
   | cas a p sc fl q e n =>
     cases o with
     | cas v b =>
@@ -122,21 +122,21 @@ theorem beat_touches (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
         have ha : AtomicLeaf Θ.ks u := by unfold AtomicLeaf; rw [hd]; rfl
         exact ⟨show u ∈ region st.S p by rw [unitOf_eq hu]; exact .head _, fun k ord e => by cases b <;> cases e <;> exact ⟨fun _ => trivial, ⟨fun _ => ha, fun _ => rfl⟩, fun _ => ha⟩⟩
       · cases List.mem_singleton.1 hm; cases hml
-    | _ => exact (ends (ls := []) nofun hm).elim
+    | _ => exact (ends (ls := []) rfl nofun hm).elim
   | transfer a src a' dst =>
     have hp : TransferPreC Θ.ks.toK st.S c src dst := hpre
     have h₂ := PreservationAux.view_usable_flat (SC.live_of_hasRight hp.srcRight) hp.dstUsable
-    refine of_ (fun hx => ?_) hm
+    refine of_ (fun hx => ?_) ((Realization.transfer_mem hm).resolve_right fun e => by rw [e] at hml; cases hml)
     rcases copies_kind (S := st.S) hw h₂.lt hp.sameShape hx hml with ⟨h, e'⟩ | ⟨h, e'⟩
     · exact ⟨.inl h, fun k ord e => by rw [e'] at e; cases e; exact ⟨False.elim, ⟨nofun, False.elim⟩, nofun⟩⟩
     · exact ⟨.inr h, fun k ord e => by rw [e'] at e; cases e; exact ⟨fun _ => h, ⟨nofun, False.elim⟩, nofun⟩⟩
   | install x a p =>
-    rcases Realization.install_mem.1 hm with rfl | ⟨-, rfl⟩ <;> cases hml
+    rcases Realization.install_mem.1 hm with rfl | rfl <;> cases hml
     exact ⟨rfl, fun k ord e => by cases e; exact ⟨fun _ => trivial, ⟨nofun, False.elim⟩, nofun⟩⟩
-  | endV | free | exit | bootExit => exact (ends (fun x hx => by obtain ⟨l, -, rfl⟩ := List.mem_map.1 hx; rfl) hm).elim
-  | alloc | enter | bootEnter => exact (ends (fun x hx => by obtain ⟨l, -, rfl⟩ := List.mem_map.1 hx; rfl) hm).elim
+  | endV | free | exit | bootExit => exact (ends rfl (fun x hx => by obtain ⟨l, -, rfl⟩ := List.mem_map.1 hx; rfl) hm).elim
+  | alloc | enter | bootEnter => exact (ends rfl (fun x hx => by obtain ⟨l, -, rfl⟩ := List.mem_map.1 hx; rfl) hm).elim
   | finish =>
-    have hm : m ∈ shuts st st' ++ [.marker, .role (.complete c)] := hm
+    have hm : m ∈ shuts st st' ++ [.loss, .role (.complete c)] := hm
     rcases List.mem_append.1 hm with h | h
     · obtain ⟨y, -, rfl⟩ := List.mem_map.1 h; cases hml
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at h
@@ -154,10 +154,13 @@ theorem beat_touches (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
         first
           | (subst hm; cases hml; exact ⟨hu, fun k ord e => by cases e; exact ⟨fun _ => trivial, ⟨nofun, False.elim⟩, nofun⟩⟩)
           | (subst hm; cases hml; exact ⟨hu, fun k ord e => by cases e; exact ⟨fun _ => trivial, ⟨fun _ => ha, fun _ => rfl⟩, fun _ => ha⟩⟩)
-          | (rcases hm with rfl | rfl <;> first | (cases hml; done) | (cases hml; exact ⟨hu, fun k ord e => by cases e; exact ⟨fun _ => trivial, ⟨fun _ => ha, fun _ => rfl⟩, fun _ => ha⟩⟩))
+          | (rcases hm with rfl | rfl <;> first
+              | (cases hml; done)
+              | (cases hml; exact ⟨hu, fun k ord e => by cases e; exact ⟨fun _ => trivial, ⟨nofun, False.elim⟩, nofun⟩⟩)
+              | (cases hml; exact ⟨hu, fun k ord e => by cases e; exact ⟨fun _ => trivial, ⟨fun _ => ha, fun _ => rfl⟩, fun _ => ha⟩⟩))
       · cases List.mem_singleton.1 hm; cases hml
   | launch ps s vs =>
-    have hm : m ∈ (opens st st' ++ vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.role (.spawn st.S.C.length)] := hm
+    replace hm := (Realization.launch_mem hm).resolve_right fun e => by rw [e] at hml; cases hml
     rcases List.mem_append.1 hm with h | h
     · rcases List.mem_append.1 h with h | h
       · obtain ⟨y, -, rfl⟩ := List.mem_map.1 h; cases hml
@@ -176,7 +179,7 @@ theorem beat_touches (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
           have := (mem_footprint.1 h).1
           exact ⟨.inr ⟨hge, by omega⟩, fun k ord e => by rw [e'] at e; cases e; exact ⟨fun _ => hge, ⟨nofun, False.elim⟩, nofun⟩⟩
     · cases List.mem_singleton.1 h; cases hml
-  | _ => exact (ends (ls := []) nofun hm).elim
+  | _ => exact (ends (ls := []) rfl nofun hm).elim
 
 end
 
@@ -195,9 +198,19 @@ structure Accessing (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s
   atomic : (ρ.graph H rf mo).Atomic a ↔ x.source.2.1.Shares Θ l
   exists_ : (∀ n c d o st st', x ≠ .begun c d o st st' n) → l < (s (a.1 + 1)).S.P.length
 
-/-- **Each access event is an access of the request of its producer** (B7.22–25; S2 C27, C30, C38, C42, C48): a success, an attempt, or an interrupted phase. The controllers of the locks are of the class `Atomic`. -/
+/-- What an initial write does (B1.6). -/
+theorem Opening.write (h : Unfolding H s) {a : (ρ.chronicle H).Ev} (ho : Opening ρ H a) : ∃ l v, traitAt ρ H a = some (.write l v) := by
+  obtain ⟨ws, st, hx⟩ := ho
+  obtain ⟨-, -, -, l, v, -, -, ht⟩ := h.opens_at (rf := fun _ _ => False) (mo := fun _ _ => False) hx
+  exact ⟨l, v, ht⟩
+
+theorem Accessing.asked {a : (ρ.chronicle H).Ev} {l : Nat} {x : Happening Θ} (h : Accessing ρ H s rf mo a l x) : ¬ x.Opens := Happening.asked h.touches
+
+macro_rules | `(tactic| asked) => `(tactic| exact Accessing.asked (by assumption))
+
+/-- **Each access event is an access of the request of its producer** (B7.22–25; S2 C27, C30, C38, C42, C48): a success, an attempt, or an interrupted phase; or it is an initial write, which no request makes (B1.6). The controllers of the locks are of the class `Atomic`. -/
 theorem Unfolding.accesses (h : Unfolding H s) (hρ : ρ.Lawful) (hat : ∀ i x, H i = some x → ∀ op, x.source.2.1 = .mutex op → ∀ u, controllerAt Θ.L (s i).S op.value.2 = some u → AtomicLeaf Θ.ks u) {a : (ρ.chronicle H).Ev} {t : Trait} {l : Nat} (ha : traitAt ρ H a = some t) (hl : t.leaf = some l) :
-    ∃ x, Accessing ρ H s rf mo a l x := by
+    (∃ x, Accessing ρ H s rf mo a l x) ∨ Opening ρ H a := by
   obtain ⟨x, hx, hk, -⟩ := Realization.event a
   have hctx := graph_ctx (rf := rf) (mo := mo) hx hk
   have ht : (ρ.events x)[a.2.1].2 = t := by rw [traitAt_some hx hk] at ha; exact Option.some.inj ha
@@ -211,7 +224,13 @@ theorem Unfolding.accesses (h : Unfolding H s) (hρ : ρ.Lawful) (hat : ∀ i x,
     obtain ⟨g₂, g₃, -⟩ := g₂ k ord hc
     exact ⟨g₁, fun hw => g₂ (hwr hw), h₂.trans g₃⟩
   have hat := hat a.1 x hx
+  by_cases ho : x.Opens
+  · cases x with
+    | initial ws st => exact .inr ⟨ws, st, hx⟩
+    | _ => exact ho.elim
+  refine .inl ?_
   cases x with
+  | initial => exact absurd trivial ho
   | tried c d v st =>
     obtain ⟨rfl, hs', -⟩ := h.tried _ _ _ _ _ hx
     obtain ⟨m, hm, e⟩ := List.mem_map.1 (show _ ∈ (ρ.tests (s a.1) d v).map (c, ·) from List.getElem_mem hk)

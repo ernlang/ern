@@ -52,6 +52,8 @@ theorem based_init (hv : v < 100) : InitContract (based v n env p fs) where
     split at h
     · cases h; exact hv
     · cases h
+  observed := And.left (plain_start (fun _ => rfl) fun _ _ _ => ordinary _)
+  typed := And.right (plain_start (fun _ => rfl) fun _ _ _ => ordinary _)
   holders a q h := absurd h (init_no_holder _ a q)
 
 theorem b₀_calm (hv : v < 100) : Calm (b₀ v) := by

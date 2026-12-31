@@ -26,6 +26,14 @@ def Demand.Touches (st : Shared) : Demand Θ → Nat → Prop
   | .mutex op, l => controllerAt Θ.L st.S op.value.2 = some l
   | _, _ => False
 
+/-- What accesses a leaf for its producer is not the initial writes (B1.6). -/
+theorem Happening.asked {x : Happening Θ} {st : Shared} {l : Nat} (h : x.source.2.1.Touches st l) : ¬ x.Opens := by cases x <;> first | exact id | exact h.elim
+
+theorem Happening.Opens.request {x : Happening Θ} (h : x.Opens) : x.source.2.1 = .release 0 := by cases x <;> first | rfl | exact h.elim
+
+/-- The entry has a request: it is not that of the initial writes. -/
+macro "asked" : tactic => `(tactic| first | exact id | assumption | exact Happening.asked (by assumption))
+
 /-- The request can write the leaf that it accesses (S2 C30): the sources of the transfers and the leaves of a read are only read. -/
 def Demand.Writes (st : Shared) : Demand Θ → Nat → Prop
   | .write _ _ _, _ | .store _ _ _ _, _ | .rmw _ _ _ _ _, _ | .cas _ _ _ _ _ _ _, _ | .install _ _ _, _ | .mutex _, _ => True

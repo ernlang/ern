@@ -34,6 +34,11 @@ theorem event_context (h : Unfolding H s) (e : (ρ.chronicle H).Ev) : (s e.1).S.
   have hctx := graph_ctx (rf := rf) (mo := mo) hx hk
   have hrole : (ρ.graph H rf mo).sync? e = _ := Realization.event_role e x hx hk
   cases x with
+  | initial ws st =>
+    obtain ⟨-, -, -, ⟨statics, hS⟩, -⟩ := h.initial _ _ _ hx
+    refine .inl ?_
+    obtain ⟨m, -, e'⟩ := List.mem_map.1 (show _ ∈ (ws.filter fun w => decide (ρ.Material w.1)).map fun w => (0, Trait.write w.1 w.2) from List.getElem_mem hk)
+    rw [hctx, ← e', hS]; exact show (SC.ofS3 (S3.init statics)).Live 0 by simp [SC.Live, SC.ofS3, OptP]
   | tried c d v st =>
     obtain ⟨rfl, -, hl⟩ := h.tried _ _ _ _ _ hx
     refine .inl ?_
@@ -100,7 +105,7 @@ theorem transmitted (h : Unfolding H s) {i c n : Nat} {ps : List Nat} {sh : Unit
     omega
   -- the events of the entry
   obtain ⟨L, hL⟩ : ∃ L : List Trait, ρ.events (.done c (.launch ps sh vs) o (s i) (s (i + 1))) = L.map (c, ·) ++ [(c, .role (.spawn n)), (n, .role (.start n))] :=
-    ⟨opens (s i) (s (i + 1)) ++ vs.flatMap fun v => copies (s (i + 1)).S.P (s i).V v.2.1 ((s i).S.P.length + v.2.2), by
+    ⟨opens (s i) (s (i + 1)) ++ (vs.flatMap fun v => copies (s (i + 1)).S.P (s i).V v.2.1 ((s i).S.P.length + v.2.2)) ++ [.loss], by
       rw [hn]
       show ((_ ++ _ : List Trait) ++ [Trait.role (.spawn (s i).S.C.length)]).map (c, ·) ++ [((s i).S.C.length, Trait.role (.start (s i).S.C.length))] = _
       rw [List.map_append, List.append_assoc]; rfl⟩
@@ -147,8 +152,8 @@ theorem completed_last (h : Unfolding H s) {t n : Nat} {o : Obs} (ht : H t = som
   obtain ⟨-, -, hlv, w, hs⟩ := h.done _ _ _ _ _ _ ht
   have hdone : lifeOf (s (t + 1)).S n = some .done := (finish_effect (h.kernels t) hs).2.2.1
   obtain ⟨L, hL⟩ : ∃ L : List Trait, ρ.events (.done n .finish o (s t) (s (t + 1))) = L.map (n, ·) ++ [(n, .role (.complete n))] :=
-    ⟨shuts (s t) (s (t + 1)) ++ [.marker], by
-      show (shuts (s t) (s (t + 1)) ++ [Trait.marker, Trait.role (.complete n)]).map (n, ·) ++ [] = _
+    ⟨shuts (s t) (s (t + 1)) ++ [.loss], by
+      show (shuts (s t) (s (t + 1)) ++ [Trait.loss, Trait.role (.complete n)]).map (n, ·) ++ [] = _
       simp⟩
   have hlen : (ρ.events (.done n .finish o (s t) (s (t + 1)))).length = L.length + 1 := by rw [hL]; simp
   have hp : L.length < (ρ.events (.done n .finish o (s t) (s (t + 1)))).length := by omega

@@ -226,7 +226,7 @@ theorem peek_raw :
   have hnt : ¬ TypedObs wExt (preOf peek (peekAt 200)) := fun h =>
     absurd ((h _ _ _ _ _ _ hm).2 1 (by decide)) (by decide : ¬ 200 < 100)
   refine ⟨preOf_progress (m := .raw) (by decide), nog 200 rfl, hnt, fun h => hnt h.2.typedObs,
-    ⟨⟨full_init.disjoint, full_init.statics, full_init.sources, full_init.valid, full_init.holders⟩,
+    ⟨⟨full_init.disjoint, full_init.statics, full_init.sources, full_init.valid, full_init.observed, full_init.typed, full_init.holders⟩,
       preOf_progress (m := .typed) (by decide)⟩, nog 6 rfl⟩
 
 /-- An entry that reads the Atomic static leaf of `full` by an ordinary read. -/
@@ -256,7 +256,7 @@ outside the type of the leaf. The raw prefix is then not in `D(P)`: a program wi
 theorem glance_raw : PreExec₀ glance wExt (glanceAt 200) ∧ ¬ TypedPre glance wExt (glanceAt 200) ∧
     TypedPre glance wExt (glanceAt 6) := by
   refine ⟨glance_progress (m := .raw) trivial, fun h => ?_,
-    ⟨full_init.disjoint, full_init.statics, full_init.sources, full_init.valid, full_init.holders⟩,
+    ⟨full_init.disjoint, full_init.statics, full_init.sources, full_init.valid, full_init.observed, full_init.typed, full_init.holders⟩,
       glance_progress (m := .typed) (by decide : 6 < 100)⟩
   exact absurd (((h.2.typedObs _ _ _ _ _ _ (List.mem_append_right _ (.head _))).2 1 (by decide)).2 (by decide) 200 rfl)
     (by decide : ¬ 200 < 100)

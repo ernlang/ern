@@ -125,7 +125,7 @@ theorem ready_fit : Fit posted₀ id id (entry readyBase 0 [1]) 0 := by
       | r + 1 => cases hz }
 
 /-- Such a program is formed (B1.6), if it declares no content. -/
-theorem posted_formed (h₀ : P.statics = onePost) (hv : ∀ l, P.initV l = none) : InitContract P where
+theorem posted_formed (h₀ : P.statics = onePost) (hv : ∀ l, P.initV l = none) (ho : ∀ l, P.initObs l = none := by exact fun _ => rfl) : InitContract P where
   disjoint := show DDSound Θf.ks.toK from fun _ _ h => h.elim
   statics := by rw [h₀]; decide
   sources l := ⟨fun h => absurd (hv l) h, fun ⟨_, hl, hi, _⟩ => by
@@ -135,6 +135,16 @@ theorem posted_formed (h₀ : P.statics = onePost) (hv : ∀ l, P.initV l = none
     obtain rfl : l = 0 := by omega
     cases (show InitSt.uninit = .init from hi)⟩
   valid l v h := by rw [hv] at h; cases h
+  observed := (plain_start ho fun l hl hi => by
+    have hS : P.initShared.S = SC.ofS3 (S3.init onePost) := by unfold Program.initShared; rw [h₀]
+    rw [h₀] at hl; rw [hS] at hi
+    obtain rfl : l = 0 := Nat.lt_one_iff.1 hl
+    cases (show InitSt.uninit = .init from hi)).1
+  typed := (plain_start ho fun l hl hi => by
+    have hS : P.initShared.S = SC.ofS3 (S3.init onePost) := by unfold Program.initShared; rw [h₀]
+    rw [h₀] at hl; rw [hS] at hi
+    obtain rfl : l = 0 := Nat.lt_one_iff.1 hl
+    cases (show InitSt.uninit = .init from hi)).2
   holders a q h := absurd h (init_no_holder _ a q)
 
 /-- What the preparation leaves (B1.6): the base, and the authority on its leaf. -/

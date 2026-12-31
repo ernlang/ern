@@ -113,7 +113,7 @@ theorem substitution {D : Dom Θ X} {E : Ext Θ X} {m : Mach} {P : Program Θ X}
     · subst hg; exact ⟨F', ite_eq_left rfl, hT K' hK'⟩
     · rw [ite_eq_right hg]; exact hS.undertaken g K' hK'
   have hi := hS.formed
-  refine ⟨⟨hi.disjoint, hi.statics, hi.sources, hi.valid, hi.holders⟩, ⟨by rw [hsigs]; exact hS.sited.1, ?_⟩, hver, htask, ?_, hS.reports, hS.channeled⟩
+  refine ⟨⟨hi.disjoint, hi.statics, hi.sources, hi.valid, hi.observed, hi.typed, hi.holders⟩, ⟨by rw [hsigs]; exact hS.sited.1, ?_⟩, hver, htask, ?_, hS.reports, hS.channeled⟩
   · intro G hG
     rw [hsigs]
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hG

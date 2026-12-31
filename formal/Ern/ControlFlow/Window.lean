@@ -117,9 +117,9 @@ def Translated : Prop := ∀ (t : Trace Θ Empty) cfg acts more rf mo, Records P
 /-- **The events are safe on all of `Exec_type(P)`** (B8.4, point 4; S2 C51), with every producer, finite or infinite, without any premise on the source of a value. -/
 def Safe : Prop := ∀ e : Exec (side P ρ), ExecType P (Ext.empty Θ) (side P ρ) e → Secure ρ e.G e.ρ
 
-/-- **The projection to one event for each public step** (B8.3; B8.4, point 4; S2 C51), where the steps have one representative: on each finite part of the public steps with the complete graph, whose later sources it keeps; and the inherited `SafeConcurrentTrace` itself on a history that ends. -/
+/-- **The projection to one event for each public step** (B8.3; B8.4, point 4; S2 C51), where the steps have one representative: on each finite part of the public steps with the complete graph, whose later sources it keeps; its data give the leaf of each access, and mark as initial exactly the initial writes that the graph has (B1.6), which no step has; and the inherited `SafeConcurrentTrace` itself on a history that ends. -/
 def Projects : Prop := ∀ (t : Trace Θ Empty) cfg acts more rf mo, Records P t cfg acts more → ExecType P (Ext.empty Θ) (side P ρ) (triple P ρ t cfg acts more rf mo) → ∀ N (K : StepEvents (ρ.chronicle (annals cfg acts more)).Ev), Depicts ρ (annals cfg acts more) N K →
-  ∃ D : AccessData (ρ.graph (annals cfg acts more) rf mo) ((publics (annals cfg acts more) N).map (·.2)) K, (∀ a t l, traitAt ρ (annals cfg acts more) a = some t → t.leaf = some l → D.sid a = l) ∧ (∀ a, D.init a = false) ∧
+  ∃ D : AccessData (ρ.graph (annals cfg acts more) rf mo) ((publics (annals cfg acts more) N).map (·.2)) K, (∀ a t l, traitAt ρ (annals cfg acts more) a = some t → t.leaf = some l → D.sid a = l) ∧ (∀ a, D.init a = true ↔ Opening ρ (annals cfg acts more) a) ∧
     SafePrefix Θ.pm Θ.ks Θ.L ρ.orders (publicState (annals cfg acts more) (fun i => (cfg i).st) N) ((publics (annals cfg acts more) N).map (·.2)) (ρ.graph (annals cfg acts more) rf mo) K D ∧
     ((∀ i, N ≤ i → annals cfg acts more i = none) → SafeConcurrentTrace Θ.pm Θ.ks Θ.L ρ.orders (publicState (annals cfg acts more) (fun i => (cfg i).st) N) ((publics (annals cfg acts more) N).map (·.2)) (ρ.graph (annals cfg acts more) rf mo) K D)
 
@@ -132,13 +132,21 @@ def Stepped : Prop := ∀ (σ : Config (Ctl Θ Empty)) (a : Act Θ Empty) (s : R
 /-- **`H3-Cover` on the program** (B8.4, point 2; P36): the pre-execution of each element of `Exec_type(P)`, finite, stopped, waiting or infinite, is one of `D(P)`. -/
 def Typed : Prop := ∀ e : Exec (side P ρ), ExecType P (Ext.empty Θ) (side P ρ) e → TypedPre P (Ext.empty Θ) e.t
 
-/-- **`GraphCover`** (B8.3; B8.4, point 3; P37), in its two directions and without any value: for each recorded pre-execution of the raw machine, each event is at one position of one producer, with the context and the kind that this producer gives; and the positions of each producer, transition, attempt or interrupted phase, have their events, none if it has none. An operation that changes a capability of its own context has its main event after its accesses, and no role of the lifecycle before it: this is where a loss is, inside the step. -/
+/-- **`GraphCover`** (B8.3; B8.4, point 3; P37), in its two directions and without any value: for each recorded pre-execution of the raw machine, each event is at one position of one producer, with the context and the kind that this producer gives; and the positions of each producer, transition, attempt or interrupted phase, have their events, none if it has none.
+
+* The start is one of the producers (B1.6): each content that the declarations give to a leaf that `V` does not follow is in the first entry, and has its write there exactly when it has bytes; a content without byte has its source in the declaration, and no access.
+* An operation that changes a capability of its own context has its main event after its accesses, and no role of the lifecycle before it.
+* An operation that lowers a capability has the event of its loss (S2 C45), one, in its own context: after each access of the step, or before the one of the release of a lock, whose store publishes it (S2 C48), and before each role of the lifecycle. An order inside one step says nothing of `hb` between two contexts. -/
 def Covers : Prop := ∀ (t : Trace Θ Empty) cfg acts more, PreExec₀ P (Ext.empty Θ) t → Records P t cfg acts more →
   (∀ e : (ρ.chronicle (annals cfg acts more)).Ev, ∃ x, annals cfg acts more e.1 = some x ∧ Producer P t cfg e.1 x ∧ ∃ hk : e.2.1 < (ρ.events x).length, ((ρ.chronicle (annals cfg acts more)) e.1)[e.2.1] = ⟨(ρ.events x)[e.2.1].1, ⟨e.1, e.2.1⟩, ρ.mark (ρ.events x)[e.2.1].2⟩) ∧
     (∀ k σ c d o lbls new, t.at? k = some (σ, .op c (.core d) o lbls new) → ∃ i, cfg i = σ ∧ annals cfg acts more i = some (.done c d o σ.st (cfg (i + 1)).st)) ∧
     (∀ i x, annals cfg acts more i = some x → ∀ j, j < (ρ.events x).length ↔ ∃ e : (ρ.chronicle (annals cfg acts more)).Ev, e.1 = i ∧ e.2.1 = j) ∧
-    ∀ i c d o st st' l, annals cfg acts more i = some (.done c d o st st') → cap st.S st.L.reg c l ≠ cap st'.S st'.L.reg c l → ∃ e : (ρ.chronicle (annals cfg acts more)).Ev, e.1 = i ∧ e.2.1 = (ρ.beat c st st' d o).before.length ∧ ((ρ.chronicle (annals cfg acts more)).bare ρ.bytes).ctx e = c ∧
-      ∀ a t, a.1 = i → traitAt ρ (annals cfg acts more) a = some t → (t.leaf ≠ none → a.2.1 ≤ e.2.1) ∧ (t.role? ≠ none → e.2.1 ≤ a.2.1)
+    (∀ i c d o st st' l, annals cfg acts more i = some (.done c d o st st') → cap st.S st.L.reg c l ≠ cap st'.S st'.L.reg c l → ∃ e : (ρ.chronicle (annals cfg acts more)).Ev, e.1 = i ∧ e.2.1 = (ρ.beat c st st' d o).before.length ∧ ((ρ.chronicle (annals cfg acts more)).bare ρ.bytes).ctx e = c ∧
+      ∀ a t, a.1 = i → traitAt ρ (annals cfg acts more) a = some t → (t.leaf ≠ none → a.2.1 ≤ e.2.1) ∧ (t.role? ≠ none → e.2.1 ≤ a.2.1)) ∧
+    (∀ l v, P.initObs l = some v → ∃ ws, annals cfg acts more 0 = some (.initial ws (cfg 0).st) ∧ (l, v) ∈ ws ∧ (ρ.Material l ↔ ∃ e : (ρ.chronicle (annals cfg acts more)).Ev, e.1 = 0 ∧ traitAt ρ (annals cfg acts more) e = some (.write l v))) ∧
+    ∀ i c d o st st' a l, annals cfg acts more i = some (.done c d o st st') → Lowers st st' a l → ∃ e : (ρ.chronicle (annals cfg acts more)).Ev, e.1 = i ∧ traitAt ρ (annals cfg acts more) e = some .loss ∧ ((ρ.chronicle (annals cfg acts more)).bare ρ.bytes).ctx e = c ∧
+      (∀ e' : (ρ.chronicle (annals cfg acts more)).Ev, e'.1 = i → traitAt ρ (annals cfg acts more) e' = some .loss → e' = e) ∧
+      ∀ a t, a.1 = i → traitAt ρ (annals cfg acts more) a = some t → (t.leaf ≠ none → ¬ d.Unlocks ∧ a.2.1 < e.2.1 ∨ d.Unlocks ∧ e.2.1 < a.2.1) ∧ (t.role? ≠ none → e.2.1 < a.2.1)
 
 end
 

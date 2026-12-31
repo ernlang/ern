@@ -9,7 +9,7 @@ B8.3; B8.4, point 4; S2 C31, C38, C42, C51.2(b). The inherited trace has one eve
 * `units_confused`: two units are written apart, then read by one step: no choice of the events, and no graph, satisfies the condition of the inherited trace on the units;
 * `paired`, `paired_reads`: a program that makes these requests: its text is in the fragment (`paired_discreet`), the read is legal, and it is outside of the domain of the projection (`paired_twofold`).
 
-So the projection to the inherited trace is not proven for each program of the fragment, but for those of `Single`. The safety of the events, at the grain of the phases, does not ask for it. No acceptance of `paired` is claimed here.
+So the projection to the inherited trace is not proven for each program of the fragment, but for those of `Single`. The safety of the events, at the grain of the phases, does not ask for it. `paired` is accepted: `ControlFlowTwofold`.
 
 This is a test module: no model module imports it.
 -/

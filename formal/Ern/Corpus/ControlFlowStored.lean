@@ -49,6 +49,8 @@ theorem store_init (cap : Nat) : InitContract (store cap) where
   statics := by show StaticsOK []; decide
   sources l := ⟨fun h => absurd rfl h, fun h => absurd h.2.1.lt (Nat.not_lt.2 (Nat.zero_le l))⟩
   valid _ _ h := by cases h
+  observed := And.left (plain_start (fun _ => rfl) fun l hl => absurd hl (Nat.not_lt_zero l))
+  typed := And.right (plain_start (fun _ => rfl) fun l hl => absurd hl (Nat.not_lt_zero l))
   holders a q h := absurd h (init_no_holder _ a q)
 
 /-! ## The states of the call -/

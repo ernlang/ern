@@ -61,13 +61,14 @@ theorem step_happens {σ σ' : Config (Ctl Θ Empty)} {a : Act Θ Empty} (hs : S
       cases h
       exact ⟨rfl, rfl, ⟨q, hq⟩, _, hsu⟩
 
-/-- **What a realization adds to an execution** (B7.5; B7.12; B7.14; B7.23–25), where no transition is made: an attempt of a context on its pending request, with the operands that its control keeps, whether the request is legal or not; or the private phases, begun, of a pending request that could succeed, with a structurally admissible observation (B1.4.6–8; B1.8), when the program stops there, so that nothing follows. The possibility of either is not its occurrence: they are data. -/
+/-- **What a realization adds to an execution** (B7.5; B7.12; B7.14; B7.23–25), where no transition is made: an attempt of a context on its pending request, with the operands that its control keeps, whether the request is legal or not; or the private phases, begun, of a pending request that could succeed, with a structurally admissible observation (B1.4.6–8; B1.8), when the program stops there, so that nothing follows. The possibility of either is not its occurrence: they are data. The initial writes come first, and are those that the declarations of the program give (B1.6). -/
 structure Attended (P : Program Θ Empty) (m : Mach) (cfg : Nat → Config (Ctl Θ Empty)) (acts : Nat → Option (Act Θ Empty)) (more : Nat → Option (Happening Θ)) : Prop where
   idle : ∀ i x, more i = some x → acts i = none
   tried : ∀ i c d v st, more i = some (.tried c d v st) → st = (cfg i).st ∧ ∃ q, (cfg i).Q c = some q ∧ request P q = some (.core d)
   begun : ∀ i c d o st st' n, more i = some (.begun c d o st st' n) → st = (cfg i).st ∧ (∃ q, (cfg i).Q c = some q ∧ request P q = some (.core d)) ∧ (∃ w, Succ c d st o w st') ∧ ∀ j, i < j → acts j = none ∧ more j = none
   only : ∀ i c d o st st', more i ≠ some (.done c d o st st')
   seen : ∀ i c d o st st' n, more i = some (.begun c d o st st' n) → Adm .raw d st o
+  initial : ∀ i ws st, more i = some (.initial ws st) → i = 0 ∧ (cfg 0).st = P.initShared ∧ P.opening = some (.initial ws st)
 
 /-- The history of an execution with these additions. -/
 def historyWith (cfg : Nat → Config (Ctl Θ Empty)) (acts : Nat → Option (Act Θ Empty)) (more : Nat → Option (Happening Θ)) : Nat → Option (Happening Θ) := fun i => (more i).or (historyOf cfg acts i)
@@ -90,7 +91,7 @@ theorem attended_unfolding {more : Nat → Option (Happening Θ)} (h : Proceeds 
     | none =>
       rw [hx] at hi
       exact .inr ⟨rfl, Option.bind_eq_some_iff.1 (show historyOf cfg acts i = some x from hi)⟩
-  refine ⟨h.kernel, h.disjoint, fun i c d o st st' hi => ?_, fun i c d v st hi => ?_, fun i c d o st st' n hi => ?_, fun i hi => ?_⟩
+  refine ⟨h.kernel, h.disjoint, fun i c d o st st' hi => ?_, fun i c d v st hi => ?_, fun i c d o st st' n hi => ?_, fun i hi => ?_, fun i ws st hi => ?_⟩
   · rcases split hi with hi | ⟨-, a, ha, hi⟩
     · exact absurd hi (hm.only _ _ _ _ _ _)
     · obtain ⟨e₁, e₂, ⟨q, hq⟩, w, hs⟩ := (step_happens (h.step i a ha)).1 c d o st st' hi
@@ -114,10 +115,17 @@ theorem attended_unfolding {more : Nat → Option (Happening Θ)} (h : Proceeds 
       cases ha : acts i with
       | none => rw [h.rest i ha]
       | some a => rw [ha] at hi; exact (step_happens (h.step i a ha)).2 hi
+  · rcases split hi with hi | ⟨-, a, ha, hi⟩
+    · obtain ⟨rfl, h₀, e⟩ := hm.initial _ _ _ hi
+      unfold Program.opening at e
+      split at e
+      · cases e
+      · cases e; exact ⟨rfl, h₀.symm, by rw [h.rest 0 (hm.idle _ _ hi)], ⟨P.statics, by rw [h₀]; rfl⟩, fun w hw => by rw [h₀, show P.initShared.S.P.length = P.statics.length from by simp [Program.initShared, SC.ofS3, S3.init, shapeP]]; exact (Program.mem_founds.1 hw).1, Program.founds_sorted⟩
+    · obtain ⟨_, _, _, e⟩ := happens_done hi; cases e
 
 /-- **The operations of an execution, finite or infinite, are a history on its states** (B7.23–25), without any addition. -/
 theorem proceeds_unfolding (h : Proceeds P m cfg acts) : Unfolding (historyOf cfg acts) fun i => (cfg i).st :=
-  attended_unfolding (more := fun _ => none) h ⟨nofun, nofun, nofun, nofun, nofun⟩
+  attended_unfolding (more := fun _ => none) h ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
 
 /-- **An attempt changes nothing for its context** (B7.14): the next configuration has the same control, with the same pending request and the same operands; the request is classified again in the state of each attempt. -/
 theorem attempt_keeps {more : Nat → Option (Happening Θ)} (h : Proceeds P m cfg acts) (hm : Attended P m cfg acts more) {i c : Nat} {d : Demand Θ} {v : Nat} {st : Shared} (hi : more i = some (.tried c d v st)) : cfg (i + 1) = cfg i ∧ ∃ q, (cfg (i + 1)).Q c = some q ∧ request P q = some (.core d) := by
@@ -180,7 +188,7 @@ theorem atomless_consistent (h : Unfolding H s) (ha : Atomless ρ H) : ((ρ.chro
     generalize (ρ.events x)[e.2.1] = t at hm hu
     obtain ⟨_, t⟩ := t
     cases t with
-    | read l v | write l v => simp [Realization.mark, ha.1 l] at hu
+    | read l v | write l v => simp [Realization.mark, show ¬ OneUnit Θ l from fun h => ha.1 l h.1] at hu
     | load | store | update => exact hm
     | _ => cases hu
   obtain ⟨h₁, h₂⟩ := Chronicle.last_consistent (h.sound (ρ := ρ) fun r u hr => absurd hr.1 (none_ r u))

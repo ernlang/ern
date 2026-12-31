@@ -10,7 +10,7 @@ import Ern.Corpus.ControlFlowUnordered
 * `cancel_origins`: a creation has two events with a role: `spawn`, of the creator, comes before what the creator does then, and `start`, of the created context, does not (S2 C28, C32.2);
 * `cut_ends`: nothing happens after an operation that the program stops in its private phases;
 * `published_refused`, `published_accepted`: a release that is published by a store has no order `acq_rel` (S2 C40, C48);
-* `stored_unit`: an O8 on an `Atomic` leaf writes this unit, and the marker of its step stands for it (S2 C36, C42).
+* `stored_unit`: an O8 on an `Atomic` leaf writes this unit, and the loss of the right that it stores stands for its step (S2 C36, C42, C45).
 
 This is a test module: no model module imports it.
 -/
@@ -140,8 +140,8 @@ theorem published_accepted : (releasing .release).Lawful ∧ (releasing .seqCst)
   have hr : (reference Θf).Lawful := Premises.caps_established.lawful
   exact ⟨{ hr with releases := .inl rfl, published := ⟨trivial, hr.published.2⟩ }, { hr with releases := .inr (.inr rfl), published := ⟨trivial, hr.published.2⟩ }⟩
 
-/-- **An O8 on an `Atomic` leaf** (S2 C36, C42): its write designates the unit, and comes before the marker that stands for the step. On another leaf, the write stands for it. -/
-theorem stored_unit (st st' : Shared) : ((reference (capΘ [0] (fun _ _ _ => True) (fun _ _ _ => True))).beat 0 st st' (.install 3 1 0) .none).main = .marker ∧ ((reference (capΘ [0] (fun _ _ _ => True) (fun _ _ _ => True))).beat 0 st st' (.install 3 1 0) .none).before = [.write 0 53] ∧
+/-- **An O8 on an `Atomic` leaf** (S2 C36, C42): its write designates the unit, and comes before the loss of the stored right, which stands for the step. On another leaf, the write stands for it, and the loss comes after it. -/
+theorem stored_unit (st st' : Shared) : ((reference (capΘ [0] (fun _ _ _ => True) (fun _ _ _ => True))).beat 0 st st' (.install 3 1 0) .none).main = .loss ∧ ((reference (capΘ [0] (fun _ _ _ => True) (fun _ _ _ => True))).beat 0 st st' (.install 3 1 0) .none).before = [.write 0 53] ∧
     ((reference (capΘ [0] (fun _ _ _ => True) (fun _ _ _ => True))).beat 0 st st' (.install 3 1 1) .none).main = .write 1 53 := ⟨rfl, rfl, rfl⟩
 
 end Ern.Corpus.ControlFlow.Discriminating

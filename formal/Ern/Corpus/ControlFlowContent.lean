@@ -50,6 +50,8 @@ theorem bare_init (ls : LocalShape) (ds : List (Nat × Nat × Nat)) (p : Plan (w
   statics := by show StaticsOK []; decide
   sources l := ⟨fun h => absurd rfl h, fun h => absurd h.2.1.lt (Nat.not_lt_zero _)⟩
   valid l v h := by cases h
+  observed := And.left (plain_start (fun _ => rfl) fun l hl => absurd hl (Nat.not_lt_zero l))
+  typed := And.right (plain_start (fun _ => rfl) fun l hl => absurd hl (Nat.not_lt_zero l))
   holders a q h := absurd h (init_no_holder _ a q)
 
 end

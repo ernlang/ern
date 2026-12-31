@@ -25,6 +25,7 @@ def status : Status := { a := 8, p := 8, r := 4, d := 3, shape := pair, channel 
 def hosted (p : PlanK) (fs : List FuncK) : Program Θk Empty where
   statics := [((none, none, 0), false), ((none, none, 0), false), ((none, none, 0), true), ((none, none, 0), false), ((some 3, none, 0), false), ((some 3, none, 0), false)]
   initV := fun _ => none
+  initObs := fun l => if l = 2 then some 0 else none
   prep := [(3, [4, 5], .modify), (2, [2], .observe)]
   params := [4, 5]
   locals := Func.joined 6 [leaf, leaf, pair]

@@ -734,6 +734,8 @@ theorem program_formed : InitContract program where
     have : ∀ l < 7, program.initShared.S.I l = .uninit := by decide
     rw [this l hlt] at hi; cases hi⟩
   valid _ _ h := by cases h
+  observed := And.left (plain_start (fun _ => rfl) fun l hl hi => by rw [(by decide : ∀ l < 7, program.initShared.S.I l = .uninit) l hl] at hi; cases hi)
+  typed := And.right (plain_start (fun _ => rfl) fun l hl hi => by rw [(by decide : ∀ l < 7, program.initShared.S.I l = .uninit) l hl] at hi; cases hi)
   holders a q h := absurd h (init_no_holder _ a q)
 
 theorem program_sited : program.Sited := by

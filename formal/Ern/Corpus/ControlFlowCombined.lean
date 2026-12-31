@@ -72,8 +72,8 @@ abbrev ended (ρ : Realization (capΘ at4 sat ends)) (P : Program (capΘ at4 sat
 
 variable [∀ p ls s, Decidable (sat p ls s)] [∀ e p k, Decidable (ends e p k)]
 
-/-- **A schedule of the machine with a source for each atomic read gives an element of `Exec_val(P)`** (B1.8), and the list of its operations. -/
-theorem valued_run (hP : InitContract P) (cs : List (Nat × Nat × Nat)) {φ : List (Nat × Happening (capΘ at4 sat ends)) → Prop} [DecidablePred φ] (h : (roam P .typed (phrases cs) P.init []).isSome = true)
+/-- **A schedule of the machine with a source for each atomic read gives an element of `Exec_val(P)`** (B1.8), and the list of its operations, for a program that declares no observed content (B1.6). -/
+theorem valued_run (hP : InitContract P) (ho : P.founds = []) (cs : List (Nat × Nat × Nat)) {φ : List (Nat × Happening (capΘ at4 sat ends)) → Prop} [DecidablePred φ] (h : (roam P .typed (phrases cs) P.init []).isSome = true)
     (hg : gather P 0 (phrases cs) P.init [] (fun ys => decide (FedIn ρ (fun _ => none) ys) && decide (φ ys)) = true) :
     ∃ h σ ys, ExecVal P (Ext.empty _) (side P ρ) (ended ρ P h σ) ∧ Lists ys (annals (cfgOf h σ) (actOf h) fun _ => none) ∧ φ ys := by
   obtain ⟨⟨l', σ'⟩, h₁⟩ := Option.isSome_iff_exists.1 h
@@ -85,11 +85,10 @@ theorem valued_run (hP : InitContract P) (cs : List (Nat × Nat × Nat)) {φ : L
   have hL : Lists _ _ := ⟨fun i x => by have := c₁ i x; rwa [Nat.zero_add] at this, c₂⟩
   have hc := ((of_decide_eq_true hg.1 : FedIn ρ _ _).sources hL).consistent hU
   rw [← Reordered.annals_recorded] at hc hL
-  refine ⟨_, _, _, ⟨⟨hr, .mk Reordered.recorded _ _ ?_, hc.1, hc.2⟩, .mk fun r l v _ hs => ?_⟩, hL, of_decide_eq_true hg.2⟩
+  refine ⟨_, _, _, ⟨⟨hr, .mk (Reordered.recorded ho) _ _ ?_, hc.1, hc.2⟩, .mk fun r l v _ hs hn => ?_⟩, hL, of_decide_eq_true hg.2⟩
   · rintro a b u ⟨_, _, _, _, _, -, -, ha⟩ ⟨_, _, _, _, _, -, -, hb⟩ hab
     exact ⟨hab, u, ha, hb⟩
-  · have hs : (if l ∈ at4 then some (Discipline.atomic 4 4) else none) = some .synchronized := hs
-    split at hs <;> cases hs
+  · exact absurd (caps_unit hs) hn
 
 end
 
@@ -120,9 +119,9 @@ def Common (ρ : Realization (capΘ at4 sat ends)) (P : Program (capΘ at4 sat e
     ∃ c ps s vs o st st' n d o' st₁ st₁', annals (cfgOf h σ) (actOf h) (fun _ => none) i = some (.done c (.launch ps s vs) o st st') ∧ (∀ x ∈ boards st.S vs, HXfer (capΘ at4 sat ends) (spawnCreate st.S c (s.at st.S.P.length)).P x.1 x.2) ∧
       annals (cfgOf h σ) (actOf h) (fun _ => none) k = some (.done n d o' st₁ st₁') ∧ (n ≠ c ∧ n ≠ st.S.C.length) ∧ (st₁.V l' ≠ some v' ∧ st₁'.V l' = some v') ∧ st₁'.V l = st₁.V l
 
-theorem transits {Γ : Judging (capΘ at4 sat ends)} {B : Bounds} (hS : Suited Γ B P) (hE : Aim.Established ρ) {h : Trail (capΘ at4 sat ends)} {σ : Config (Ctl (capΘ at4 sat ends) Empty)} {ys : List (Nat × Happening (capΘ at4 sat ends))} (he : ExecVal P (Ext.empty _) (side P ρ) (ended ρ P h σ))
+theorem transits {Γ : Judging (capΘ at4 sat ends)} {B : Bounds} (hS : Suited Γ B P) (hf : P.founds = []) (hE : Aim.Established ρ) {h : Trail (capΘ at4 sat ends)} {σ : Config (Ctl (capΘ at4 sat ends) Empty)} {ys : List (Nat × Happening (capΘ at4 sat ends))} (he : ExecVal P (Ext.empty _) (side P ρ) (ended ρ P h σ))
     (hL : Lists ys (annals (cfgOf h σ) (actOf h) fun _ => none)) {i j k l v l' v' : Nat} (ho : Ordinary (capΘ at4 sat ends) l) (hy : Transit ρ ys i j k l v l' v') : Common ρ P i j k l v l' v' := by
-  have E := Enacted.of hS.accepted hS.fragment hE Reordered.recorded (Ern.ControlFlow.valued hS.accepted hS.fragment hE _ he)
+  have E := Enacted.of hS.accepted hS.fragment hE (Reordered.recorded hf) (Ern.ControlFlow.valued hS.accepted hS.fragment hE _ he)
   obtain ⟨hij, ⟨⟨_, x⟩, hx, rfl, ⟨_, y⟩, hy, rfl, ⟨_, z⟩, hz, rfl, ⟨e, hme, het⟩, ⟨e', hme', het'⟩, hm⟩, hno⟩ := hy
   replace hx := (hL.mem _ _).2 hx
   replace hy := (hL.mem _ _).2 hy
@@ -162,8 +161,8 @@ end
 /-- One pass of the schedule, and what is computed on it. -/
 theorem crossed_common {cs : List (Nat × Nat × Nat)} {i j k : Nat} (h : (roam Loaned.crossed .typed (phrases cs) Loaned.crossed.init []).isSome = true)
     (hg : gather Loaned.crossed 0 (phrases cs) Loaned.crossed.init [] (fun ys => decide (FedIn (reference _) (fun _ => none) ys) && decide (Transit (reference _) ys i j k 6 7 3 7)) = true) : Common (reference _) Loaned.crossed i j k 6 7 3 7 := by
-  obtain ⟨_, _, _, he, hL, hy⟩ := valued_run Loaned.crossed_formed cs h hg
-  exact transits crossed_fits caps_established he hL (ordinaryF 6) hy
+  obtain ⟨_, _, _, he, hL, hy⟩ := valued_run Loaned.crossed_formed rfl cs h hg
+  exact transits crossed_fits rfl caps_established he hL (ordinaryF 6) hy
 
 /-- The neighbour writes before the creation that moves the content. -/
 theorem crossed_first : Common (reference _) Loaned.crossed 66 83 35 6 7 3 7 := by

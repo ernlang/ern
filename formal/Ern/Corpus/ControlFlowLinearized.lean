@@ -64,11 +64,11 @@ theorem sections_conform : Orders (reference Θm) forth (fun st => st.S.C.length
 def evs (l : List Act₂) (i : Nat) : List (Nat × Trait) := (historyAt l (origin [] blank) i).elim [] (reference Θm).events
 
 /-- The section of the context `c`, which writes `v`. -/
-def section_ (c v : Nat) : List (List (Nat × Trait)) := [[(c, .update 2 .acquire 0 1), (c, .marker)], [(c, .write 3 v)], [(c, .marker), (c, .store 2 .release 0)]]
+def section_ (c v : Nat) : List (List (Nat × Trait)) := [[(c, .update 2 .acquire 0 1), (c, .marker)], [(c, .write 3 v)], [(c, .loss), (c, .store 2 .release 0)]]
 
 /-- The table of these events, the two sections being given. -/
-def table (x y : List (List (Nat × Trait))) : List (List (Nat × Trait)) := [[(0, .begins 1), (0, .begins 2), (0, .marker)], [(0, .write 1 0), (0, .write 2 0)], [(0, .begins 3), (0, .marker)], [(0, .write 3 5)], [(0, .marker)], [(0, .write 1 52)], [(0, .write 2 0)], [(0, .marker)], [(0, .marker)], [(0, .role (.spawn 1)), (1, .role (.start 1))],
-  [(0, .role (.spawn 2)), (2, .role (.start 2))]] ++ x ++ y ++ [[(1, .marker)], [(1, .marker), (1, .role (.complete 1))], [(2, .marker)], [(2, .marker), (2, .role (.complete 2))], [(0, .role (.join 1))], [(0, .role (.join 2))]]
+def table (x y : List (List (Nat × Trait))) : List (List (Nat × Trait)) := [[(0, .begins 1), (0, .begins 2), (0, .loss)], [(0, .write 1 0), (0, .write 2 0)], [(0, .begins 3), (0, .loss)], [(0, .write 3 5)], [(0, .loss)], [(0, .write 1 52), (0, .loss)], [(0, .write 2 0), (0, .loss)], [(0, .loss)], [(0, .loss)], [(0, .loss), (0, .role (.spawn 1)), (1, .role (.start 1))],
+  [(0, .loss), (0, .role (.spawn 2)), (2, .role (.start 2))]] ++ x ++ y ++ [[(1, .loss)], [(1, .loss), (1, .role (.complete 1))], [(2, .loss)], [(2, .loss), (2, .role (.complete 2))], [(0, .role (.join 1))], [(0, .role (.join 2))]]
 
 theorem forth_table : (List.range 23).map (evs forth) = table (section_ 1 7) (section_ 2 8) := by decide +kernel
 
@@ -117,7 +117,7 @@ theorem moved_moved {l l' : List Act₂} (h : ∀ i, evs l' (turn i) = evs l i) 
   exact this (turn_turn i) _
 
 /-- The contexts of the events of each entry. -/
-theorem actors : (table (section_ 1 7) (section_ 2 8)).map (·.map (·.1)) = [[0, 0, 0], [0, 0], [0, 0], [0], [0], [0], [0], [0], [0], [0, 1], [0, 2], [1, 1], [1], [1, 1], [2, 2], [2], [2, 2], [1], [1, 1], [2], [2, 2], [0], [0]] := by decide
+theorem actors : (table (section_ 1 7) (section_ 2 8)).map (·.map (·.1)) = [[0, 0, 0], [0, 0], [0, 0], [0], [0], [0, 0], [0, 0], [0], [0], [0, 0, 1], [0, 0, 2], [1, 1], [1], [1, 1], [2, 2], [2], [2, 2], [1], [1, 1], [2], [2, 2], [0], [0]] := by decide
 
 theorem turn_own (i j : Nat) (hi : i < 23) (hj : j < 23) (hij : i < j) (h : turn j ≤ turn i) {e e' : Nat × Trait} (he : e ∈ evs forth i) (he' : e' ∈ evs forth j) : e.1 ≠ e'.1 := fun hee => by
   have key : ∀ i < 23, ∀ j < 23, i < j → turn j ≤ turn i → (11 ≤ i ∧ i < 14) ∧ 14 ≤ j ∧ j < 17 := fun i _ j _ h₁ h₂ => by unfold turn at h₂; split at h₂ <;> split at h₂ <;> (try split at h₂) <;> (try split at h₂) <;> omega
@@ -227,7 +227,7 @@ theorem turned_forward (h : Turned.HB a b) : Linearized.turned evs_turn a b := C
 end
 
 /-- **Against the history** (B7.21; B7.28; S2 C33, C46, C48, C49): the write of B, which comes later, precedes that of A for `hb`, through the release of B that the acquisition of A reads. The two writes are no race; and neither the write of A nor the loss of its grant comes before the write of B: the condition of C46 does not hold in the order of the history. -/
-theorem turned_against : ∃ a b l, Shows a 12 0 1 (.write 3 7) ∧ Shows b 15 0 2 (.write 3 8) ∧ Shows l 13 0 1 .marker ∧ Turned.HB b a ∧ ¬ Turned.Race a b ∧ ¬ Turned.HB a b ∧ ¬ Turned.HB l b := by
+theorem turned_against : ∃ a b l, Shows a 12 0 1 (.write 3 7) ∧ Shows b 15 0 2 (.write 3 8) ∧ Shows l 13 0 1 .loss ∧ Turned.HB b a ∧ ¬ Turned.Race a b ∧ ¬ Turned.HB a b ∧ ¬ Turned.HB l b := by
   obtain ⟨a, ha⟩ := shown_at (i := 12) (k := 0) (by decide) rfl rfl
   obtain ⟨b, hb⟩ := shown_at (i := 15) (k := 0) (by decide) rfl rfl
   obtain ⟨l, hl⟩ := shown_at (i := 13) (k := 0) (by decide) rfl rfl

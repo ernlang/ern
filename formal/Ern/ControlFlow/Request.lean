@@ -877,7 +877,7 @@ end Func
 end
 
 /-- The resolved declarations of a program (B1.1.1–3, B1.6): the statics and their declared initial
-contents (S1 §47), the rights that the boot control derives and yields, the locals and the plan of
+contents (S1 §47), those of the ordinary leaves, which `V` receives, and those of the leaves of the classes `Atomic` and `Synchronized`, none by default (`initObs`); the rights that the boot control derives and yields, the locals and the plan of
 the declared user code, and the values and designations it receives; the functions that a call can name (B4.3),
 none by default; and the status that the entry delivers to the base (B1.6; B5.9.1), none by default: the place of the entry where it is
 prepared, with its root authority, and its destination in the base, with the authority that the boot control has derived for it and
@@ -885,6 +885,7 @@ yielded at the O6. -/
 structure Program (Θ : Contracts) (X : Type) where
   statics : Statics
   initV : Content
+  initObs : Content := fun _ => none
   prep : List (Nat × List Nat × Mode) := []
   params : List Nat := []
   locals : LocalShape := []

@@ -97,6 +97,20 @@ theorem plain (t : Trace Θ Empty) (hne : t.at? 0 = none → t.last? ≠ none) :
       | some p => exact absurd (hi i p h) (Nat.lt_irrefl _)
     show ((t.at? i).map (·.1)).getD σ₀ = σ; rw [this]; exact h₀ σ hσ
 
+/-- The same transitions, one point later. -/
+theorem later (h : Timeline t cfg acts τ) : Timeline t (fun i => cfg (i - 1)) (fun i => if i = 0 then none else acts (i - 1)) fun k => τ k + 1 where
+  mono k := Nat.succ_lt_succ (h.mono k)
+  takes k σ a hk := by simpa using h.takes k σ a hk
+  only i a hi := by
+    cases i with
+    | zero => cases hi
+    | succ i => obtain ⟨k, σ, e, hk⟩ := h.only i a (by simpa using hi); exact ⟨k, σ, congrArg (· + 1) e, hk⟩
+  rest i hi := by
+    cases i with
+    | zero => rfl
+    | succ i => exact h.rest i (by simpa using hi)
+  last σ hσ i hi := h.last σ hσ (i - 1) fun k p hk => by have := hi k p hk; omega
+
 end Timeline
 
 /-! ## The transitions of a pre-execution -/
@@ -162,11 +176,12 @@ end
 
 /-! ## The records of a pre-execution -/
 
-/-- **A time of the pre-execution `t` with what a realization adds to it** (B1.8; B7.5; B7.12; B7.14; B7.23–25): at the points without transition, the attempts of the contexts on their pending requests, and the private phases, begun, of a pending request that could succeed, when the program stops there. The global stop has no event: that such phases come at a point after it says nothing of an order with it. -/
+/-- **A time of the pre-execution `t` with what a realization adds to it** (B1.8; B7.5; B7.12; B7.14; B7.23–25): at the points without transition, the attempts of the contexts on their pending requests, and the private phases, begun, of a pending request that could succeed, when the program stops there. The global stop has no event: that such phases come at a point after it says nothing of an order with it. Where the program declares contents for leaves that `V` does not follow, their initial writes take the first point, whatever the pre-execution is, an empty one included; without them there is no record (B1.6). -/
 structure Records (P : Program Θ Empty) (t : Trace Θ Empty) (cfg : Nat → Config (Ctl Θ Empty)) (acts : Nat → Option (Act Θ Empty)) (more : Nat → Option (Happening Θ)) : Prop where
   time : ∃ τ, Timeline t cfg acts τ
   added : Attended P .raw cfg (going acts) more
   apart : ∀ i x, more i = some x → acts i = none
+  opens : ∀ x, P.opening = some x → more 0 = some x
 
 section
 variable {P : Program Θ Empty} {m : Mach} {t : Trace Θ Empty} {cfg : Nat → Config (Ctl Θ Empty)} {acts : Nat → Option (Act Θ Empty)} {more : Nat → Option (Happening Θ)}
@@ -239,20 +254,37 @@ theorem Records.proceeds (h : Records P t cfg acts more) (hP : InitContract P) (
 
 /-- **The operations, the attempts and the private phases of a recorded pre-execution are a history on its states** (B7.5; B7.14; B7.23–25), finite or infinite, ended, waiting, stopped or cut. -/
 theorem Records.unfolding (h : Records P t cfg acts more) (hP : InitContract P) (ht : Progress P (Ext.empty Θ) m P.init t) : Unfolding (annals cfg acts more) fun i => (cfg i).st :=
-  attended_unfolding (h.proceeds hP ht).1 ⟨h.added.idle, h.added.tried, h.added.begun, h.added.only, h.added.seen⟩
+  attended_unfolding (h.proceeds hP ht).1 ⟨h.added.idle, h.added.tried, h.added.begun, h.added.only, h.added.seen, h.added.initial⟩
 
-/-- Each pre-execution of the program is recorded, without any addition. -/
-theorem annals_plain (ht : Progress P (Ext.empty Θ) m P.init t) : ∃ cfg acts, Records P t cfg acts fun _ => none := by
+/-- **The initial writes of the declarations come first** (B1.6): the same transitions one point later, with these writes at the first point, are recorded. -/
+theorem Timeline.opened {τ : Nat → Nat} (h : Timeline t cfg acts τ) (h₀ : cfg 0 = P.init) : Records P t (fun i => cfg (i - 1)) (fun i => if i = 0 then none else acts (i - 1)) P.prelude := by
+  -- the first point is that of the initial writes
+  have at0 : ∀ {i x}, P.prelude i = some x → i = 0 ∧ x = .initial P.founds P.initShared := fun {i x} hx => by
+    unfold Program.prelude at hx
+    split at hx
+    · exact ⟨‹_›, (Program.opening_some.1 hx).2⟩
+    · cases hx
+  refine ⟨⟨_, h.later⟩, ⟨fun i x hx => ?_, fun i c d v st hx => ?_, fun i c d o st st' n hx => ?_, fun i c d o st st' hx => ?_, fun i c d o st st' n hx => ?_, fun i ws st hx => ?_⟩, fun i x hx => by rw [(at0 hx).1]; rfl, fun x hx => hx⟩
+  · rw [(at0 hx).1]; rfl
+  · cases (at0 hx).2
+  · cases (at0 hx).2
+  · cases (at0 hx).2
+  · cases (at0 hx).2
+  · obtain ⟨rfl, e⟩ := at0 hx; exact ⟨rfl, congrArg (·.st) h₀, hx⟩
+
+/-- Each pre-execution of the program is recorded, without any addition but the initial writes of its declarations. -/
+theorem annals_plain (hP : InitContract P) (ht : Progress P (Ext.empty Θ) m P.init t) : ∃ cfg acts, Records P t cfg acts P.prelude := by
   obtain ⟨cfg, acts, h, -⟩ := Timeline.plain t fun h => by rw [ht.first.2 h]; nofun
-  exact ⟨cfg, acts, ⟨_, h⟩, ⟨nofun, nofun, nofun, nofun, nofun⟩, nofun⟩
+  exact ⟨_, _, h.opened (h.proceeds hP ht).2⟩
 
 /-! ## The producer of an event (B7.23–25; B8.3) -/
 
-/-- **What produces the entry `i` of a recorded history** (B7.23–25; B8.3): a transition of the pre-execution, of rank `k`, by the context `c` whose control `q` asks for `d`; an attempt of a context on its pending request; or the private phases, begun, of a pending request. The activation, the occurrence and the invocation of the producer are those of its control. -/
+/-- **What produces the entry `i` of a recorded history** (B7.23–25; B8.3): a transition of the pre-execution, of rank `k`, by the context `c` whose control `q` asks for `d`; an attempt of a context on its pending request; the private phases, begun, of a pending request; or, before all of them, the declarations of the program, for the initial writes (B1.6). The activation, the occurrence and the invocation of the producer are those of its control. -/
 inductive Producer (P : Program Θ Empty) (t : Trace Θ Empty) (cfg : Nat → Config (Ctl Θ Empty)) (i : Nat) : Happening Θ → Prop where
   | transition {k c : Nat} {q : Ctl Θ Empty} {d : Demand Θ} {o : Obs} {lbls : List Label} {new : Option Nat} (hk : t.at? k = some (cfg i, .op c (.core d) o lbls new)) (hq : (cfg i).Q c = some q) (hr : request P q = some (.core d)) : Producer P t cfg i (.done c d o (cfg i).st (cfg (i + 1)).st)
   | attempt {c : Nat} {q : Ctl Θ Empty} {d : Demand Θ} (v : Nat) (hq : (cfg i).Q c = some q) (hr : request P q = some (.core d)) : Producer P t cfg i (.tried c d v (cfg i).st)
   | phase {c : Nat} {q : Ctl Θ Empty} {d : Demand Θ} (o : Obs) (st' : Shared) (n : Nat) (hq : (cfg i).Q c = some q) (hr : request P q = some (.core d)) (hs : ∃ w, Succ c d (cfg i).st o w st') : Producer P t cfg i (.begun c d o (cfg i).st st' n)
+  | initial (hi : i = 0) (ho : P.opening = some (.initial P.founds (cfg i).st)) : Producer P t cfg i (.initial P.founds (cfg i).st)
 
 /-- **Each event has its producer** (B8.3, `GraphCover`, from the graph): its entry is one of these, and the event is there at its position, with the context and the kind that this producer gives. No success, no return and no creation stands behind another event. -/
 theorem Records.producer {ρ : Realization Θ} (h : Records P t cfg acts more) (hP : InitContract P) (ht : Progress P (Ext.empty Θ) m P.init t) (e : (ρ.chronicle (annals cfg acts more)).Ev) :
@@ -267,6 +299,11 @@ theorem Records.producer {ρ : Realization Θ} (h : Records P t cfg acts more) (
   | some y =>
     rw [hm] at hx; cases hx
     cases x with
+    | initial ws st =>
+      obtain ⟨h₀, hs, ho⟩ := h.added.initial _ _ _ hm
+      cases (Program.opening_some.1 ho).2
+      rw [← hs, ← h₀] at ho ⊢
+      exact .initial h₀ ho
     | done c d o st st' => exact absurd hm (h.added.only _ _ _ _ _ _)
     | tried c d v st => obtain ⟨rfl, q, hq, hr⟩ := h.added.tried _ _ _ _ _ hm; exact .attempt v hq hr
     | begun c d o st st' n => obtain ⟨rfl, ⟨q, hq, hr⟩, hs, -⟩ := h.added.begun _ _ _ _ _ _ _ hm; exact .phase o st' n hq hr hs

@@ -22,9 +22,10 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel
 
 variable {Θ : Contracts}
 
-/-- Who acts at each point of a recorded pre-execution (B1.1.8; B7.23–25): the context of the transition, one without event included, that of the attempt, or that of the interrupted phases. -/
+/-- Who acts at each point of a recorded pre-execution (B1.1.8; B7.23–25): the context of the transition, one without event included, that of the attempt, or that of the interrupted phases. Nobody acts for the initial writes: `Unfolding.opens_first` gives their order. -/
 def doer (acts : Nat → Option (Act Θ Empty)) (more : Nat → Option (Happening Θ)) (i : Nat) : Option Nat := match more i with
   | some (.tried c _ _ _) | some (.begun c _ _ _ _ _) | some (.done c _ _ _ _) => some c
+  | some (.initial _ _) => none
   | none => (acts i).map Act.ctx
 
 /-- The entry `i` puts the lock of the entry `e` of the registry at disposal, on the controller `u` (S2 C17, C18, C48): a release, or a recovery. -/

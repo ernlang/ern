@@ -381,17 +381,18 @@ theorem main_unit (hs : Succ c d st o w st') (hmv : ¬ d.Moves) (h1 : ∀ p l l'
         first
           | exact atom hm ⟨_, .relaxed, _, .inr (.inr (.inl rfl))⟩
           | exact atom hm ⟨_, _, _, .inr (.inl rfl)⟩
-          | (rcases hm with h | h <;> first | exact atom h ⟨_, _, _, .inr (.inl rfl)⟩ | exact atom h ⟨_, _, _, .inr (.inr (.inr ⟨_, rfl⟩))⟩ | (rw [h] at hl; cases hl))
+          | (rcases hm with h | h <;> first | exact atom h ⟨_, .relaxed, _, .inr (.inr (.inl rfl))⟩ | exact atom h ⟨_, _, _, .inr (.inl rfl)⟩ | exact atom h ⟨_, _, _, .inr (.inr (.inr ⟨_, rfl⟩))⟩ | (rw [h] at hl; cases hl))
       · cases List.mem_singleton.1 hm; cases hl
   | transfer | install | launch => exact absurd trivial hmv
-  | endV | free | exit | bootExit => exact (none_ (fun x hx => by rcases List.mem_append.1 hx with hx | hx <;> first | (obtain ⟨l, -, rfl⟩ := List.mem_map.1 hx; rfl) | (cases List.mem_singleton.1 hx; rfl)) (show m ∈ shuts st st' ++ [.marker] from hm)).elim
-  | alloc | enter | bootEnter => exact (none_ (fun x hx => by rcases List.mem_append.1 hx with hx | hx <;> first | (obtain ⟨l, -, rfl⟩ := List.mem_map.1 hx; rfl) | (cases List.mem_singleton.1 hx; rfl)) (show m ∈ opens st st' ++ [.marker] from hm)).elim
+  | endV | free | exit | bootExit => exact (none_ (fun x hx => by rcases List.mem_append.1 hx with hx | hx <;> first | (obtain ⟨l, -, rfl⟩ := List.mem_map.1 hx; rfl) | (cases List.mem_singleton.1 hx; rfl)) (show m ∈ shuts st st' ++ [.loss] from hm)).elim
+  | alloc | enter | bootEnter => exact (none_ (fun x hx => by rcases List.mem_append.1 hx with hx | hx <;> first | (obtain ⟨l, -, rfl⟩ := List.mem_map.1 hx; rfl) | (cases List.mem_singleton.1 hx; rfl)) (show m ∈ opens st st' ++ [.loss] from hm)).elim
   | finish =>
     exact (none_ (fun x hx => by
       rcases List.mem_append.1 hx with hx | hx
       · obtain ⟨l, -, rfl⟩ := List.mem_map.1 hx; rfl
-      · simp only [List.mem_cons, List.not_mem_nil, or_false] at hx; rcases hx with rfl | rfl <;> rfl) (show m ∈ shuts st st' ++ [.marker, .role (.complete c)] from hm)).elim
+      · simp only [List.mem_cons, List.not_mem_nil, or_false] at hx; rcases hx with rfl | rfl <;> rfl) (show m ∈ shuts st st' ++ [.loss, .role (.complete c)] from hm)).elim
   | join e => exact (none_ (fun x hx => by cases List.mem_singleton.1 hx; rfl) (show m ∈ [Trait.role (.join e)] from hm)).elim
+  | derive | bootDerive | release | split => exact (none_ (ls := [.loss]) (fun x hx => by cases List.mem_singleton.1 hx; rfl) hm).elim
   | _ => exact (none_ (ls := [.marker]) (fun x hx => by cases List.mem_singleton.1 hx; rfl) hm).elim
 
 end
@@ -437,7 +438,7 @@ theorem unit_leaves (E : Enacted Γ P B t cfg acts more ρ rf mo) (hS : Single P
       have hfx := (E.sound a.1).fixed E.fragment hbg hq hr
       cases d with
       | transfer x src x' dst =>
-        have hm : (ρ.beat c (cfg a.1).st (cfg (a.1 + 1)).st (.transfer x src x' dst) o).main ∈ (Beat.of (copies (cfg a.1).st.S.P (cfg a.1).st.V src dst)).all := by show _ ∈ (Beat.of _).all; unfold Beat.all; simp [Realization.beat]
+        have hm : (ρ.beat c (cfg a.1).st (cfg (a.1 + 1)).st (.transfer x src x' dst) o).main ∈ (Beat.of (copies (cfg a.1).st.S.P (cfg a.1).st.V src dst)).all := by show (Beat.of (copies (cfg a.1).st.S.P (cfg a.1).st.V src dst)).main ∈ _; unfold Beat.all; simp
         have hm := (Beat.of_mem hm).resolve_right fun e => by rw [e] at hl; cases hl
         obtain ⟨hpre, -, -, -⟩ := kout_ok hs.1 hs.2.2.1
         have hxf : HXfer Θ (cfg a.1).st.S.P src dst := hs.2.1.2.1
@@ -448,7 +449,7 @@ theorem unit_leaves (E : Enacted Γ P B t cfg acts more ρ rf mo) (hS : Single P
           rw [hc] at this
           exact this.1.2 (fun h => h.1 hau) (hso l₀ h)
       | install x b p =>
-        replace hl : (if AtomicLeaf Θ.ks p then ({ before := [.write p (Θ.repr x)] } : Beat) else { main := .write p (Θ.repr x) }).main.leaf = some u := hl
+        replace hl : (if AtomicLeaf Θ.ks p then ({ before := [.write p (Θ.repr x)], main := .loss } : Beat) else { main := .write p (Θ.repr x), after := [.loss] }).main.leaf = some u := hl
         by_cases hp : AtomicLeaf Θ.ks p
         · rw [ite_eq_left hp] at hl; cases hl
         · rw [ite_eq_right hp] at hl; cases hl; exact hp hau
@@ -472,7 +473,7 @@ theorem unit_leaves (E : Enacted Γ P B t cfg acts more ρ rf mo) (hS : Single P
     rw [trait_acc ht₀]
     generalize (ρ.beat c (cfg a.1).st (cfg (a.1 + 1)).st d o).main = z at g₁ g₂
     cases z with
-    | read l v | write l v => cases g₁; simp [Realization.mark, hat, accOf]
+    | read l v | write l v => cases g₁; simp [Realization.mark, show OneUnit Θ x.leaf from ⟨hat, hS.sized _⟩, accOf]
     | load l o v | store l o v | update l o v v' => cases g₁; rfl
     | _ => cases g₁
   refine ⟨fun i j a d u ha hd hua hud => ?_, fun i j a d x y ha hd hx hy hxy hat _ => ⟨x.leaf, shown ha hx hat, by rw [hxy]; exact shown hd hy (hxy ▸ hat)⟩, fun i a u ha hu => ?_⟩
@@ -483,7 +484,7 @@ theorem unit_leaves (E : Enacted Γ P B t cfg acts more ρ rf mo) (hS : Single P
     exact E.lawful.sized _ hat (hS.sized _)
 
 /-- **The life of the storage in the projection** (S2 C27, C50, C51.2(f)), for the storage of each access. -/
-theorem lifetimes (E : Enacted Γ P B t cfg acts more ρ rf mo) {lbls : List Label} : LifetimeOrdered (ρ.graph (annals cfg acts more) rf mo) (storageOf ρ (annals cfg acts more) lbls (ρ.graph (annals cfg acts more) rf mo) K) := by
+theorem lifetimes (E : Enacted Γ P B t cfg acts more ρ rf mo) (hK : Depicts ρ (annals cfg acts more) N K) {lbls : List Label} : LifetimeOrdered (ρ.graph (annals cfg acts more) rf mo) (storageOf ρ (annals cfg acts more) lbls (ρ.graph (annals cfg acts more) rf mo) K) := by
   have acc : ∀ {a}, (ρ.graph (annals cfg acts more) rf mo).IsAcc a → ∃ t' l, traitAt ρ (annals cfg acts more) a = some t' ∧ t'.leaf = some l ∧ (storageOf ρ (annals cfg acts more) lbls (ρ.graph (annals cfg acts more) rf mo) K).sid a = l := fun {a} ha => by
     obtain ⟨x, hx, hk, -⟩ := Realization.event a
     have ht := traitAt_some (ρ := ρ) hx hk
@@ -497,15 +498,21 @@ theorem lifetimes (E : Enacted Γ P B t cfg acts more ρ rf mo) {lbls : List Lab
     generalize ((ρ.events z)[v.2.1]).2 = m at h
     cases m with
     | begins l | ends l => cases h; rfl
-    | read l v | write l v => by_cases ha : AtomicLeaf Θ.ks l <;> simp [Realization.mark, ha] at h
+    | read l v | write l v => by_cases ha : OneUnit Θ l <;> simp [Realization.mark, ha] at h
     | _ => cases h
-  refine ⟨fun a v ha hv => ?_, fun a v ha hv => ?_, fun w a h => by cases h⟩
+  refine ⟨fun a v ha hv => ?_, fun a v ha hv => ?_, fun w a h _ _ hne => ?_⟩
   · obtain ⟨t', l, ht, hl, hs⟩ := acc ha
     rw [hs] at hv
     exact (E.lives ht hl).1 (life (b := true) hv)
   · obtain ⟨t', l, ht, hl, hs⟩ := acc ha
     rw [hs] at hv
     exact (E.lives ht hl).2 (life (b := false) hv)
+  · -- an initial write, and an access of another context
+    have hw := (storageOf_init (fun _ _ he => hK.stepped he) w).1 h
+    refine E.opened hw fun ha => hne ?_
+    obtain ⟨_, _, h₁⟩ := hw
+    obtain ⟨_, _, h₂⟩ := ha
+    rw [(E.unfolding.opens_at h₁).2.1, (E.unfolding.opens_at h₂).2.1]
 
 /-- **An acquisition that reads a disposal comes after it** (S2 C32.1, C48, C49; C51.2(f)). -/
 theorem lock_edges (E : Enacted Γ P B t cfg acts more ρ rf mo) (hK : Depicts ρ (annals cfg acts more) N K) : LockEdge (ρ.graph (annals cfg acts more) rf mo) ((publics (annals cfg acts more) N).map (·.2)) K := fun e p q hpub hacq b d hb hd hrf => by
@@ -520,8 +527,8 @@ theorem lock_edges (E : Enacted Γ P B t cfg acts more ρ rf mo) (hK : Depicts �
     exact ⟨c, dm, o, hx, hl'⟩
   obtain ⟨tb, htb, hlb⟩ := unit_leaf hmb.1
   obtain ⟨td, htd, hld⟩ := unit_leaf hrd.1
-  obtain ⟨xb, hxb⟩ := E.accesses (rf := rf) (mo := mo) htb hlb
-  obtain ⟨xd, hxd⟩ := E.accesses (rf := rf) (mo := mo) htd hld
+  obtain ⟨xb, hxb⟩ := (E.accesses (rf := rf) (mo := mo) htb hlb).resolve_right (hK.stepped hb)
+  obtain ⟨xd, hxd⟩ := (E.accesses (rf := rf) (mo := mo) htd hld).resolve_right (hK.stepped hd)
   -- the disposal
   obtain ⟨op, cb, ob, hHb, hop, hlk⟩ : ∃ op c o, annals cfg acts more b.1 = some (.done c (.mutex op) o (cfg b.1).st (cfg (b.1 + 1)).st) ∧ ((∃ m g, op = .unlock m g) ∨ ∃ m, op = .recover m) ∧ lockAt Θ.L (cfg b.1).st.S (cfg b.1).st.L.reg op.value.2 = some e := by
     obtain ⟨c', hc'⟩ := hpub
@@ -571,7 +578,7 @@ theorem prefixes (E : Enacted Γ P B t cfg acts more ρ rf mo) (hS : Single P) (
   obtain ⟨h₁, h₂, h₃, h₄⟩ := E.pairs hK
   obtain ⟨-, -, -, g₄, g₅, g₆, g₇⟩ := corresponds_prefix E.unfolding hK rf mo rfl
   exact { run := publics_run E.unfolding, consistent := E.consistent, finitePast := E.past, ordinary := (E.steps_ensured N).1, orderLegal := E.orders, stepOrders := depicts_orders E.unfolding hK, unitLeaf := E.unit_leaves hS hK, confinedExcl := h₁, confinedHandoff := h₂, synchronized := h₃,
-          inherited := (E.steps_ensured N).2, handoff := h₄, lifetime := E.lifetimes, spawnRole := g₄, start := g₅, complete := g₆, joinRole := g₇, lockOrder := E.lock_edges hK }
+          inherited := (E.steps_ensured N).2, handoff := h₄, lifetime := E.lifetimes hK, spawnRole := g₄, start := g₅, complete := g₆, joinRole := g₇, lockOrder := E.lock_edges hK }
 
 end Enacted
 
@@ -579,7 +586,7 @@ end Enacted
 theorem projects (hA : Accepted Γ P) (hB : Fragment B P) (hS : Single P) (hE : Aim.Established ρ) : Aim.Projects P ρ := fun t cfg acts more rf mo h he N K hK => by
   have E := Enacted.of hA hB hE h he
   have hp := E.prefixes hS hK
-  refine ⟨storageOf ρ _ _ _ K, fun a t l ht hl => by show ((traitAt ρ _ a).bind Trait.leaf).getD 0 = l; rw [ht]; show (Trait.leaf t).getD 0 = l; rw [hl]; rfl, fun _ => rfl, hp, fun hfin => ?_⟩
+  refine ⟨storageOf ρ _ _ _ K, fun a t l ht hl => by show ((traitAt ρ _ a).bind Trait.leaf).getD 0 = l; rw [ht]; show (Trait.leaf t).getD 0 = l; rw [hl]; rfl, storageOf_init fun _ _ he => hK.stepped he, hp, fun hfin => ?_⟩
   exact { run := hp.run, consistent := hp.consistent, finitePast := hp.finitePast, ordinary := hp.ordinary, orderLegal := hp.orderLegal, stepOrders := hp.stepOrders, unitLeaf := hp.unitLeaf, confinedExcl := hp.confinedExcl, confinedHandoff := hp.confinedHandoff, synchronized := hp.synchronized,
           inherited := hp.inherited, handoff := hp.handoff, lifetime := hp.lifetime, lifecycle := (corresponds E.unfolding hfin hK rf mo).lifecycle, lockOrder := hp.lockOrder }
 

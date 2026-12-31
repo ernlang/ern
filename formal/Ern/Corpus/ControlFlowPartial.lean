@@ -40,7 +40,7 @@ theorem torn_events : (torn [5, 6] 0).map (reference _).events = some [(0, .read
 
 theorem torn_accepted (P : Program (capΘ [] (fun _ _ _ => True) fun _ _ _ => True) Empty) : Attended P .raw (fun _ => reading) (fun _ => none) (torn [5, 6]) := by
   have hc := torn_common P 5
-  refine ⟨fun _ _ _ => rfl, fun i c d v st h => ?_, fun i c d o st st' n h => ?_, fun i c d o st st' h => ?_, fun i c d o st st' n h => ?_⟩
+  refine ⟨fun _ _ _ => rfl, fun i c d v st h => ?_, fun i c d o st st' n h => ?_, fun i c d o st st' h => ?_, fun i c d o st st' n h => ?_, fun i ws st h => ?_⟩
   · unfold torn at h; split at h <;> cases h
   · obtain ⟨h₁, h₂, h₃⟩ := hc _ _ _ _ _ _ _ h
     refine ⟨h₁, h₂, h₃, fun j hj => ⟨rfl, show (if j = 0 then _ else none) = none from ite_eq_right (by omega)⟩⟩
@@ -48,6 +48,7 @@ theorem torn_accepted (P : Program (capΘ [] (fun _ _ _ => True) fun _ _ _ => Tr
   · unfold torn at h
     split at h <;> cases h
     exact adm_of_check (by decide +kernel : AdmCheck .raw _ _ _ _)
+  · unfold torn at h; split at h <;> cases h
 
 /-- **A cut read cannot invent a content** (B1.4.6–8; S1 O9.3). -/
 theorem torn_refused (P : Program (capΘ [] (fun _ _ _ => True) fun _ _ _ => True) Empty) : ¬ Attended P .raw (fun _ => reading) (fun _ => none) (torn [7, 6]) := fun h => by

@@ -125,13 +125,15 @@ theorem built_first {Θ : Contracts} {ρ : Realization Θ} {c : Nat} {st st' : S
     cases List.mem_singleton.1 this
   refine Nat.lt_of_lt_of_le hi (Nat.le_of_not_lt fun h => ?_)
   rw [List.getElem?_append_left h] at h₂
-  rcases List.mem_append.1 (show Trait.role (.spawn n) ∈ opens st st' ++ vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2) from List.mem_of_getElem? h₂) with h | h
-  · obtain ⟨y, -, e⟩ := List.mem_map.1 h; cases e
-  · obtain ⟨x, -, h⟩ := List.mem_flatMap.1 h
-    obtain ⟨l₀, -, h⟩ := List.mem_flatMap.1 h
-    split at h
-    · simp at h
-    · cases h
+  rcases List.mem_append.1 (show Trait.role (.spawn n) ∈ (opens st st' ++ vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.loss] from List.mem_of_getElem? h₂) with h | h
+  · rcases List.mem_append.1 h with h | h
+    · obtain ⟨y, -, e⟩ := List.mem_map.1 h; cases e
+    · obtain ⟨x, -, h⟩ := List.mem_flatMap.1 h
+      obtain ⟨l₀, -, h⟩ := List.mem_flatMap.1 h
+      split at h
+      · simp at h
+      · cases h
+  · cases List.mem_singleton.1 h
 
 /-- **HC-14, a publication before the construction** (S2 C5, C47): with the write of the value after `spawn`, the read of the created context is not after it, and the pair is a race. The twin writes first. -/
 theorem published_first : (let G := (Witness.lg (k := 1) (u := 1) 4 [Witness.sy 0 (.spawn 1), pw 0, Witness.sy 1 (.start 1), pr 1] [] []).toGraph

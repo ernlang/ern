@@ -123,7 +123,7 @@ theorem cut_unfolding {l : List Act₁} {x : Act₁} {n : Nat} (h : Did l (Doabl
   have hU := went_unfolding (Θ := Θf) (fun _ _ h => h.elim) (show StaticsOK [] by decide) h.1
   have hx : Doable x (stateAt l (origin [] blank) l.length) := h.2
   have late : ∀ {i}, l.length ≤ i → historyAt l (origin [] blank) i = none := fun hi => by unfold historyAt; rw [List.getElem?_eq_none hi]; rfl
-  refine ⟨hU.kernel, hU.disjoint, fun i c d o st st' hi => ?_, fun i c d v st hi => ?_, fun i c d o st st' k hi => ?_, fun i hi => ?_⟩
+  refine ⟨hU.kernel, hU.disjoint, fun i c d o st st' hi => ?_, fun i c d v st hi => ?_, fun i c d o st st' k hi => ?_, fun i hi => ?_, fun i ws st hi => ?_⟩
   all_goals unfold cutAt at hi; split at hi
   · cases hi
   · exact hU.done i c d o st st' hi
@@ -138,6 +138,8 @@ theorem cut_unfolding {l : List Act₁} {x : Act₁} {n : Nat} (h : Did l (Doabl
     split at e <;> cases e
   · cases hi
   · exact hU.idle i hi
+  · cases hi
+  · exact hU.initial i ws st hi
 
 /-- A value 5 to move, and its launch. -/
 def moving₅ : List Act₁ := [(0, .bootEnter [] [Scripts.cell], .none), (0, .write 0 0 [5], .none)]
@@ -147,7 +149,7 @@ abbrev launched₅ : Act₁ := (0, .launch [] [Scripts.cell] [(0, 0, 0)], .none)
 accesses come before its publication. -/
 theorem cut_construction : Did moving₅ (Doable launched₅) ∧ Unfolding (cutAt moving₅ launched₅ 3) (stateAt moving₅ (origin [] blank)) ∧
     ((cutAt moving₅ launched₅ 3 2).map (reference Θf).events = some [(0, .begins 1), (0, .read 0 5), (0, .write 1 5)] ∧ (stateAt moving₅ (origin [] blank) 3).S.C.length = 1) ∧
-    (historyAt (moving₅ ++ [launched₅]) (origin [] blank) 2).map (reference Θf).events = some [(0, .begins 1), (0, .read 0 5), (0, .write 1 5), (0, .role (.spawn 1)), (1, .role (.start 1))] := by
+    (historyAt (moving₅ ++ [launched₅]) (origin [] blank) 2).map (reference Θf).events = some [(0, .begins 1), (0, .read 0 5), (0, .write 1 5), (0, .loss), (0, .role (.spawn 1)), (1, .role (.start 1))] := by
   have h : Did moving₅ (Doable launched₅) := did (by decide +kernel)
   exact ⟨h, cut_unfolding h, by decide +kernel, by decide +kernel⟩
 

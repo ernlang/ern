@@ -8,7 +8,7 @@ import Ern.ControlFlow.Assured
 * `causal_induction`: a graph without cycle in `(po ∪ sw ∪ rf)⁺`, with a finite causal past, has the induction on this past (S2 C34);
 * `Rawly`: what a configuration of the raw machine keeps of the text of the program: the leaves of the classes `Atomic` and `Synchronized` exist, and no transfer moves one;
 * `write_valid`: the value that an event writes on such a leaf is valid, if the value that the same event reads is;
-* `read_valid`: the value of each observation of such a leaf is valid: that of an atomic unit by its `rf` source, that of a `Synchronized` leaf by its eligible source;
+* `read_valid`: the value of each observation of such a leaf is valid: that of an atomic unit by its `rf` source, that of another leaf by its eligible source, and that of the start by the contract of the declarations (B1.6);
 * `valued`: **`Aim.Valued`**: a justified execution makes typed observations only.
 
 Neither the simulation, nor a legality, nor the uniqueness of a source is used.
@@ -47,7 +47,7 @@ section
 variable {t : Trace Θ Empty} {cfg : Nat → Config (Ctl Θ Empty)} {acts : Nat → Option (Act Θ Empty)} {more : Nat → Option (Happening Θ)}
 
 /-- **What the text of the program gives at a request of the raw machine** (B1.5; B1.6; B3.9.1): the leaves of the classes `Atomic` and `Synchronized` exist, and no transfer moves one. -/
-theorem raw_fixed (hP : InitContract P) (hB : Fragment B P) (ht : PreExec₀ P (Ext.empty Θ) t) (h : Records P t cfg acts more) {i : Nat} {x : Happening Θ} (hx : annals cfg acts more i = some x) (hd : x.source.2.1.Unbooted) (hn : ∀ a rg m, x.source.2.1 ≠ .bootDerive a rg m) : Fixed Θ (cfg i).st x.source.2.1 := by
+theorem raw_fixed (hP : InitContract P) (hB : Fragment B P) (ht : PreExec₀ P (Ext.empty Θ) t) (h : Records P t cfg acts more) {i : Nat} {x : Happening Θ} (hx : annals cfg acts more i = some x) (hd : x.source.2.1.Unbooted) (hn : ∀ a rg m, x.source.2.1 ≠ .bootDerive a rg m) (ho : ¬ x.Opens) : Fixed Θ (cfg i).st x.source.2.1 := by
   obtain ⟨hp, h₀⟩ := h.proceeds hP ht
   -- the machine reaches the configuration
   have harr : ∀ i, ∃ hh, Run (Step P (Ext.empty Θ) .raw) (.running P.init) hh (.running (cfg i)) := fun i => by
@@ -74,6 +74,7 @@ theorem raw_fixed (hP : InitContract P) (hB : Fragment B P) (ht : PreExec₀ P (
     | some y =>
       rw [hm] at hx; cases hx
       cases x with
+      | initial => exact absurd trivial ho
       | tried c d v st => exact (h.added.tried i c d v st hm).2
       | begun c d o st st' n => exact (h.added.begun i c d o st st' n hm).2.1
       | done c d o st st' => exact absurd hm (h.added.only i c d o st st')
@@ -167,13 +168,13 @@ theorem write_valid (hρ : ρ.Lawful) (hR : Represents Θ) (hdd : DDSound Θ.ks.
       · cases List.mem_singleton.1 hm; cases hp
     | _ => exact none_ (ls := [.marker]) (fun x hx => by cases List.mem_singleton.1 hx; rfl) hm
   | install x a p =>
-    rcases Realization.install_mem.1 hm with rfl | ⟨-, rfl⟩ <;> cases hp
+    rcases Realization.install_mem.1 hm with rfl | rfl <;> cases hp
     exact hR.stored x l hl
   | transfer a src a' dst =>
     -- no transfer of the fragment reaches such a leaf
     exfalso
     have hf := hf (.inr ⟨a, src, a', dst, rfl⟩)
-    have hm := (Beat.of_mem hm).resolve_right fun e => by rw [e] at hp; cases hp
+    have hm := (Beat.of_mem ((Realization.transfer_mem hm).resolve_right fun e => by rw [e] at hp; cases hp)).resolve_right fun e => by rw [e] at hp; cases hp
     have hxf : HXfer Θ st.S.P src dst := hc.1
     have hso := sources_ordinary hk.1.1.2 (transferPre_conveys hpre) hxf fun l l' _ h₁ h₂ h₃ => hf.carried ⟨a, src, a', dst, rfl⟩ l l' h₁ h₂ h₃
     rcases copies_leaf hm (l := l) (by cases m <;> cases hp <;> rfl) with h | ⟨l₀, h, hcr⟩
@@ -185,7 +186,7 @@ theorem write_valid (hρ : ρ.Lawful) (hR : Represents Θ) (hdd : DDSound Θ.ks.
     exfalso
     have hf := hf (.inl trivial)
     have hk' : KInvCA st'.S := lrun_kInvCA hdd (succ_trace hs).restricted.run hk
-    rcases List.mem_append.1 (show m ∈ (opens st st' ++ vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.role (.spawn st.S.C.length)] from hm) with h | h
+    rcases List.mem_append.1 ((Realization.launch_mem hm).resolve_right fun e => by rw [e] at hp; cases hp) with h | h
     · rcases List.mem_append.1 h with h | h
       · rw [life (.inl h)] at hp; cases hp
       · obtain ⟨x, hx, h⟩ := List.mem_flatMap.1 h
@@ -207,7 +208,11 @@ theorem write_valid (hρ : ρ.Lawful) (hR : Represents Θ) (hdd : DDSound Θ.ks.
       unfold Realization.beat at hm; dsimp only at hm
       split at hm
       · rename_i u hu
-        cases List.mem_singleton.1 hm; cases hp
+        have hm : m = .write u ρ.free := by
+          rcases List.mem_cons.1 hm with rfl | hm
+          · rfl
+          · cases List.mem_singleton.1 hm; cases hp
+        subst hm; cases hp
         replace hc : OptP (controllerAt Θ.L st.S m'.2) (fun l => AtomicLeaf Θ.ks l ∧ ¬ ZeroAtomic Θ.ks l) False := hc
         rw [hu] at hc
         exact (hρ.typed _ _ _ hu hc.1).1
@@ -230,43 +235,48 @@ theorem write_valid (hρ : ρ.Lawful) (hR : Represents Θ) (hdd : DDSound Θ.ks.
     cases o with
     | val v₁ => unfold Realization.beat at hm; dsimp only at hm; split at hm <;> cases List.mem_singleton.1 hm <;> cases hp
     | _ => exact none_ (ls := [.marker]) (fun x hx => by cases List.mem_singleton.1 hx; rfl) hm
-  | endV | free | exit | bootExit => exact none_ (fun x hx => by rcases List.mem_append.1 hx with h | h <;> first | exact life (.inr h) | (cases List.mem_singleton.1 h; rfl)) (show m ∈ shuts st st' ++ [.marker] from hm)
-  | alloc | enter | bootEnter => exact none_ (fun x hx => by rcases List.mem_append.1 hx with h | h <;> first | exact life (.inl h) | (cases List.mem_singleton.1 h; rfl)) (show m ∈ opens st st' ++ [.marker] from hm)
+  | endV | free | exit | bootExit => exact none_ (fun x hx => by rcases List.mem_append.1 hx with h | h <;> first | exact life (.inr h) | (cases List.mem_singleton.1 h; rfl)) (show m ∈ shuts st st' ++ [.loss] from hm)
+  | alloc | enter | bootEnter => exact none_ (fun x hx => by rcases List.mem_append.1 hx with h | h <;> first | exact life (.inl h) | (cases List.mem_singleton.1 h; rfl)) (show m ∈ opens st st' ++ [.loss] from hm)
   | finish =>
     exact none_ (fun x hx => by
       rcases List.mem_append.1 hx with h | h
       · exact life (.inr h)
-      · simp only [List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> rfl) (show m ∈ shuts st st' ++ [.marker, .role (.complete c)] from hm)
+      · simp only [List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> rfl) (show m ∈ shuts st st' ++ [.loss, .role (.complete c)] from hm)
   | join e => exact none_ (fun x hx => by cases List.mem_singleton.1 hx; rfl) (show m ∈ [Trait.role (.join e)] from hm)
+  | derive | bootDerive | release | split => exact none_ (ls := [.loss]) (fun x hx => by cases List.mem_singleton.1 hx; rfl) hm
   | _ => exact none_ (ls := [.marker]) (fun x hx => by cases List.mem_singleton.1 hx; rfl) hm
 
 end
 
 /-! ## The value of an observation (P35; P36, `SourceOK`; S2 C31, C34.1, C52) -/
 
-/-- What the justification says, on the data of a triple (P35). -/
-theorem Justified.sources {Ev : Type} {t : Trace Θ Empty} {G : Graph Ev Nat Nat Nat Nat} {d : Produced ρ Ev} (h : Justified ρ t G d) : ∀ (r : Ev) (l v : Nat), traitAt ρ d.hist (cast d.same r) = some (.read l v) → Θ.ks.SharedDiscipline l = some .synchronized → ∃ w, traitAt ρ d.hist (cast d.same w) = some (.write l v) ∧ G.HB w r := by
+/-- What the justification says, on the data of a triple (P35): an earlier write of the value, or the declaration of the start. -/
+theorem Justified.sources {Ev : Type} {t : Trace Θ Empty} {G : Graph Ev Nat Nat Nat Nat} {d : Produced ρ Ev} (h : Justified ρ t G d) : ∀ (r : Ev) (l v : Nat), traitAt ρ d.hist (cast d.same r) = some (.read l v) → ¬ Ordinary Θ l → ¬ OneUnit Θ l → (∃ w, traitAt ρ d.hist (cast d.same w) = some (.write l v) ∧ G.HB w r) ∨ ∃ ws st, d.hist 0 = some (.initial ws st) ∧ (l, v) ∈ ws := by
   cases h with
-  | mk h => exact fun r l v h₁ h₂ => let ⟨w, hw⟩ := h r l v h₁ h₂; ⟨w, hw.writes, hw.before⟩
+  | mk h => exact fun r l v h₁ h₂ h₃ => (h r l v h₁ h₂ h₃).imp (fun ⟨w, hw⟩ => ⟨w, hw.writes, hw.before⟩) Original.declared
 
 section
 variable {t : Trace Θ Empty} {cfg : Nat → Config (Ctl Θ Empty)} {acts : Nat → Option (Act Θ Empty)} {more : Nat → Option (Happening Θ)} {rf mo : (ρ.chronicle (annals cfg acts more)).Ev → (ρ.chronicle (annals cfg acts more)).Ev → Prop}
 
 /-- **The value of each observation of a leaf of the class `Atomic` or `Synchronized` is valid** (B8.4, point 2; P36, `SourceOK`; S2 C31, C34.1, C52), by induction on the causal past: the source writes this very value, and what it has read itself comes before it. -/
 theorem read_valid (hP : InitContract P) (hB : Fragment B P) (hR : Represents Θ) (hρ : ρ.Lawful) (ht : PreExec₀ P (Ext.empty Θ) t) (h : Records P t cfg acts more) (hc : (ρ.graph (annals cfg acts more) rf mo).EventConsistent) (hfin : (ρ.graph (annals cfg acts more) rf mo).FiniteCausalPast)
-    (hj : ∀ r l v, traitAt ρ (annals cfg acts more) r = some (.read l v) → Θ.ks.SharedDiscipline l = some .synchronized → ∃ w, traitAt ρ (annals cfg acts more) w = some (.write l v) ∧ (ρ.graph (annals cfg acts more) rf mo).HB w r) (r : (ρ.chronicle (annals cfg acts more)).Ev) :
+    (hj : ∀ r l v, traitAt ρ (annals cfg acts more) r = some (.read l v) → ¬ Ordinary Θ l → ¬ OneUnit Θ l → (∃ w, traitAt ρ (annals cfg acts more) w = some (.write l v) ∧ (ρ.graph (annals cfg acts more) rf mo).HB w r) ∨ ∃ ws st, annals cfg acts more 0 = some (.initial ws st) ∧ (l, v) ∈ ws) (r : (ρ.chronicle (annals cfg acts more)).Ev) :
     ∀ t' l v, traitAt ρ (annals cfg acts more) r = some t' → t'.takes = some (l, v) → ¬ Ordinary Θ l → (AtomicLeaf Θ.ks l ∨ t' = .read l v) → Θ.Valid l v := by
   have hU := h.unfolding hP ht
   refine causal_induction hc.2.2.2.2.2.1 hfin (φ := fun r => ∀ t' l v, traitAt ρ (annals cfg acts more) r = some t' → t'.takes = some (l, v) → ¬ Ordinary Θ l → (AtomicLeaf Θ.ks l ∨ t' = .read l v) → Θ.Valid l v) (fun r ih t' l v htr htk hl hat => ?_) r
+  -- the declared contents are valid
+  have declared : ∀ {i ws st l v}, annals cfg acts more i = some (.initial ws st) → (l, v) ∈ ws → Θ.Valid l v := fun {i ws st l v} hx hm => by
+    cases (h.at_start hP ht hx trivial).2.1
+    exact hP.typed l v (Program.mem_founds.1 hm).2
   -- the value that a source writes is valid
   have source : ∀ {w tw}, Relation.TransGen (ρ.graph (annals cfg acts more) rf mo).PoSwRf w r → traitAt ρ (annals cfg acts more) w = some tw → tw.puts = some (l, v) → (AtomicLeaf Θ.ks l ∨ tw = .write l v) → Θ.Valid l v := fun {w tw} hw htw hp ha => by
-    obtain ⟨-, ⟨c, d, v', -, hm⟩ | ⟨c, d, o, st', w', hop, hs, hm⟩ | ⟨n, rfl⟩⟩ := trait_cases hU htw
+    obtain ⟨-, ⟨c, d, v', -, hm⟩ | ⟨c, d, o, st', w', hop, hs, hm⟩ | ⟨n, rfl⟩ | ⟨ws, l', v', hx, hm, -, rfl⟩⟩ := trait_cases hU htw
     · obtain ⟨u, o, rfl, -⟩ := ρ.loads _ d v' tw hm; cases hp
-    · obtain ⟨z, hz, hzs⟩ : ∃ z, annals cfg acts more w.1 = some z ∧ z.source.2.1 = d := by
-        rcases hop with ⟨h', -⟩ | ⟨n, h', -⟩ <;> exact ⟨_, h', rfl⟩
+    · obtain ⟨z, hz, hzs, hzo⟩ : ∃ z, annals cfg acts more w.1 = some z ∧ z.source.2.1 = d ∧ ¬ z.Opens := by
+        rcases hop with ⟨h', -⟩ | ⟨n, h', -⟩ <;> exact ⟨_, h', rfl, id⟩
       refine write_valid hρ hR hU.disjoint (hU.kernels w.1) hs (fun hd => ?_) (List.mem_of_getElem? hm) hp hl ha fun v₀ h₀ => ?_
       · subst hzs
-        refine raw_fixed hP hB ht h hz ?_ ?_
+        refine raw_fixed hP hB ht h hz ?_ ?_ hzo
         · rcases hd with hd | ⟨a, s, a', t', e⟩
           · generalize z.source.2.1 = d at hd; cases d <;> first | exact hd.elim | trivial
           · rw [e]; trivial
@@ -277,28 +287,58 @@ theorem read_valid (hP : InitContract P) (hB : Fragment B P) (hR : Represents Θ
       · refine ih w hw tw l v₀ htw h₀ hl (ha.imp_right fun e => ?_)
         rw [e] at h₀; cases h₀
     · cases hp
-  by_cases ha : AtomicLeaf Θ.ks l
+    · cases hp; exact declared hx hm
+  have hacc := trait_acc (rf := rf) (mo := mo) htr
+  by_cases hro : (ρ.graph (annals cfg acts more) rf mo).ReadOn r l
   · -- an atomic unit: the source is that of `rf`
-    have hacc := trait_acc (rf := rf) (mo := mo) htr
-    have hro : (ρ.graph (annals cfg acts more) rf mo).ReadOn r l ∧ (ρ.graph (annals cfg acts more) rf mo).valR r = some v := by
-      unfold Graph.ReadOn Graph.unitOf Graph.Reads Graph.kind? Graph.valR
-      rw [hacc]
-      cases t' <;> cases htk <;> simp [Realization.mark, ha, accOf, UKind.kind, Kind.Reads]
+    replace hro : (ρ.graph (annals cfg acts more) rf mo).ReadOn r l ∧ (ρ.graph (annals cfg acts more) rf mo).valR r = some v := by
+      refine ⟨hro, ?_⟩
+      have hu := hro.1
+      unfold Graph.unitOf at hu; unfold Graph.valR
+      rw [hacc] at hu ⊢
+      cases t' <;> cases htk
+      · by_cases ho : OneUnit Θ l <;> simp [Realization.mark, ho, accOf] at hu ⊢
+      · rfl
+      · rfl
     obtain ⟨⟨w, hw⟩, -⟩ := hc.1.2.1 r l hro.1
     obtain ⟨u, hwm, hru⟩ := hc.1.1 w r hw
     cases Chronicle.unit_unique hro.1.1 hru.1
     obtain ⟨v', hv₁, hv₂⟩ := hc.1.2.2 w r hw
     cases hro.2.symm.trans hv₂
     obtain ⟨tw, htw, hlw⟩ := unit_leaf hwm.1
-    refine source (.single (.inr (.inr hw))) htw ?_ (.inl ha)
     unfold Graph.valW at hv₁
-    rw [trait_acc htw] at hv₁
-    cases tw <;> cases hlw <;> simp [Realization.mark, ha, accOf] at hv₁ <;> subst hv₁ <;> rfl
-  · -- a `Synchronized` leaf: the source is an eligible one
-    have hsy : Θ.ks.SharedDiscipline l = some .synchronized := Classical.byContradiction fun h => hl ⟨ha, h⟩
-    rw [hat.resolve_left ha] at htr
-    obtain ⟨w, htw, hhb⟩ := hj r l v htr hsy
-    exact source (hb_past hhb) htw rfl (.inr rfl)
+    have huw := hwm.1
+    unfold Graph.unitOf at huw
+    rw [trait_acc htw] at hv₁ huw
+    have hp : tw.puts = some (l, v) := by
+      cases tw <;> cases hlw
+      case read => by_cases ho : OneUnit Θ l <;> simp [Realization.mark, ho, accOf] at hv₁
+      case write => by_cases ho : OneUnit Θ l <;> simp [Realization.mark, ho, accOf] at hv₁; subst hv₁; rfl
+      case load => cases hv₁
+      case store => cases hv₁; rfl
+      case update => cases hv₁; rfl
+    refine source (.single (.inr (.inr hw))) htw hp ?_
+    by_cases ha : AtomicLeaf Θ.ks l
+    · exact .inl ha
+    · -- the read is not an ordinary one, which would be on a unit
+      exfalso
+      have hrd := hat.resolve_left ha
+      have hu := hro.1.1
+      unfold Graph.unitOf at hu
+      rw [hacc, hrd] at hu
+      simp [Realization.mark, show ¬ OneUnit Θ l from fun h => ha h.1, accOf] at hu
+  · -- an ordinary read of a leaf that is no unit: the source is an eligible one, or the start
+    obtain ⟨rfl, ho⟩ : t' = .read l v ∧ ¬ OneUnit Θ l := by
+      unfold Graph.ReadOn Graph.unitOf Graph.Reads Graph.kind? at hro
+      rw [hacc] at hro
+      cases t' <;> cases htk
+      · refine ⟨rfl, fun ho => hro ?_⟩
+        simp [Realization.mark, ho, accOf, UKind.kind, Kind.Reads]
+      · exact absurd ⟨rfl, _, rfl, trivial⟩ hro
+      · exact absurd ⟨rfl, _, rfl, trivial⟩ hro
+    rcases hj r l v htr hl ho with ⟨w, htw, hhb⟩ | ⟨ws, st, hx, hm⟩
+    · exact source (hb_past hhb) htw rfl (.inr rfl)
+    · exact declared hx hm
 
 end
 

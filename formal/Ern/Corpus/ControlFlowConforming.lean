@@ -27,12 +27,12 @@ variable {Θ : Contracts} {H : Nat → Option (Happening Θ)} {s : Nat → Share
 /-- The atomic unit that an event modifies, with the value that it leaves; and the one that it reads, with the value that it finds (S2 C31, C38, C42). -/
 def writesUnit (Θ : Contracts) : Trait → Option (Nat × Nat)
   | .store l _ v | .update l _ _ v => some (l, v)
-  | .write l v => if AtomicLeaf Θ.ks l then some (l, v) else none
+  | .write l v => if OneUnit Θ l then some (l, v) else none
   | _ => none
 
 def readsUnit (Θ : Contracts) : Trait → Option (Nat × Nat)
   | .load l _ v | .update l _ v _ => some (l, v)
-  | .read l v => if AtomicLeaf Θ.ks l then some (l, v) else none
+  | .read l v => if OneUnit Θ l then some (l, v) else none
   | _ => none
 
 /-- The events of an entry. -/
@@ -46,7 +46,7 @@ theorem mark_units {E : Type} {G : Graph E Nat Nat Nat Nat} {e : E} {t : Trait} 
   cases t with
   | read l v | write l v =>
     unfold Realization.mark writesUnit readsUnit
-    by_cases ha : AtomicLeaf Θ.ks l <;> simp [ha, Kind.Reads, Kind.Writes, UKind.kind]
+    by_cases ha : OneUnit Θ l <;> simp [ha, Kind.Reads, Kind.Writes, UKind.kind]
   | load | store | update => simp [Realization.mark, writesUnit, readsUnit, Kind.Reads, Kind.Writes, UKind.kind]
   | _ => simp [Realization.mark, writesUnit, readsUnit]
 
@@ -71,7 +71,7 @@ theorem Handed.hb {c t d q : Nat} (hh : Handed ρ H s c t d q) {rf mo : (ρ.chro
     (ρ.graph H rf mo).HB a b := by
   obtain ⟨⟨hrel, hacq⟩, hlt, u, m, m', g, sh, o, o', ht, hq, hu, hu', hno⟩ := hh
   -- the events of the two operations
-  have e₁ : ρ.events (.done c (.mutex (.unlock m g)) o (s t) (s (t + 1))) = [(c, .marker), (c, .store u ρ.orders.rel ρ.free)] := by simp [Realization.events, Realization.beat, hu, Beat.all, Demand.fresh]
+  have e₁ : ρ.events (.done c (.mutex (.unlock m g)) o (s t) (s (t + 1))) = [(c, .loss), (c, .store u ρ.orders.rel ρ.free)] := by simp [Realization.events, Realization.beat, hu, Beat.all, Demand.fresh]
   have e₂ : ρ.events (.done d (.mutex (.acquire m' sh)) o' (s q) (s (q + 1))) = [(d, .update u ρ.orders.acq ρ.free ρ.busy), (d, .marker)] := by simp [Realization.events, Realization.beat, hu', Beat.all, Demand.fresh]
   -- an event, by its trait
   have at_ : ∀ e : (ρ.chronicle H).Ev, ∃ x, H e.1 = some x ∧ ∃ hk : e.2.1 < (ρ.events x).length, (((ρ.chronicle H).bare ρ.bytes).ev e).attrs = ρ.mark ((ρ.events x)[e.2.1]).2 := fun e => by
@@ -155,6 +155,7 @@ instance (l : Nat) (m : Mode) (x : Happening Θ) : Decidable (Losing l m x) := b
 /-- The context of what happens. -/
 def actor : Happening Θ → Nat
   | .done c _ _ _ _ | .tried c _ _ _ | .begun c _ _ _ _ _ => c
+  | .initial _ _ => 0
 
 /-- **Each loss that a later access of another context needs is linked to it** (S2 C44–C46). -/
 def Losses (ρ : Realization Θ) (R : CtlOrders) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) : Prop := ∀ i j x y, H i = some x → H j = some y → i < j → actor x ≠ actor y → ∀ p ∈ touched R y, Losing p.1 p.2 x → Linked ρ H s (actor x) i (actor y) j
@@ -219,7 +220,7 @@ theorem actor_of {z : Happening Θ} {e : Nat × Trait} (he : e ∈ ρ.events z) 
     rcases List.mem_append.1 he with he | he
     · obtain ⟨_, -, rfl⟩ := List.mem_map.1 he; rfl
     · obtain ⟨n, -, rfl⟩ := List.mem_map.1 he; exact absurd rfl (h n)
-  | tried | begun => obtain ⟨_, -, rfl⟩ := List.mem_map.1 he; rfl
+  | tried | begun | initial => obtain ⟨_, -, rfl⟩ := List.mem_map.1 he; rfl
 
 /-- **Two events in conflict of two contexts are ordered** (S2 C33). -/
 theorem Contacts.ordered (hl : Contacts ρ H s) (h : Unfolding H s) {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop} (hrf : Late ρ H rf) {a b : (ρ.chronicle H).Ev} {t t' : Trait} (ha : traitAt ρ H a = some t) (hb : traitAt ρ H b = some t') (hc : Contact t t')

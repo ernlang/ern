@@ -45,13 +45,13 @@ theorem lives_still {m : Trait} (h : m ∈ opens st st' ∨ m ∈ shuts st st') 
 theorem beat_ruled (hρ : ρ.Lawful) (hs : Succ c d st o w st') {m : Trait} (hm : m ∈ (ρ.beat c st st' d o).all) : m.Ruled := by
   obtain ⟨hpre, -, -, -⟩ := kout_ok hs.1 hs.2.2.1
   have of_ : ∀ {ls : List Trait}, (∀ x ∈ ls, x.Ruled) → m ∈ (Beat.of ls).all → m.Ruled := fun h hm => (Beat.of_mem hm).elim (h m) fun e => e ▸ trivial
-  have ends : ∀ {ls : List Trait}, (∀ x ∈ ls, x.Still) → m ∈ ls ++ [.marker] → m.Ruled := fun h hm => (List.mem_append.1 hm).elim (fun h' => (h m h').ruled) fun h' => by cases List.mem_singleton.1 h'; trivial
+  have ends : ∀ {ls : List Trait} {t : Trait}, (∀ x ∈ ls, x.Still) → m ∈ ls ++ [t] → t.Ruled → m.Ruled := fun h hm ht => (List.mem_append.1 hm).elim (fun h' => (h m h').ruled) fun h' => by cases List.mem_singleton.1 h'; exact ht
   have two : ∀ {l : List Trait}, m ∈ l → (∀ x ∈ l, x.Ruled) → m.Ruled := fun h h' => h' m h
   cases d with
   | readV a p | follow a p s =>
     cases o with
     | content vs => exact of_ (fun x hx => by obtain ⟨y, -, rfl⟩ := List.mem_map.1 hx; trivial) (Beat.mem_on.1 hm)
-    | _ => exact ends (ls := []) nofun hm
+    | _ => exact ends (ls := []) nofun hm trivial
   | write a p vs => exact of_ (fun x hx => by obtain ⟨y, -, rfl⟩ := List.mem_map.1 hx; trivial) (Beat.mem_on.1 hm)
   | store a p ord vs =>
     refine of_ (fun x hx => ?_) hm
@@ -76,11 +76,11 @@ theorem beat_ruled (hρ : ρ.Lawful) (hs : Succ c d st o w st') {m : Trait} (hm 
       split at hm
       · rename_i u hu; rw [hu] at h₀; cases List.mem_singleton.1 hm; exact h₀.order
       · cases List.mem_singleton.1 hm; trivial
-    | _ => exact ends (ls := []) nofun hm
+    | _ => exact ends (ls := []) nofun hm trivial
   | rmw a p ord f args =>
     cases o with
     | val v => unfold Realization.beat at hm; dsimp only at hm; split at hm <;> cases List.mem_singleton.1 hm <;> trivial
-    | _ => exact ends (ls := []) nofun hm
+    | _ => exact ends (ls := []) nofun hm trivial
   | cas a p sc fl q e n =>
     cases o with
     | cas v b =>
@@ -92,18 +92,21 @@ theorem beat_ruled (hρ : ρ.Lawful) (hs : Succ c d st o w st') {m : Trait} (hm 
         · have := h₀.2; show LoadOrderOK fl; cases fl <;> exact this
         · trivial
       · cases List.mem_singleton.1 hm; trivial
-    | _ => exact ends (ls := []) nofun hm
-  | transfer a src a' dst => exact of_ (fun x hx => (copies_still hx).ruled) hm
-  | install x a p => rcases Realization.install_mem.1 hm with rfl | ⟨-, rfl⟩ <;> trivial
-  | endV | free | exit | bootExit => exact ends (fun x hx => lives_still (.inr hx)) hm
-  | alloc | enter | bootEnter => exact ends (fun x hx => lives_still (.inl hx)) hm
+    | _ => exact ends (ls := []) nofun hm trivial
+  | transfer a src a' dst => exact (Realization.transfer_mem hm).elim (of_ fun x hx => (copies_still hx).ruled) fun e => e ▸ trivial
+  | install x a p => rcases Realization.install_mem.1 hm with rfl | rfl <;> trivial
+  | endV | free | exit | bootExit => exact ends (fun x hx => lives_still (.inr hx)) hm trivial
+  | alloc | enter | bootEnter => exact ends (fun x hx => lives_still (.inl hx)) hm trivial
   | finish =>
-    rcases List.mem_append.1 (show m ∈ shuts st st' ++ [.marker, .role (.complete c)] from hm) with h | h
+    rcases List.mem_append.1 (show m ∈ shuts st st' ++ [.loss, .role (.complete c)] from hm) with h | h
     · exact (lives_still (.inr h)).ruled
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> trivial
   | join e => cases List.mem_singleton.1 (show m ∈ [Trait.role (.join e)] from hm); trivial
   | launch ps s vs =>
-    rcases List.mem_append.1 (show m ∈ (opens st st' ++ vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.role (.spawn st.S.C.length)] from hm) with h | h
+    by_cases he : m = .loss
+    · rw [he]; trivial
+    replace hm := (Realization.launch_mem hm).resolve_right he
+    rcases List.mem_append.1 hm with h | h
     · rcases List.mem_append.1 h with h | h
       · exact (lives_still (.inl h)).ruled
       · obtain ⟨v, -, h⟩ := List.mem_flatMap.1 h; exact (copies_still h).ruled
@@ -113,7 +116,7 @@ theorem beat_ruled (hρ : ρ.Lawful) (hs : Succ c d st o w st') {m : Trait} (hm 
     | create | acquire | unlock | recover =>
       unfold Realization.beat at hm; dsimp only at hm
       split at hm <;> simp [Beat.all] at hm <;> first | (subst hm; first | trivial | exact hρ.published.2) | (rcases hm with rfl | rfl <;> first | trivial | exact hρ.published.1)
-  | _ => exact ends (ls := []) nofun hm
+  | _ => exact ends (ls := []) nofun hm trivial
 
 theorem Beat.of_before {l : List Trait} : (Beat.of l).before = l.dropLast := by
   unfold Beat.of
@@ -154,8 +157,10 @@ theorem before_plain (hs : Succ c d st o w st') {m : Trait} (hm : m ∈ (ρ.beat
   | alloc | enter | bootEnter => exact lives_still (.inl hm)
   | launch ps s vs =>
     rcases List.mem_append.1 hm with h | h
-    · exact lives_still (.inl h)
-    · obtain ⟨v, -, h⟩ := List.mem_flatMap.1 h; exact copies_still h
+    · rcases List.mem_append.1 h with h | h
+      · exact lives_still (.inl h)
+      · obtain ⟨v, -, h⟩ := List.mem_flatMap.1 h; exact copies_still h
+    · cases List.mem_singleton.1 h; trivial
   | observe => cases o <;> first | cases hm | (unfold Realization.beat at hm; dsimp only at hm; split at hm <;> cases hm)
   | rmw => cases o <;> first | cases hm | (unfold Realization.beat at hm; dsimp only at hm; split at hm <;> cases hm)
   | cas => cases o <;> first | cases hm | (unfold Realization.beat at hm; dsimp only at hm; split at hm <;> cases hm)
@@ -218,7 +223,7 @@ theorem atomic_trait {e : (ρ.chronicle (annals cfg acts more)).Ev} {u : Nat} {o
   refine ⟨_, ht, ?_⟩
   generalize (ρ.events x)[e.2.1].2 = t at h
   cases t with
-  | read l v | write l v => by_cases ha : AtomicLeaf Θ.ks l <;> simp [Realization.mark, ha, accOf] at h
+  | read l v | write l v => by_cases ha : OneUnit Θ l <;> simp [Realization.mark, ha, accOf] at h
   | load l o' v | store l o' v | update l o' v v' => cases h; exact ⟨rfl, rfl, id⟩
   | _ => cases h
 
@@ -226,9 +231,10 @@ theorem atomic_trait {e : (ρ.chronicle (annals cfg acts more)).Ev} {u : Nat} {o
 theorem orders (E : Enacted Γ P B t cfg acts more ρ rf mo) : (ρ.graph (annals cfg acts more) rf mo).OrderLegal := fun e u o k h => by
   obtain ⟨t', ht, -, hc, -⟩ := atomic_trait h
   have hr : t'.Ruled := by
-    obtain ⟨-, ⟨c, d, v, -, hm⟩ | ⟨c, d, ob, st', w, -, hs, hm⟩ | ⟨n, rfl⟩⟩ := trait_cases E.unfolding ht
+    obtain ⟨-, ⟨c, d, v, -, hm⟩ | ⟨c, d, ob, st', w, -, hs, hm⟩ | ⟨n, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ := trait_cases E.unfolding ht
     · obtain ⟨l, o', rfl, hl⟩ := ρ.loads _ d v t' hm; exact hl
     · exact beat_ruled E.lawful hs (List.mem_of_getElem? hm)
+    · trivial
     · trivial
   have two : ∀ {k' : Events.Kind} {o' : Option MemOrder}, some (k', o') = some (k.kind, some o) → k' = k.kind ∧ o' = some o := fun e => Prod.mk.inj (Option.some.inj e)
   cases t' with
@@ -271,9 +277,9 @@ theorem unit_atomic (E : Enacted Γ P B t cfg acts more ρ rf mo) {e : (ρ.chron
   unfold Graph.unitOf at h
   rw [trait_acc ht] at h
   cases t' with
-  | read l v | write l v => cases hl; by_cases ha : AtomicLeaf Θ.ks u <;> first | exact ha | simp [Realization.mark, ha, accOf] at h
+  | read l v | write l v => cases hl; by_cases ha : OneUnit Θ u <;> first | exact ha.1 | simp [Realization.mark, ha, accOf] at h
   | load l o v | store l o v | update l o v v' =>
-    obtain ⟨x, hx⟩ := E.accesses (rf := rf) (mo := mo) ht hl
+    obtain ⟨x, hx⟩ := (E.accesses (rf := rf) (mo := mo) ht hl).resolve_right fun ho => by obtain ⟨_, _, e⟩ := ho.write E.unfolding; cases ht.symm.trans e
     have hat : (ρ.graph (annals cfg acts more) rf mo).Atomic e := (access_attrs ht rfl).2.1.2 rfl
     have hs := hx.atomic.1 hat
     generalize x.source.2.1 = d at hs
@@ -289,14 +295,15 @@ theorem atomic_step (E : Enacted Γ P B t cfg acts more ρ rf mo) {e : (ρ.chron
   obtain ⟨t', ht, hl, hc, hn⟩ := atomic_trait h
   obtain ⟨rfl, rfl, -, w, hs⟩ := E.unfolding.done _ _ _ _ _ _ hx
   have hm : t' ∈ (ρ.beat c (cfg e.1).st (cfg (e.1 + 1)).st d ob).all := by
-    obtain ⟨-, ⟨c', d', v, h', -⟩ | ⟨c', d', o', st', w', hop, -, hm⟩ | ⟨n, rfl⟩⟩ := trait_cases E.unfolding ht
+    obtain ⟨-, ⟨c', d', v, h', -⟩ | ⟨c', d', o', st', w', hop, -, hm⟩ | ⟨n, rfl⟩ | ⟨_, _, _, h', -⟩⟩ := trait_cases E.unfolding ht
     · exact absurd (hx.symm.trans h') nofun
     · rcases hop with ⟨h', rfl⟩ | ⟨n, h', -⟩
       · cases hx.symm.trans h'; exact List.mem_of_getElem? hm
       · exact absurd (hx.symm.trans h') nofun
     · exact absurd trivial hn
+    · exact absurd (hx.symm.trans h') nofun
   have hmv : ¬ d.Moves := fun hmv => by
-    obtain ⟨x, hx'⟩ := E.accesses (rf := rf) (mo := mo) ht hl
+    obtain ⟨x, hx'⟩ := (E.accesses (rf := rf) (mo := mo) ht hl).resolve_right fun ⟨_, _, h'⟩ => absurd (hx.symm.trans h') nofun
     cases hx.symm.trans hx'.entry
     have := hx'.atomic.1 ⟨_, _, _, h⟩
     cases d <;> first | exact hmv.elim | exact this.elim

@@ -70,6 +70,23 @@ theorem hosted_init : InitContract (hosted trying [ask]) where
     | 0, _ | 1, _ | 3, _ | 4, _ | 5, _ => exact absurd hi (by decide)
     | 2, _ => exact absurd ho (by decide)
   valid _ _ h := by cases h
+  observed l := by
+    show (if l = 2 then some 0 else none) ≠ none ↔ _
+    constructor
+    · intro h
+      have hl : l = 2 := Decidable.byContradiction fun hn => h (ite_eq_right hn)
+      subst hl; exact (by decide : ObservedLeaf Θk (SC.ofS3 (S3.init [((none, none, 0), false), ((none, none, 0), false), ((none, none, 0), true), ((none, none, 0), false), ((some 3, none, 0), false), ((some 3, none, 0), false)])) 2)
+    · intro h
+      have hl : l < 6 := h.2.1.lt
+      by_cases e : l = 2
+      · rw [ite_eq_left e]; nofun
+      · exfalso
+        have key : ∀ l < 6, l ≠ 2 → ¬ ObservedLeaf Θk (SC.ofS3 (S3.init [((none, none, 0), false), ((none, none, 0), false), ((none, none, 0), true), ((none, none, 0), false), ((some 3, none, 0), false), ((some 3, none, 0), false)])) l := by decide
+        exact key l hl e h
+  typed l v h := by
+    have h : (if l = 2 then some 0 else none) = some v := h
+    split at h <;> cases h
+    exact (by decide : (0 : Nat) < 100)
   holders a q h := absurd h (init_no_holder _ a q)
 
 theorem hosted_grounded : (hosted trying [ask]).Grounded := by

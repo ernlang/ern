@@ -50,6 +50,12 @@ theorem Records.content_earlier {t : Trace Θ Empty} {cfg : Nat → Config (Ctl 
     Earlier (doer acts more) (annals cfg acts more) i j := by
   refine Classical.byContradiction fun hn => ?_
   have hu := h.unrolled hA.contract ht
+  have asks : ∀ {z : Happening Θ} {st : Shared}, z.source.2.1.Concerns st l → ¬ z.Opens := fun hz ho => by
+    rw [ho.request] at hz; rcases hz with h | ⟨p, h, -⟩
+    · exact h
+    · cases h
+  have hox := asks htx
+  have hoy := asks hty
   obtain ⟨φ, R, σ, hf, hT, har, hR, -⟩ := h.faces hA hB hbl ht hij hx hy hne hn
   obtain ⟨-, wi, q₀, hq₀, hr₀⟩ := h.pending hA.contract ht hx
   obtain ⟨-, wj, qy, hqy, -⟩ := h.pending hA.contract ht hy
@@ -130,11 +136,11 @@ theorem read_present (hk : KInvCA st.S) (hi : ContentInv Θ st) (hs : Succ c d s
       cases e; exact read hc.2.2.2 hy
     | _ => exact no (ls := [.marker]) (fun x hx => by cases List.mem_singleton.1 hx; rfl) hm
   | transfer a src a' dst =>
-    have hl := copied ((Beat.of_mem hm).resolve_right nofun)
+    have hl := copied ((Beat.of_mem ((Realization.transfer_mem hm).resolve_right nofun)).resolve_right nofun)
     have hcv := transferPre_conveys hpre
     exact there (mem_footprint.1 hl).2.1 (usable_of_partOf hw _ _ _ (Nat.lt_succ_self _) (mem_footprint.1 hl).2.2 (PreservationAux.view_usable_flat hcv.live hcv.srcUsable)) (hcv.srcInit l hl)
   | launch ps s vs =>
-    rcases List.mem_append.1 (show Trait.read l v ∈ (opens st st' ++ vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.role (.spawn st.S.C.length)] from hm) with h | h
+    rcases List.mem_append.1 ((Realization.launch_mem hm).resolve_right nofun) with h | h
     · rcases List.mem_append.1 h with h | h
       · obtain ⟨y, -, e⟩ := List.mem_map.1 h; cases e
       · obtain ⟨x, hx, h⟩ := List.mem_flatMap.1 h
@@ -161,20 +167,20 @@ theorem read_present (hk : KInvCA st.S) (hi : ContentInv Θ st) (hs : Succ c d s
   | store a p ord vs =>
     have hm := (Beat.of_mem hm).resolve_right nofun
     rcases List.mem_append.1 hm with h | h <;> · obtain ⟨y, -, e⟩ := List.mem_map.1 h; unfold stores at e; split at e <;> cases e
-  | install x a p => rcases Realization.install_mem.1 hm with h | ⟨-, h⟩ <;> cases h
+  | install x a p => rcases Realization.install_mem.1 hm with h | h <;> cases h
   | observe | rmw | cas =>
     exfalso
     cases o <;> first | (cases List.mem_singleton.1 hm; done) | (unfold Realization.beat at hm; dsimp only at hm; split at hm <;> have := List.mem_singleton.1 hm <;> first | (cases this; done) | (split at this <;> cases this))
   | mutex op =>
     exfalso
     cases op <;> · unfold Realization.beat at hm; dsimp only at hm; split at hm <;> simp [Beat.all] at hm
-  | endV | free | exit | bootExit => exact no (fun x hx => by rcases List.mem_append.1 hx with h | h <;> first | (obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; rfl) | (cases List.mem_singleton.1 h; rfl)) (show _ ∈ shuts st st' ++ [.marker] from hm)
-  | alloc | enter | bootEnter => exact no (fun x hx => by rcases List.mem_append.1 hx with h | h <;> first | (obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; rfl) | (cases List.mem_singleton.1 h; rfl)) (show _ ∈ opens st st' ++ [.marker] from hm)
+  | endV | free | exit | bootExit => exact no (fun x hx => by rcases List.mem_append.1 hx with h | h <;> first | (obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; rfl) | (cases List.mem_singleton.1 h; rfl)) (show _ ∈ shuts st st' ++ [.loss] from hm)
+  | alloc | enter | bootEnter => exact no (fun x hx => by rcases List.mem_append.1 hx with h | h <;> first | (obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; rfl) | (cases List.mem_singleton.1 h; rfl)) (show _ ∈ opens st st' ++ [.loss] from hm)
   | finish =>
     exact no (fun x hx => by
       rcases List.mem_append.1 hx with h | h
       · obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; rfl
-      · simp only [List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> rfl) (show _ ∈ shuts st st' ++ [.marker, .role (.complete c)] from hm)
+      · simp only [List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> rfl) (show _ ∈ shuts st st' ++ [.loss, .role (.complete c)] from hm)
   | join e => cases List.mem_singleton.1 (show _ ∈ [Trait.role (.join e)] from hm)
   | _ => cases List.mem_singleton.1 hm
 
@@ -255,17 +261,17 @@ theorem write_content (hk : KInvCA st.S) (hi : ContentInv Θ st) (hs : Succ c d 
     have hm := (Beat.of_mem hm).resolve_right nofun
     rcases List.mem_append.1 hm with h | h <;> · obtain ⟨y, hy, e⟩ := List.mem_map.1 h; unfold stores at e; split at e <;> cases e; rw [hV]; exact set hc.2.2 (List.mem_filter.1 hy).1 rfl
   | install x a p =>
-    rcases Realization.install_mem.1 hm with h | ⟨-, h⟩ <;> cases h
+    rcases Realization.install_mem.1 hm with h | h <;> cases h
     rw [hV]
     show setContents Θ st.V [l] [Θ.repr x] l = _
     rw [(setContents_eq (ls := [l]) (vs := [Θ.repr x]) rfl l).1 (.head _) ho]; simp [assoc]
   | transfer a src a' dst =>
     have hm' := hm
-    obtain ⟨l₀, hl₀, hcr, hv, hrd⟩ := copied ((Beat.of_mem hm).resolve_right nofun)
+    obtain ⟨l₀, hl₀, hcr, hv, hrd⟩ := copied ((Beat.of_mem ((Realization.transfer_mem hm).resolve_right nofun)).resolve_right nofun)
     have ho₀ : Ordinary Θ l₀ := Classical.byContradiction fun hn => by
       have := (show HXfer Θ st.S.P src dst from hc.1) l₀ hl₀
       rw [hcr] at this; exact this.1.1 hn ho
-    obtain ⟨x, hx⟩ := read_present (ρ := ρ) hk hi hs hold (Beat.mem_of hrd) ho₀
+    obtain ⟨x, hx⟩ := read_present (ρ := ρ) hk hi hs hold (Realization.transfer_in (Beat.mem_of hrd)) ho₀
     have hcv := transferPre_conveys hpre
     rw [hV, hv, hx]
     show moveContents st.S src dst st.V l = _
@@ -273,7 +279,7 @@ theorem write_content (hk : KInvCA st.S) (hi : ContentInv Θ st) (hs : Succ c d 
     rw [sourceOf_corr hw (PreservationAux.view_usable_flat hcv.live hcv.dstUsable).lt hl₀ hcr]
     exact hx
   | launch ps s vs =>
-    rcases List.mem_append.1 (show Trait.write l v ∈ (opens st st' ++ vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.role (.spawn st.S.C.length)] from hm) with h | h
+    rcases List.mem_append.1 ((Realization.launch_mem hm).resolve_right nofun) with h | h
     · rcases List.mem_append.1 h with h | h
       · obtain ⟨y, -, e⟩ := List.mem_map.1 h; cases e
       · obtain ⟨x, hx, h⟩ := List.mem_flatMap.1 h
@@ -296,7 +302,7 @@ theorem write_content (hk : KInvCA st.S) (hi : ContentInv Θ st) (hs : Succ c d 
             have hcr : corr (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)).P x.2.1 (st.S.P.length + x.2.2) l₀ = some l := hcr
             rwa [corr_congr hp₁ hp₂] at hcr
           rw [hcr'] at this; exact this.1.1 hn ho
-        obtain ⟨y, hy⟩ := read_present (ρ := ρ) hk hi hs (fun ps' s' vs' e => by cases e; exact hold) (l := l₀) (v := (st.V l₀).getD 0) (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨x, hx, hrd⟩))) ho₀
+        obtain ⟨y, hy⟩ := read_present (ρ := ρ) hk hi hs (fun ps' s' vs' e => by cases e; exact hold) (l := l₀) (v := (st.V l₀).getD 0) (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨x, hx, hrd⟩)))) ho₀
         have hf := launch_carries hk hs hold hx (mem_footprint.1 hlo).2.2 hcr
         rw [(hf.leaf (mem_footprint.1 hlo).2.1).2.1, hv, hy]; rfl
     · cases List.mem_singleton.1 h
@@ -307,7 +313,7 @@ theorem write_content (hk : KInvCA st.S) (hi : ContentInv Θ st) (hs : Succ c d 
       unfold Realization.beat at hm; dsimp only at hm
       split at hm
       · rename_i u hu
-        cases List.mem_singleton.1 hm
+        cases (List.mem_cons.1 hm).resolve_right fun h => by cases List.mem_singleton.1 h
         replace hc : OptP (controllerAt Θ.L st.S m.2) (fun l => AtomicLeaf Θ.ks l ∧ ¬ ZeroAtomic Θ.ks l) False := hc
         rw [hu] at hc; exact ho.1 hc.1
       · cases List.mem_singleton.1 hm
@@ -320,13 +326,13 @@ theorem write_content (hk : KInvCA st.S) (hi : ContentInv Θ st) (hs : Succ c d 
   | observe | rmw | cas =>
     exfalso
     cases o <;> first | (cases List.mem_singleton.1 hm; done) | (unfold Realization.beat at hm; dsimp only at hm; split at hm <;> have := List.mem_singleton.1 hm <;> first | (cases this; done) | (split at this <;> cases this))
-  | endV | free | exit | bootExit => exact no (fun x hx l v => by rcases List.mem_append.1 hx with h | h <;> first | (obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; exact nofun) | (cases List.mem_singleton.1 h; exact nofun)) (show _ ∈ shuts st st' ++ [.marker] from hm)
-  | alloc | enter | bootEnter => exact no (fun x hx l v => by rcases List.mem_append.1 hx with h | h <;> first | (obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; exact nofun) | (cases List.mem_singleton.1 h; exact nofun)) (show _ ∈ opens st st' ++ [.marker] from hm)
+  | endV | free | exit | bootExit => exact no (fun x hx l v => by rcases List.mem_append.1 hx with h | h <;> first | (obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; exact nofun) | (cases List.mem_singleton.1 h; exact nofun)) (show _ ∈ shuts st st' ++ [.loss] from hm)
+  | alloc | enter | bootEnter => exact no (fun x hx l v => by rcases List.mem_append.1 hx with h | h <;> first | (obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; exact nofun) | (cases List.mem_singleton.1 h; exact nofun)) (show _ ∈ opens st st' ++ [.loss] from hm)
   | finish =>
     exact no (fun x hx l v => by
       rcases List.mem_append.1 hx with h | h
       · obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; exact nofun
-      · simp only [List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> exact nofun) (show _ ∈ shuts st st' ++ [.marker, .role (.complete c)] from hm)
+      · simp only [List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> exact nofun) (show _ ∈ shuts st st' ++ [.loss, .role (.complete c)] from hm)
   | join e => cases List.mem_singleton.1 (show _ ∈ [Trait.role (.join e)] from hm)
   | _ => cases List.mem_singleton.1 hm
 
@@ -377,13 +383,14 @@ theorem single_reads (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
     | _ => cases List.mem_singleton.1 hm
   | transfer a src a' dst =>
     have hcv := transferPre_conveys hpre
-    have hm := src_of ((Beat.of_mem hm).resolve_right nofun)
+    have hm := src_of ((Beat.of_mem ((Realization.transfer_mem hm).resolve_right nofun)).resolve_right nofun)
     refine ⟨?_, fun v' h => ?_⟩
-    · show (Beat.of (copies st.S.P st.V src dst)).all.Pairwise _
+    · rw [Realization.transfer_all]
+      refine List.pairwise_append.2 ⟨?_, .cons nofun .nil, fun _ _ m' hm' l v v' _ e => by cases List.mem_singleton.1 hm'; cases e⟩
       rcases Beat.of_all (ls := copies st.S.P st.V src dst) with h | ⟨-, h⟩ <;> rw [h]
       · exact once
       · exact .cons nofun .nil
-    · obtain ⟨l₀, hl₀⟩ := dst_of ((Beat.of_mem h).resolve_right nofun)
+    · obtain ⟨l₀, hl₀⟩ := dst_of ((Beat.of_mem ((Realization.transfer_mem h).resolve_right nofun)).resolve_right nofun)
       exact hcv.disjoint ⟨l, hm, mem_footprint.2 ⟨(mem_footprint.1 hm).1, (mem_footprint.1 hm).2.1, corr_partOf (s := st.S.flat) hw (PreservationAux.view_usable_flat hcv.live hcv.dstUsable).lt _ _ _ (Nat.lt_succ_self _) hl₀⟩⟩
   | launch ps s vs =>
     have hp : LaunchPre Θ.ks.toK st.S c ps (s.at st.S.P.length) (boards st.S vs) := hpre
@@ -402,21 +409,25 @@ theorem single_reads (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
       rw [hS] at h'
       have e : ∀ p, footprint (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)).P p = footprint (spawnCreate st.S c (s.at st.S.P.length)).P p := fun p => footprint_congr hp₁ hp₂ p
       rwa [e, e] at h')
-    have split_ : ∀ {m : Trait}, m ∈ (ρ.beat c st st' (.launch ps s vs) o).all → (∃ l, m = .begins l) ∨ (∃ v ∈ vs, m ∈ copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ∨ ∃ n, m = .role (.spawn n) := fun {m} h => by
-      rcases List.mem_append.1 (show m ∈ (opens st st' ++ vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.role (.spawn st.S.C.length)] from h) with h | h
+    have split_ : ∀ {m : Trait}, m ∈ (ρ.beat c st st' (.launch ps s vs) o).all → (∃ l, m = .begins l) ∨ (∃ v ∈ vs, m ∈ copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ∨ m = .loss ∨ ∃ n, m = .role (.spawn n) := fun {m} h => by
+      by_cases hx : m = .loss
+      · exact .inr (.inr (.inl hx))
+      replace h := (Realization.launch_mem h).resolve_right hx
+      rcases List.mem_append.1 h with h | h
       · rcases List.mem_append.1 h with h | h
         · obtain ⟨y, -, e⟩ := List.mem_map.1 h; exact .inl ⟨y, e.symm⟩
         · exact .inr (.inl (List.mem_flatMap.1 h))
-      · exact .inr (.inr ⟨_, List.mem_singleton.1 h⟩)
+      · exact .inr (.inr (.inr ⟨_, List.mem_singleton.1 h⟩))
     refine ⟨?_, fun v' h => ?_⟩
-    · show ((opens st st' ++ vs.flatMap fun (v : Nat × Nat × Nat) => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [Trait.role (.spawn st.S.C.length)]).Pairwise _
-      refine List.pairwise_append.2 ⟨List.pairwise_append.2 ⟨?_, List.pairwise_flatMap.2 ⟨fun _ _ => once, ?_⟩, fun m hm m' _ l v v' e => ?_⟩, .cons nofun .nil, fun m _ m' hm' l v v' _ e => by cases List.mem_singleton.1 hm'; cases e⟩
+    · show ((opens st st' ++ vs.flatMap fun (v : Nat × Nat × Nat) => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [Trait.loss] ++ [Trait.role (.spawn st.S.C.length)]).Pairwise _
+      rw [List.append_assoc]
+      refine List.pairwise_append.2 ⟨List.pairwise_append.2 ⟨?_, List.pairwise_flatMap.2 ⟨fun _ _ => once, ?_⟩, fun m hm m' _ l v v' e => ?_⟩, .cons nofun (.cons nofun .nil), fun m _ m' hm' l v v' _ e => by simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hm'; rcases hm' with rfl | rfl <;> cases e⟩
       · exact List.pairwise_iff_forall_sublist.2 fun h l v v' e => by
           obtain ⟨y, -, e'⟩ := List.mem_map.1 (h.subset (.head _)); rw [e] at e'; cases e'
       · exact hap.imp fun h m hm m' hm' l v v' e e' => h ⟨l, src_of (e ▸ hm), src_of (e' ▸ hm')⟩
       · obtain ⟨y, -, e'⟩ := List.mem_map.1 hm; rw [e] at e'; cases e'
-    · obtain ⟨x, hx, h₁⟩ := ((split_ hm).resolve_left nofun).resolve_right nofun
-      obtain ⟨x', hx', h₂⟩ := ((split_ h).resolve_left nofun).resolve_right nofun
+    · obtain ⟨x, hx, h₁⟩ := ((split_ hm).resolve_left nofun).resolve_right (by rintro (h | ⟨_, h⟩) <;> cases h)
+      obtain ⟨x', hx', h₂⟩ := ((split_ h).resolve_left nofun).resolve_right (by rintro (h | ⟨_, h⟩) <;> cases h)
       have h₁ := (mem_footprint.1 ((hxt.footprint (hold x hx) l).1 (src_of h₁))).1
       obtain ⟨l₀, hl₀⟩ := dst_of h₂
       have := Frames.partOf_le (corr_partOf (s := st'.S.flat) hk'.1.1.2 (launch_dst hk hs hx') _ _ _ (Nat.lt_succ_self _) hl₀)
@@ -425,7 +436,7 @@ theorem single_reads (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
   | store a p ord vs =>
     exfalso
     rcases List.mem_append.1 ((Beat.of_mem hm).resolve_right nofun) with h | h <;> · obtain ⟨y, -, e⟩ := List.mem_map.1 h; unfold stores at e; split at e <;> cases e
-  | install x a p => rcases Realization.install_mem.1 hm with h | ⟨-, h⟩ <;> cases h
+  | install x a p => rcases Realization.install_mem.1 hm with h | h <;> cases h
   | observe | rmw | cas =>
     exfalso
     cases o <;> first | (cases List.mem_singleton.1 hm; done) | (unfold Realization.beat at hm; dsimp only at hm; split at hm <;> have := List.mem_singleton.1 hm <;> first | (cases this; done) | (split at this <;> cases this))
@@ -433,15 +444,15 @@ theorem single_reads (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
     exfalso
     cases op <;> · unfold Realization.beat at hm; dsimp only at hm; split at hm <;> simp [Beat.all] at hm
   | endV | free | exit | bootExit =>
-    rcases List.mem_append.1 (show _ ∈ shuts st st' ++ [.marker] from hm) with h | h
+    rcases List.mem_append.1 (show _ ∈ shuts st st' ++ [.loss] from hm) with h | h
     · obtain ⟨y, -, e⟩ := List.mem_map.1 h; cases e
     · cases List.mem_singleton.1 h
   | alloc | enter | bootEnter =>
-    rcases List.mem_append.1 (show _ ∈ opens st st' ++ [.marker] from hm) with h | h
+    rcases List.mem_append.1 (show _ ∈ opens st st' ++ [.loss] from hm) with h | h
     · obtain ⟨y, -, e⟩ := List.mem_map.1 h; cases e
     · cases List.mem_singleton.1 h
   | finish =>
-    rcases List.mem_append.1 (show _ ∈ shuts st st' ++ [.marker, .role (.complete c)] from hm) with h | h
+    rcases List.mem_append.1 (show _ ∈ shuts st st' ++ [.loss, .role (.complete c)] from hm) with h | h
     · obtain ⟨y, -, e⟩ := List.mem_map.1 h; cases e
     · simp at h
   | join e => cases List.mem_singleton.1 (show _ ∈ [Trait.role (.join e)] from hm)
@@ -459,9 +470,9 @@ theorem reads_emptied (hs : Succ c d st o w st') {l v : Nat} (hm : Trait.read l 
   have no : ∀ {ls : List Trait}, (∀ x ∈ ls, ∀ l v, x ≠ .read l v) → Trait.read l v ∈ ls → Empties st.S d l := fun h hm => absurd rfl (h _ hm l v)
   cases d with
   | readV a p | follow a p x => exact absurd (by rw [hV]; rfl) hne
-  | transfer a src a' dst => exact src_of ((Beat.of_mem hm).resolve_right nofun)
+  | transfer a src a' dst => exact src_of ((Beat.of_mem ((Realization.transfer_mem hm).resolve_right nofun)).resolve_right nofun)
   | launch ps s vs =>
-    rcases List.mem_append.1 (show Trait.read l v ∈ (opens st st' ++ vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.role (.spawn st.S.C.length)] from hm) with h | h
+    rcases List.mem_append.1 ((Realization.launch_mem hm).resolve_right nofun) with h | h
     · rcases List.mem_append.1 h with h | h
       · obtain ⟨y, -, e⟩ := List.mem_map.1 h; cases e
       · obtain ⟨x, hx, h⟩ := List.mem_flatMap.1 h
@@ -476,20 +487,20 @@ theorem reads_emptied (hs : Succ c d st o w st') {l v : Nat} (hm : Trait.read l 
   | store a p ord vs =>
     exfalso
     rcases List.mem_append.1 ((Beat.of_mem hm).resolve_right nofun) with h | h <;> · obtain ⟨y, -, e⟩ := List.mem_map.1 h; unfold stores at e; split at e <;> cases e
-  | install x a p => rcases Realization.install_mem.1 hm with h | ⟨-, h⟩ <;> cases h
+  | install x a p => rcases Realization.install_mem.1 hm with h | h <;> cases h
   | observe | rmw | cas =>
     exfalso
     cases o <;> first | (cases List.mem_singleton.1 hm; done) | (unfold Realization.beat at hm; dsimp only at hm; split at hm <;> have := List.mem_singleton.1 hm <;> first | (cases this; done) | (split at this <;> cases this))
   | mutex op =>
     exfalso
     cases op <;> · unfold Realization.beat at hm; dsimp only at hm; split at hm <;> simp [Beat.all] at hm
-  | endV | free | exit | bootExit => exact no (fun x hx l v => by rcases List.mem_append.1 hx with h | h <;> first | (obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; exact nofun) | (cases List.mem_singleton.1 h; exact nofun)) (show _ ∈ shuts st st' ++ [.marker] from hm)
-  | alloc | enter | bootEnter => exact no (fun x hx l v => by rcases List.mem_append.1 hx with h | h <;> first | (obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; exact nofun) | (cases List.mem_singleton.1 h; exact nofun)) (show _ ∈ opens st st' ++ [.marker] from hm)
+  | endV | free | exit | bootExit => exact no (fun x hx l v => by rcases List.mem_append.1 hx with h | h <;> first | (obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; exact nofun) | (cases List.mem_singleton.1 h; exact nofun)) (show _ ∈ shuts st st' ++ [.loss] from hm)
+  | alloc | enter | bootEnter => exact no (fun x hx l v => by rcases List.mem_append.1 hx with h | h <;> first | (obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; exact nofun) | (cases List.mem_singleton.1 h; exact nofun)) (show _ ∈ opens st st' ++ [.loss] from hm)
   | finish =>
     exact no (fun x hx l v => by
       rcases List.mem_append.1 hx with h | h
       · obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; exact nofun
-      · simp only [List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> exact nofun) (show _ ∈ shuts st st' ++ [.marker, .role (.complete c)] from hm)
+      · simp only [List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> exact nofun) (show _ ∈ shuts st st' ++ [.loss, .role (.complete c)] from hm)
   | join e => cases List.mem_singleton.1 (show _ ∈ [Trait.role (.join e)] from hm)
   | _ => cases List.mem_singleton.1 hm
 
@@ -571,13 +582,13 @@ theorem irrefl (E : Enacted Γ P B t cfg acts more ρ rf mo) (a : (ρ.chronicle 
 /-- The operation of an access event, or of an interrupted one, with what it needs. -/
 theorem operated (E : Enacted Γ P B t cfg acts more ρ rf mo) {i c : Nat} {d : Demand Θ} {o : Obs} {st' : Shared} (h : Operates (annals cfg acts more) (fun i => (cfg i).st) i c d o st') : ∀ ps s vs, d = .launch ps s vs → ∀ v ∈ vs, v.2.1 < (cfg i).st.S.P.length := fun ps s vs e => by
   have key : ∀ {x}, annals cfg acts more i = some x → x.source.2.1 = d → ∀ v ∈ vs, v.2.1 < (cfg i).st.S.P.length := fun hx hd => by
-    obtain ⟨-, -, q, hq, hr⟩ := E.records.pending E.accepted.contract E.run hx
+    obtain ⟨-, -, q, hq, hr⟩ := E.records.pending E.accepted.contract E.run hx fun ho => by rw [ho.request, e] at hd; cases hd
     rw [hd, e] at hr
     exact (E.sound i).sources E.accepted E.fragment hq hr
   rcases h with ⟨h, -⟩ | ⟨n, h, -⟩ <;> exact key h rfl
 
 /-- Two events of two entries, of the contexts that act there, are in the order of the history if those of two contexts are (S2 C28; B8.4). -/
-theorem follows (E : Enacted Γ P B t cfg acts more ρ rf mo) {a b : (ρ.chronicle (annals cfg acts more)).Ev} {x y : Happening Θ} (hx : annals cfg acts more a.1 = some x) (hy : annals cfg acts more b.1 = some y) (ha : (ρ.graph (annals cfg acts more) rf mo).ctx a = x.source.1) (hb : (ρ.graph (annals cfg acts more) rf mo).ctx b = y.source.1) (hab : a.1 < b.1)
+theorem follows (E : Enacted Γ P B t cfg acts more ρ rf mo) {a b : (ρ.chronicle (annals cfg acts more)).Ev} {x y : Happening Θ} (hx : annals cfg acts more a.1 = some x) (hy : annals cfg acts more b.1 = some y) (ha : (ρ.graph (annals cfg acts more) rf mo).ctx a = x.source.1) (hb : (ρ.graph (annals cfg acts more) rf mo).ctx b = y.source.1) (hab : a.1 < b.1) (hox : ¬ x.Opens) (hoy : ¬ y.Opens)
     (h : x.source.1 ≠ y.source.1 → Earlier (doer acts more) (annals cfg acts more) a.1 b.1) : (ρ.graph (annals cfg acts more) rf mo).HB a b := by
   by_cases hne : x.source.1 = y.source.1
   · exact .single (.inl ⟨by show (ρ.graph (annals cfg acts more) rf mo).ctx a = _; rw [ha, hne]; exact hb.symm, .inl hab⟩)
@@ -589,7 +600,18 @@ theorem follows (E : Enacted Γ P B t cfg acts more ρ rf mo) {a b : (ρ.chronic
 theorem ordained (E : Enacted Γ P B t cfg acts more ρ rf mo) {a b : (ρ.chronicle (annals cfg acts more)).Ev} {l v : Nat} {m : Trait} (ha : Resets ρ (annals cfg acts more) l a) (hb : traitAt ρ (annals cfg acts more) b = some m) (hm : m = .read l v ∨ m = .write l v) :
     ((ρ.chronicle (annals cfg acts more)).Before a b → (ρ.graph (annals cfg acts more) rf mo).HB a b) ∧ ((ρ.chronicle (annals cfg acts more)).Before b a → (ρ.graph (annals cfg acts more) rf mo).HB b a) := by
   have hml : m.leaf = some l := by rcases hm with rfl | rfl <;> rfl
-  obtain ⟨y, hy⟩ := E.accesses (rf := rf) (mo := mo) hb hml
+  -- the initial writes come first
+  have start : ∀ {e e' : (ρ.chronicle (annals cfg acts more)).Ev}, Opening ρ (annals cfg acts more) e → (ρ.chronicle (annals cfg acts more)).Before e' e → Opening ρ (annals cfg acts more) e' := fun {e e'} ⟨ws, st, hx⟩ h => by
+    have h₀ := (E.unfolding.initial _ _ _ hx).1
+    exact ⟨ws, st, by rw [show e'.1 = e.1 by rcases h with h | ⟨h, -⟩ <;> omega]; exact hx⟩
+  have zero : ∀ {e}, Opening ρ (annals cfg acts more) e → (ρ.graph (annals cfg acts more) rf mo).ctx e = 0 := fun ⟨_, _, h⟩ => (E.unfolding.opens_at h).2.1
+  by_cases hoa : Opening ρ (annals cfg acts more) a
+  · by_cases hob : Opening ρ (annals cfg acts more) b
+    · exact ⟨fun h => .single (.inl ⟨(zero hoa).trans (zero hob).symm, h⟩), fun h => .single (.inl ⟨(zero hob).trans (zero hoa).symm, h⟩)⟩
+    · exact ⟨fun _ => E.opened hoa hob, fun h => absurd (start hoa h) hob⟩
+  by_cases hob : Opening ρ (annals cfg acts more) b
+  · exact ⟨fun h => absurd (start hob h) hoa, fun _ => E.opened hob hoa⟩
+  obtain ⟨y, hy⟩ := (E.accesses (rf := rf) (mo := mo) hb hml).resolve_right hob
   have hny : ¬ y.source.2.1.Shares Θ l := fun h => by
     have h := hy.atomic.2 h
     rcases hm with rfl | rfl
@@ -597,19 +619,20 @@ theorem ordained (E : Enacted Γ P B t cfg acts more ρ rf mo) {a b : (ρ.chroni
     · cases (access_attrs (rf := rf) (mo := mo) hb rfl).2.1.1 h
   have gen : ∀ {x}, annals cfg acts more a.1 = some x → (ρ.graph (annals cfg acts more) rf mo).ctx a = x.source.1 → (a.1 < b.1 → x.source.1 ≠ y.source.1 → Earlier (doer acts more) (annals cfg acts more) a.1 b.1) → (b.1 < a.1 → y.source.1 ≠ x.source.1 → Earlier (doer acts more) (annals cfg acts more) b.1 a.1) →
       ((ρ.chronicle (annals cfg acts more)).Before a b → (ρ.graph (annals cfg acts more) rf mo).HB a b) ∧ ((ρ.chronicle (annals cfg acts more)).Before b a → (ρ.graph (annals cfg acts more) rf mo).HB b a) := fun {x} hx hc h₁ h₂ => by
+    have hox : ¬ x.Opens := fun ho => hoa (by cases x <;> first | exact ⟨_, _, hx⟩ | exact ho.elim)
     constructor <;> rintro (h | ⟨h, hp⟩)
-    · exact E.follows hx hy.entry hc hy.ctx h (h₁ h)
+    · exact E.follows hx hy.entry hc hy.ctx h hox hy.asked (h₁ h)
     · refine .single (.inl ⟨?_, .inr ⟨h, hp⟩⟩)
       have := hy.entry; rw [← h, hx] at this; cases this
       exact hc.trans hy.ctx.symm
-    · exact E.follows hy.entry hx hy.ctx hc h (h₂ h)
+    · exact E.follows hy.entry hx hy.ctx hc h hy.asked hox (h₂ h)
     · refine .single (.inl ⟨?_, .inr ⟨h, hp⟩⟩)
       have := hy.entry; rw [h, hx] at this; cases this
       exact hy.ctx.trans hc.symm
   have old : ∀ {e : (ρ.chronicle (annals cfg acts more)).Ev} {x : Happening Θ} {j : Nat}, Accessing ρ (annals cfg acts more) (fun i => (cfg i).st) rf mo e l x → e.1 < j → annals cfg acts more j ≠ none → l < (cfg (e.1 + 1)).st.S.P.length := fun hx h hj => hx.exists_ fun n c d o st st' e' => E.not_begun h hj (e' ▸ hx.entry)
   have some_ : ∀ {j : Nat} {z : Happening Θ}, annals cfg acts more j = some z → annals cfg acts more j ≠ none := fun h => by rw [h]; nofun
   rcases ha with ⟨v', ha⟩ | ha | ⟨c, d, o, st, st', hd, he, ha⟩
-  · obtain ⟨x, hx⟩ := E.accesses (rf := rf) (mo := mo) ha rfl
+  · obtain ⟨x, hx⟩ := (E.accesses (rf := rf) (mo := mo) ha rfl).resolve_right hoa
     have hw := hx.writes ⟨.write, (access_attrs (rf := rf) (mo := mo) ha rfl).1, trivial⟩
     exact gen hx.entry hx.ctx
       (fun h hne => E.records.contest_earlier E.accepted E.fragment E.blind E.excludes E.run h hx.entry hy.entry hne hx.touches hy.touches (old hx h (some_ hy.entry)) (.inl hw) (.inr hny))
@@ -619,7 +642,7 @@ theorem ordained (E : Enacted Γ P B t cfg acts more ρ rf mo) {a b : (ρ.chroni
     rcases h with h | ⟨h, hp⟩ <;> rcases h' with h' | ⟨h', hp'⟩ <;> omega
   · obtain ⟨rfl, rfl, -, w, hs⟩ := E.unfolding.done _ _ _ _ _ _ hd
     rcases ha with ⟨v', ha⟩ | ⟨p, rfl⟩
-    · obtain ⟨x, hx⟩ := E.accesses (rf := rf) (mo := mo) ha rfl
+    · obtain ⟨x, hx⟩ := (E.accesses (rf := rf) (mo := mo) ha rfl).resolve_right hoa
       have hcm : x.source.2.1.Commands Θ l := by
         cases hd.symm.trans hx.entry
         cases d <;> first | exact he.elim | exact .inl rfl | exact .inr ⟨_, rfl⟩
@@ -685,39 +708,60 @@ theorem seen (E : Enacted Γ P B t cfg acts more ρ rf mo) : ∀ i c d o st', Op
 
 /-- What an ordinary read finds (B1.4.5–8): the content of the state is there, and it is the value of the event. -/
 theorem read_value (E : Enacted Γ P B t cfg acts more ρ rf mo) {b : (ρ.chronicle (annals cfg acts more)).Ev} {l v : Nat} (hb : traitAt ρ (annals cfg acts more) b = some (.read l v)) (ho : Ordinary Θ l) : (cfg b.1).st.V l = some v := by
-  rcases (trait_cases E.unfolding hb).2 with ⟨c, d, u, -, ht⟩ | ⟨c, d, o, st', w, hop, hs, ht⟩ | ⟨n, e⟩
+  rcases (trait_cases E.unfolding hb).2 with ⟨c, d, u, -, ht⟩ | ⟨c, d, o, st', w, hop, hs, ht⟩ | ⟨n, e⟩ | ⟨_, _, _, -, -, -, e⟩
   · obtain ⟨y, o, e, -⟩ := ρ.loads _ _ _ _ ht; cases e
   · obtain ⟨x, hx⟩ := read_present (E.sound b.1).kernel (E.sound b.1).content hs (E.operated hop) (List.mem_of_getElem? ht) ho
     rw [hx]
     exact congrArg some (read_content E.unfolding E.seen hb ho hx)
   · cases e
+  · cases e
+
+/-- The leaf of an initial write is of the class `Atomic` or `Synchronized` (B1.6): no content of `V` comes from it. -/
+theorem opening_leaf (E : Enacted Γ P B t cfg acts more ρ rf mo) {a : (ρ.chronicle (annals cfg acts more)).Ev} (ho : Opening ρ (annals cfg acts more) a) {l v : Nat} (ha : traitAt ρ (annals cfg acts more) a = some (.write l v)) : ¬ Ordinary Θ l := by
+  obtain ⟨ws, st, hx⟩ := ho
+  obtain ⟨-, -, -, l', v', hm, -, ht⟩ := E.unfolding.opens_at (rf := rf) (mo := mo) hx
+  cases ha.symm.trans ht
+  cases (E.records.at_start E.accepted.contract E.run hx trivial).2.1
+  exact ((E.accepted.contract.observed l).1 (by rw [(Program.mem_founds.1 hm).2]; nofun)).2.2.2
 
 /-- Two events of one entry, one of which reads or writes without order, are those of one operation, at their positions (B7.23–25). -/
-theorem together (E : Enacted Γ P B t cfg acts more ρ rf mo) {x a : (ρ.chronicle (annals cfg acts more)).Ev} (h : x.1 = a.1) {m m' : Trait} {l v : Nat} (hx : traitAt ρ (annals cfg acts more) x = some m) (ha : traitAt ρ (annals cfg acts more) a = some m') (hm : ∀ n, m ≠ .role (.start n)) (hm' : m' = .read l v ∨ m' = .write l v) :
+theorem together (E : Enacted Γ P B t cfg acts more ρ rf mo) {x a : (ρ.chronicle (annals cfg acts more)).Ev} (h : x.1 = a.1) {m m' : Trait} {l v : Nat} (hx : traitAt ρ (annals cfg acts more) x = some m) (ha : traitAt ρ (annals cfg acts more) a = some m') (hm : ∀ n, m ≠ .role (.start n)) (hm' : m' = .read l v ∨ m' = .write l v) (hoa : ¬ Opening ρ (annals cfg acts more) a) :
     ∃ c d o st' w, Operates (annals cfg acts more) (fun i => (cfg i).st) a.1 c d o st' ∧ Succ c d (cfg a.1).st o w st' ∧ (ρ.beat c (cfg a.1).st st' d o).all[x.2.1]? = some m ∧ (ρ.beat c (cfg a.1).st st' d o).all[a.2.1]? = some m' := by
   obtain ⟨i, k⟩ := x
   dsimp only at h; subst h
-  rcases (trait_cases E.unfolding ha).2 with ⟨c, d, u, -, ht⟩ | ⟨c, d, o, st', w, hop, hs, ht⟩ | ⟨n, e⟩
+  rcases (trait_cases E.unfolding ha).2 with ⟨c, d, u, -, ht⟩ | ⟨c, d, o, st', w, hop, hs, ht⟩ | ⟨n, e⟩ | ⟨_, _, _, h', -⟩
   · obtain ⟨y, o, e, -⟩ := ρ.loads _ _ _ _ ht; rcases hm' with e' | e' <;> cases e.symm.trans e'
   · refine ⟨c, d, o, st', w, hop, hs, ?_, ht⟩
-    rcases (trait_cases E.unfolding hx).2 with ⟨c', d', u, h', -⟩ | ⟨c', d', o', s', w', hop', -, ht'⟩ | ⟨n, e⟩
+    rcases (trait_cases E.unfolding hx).2 with ⟨c', d', u, h', -⟩ | ⟨c', d', o', s', w', hop', -, ht'⟩ | ⟨n, e⟩ | ⟨_, _, _, h', -⟩
     · rcases hop with ⟨h, -⟩ | ⟨n, h, -⟩ <;> cases h'.symm.trans h
     · obtain ⟨rfl, rfl, rfl, rfl⟩ := hop.unique hop'; exact ht'
     · exact absurd e (hm n)
+    · rcases hop with ⟨h, -⟩ | ⟨n, h, -⟩ <;> cases h'.symm.trans h
   · rcases hm' with e' | e' <;> cases e.symm.trans e'
+  · exact absurd ⟨_, _, h'⟩ hoa
 
 /-- **No effect of an operation on a content is between it and an earlier write, or before a read, of this very operation** (B1.4.5; B3.9.1; S1 §§63, 69): it writes none that it reads, it reads each one once, and an operation that ends a value has no access. -/
 theorem apart_effects (E : Enacted Γ P B t cfg acts more ρ rf mo) {x a : (ρ.chronicle (annals cfg acts more)).Ev} {l v : Nat} (h : x.1 = a.1) (hx : Resets ρ (annals cfg acts more) l x) :
     (traitAt ρ (annals cfg acts more) a = some (.read l v) → ¬ x.2.1 < a.2.1) ∧ (traitAt ρ (annals cfg acts more) a = some (.write l v) → ∃ v', traitAt ρ (annals cfg acts more) x = some (.write l v')) := by
   have kernel' : ∀ {c d o st' w}, Succ c d (cfg a.1).st o w st' → KInvCA st'.S := fun hs => lrun_kInvCA E.unfolding.disjoint (succ_trace hs).restricted.run (E.sound a.1).kernel
+  by_cases hoa : Opening ρ (annals cfg acts more) a
+  · -- the initial writes: each one is a write, and nothing else is there
+    obtain ⟨_, _, hwa⟩ := hoa.write E.unfolding
+    have hox : Opening ρ (annals cfg acts more) x := let ⟨ws, st, h'⟩ := hoa; ⟨ws, st, by rw [h]; exact h'⟩
+    obtain ⟨_, _, hwx⟩ := hox.write E.unfolding
+    refine ⟨fun ha => (by cases ha.symm.trans hwa), fun _ => ?_⟩
+    rcases hx with hx | hx | ⟨c, d, o, st, st', hd, -⟩
+    · exact hx
+    · cases hx.symm.trans hwx
+    · obtain ⟨_, _, h'⟩ := hox; cases hd.symm.trans h'
   -- an O12 has no access
   have quiet : ∀ {c d o st' w m}, Operates (annals cfg acts more) (fun i => (cfg i).st) a.1 c d o st' → Succ c d (cfg a.1).st o w st' → m ∈ (ρ.beat c (cfg a.1).st st' d o).all → m = .read l v ∨ m = .write l v → ∀ {c' p o' s s'}, annals cfg acts more x.1 = some (.done c' (.endV p) o' s s') → False := fun {c d o st' w m} hop hs hm hm' {c' p o' s s'} hd => by
     rw [h] at hd
     rcases hop with ⟨h', -⟩ | ⟨n, h', -⟩ <;> cases hd.symm.trans h'
-    rcases List.mem_append.1 (show m ∈ shuts _ _ ++ [.marker] from hm) with h | h
+    rcases List.mem_append.1 (show m ∈ shuts _ _ ++ [.loss] from hm) with h | h
     · obtain ⟨y, -, e⟩ := List.mem_map.1 h; rcases hm' with e' | e' <;> cases e.trans e'
     · cases List.mem_singleton.1 h; rcases hm' with e' | e' <;> cases e'
-  have anyway : ∀ {m m'}, traitAt ρ (annals cfg acts more) x = some m → traitAt ρ (annals cfg acts more) a = some m' → (∀ n, m ≠ .role (.start n)) → m' = .read l v ∨ m' = .write l v → ∃ c d o st' w, Operates (annals cfg acts more) (fun i => (cfg i).st) a.1 c d o st' ∧ Succ c d (cfg a.1).st o w st' ∧ (ρ.beat c (cfg a.1).st st' d o).all[x.2.1]? = some m ∧ (ρ.beat c (cfg a.1).st st' d o).all[a.2.1]? = some m' := fun h₁ h₂ h₃ h₄ => E.together h h₁ h₂ h₃ h₄
+  have anyway : ∀ {m m'}, traitAt ρ (annals cfg acts more) x = some m → traitAt ρ (annals cfg acts more) a = some m' → (∀ n, m ≠ .role (.start n)) → m' = .read l v ∨ m' = .write l v → ∃ c d o st' w, Operates (annals cfg acts more) (fun i => (cfg i).st) a.1 c d o st' ∧ Succ c d (cfg a.1).st o w st' ∧ (ρ.beat c (cfg a.1).st st' d o).all[x.2.1]? = some m ∧ (ρ.beat c (cfg a.1).st st' d o).all[a.2.1]? = some m' := fun h₁ h₂ h₃ h₄ => E.together h h₁ h₂ h₃ h₄ hoa
   rcases hx with ⟨v', hx⟩ | hx | ⟨c, d, o, st, st', hd, he, hx⟩
   · refine ⟨fun ha _ => ?_, fun _ => ⟨v', hx⟩⟩
     obtain ⟨c, d, o, st', w, hop, hs, h₁, h₂⟩ := anyway hx ha nofun (.inl rfl)
@@ -741,7 +785,7 @@ theorem apart_effects (E : Enacted Γ P B t cfg acts more ρ rf mo) {x a : (ρ.c
         obtain ⟨c, d, o, st', w, hop, hs, h₁, h₂⟩ := anyway hx ha nofun (.inr rfl)
         exact absurd (List.mem_of_getElem? h₂) ((single_reads (E.sound a.1).kernel (kernel' hs) hs (E.operated hop) (List.mem_of_getElem? h₁)).2 v)
     · have no : ∀ {m'}, traitAt ρ (annals cfg acts more) a = some m' → m' = .read l v ∨ m' = .write l v → False := fun ha hm' => by
-        obtain ⟨c, d, o, st', w, hop, hs, -, h₂⟩ := E.together rfl ha ha (fun n e => by rw [e] at hm'; rcases hm' with h | h <;> cases h) hm'
+        obtain ⟨c, d, o, st', w, hop, hs, -, h₂⟩ := E.together rfl ha ha (fun n e => by rw [e] at hm'; rcases hm' with h | h <;> cases h) hm' hoa
         exact quiet hop hs (List.mem_of_getElem? h₂) hm' hd
       exact ⟨fun ha _ => no ha (.inl rfl), fun ha => (no ha (.inr rfl)).elim⟩
 
@@ -780,7 +824,7 @@ theorem sourced (E : Enacted Γ P B t cfg acts more ρ rf mo) {b : (ρ.chronicle
         · exact ⟨a, haj, hq, fun a' h₁ h₂ => Nat.le_of_not_lt fun h₃ => h ⟨a', h₁, h₂, h₃⟩⟩
     subst haj
     obtain rfl : v' = v := by
-      obtain ⟨c, d, o, st', w, hop, hs, -, h₂⟩ := E.together rfl hat hat nofun (.inr rfl)
+      obtain ⟨c, d, o, st', w, hop, hs, -, h₂⟩ := E.together rfl hat hat nofun (.inr rfl) fun h => E.opening_leaf h hat ho
       have hc := write_content (E.sound a.1).kernel (E.sound a.1).content hs (E.operated hop) (List.mem_of_getElem? h₂) ho
       rw [hop.next hj.before hbn] at hc
       exact Option.some.inj (hc.symm.trans (hjv.symm.trans hV))
@@ -820,7 +864,7 @@ end Enacted
 
 /-- **The ordinary contents and the graph agree** (B8.4, point 5; Appendix A, P36, `VCoherent`), on the whole producing history, finite or infinite.
 
-* `covered`: each change of a content has an event of the very step that makes it, that acts on it, and a new content is the value of a write (B1.4.5; P36, the effects that an observation can see). The effects without a write have their own event: the read of a source, the end of a validity, the marker of an O12;
+* `covered`: each change of a content has an event of the very step that makes it, that acts on it, and a new content is the value of a write (B1.4.5; P36, the effects that an observation can see). The effects without a write have their own event: the read of a source, the end of a validity, the loss of an O12;
 * `ordained`: between such an event and an access to the leaf, `hb` has the order of the history, and no other one (`OrdAt`);
 * `handoff`: the effect of the last entry that has acted on the leaf comes before each read of it (`EffectHandoff`), of any class;
 * `sourced`: each ordinary read has the content of the machine, from a source that is unique and the last one for `hb`, or from the start;
@@ -853,7 +897,7 @@ theorem effect_event (E : Enacted Γ P B t cfg acts more ρ rf mo) {i l : Nat} (
       · obtain ⟨v', rfl⟩ := hv v hv'
         have := write_content (E.sound e.1).kernel (E.sound e.1).content hs (E.operated (.inl ⟨hd, rfl⟩)) hm ho
         rw [het, Option.some.inj (this.symm.trans hv')]
-    · obtain ⟨e, he, het⟩ := event_of hd (m := .marker) (List.mem_append_right _ (.head _))
+    · obtain ⟨e, he, het⟩ := event_of hd (m := .loss) (List.mem_append_right _ (.head _))
       exact ⟨e, he, .inr (.inr ⟨c, .endV p, o, _, _, by rw [he]; exact hd, hl, .inr ⟨p, rfl⟩⟩), fun v hv => by rw [hnone] at hv; cases hv⟩
   · exact absurd (congrArg (fun s : Shared => s.V l) e) h
 
@@ -876,12 +920,13 @@ theorem coherent (E : Enacted Γ P B t cfg acts more ρ rf mo) : ContentCoherent
     obtain ⟨m, hat, ⟨v', rfl⟩ | ⟨v', rfl⟩ | rfl⟩ := hf
     · exact (E.ordained (.inl ⟨_, hat⟩) hb (.inl rfl)).1 (.inl hj.before)
     · exfalso
-      obtain ⟨c, d, o, st', w, hop, hs, -, hm⟩ := E.together rfl hat hat nofun (.inl rfl)
+      have hoa : ¬ Opening ρ (annals cfg acts more) a := fun h => by obtain ⟨_, _, h⟩ := h.write E.unfolding; cases hat.symm.trans h
+      obtain ⟨c, d, o, st', w, hop, hs, -, hm⟩ := E.together rfl hat hat nofun (.inl rfl) hoa
       have hm := List.mem_of_getElem? hm
       have hnw := (single_reads (E.sound a.1).kernel (lrun_kInvCA E.unfolding.disjoint (succ_trace hs).restricted.run (E.sound a.1).kernel) hs (E.operated hop) hm).2
       have hst := hop.next hj.before hbn
       have now : ∀ {x : (ρ.chronicle (annals cfg acts more)).Ev} {v'' : Nat}, x.1 = a.1 → traitAt ρ (annals cfg acts more) x ≠ some (.write l v'') := fun {x v''} hx hw => by
-        obtain ⟨c₁, d₁, o₁, s₁, w₁, hop₁, -, h₁, -⟩ := E.together hx hw hat nofun (.inl rfl)
+        obtain ⟨c₁, d₁, o₁, s₁, w₁, hop₁, -, h₁, -⟩ := E.together hx hw hat nofun (.inl rfl) hoa
         obtain ⟨rfl, rfl, rfl, rfl⟩ := hop.unique hop₁
         exact hnw _ (List.mem_of_getElem? h₁)
       have hc : (cfg (a.1 + 1)).st.V l ≠ (cfg a.1).st.V l := hj.fixed.resolve_right fun ⟨x, hx, v'', hw⟩ => now hx hw
@@ -902,7 +947,7 @@ theorem coherent (E : Enacted Γ P B t cfg acts more ρ rf mo) : ContentCoherent
     refine ⟨fun a m ha hl => (E.within ha hl).2 x hx, ?_⟩
     -- the leaf is not usable any more
     have dead : ∀ {x : (ρ.chronicle (annals cfg acts more)).Ev}, traitAt ρ (annals cfg acts more) x = some (.ends l) → (cfg x.1).st.S.flat.Usable l ∧ ∀ j, x.1 < j → annals cfg acts more j ≠ none → ¬ (cfg j).st.S.flat.Usable l := fun {x} hx => by
-      rcases (trait_cases E.unfolding hx).2 with ⟨c, d, v', h', hm'⟩ | ⟨c, d, o, st', w, hop, hs, hm'⟩ | ⟨n, e⟩
+      rcases (trait_cases E.unfolding hx).2 with ⟨c, d, v', h', hm'⟩ | ⟨c, d, o, st', w, hop, hs, hm'⟩ | ⟨n, e⟩ | ⟨_, _, _, -, -, -, e⟩
       · obtain ⟨u, o, e, -⟩ := ρ.loads _ d v' _ hm'; cases e
       · obtain ⟨h₁, h₂⟩ := List.mem_filter.1 ((trait_validity (List.mem_of_getElem? hm') (l := l)).2 rfl).1
         obtain ⟨-, hu, hnu⟩ := of_decide_eq_true h₂
@@ -910,6 +955,7 @@ theorem coherent (E : Enacted Γ P B t cfg acts more ρ rf mo) : ContentCoherent
         have hst := hop.next hj hjn
         subst hst
         exact E.unfolding.gone (Nat.succ_le_of_lt hj) (Nat.lt_of_lt_of_le (List.mem_range.1 h₁) (E.unfolding.places (Nat.le_succ x.1))) huj
+      · cases e
       · cases e
     refine ⟨fun x' hx' => ?_, fun j hj hjn => Classical.byContradiction fun hv => (dead hx).2 j hj hjn (((E.sound j).content.stored.vInvO l).1 hv).2.1⟩
     rcases Nat.lt_trichotomy x'.1 x.1 with h | h | h

@@ -112,11 +112,12 @@ def fullEntry : Plan Θ₃ WX := sequence [
 /-- The bindings that the entry receives. -/
 def env₃ : List (Nat × LVal) := [(0, .desig 2 0), (1, .desig 3 1), (2, .desig 4 2)]
 
-/-- The program: an ordinary static leaf with the content 5, an Atomic static leaf, one right on each, and
+/-- The program: an ordinary static leaf with the content 5, an Atomic static leaf with the content 0, one right on each, and
 a local place of the entry. -/
 def full : Program Θ₃ WX where
   statics := [((none, none, 0), true), ((none, none, 0), true)]
   initV := fun l => if l = 0 then some 5 else none
+  initObs := fun l => if l = 1 then some 0 else none
   prep := [(0, [0], .modify), (1, [1], .modify)]
   params := [2, 3]
   locals := [(none, 0)]
@@ -796,6 +797,23 @@ theorem full_init : InitContract full where
     split at h
     · cases h; show 5 < 100; decide
     · cases h
+  observed l := by
+    show (if l = 1 then some 0 else none) ≠ none ↔ _
+    constructor
+    · intro h
+      have hl : l = 1 := Decidable.byContradiction fun hn => h (ite_eq_right hn)
+      subst hl; exact (by decide : ObservedLeaf Θ₃ (SC.ofS3 (S3.init [((none, none, 0), true), ((none, none, 0), true)])) 1)
+    · intro h
+      have hl : l < 2 := h.2.1.lt
+      by_cases e : l = 1
+      · rw [ite_eq_left e]; nofun
+      · exfalso
+        have key : ∀ l < 2, l ≠ 1 → ¬ ObservedLeaf Θ₃ (SC.ofS3 (S3.init [((none, none, 0), true), ((none, none, 0), true)])) l := by decide
+        exact key l hl e h
+  typed l v h := by
+    have h : (if l = 1 then some 0 else none) = some v := h
+    split at h <;> cases h
+    exact (by decide : (0 : Nat) < 100)
   holders a q h := absurd h (init_no_holder _ a q)
 
 /-- The third judgment is satisfiable (B1.7): `full` is accepted relative to the instance `wD` and the

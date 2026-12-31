@@ -93,7 +93,7 @@ theorem fix_event (hs : Succ c d st o w st') {l : Nat} (hne : st'.V l ≠ st.V l
   | transfer a src a' dst =>
     refine .inl ?_
     have hne : moveContents st.S src dst st.V l ≠ st.V l := hne
-    show ∃ m ∈ (Beat.of (copies st.S.P st.V src dst)).all, m.Fixes l ∧ ∀ v, moveContents st.S src dst st.V l = some v → ∃ v', m = .write l v'
+    suffices h : ∃ m ∈ (Beat.of (copies st.S.P st.V src dst)).all, m.Fixes l ∧ ∀ v, moveContents st.S src dst st.V l = some v → ∃ v', m = .write l v' from h.imp fun m hm => ⟨Realization.transfer_in hm.1, hm.2⟩
     cases e : sourceOf st.S src dst l with
     | some l₀ =>
       obtain ⟨h₁, h₂⟩ := sourceOf_some e
@@ -116,7 +116,7 @@ theorem fix_event (hs : Succ c d st o w st') {l : Nat} (hne : st'.V l ≠ st.V l
     have hp₁ : st'.S.P.length = (spawnCreate st.S c (sh.at st.S.P.length)).P.length := by rw [hS]; exact hp₁
     have hp₂ : parentOf st'.S.P = parentOf (spawnCreate st.S c (sh.at st.S.P.length)).P := by rw [hS]; exact hp₂
     have reach : ∀ v ∈ vs, ∀ m ∈ copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2), m ∈ (ρ.beat c st st' (.launch ps sh vs) o).all := fun v hv m hm =>
-      List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨v, hv, hm⟩))
+      List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨v, hv, hm⟩)))
     by_cases hw : ∃ v ∈ vs, sourceOf (spawnCreate st.S c (sh.at st.S.P.length)) v.2.1 (st.S.P.length + v.2.2) l ≠ none
     · obtain ⟨v, hv, h⟩ := hw
       cases e : sourceOf (spawnCreate st.S c (sh.at st.S.P.length)) v.2.1 (st.S.P.length + v.2.2) l with
@@ -196,7 +196,7 @@ theorem effect_handoff {rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → 
 
 /-- **An ordinary read observes the content of the state, which is that of its source** (B1.4.6–8; B7.28–30): the read of an O9, and that of a transfer, have the value that the state holds on an ordinary leaf. -/
 theorem read_content (h : Unfolding H s) (hadm : ∀ i c d o st', Operates H s i c d o st' → ∃ m, Adm m d (s i) o) {b : (ρ.chronicle H).Ev} {l v x : Nat} (hb : traitAt ρ H b = some (.read l v)) (ho : Ordinary Θ l) (hv : (s b.1).V l = some x) : x = v := by
-  rcases (trait_cases h hb).2 with ⟨c, d, u, -, ht⟩ | ⟨c, d, o, st', w, hx, hs, ht⟩ | ⟨n, e⟩
+  rcases (trait_cases h hb).2 with ⟨c, d, u, -, ht⟩ | ⟨c, d, o, st', w, hx, hs, ht⟩ | ⟨n, e⟩ | ⟨_, _, _, -, -, -, e⟩
   · obtain ⟨y, o, e, -⟩ := ρ.loads _ _ _ _ ht; cases e
   · have hm := List.mem_of_getElem? ht
     obtain ⟨m, ha⟩ := hadm _ _ _ _ _ hx
@@ -218,9 +218,9 @@ theorem read_content (h : Unfolding H s) (hadm : ∀ i c d o st', Operates H s i
         cases e
         rw [(ha.2 l hy).1 ho, hv]; rfl
       | _ => exact absurd hm (none_ fun y hy => by cases List.mem_singleton.1 hy; nofun)
-    | transfer a src a' dst => exact copy (of_ hm)
+    | transfer a src a' dst => exact copy (of_ ((Realization.transfer_mem hm).resolve_right nofun))
     | launch ps sh vs =>
-      rcases List.mem_append.1 hm with hm | hm
+      rcases List.mem_append.1 ((Realization.launch_mem hm).resolve_right nofun) with hm | hm
       · rcases List.mem_append.1 hm with hm | hm
         · obtain ⟨y, -, e⟩ := List.mem_map.1 hm; cases e
         · obtain ⟨u, -, hm⟩ := List.mem_flatMap.1 hm; exact copy hm
@@ -238,7 +238,7 @@ theorem read_content (h : Unfolding H s) (hadm : ∀ i c d o st', Operates H s i
       · obtain ⟨y, -, e⟩ := List.mem_map.1 hm; cases e
       · cases List.mem_singleton.1 hm
     | finish =>
-      rcases List.mem_append.1 (show Trait.read l v ∈ shuts _ _ ++ [.marker, .role (.complete c)] from hm) with hm | hm
+      rcases List.mem_append.1 (show Trait.read l v ∈ shuts _ _ ++ [.loss, .role (.complete c)] from hm) with hm | hm
       · obtain ⟨y, -, e⟩ := List.mem_map.1 hm; cases e
       · simp at hm
     | observe | rmw =>
@@ -254,8 +254,9 @@ theorem read_content (h : Unfolding H s) (hadm : ∀ i c d o st', Operates H s i
     | mutex op =>
       exfalso
       cases op <;> · unfold Realization.beat at hm; dsimp only at hm; split at hm <;> simp [Beat.all] at hm
-    | install => rcases Realization.install_mem.1 hm with h | ⟨-, h⟩ <;> cases h
+    | install => rcases Realization.install_mem.1 hm with h | h <;> cases h
     | _ => cases List.mem_singleton.1 hm
+  · cases e
   · cases e
 
 end
