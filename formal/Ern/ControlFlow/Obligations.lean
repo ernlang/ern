@@ -64,18 +64,19 @@ For each one: its theorems, its declared fragment, its premises, and the test mo
    `suite_legal`, values in the frame that creates. Premises: `Launch.Formed`, `Attained`, `Forbears`; in an accepted program, none (`concurrent_safe`). Witnesses: `launch_accepted`, `batch_accepted`, `cut_construction`.
 10. **Ancestry and movement** (B7.30–B7.33). F9.a: the counterexamples `movedOwner`, `movedByCall`, `posted`, `retained`, `carried`, `storedC5`, in the test modules. F9.b: `succ_restack`, `later_never_above`. F9.c: `disciplined_headLink`, `concurrent_headLink`, premise of no acceptance. F9.d: `batch_accepted`, `detached_accepted`.
     The two filters: `Unlent` at an O4, `Lending` at a C5. Fragment: each reachable prefix for F9.b; accepted programs for F9.c.
-11. **Events** (B7.23–B7.29, B8.3). Theorems: `covered`, `proceeds_unfolding`, `attended_unfolding`, `projected`, `raising_publishes`, `meets`, `translated`, `safe_events`, `race_free`. Fragment: every recorded pre-execution for the coverage, attempts and interrupted phases included; `Fragment` for the order. Premises: `Accepted`, `Fragment`, `Aim.Established`.
-    Witnesses: `launch_whole`, `cut_unfolding`.
+11. **Events** (B7.23–B7.29, B8.3). Theorems: `covered`, `proceeds_unfolding`, `attended_unfolding`, `projected`, `raising_publishes`, `loss_shown`, `loss_strict`, `founds_unit`, `unit_source`, `meets`, `translated`, `safe_events`, `race_free`. Fragment: every recorded pre-execution for the coverage, attempts and interrupted phases included; `Fragment` for the order. Premises: `Accepted`, `Fragment`, `Aim.Established`.
+    Witnesses: `launch_whole`, `cut_unfolding`; the initial sources, `reads_initial`, `initial_read`; a loss in the step of its access, `lost_at_once`; the values that a transfer conveys, `carried_atomic`, `carried_synchronized`.
 12. **Waiting and cancellation** (B7.14–B7.18). Theorems: `waits_still`, `waits_kept`, `attempt_keeps`, `launch_withdrawn`, `concurrent_forbears`, `signal_effect`, `observed_any`, `poll_path`, `concurrent_withdrawal`, `concurrent_resumes`, `concurrent_ends_nothing_due`. Fragment: accepted programs. Witnesses: `cancelled_accepted` with its executions, `cancelled_misses`,
     `batch_stops`.
-13. **Conditional composition** (B8.4). Theorem: `composes`: for an accepted program of the fragment, `LocalObligations` and no rejection at each cut of `D(P)`, and `EventSafe` on the whole of `Exec_type(P)`. **The inherited predicate**: `SafeConcurrentTrace` of the projection is proven on `Fragment` and `Single` only (`composes_projected`): for a history that ends; for each finite part of the others, its conditions with the complete graph (`SafePrefix`). For a step that reaches two atomic units this part of the target stays due: the inherited predicate has one event for each step. Then `composes_contents`, `composes_values`. Premises: `Accepted`, `Fragment`, `Aim.Established`.
-    Witnesses: `crossed_whole` with `crossed_first`, `crossed_between`, `crossed_last`; negative control: `published_first`. The six steps and the premises: `B1-R09`.
+13. **Conditional composition** (B8.4). Theorem: `composes`: for an accepted program of the fragment, `LocalObligations` and no rejection at each cut of `D(P)`, the prefixes without a graph included, and `EventSafe` on the whole of `Exec_type(P)`. `EventSafe` states C51.1 and C51.2(a) to (f) on the events of the producing history, several for one step where the step has several (B8.4; S2 C26).
+    No premise is `Single`, `Exec_val(P)` or a safety. Premises: `Accepted`, `Fragment`, `Aim.Established`. Then `composes_contents`, `composes_values`. **The projection to one event for each step** is a separate result with its own domain (B8.4): `composes_projected` gives the inherited `SafeConcurrentTrace` on `Fragment` and `Single`, for a history that ends, and `SafePrefix`, its conditions with the complete graph, for each finite part of the others.
+    Outside of `Single` this projection does not hold, and no choice of one event helps: `units_confused`, with its instance `paired_confused`. This is a limit of the projection, not of the composition. Witnesses: `crossed_whole` with `crossed_first`, `crossed_between`, `crossed_last`; negative control: `published_first`. Outside of `Single`: `paired_composed`, with `paired_reads_both`. The six steps and the premises: `B1-R09`.
 
 The compatibility boundary (B8.6) has no target: `asleep_keeps`, `asleep_pin`, `resumed_elsewhere`.
 
 ## The five conditions of completion
 
-1. *Each target is proven on its declared fragment, with its premises inhabited*: met for the targets 1 to 12, and for the target 13 with `EventSafe` on `Fragment`. With the inherited `SafeConcurrentTrace`, which B8.4 names, the target 13 is met on `Fragment` and `Single`; outside of `Single` it is due, and the predicate as it is inherited cannot hold there: `units_confused`, with `paired_reads`, in the test modules.
+1. *Each target is proven on its declared fragment, with its premises inhabited*: met for the thirteen targets. For the target 13 the event conclusion is C51 on the events of the producing history (`EventSafe`), on `Fragment`; the inherited predicate on the projection has the domain `Single` in addition.
 2. *Each row of Part IX is recorded*: met, by the index at the end; a row whose object is missing is recorded as such.
 3. *The three duties of Part X are carried out*: met, with the limits that `Ledger` writes beside each case.
 4. *The cases of Appendix C and the pairs of C.1 are replayed*: met, with the same limits; CF-T28 to CF-T30 are at the level of compatibility, and what a realization owes is not exercised.
@@ -83,16 +84,16 @@ The compatibility boundary (B8.6) has no target: `asleep_keeps`, `asleep_pin`, `
 
 ## What stays open, by receiver
 
-* **This specification.** `SafeConcurrentTrace` for a program that is not in `Single`, or its wording for a step with several atomic units. The computation of the calls. The programs outside of `Fragment`, which no rule refuses: in a created context, a creation, an O15, an O8, the registration of a lock and the read of a pointer field; after the first creation, an O8 and the registration of a lock; a transfer of an `Atomic` or `Synchronized` leaf, or such a leaf in a fresh place. Outside of `Single` only, so for the projection: a place with several `Atomic` leaves. Families of contexts without a static bound: no accepted program here has one (EX-14). The acceptance of a program with an extension head (`Ext`), with the contracts of Specifications 8 and 10. A general frame property of the calls.
-  OB-C09: what is proved bears on the one passing convention that is represented, a private construction and one publication (`Raising`); the duty stays open for the others and for the interruption of a wait. Two operations that one global stop interrupts at once. A definition of `PC`, `ObservedEffectsCovered` and `ValidityCorr`. The wording of `IF-02` for a request in its declared failure class.
-* **Specification 4**, with 5 to 7, 9 and 10 where an entry says so. The types, the content of `EndAdmissible` and of `Discharges`, the eligibility (OB-C07), the elaboration. EX-03, EX-04, EX-22.
-* **Specifications 4 and 10.** The libraries: `issue`; EX-16 and EX-23; a protocol of a `Synchronized` leaf without exclusion; the enforcement of the interface of a mutex (OB-C08).
+* **This specification.** The computation of the calls. The programs outside of `Fragment`, which no rule refuses: in a created context, a creation, an O15, an O8, the registration of a lock and the read of a pointer field; after the first creation, an O8 and the registration of a lock; a transfer of an `Atomic` or `Synchronized` leaf, or such a leaf in a fresh place. Families of contexts without a static bound: no accepted program here has one (EX-14). The acceptance of a program with an extension head (`Ext`), with the contracts of Specifications 8 and 10. A general frame property of the calls.
+  Two operations that one global stop interrupts at once. OB-C09 for the by-value protocol of B7.3–8: the clauses are proved for one construction and one publication (`F8.7`), and the duty of Specification 2 stays open; another passing convention, or an interruptible wait, is owed by the specification or the realization that introduces it.
+* **Specification 4**, with 5 to 7, 9 and 10 where an entry says so. The opaque type of the identities of C4, C5 and O15 (`B1-R09`). The types, the content of `EndAdmissible` and of `Discharges`, the eligibility (OB-C07), the elaboration. EX-03, EX-04, EX-22.
+* **Specifications 4 and 10.** The libraries: `issue`, with its obligations under `PC` and `ObservedEffectsCovered`; the proof that a named protocol keeps its contract; EX-16 and EX-23; a protocol of a `Synchronized` leaf without exclusion; the enforcement of the interface of a mutex (OB-C08).
 * **Specification 6.** The inclusion of interfaces; the suspended computations (B8.6).
-* **Specifications 9 and 11.** The hosting contract, the initialization of a module and its initial events.
+* **Specifications 9 and 11.** The hosting contract, the initialization of a module, and the mechanism that produces the initial contents.
 * **Specification 13 and the realization.** The refinement of a placement, of an evaluation order and of a plan.
 * **The realization, with Specifications 8, 10, 11 and 13.** `Realize`, the prefixes before a danger included; the physical capacity, the guard and the diagnostic; OB-C05, OB-C12, OB-C19, OB-C20, OB-C22, OB-C27 and the physical part of OB-C28. C52 (S2) is used for the leaves that its premises have, and for no other one.
 
-EX-03, EX-04, EX-14, EX-16, EX-22 and EX-23 stay open, and nothing here decides one of them. OB-C09, OB-C14, OB-C19, OB-C20 and OB-C24 are five duties: of OB-C24, the part of this specification is `safe_events` with `projects`, on `Fragment` and `Single` only; under OB-C20, the part of `CorrQ1` that is stated is `covered`.
+EX-03, EX-04, EX-14, EX-16, EX-22 and EX-23 stay open, and nothing here decides one of them. OB-C09, OB-C14, OB-C19, OB-C20 and OB-C24 are five duties: of OB-C24, the part of this specification is `safe_events`, on `Fragment`, with `projects` on `Single` for the inherited predicate; under OB-C20, the part of `CorrQ1` that is stated is `covered`.
 
 ## `B1-R01` (receiver B2): scopes and control structure
 
@@ -165,7 +166,7 @@ request. Premises: `InitContract`, `Ext.Lawful`, `Ext.KeepsIds`, `DDSound`. The 
 history, local steps included, and the own accesses of a compound form are not in `Touches`. Results:
 `succ_usable`, `endV_keeps`, `dead_stays`, `ends_once`, `run_validityOnce`, `run_idsBound`, `run_occurrences`, and on the premises of
 the line L5 of B3.12.1 `prefix_names` and `inserted_end`. C5, C7 and the lock operations are among the represented operations of `run_validityOnce` and `run_idsBound`;
-`finish_effect` and `within_life` say what a C7 ends and when. `EndedCoherent`: `ended_run`, on every execution, and a field of `LocalObligations`. The global traces: `Enacted.lives`, in `safe_events`, for each execution of an accepted program of the fragment.
+`finish_effect` and `within_life` say what a C7 ends and when. `EndedCoherent`: `ended_run`, on every execution, and a field of `LocalObligations`; see `B1-R07`. The global traces: `Enacted.lives`, in `safe_events`, for each execution of an accepted program of the fragment.
 
 ## `B1-R04` (receivers B4 and B6; Specification 4 for the interface of types)
 
@@ -223,32 +224,39 @@ Composed: `composes`. Rest: the guarantees of `issue`, which has no request; the
 * The phases, below the grain of the requests. **Stated**: `Raising`, a private construction from which the public state is unchanged until the publication. Results: `raising_kept`, `raising_public`, `raising_publishes`.
 * Restitution. **Stated**: `OutstandingUse`, `Loaned`. Results: `loan_start`, `loan_step`, `loan_returned`, `effective_iff`. Neither the completion nor the parenthood gives a right back.
 * Cancellation. **Stated** as an ordinary store on an `Atomic` leaf and an ordinary observation; no request of its own. Results: `signal_effect`, `observed_any`, `poll_path`.
-* `EndedCoherent` (B1.6) and the closure of the lifecycle. **Stated**: `EndedCoherent`, concluded by `ended_run` on every execution of a program that satisfies `InitContract`, accepted or not, so it is no check of the acceptance; `Accepted.local` has it among the obligations of each cut.
+* `EndedCoherent` (B1.6; Appendix A, P36) and the closure of the lifecycle. **Stated** as P36 formulates it: `EndedCoherent`: each live context has its control and a frame; a context whose life is over has neither control, nor request, nor frame, and one that has existed keeps its identity with the record of its completion; the initial context lives, with the base at the bottom of its stack. Concluded by `ended_run`, on each configuration that an execution of a program with `InitContract` reaches, on both machines, accepted or not:
+  it is no check of the acceptance. `Accepted.local` has it at each cut. Nothing stays due for the closed fragment; the extension heads and a hosted entry are outside (Specifications 8, 9 and 11).
   `terminal_still` and `waiting_not_terminal` say what a terminal configuration is. `NormalTerminal` is defined without it. What is known at the end of a context is in `concurrent_finish` and `concurrent_ends_nothing_due`.
 
 Targets: the classes of C8 and the laws at the kernel, on every inherited state; the boot control and the normal end, on every reachable prefix; the creations, the ends and the observations, on every prefix of an accepted program.
 Results at the kernel: `join_class`, `joinIface_laws`, `join_repeat`, `if03_kernel`, `if04_kernel`, `run_bootInv`, `user_not_in_base`, `base_never_exits`, `bootCompleted_iff`, `normalTerminal_iff`. The closure of the lifecycle
-on a program: `Accepted.next`, `Accepted.landed`. Rest: `OB-C09`, for another passing convention than that of `Raising`, this specification, and its physical part, the realization; `OB-C14`, the preservation of the four phases, is another duty, internal to the concurrency model.
+on a program: `Accepted.next`, `Accepted.landed`. Rest: `OB-C09`, see `F8.7`, and its physical part, the realization; `OB-C14`, the preservation of the four phases, is another duty, internal to the concurrency model.
 
 ## `B1-R08` (receiver B7): producers, sources and order
 
 * The events of the represented operations, phase by phase. **Stated**: `Realization.beat`, `Unfolding`, `Realization.chronicle`. They are determined by the operation, its states and a realization; no graph is read.
   Results: `proceeds_unfolding`, `attended_unfolding`, `classed`, `fix_event`.
-* The producers of O8, of the constructions and of the transfers. **Stated**: their accesses are events of the chronicle, and the inherited classification gives them none (`projected`): they are in the graph only.
-* The conditions on the order. **Stated**: `HandoffOrdered`, `SyncOrdered`, `LifetimeOrdered` are the inherited ones; `EffectHandoff` is a name of Appendix A, P36, which gives no formula: it is stated here for the ordinary contents, with their source in the history (`LastFixed`).
-  Results: `handoff_ordered`, `confined_ordered`, `synchronized_ordered`, `lifetime_ordered`, `effect_handoff`. **Each one reduces its condition to one edge for each pair of distinct contexts**: this edge is what a protocol gives, by `transmitted`, `restituted`,
+* The producers of O8, of the constructions and of the transfers. **Stated**: their accesses are events of the chronicle, and the inherited classification gives them none (`projected`): they are in the graph only. An O4 and a C5 relate each value to its source (B8.3): `Demand.conveyed` is the content of `V`, or the value that the transfer observes on a leaf of the class `Atomic` or `Synchronized` (`Demand.relayed`, `Relays`), and its read and its write have this value. The machine constrains no such value: `rf` justifies it on an atomic unit, an eligible source on a `Synchronized` leaf.
+  In the test modules: `carried_atomic`, `carried_synchronized`, and the refusals `moved_atomic`, `moved_synchronized`, `unobserved_move`.
+* The loss of a capability. **Stated**: `Trait.loss`, one event for each step that loses one, after each access of the step that it has to follow; the unlock of a mutex loses its grant before the publication of the controller (S2 C48). Results: `loss_shown`, `loss_once`, `loss_position`, `loss_strict`, and `HandsOver` in `safe_events`: the loss of the very capability that conflicts, strictly after the access for `po`, and before the other access for `hb` (S2 C45, C46). In the test modules: `lost_at_once`, with `unmarked_fails`.
+* The initial contents (B1.6). **Stated**: `Program.initObs`, `Program.founds`, `Happening.initial`, `Opening`. Results: `founds_unit` (the initial write of a unit is the first one in `mo`), `unit_source`, `failed_reads`, `update_source`, `opening_eligible` (the start is a source of a `Synchronized` leaf until something acts on it), `Records.founded`. A content without byte has no event, and its declaration is its source (`Original`).
+* The conditions on the order. **Stated**: `HandoffOrdered`, `SyncOrdered`, `LifetimeOrdered` are the inherited ones. Results: `handoff_ordered`, `confined_ordered`, `synchronized_ordered`, `lifetime_ordered`, `effect_handoff`. **Each one reduces its condition to one edge for each pair of distinct contexts**: this edge is what a protocol gives, by `transmitted`, `restituted`,
   `locked` and `Observed.hb`. **From the acceptance of a program to these conditions**: `safe_events`, for each graph and each source of `Exec_type(P)`, on the fragment.
-* `PC`. **Out of scope**: the specification gives it no definition, and none is chosen here.
+* `EffectHandoff` (P36). For the effects that fix or empty a content and the accesses of any context to the same leaf, `hb` has the order of their positions in the history, in both directions: `ContentCoherent.ordained`, with `Resets` for the effects, those of an O4, a C5 and an O12 that have no classified write included. `ContentCoherent.handoff` is the part that a read needs, with its last source (`EffectHandoff`). The loss, within a step too: `EventSafe.handoff` and `EventSafe.confinedHandoff`. The construction and its publication: `transmitted`, `EventSafe.spawned`.
+  Domain: `Exec_type(P)` for an accepted program of the fragment (`agrees`, `composes_contents`). Rest: `issue`, Specifications 4 and 10.
+* `PC` (P36). The obligations of a protocol that the operations, phases and boundaries of a derivation generate are, for each request, the conditions `ProtocolOK`, `ExclusiveOK`, `HeldCompat` and `EndsOK` of its contract (`Contract`), and for a phase or a boundary those of its site (`Boundary`, `Forbears`). Each one is discharged at its site: `concurrent_safe` and `Accepted.local`, for every accepted program, without the fragment. The generation covers each represented form by the definition of `Contract`: the O8 and both sides of an O4, the sources of a C5; its destinations are fresh, and private until the publication.
+  The position of the losses and the orders under C44 to C46: `HandsOver`, `loss_strict`, in `safe_events`; the order under C51.2(d): `EventSafe.synchronized`, from `Excludes`. Domain of these two: the fragment. No check supposes `SyncOrdered` or a safety. Rest: that a named protocol keeps its contract, and `Excludes` for it, is a premise that its owner discharges (`Aim.Established`; Specifications 4 and 10); a protocol without exclusion; `issue`.
 * The fixing history of a Synchronized content, and eligibility after a return to `Init`. **Stated**: `Eligible`: a write that is the last one for `hb` among those that act on the leaf, after its birth. The machine itself constrains an observation of a Synchronized leaf
   by the domain and by the named protocol only (`Contracts.Protocol`); `Justified` is a condition of `Exec_val(P)`, and no premise of a safety.
-* No `rf` on a non-Atomic content. **Documented**: inherited (`Events.Graph.RfWF`, S2 C34); nothing is added to it. The source of an ordinary content is `LastFixed`, and it is no `rf`. `VSource`, the source of a Synchronized observation (Appendix A, P35, P36): `Eligible`.
-* Creation `NoUncoveredAt`: `boarding_legal`. `ObservedEffectsCovered`. The specification names it without a formula, and no predicate has this name here. What is proved in its place, for the ordinary contents: `ContentCoherent`, with the field `covered`; for the Atomic ones, the source is in the graph (S2 C34.1), and `valued` gives the
-  validity of its value.
+* No `rf` on a non-Atomic content. **Documented**: inherited (`Events.Graph.RfWF`, S2 C34); nothing is added to it. The source of an ordinary content is `LastFixed`, and it is no `rf`. `VSource`, the source of a Synchronized observation (Appendix A, P35, P36): `Eligible`, or `Original` for the declared content of a leaf without byte.
+* Creation `NoUncoveredAt`: `boarding_legal`.
+* `ObservedEffectsCovered` (P36). For the ordinary contents: `ContentCoherent.covered`, each change of a content has its event, in the step that makes it, on the same leaf, and a written content has a write of this value (`effect_event`; `fix_event` for each step of the machine); `ContentCoherent.sourced`, each read has its source, or the start; `ContentCoherent.ends`, the loss of a usable content at an end. For the `Atomic` leaves: `covered`, with `unit_source` (S2 C34.1). For the `Synchronized` ones: `Eligible`, whose clause on what acts on the leaf (`Unsettles`) counts the writes, the ends and the moves. The initial origins are apart: `Opening`, `Original`, and the case `initial` of `Sourced`. The accesses and their events: `covered`, for every recorded pre-execution.
+  Domain of the first three: `Exec_type(P)` for an accepted program of the fragment. Rest: `issue`, Specifications 4 and 10; that a physical write is made or left out, the realization.
 * `issue`. **Out of scope**: no represented request.
 
 Target: every history of the machine, finite or infinite, for any realization; the correspondence, for the finite prefixes. Results: those above. In the test modules, the executions that are `Realized` satisfy the conditions in the graph
 where each read takes the last store. For a `Synchronized` leaf, where no right orders the accesses: `sections_ordered` and
-`sections_apart`, with a named protocol. For every graph and every choice of `rf` and `mo`: `safe_events`, where a protocol of a Synchronized leaf excludes two accesses at once (`Excludes`). Rest: a protocol without exclusion, Specifications 4 and 10; `issue`; the definition of `PC` and of `ObservedEffectsCovered`, this specification. See `F10.1` to `F10.5`.
+`sections_apart`, with a named protocol. For every graph and every choice of `rf` and `mo`: `safe_events`, where a protocol of a Synchronized leaf excludes two accesses at once (`Excludes`). Rest: a protocol without exclusion and `issue`, Specifications 4 and 10. See `F10.1` to `F10.5`.
 
 ## `B1-R09` (receiver B8): composition
 
@@ -256,7 +264,8 @@ The six steps of B8.4 are statements of their own (`Aim`), fixed with their prem
 rejection, a safety of events, an independence of two steps, or the justification of a value, for the program or for a part of it.
 
 * The domain and the terms (B1.8; B8.3). **Stated**: `side`, `ExecType (side P ρ)`, `ExecVal (side P ρ)`, `Mirrors`, for any `rf` and `mo`. No condition of S2 C51 and no acceptance is in them.
-* `InitOK`: initial state and sources. Result: `Accepted.init`; the initial content of an ordinary leaf is a source of `ContentCoherent`. A static that starts with a content has no initial write event: the observation of such an `Atomic` leaf before any write has no `rf` source, so this execution is in `D(P)` and has no element of `Exec_type(P)`. Rest: these initial events, Specifications 9 and 11 for the initialization of a module.
+* `InitOK`: initial state and sources. Result: `Accepted.init`. The initial content of an ordinary leaf is a source of `ContentCoherent`. The observed content of an `Atomic` or `Synchronized` leaf is declared (`Program.initObs`, checked by `InitContract`): each such leaf that starts initialized has one, valid for its type. Its write is an event of the start, before every other event for `hb` (`EventSafe.opened`), and the first modification of its unit (`EventSafe.founded`); so an observation before any other write has its source, and the execution is in `Exec_type(P)` (`reads_initial`). An execution whose record leaves this event out is not one of the program (`Records.unfounded`; `omitted_refused`, `reads_unfounded`).
+  In the test modules, the declaration that is missing, added or invalid is refused: `missing_refused`, `added_refused`, `invalid_refused`, beside `declared_accepted`. Rest: the initialization of a module and the mechanism that produces these contents, Specifications 9 and 11.
 * `ElabOK`. **Stated** for each plan that an acceptance judges: `Elaborated`, concluded by `Accepted.elaborated`; for the constructions `Src` and `Stmt`, `Src.elab` and `Stmt.elab`. The elaboration of a whole source: Specifications 4 and 12.
 * `LocalPres` on `D(P)`. **Stated**: `LocalObligations`. Result: `Accepted.local`: at each cut of each element of `D(P)`, finite or infinite, ended, waiting, stopped or cut, with or without a graph, the obligations hold and no pending request is a rejection. It uses the acceptance alone.
   For one context, `accepted_typed`; for a plan without call, `verdict_accepted` and `verdict_typed`. `Judge` is a part of `Derives` (`JudgeFor.derives`), and has no rule for the scopes, the regions, the introduction of a name, the registration of an action, nor the other requests. `Derives` has a
@@ -264,14 +273,16 @@ rejection, a safety of events, an independence of two steps, or the justificatio
 * `ContentPres`: the fields `content` and `kernel` of `LocalObligations`; see `B1-R02`.
 * `H3-Cover`: `typed_covered`, for the whole of `Exec_type(P)`, by `stepped`, which holds from any configuration. The inclusion of `Exec_val(P)`: `valued`, a statement of its own that no other step uses.
 * `GraphCover`: `covered`, for the raw machine, without any value.
-* `EventSafe`: `safe_events`, on the whole of `Exec_type(P)`, for the producing history and for each source, by the lemmas under `meets` and `translated` (`Records.meeting`, `Enacted.conveyed`) and the links of the history. No execution is removed by a property to prove, and `VCoherent` is not used. The inherited `SafeConcurrentTrace`: `projects`, on the domain `Single`, where each step has one representative.
+* `EventSafe`: `safe_events`, on the whole of `Exec_type(P)`, for the producing history and for each source, by the lemmas under `meets` and `translated` (`Records.meeting`, `Enacted.conveyed`) and the links of the history. No execution is removed by a property to prove, and `VCoherent` is not used. A step with several events keeps them all, with the unit of each access (`EventSafe.units`); `paired_composed` is an accepted program outside of `Single`, whose last read has two units, each with its own source (`paired_reads_both`). The inherited `SafeConcurrentTrace`: `projects`, on the domain `Single`, where each step has one representative.
 * `VCoherent`: `adequate`, for the ordinary contents, with `ContentCoherent`. It rests on the same links as `safe_events` (`Enacted.conveyed`, `Enacted.lives`), and not on its conclusion.
 * The composition: `composes`; with the projection, `composes_projected`; with the contents, `composes_contents` and `composes_values`.
 * Generic `NoUncoveredAt`, `IdsBound`: see `B1-R02` and `B1-R03`; `Accepted.local` has the second one.
 * The renaming duties of P26. **Stated**: `Alpha` for the names, the registration sites and the scopes of a source (`designate_ren`, `judge_ren`); `Renamed` for the identities of two executions, with `Renamed.step`, `Renamed.stops` and `Renamed.run`, from the configurations where a second context has existed. The part of A117 that is used: `displaces`,
-  the omission of the steps on which nothing kept depends. **Out of scope**: a refinement relation between two plans, so no transformation of the evaluation order is justified here: Specification 13 and the realization.
+  the omission of the steps on which nothing kept depends.
+* The identities that a creation or a dynamic pin gives to the program are opaque within their sort (B1.1.4–6): it can keep one, pass it, compare it with one of its sort, and read no number, no order. The type that enforces it is owed by Specification 4. The machine still gives them as data, so a term can test their number: `numbers_unordered` and `created_unordered`, in the test modules, do it, and the safe language does not expose what they read. This is why `Fragment` keeps its condition `discreet`.
+* **Out of scope**: a refinement relation between two plans, so no transformation of the evaluation order is justified here: Specification 13 and the realization.
 * Inhabitation on one common witness. In the test modules, `crossed_whole`: one accepted program with a creation by value, a second task and a reduction. Its variants: the independent write before the creation, between the creation and the read, and after the read (`crossed_first`, `crossed_between`, `crossed_last`). Its
-  negative control: `published_first`, where the construction comes after the publication. The same conclusions for the other accepted programs, `doubled_whole` and `kept_whole` among them.
+  negative control: `published_first`, where the construction comes after the publication. The same conclusions for the other accepted programs, `doubled_whole` and `kept_whole` among them, and outside of `Single` for `paired_composed`.
 
 Targets: the local conclusion on any accepted program; the others on the fragment, for any realization, scheduler and observation. Results: those above, with
 `judge_sound`, `judge_no_reject`, `judge_wait`, `judge_run`, `judge_diverges`, `not_derivable`,
@@ -288,10 +299,11 @@ no progress, no freedom of deadlock and no statement on a target follows.
   them Q1 does not hold of the inherited classification. The coverage at this grain, in both directions, for each recorded pre-execution: `covered`. That the graph of a target satisfies it is **not concluded**: it is owed by the realization. A result on the projection is one on the projection (`projects`).
 * `EventSide.Corresponds` stays a parameter of the domains `Exec_type`, `Exec_val` and `Exec₀`, whose definitions are unchanged. `side P ρ` instantiates it for a program and a realization, by `Mirrors`.
 * Justification of contents, initial values and observations. **Stated**:
-  `Justified`, the instance of `EventSide.ContentJustified` in `side`. For the ordinary contents, `content_source`, `read_content` and `adequate`.
+  `Justified`, the instance of `EventSide.ContentJustified` in `side`. For the ordinary contents, `content_source`, `read_content` and `adequate`. The initial values: the events of the start (`Happening.initial`), whose bytes a realization gives (`Material`); see `InitOK` in `B1-R09`.
 * Event graphs, their consistency and their finite causal past. **Documented**: the inherited objects
   `Events.Graph`, `EventConsistent`, `FiniteCausalPast` are used unchanged. Results: `last_consistent`, `atomless_consistent`: a consistent graph exists. For all the graphs of an accepted program of the fragment: `safe_events`, `race_free`.
-* `ValidityCorr`. The specification names it without a formula, and no predicate has this name here: `trait_validity` and `within_life` give the births, the ends and the accesses in the order of the history. `CtlAtomic`, Q1 to Q3: `projected`, `depicts_typed` outside O4, O8 and C5, and
+* `ValidityCorr` (P36). The producers: `opens` and `shuts` give one event of birth and one of end for each leaf that a step makes or ends (`validity_shown`), and no other (`trait_validity`), a step that the program stops in its phases included, up to its cut. The accesses: `within_life`, each one is after the birth of its leaf and before its end, in the order of the history, for every recorded pre-execution. The initial storage is there from the start: it has an end when a step ends it, and no event of birth, and `Timeline.opened` with `within_life` puts its accesses in its life. An identity is not used again (`Unfolding.gone`, `never_again`); `Moved` and `Uninit` are no end.
+  The uniqueness is apart, `ValidityOnce` (`run_validityOnce`, `ContentCoherent.ends`), and so is the order for `hb`, `LifetimeOrdered` (`EventSafe.born`, `EventSafe.ended`), on the fragment. Rest: the correspondence with the bytes and their reuse, the realization. `CtlAtomic`, Q1 to Q3: `projected`, `depicts_typed` outside O4, O8 and C5, and
   `no_reuse` where the bytes of distinct leaves do not meet. Q4: `depicts_present`.
 * `Realize`, the prefixes before a danger included. **Out of scope**: the concrete behavior of a program,
   its physical accesses and the danger itself are missing. What a realization owes is an interface on `Exec_val(P)` and on the prefixes before a danger; it is stated in words only, in `Composition`. Owed by Specifications 8, 10, 11 and 13.
@@ -962,7 +974,7 @@ the results named `accepted_` or `modular_`. A result closes no duty. `A1` to `F
 * An observed cancellation is an ordinary outcome of a call, and the failure before a commitment is an error edge of the site (B5.8.1–2): no request of its own. `boundary_silent`, in the test modules: no request of the user code comes between
   the boundary of a site and its O6; for a creation, `launch_order`. The signal and its observation: `signal_effect`, `observed_any`, `poll_path`. In the test modules: `cancelled_accepted`, with `cancelled_aborts`, `cancelled_forwards`,
   `cancelled_late`, `cancelled_completes`, and `cancelled_misses`, where a request is published and not seen.
-* Rest: OB-C09, for a wait that something interrupts, this specification. See `F11.2`.
+* Rest: an interruptible wait, whose protocol is owed by the specification or the realization that introduces it (B8.3). See `F11.2`.
 
 ### Row `E3` (B5.9): end of the program
 
@@ -971,13 +983,22 @@ the results named `accepted_` or `modular_`. A result closes no duty. `A1` to `F
 * The live children: `terminal_iff_done`, `call_exit_effect`; in the test modules, `detached_waits`, `detached_survives`, `detached_quits`, `detached_ends`.
 * `EndedCoherent`: `ended_run`. Rest: the hosting contract, Specifications 9 and 11.
 
-### Row `F1` (B5.11, which cites B5.10.1): conditional composition
+### Row `F1` (B5.11): the closing, conditional composition
 
-* **No contribution**, but the withdrawals of the row `B4`. B5.10.1 is not in the present text of the specification: the formulation of the requested composition is not available, and none is given here. The composition of B8.4: `composes`, with the outcomes, the deferred actions and the withdrawals of B5 among its forms.
+* The absence of a rejected request at each prefix of `D(P)`, the requests of a closing included: `Accepted.local`, in `composes`, for every accepted program, on the typed machine. `accepted_run` for one context, on both machines.
+* The six conclusions, at the first landing that is reached: `closed_at_landing` for each context, each interleaving and both machines, from the premises of the entry only, with a lawful `Ext`; `Accepted.landed` gives them with `LocalObligations` for an accepted program. By the fields of `ClosedAt`:
+  - `StorageEnded`: `ClosedAt.storage`. Each unit of the closing has its O13, one time, and its places are dead. The frames: `call_exit_ends`, `finish_effect`.
+  - `NoInvalidSurvivor`: `ClosedAt.survivors`, with the inherited invariant (`ClosedAt.invariant`). For the effects of the other contexts: `concurrent_covered`, `concurrent_results`, in an accepted program.
+  - `TerminationObligationsSatisfied`: `ClosedAt.obligations`: each end satisfies the contract of what it ends, under `Contracts.EndAdmissible`. What is due at the end of a context: `concurrent_ends_nothing_due`. Rest: the content of these contracts, Specification 4.
+  - `DeferredActionsResolved`: `ClosedAt.actions`; `run_actions`, `return_closed`, for each context.
+  - `BindingsClosed`: `ClosedAt.kept`, `ClosedAt.names`, `ClosedAt.fresh`.
+  - `ContinuationReady`: `ClosedAt.continuation`: the reason, the payload and the target. The rights and the contents that the continuation needs: `concurrent_resumes`, `concurrent_restores`, for a call; for each other request, its legality at its own prefix (`Accepted.local`).
+* Their conjunction is `ScopeClosed` on the represented fragment. No landing is promised, and no event order: the last one is `safe_events`, and the O7 and the C7 are in `exit_legal` and `concurrent_finish`. Rest: the forms of `Ext`, with Specifications 8 and 10.
 
-### Row `F2` (B5.11, which cites B5.10.2–3): inherited rows
+### Row `F2` (B5.11; B5.12.3–4): inherited rows
 
-* B5.10.2–3 is not in the present text either. The rows that B5.12.3–4 reproduce are attached below; no other target is taken from this reference.
+* The rows of B3.12.1 and of B4.9 keep their premises and their receivers: they have their own entries in this register, and those that B5.12.3–4 reproduce are attached below. The verdicts of the kernel, of the formation, of the protocol, of the contract and of the realization stay apart: `KPre`, `Plan.Formed`, `ProtocolOK`, `Contract`, `Realization`.
+* The witnesses: `Ledger` names, for each case, the refusals and their accepted contrasts, and writes the limit of what they say.
 
 ### Rows of B5.12.3 and B5.12.4
 
@@ -1204,8 +1225,6 @@ Each row keeps its duty and its receivers.
 
 * The minimality of a footprint and of a bound, and the notation of the bounds and of the captures. Nothing is inferred: a contract that declares more is accepted (`verified_larger`).
 * **Restriction of the fragment**: a program with an extension head has no acceptance, so the contracts of an arena are not those of a call.
-* **Historical references.** Several parts of the specification refer to an appendix D, or to lines of it, of earlier works (B5.10, B7.49). Of these, the text has the sections D.8.1 to D.8.5 only (Part X), and those are used. The other references
-  are not resolved: no target is taken from them, and no passage is reconstructed.
 
 ## Tasks of B7.47
 
@@ -1248,7 +1267,7 @@ of the results named `concurrent_`. The creations are those of the sites `Launch
 * **Stated**: `Trailed`, `Unlent`, `Homeward`, `Lending`. Results: `owned_exact` (the storage that follows the transferred parts), `owned_goes`, `owned_stays`, `homeward_orderly`; `Lending.given`, `Lending.unmasked` and `Consigned.lending` for a C5. The clauses 6 and 7 of S1 §63 are
   two conditions of `Embarks`, each with its own premise.
 * The O4 and the C5 are apart: the first is checked where it is requested, the second at the start of each transfer and after the actual yields. See the site B7.33 below.
-* Rest: OB-C09, for another passing convention than that of `Raising`, this specification; the physical copies, the realization.
+* Rest: OB-C09, as in `F8.7`; the physical copies, the realization.
 
 ### Task `F8.6` (B5.11, B4.9–11, OB-C09): preparation, commitment and abandonment
 
@@ -1260,8 +1279,14 @@ of the results named `concurrent_`. The creations are those of the sites `Launch
 ### Task `F8.7` (B1-R06–08, OB-C14, OB-C09): the phases of a creation by value
 
 * Results: `phases_pre` (the conditions phase by phase are those of the inherited request), `firstFailure_spec` (the first phase that fails, and why), `launch_ferries` (contents, holders, owners, dependences), `launch_duty`, `storedInv_transfers`.
-* OB-C14, the preservation by the four phases, is internal to the concurrency model and inherited; OB-C09, the refinement of the passing conventions to them, is another duty, of this specification. What is proved of the second: for the one convention that `Raising` represents, a private construction refines one C5, whatever the interleaving (`raising_kept`, `raising_public`, `raising_publishes`).
-* Rest: OB-C09, for another convention: by an address, by registers, or by a copy that is made in several public stages. No object represents one here; this specification, with Specifications 8 and 11 for the layout and the realization for the accesses.
+* OB-C14, the preservation by the four phases, is internal to the concurrency model and inherited; OB-C09, the refinement of the by-value creation protocol of B7.3–8 to C5, is another duty, of this specification (B8.3). What is proved of it, clause by clause, for one private construction and one publication (`Raising`), whatever the interleaving:
+  - success: `raising_publishes`, one legal C5 with the contents that the private side has made; `raising_kept` and `raising_public` before it;
+  - refusal before the commitment: `firstFailure_spec`, `launch_withdrawn`; in the test modules `recovery_refused`, `batch_short`;
+  - cancellation: `cancelled_aborts`, `cancelled_misses`, in the test modules: the request is seen before the commitment, or it does not stop it;
+  - cleanup: `launch_withdrawn`, `concurrent_withdrawal`, for the reservations and the prepared values;
+  - an interrupted prefix: `raising_public`, `forgotten_reservation`, `private_states`; its events: `cut_unfolding`, `EventSafe.cut`;
+  - abnormal termination: `trap_declared`, `concurrent_stop`: a stop after the commitment is a global one, and `cut_construction` is a history that it cuts.
+* Rest: the refinement for each realization of this protocol, whose copies can be made in several stages or by registers: OB-C09 stays open in Specification 2, and its physical part is owed by Specifications 8 and 11 for the layout and by the realization for the accesses. Another passing convention declares its own protocol, with its justification, in the specification or the realization that introduces it (B8.3).
 
 ### Task `F8.8` (B7.7–8, OB-C09): the prefixes of a failure
 
@@ -1311,7 +1336,7 @@ of the results named `concurrent_`. The creations are those of the sites `Launch
 
 * **Stated**: `Realization`, `Beat`, `Happening`. A realization is a datum: the bytes of a leaf, the values and the orders of the controllers, the accesses of an attempt. Results: `classed`, `projected`, `corresponds`, `within_life`, `no_reuse`.
 * OB-C19: the markers of the rights are events without access here; that a realization may erase them is owed by it. OB-C20: the coverage, the bytes and the order of the actual physical accesses, attempts included, are owed by it. OB-C26 is inherited.
-* **The accesses of an O4, of an O8 and of a C5, and those of an attempt, are in the graph only** (`projected`). An ordinary read of an aggregate that has an `Atomic` leaf has several units, for which the inherited condition on a unit can fail.
+* **The accesses of an O4, of an O8 and of a C5, and those of an attempt, are in the graph only** (`projected`). An ordinary read of an aggregate can have several units: each access keeps its own one (`EventSafe.units`), and the inherited projection, with one event for a step, can fail (`units_confused`, `paired_confused`).
 * Rest: OB-C19, OB-C20 and EX-19, the realization.
 
 ### Task `F10.2` (B1-R07–08, OB-C25, OB-C20): the graphs of the plans
@@ -1322,12 +1347,12 @@ of the results named `concurrent_`. The creations are those of the sites `Launch
 
 ### Task `F10.3` (B1-R06–08, OB-C11, OB-C25, OB-C04–05): sources and synchronization
 
-* **Stated**: `LastFixed`, for the ordinary contents, and `EffectHandoff`. `VSource`, for the Synchronized observations: `Eligible`. Results: `content_source`, `read_content`, `effect_handoff`, `handoff_ordered`, `locked`, `hb_disposed` (the release sequence included).
-* `Rec7` and `ObsRec` name no object here: the observations are read on the happenings of a history. `PC` has no definition in the specification.
+* **Stated**: `LastFixed`, for the ordinary contents, and `EffectHandoff`. `VSource`, for the Synchronized observations: `Eligible`, `Original`. Results: `content_source`, `read_content`, `effect_handoff`, `handoff_ordered`, `locked`, `hb_disposed` (the release sequence included).
+* `Rec7` and `ObsRec` name no object here: the observations are read on the happenings of a history. `PC`, `ObservedEffectsCovered`, `EffectHandoff`: see `B1-R08`.
 * OB-C04, OB-C05: the order of the sections of a real mutex, its accesses and its attempts stay with their owners.
 * `SyncOrdered`: `synchronized_ordered` asks the named protocol for one edge for each pair, and `Contacts.synchronized` gives it for each `Realized` execution. In the test modules: `sections_ordered`, two stores under shared rights, in the sections of one lock, and `sections_apart`,
   the same ones without the lock, which the named protocol refuses.
-* For every graph of an accepted program of the fragment: `safe_events`. Rest: a protocol without exclusion, Specifications 4 and 10; `PC` and `ObservedEffectsCovered`, which the specification does not define.
+* For every graph of an accepted program of the fragment: `safe_events`. Rest: a protocol without exclusion, Specifications 4 and 10.
 
 ### Task `F10.4` (OB-C04–05, OB-C08, EX-16): the mutex
 
@@ -1348,13 +1373,13 @@ of the results named `concurrent_`. The creations are those of the sites `Launch
 
 * Results: `waits_still`, `waits_kept` (the request, its operands and its continuation), `attempt_keeps`, `concurrent_safe` (the request is legal at each prefix, so when it resumes), `joined_created`, `concurrent_ended`, `acquire_waits`. In the test modules: `attempts`, `waits_legal`.
 * The request of an observation is that of S2 C8 (`joinIface_laws`). No progress and no fairness is concluded: a wait can last for ever.
-* Rest: OB-C09 for the interruption of a wait, this specification; OB-C05, the realization; OB-C08 and EX-16, Specifications 4 and 10.
+* Rest: an interruptible wait, whose protocol is owed by the specification or the realization that introduces it (B8.3); OB-C05, the realization; OB-C08 and EX-16, Specifications 4 and 10.
 
 ### Task `F11.2` (B5.11, B6.15–18, OB-C09): cancellation
 
 * Results: `signal_effect`, `observed_any`, `poll_path`, `concurrent_withdrawal`, `concurrent_resumes`. A request changes no control of its target: neither its reason, nor its cursor, nor its pins (`waits_kept`).
 * In the test modules: the four executions of `cancelled_accepted`, `cancelled_misses`, `signal_and_wait`, `batch_stops`.
-* Rest: OB-C09, for the interruption of a wait, this specification; the observation points that a source declares (Specification 4).
+* Rest: an interruptible wait, as in `F11.1`; the observation points that a source declares (Specification 4).
 
 ### Task `F11.3` (B5.11, B6.17.5): the ends, with their six conclusions
 
@@ -1374,7 +1399,7 @@ None of the six follows from another one, nor from the end of an execution.
 * In the test modules, the accepted programs: `launch_accepted`, `loan_accepted`, `crossed_accepted`, `batch_accepted`, `counter_accepted`, `handled_accepted`, `cancelled_accepted`, `asking_accepted`, `detached_accepted`. None has a rule for its own name, and none declares a
   `trap` beside other contexts.
 * **The acceptance is given by derivations, and no verdict is computed for it.** `Program.Grounded` is a field of `Accepted`, and it is proved for each of these programs.
-* The composition: `composes`. **OB-C24**: the part of this specification is `safe_events` with `projects`, on the fragment and on `Single`: nothing else of it is claimed. Rest: the libraries and the realizations, Specifications 4 and 10.
+* The composition: `composes`. **OB-C24**: the part of this specification is `safe_events`, on the fragment, with `projects` on `Single` for the inherited predicate: nothing else of it is claimed. Rest: the libraries and the realizations, Specifications 4 and 10.
 
 ### Task `F11.5` (B7.41, B8): the limits of the evidence
 
@@ -1412,7 +1437,7 @@ Each row keeps its duty and its receivers.
 ### What stays open after B7
 
 * The order of the events is established for every accepted program of the fragment (`safe_events`). Outside of the fragment, the conditions are reduced to one edge for each pair, and established for computed executions.
-* OB-C09, OB-C14, OB-C19, OB-C20 and OB-C24 are five duties: the refinement of the passing conventions and of the interruptions, the preservation of the four phases, the purity of the markers, the physical accesses, the traces of the safe code. No result above is one of another.
+* OB-C09, OB-C14, OB-C19, OB-C20 and OB-C24 are five duties: the refinement of the by-value creation protocol, the preservation of the four phases, the purity of the markers, the physical accesses, the traces of the safe code. No result above is one of another.
 * EX-03, EX-04, EX-14, EX-16, EX-22 and EX-23.
 * The rights that a split would give without a place: no form of this model has them, and none is chosen.
 * The families of contexts without a static bound; the affectation of the contexts to physical workers.
@@ -1424,8 +1449,7 @@ Each row keeps its duty and its receivers.
 * Event correspondence of B2.8.5, line by line. The events of each operation are those of `F10.1`; the coverage is `covered`, and the order of the lines is `safe_events`. Rest: see `B2-R09`.
 * `Quiescent` (B2.8.3, B3.3.3), a predicate for the reuse of a usable place. **Documented**: `Quiescent`,
   `QuiescentStrong` and `LogicalFreshness`, concluded by `endUse_quiescent`, `alloc_quiescent` and `enter_quiescent`.
-  None is a precondition of an operation. The note that B3.3.3 cites for `LogicalFreshness` is not among the
-  specifications: the definition follows B2.8.3 and B3.3.3 only.
+  None is a precondition of an operation. `LogicalFreshness` is what B2.8.3 states.
 * No general guarantee `NoLock` (B2.1.5, B2.8.1). A closing may have no legal continuation: the rejected
   O13 is then exposed on the prefix, and no landing follows (`never_lands` in the test modules). The static
   judgment refuses such a plan at the node of the closing (`freeing`), and an accepted plan has no such prefix (`verdict_run`). A demand
@@ -1464,12 +1488,8 @@ Each row keeps its duty and its receivers.
 
 ## Other open parts of B1
 
-* `IF-02` for a request in its declared failure class (B1.1.6, B1.2). **Stated** with the premise `¬
-  Fails` (`Iface.IF02`). The O14 of an automatic unit makes this premise effective: `failed_alloc` in the
-  test modules gives a legal and enabled O14, with an admissible observation and no success. The wording of
-  the clause, without the premise, holds on the domain of `if02_on_fragment`, where the absence of `fail`
-  is proved, and for the automatic O14 of each activation of a function on that of `site_never_fails`. Elsewhere it is open: neither `Enabled`, nor the admissible observations, nor the clause are
-  changed to obtain it. See `alloc_class` for O14 at the kernel.
+* `IF-02` (B1.1.4–6): **Stated** as the clause does, for the class `ok`: each structurally admissible observation of an enabled legal request in this class has a successor (`Iface.IF02`, with the premise `¬ Fails`; `coreIface_laws`). The class `fail` has its own contract, `FailTo` (B1.2): `failed_alloc`, in the
+  test modules, is a legal and enabled O14 of this class, without success. The exclusion of this class is a result apart, on the domains of `if02_on_fragment`, `supplier_if02` and, for the automatic O14 of each activation of a function, `site_never_fails`. See `alloc_class` for O14 at the kernel.
 * `IF-03` at the realization boundary (B1.1.6, B1.3). **Out of scope**: the boundary is missing.
   Established: `if03_kernel`, on the inherited relations of O7 and C7. Owed by the
   realization.
@@ -1491,8 +1511,8 @@ Each row keeps its duty and its receivers.
 * O8: a request of the plan (`Head.install`), with the coverage check of its representation (`Covered`). `issue`,
   effects without a separately classified write (B1.4.5): see `B1-R08`. `issue` stays without a request.
 * Sources of the Atomic and Synchronized observations (B1.4.6–8, last paragraph), and agreement of the
-  ordinary contents with their history (B8.4). For an ordinary leaf, `content_source` and `adequate`; for an Atomic one, the source is in the graph (`corresponds`, any `rf`); for a Synchronized one, `Eligible`. The machine admits every observation of its domain on
-  these leaves; that a justified one is typed: `valued`.
+  ordinary contents with their history (B8.4). For an ordinary leaf, `content_source` and `adequate`; for an Atomic one, the source is in the graph (`corresponds`, any `rf`; `unit_source`); for a Synchronized one, `Eligible` or `Original`. The initial contents have their events (`B1-R09`, `InitOK`). The values that an O4 or a C5 conveys are observations of the same kind (`Demand.conveyed`). The machine admits every observation of its domain on
+  these leaves, and any value for a transfer, which its control does not receive; that a justified one is typed: `valued`.
 * Prefix of a partially realized phase (B1.8). **Out of scope**: a phase is one transition of the machine,
   so its internal prefixes are missing from the machine; the phases of a compound form are distinct transitions
   (`Yield.more`). For a creation by value, `Raising` has these prefixes, and `cut_construction`, in the test modules, one in a history; `Unfolding.begun` puts one interrupted operation at the end of a history, and its events are safe (`safe_events`). Rest: two operations that are interrupted at once, by the same global stop, in two contexts: this specification.
@@ -1660,7 +1680,7 @@ The module `Ledger` of the corpus has, for each of the 61 cases CF-T, of the 33 
 * The composite controls of D.8.3 with a dynamic number of tasks, workers and queues: EX-04 for the typed interface, EX-14 for the protocol of a family; Specifications 4 and 10. See `F9.5`.
 * A-1, the partial container moved to the operand of a call (B3.5.1–6, B4.5.2): the computation of the calls, this specification.
 * S3-HC-15 stays partial: its three projections are not joined (`waits_in_cleaning`, `resumes_in_cleaning`, `stopped_in_cleaning`).
-* Two programs that read a number that the kernel gives, an O15 or a creation in a task (`numbers_unordered`, `created_unordered`): one execution of each has a race. No acceptance of them is proved nor refuted, and nothing is said of each interleaving: this specification.
+* Two programs that read a number that the kernel gives, an O15 or a creation in a task (`numbers_unordered`, `created_unordered`): one execution of each has a race. The safe language exposes no such number (B1.1.4–6); the type that forbids it is owed by Specification 4, and here `Fragment` leaves these programs out.
 
 ## Common fragment of target 13
 
@@ -1693,7 +1713,7 @@ The rows of Part IX use names of the campaign that they cite. Where the model ha
 * `TermContract`: `Contracts.Discharges` and `Contracts.EndAdmissible`. `EndOK`: `EndsOK`. `dueOK`: `Outstanding` and `Guarded`. `elabTry`, `elabMatch`: `Trying.elaborate`, `Matching.elaborate`, with `try_match`. `wf`: `Description.Formed`.
 * `PhaseFail`: the phases of `firstFailure`. `SpawnValPre`: the inherited one. `FreshAfter`: `later_never_above`. `RouteOneLink`: a false target, which `route_link` replaces.
 * `desigDisc`, `witMatch`, `witMatchAll`, `edgeOrder`, `prepStable`, `destReserved`, `resultDisc`: checks of the campaign. No result here uses one: the designations come from the elaboration (`Demand.Designates`), and the witnesses from the requests (`needs_cover`, `Use.Agrees.right`).
-* `PC`, `ObservedEffectsCovered`, `ValidityCorr`, `Rec7`, `ObsRec`, `ObsBeh`: no formula in the specification, and no predicate here.
+* `PC`, `ObservedEffectsCovered`, `EffectHandoff`, `ValidityCorr`, `EndedCoherent`: P36 formulates them; see `B1-R07`, `B1-R08` and `B1-R10`. `Rec7`, `ObsRec`, `ObsBeh`: names of the campaign, and no predicate here.
 
 The identifiers `A…`, `É-…` and `H…` name statements of that campaign. No result of this model relies on one of them. What a row asks to keep of them:
 

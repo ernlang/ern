@@ -64,6 +64,7 @@ import Ern.Corpus.ControlFlowResumed
 import Ern.Corpus.ControlFlowRetried
 import Ern.Corpus.ControlFlowSalvaged
 import Ern.Corpus.ControlFlowSequenced
+import Ern.Corpus.ControlFlowSettled
 import Ern.Corpus.ControlFlowSilent
 import Ern.Corpus.ControlFlowSpent
 import Ern.Corpus.ControlFlowStatic
@@ -134,8 +135,8 @@ def rows : List Entry := [
   ⟨"B-05", [``Ern.Corpus.ControlFlow.External.Passe2.empty_derivative_passes_r1m_and_blocks_c7, ``Ern.Corpus.ControlFlow.Scripts.owner_stays, ``Ern.Corpus.ControlFlow.Scripts.covering_yield, ``Ern.Corpus.ControlFlow.Scripts.witness_blocks], "kernel and discipline"⟩,
   ⟨"B-06", [``Ern.Corpus.ControlFlow.incomplete_exits, ``Ern.Corpus.ControlFlow.b06], "static judgment, with the infinite executions of the loop"⟩,
   ⟨"B-07", [``Ern.Corpus.ControlFlow.before_divergence, ``Ern.Corpus.ControlFlow.b07_join, ``Ern.Corpus.ControlFlow.b07_divergence, ``Ern.Corpus.ControlFlow.resumed_refused, ``Ern.Corpus.ControlFlow.resumed_derived, ``Ern.Corpus.ControlFlow.b07_raw, ``Ern.Corpus.ControlFlow.b07_typed, ``Ern.Corpus.ControlFlow.b07_initialized, ``Ern.Corpus.ControlFlow.b07_exec], "static judgment, and the executions of the domain"⟩,
-  ⟨"B-08", [``Ern.Corpus.ControlFlow.deferred_read_first, ``Ern.Corpus.ControlFlow.skipped_action, ``Ern.Corpus.ControlFlow.unit_across_turns, ``Ern.Corpus.ControlFlow.unit_ended_each_turn, ``Ern.Corpus.ControlFlow.Scenes.skipped_turn, ``Ern.Corpus.ControlFlow.Scenes.last_turn, ``Ern.Corpus.ControlFlow.Scenes.deferred_turn, ``Ern.Corpus.ControlFlow.Scenes.early_anchor], "designated plans, and both machines for the two edges"⟩,
-  ⟨"B-09", [``Ern.Corpus.ControlFlow.common_positions, ``Ern.Corpus.ControlFlow.no_common_order, ``Ern.Corpus.ControlFlow.used_after_join], "designated plans"⟩,
+  ⟨"B-08", [``Ern.Corpus.ControlFlow.deferred_read_first, ``Ern.Corpus.ControlFlow.skipped_action, ``Ern.Corpus.ControlFlow.unit_across_turns, ``Ern.Corpus.ControlFlow.unit_ended_each_turn, ``Ern.Corpus.ControlFlow.Scenes.skipped_turn, ``Ern.Corpus.ControlFlow.Scenes.last_turn, ``Ern.Corpus.ControlFlow.Scenes.deferred_turn, ``Ern.Corpus.ControlFlow.Scenes.early_anchor, ``Ern.Corpus.ControlFlow.Settled.open_across_turns], "designated plans, and both machines for the two edges"⟩,
+  ⟨"B-09", [``Ern.Corpus.ControlFlow.common_positions, ``Ern.Corpus.ControlFlow.no_common_order, ``Ern.Corpus.ControlFlow.used_after_join, ``Ern.Corpus.ControlFlow.Settled.first_common_name, ``Ern.Corpus.ControlFlow.Settled.equal_ranks], "designated plans"⟩,
   ⟨"B-10", [``Ern.Corpus.ControlFlow.Scenes.carried_away, ``Ern.Corpus.ControlFlow.Scenes.carried_safe, ``Ern.Corpus.ControlFlow.Scenes.unregistered, ``Ern.Corpus.ControlFlow.Scenes.registered], "both machines, without another context"⟩,
   ⟨"B-11", [``Ern.Corpus.ControlFlow.Arenas.stale_refused, ``Ern.Corpus.ControlFlow.Arenas.observing_refused, ``Ern.Corpus.ControlFlow.Internal.observed_state], "the administration of the arena and the state of a selected function; the authenticity of a handle is of Specification 8"⟩,
   ⟨"B-12", [``Ern.Corpus.ControlFlow.Arenas.destination_refused, ``Ern.Corpus.ControlFlow.Arenas.exceeding_fails, ``Ern.Corpus.ControlFlow.Arenas.inside_refused, ``Ern.Corpus.ControlFlow.Arenas.diagnosed_refused, ``Ern.Corpus.ControlFlow.Arenas.attached_refused, ``Ern.Corpus.ControlFlow.Arenas.resolved_runs], "both machines, with the contract of the arena"⟩,
