@@ -251,8 +251,10 @@ on a program: `Accepted.next`, `Accepted.landed`. Rest: `OB-C09`, see `F8.7`, an
   by the domain and by the named protocol only (`Contracts.Protocol`); `Justified` is a condition of `Exec_val(P)`, and no premise of a safety.
 * No `rf` on a non-Atomic content. **Documented**: inherited (`Events.Graph.RfWF`, S2 C34); nothing is added to it. The source of an ordinary content is `LastFixed`, and it is no `rf`. `VSource`, the source of a Synchronized observation (Appendix A, P35, P36): `Eligible`, or `Original` for the declared content of a leaf without byte.
 * Creation `NoUncoveredAt`: `boarding_legal`.
-* `ObservedEffectsCovered` (P36). No predicate has this name; its clauses are covered by the results that follow. For the ordinary contents: `ContentCoherent.covered`, each change of a content has its event, in the step that makes it, on the same leaf, and a written content has a write of this value (`effect_event`; `fix_event` for each step of the machine); `ContentCoherent.sourced`, each read has its source, or the start; `ContentCoherent.ends`, the loss of a usable content at an end. For the `Atomic` leaves: `covered`, with `unit_source` (S2 C34.1). For the `Synchronized` ones: `Eligible`, whose clause on what acts on the leaf (`Unsettles`) counts the writes, the ends and the moves. The initial origins are apart: `Opening`, `Original`, and the case `initial` of `Sourced`. The accesses and their events: `covered`, for every recorded pre-execution.
-  Domain of the first three: `Exec_type(P)` for an accepted program of the fragment. Rest: `issue`, Specifications 4 and 10; that a physical write is made or left out, the realization.
+* `ObservedEffectsCovered` (P36). No predicate has this name; its clauses are covered by the results that follow. For the ordinary contents: `ContentCoherent.covered`, each change of a content has its event, in the step that makes it, on the same leaf, and a written content has a write of this value (`effect_event`; `fix_event` for each step of the machine); `ContentCoherent.sourced`, each read has its source, or the start; `ContentCoherent.ends`, the loss of a usable content at an end. For the `Atomic` leaves: `covered`, with `unit_source` (S2 C34.1). For the `Synchronized` ones: `Eligible`, whose clause on what acts on the leaf (`Unsettles`) counts a write, an end, and each event of an O4, of a C5 or of an O12 from the point where the leaf is emptied on: several events, and one loss of content, whose position is the first of them. The loss of a right, the publication and the first event of a created context empty nothing more; the loss of a right has its own event and its own results (`Trait.loss`, `HandsOver`).
+  **The positions**, for each history of the machine (`Unfolding`), without acceptance: up to the read of a leaf, nothing of the same step takes its content, neither a birth nor the copy of another leaf (`Unfolding.read_unobstructed`; for the clauses `last` of `Eligible` and `Original`: `Unfolding.read_within`, `Unfolding.eligible_outside`, `Unfolding.original_outside`). An O4 and a C5 have emptied the leaf at the write that follows its read at once, before the loss and the publication; an O12, that reads nothing, from its first event on, which can be the only one (`Unfolding.emptied_from`, `Unfolding.ended_alone`); in each case, at the latest at the last event of the producer (`Unfolding.emptied_last`). After such a position for `hb`, an earlier source is none any more (`Unsettles.excludes`, `Unfolding.emptied_source`). In an operation that is stopped in its phases, the writes and the ends of the prefix count, and nothing else (`unsettles_begun`).
+  In the test modules: `moved_pair`, `moved_places`, `sent_pair`, `rewritten_pair`, and the refusal `unwritten_pair`. Not in these results: that a source exists, which `Justified` asks for (`Exec_val(P)`); the edges of `hb` between two contexts, which the protocols give (`EventSafe`); the validity of the values, `valued`. The moves of these leaves are outside of the fragment. The initial origins are apart: `Opening`, `Original`, and the case `initial` of `Sourced`. The accesses and their events: `covered`, for every recorded pre-execution.
+  Domain of the results on the ordinary contents: `Exec_type(P)` for an accepted program of the fragment. Rest: `issue`, Specifications 4 and 10; that a physical write is made or left out, the realization.
 * `issue`. **Out of scope**: no represented request.
 
 Target: every history of the machine, finite or infinite, for any realization; the correspondence, for the finite prefixes. Results: those above. In the test modules, the executions that are `Realized` satisfy the conditions in the graph
@@ -1378,7 +1380,7 @@ of the results named `concurrent_`. The creations are those of the sites `Launch
 * The request of an observation is that of S2 C8 (`joinIface_laws`). No progress and no fairness is concluded: a wait can last for ever.
 * Rest: an interruptible wait, whose protocol is owed by the specification or the realization that introduces it (B8.3); OB-C05, the realization; OB-C08 and EX-16, Specifications 4 and 10.
 
-### Task `F11.2` (B5.11, B6.15–18, OB-C09): cancellation
+### Task `F11.2` (B5.11, B6.15, B6.17–18, OB-C09): cancellation
 
 * Results: `signal_effect`, `observed_any`, `poll_path`, `concurrent_withdrawal`, `concurrent_resumes`. A request changes no control of its target: neither its reason, nor its cursor, nor its pins (`waits_kept`).
 * In the test modules: the four executions of `cancelled_accepted`, `cancelled_misses`, `signal_and_wait`, `batch_stops`.
@@ -1415,7 +1417,7 @@ None of the six follows from another one, nor from the end of an execution.
 Each row keeps its duty and its receivers.
 
 * B1-R06–08: `F8.7`, `F10.2`, `F10.3`, `F11.3`, `F11.4`. B2-R07: `F8.2` to `F8.4`. B3.12.1: `F8.4` to `F8.6`, `F9.2` to `F9.4`, `F11.1` to `F11.4`. B4.9–11: `F8.1` to `F8.4`, `F8.6` to `F8.8`, `F10.3`. B5.11: `F8.6`, `F8.8`, `F11.1` to `F11.3`.
-  B6.15–18: `F8.1`, `F9.5`, `F9.6`, `F11.2` to `F11.4`.
+  B6.15, B6.17–18: `F8.1`, `F9.5`, `F9.6`, `F11.2` to `F11.4`.
 * The end of the temporary of a replacement (B6.3.2 against B3.5 and B5.4.1): B8.2.1 has the rule of the first eligible frontier; `held_back`, `early_anchor` and `last_turn` in the test modules.
 * The evidence that this table cites is external: no result of this model relies on it.
 
@@ -1767,7 +1769,7 @@ adds no duty, and a contribution that it adds is in the entry that is named. The
 * **B6.18.6**, table 1, 28 rows. Each question has the entries of the tasks that the specification gives it. 1 `B6-O01`: `A1`; 2 `B6-O02`: `E4`; 3 `B6-O03`: `A1`; 4 `B6-O04`: `A1`, `A3`; 5 `B6-O05`: `A3`, `C4`, `C6`; 6 `B6-O06`: `A2`, `A3`; 7 `B6-O07`: `C6`; 8 `B6-O08`: `A2`, `A5`; 9 `B6-O09`: `A4`;
   10 `B6-O10`: `F1`, `F2`; 11 `B6-O11`: `B2`, `C4`; 12 `B6-O12`: `B1`, `B2`, `B4`; 13 `B6-O13`: `B1`, `B5`; 14 `B6-O14`: `B4`; 15 `B6-O15`: `B3`, `D1`; 16 `B6-O16`: `B2`, `D3`; 17 `B6-O17`: `C5`; 18 `B6-O18`: `C1`, `C2`; 19 `B6-O19`: `E1`; 20 `B6-O20`: `E2`, `E3`; 21 `B6-O21`: `B5`, `E5`; 22
   `B6-O22`: `E4`; 23 `B6-O23`: `D3`, `D4`; 24 `B6-O24`: `D5`; 25 `B6-O25`: `A5`, `F2`; 26 `B6-O26`: `F3`; 27 `B6-O27`: `F3`; 28 `B6-O28`: `F1`.
-* **B7.41**, table 1, 6 rows. The entry "Rows of B7.41", then the tasks that it names. 1 `B1-R06–08`; 2 `B2-R07`; 3 `B3.12.1`; 4 `B4.9–11`; 5 `B5.11`; 6 `B6.15–18`.
+* **B7.41**, table 1, 6 rows. The entry "Rows of B7.41", then the tasks that it names. 1 `B1-R06–08`; 2 `B2-R07`; 3 `B3.12.1`; 4 `B4.9–11`; 5 `B5.11`; 6 `B6.15, B6.17–18`.
 * **B7.47**, table 1, 24 rows. Own, under the title "Task" of B7.47. 1 `F8.1`; 2 `F8.2`; 3 `F8.3`; 4 `F8.4`; 5 `F8.5`; 6 `F8.6`; 7 `F8.7`; 8 `F8.8`; 9 `F9.1`; 10 `F9.2`; 11 `F9.3`; 12 `F9.4`; 13 `F9.5`; 14 `F9.6`; 15 `F10.1`; 16 `F10.2`; 17 `F10.3`; 18 `F10.4`; 19 `F10.5`; 20 `F11.1`; 21 `F11.2`; 22
   `F11.3`; 23 `F11.4`; 24 `F11.5`.
 -/
