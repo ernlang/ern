@@ -270,23 +270,19 @@ theorem probe (E : Enacted Γ P B t cfg acts more ρ rf mo) {e : (ρ.chronicle (
   obtain ⟨m', sh, u, o, hd, hu, rfl⟩ := E.lawful.probes _ _ _ _ hm
   exact ⟨m', sh, u, o, hd, hu, by rw [trait_acc ht, ← e₀]; rfl⟩
 
-/-- **A unit is an `Atomic` leaf, and that of the access** (S2 C31, C38). -/
-theorem unit_atomic (E : Enacted Γ P B t cfg acts more ρ rf mo) {e : (ρ.chronicle (annals cfg acts more)).Ev} {u : Nat} (h : (ρ.graph (annals cfg acts more) rf mo).unitOf e = some u) : AtomicLeaf Θ.ks u ∧ ∃ t, traitAt ρ (annals cfg acts more) e = some t ∧ t.leaf = some u := by
+/-- **A unit is an `Atomic` leaf whose size is not zero, and that of the access** (S2 C31, C38). -/
+theorem unit_atomic (E : Enacted Γ P B t cfg acts more ρ rf mo) {e : (ρ.chronicle (annals cfg acts more)).Ev} {u : Nat} (h : (ρ.graph (annals cfg acts more) rf mo).unitOf e = some u) : OneUnit Θ u ∧ ∃ t, traitAt ρ (annals cfg acts more) e = some t ∧ t.leaf = some u := by
   obtain ⟨t', ht, hl⟩ := unit_leaf h
   refine ⟨?_, t', ht, hl⟩
   unfold Graph.unitOf at h
   rw [trait_acc ht] at h
   cases t' with
-  | read l v | write l v => cases hl; by_cases ha : OneUnit Θ u <;> first | exact ha.1 | simp [Realization.mark, ha, accOf] at h
+  | read l v | write l v => cases hl; by_cases ha : OneUnit Θ u <;> first | exact ha | simp [Realization.mark, ha, accOf] at h
   | load l o v | store l o v | update l o v v' =>
     obtain ⟨x, hx⟩ := (E.accesses (rf := rf) (mo := mo) ht hl).resolve_right fun ho => by obtain ⟨_, _, e⟩ := ho.write E.unfolding; cases ht.symm.trans e
     have hat : (ρ.graph (annals cfg acts more) rf mo).Atomic e := (access_attrs ht rfl).2.1.2 rfl
-    have hs := hx.atomic.1 hat
-    generalize x.source.2.1 = d at hs
-    cases d with
-    | mutex op => cases op <;> first | exact hs | exact hs.elim
-    | observe | store | rmw | cas => exact hs
-    | _ => exact hs.elim
+    obtain ⟨-, -, q, hq, hr⟩ := E.records.pending E.accepted.contract E.run hx.entry
+    exact (E.sound e.1).sized (E.moored e.1) hq hr hx.touches (hx.atomic.1 hat)
   | _ => cases hl
 
 /-- **An atomic event of a successful operation is the one that the classification gives to its public step** (S2 C37–C39, C48; C51.2(b)). -/

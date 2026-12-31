@@ -74,16 +74,20 @@ theorem listed {ts : List (Nat × Obs)} : Lists (listing P ts) (told P (trace P 
   · obtain ⟨_, -, rfl⟩ := List.mem_map.1 ha; exact c₃ b hb
 
 /-- They are recorded, and the history is on their states. -/
-theorem recorded (hP : InitContract P) {m : Mach} {ts : List (Nat × Obs)} (hr : Runs P m P.init ts) : Records P (.fin (trace P P.init ts) (.running (after P P.init ts))) (cfgNext (trace P P.init ts) (after P P.init ts)) (actNext (trace P P.init ts)) P.prelude ∧
+theorem recorded (hP : InitContract P) {m : Mach} {ts : List (Nat × Obs)} (hr : Run (Step P (Ext.empty _) m) (.running P.init) (trace P P.init ts) (.running (after P P.init ts))) : Records P (.fin (trace P P.init ts) (.running (after P P.init ts))) (cfgNext (trace P P.init ts) (after P P.init ts)) (actNext (trace P P.init ts)) P.prelude ∧
     Unfolding (told P (trace P P.init ts) (after P P.init ts)) fun i => (cfgNext (trace P P.init ts) (after P P.init ts) i).st := by
-  have h := (Reordered.timed (h := trace P P.init ts) (σ := after P P.init ts)).opened (P := P) (run_proceeds hP (runs_run hr)).2
-  exact ⟨h, h.unfolding hP (runs_run hr)⟩
+  have h := (Reordered.timed (h := trace P P.init ts) (σ := after P P.init ts)).opened (P := P) (run_proceeds hP hr).2
+  exact ⟨h, h.unfolding hP hr⟩
+
+/-- The history of an element of these domains is on the states of its execution. -/
+theorem told_unfolding (hP : InitContract P) {h : Trail (capΘ at4 sat ends)} {σ : Config (Ctl (capΘ at4 sat ends) Empty)} {m : Mach} (hr : Run (Step P (Ext.empty _) m) (.running P.init) h (.running σ)) : Unfolding (told P h σ) fun i => (cfgNext h σ i).st :=
+  ((Reordered.timed (h := h) (σ := σ)).opened (P := P) (run_proceeds hP hr).2).unfolding hP hr
 
 /-- **Transitions of the machine with a source for each atomic read, an initial write included, give an element of `Exec_val(P)`** (B1.6; B1.8). -/
-theorem valued_trace (hP : InitContract P) {ts : List (Nat × Obs)} (hr : Runs P .raw P.init ts) (hf : FedIn ρ (fun _ => none) (listing P ts)) : ExecVal P (Ext.empty _) (side P ρ) (grown ρ P (trace P P.init ts) (after P P.init ts)) := by
+theorem valued_trace (hP : InitContract P) {ts : List (Nat × Obs)} (hr : Run (Step P (Ext.empty _) .raw) (.running P.init) (trace P P.init ts) (.running (after P P.init ts))) (hf : FedIn ρ (fun _ => none) (listing P ts)) : ExecVal P (Ext.empty _) (side P ρ) (grown ρ P (trace P P.init ts) (after P P.init ts)) := by
   obtain ⟨hrec, hU⟩ := recorded hP hr
   have hc := (hf.sources listed).consistent hU
-  refine ⟨⟨runs_run hr, .mk hrec _ _ ?_, hc.1, hc.2⟩, .mk fun r l v _ hs hn => absurd (caps_unit hs) hn⟩
+  refine ⟨⟨hr, .mk hrec _ _ ?_, hc.1, hc.2⟩, .mk fun r l v _ hs hn => absurd (caps_unit hs) hn⟩
   rintro a b u ⟨_, _, _, _, _, -, -, ha⟩ ⟨_, _, _, _, _, -, -, hb⟩ hab
   exact ⟨hab, u, ha, hb⟩
 
@@ -102,7 +106,7 @@ theorem valued_run (hP : InitContract P) (cs : List (Nat × Nat × Nat)) {φ : L
     (hg : gather P 1 (phrases cs) P.init (P.opening.toList.map (0, ·)) (fun ys => decide (FedIn ρ (fun _ => none) ys ∧ φ ys)) = true) :
     ∃ h σ ys, ExecVal P (Ext.empty _) (side P ρ) (grown ρ P h σ) ∧ Lists ys (told P h σ) ∧ φ ys := by
   obtain ⟨ts, hr, hf, hy⟩ := scheduled cs h hg
-  exact ⟨_, _, _, valued_trace hP (hr .raw) hf, listed, hy⟩
+  exact ⟨_, _, _, valued_trace hP (runs_run (hr .raw)) hf, listed, hy⟩
 
 end
 

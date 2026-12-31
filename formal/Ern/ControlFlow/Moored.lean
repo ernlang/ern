@@ -6,7 +6,7 @@ import Ern.ControlFlow.Likeness
 `specs/ERN_Control_Flow_Specification_v0.md`, B7.19–21, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C12, C13 and C22.3. A mutex value can be moved as a whole, with its controller. The fragment has no move of an `Atomic` leaf, so the slot and the controller of each registered lock stay where they are, from the registration on.
 
 * `sources_ordinary`: no source of a transfer of the fragment has a leaf of the classes `Atomic` or `Synchronized`;
-* `Moored`: the controller of each registered lock is of the class `Atomic`; `moored_step`: each request keeps it;
+* `Moored`: the controller of each registered lock is an atomic unit; `moored_step`: each request keeps it;
 * `slot_kept`: what the slot of a registered lock stores after a request was stored there before it.
 -/
 
@@ -108,14 +108,14 @@ section
 variable {st st' : Shared} {c q : Nat} {d : Demand Θ} {o : Obs} {w : Edge × Option LVal} {e : SyncEntry}
 
 variable (Θ) in
-/-- **The controller of each registered lock is of the class `Atomic`** (S2 C13.6; B7.19), as long as its slot stores the authority that it protects. -/
-def Moored (st : Shared) : Prop := ∀ e ∈ st.L.reg, ∀ q, HeldBy st.S e.guarded q → ∀ u, ControlOf Θ.L st.S e = some u → AtomicLeaf Θ.ks u
+/-- **The controller of each registered lock is an atomic unit** (S2 C13.6, C38; B7.19), as long as its slot stores the authority that it protects. -/
+def Moored (st : Shared) : Prop := ∀ e ∈ st.L.reg, ∀ q, HeldBy st.S e.guarded q → ∀ u, ControlOf Θ.L st.S e = some u → OneUnit Θ u
 
 /-- **What the slot of a registered lock stores after a request was stored there before it** (B7.19–21; S2 C12, C22.3), and no transfer of the request fills it. -/
 theorem slot_kept (hk : KInvCA st.S) (hi : ContentInv Θ st) (hl : LibInv Θ.L st.kern) (hs : Succ c d st o w st') (hns : ¬ d.Stores) (hf : Fixed Θ st d) (hm : Moored Θ st) (he : e ∈ st.L.reg) (h : HeldBy st'.S e.guarded q) :
     HeldBy st.S e.guarded q ∧ broughtFrom (d.where_ st.S) (d.carries st.S) q = q := by
   obtain ⟨h₁, h₂, -⟩ := succ_held hk hi hs hns h
-  replace hm : ∀ u, ControlOf Θ.L st.S e = some u → ¬ Ordinary Θ u := fun u hu ho => ho.1 (hm e he _ h₁ u hu)
+  replace hm : ∀ u, ControlOf Θ.L st.S e = some u → ¬ Ordinary Θ u := fun u hu ho => ho.1 (hm e he _ h₁ u hu).1
   suffices hb : broughtFrom (d.where_ st.S) (d.carries st.S) q = q from ⟨hb ▸ h₁, hb⟩
   have hw := hk.1.1.2
   obtain ⟨hpart, -⟩ := syncState_part.1 hl.1
@@ -257,7 +257,7 @@ theorem Moored.step (h : Moored Θ st) (hk : KInvCA st.S) (hi : ContentInv Θ st
     rw [controller_of (e := ⟨g, none⟩) hg] at hu
     have hc : OptP (controllerAt Θ.L st.S m.2) (fun l => AtomicLeaf Θ.ks l ∧ ¬ ZeroAtomic Θ.ks l) False := hc
     rw [hu] at hc
-    exact hc.1
+    exact hc
 
 end
 

@@ -100,12 +100,12 @@ theorem tends : Tends (weave m ρ) loom (entryGround (Φ := Φ) [] ρ paired) (e
 abbrev facts (Cs : List Branch) : Guise (weave m ρ) := loom.facts (entryGround (Φ := Φ) [] ρ paired) (entrySense paired.plain) tends Cs
 
 /-- After the read, the name of its result is of no use: the facts are those of the data before it, whatever this name has. -/
-def after : Guise (weave m ρ) where
+def heard : Guise (weave m ρ) where
   holds as l pt := ∃ env, (facts (m := m) (ρ := ρ) once₂).holds as l { pt with env := env }
   steady _ l pt s' := fun ⟨env, h⟩ hr => ⟨env, (facts once₂).steady _ l { pt with env := env } s' h hr⟩
 
 /-- **The read of the two units, in the entry** (S2 C36, C42): it is legal, and nothing changes but the name of its result. -/
-theorem read_poses : Poses (weave m ρ) m (facts once₂) (.readV (.var 3)) (some 9) after := by
+theorem read_poses : Poses (weave m ρ) m (facts once₂) (.readV (.var 3)) (some 9) heard := by
   rintro as l pt ho ⟨c, hc, e₀, env₀, hv, hset, E, α, V, hsa, hV, hst⟩
   obtain ⟨⟨hlk, hkids, hfog, -⟩, hbh⟩ := beheld c hc
   have hH := hst.among.here
@@ -141,7 +141,7 @@ def onward (T : Guise (weave m ρ)) : Option Way → Guise (weave m ρ)
 theorem unreserved {P : Guise (weave m ρ)} {k : Ask (Θo Φ) Empty} : Minds (weave m ρ) P k := ⟨[], fun _ _ _ _ _ _ hr => by cases hr⟩
 
 /-- **The judgment of the entry** (B4.3; B7.1). -/
-theorem entry_weft {b : Bool} : Weft (weave m ρ) m b [] (facts [{ R := front.woven }]) paired.entry (onward after) := by
+theorem entry_weft {b : Bool} : Weft (weave m ρ) m b [] (facts [{ R := front.woven }]) paired.entry (onward heard) := by
   have dn : ∀ {A B : Guise (weave m ρ)} {p q : Plan (Θo Φ) Empty} {C : Guise (weave m ρ)}, Weft (weave m ρ) m b [] A p (onward B) → Weft (weave m ρ) m b [] B q (onward C) → Weft (weave m ρ) m b [] A (.seq p q) (onward C) := fun h₁ h₂ => .seq h₁ h₂ fun _ _ _ _ _ h => h.elim
   exact dn (.op (h := .write (.var 1) (datum 5)) (Loom.poses_sound (h := .write (.var 1) (datum 5)) poses.1 fun _ h => h) unreserved) (dn (.op (h := .write (.var 2) (datum 6)) (Loom.poses_sound (h := .write (.var 2) (datum 6)) poses.2 fun _ h => h) unreserved) (.op (h := .readV (.var 3)) read_poses unreserved))
 
@@ -155,8 +155,8 @@ theorem entry_frag {m : Mach} {ρ : Roster} : Frag (weave m ρ) (·.isNone) pair
 theorem paired_accepted (m : Mach) : SafeConcurrent (concert (Φ := Φ) []) (fun ρ => weaving (weave m ρ)) (Ext.empty (Θo Φ)) m paired := by
   have hC : paired.initShared.S.C.length = 1 := rfl
   have hsg : ∀ ρ, (weaving (weave m ρ)).table.sigs = paired.sigs := fun ρ => hired_sigs (Φ := Φ) (m := m) (ρ := ρ) (P := paired) (hs := []) (ts := []) rfl (fun _ h => absurd h List.not_mem_nil) rfl
-  have hd : ∀ (b : Bool) (ρ : Roster), Derives (weaving (weave m ρ)) (Ext.empty (Θo Φ)) m 0 (under (weave m ρ) b [] (facts [{ R := front.woven }])) (.run paired.entry) (outs (weave m ρ) b [] (·.isNone) (onward after)) [] := fun b ρ => entry_weft _ entry_frag
-  refine Program.composed (Φ := Φ) (R := fun _ _ => none) (hs := []) (A₀ := fun ρ => facts (m := m) (ρ := ρ) [{ R := front.woven }]) (Q₀ := fun ρ => onward (after (m := m) (ρ := ρ))) (fun _ h => absurd h List.not_mem_nil) paired_formed paired_sited (fun f K hK => by cases hK) hsg (fun ρ f K hK => by cases hK) hd
+  have hd : ∀ (b : Bool) (ρ : Roster), Derives (weaving (weave m ρ)) (Ext.empty (Θo Φ)) m 0 (under (weave m ρ) b [] (facts [{ R := front.woven }])) (.run paired.entry) (outs (weave m ρ) b [] (·.isNone) (onward heard)) [] := fun b ρ => entry_weft _ entry_frag
+  refine Program.composed (Φ := Φ) (R := fun _ _ => none) (hs := []) (A₀ := fun ρ => facts (m := m) (ρ := ρ) [{ R := front.woven }]) (Q₀ := fun ρ => onward (heard (m := m) (ρ := ρ))) (fun _ h => absurd h List.not_mem_nil) paired_formed paired_sited (fun f K hK => by cases hK) hsg (fun ρ f K hK => by cases hK) hd
     (fun ρ _ => ⟨fun as l pt => as = [] ∧ l = [] ∧ pt = ⟨fun _ => none, none, paired.initShared⟩, fun as l pt s' h hr => ?_⟩) (fun _ => ⟨rfl, rfl, rfl⟩) (fun ρ n src rg md h => by cases h) (fun ρ as l pt hp => ?_) (fun ρ => ?_) ⟨nofun, by unfold Program.Channeled; exact nofun⟩
   · obtain ⟨rfl, rfl, rfl⟩ := h
     rw [alone_rests hC hr]; exact ⟨rfl, rfl, rfl⟩

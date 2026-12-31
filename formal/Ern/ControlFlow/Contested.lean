@@ -49,17 +49,40 @@ def Demand.Shares (Θ : Contracts) : Demand Θ → Nat → Prop
 section
 variable {σ : Config (Ctl Θ Empty)} {c c' l : Nat} {q q' : Ctl Θ Empty} {d d' : Demand Θ}
 
-/-- The controller that a request designates is of the class `Atomic` (B7.19; S2 C13.6). -/
-theorem Soundly.controller (h : Soundly Γ P B σ) (hm : Moored Θ σ.st) {op : MutexOp (Nat × Nat)} (hq : σ.Q c = some q) (hr : request P q = some (.core (.mutex op))) (hl : controllerAt Θ.L σ.st.S op.value.2 = some l) : AtomicLeaf Θ.ks l := by
+/-- The controller that a request designates is an atomic unit (B7.19; S2 C13.6, C38). -/
+theorem Soundly.controller (h : Soundly Γ P B σ) (hm : Moored Θ σ.st) {op : MutexOp (Nat × Nat)} (hq : σ.Q c = some q) (hr : request P q = some (.core (.mutex op))) (hl : controllerAt Θ.L σ.st.S op.value.2 = some l) : OneUnit Θ l := by
   by_cases hn : ∃ m, op = .create m
   · obtain ⟨m, rfl⟩ := hn
     have := (h.legal c q _ hq hr).1.2.2
     replace this : OptP (controllerAt Θ.L σ.st.S m.2) (fun l => AtomicLeaf Θ.ks l ∧ ¬ ZeroAtomic Θ.ks l) False := this
     rw [show controllerAt Θ.L σ.st.S m.2 = some l from hl] at this
-    exact this.1
+    exact this
   · obtain ⟨e, u, y, -, h₂, h₃, h₄⟩ := lock_controlled h hq hr fun m e => hn ⟨m, e⟩
     obtain ⟨s, -, hs⟩ := guard_slot h₄
     exact hm y (List.mem_of_getElem? h₃) s hs l ((controller_of h₄).trans hl)
+
+/-- **An atomic access is on a unit whose size is not zero** (S2 C37.3, C38; B7.19), for each pending request of an accepted program. -/
+theorem Soundly.sized (h : Soundly Γ P B σ) (hm : Moored Θ σ.st) (hq : σ.Q c = some q) (hr : request P q = some (.core d)) (ht : d.Touches σ.st l) (hs : d.Shares Θ l) : OneUnit Θ l := by
+  have hl := (h.legal c q d hq hr).1.1
+  have one : ∀ {ls : List Nat} {p : Nat → Prop}, OptP (unitOf ls) p False → l ∈ ls → p l := fun {ls p} h ht => by
+    match ls with
+    | [] => cases ht
+    | [x] => cases List.mem_singleton.1 ht; exact h
+    | _ :: _ :: _ => exact h.elim
+  have written : ∀ {ls : List Nat} {o : Option MemOrder} {v : Nat}, WriteDisciplineOK Θ.ks ls o (.rmw v) → l ∈ ls → ¬ ZeroAtomic Θ.ks l := fun {ls o v} h ht => by
+    obtain ⟨x, sz, al, rfl, hd, hz, -⟩ := h
+    cases List.mem_singleton.1 ht
+    rintro ⟨al', e⟩
+    rw [hd] at e; cases e; exact hz rfl
+  cases d with
+  | mutex op => exact h.controller hm hq hr ht
+  | observe a p ord => exact ⟨hs, (one hl ht).nonzero⟩
+  | store a p ord vs =>
+    have hl : WriteSharedCPre Θ.ks σ.st.S c a (region σ.st.S p) ord .store := hl
+    exact ⟨hs, hl.discipline.2.1 l ht⟩
+  | rmw a p ord f args => exact ⟨hs, written (hl 0).discipline ht⟩
+  | cas a p sc fl e v n => exact ⟨hs, (one hl.2 ht).nonzero⟩
+  | _ => exact hs.elim
 
 /-- **The context of a pending request has, on each existing leaf that the request accesses, a capability for the mode that it uses** (S2 C22.6, C42, C43), but for a creation, whose transfers are judged one after the other. -/
 theorem Soundly.reach (h : Soundly Γ P B σ) (hq : σ.Q c = some q) (hr : request P q = some (.core d)) (ht : d.Touches σ.st l) (hn : ¬ d.Launches) : Access.Allows (cap σ.st.S σ.st.L.reg c l) (d.exerts Θ l) := by
@@ -133,7 +156,7 @@ theorem Soundly.protocol (h : Soundly Γ P B σ) (hm : Moored Θ σ.st) (hq : σ
     exfalso
     obtain ⟨l', sz, al, hreg, hdis, -⟩ := (hpre 0).discipline
     rw [Demand.Touches, hreg] at ht; cases List.mem_singleton.1 ht; rw [hs] at hdis; cases hdis
-  | mutex op => exact absurd (h.controller hm hq hr ht) hna
+  | mutex op => exact absurd (h.controller hm hq hr ht).1 hna
   | write | transfer | install | launch => cases ho
   | _ => exact ht.elim
 
@@ -210,7 +233,7 @@ theorem Soundly.apart_all (h : Soundly Γ P B σ) (hm : Moored Θ σ.st) (hex : 
         cases hru : unitOf (region σ.st.S p) with
         | none => rw [hru] at hu; exact hu.elim
         | some l' => rw [hru] at hu; rw [Demand.Touches, unitOf_eq hru] at ht; cases List.mem_singleton.1 ht; obtain ⟨sz, al, h'⟩ := hu.atomic; exact absurd (by unfold AtomicLeaf; rw [h']; rfl) ha
-      | mutex op => exact absurd (h.controller hm hq hr ht) ha
+      | mutex op => exact absurd (h.controller hm hq hr ht).1 ha
       | write | transfer | install | launch => cases ho
       | _ => exact hw.elim
     have hsy : Θ.ks.SharedDiscipline l = some .synchronized := hw.elim (sync hq hr ht o₁) (sync hq' hr' ht' o₂)

@@ -126,7 +126,7 @@ def HandsOver (Inc : Option Mode → Mode → Prop) (a b : (ρ.chronicle H).Ev) 
 * `opened`, `founded`, `clashes`: the initial writes (B1.6), which no pair of `Clash` has: each one comes before every other event but an initial one; it is the first modification of its unit; and two events of two contexts in conflict are a pair of `Clash`, in one of the two directions, or one of them is an initial write, and is ordered before the other. An initial write exercises no capability that existed before it, so it has no loss (S2 C45);
 * `encapsulated`: C51.1, on the public steps of each prefix;
 * `consistent`, `past`: C51.2(a);
-* `ordinary`, `orders`, `atoms`, `cut`, `probes`, `units`: C51.2(b): C42, the legality of the orders, the kind and the order of each atomic event, none in interrupted phases, those of an attempt, and its unit;
+* `ordinary`, `orders`, `atoms`, `cut`, `probes`, `units`: C51.2(b): C42, the legality of the orders, the kind and the order of each atomic event, none in interrupted phases, those of an attempt, and its unit, which is a leaf of the class `Atomic` and of a size that is not zero (C38);
 * `confined`, `confinedHandoff`: C51.2(c), where the leaf exists before the first access: a construction in a new frame is no use of a capability, and `ordered` and `born` are about it;
 * `synchronized`: C51.2(d), for the leaves of this class;
 * `shared`, `inherited`: C51.2(e), for each O11;
@@ -148,7 +148,7 @@ structure EventSafe : Prop where
   atoms : ∀ e u o k c d ob st st', (ρ.graph H rf mo).acc? e = some (.atomic u o k) → H e.1 = some (.done c d ob st st') → ∃ lbl acc, labels st c d ob = [lbl] ∧ classify Θ.ks Θ.L ρ.orders st.kern lbl = some acc ∧ ∃ x ∈ acc, x.leaf = u ∧ x.order = some o ∧ x.kind = k.kind
   cut : ∀ e c d ob st st' n, H e.1 = some (.begun c d ob st st' n) → ¬ (ρ.graph H rf mo).Atomic e
   probes : ∀ e c d v st, H e.1 = some (.tried c d v st) → ∃ m sh u o, d = .mutex (.acquire m sh) ∧ controllerAt Θ.L st.S m.2 = some u ∧ (ρ.graph H rf mo).acc? e = some (.atomic u o (.read v))
-  units : ∀ e u, (ρ.graph H rf mo).unitOf e = some u → AtomicLeaf Θ.ks u ∧ ∃ t, traitAt ρ H e = some t ∧ t.leaf = some u
+  units : ∀ e u, (ρ.graph H rf mo).unitOf e = some u → OneUnit Θ u ∧ ∃ t, traitAt ρ H e = some t ∧ t.leaf = some u
   confined : ∀ i, ConfinedOnce Θ.ks (s i)
   confinedHandoff : ∀ a b c d l m, Clash ρ H rf mo a b c d l m → Θ.ks.SharedDiscipline l = some .confined → l < (s a.1).S.P.length → HandsOver ρ H s rf mo IncompatConfined a b c l m
   synchronized : ∀ a b c d l m, Clash ρ H rf mo a b c d l m → Θ.ks.SharedDiscipline l = some .synchronized → (ρ.graph H rf mo).HB a b

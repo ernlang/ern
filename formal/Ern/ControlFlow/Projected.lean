@@ -426,7 +426,7 @@ theorem unit_leaves (E : Enacted Γ P B t cfg acts more ρ rf mo) (hS : Single P
     UnitLeaf Θ.ks Θ.L ρ.orders (publicState (annals cfg acts more) (fun i => (cfg i).st) N) ((publics (annals cfg acts more) N).map (·.2)) (ρ.graph (annals cfg acts more) rf mo) K := by
   -- a unit designated by the event of a step is accessed by the step
   have there : ∀ {i a u}, K.ev i = some a → (ρ.graph (annals cfg acts more) rf mo).unitOf a = some u → ∃ x, StepAccess Θ.ks Θ.L ρ.orders (publicState (annals cfg acts more) (fun i => (cfg i).st) N) ((publics (annals cfg acts more) N).map (·.2)) i x ∧ x.leaf = u ∧ AtomicLeaf Θ.ks u := fun {i a u} ha hu => by
-    obtain ⟨hau, t', ht, hl⟩ := E.unit_atomic hu
+    obtain ⟨⟨hau, -⟩, t', ht, hl⟩ := E.unit_atomic hu
     have hacc : (ρ.graph (annals cfg acts more) rf mo).IsAcc a := fun h => by unfold Graph.unitOf at hu; rw [h] at hu; cases hu
     obtain ⟨p, hp, h₁, c, d, o, st, st', hx, h₂⟩ := (hK.ev i a).1 ha
     rw [← h₁] at hx

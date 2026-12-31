@@ -101,7 +101,7 @@ theorem Soundly.apart_control (h : Soundly Γ P B σ) (hm : Moored Θ σ.st) (hB
   obtain ⟨s, -, hs⟩ := guard_slot hg
   obtain ⟨z, hz, za, -, -⟩ := id hs
   have hcu : ControlOf Θ.L σ.st.S y = some u := (controller_of hg).trans hu
-  have hau := hm y (List.mem_of_getElem? hy) s hs u hcu
+  have hau := (hm y (List.mem_of_getElem? hy) s hs u hcu).1
   refine controller_kept h.kernel (h.legal _ _ _ hq' hr').1 hy ⟨z, hz, za⟩ hcu (mem_kids.1 (List.mem_of_getElem? hu)).1 hmx (fun a s a' t e' hus => ?_) ht hw
   subst e'
   obtain ⟨hp, -, hx, -⟩ := (h.legal _ _ _ hq' hr').1
@@ -213,7 +213,7 @@ theorem Records.encounter (hA : Accepted Γ P) (hB : Fragment B P) (hbl : Blind 
   have := hlen hq₂
   omega
 
-theorem Records.controls (hA : Accepted Γ P) (hB : Fragment B P) (ht : Progress P (Ext.empty Θ) .typed P.init t) (h : Records P t cfg acts more) (hx : annals cfg acts more i = some x) : ∀ op, x.source.2.1 = .mutex op → ∀ u, controllerAt Θ.L (cfg i).st.S op.value.2 = some u → AtomicLeaf Θ.ks u := fun op e u hu => by
+theorem Records.controls (hA : Accepted Γ P) (hB : Fragment B P) (ht : Progress P (Ext.empty Θ) .typed P.init t) (h : Records P t cfg acts more) (hx : annals cfg acts more i = some x) : ∀ op, x.source.2.1 = .mutex op → ∀ u, controllerAt Θ.L (cfg i).st.S op.value.2 = some u → OneUnit Θ u := fun op e u hu => by
   have hu' := h.unrolled hA.contract ht
   have ho : ¬ x.Opens := fun ho => by rw [ho.request] at e; cases e
   obtain ⟨-, -, q, hq, hr⟩ := h.pending hA.contract ht hx

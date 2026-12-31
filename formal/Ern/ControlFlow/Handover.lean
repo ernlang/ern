@@ -171,9 +171,11 @@ theorem unfolding (E : Enacted Γ P B t cfg acts more ρ rf mo) : Unfolding (ann
 
 theorem unrolled (E : Enacted Γ P B t cfg acts more ρ rf mo) : Unrolled P cfg acts more := E.records.unrolled E.accepted.contract E.run
 
+theorem moored (E : Enacted Γ P B t cfg acts more ρ rf mo) (k : Nat) : Moored Θ (cfg k).st := (E.unrolled.arrives k).moored E.accepted E.fragment
+
 theorem sound (E : Enacted Γ P B t cfg acts more ρ rf mo) (k : Nat) : Soundly Γ P B (cfg k) := (E.unrolled.arrives k).soundly E.accepted E.fragment
 
-theorem controls (E : Enacted Γ P B t cfg acts more ρ rf mo) : ∀ i x, annals cfg acts more i = some x → ∀ op, x.source.2.1 = .mutex op → ∀ u, controllerAt Θ.L (cfg i).st.S op.value.2 = some u → AtomicLeaf Θ.ks u := fun _ _ hx => E.records.controls E.accepted E.fragment E.run hx
+theorem controls (E : Enacted Γ P B t cfg acts more ρ rf mo) : ∀ i x, annals cfg acts more i = some x → ∀ op, x.source.2.1 = .mutex op → ∀ u, controllerAt Θ.L (cfg i).st.S op.value.2 = some u → AtomicLeaf Θ.ks u := fun _ _ hx op hop u hu => (E.records.controls E.accepted E.fragment E.run hx op hop u hu).1
 
 /-- Each access event, with its producer; or it is an initial write (B1.6). -/
 theorem accesses (E : Enacted Γ P B t cfg acts more ρ rf mo) {a : (ρ.chronicle (annals cfg acts more)).Ev} {t : Trait} {l : Nat} (ha : traitAt ρ (annals cfg acts more) a = some t) (hl : t.leaf = some l) : (∃ x, Accessing ρ (annals cfg acts more) (fun i => (cfg i).st) rf mo a l x) ∨ Opening ρ (annals cfg acts more) a :=
@@ -311,7 +313,7 @@ theorem between (E : Enacted Γ P B t cfg acts more ρ rf mo) (hi : Relinquishes
     have kept : ∀ {y}, (cfg w.1).st.L.reg[e]? = some y → y.Live (cfg w.1).st.S → ControlOf Θ.L (cfg w.1).st.S y = some u → u < (cfg w.1).st.S.P.length → False := fun {y} hy hv hc hlt => by
       obtain ⟨hm, hbg⟩ := (hun.arrives w.1).moorings E.accepted E.fragment
       have hb := hbg.resolve_right fun e' => by rw [e'] at hy; cases hy
-      have hau := hm y (List.mem_of_getElem? hy) _ (hun.held E.accepted E.fragment hy hv).choose_spec u hc
+      have hau := (hm y (List.mem_of_getElem? hy) _ (hun.held E.accepted E.fragment hy hv).choose_spec u hc).1
       refine controller_kept hsk.kernel (hsk.legal _ _ _ hqx hrx).1 hy hv hc hlt hmx (fun a s a' t e' hus => ?_) hx.touches hxw
       rw [e'] at hrx
       obtain ⟨hpre, -, hxf, -⟩ := (hsk.legal _ _ _ hqx hrx).1
