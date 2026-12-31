@@ -183,7 +183,7 @@ theorem acts_at (hl : Lists ys H) {l : Nat} (hv : ∀ y ∈ ys, ¬ Voids l y.2) 
     dsimp only
     rw [Option.some.inj ht]
     rcases h with rfl | ⟨v, rfl⟩ <;> exact ite_eq_left rfl
-  rcases hx with ⟨v, h⟩ | h | ⟨c, d, o, st, st', h, he⟩
+  rcases hx with ⟨v, h⟩ | h | ⟨c, d, o, st, st', h, he, -⟩
   · exact at_ h (.inr ⟨v, rfl⟩)
   · exact at_ h (.inl rfl)
   · cases h.symm.trans hy

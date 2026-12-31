@@ -46,8 +46,8 @@ inductive Mirrors (P : Program Θ Empty) (ρ : Realization Θ) : {Ev : Type} →
 section
 variable (ρ : Realization Θ) (H : Nat → Option (Happening Θ))
 
-/-- The event acts on the content of the leaf `l` (B1.4.5; P36): it writes it, it ends its validity, or it is one of an operation that leaves it without content: an O12, an O4 or a C5 whose source has it. -/
-def Unsettles (l : Nat) (e : (ρ.chronicle H).Ev) : Prop := (∃ v, traitAt ρ H e = some (.write l v)) ∨ traitAt ρ H e = some (.ends l) ∨ ∃ c d o st st', H e.1 = some (.done c d o st st') ∧ Empties st.S d l
+/-- The event acts on the content of the leaf `l` (B1.4.5; B8.3; P36): it writes it, it ends its validity, or it is one of an operation that leaves the leaf without content, an O12, an O4 or a C5 whose source has it, at a position after the read of this leaf by the operation. So what precedes the copy of the leaf in its own step, a birth or the copy of another leaf, takes nothing from it: the read that conveys the content has its source, and every observation after the step finds the leaf emptied. An O12 reads nothing, so each of its events is one. -/
+def Unsettles (l : Nat) (e : (ρ.chronicle H).Ev) : Prop := (∃ v, traitAt ρ H e = some (.write l v)) ∨ traitAt ρ H e = some (.ends l) ∨ ∃ c d o st st', H e.1 = some (.done c d o st st') ∧ Empties st.S d l ∧ ∀ (r : (ρ.chronicle H).Ev) v, r.1 = e.1 → traitAt ρ H r = some (.read l v) → r.2.1 < e.2.1
 
 /-- **An eligible source of the observation `r` of the value `v` on the leaf `l`** (P35; P36, `VSource`; S2 C52): an event `w` that writes this very value on this leaf, before `r` for `hb`, and no event that acts on the content of the leaf is between them for `hb`: a source of an occurrence that a transfer, an end or another write has closed since is none. Two sources can be eligible. -/
 structure Eligible (G : Graph (ρ.chronicle H).Ev Nat Nat Nat Nat) (l v : Nat) (w r : (ρ.chronicle H).Ev) : Prop where
