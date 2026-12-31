@@ -155,8 +155,8 @@ def sites : List Entry := [
 /-- The fifteen declarations of D.8.5. -/
 def declarations : List Entry := [
   ⟨"T01", [``Ern.Corpus.ControlFlow.External.HC01.prefix_ok], ""⟩,
-  ⟨"T02", [``Ern.Corpus.ControlFlow.External.HC01.unlock_releases_the_recorded_grant_only], ""⟩,
-  ⟨"T03", [``Ern.Corpus.ControlFlow.External.HC01.two_active_grants], ""⟩,
+  ⟨"T02", [``Ern.Corpus.ControlFlow.External.HC01.two_active_grants], ""⟩,
+  ⟨"T03", [``Ern.Corpus.ControlFlow.External.HC01.unlock_releases_the_recorded_grant_only], ""⟩,
   ⟨"T04", [``Ern.Corpus.ControlFlow.External.HC01.encapsulated], ""⟩,
   ⟨"T05", [``Ern.Corpus.ControlFlow.External.HC01.retained_borrow_blocks_recovery], ""⟩,
   ⟨"T06", [``Ern.Corpus.ControlFlow.External.HC02.transfer_into_pinned_destination], ""⟩,
