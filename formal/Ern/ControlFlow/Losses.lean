@@ -227,15 +227,15 @@ private theorem loss_parts (h : Trait.loss ∈ (ρ.beat c st st' d o).all) : ∃
   | alloc | enter | bootEnter => exact last id rfl life.1 fun m hm => opens_role (.inl hm)
   | finish => exact ⟨shuts st st', [.role (.complete c)], rfl, life.2, by simp, fun m hm => opens_role (.inr hm), .inl ⟨id, fun m hm => by cases List.mem_singleton.1 hm; rfl⟩⟩
   | transfer a src a' dst =>
-    have ha : (Beat.of (copies st.S.P st.V src dst)).after = [] := by unfold Beat.of; split <;> rfl
-    have he : (Beat.of (copies st.S.P st.V src dst)).all = (Beat.of (copies st.S.P st.V src dst)).before ++ [(Beat.of (copies st.S.P st.V src dst)).main] := by unfold Beat.all; rw [ha]
-    refine last (A := (Beat.of (copies st.S.P st.V src dst)).all) id (by rw [he, List.append_assoc]; rfl) (none_ copy) fun m hm => ?_
+    have ha : (Beat.of (copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o) src dst)).after = [] := by unfold Beat.of; split <;> rfl
+    have he : (Beat.of (copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o) src dst)).all = (Beat.of (copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o) src dst)).before ++ [(Beat.of (copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o) src dst)).main] := by unfold Beat.all; rw [ha]
+    refine last (A := (Beat.of (copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o) src dst)).all) id (by rw [he, List.append_assoc]; rfl) (none_ copy) fun m hm => ?_
     rcases Beat.of_mem hm with h | rfl
     · exact copies_role h
     · rfl
   | install x a p => exact last (A := [.write p (Θ.repr x)]) id Realization.install_all (by simp) fun m hm => by cases List.mem_singleton.1 hm; rfl
   | launch ps sh vs =>
-    refine ⟨opens st st' ++ vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2), [.role (.spawn st.S.C.length)], List.append_assoc _ _ _, fun h => ?_, by simp, fun m hm => ?_, .inl ⟨id, fun m hm => by cases List.mem_singleton.1 hm; rfl⟩⟩
+    refine ⟨opens st st' ++ vs.flatMap fun v => copies st'.S.P ((Demand.launch ps sh vs : Demand Θ).conveyed st o) v.2.1 (st.S.P.length + v.2.2), [.role (.spawn st.S.C.length)], List.append_assoc _ _ _, fun h => ?_, by simp, fun m hm => ?_, .inl ⟨id, fun m hm => by cases List.mem_singleton.1 hm; rfl⟩⟩
     · rcases List.mem_append.1 h with h | h
       · exact life.1 h
       · obtain ⟨v, -, h⟩ := List.mem_flatMap.1 h; exact copy h

@@ -279,6 +279,16 @@ theorem Likeness.admits (h : Likeness φ RA R C H U K σ σ') (hi : ContentInv �
       rw [hr] at hu; rw [unitOf_eq hr] at hl; cases List.mem_singleton.1 hl
       exact ho.1 (hQ l hu)
   have atomic : ∀ {l : Nat}, (∃ sz al, Θ.ks.SharedDiscipline l = some (.atomic sz al)) → AtomicLeaf Θ.ks l := fun ⟨_, _, e⟩ => by simp [AtomicLeaf, e, Discipline.cls]
+  -- the leaves that a transfer observes
+  have conveyed : ∀ {p : Nat}, R p → (region σ'.st.S (φ.place p)).filter (fun l => decide (¬ Ordinary Θ l)) = ((region σ.st.S p).filter fun l => decide (¬ Ordinary Θ l)).map φ.place := fun {p} hp => by
+    rw [reg hp, List.filter_map]
+    refine congrArg (List.map φ.place) (List.filter_congr fun l hl => ?_)
+    exact decide_eq_decide.2 (not_congr (hobs l (h.twin.trees.region_mem hp hl)).1)
+  have relays : ∀ {ls : List Nat}, Relays ls o → Relays (ls.map φ.place) o := fun {ls} h => by
+    cases o with
+    | none => rw [show ls = [] from h]; rfl
+    | content vs => exact ⟨fun e => h.1 (List.map_eq_nil_iff.1 e), by rw [List.length_map]; exact h.2⟩
+    | _ => exact h.elim
   cases d with
   | readV a p =>
     cases o with
@@ -303,6 +313,18 @@ theorem Likeness.admits (h : Likeness φ RA R C H U K σ σ') (hi : ContentInv �
     | cas v b => exact ⟨trivial, unit hin.2 (single hl.1.2 fun l hl => atomic hl.atomic) hadm.2.1, hadm.2.2⟩
     | _ => exact hadm.1.elim
   | mutex op => cases op <;> exact ⟨hadm.1, trivial⟩
+  | transfer a src a' dst =>
+    refine ⟨?_, trivial⟩
+    show Relays ((region σ'.st.S (φ.place src)).filter _) o
+    rw [conveyed hin.1.2]; exact relays hadm.1
+  | launch ps s vs =>
+    refine ⟨?_, trivial⟩
+    show Relays ((vs.map fun v => (φ.auth v.1, φ.place v.2.1, v.2.2)).flatMap fun v => (region σ'.st.S v.2.1).filter _) o
+    rw [List.flatMap_map, show (vs.flatMap fun v => (region σ'.st.S (φ.place v.2.1)).filter fun l => decide (¬ Ordinary Θ l)) = (Demand.relayed σ.st.S (.launch ps s vs : Demand Θ)).map φ.place from ?_]
+    · exact relays hadm.1
+    · show _ = (vs.flatMap _).map _
+      rw [List.map_flatMap, List.flatMap_def, List.flatMap_def]
+      exact congrArg List.flatten (List.map_congr_left fun v hv => conveyed (hin.2 v hv).2)
   | _ => exact ⟨hadm.1, trivial⟩
 
 /-- What the renaming does of the request of a creation (B7.3; B7.5). -/

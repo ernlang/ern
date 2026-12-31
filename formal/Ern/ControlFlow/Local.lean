@@ -19,10 +19,12 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel
 
 variable {Θ : Contracts}
 
-/-- **`EndedCoherent`** (B1.6; B5.9; S2 C2, C3, C7): the live contexts are those that have a control, and each one has a frame; a context whose life is over, or that does not exist, has neither control, nor frame, nor request. -/
+/-- **`EndedCoherent`** (B1.6; B5.9; Appendix A, P36; S2 C2, C3, C7): the live contexts are those that have a control, and each one has a frame; a context whose life is over, or that does not exist, has neither control, nor frame, nor request; one that has existed keeps its identity and the record of its completion; and the initial context lives, with the frame of the base under its other ones, after its entry too. -/
 structure EndedCoherent (P : Program Θ Empty) (σ : Config (Ctl Θ Empty)) : Prop where
   live : ∀ c, σ.st.S.Live c → (∃ q, σ.Q c = some q) ∧ σ.st.S.stk c ≠ []
   over : ∀ c, ¬ σ.st.S.Live c → σ.Q c = none ∧ σ.st.S.stk c = [] ∧ (σ.Q c).bind (request P) = none
+  kept : ∀ c < σ.st.S.C.length, ¬ σ.st.S.Live c → lifeOf σ.st.S c = some .done
+  base : σ.st.S.Live 0 ∧ (σ.st.S.stk 0).getLast? = some 0
 
 /-- What a request that ends something owes to the type of what it ends (B2.3.2; B3.7.3; B5.9). -/
 def Concludes (c : Nat) (r : Demand Θ) (st : Shared) : Prop := match r with
@@ -69,9 +71,14 @@ theorem ended_run {m : Mach} (hP : InitContract P) {h : Trail Θ} {σ : Config (
   have hi := init_contentInv hP
   have hl := controlLive_run (Ext.empty_lawful m) hi.2 hr
   have hk := ((contentInv_run hP.disjoint Ext.empty_keepsContent hr hi.1).2 σ (.inl rfl)).kernel
-  refine ⟨fun c hc => ⟨Option.ne_none_iff_exists'.1 ((hl c).2 hc), hk.1.1.1.nonempty c hc⟩, fun c hc => ?_⟩
-  have hq : σ.Q c = none := Classical.byContradiction fun h => hc ((hl c).1 h)
-  exact ⟨hq, Classical.byContradiction fun h => hc (SC.live_of_stk h), by rw [hq]; rfl⟩
+  refine ⟨fun c hc => ⟨Option.ne_none_iff_exists'.1 ((hl c).2 hc), hk.1.1.1.nonempty c hc⟩, fun c hc => ?_, fun c hc hl => ?_, base_never_exits hP (Ext.empty_lawful m) hr⟩
+  · have hq : σ.Q c = none := Classical.byContradiction fun h => hc ((hl c).1 h)
+    exact ⟨hq, Classical.byContradiction fun h => hc (SC.live_of_stk h), by rw [hq]; rfl⟩
+  · cases hlf : lifeOf σ.st.S c with
+    | none => exact absurd hlf (lifeOf_ne_none.2 hc)
+    | some x => cases x with
+      | live => exact absurd (live_iff_life.2 hlf) hl
+      | done => rfl
 
 /-- **The local obligations hold at each prefix of each execution of an accepted program** (B8.4, point 1), and no pending request is a rejection. -/
 theorem Accepted.obliged (hA : Accepted Γ P) {h : Trail Θ} {σ : Config (Ctl Θ Empty)} (hr : Run (Step P (Ext.empty Θ) .typed) (.running P.init) h (.running σ)) :

@@ -155,7 +155,7 @@ theorem trait_usable (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
         first | (subst hm; cases hml; exact hu) | (rcases hm with rfl | rfl <;> first | (cases hml; done) | (cases hml; exact hu))
       · cases List.mem_singleton.1 hm; cases hml
   | launch ps s vs =>
-    have hm : m ∈ opens st st' ++ (vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.loss] ++ [.role (.spawn st.S.C.length)] := hm
+    have hm : m ∈ opens st st' ++ (vs.flatMap fun v => copies st'.S.P ((Demand.launch ps s vs : Demand Θ).conveyed st o) v.2.1 (st.S.P.length + v.2.2)) ++ [.loss] ++ [.role (.spawn st.S.C.length)] := hm
     rcases List.mem_append.1 hm with h | h
     · replace h := (List.mem_append.1 h).resolve_right fun h => by cases List.mem_singleton.1 h; cases hml
       rcases List.mem_append.1 h with h | h
@@ -259,7 +259,7 @@ theorem trait_validity {c : Nat} {st st' : Shared} {d : Demand Θ} {o : Obs} {m 
   | endV | free | exit | bootExit => exact shut (tl := [.loss]) (fun x hx => .inl (List.mem_singleton.1 hx)) rfl
   | finish => exact shut (tl := [.loss, .role (.complete c)]) (fun x hx => by simp only [List.mem_cons, List.not_mem_nil, or_false] at hx; exact hx.imp id fun h => ⟨_, h⟩) rfl
   | launch ps sh vs =>
-    have hm : m ∈ opens st st' ++ (vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.loss] ++ [.role (.spawn st.S.C.length)] := hm
+    have hm : m ∈ opens st st' ++ (vs.flatMap fun v => copies st'.S.P ((Demand.launch ps sh vs : Demand Θ).conveyed st o) v.2.1 (st.S.P.length + v.2.2)) ++ [.loss] ++ [.role (.spawn st.S.C.length)] := hm
     rcases List.mem_append.1 hm with h | h
     · by_cases hx : m = .loss
       · subst hx; exact ⟨nofun, nofun⟩
@@ -429,7 +429,7 @@ theorem within_life (h : Unfolding H s) (htests : ∀ i c d v st, H i = some (.t
           rw [← hkb] at ht ⊢
           rw [heq] at hx ht
           obtain ⟨rfl, rfl, rfl, rfl⟩ := hx.unique hx'
-          have hR : (ρ.beat c (s a.1) st' (.launch ps sh vs) o).all = opens (s a.1) st' ++ ((vs.flatMap fun v => copies st'.S.P (s a.1).V v.2.1 ((s a.1).S.P.length + v.2.2)) ++ [.loss, .role (.spawn (s a.1).S.C.length)]) := by
+          have hR : (ρ.beat c (s a.1) st' (.launch ps sh vs) o).all = opens (s a.1) st' ++ ((vs.flatMap fun v => copies st'.S.P ((Demand.launch ps sh vs : Demand Θ).conveyed (s a.1) o) v.2.1 ((s a.1).S.P.length + v.2.2)) ++ [.loss, .role (.spawn (s a.1).S.C.length)]) := by
             show opens (s a.1) st' ++ _ ++ [Trait.loss] ++ [Trait.role _] = _
             simp only [List.append_assoc]; rfl
           rw [hR] at ht ht'

@@ -22,11 +22,13 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
 section
 variable {at4 : List Nat} {sat : Sat} {ends : EndPoint → EndPart → Boundary → Prop} {X : Type}
 
-/-- `o` is the only observation that both machines allow for `r`: it has none, or it reads one ordinary leaf. -/
+/-- `o` is the only observation that both machines allow for `r`: it has none, a transfer of ordinary leaves included, or it reads one ordinary leaf. -/
 def Sole (r : Demand (capΘ at4 sat ends)) (st : Shared) (o : Obs) : Prop :=
   match r, o with
   | .readV _ p, .content [v] | .follow _ p _, .content [v] => ∃ l ∈ region st.S p, region st.S p = [l] ∧ Ordinary (capΘ at4 sat ends) l ∧ st.V l = some v
   | .readV _ _, _ | .follow _ _ _, _ | .observe _ _ _, _ | .rmw _ _ _ _ _, _ | .cas _ _ _ _ _ _ _, _ => False
+  | .transfer a x b y, o => Demand.relayed st.S (.transfer a x b y : Demand (capΘ at4 sat ends)) = [] ∧ o = .none
+  | .launch ps s vs, o => Demand.relayed st.S (.launch ps s vs : Demand (capΘ at4 sat ends)) = [] ∧ o = .none
   | _, o => o = .none
 
 instance (l : Nat) : Decidable (Ordinary (capΘ at4 sat ends) l) := by unfold Ordinary; infer_instance
@@ -55,6 +57,12 @@ theorem Sole.eq {r : Demand (capΘ at4 sat ends)} {st : Shared} {o o' : Obs} {m 
         | _ => exact hs.elim
     | _ => exact h.elim
   | observe | rmw | cas => exact h.elim
+  | transfer | launch =>
+    obtain ⟨h₁, rfl⟩ := h
+    cases o' with
+    | none => rfl
+    | content => exact absurd h₁ hs.1
+    | _ => exact hs.elim
   | _ => exact (show o' = .none from hs).trans (show o = .none from h).symm
 
 /-- `Ctl.Done`, decided. -/

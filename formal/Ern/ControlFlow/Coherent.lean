@@ -120,7 +120,7 @@ theorem read_present (hk : KInvCA st.S) (hi : ContentInv Θ st) (hs : Succ c d s
     cases hv : st.V l with
     | none => rw [hv] at this; exact this.elim
     | some x => exact ⟨x, rfl⟩
-  have copied : ∀ {Q : List Place} {src dst : Nat}, Trait.read l v ∈ copies Q st.V src dst → l ∈ footprint Q src := fun h => by
+  have copied : ∀ {Q : List Place} {V : Content} {src dst : Nat}, Trait.read l v ∈ copies Q V src dst → l ∈ footprint Q src := fun h => by
     obtain ⟨l₀, hl₀, h⟩ := List.mem_flatMap.1 h
     split at h
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at h
@@ -244,7 +244,7 @@ theorem write_content (hk : KInvCA st.S) (hi : ContentInv Θ st) (hs : Succ c d 
     rw [(setContents_eq h.1 l).1 hl ho, e]
     obtain ⟨u, hu⟩ := assoc_some h.1 hl; rw [hu]; rfl
   -- a copy
-  have copied : ∀ {Q : List Place} {src dst : Nat}, Trait.write l v ∈ copies Q st.V src dst → ∃ l₀, l₀ ∈ footprint Q src ∧ corr Q src dst l₀ = some l ∧ v = (st.V l₀).getD 0 ∧ Trait.read l₀ ((st.V l₀).getD 0) ∈ copies Q st.V src dst := fun h => by
+  have copied : ∀ {Q : List Place} {V : Content} {src dst : Nat}, Trait.write l v ∈ copies Q V src dst → ∃ l₀, l₀ ∈ footprint Q src ∧ corr Q src dst l₀ = some l ∧ v = (V l₀).getD 0 ∧ Trait.read l₀ ((V l₀).getD 0) ∈ copies Q V src dst := fun h => by
     obtain ⟨l₀, hl₀, h'⟩ := List.mem_flatMap.1 h
     split at h'
     · rename_i l' hcr
@@ -273,7 +273,7 @@ theorem write_content (hk : KInvCA st.S) (hi : ContentInv Θ st) (hs : Succ c d 
       rw [hcr] at this; exact this.1.1 hn ho
     obtain ⟨x, hx⟩ := read_present (ρ := ρ) hk hi hs hold (Realization.transfer_in (Beat.mem_of hrd)) ho₀
     have hcv := transferPre_conveys hpre
-    rw [hV, hv, hx]
+    rw [hV, hv, conveyed_some hx]
     show moveContents st.S src dst st.V l = _
     unfold moveContents
     rw [sourceOf_corr hw (PreservationAux.view_usable_flat hcv.live hcv.dstUsable).lt hl₀ hcr]
@@ -302,9 +302,9 @@ theorem write_content (hk : KInvCA st.S) (hi : ContentInv Θ st) (hs : Succ c d 
             have hcr : corr (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)).P x.2.1 (st.S.P.length + x.2.2) l₀ = some l := hcr
             rwa [corr_congr hp₁ hp₂] at hcr
           rw [hcr'] at this; exact this.1.1 hn ho
-        obtain ⟨y, hy⟩ := read_present (ρ := ρ) hk hi hs (fun ps' s' vs' e => by cases e; exact hold) (l := l₀) (v := (st.V l₀).getD 0) (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨x, hx, hrd⟩)))) ho₀
+        obtain ⟨y, hy⟩ := read_present (ρ := ρ) hk hi hs (fun ps' s' vs' e => by cases e; exact hold) (l := l₀) (v := ((Demand.launch ps s vs : Demand Θ).conveyed st o l₀).getD 0) (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨x, hx, hrd⟩)))) ho₀
         have hf := launch_carries hk hs hold hx (mem_footprint.1 hlo).2.2 hcr
-        rw [(hf.leaf (mem_footprint.1 hlo).2.1).2.1, hv, hy]; rfl
+        rw [(hf.leaf (mem_footprint.1 hlo).2.1).2.1, hv, conveyed_some hy, hy]; rfl
     · cases List.mem_singleton.1 h
   | mutex op =>
     exfalso
@@ -348,8 +348,8 @@ theorem single_reads (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
   obtain ⟨hpre, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
   have hw : WF3 st.S.flat := hk.1.1.2
   -- the copies of one value
-  have once : ∀ {Q : List Place} {src dst : Nat}, (copies Q st.V src dst).Pairwise fun m m' => ∀ l v v', m = .read l v → m' ≠ .read l v' := fun {Q src dst} => by
-    have hrd : ∀ {l₀ : Nat} {m : Trait}, m ∈ (match corr Q src dst l₀ with | some l' => [Trait.read l₀ ((st.V l₀).getD 0), Trait.write l' ((st.V l₀).getD 0)] | none => []) → ∀ l v, m = .read l v → l = l₀ := fun {l₀ m} h l v e => by
+  have once : ∀ {Q : List Place} {V : Content} {src dst : Nat}, (copies Q V src dst).Pairwise fun m m' => ∀ l v v', m = .read l v → m' ≠ .read l v' := fun {Q V src dst} => by
+    have hrd : ∀ {l₀ : Nat} {m : Trait}, m ∈ (match corr Q src dst l₀ with | some l' => [Trait.read l₀ ((V l₀).getD 0), Trait.write l' ((V l₀).getD 0)] | none => []) → ∀ l v, m = .read l v → l = l₀ := fun {l₀ m} h l v e => by
       subst e
       split at h
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with h | h <;> cases h; rfl
@@ -359,12 +359,12 @@ theorem single_reads (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
       · exact .cons (fun m hm l v v' _ e => by cases List.mem_singleton.1 hm; cases e) (.cons nofun .nil)
       · exact .nil
     · exact (List.nodup_range.filter _).imp fun hne m hm m' hm' l v v' e e' => hne ((hrd hm l v e).symm.trans (hrd hm' l v' e'))
-  have src_of : ∀ {Q : List Place} {src dst l v : Nat}, Trait.read l v ∈ copies Q st.V src dst → l ∈ footprint Q src := fun h => by
+  have src_of : ∀ {Q : List Place} {V : Content} {src dst l v : Nat}, Trait.read l v ∈ copies Q V src dst → l ∈ footprint Q src := fun h => by
     obtain ⟨l₀, hl₀, h⟩ := List.mem_flatMap.1 h
     split at h
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with h | h <;> cases h; exact hl₀
     · cases h
-  have dst_of : ∀ {Q : List Place} {src dst l v : Nat}, Trait.write l v ∈ copies Q st.V src dst → ∃ l₀, corr Q src dst l₀ = some l := fun h => by
+  have dst_of : ∀ {Q : List Place} {V : Content} {src dst l v : Nat}, Trait.write l v ∈ copies Q V src dst → ∃ l₀, corr Q src dst l₀ = some l := fun h => by
     obtain ⟨l₀, hl₀, h⟩ := List.mem_flatMap.1 h
     split at h
     · rename_i hcr; simp only [List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with h | h <;> cases h; exact ⟨_, hcr⟩
@@ -387,7 +387,7 @@ theorem single_reads (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
     refine ⟨?_, fun v' h => ?_⟩
     · rw [Realization.transfer_all]
       refine List.pairwise_append.2 ⟨?_, .cons nofun .nil, fun _ _ m' hm' l v v' _ e => by cases List.mem_singleton.1 hm'; cases e⟩
-      rcases Beat.of_all (ls := copies st.S.P st.V src dst) with h | ⟨-, h⟩ <;> rw [h]
+      rcases Beat.of_all (ls := copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o) src dst) with h | ⟨-, h⟩ <;> rw [h]
       · exact once
       · exact .cons nofun .nil
     · obtain ⟨l₀, hl₀⟩ := dst_of ((Beat.of_mem ((Realization.transfer_mem h).resolve_right nofun)).resolve_right nofun)
@@ -409,7 +409,7 @@ theorem single_reads (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
       rw [hS] at h'
       have e : ∀ p, footprint (launchEff st.S c ps (s.at st.S.P.length) (boards st.S vs)).P p = footprint (spawnCreate st.S c (s.at st.S.P.length)).P p := fun p => footprint_congr hp₁ hp₂ p
       rwa [e, e] at h')
-    have split_ : ∀ {m : Trait}, m ∈ (ρ.beat c st st' (.launch ps s vs) o).all → (∃ l, m = .begins l) ∨ (∃ v ∈ vs, m ∈ copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ∨ m = .loss ∨ ∃ n, m = .role (.spawn n) := fun {m} h => by
+    have split_ : ∀ {m : Trait}, m ∈ (ρ.beat c st st' (.launch ps s vs) o).all → (∃ l, m = .begins l) ∨ (∃ v ∈ vs, m ∈ copies st'.S.P ((Demand.launch ps s vs : Demand Θ).conveyed st o) v.2.1 (st.S.P.length + v.2.2)) ∨ m = .loss ∨ ∃ n, m = .role (.spawn n) := fun {m} h => by
       by_cases hx : m = .loss
       · exact .inr (.inr (.inl hx))
       replace h := (Realization.launch_mem h).resolve_right hx
@@ -419,7 +419,7 @@ theorem single_reads (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
         · exact .inr (.inl (List.mem_flatMap.1 h))
       · exact .inr (.inr (.inr ⟨_, List.mem_singleton.1 h⟩))
     refine ⟨?_, fun v' h => ?_⟩
-    · show ((opens st st' ++ vs.flatMap fun (v : Nat × Nat × Nat) => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [Trait.loss] ++ [Trait.role (.spawn st.S.C.length)]).Pairwise _
+    · show ((opens st st' ++ vs.flatMap fun (v : Nat × Nat × Nat) => copies st'.S.P ((Demand.launch ps s vs : Demand Θ).conveyed st o) v.2.1 (st.S.P.length + v.2.2)) ++ [Trait.loss] ++ [Trait.role (.spawn st.S.C.length)]).Pairwise _
       rw [List.append_assoc]
       refine List.pairwise_append.2 ⟨List.pairwise_append.2 ⟨?_, List.pairwise_flatMap.2 ⟨fun _ _ => once, ?_⟩, fun m hm m' _ l v v' e => ?_⟩, .cons nofun (.cons nofun .nil), fun m _ m' hm' l v v' _ e => by simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hm'; rcases hm' with rfl | rfl <;> cases e⟩
       · exact List.pairwise_iff_forall_sublist.2 fun h l v v' e => by
@@ -462,7 +462,7 @@ theorem single_reads (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d st o
 theorem reads_emptied (hs : Succ c d st o w st') {l v : Nat} (hm : Trait.read l v ∈ (ρ.beat c st st' d o).all) (hne : st'.V l ≠ st.V l) : Empties st.S d l := by
   have hS := (kout_ok hs.1 hs.2.2.1).2.2.2
   have hV := hs.2.2.2.1
-  have src_of : ∀ {Q : List Place} {src dst l v : Nat}, Trait.read l v ∈ copies Q st.V src dst → l ∈ footprint Q src := fun h => by
+  have src_of : ∀ {Q : List Place} {V : Content} {src dst l v : Nat}, Trait.read l v ∈ copies Q V src dst → l ∈ footprint Q src := fun h => by
     obtain ⟨l₀, hl₀, h⟩ := List.mem_flatMap.1 h
     split at h
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with h | h <;> cases h; exact hl₀

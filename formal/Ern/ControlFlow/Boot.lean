@@ -15,8 +15,8 @@ import Ern.ControlFlow.Outcome
   (`bootCompleted_iff`, `normalTerminal_iff`);
 * the semantics on which the ends of B1.2 are read (`sem`) and the global stops (`trap_ends`; see `Stops`).
 
-Not represented here: the closed-fragment conclusion `EndedCoherent` (B1.6), which is neither assumed nor
-concluded, and the drain obligations of a host contract (`Obligations`).
+The closed-fragment conclusion `EndedCoherent` (B1.6; P36) is in `Local`. Not represented: the drain obligations of a
+host contract (`Obligations`).
 -/
 
 namespace Ern.ControlFlow

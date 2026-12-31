@@ -146,14 +146,14 @@ def shift (at4 : List Nat) : Program (wΘ at4) Empty :=
 abbrev at₀ {at4 : List Nat} (σ : Config (Ctl (wΘ at4) Empty)) (env : Env) (st : Shared) : Prop :=
   ∃ q, σ.Q 0 = some q ∧ env = q.env ∧ st = σ.st
 
-/-- `HXfer` holds and the machine performs the O4: it is legal. The destination becomes `Init`, but no write
+/-- `HXfer` holds and the machine performs the O4: it is legal, and it conveys the value 7 of the source (B8.3). The destination becomes `Init`, but no write
 observation gives it a content and `V` has no entry for it, so `NoUncoveredAt` fails at this point. This is no
 rejection. The twin on ordinary leaves satisfies it, and `V` follows the content. -/
 theorem observed_transfer :
     (let P := shift [1, 2]
      let st := (halt P [.none]).st
-     let st' := (halt P [.none, .none]).st
-     Plays P [.none, .none] ∧ HXfer (wΘ [1, 2]) st.S.P 1 2 ∧ st.S.I 2 = .uninit ∧ st'.S.I 2 = .init ∧
+     let st' := (halt P [.none, .content [7]]).st
+     Plays P [.none, .content [7]] ∧ HXfer (wΘ [1, 2]) st.S.P 1 2 ∧ st.S.I 2 = .uninit ∧ st'.S.I 2 = .init ∧
       st'.V 2 = none ∧
       ∀ m, ¬ NoUncoveredAt m 0 (at₀ (halt P [.none])) (.transfer (.var 1) (.var 2) : Head (wΘ [1, 2]) Empty)) ∧
     (let P := shift []
@@ -163,11 +163,12 @@ theorem observed_transfer :
     fun m env st ⟨q, hq, he, hs⟩ r hr o w st' _ _ => ?_⟩
   · have hl : Legal 0 (.transfer 1 1 2 2 : Demand (wΘ [1, 2])) (halt (shift [1, 2]) [.none]).st :=
       legal_of_check rfl (by decide)
-    have hs : Succ 0 (.transfer 1 1 2 2 : Demand (wΘ [1, 2])) (halt (shift [1, 2]) [.none]).st .none
-        (.normal, none) (effect 0 (.transfer 1 1 2 2 : Demand (wΘ [1, 2])) .none (halt (shift [1, 2]) [.none]).st) :=
-      ⟨rfl, hl.2, ((kout_agrees (r := (.transfer 1 1 2 2 : Demand (wΘ [1, 2]))) (o := .none) rfl trivial).1
+    have hsh : Shape (halt (shift [1, 2]) [.none]).st.S (.transfer 1 1 2 2 : Demand (wΘ [1, 2])) (.content [7]) := by unfold Shape; decide
+    have hs : Succ 0 (.transfer 1 1 2 2 : Demand (wΘ [1, 2])) (halt (shift [1, 2]) [.none]).st (.content [7])
+        (.normal, none) (effect 0 (.transfer 1 1 2 2 : Demand (wΘ [1, 2])) (.content [7]) (halt (shift [1, 2]) [.none]).st) :=
+      ⟨hsh, hl.2, ((kout_agrees (r := (.transfer 1 1 2 2 : Demand (wΘ [1, 2]))) (o := .content [7]) hsh trivial).1
         hl.1 id _).2 rfl, rfl, rfl, rfl⟩
-    exact absurd (h _ _ ⟨_, rfl, rfl, rfl⟩ _ rfl _ _ _ ⟨rfl, trivial⟩ hs) (by decide)
+    exact absurd (h _ _ ⟨_, rfl, rfl, rfl⟩ _ rfl _ _ _ ⟨hsh, trivial⟩ hs) (by decide)
   · subst hs; cases hq; subst he; cases hr; decide
 
 /-- The O8 of an observation of the leaf 0 in the leaf 1. -/

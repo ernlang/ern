@@ -309,8 +309,22 @@ def result (S : SC) : Demand Θ → Obs → Edge × Option LVal
 
 /-! ## Observations (B1.4.6–8, B1.8) -/
 
-/-- The shape of the observation of a request (B1.1.6, B1.1.7), indexed by the resolved region. -/
+/-- **The leaves that an O4 or a C5 moves and whose content `V` does not follow** (B1.1.5; B8.3): those of the classes `Atomic` and `Synchronized` among the leaves of the sources, in the order of the values. -/
+def Demand.relayed (S : SC) : Demand Θ → List Nat
+  | .transfer _ src _ _ => (region S src).filter fun l => decide (¬ Ordinary Θ l)
+  | .launch _ _ vs => vs.flatMap fun v => (region S v.2.1).filter fun l => decide (¬ Ordinary Θ l)
+  | _ => []
+
+/-- What a transfer observes for these leaves: one value for each, or nothing if there is none. -/
+def Relays (ls : List Nat) : Obs → Prop
+  | .none => ls = []
+  | .content vs => ls ≠ [] ∧ vs.length = ls.length
+  | _ => False
+
+/-- The shape of the observation of a request (B1.1.6, B1.1.7), indexed by the resolved region. A transfer observes the values that it reads on the leaves that `V` does not follow (B8.3); the contents of the ordinary ones are those of `V`. Its control receives none of them. -/
 def Shape (S : SC) : Demand Θ → Obs → Prop
+  | .transfer a src a' dst, o => Relays (Demand.relayed S (.transfer a src a' dst : Demand Θ)) o
+  | .launch ps s vs, o => Relays (Demand.relayed S (.launch ps s vs : Demand Θ)) o
   | .readV _ p, .content vs | .follow _ p _, .content vs => vs.length = (region S p).length
   | .observe _ _ _, .val _ => True
   | .rmw _ _ _ _ _, .val _ => True
@@ -333,7 +347,9 @@ def BranchOK (m : Mach) (q : Θ.CmpOp) (e v : Nat) (b : Bool) : Prop :=
 
 /-- The structurally admissible observations (B1.4.6–8, B1.8). An ordinary read observes the entry of
 `V` on each ordinary leaf; the value of another leaf is constrained by the domain of the machine
-only. -/
+only. The values that a transfer conveys from the leaves that `V` does not follow are no observation of the
+private control (B8.3): no domain constrains them here, and their sources justify them, by `rf` on an atomic unit and by an
+eligible source on a `Synchronized` leaf. -/
 def Adm (m : Mach) (r : Demand Θ) (st : Shared) (o : Obs) : Prop :=
   Shape st.S r o ∧ match r, o with
   | .readV _ p, .content vs | .follow _ p _, .content vs => ∀ l ∈ region st.S p,
@@ -342,6 +358,11 @@ def Adm (m : Mach) (r : Demand Θ) (st : Shared) (o : Obs) : Prop :=
   | .observe _ p _, .val v | .rmw _ p _ _ _, .val v => ∀ l ∈ region st.S p, LeafDom Θ m l v
   | .cas _ p _ _ q e _, .cas v b => (∀ l ∈ region st.S p, LeafDom Θ m l v) ∧ BranchOK Θ m q e v b
   | _, _ => True
+
+/-- The contents that the reads of a transfer give (B8.3): those of `V`, and the observed ones where `V` has none. -/
+def Demand.conveyed (st : Shared) (d : Demand Θ) (o : Obs) : Content := match o with
+  | .content vs => fun l => (st.V l).or (assoc (d.relayed st.S) vs l)
+  | _ => st.V
 
 /-! ## Legality (B1.1.6, B1.2) -/
 
@@ -1017,6 +1038,19 @@ theorem readShared_not_ordinary {S : SC} {c a l : Nat} {ord : MemOrder}
   obtain ⟨sz, al, hd⟩ := h.atomic
   exact fun ho => ho.1 (by simp [AtomicLeaf, hd, Discipline.cls])
 
+/-- The leaves that a transfer relays are none of the ordinary ones (B8.3). -/
+theorem relayed_unfollowed {S : SC} {d : Demand Θ} {l : Nat} (h : l ∈ d.relayed S) : ¬ Ordinary Θ l := by
+  cases d with
+  | transfer => exact of_decide_eq_true (List.mem_filter.1 h).2
+  | launch => obtain ⟨v, -, h⟩ := List.mem_flatMap.1 h; exact of_decide_eq_true (List.mem_filter.1 h).2
+  | _ => cases h
+
+/-- A transfer has an admissible observation in each state (B8.3). -/
+theorem relays_inhabited (ls : List Nat) : ∃ o, Relays ls o := by
+  by_cases hn : ls = []
+  · exact ⟨.none, hn⟩
+  · exact ⟨.content ls, hn, rfl⟩
+
 /-- B1.1.6 for the represented operations: `IF-01` and `IF-02` on every request and state, and
 `IF-05` under the inhabitation of the observed types (`ObsInhabited`). The domain of a nonobserving
 operation is a singleton. No law is a premise. `IF-02` keeps the premise on the declared failure
@@ -1108,6 +1142,7 @@ theorem coreIface_laws (m : Mach) :
         · exact ⟨.cas v true, trivial, by simpa [unitOf_eq hu] using hv, fun _ => hm, fun _ _ => rfl⟩
         · exact ⟨.cas v false, trivial, by simpa [unitOf_eq hu] using hv, by simp,
             fun _ h => absurd h hm⟩
+    | transfer | launch => obtain ⟨o, ho⟩ := relays_inhabited _; exact ⟨o, ho, trivial⟩
     | _ => exact ⟨.none, rfl, trivial⟩
   · rintro c r st o w w' ⟨S₁, V₁, L₁⟩ ⟨S₂, V₂, L₂⟩ ⟨res, h, rfl⟩ ⟨res', h', rfl⟩
     obtain ⟨-, -, -, e₁⟩ := kout_ok h.1 h.2.2.1

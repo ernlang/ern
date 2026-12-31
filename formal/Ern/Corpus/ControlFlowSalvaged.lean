@@ -131,8 +131,8 @@ theorem lock_kept : Did holdingA (fun st => firstFailure Θm.ks.toK st.S 0 [] (w
     Did (holdingA ++ [(1, .mutex (.unlock (3, 0) (4, 3)), .none), (1, .release 3, .none), (1, .finish, .none), (0, .join 1, .none)]) (fun st => Takes st ∧ Unkept 0 [] whole [(0, 0, 0)] st) :=
   ⟨did (by decide +kernel), did (by decide +kernel), did (by decide +kernel)⟩
 
-/-- The creator has observed A, and moves M whole into a task, where it is the place 4. -/
-def moved₂ : List Act₂ := holdingA ++ [(1, .mutex (.unlock (3, 0) (4, 3)), .none), (1, .release 3, .none), (1, .finish, .none), (0, .join 1, .none), (0, .launch [] whole [(0, 0, 0)], .none)]
+/-- The creator has observed A, and moves M whole into a task, where it is the place 4. The move conveys the value of the controller, which the release has put there (B8.3). -/
+def moved₂ : List Act₂ := holdingA ++ [(1, .mutex (.unlock (3, 0) (4, 3)), .none), (1, .release 3, .none), (1, .finish, .none), (0, .join 1, .none), (0, .launch [] whole [(0, 0, 0)], .content [0])]
 
 /-- **The lock is the same one at its new place** (S2 C12, C21; B7.5): the entry of the registry follows the positions, the controller is the place 6, and nothing is a lock at the old place. The task acquires it there, on the new unit: the write of A comes before its read, by the C8 and by the creation. -/
 theorem lock_follows : Did moved₂ (fun st => (lockAt mutexLayout st.S st.L.reg 0 = none ∧ lockAt mutexLayout st.S st.L.reg 4 = some 0) ∧ controllerAt mutexLayout st.S 4 = some 6 ∧ Doable ((2, .mutex (.acquire (5, 4) [Scripts.cell]), .none) : Act₂) st) ∧

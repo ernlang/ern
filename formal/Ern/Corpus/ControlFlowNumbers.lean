@@ -11,7 +11,7 @@ The kernel numbers what it creates in the order of the machine (S2 C4; S1 §74).
 * `no_order_from`: what a set of contexts does stays without effect on the others for `hb`, if no creation, no observation of an end and no release leaves the set;
 * `numbers_outside`, `created_outside`: both programs are outside of the fragment, whatever the parts: a task pins nothing and creates no context there.
 
-What is shown is one execution of each program, and nothing for each interleaving: no acceptance of these programs is claimed, nor that they would be a counterexample to a composition without this condition. The freshness of an identity (S2 C4) says that it is new, and not that a program can foresee it. The condition is sufficient, and not necessary: a task that pins and ignores the number does no harm.
+What is shown is one execution of each program, and nothing for each interleaving: no acceptance of these programs is claimed, nor that they would be a counterexample to a composition without this condition. The safe language does not expose these numbers: an identity is opaque within its sort (B1.1.4–6), and the type that enforces it is owed by Specification 4. The machine gives the number as data, so these terms can test it. The condition is sufficient, and not necessary: a task that pins and ignores the number does no harm.
 
 This is a test module: no model module imports it.
 -/

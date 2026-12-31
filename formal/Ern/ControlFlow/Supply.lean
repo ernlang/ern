@@ -933,7 +933,7 @@ theorem supplier_alloc (hi : Supplier R au M c f K σ) {cap : Nat} (hcap : Capac
   obtain rfl := (Arena.mem_footprint_leaf (hi.places _ (.inl rfl)).2 (hi.places _ (.inl rfl)).1.lt).1 hl'
   exact hi.init
 
-/-- `IF-02` as B1.1.6 states it, without a premise on the class `fail`, in an activation whose provider keeps its capacity contract, calls included: a legal and
+/-- The conclusion of `IF-02` (B1.1.6), where the class `fail` is excluded, in an activation whose provider keeps its capacity contract, calls included: a legal and
 enabled request of the control, that is not the O14 of another provider, has a transition for every admissible observation (B2.1.4). -/
 theorem supplier_if02 (hi : Supplier R au M c f K σ) {cap : Nat} (hcap : Capacity Θ.ks.toK R cap) (hM : M ≤ cap) {q : Ctl Θ Empty} (hq : σ.Q c = some q)
     {d : Demand Θ} (hr : request P q = some (.core d)) (hown : ∀ pr ow s, d = .alloc pr ow s → pr = R.prov) {o : Obs}

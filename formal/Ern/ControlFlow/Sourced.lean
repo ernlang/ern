@@ -93,7 +93,7 @@ theorem fix_event (hs : Succ c d st o w st') {l : Nat} (hne : st'.V l ≠ st.V l
   | transfer a src a' dst =>
     refine .inl ?_
     have hne : moveContents st.S src dst st.V l ≠ st.V l := hne
-    suffices h : ∃ m ∈ (Beat.of (copies st.S.P st.V src dst)).all, m.Fixes l ∧ ∀ v, moveContents st.S src dst st.V l = some v → ∃ v', m = .write l v' from h.imp fun m hm => ⟨Realization.transfer_in hm.1, hm.2⟩
+    suffices h : ∃ m ∈ (Beat.of (copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o) src dst)).all, m.Fixes l ∧ ∀ v, moveContents st.S src dst st.V l = some v → ∃ v', m = .write l v' from h.imp fun m hm => ⟨Realization.transfer_in hm.1, hm.2⟩
     cases e : sourceOf st.S src dst l with
     | some l₀ =>
       obtain ⟨h₁, h₂⟩ := sourceOf_some e
@@ -104,7 +104,7 @@ theorem fix_event (hs : Succ c d st o w st') {l : Nat} (hne : st'.V l ≠ st.V l
       dsimp only at hne ⊢
       split at hne
       · rename_i hl
-        obtain ⟨v, hv⟩ := copies_read (V := st.V) (hpre : TransferPreC Θ.ks.toK st.S c src dst).sameShape hl
+        obtain ⟨v, hv⟩ := copies_read (V := (Demand.transfer a src a' dst : Demand Θ).conveyed st o) (hpre : TransferPreC Θ.ks.toK st.S c src dst).sameShape hl
         exact ⟨_, Beat.mem_of hv, .inr (.inl ⟨v, rfl⟩), fun v h => by rw [ite_eq_left hl] at h; cases h⟩
       · exact absurd rfl hne
   | launch ps sh vs =>
@@ -115,7 +115,7 @@ theorem fix_event (hs : Succ c d st o w st') {l : Nat} (hne : st'.V l ≠ st.V l
     have hS : st'.S = launchEff st.S c ps (sh.at st.S.P.length) (boards st.S vs) := hS
     have hp₁ : st'.S.P.length = (spawnCreate st.S c (sh.at st.S.P.length)).P.length := by rw [hS]; exact hp₁
     have hp₂ : parentOf st'.S.P = parentOf (spawnCreate st.S c (sh.at st.S.P.length)).P := by rw [hS]; exact hp₂
-    have reach : ∀ v ∈ vs, ∀ m ∈ copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2), m ∈ (ρ.beat c st st' (.launch ps sh vs) o).all := fun v hv m hm =>
+    have reach : ∀ v ∈ vs, ∀ m ∈ copies st'.S.P ((Demand.launch ps sh vs : Demand Θ).conveyed st o) v.2.1 (st.S.P.length + v.2.2), m ∈ (ρ.beat c st st' (.launch ps sh vs) o).all := fun v hv m hm =>
       List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨v, hv, hm⟩)))
     by_cases hw : ∃ v ∈ vs, sourceOf (spawnCreate st.S c (sh.at st.S.P.length)) v.2.1 (st.S.P.length + v.2.2) l ≠ none
     · obtain ⟨v, hv, h⟩ := hw
@@ -132,7 +132,7 @@ theorem fix_event (hs : Succ c d st o w st') {l : Nat} (hne : st'.V l ≠ st.V l
       · obtain ⟨v, hv, hl⟩ := hr
         obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hv
         rw [show region (spawnCreate st.S c (sh.at st.S.P.length)) u.2.1 = region st'.S u.2.1 from (footprint_congr hp₁ hp₂ _).symm] at hl
-        obtain ⟨x, hx⟩ := copies_read (V := st.V) (launch_shape hs hu) hl
+        obtain ⟨x, hx⟩ := copies_read (V := (Demand.launch ps sh vs : Demand Θ).conveyed st o) (launch_shape hs hu) hl
         refine ⟨_, reach u hu _ hx, .inr (.inl ⟨x, rfl⟩), fun v' h => ?_⟩
         by_cases h₀ : st.V l = none
         · exact absurd (by rw [h₀, carry_empty rfl rfl hw h₀]) hne
@@ -182,7 +182,7 @@ theorem content_source (l i : Nat) : (∃ j, LastFixed ρ H s l i j ∧ (s i).V 
         · exact hn k h
         · exact hf
 
-/-- **The effect of the source comes before the read** (`B1-R08`, `EffectHandoff`; S2 C44–C46). The specification names this condition without a formula; here it is for the ordinary contents: for each ordinary access to a leaf, an event of the source that acts on this leaf precedes it. -/
+/-- **The effect of the source comes before the read** (`B1-R08`, `EffectHandoff`; S2 C44–C46). This is the part of the condition of P36 that a read needs: for each read of a leaf, an event of the source that acts on this leaf precedes it. The order in both directions, for each effect and each access: `ContentCoherent.ordained`. -/
 def EffectHandoff (ρ : Realization Θ) (H : Nat → Option (Happening Θ)) (s : Nat → Shared) (rf mo : (ρ.chronicle H).Ev → (ρ.chronicle H).Ev → Prop) : Prop :=
   ∀ (b : (ρ.chronicle H).Ev) (l v j : Nat), traitAt ρ H b = some (.read l v) → LastFixed ρ H s l b.1 j → ∀ a : (ρ.chronicle H).Ev, a.1 = j → (∃ m, traitAt ρ H a = some m ∧ m.Fixes l) → (ρ.graph H rf mo).HB a b
 
@@ -200,12 +200,12 @@ theorem read_content (h : Unfolding H s) (hadm : ∀ i c d o st', Operates H s i
   · obtain ⟨y, o, e, -⟩ := ρ.loads _ _ _ _ ht; cases e
   · have hm := List.mem_of_getElem? ht
     obtain ⟨m, ha⟩ := hadm _ _ _ _ _ hx
-    have copy : ∀ {P src dst}, Trait.read l v ∈ copies P (s b.1).V src dst → x = v := fun hm => by
+    have copy : ∀ {P src dst}, Trait.read l v ∈ copies P (d.conveyed (s b.1) o) src dst → x = v := fun hm => by
       obtain ⟨y, -, hm⟩ := List.mem_flatMap.1 hm
       split at hm
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
         rcases hm with e | e
-        · cases e; rw [hv]; rfl
+        · cases e; rw [conveyed_some hv]; rfl
         · cases e
       · cases hm
     have of_ : ∀ {ls : List Trait}, Trait.read l v ∈ (Beat.of ls).all → Trait.read l v ∈ ls := fun h => (Beat.of_mem h).resolve_right nofun

@@ -14,7 +14,7 @@ import Ern.ControlFlow.Closed
   (`fragment_held`), without any hypothesis on the success or on the legality of an operation;
 * **`capacity_suffices`**: at each automatic O14 of the fragment, on both machines, the static
   preconditions hold, the load and the demand fit the bound, and the class `fail` is excluded;
-* `if02_on_fragment`: on this domain, the formulation of `IF-02` of B1.1.6 without the premise on `fail`.
+* `if02_on_fragment`: on this domain every legal and enabled request is in the class `ok` of `IF-02` (B1.1.6).
 
 The fragment is a finite structured plan without extension head, in one invocation of the only live context,
 whose automatic units use one provider and slots of its frame, with static shapes. The bound counts
@@ -1815,10 +1815,10 @@ theorem capacity_suffices {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.L
     omega
   exact ⟨hk, hle, hpeak, hsat, fun hn => hn hsat⟩
 
-/-- `IF-02` as B1.1.6 states it, without a premise on the class `fail`, on the domain where its absence is
-proved: at every reached prefix of the fragment, a legal and enabled request of its control has a successor
-for every admissible observation, and the machine has the corresponding transition. Outside this domain the
-O14 of an automatic unit may fail, and the formulation without this premise is open (B2.1.4). -/
+/-- The conclusion of `IF-02` (B1.1.6) for every legal and enabled request, on a domain where the class `fail` is
+excluded: at every reached prefix of the fragment, such a request of its control is in the class `ok`, so it has a
+successor for every admissible observation, and the machine has the corresponding transition. Outside this domain the
+O14 of an automatic unit may be in the class `fail`, which has its own contract (B1.2, B2.1.4). -/
 theorem if02_on_fragment {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m)
     (hdd : DDSound Θ.ks.toK) {cap : Nat} (hcap : Capacity Θ.ks.toK R cap)
     {σ₀ σ : Config (Ctl Θ X)} {q₀ q : Ctl Θ X} {p : Plan Θ X} {h : List (Config (Ctl Θ X) × Act Θ X)}

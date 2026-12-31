@@ -172,7 +172,8 @@ theorem lends_holds {st : Shared} {c l : Nat} {ps : List Nat} {s : UnitShape} {v
   | cons v₀ vs₀ =>
     have hp : SpawnValPre Θ.ks.toK st.S c ps (s.at st.S.P.length) (boards st.S vs) := by have h := hpre; simp only [KPre] at h; rw [hb] at h ⊢; exact h
     have hfree : ValRightsFree st.L.reg c (spawnCreate st.S c (s.at st.S.P.length)) (boards st.S vs) := by
-      have h := (henc trivial .none rfl (launchLabel c ps (s.at st.S.P.length) (boards st.S vs)) (.head _)).2.2
+      obtain ⟨o, ho⟩ := relays_inhabited (Demand.relayed st.S (.launch ps s vs : Demand Θ))
+      have h := (henc trivial o ho (launchLabel c ps (s.at st.S.P.length) (boards st.S vs)) (.head _)).2.2
       rw [hb] at h ⊢; exact h
     obtain ⟨hb₁, hb₂⟩ := launch_base hk hp
     obtain ⟨a, h₁, h₂⟩ := lends_back hp.transfers hfree hb₁ hb₂ (created_berth hk hp.creatorLive) (fun w hw => by obtain ⟨x, -, rfl⟩ := List.mem_map.1 hw; exact Nat.le_add_right _ _) v hv

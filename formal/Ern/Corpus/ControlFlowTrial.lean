@@ -801,7 +801,7 @@ theorem accepted_of_trial {rest : Shared → Bool} {k : Nat} (h : (trial P Δ tb
           simp only [finishing, hst, Verdicts.all_guard] at h
           unfold finish; rw [hst]
           refine ⟨lawful_legal h.1, fun o w st' hs => ?_⟩
-          have h₁ := (after_sound (m := m) h.2 (after_adm (fun o ho => ⟨ho, by cases ho; trivial⟩) hs) hs).2
+          have h₁ := (after_sound (m := m) h.2 (after_adm (fun o ho => ⟨ho, trivial⟩) hs) hs).2
           simp only [Verdicts.all_guard] at h₁
           refine ⟨lawful_legal h₁.1, fun o w st'' hs => hrest t hst _ ?_⟩
           exact (after_sound (m := m) h₁.2 (after_adm (fun o ho => ⟨ho, by cases ho; trivial⟩) hs) hs).2

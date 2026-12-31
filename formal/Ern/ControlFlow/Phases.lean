@@ -7,7 +7,7 @@ import Ern.ControlFlow.Locks
 `specs/ERN_Control_Flow_Specification_v0.md`, B7.5, B7.23–25 and B8.3. The events of each operation are determined by the operation, its observation, the states before and after it, and the realization, without any graph. An operation can produce several accesses; its `main` event stands for it in the projection to one event per step.
 
 * `Realization`: the bytes of each leaf, the orders and the values of the controllers, and the physical accesses of an attempt; `reference`: one of them;
-* `beat`: the events of a successful operation: those before `main`, `main`, and those after it. The births come before the constructions, the constructions before the publication, the losses and the ends before the marker that publishes them;
+* `beat`: the events of a successful operation: those before `main`, `main`, and those after it. The births come before the constructions, the constructions before the publication, the losses and the ends before the marker that publishes them. A transfer reads and writes the values that it conveys (`Demand.conveyed`; B8.3);
 * `Program.opening`, `Realization.Material`: the initial writes of the leaves whose content `V` does not follow, before every operation (B1.6);
 * `Happening`, `Unfolding`: a history of operations and of actual attempts, finite or infinite, on its states, after its initial writes;
 * `chronicle`: its events; `chronicle_sound`: the lifecycle edges go forward, so that a graph exists.
@@ -136,6 +136,12 @@ def dying (st st' : Shared) : List Nat := (List.range st.S.P.length).filter fun 
 def opens (st st' : Shared) : List Trait := (born st st').map .begins
 def shuts (st st' : Shared) : List Trait := (dying st st').map .ends
 
+/-- What `V` holds is what a transfer conveys (B8.3). -/
+theorem conveyed_some {st : Shared} {d : Demand Θ} {o : Obs} {l x : Nat} (h : st.V l = some x) : d.conveyed st o l = some x := by
+  unfold Demand.conveyed; split
+  · show (st.V l).or _ = _; rw [h]; rfl
+  · exact h
+
 /-- The copies of a transfer: each leaf of the source is read, then written at its counterpart (S1 §63; B7.5, phase 2). -/
 def copies (P : List Place) (V : Content) (src dst : Nat) : List Trait :=
   (footprint P src).flatMap fun l => match corr P src dst l with
@@ -165,12 +171,12 @@ def Realization.beat (ρ : Realization Θ) (c : Nat) (st st' : Shared) (d : Dema
   | .cas _ p sc fl _ _ n, .cas v b => match unitOf (region st.S p) with
     | some l => { main := if b then .update l sc v n else .load l fl v }
     | none => {}
-  | .transfer _ src _ dst, _ => { Beat.of (copies st.S.P st.V src dst) with after := [.loss] }
+  | .transfer _ src _ dst, _ => { Beat.of (copies st.S.P (d.conveyed st o) src dst) with after := [.loss] }
   | .install x _ p, _ => if AtomicLeaf Θ.ks p then { before := [.write p (Θ.repr x)], main := .loss } else { main := .write p (Θ.repr x), after := [.loss] }
   | .derive _ _ _, _ | .bootDerive _ _ _, _ | .release _, _ | .split _ _ _, _ => { main := .loss }
   | .endV _, _ | .free _ _, _ | .exit, _ | .bootExit, _ => { before := shuts st st', main := .loss }
   | .alloc _ _ _, _ | .enter _ _, _ | .bootEnter _ _, _ => { before := opens st st', main := .loss }
-  | .launch _ _ vs, _ => { before := opens st st' ++ (vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.loss], main := .role (.spawn st.S.C.length) }
+  | .launch _ _ vs, _ => { before := opens st st' ++ (vs.flatMap fun v => copies st'.S.P (d.conveyed st o) v.2.1 (st.S.P.length + v.2.2)) ++ [.loss], main := .role (.spawn st.S.C.length) }
   | .finish, _ => { before := shuts st st', main := .loss, after := [.role (.complete c)] }
   | .join e, _ => { main := .role (.join e) }
   | .mutex (.create m), _ => match controllerAt Θ.L st.S m.2 with
@@ -196,26 +202,26 @@ theorem Realization.install_mem {ρ : Realization Θ} {c : Nat} {st st' : Shared
   rw [Realization.install_all]; simp
 
 /-- The events of an O4: its copies, then the loss. -/
-theorem Realization.transfer_mem {ρ : Realization Θ} {c : Nat} {st st' : Shared} {a src a' dst : Nat} {o : Obs} {m : Trait} (h : m ∈ (ρ.beat c st st' (.transfer a src a' dst) o).all) : m ∈ (Beat.of (copies st.S.P st.V src dst)).all ∨ m = .loss := by
-  rcases List.mem_append.1 (show m ∈ (Beat.of (copies st.S.P st.V src dst)).before ++ [(Beat.of (copies st.S.P st.V src dst)).main, .loss] from h) with h | h
+theorem Realization.transfer_mem {ρ : Realization Θ} {c : Nat} {st st' : Shared} {a src a' dst : Nat} {o : Obs} {m : Trait} (h : m ∈ (ρ.beat c st st' (.transfer a src a' dst) o).all) : m ∈ (Beat.of (copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o) src dst)).all ∨ m = .loss := by
+  rcases List.mem_append.1 (show m ∈ (Beat.of (copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o) src dst)).before ++ [(Beat.of (copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o) src dst)).main, .loss] from h) with h | h
   · exact .inl (List.mem_append_left _ h)
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at h
     rcases h with rfl | rfl
     · exact .inl (List.mem_append_right _ (.head _))
     · exact .inr rfl
 
-theorem Realization.transfer_all {ρ : Realization Θ} {c : Nat} {st st' : Shared} {a src a' dst : Nat} {o : Obs} : (ρ.beat c st st' (.transfer a src a' dst) o).all = (Beat.of (copies st.S.P st.V src dst)).all ++ [.loss] := by
-  have ha : (Beat.of (copies st.S.P st.V src dst)).after = [] := by unfold Beat.of; split <;> rfl
-  show (Beat.of (copies st.S.P st.V src dst)).before ++ [(Beat.of (copies st.S.P st.V src dst)).main, .loss] = _
+theorem Realization.transfer_all {ρ : Realization Θ} {c : Nat} {st st' : Shared} {a src a' dst : Nat} {o : Obs} : (ρ.beat c st st' (.transfer a src a' dst) o).all = (Beat.of (copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o) src dst)).all ++ [.loss] := by
+  have ha : (Beat.of (copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o) src dst)).after = [] := by unfold Beat.of; split <;> rfl
+  show (Beat.of (copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o) src dst)).before ++ [(Beat.of (copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o) src dst)).main, .loss] = _
   unfold Beat.all; rw [ha, List.append_assoc]; rfl
 
-theorem Realization.transfer_in {ρ : Realization Θ} {c : Nat} {st st' : Shared} {a src a' dst : Nat} {o : Obs} {m : Trait} (h : m ∈ (Beat.of (copies st.S.P st.V src dst)).all) : m ∈ (ρ.beat c st st' (.transfer a src a' dst) o).all := by
+theorem Realization.transfer_in {ρ : Realization Θ} {c : Nat} {st st' : Shared} {a src a' dst : Nat} {o : Obs} {m : Trait} (h : m ∈ (Beat.of (copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o) src dst)).all) : m ∈ (ρ.beat c st st' (.transfer a src a' dst) o).all := by
   rw [Realization.transfer_all]; exact List.mem_append_left _ h
 
 /-- The events of a creation, apart from the loss (S2 C5, C47): the births, the copies and the publication. -/
 theorem Realization.launch_mem {ρ : Realization Θ} {c : Nat} {st st' : Shared} {ps : List Nat} {s : UnitShape} {vs : List (Nat × Nat × Nat)} {o : Obs} {m : Trait} (h : m ∈ (ρ.beat c st st' (.launch ps s vs) o).all) :
-    m ∈ (opens st st' ++ vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.role (.spawn st.S.C.length)] ∨ m = .loss := by
-  rcases List.mem_append.1 (show m ∈ (opens st st' ++ (vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.loss]) ++ [.role (.spawn st.S.C.length)] from h) with h | h
+    m ∈ (opens st st' ++ vs.flatMap fun v => copies st'.S.P ((Demand.launch ps s vs : Demand Θ).conveyed st o) v.2.1 (st.S.P.length + v.2.2)) ++ [.role (.spawn st.S.C.length)] ∨ m = .loss := by
+  rcases List.mem_append.1 (show m ∈ (opens st st' ++ (vs.flatMap fun v => copies st'.S.P ((Demand.launch ps s vs : Demand Θ).conveyed st o) v.2.1 (st.S.P.length + v.2.2)) ++ [.loss]) ++ [.role (.spawn st.S.C.length)] from h) with h | h
   · rcases List.mem_append.1 h with h | h
     · exact .inl (List.mem_append_left _ h)
     · exact .inr (List.mem_singleton.1 h)
@@ -257,7 +263,7 @@ theorem Realization.beat_role {ρ : Realization Θ} {c : Nat} {st st' : Shared} 
   cases d with
   | launch ps s vs =>
     refine .inl ⟨?_, ps, s, vs, rfl⟩
-    have h : m ∈ (opens st st' ++ (vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.loss]) ++ [.role (.spawn st.S.C.length)] := h
+    have h : m ∈ (opens st st' ++ (vs.flatMap fun v => copies st'.S.P ((Demand.launch ps s vs : Demand Θ).conveyed st o) v.2.1 (st.S.P.length + v.2.2)) ++ [.loss]) ++ [.role (.spawn st.S.C.length)] := h
     rcases List.mem_append.1 h with h | h
     · rcases List.mem_append.1 h with h | h
       · rcases List.mem_append.1 h with h | h

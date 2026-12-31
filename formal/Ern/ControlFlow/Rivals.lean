@@ -68,7 +68,8 @@ theorem grasps_cap (hk : KInvCA st.S) (hh : HeldAtLeaf st.S) (hl : Legal c d st)
   | free p a => exact right_cap hk (free trivial .none rfl _ (.head _)).1 h m
   | install x a p => exact right_cap hk (free trivial .none rfl _ (.head _)).1 h m
   | transfer a src a' dst =>
-    have := free trivial .none rfl _ (.head _)
+    obtain ⟨o, ho⟩ := relays_inhabited (Demand.relayed st.S (.transfer a src a' dst : Demand Θ))
+    have := free trivial o ho _ (.head _)
     exact h.elim (fun h => right_cap hk this.1 h m) fun h => right_cap hk this.2.1 h m
   | release a => exact held (free trivial .none rfl _ (.head _)) h
   | store a p ord vs =>

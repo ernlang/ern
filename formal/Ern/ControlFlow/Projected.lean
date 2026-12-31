@@ -438,7 +438,7 @@ theorem unit_leaves (E : Enacted Γ P B t cfg acts more ρ rf mo) (hS : Single P
       have hfx := (E.sound a.1).fixed E.fragment hbg hq hr
       cases d with
       | transfer x src x' dst =>
-        have hm : (ρ.beat c (cfg a.1).st (cfg (a.1 + 1)).st (.transfer x src x' dst) o).main ∈ (Beat.of (copies (cfg a.1).st.S.P (cfg a.1).st.V src dst)).all := by show (Beat.of (copies (cfg a.1).st.S.P (cfg a.1).st.V src dst)).main ∈ _; unfold Beat.all; simp
+        have hm : (ρ.beat c (cfg a.1).st (cfg (a.1 + 1)).st (.transfer x src x' dst) o).main ∈ (Beat.of (copies (cfg a.1).st.S.P ((Demand.transfer x src x' dst : Demand Θ).conveyed (cfg a.1).st o) src dst)).all := by show (Beat.of (copies (cfg a.1).st.S.P ((Demand.transfer x src x' dst : Demand Θ).conveyed (cfg a.1).st o) src dst)).main ∈ _; unfold Beat.all; simp
         have hm := (Beat.of_mem hm).resolve_right fun e => by rw [e] at hl; cases hl
         obtain ⟨hpre, -, -, -⟩ := kout_ok hs.1 hs.2.2.1
         have hxf : HXfer Θ (cfg a.1).st.S.P src dst := hs.2.1.2.1

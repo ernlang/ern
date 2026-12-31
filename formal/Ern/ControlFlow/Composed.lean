@@ -112,11 +112,12 @@ theorem launch_request {q : Ctl Θ Empty} {cl : Call} {x : Option Nat} {r : Dema
     rw [hc] at h <;> cases h
   exact ⟨t', he, Req.core.inj hd⟩
 
-/-- A request that has a discipline of its own does not wait, has no declared failure, and observes nothing (B1.2; B7.14). -/
-theorem disciplined_ready {r : Demand Θ} (hf : ¬ r.Free) {c : Nat} {st : Shared} : Enabled r st ∧ ¬ Fails c r st ∧ Adm m r st .none ∧ r ≠ .finish := by
+/-- A request that has a discipline of its own does not wait, has no declared failure, and has an admissible observation (B1.2; B7.14; B8.3). -/
+theorem disciplined_ready {r : Demand Θ} (hf : ¬ r.Free) {c : Nat} {st : Shared} : Enabled r st ∧ ¬ Fails c r st ∧ (∃ o, Adm m r st o) ∧ r ≠ .finish := by
   cases r with
-  | mutex o => cases o <;> first | exact absurd trivial hf | exact ⟨trivial, id, ⟨rfl, trivial⟩, nofun⟩
-  | _ => first | exact absurd trivial hf | exact ⟨trivial, id, ⟨rfl, trivial⟩, nofun⟩
+  | mutex o => cases o <;> first | exact absurd trivial hf | exact ⟨trivial, id, ⟨.none, rfl, trivial⟩, nofun⟩
+  | transfer | launch => obtain ⟨o, ho⟩ := relays_inhabited _; exact ⟨trivial, id, ⟨o, ho, trivial⟩, nofun⟩
+  | _ => first | exact absurd trivial hf | exact ⟨trivial, id, ⟨.none, rfl, trivial⟩, nofun⟩
 
 /-- **Each pending request of an accepted program is disciplined** (B7.1; B7.2.1–3; B7.21; B7.33), beside its legality: in the state where it is pending, after the operations that its context has done, and for the uses of the contexts that the execution has created, with that which this very request would create. A request that waits has no discipline of
 its own (`Demand.Free`): the state after its success has one (`concurrent_confined`). -/
@@ -126,7 +127,7 @@ theorem concurrent_orderly (hS : SafeConcurrent N D (Ext.empty Θ) m P) {h : Tra
   · obtain ⟨ρ, hρ⟩ := enrolls hr
     refine ⟨ρ, hρ, fun cl x F t hu hc ht => ?_, Crew.orderly_free hf⟩
     obtain ⟨t', -, rfl⟩ := launch_request hu hc hreq; exact hf.elim
-  · obtain ⟨h₁, h₂, h₃, h₄⟩ := disciplined_ready (m := m) (c := c) (st := σ.st) hf
+  · obtain ⟨h₁, h₂, ⟨o, h₃⟩, h₄⟩ := disciplined_ready (m := m) (c := c) (st := σ.st) hf
     have hst := step_native (E := Ext.empty Θ) (m := m) hq hreq ((concurrent_safe hS hr).2 q r hq hreq).1 h₁ h₂ h₃
     have hr' := hr.append (.cons hst (.nil _))
     obtain ⟨ρ, hρ⟩ := enrolls hr'
@@ -141,7 +142,7 @@ theorem concurrent_orderly (hS : SafeConcurrent N D (Ext.empty Θ) m P) {h : Tra
         obtain ⟨rfl, rfl⟩ := lone_own hq
         simp only [request, booting] at hreq
         split at hreq <;> cases hreq <;> exact hf trivial
-      · refine hi.orders hS hE hst (fun c => (hρ c).right) (o := .none) ?_
+      · refine hi.orders hS hE hst (fun c => (hρ c).right) (o := o) ?_
         show (⟨_, _, _⟩ : Rec Θ Empty) = ⟨_, _, _⟩
         have : (P.born q σ.st.S).map Prod.fst = r.fresh σ.st.S := by
           rcases born_cases hreq σ.st.S with ⟨h, hn⟩ | ⟨_, _, t, -, -, -, h, h'⟩

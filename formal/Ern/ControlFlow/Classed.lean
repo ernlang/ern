@@ -303,7 +303,7 @@ theorem moves_ordinary (hK : Depicts ρ H N K) {k : Nat} {e : (ρ.chronicle H).E
   refine ordinary _ ?_ ht
   cases d with
   | transfer a src a' dst =>
-    rcases Beat.of_mem (l := copies st.S.P st.V src dst) (m := (ρ.beat c st st' (.transfer a src a' dst) o').main) (by show (Beat.of (copies st.S.P st.V src dst)).main ∈ (Beat.of (copies st.S.P st.V src dst)).all; unfold Beat.all; simp) with hm | hm
+    rcases Beat.of_mem (l := copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o') src dst) (m := (ρ.beat c st st' (.transfer a src a' dst) o').main) (by show (Beat.of (copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o') src dst)).main ∈ (Beat.of (copies st.S.P ((Demand.transfer a src a' dst : Demand Θ).conveyed st o') src dst)).all; unfold Beat.all; simp) with hm | hm
     · obtain ⟨l, -, hm⟩ := List.mem_flatMap.1 hm
       split at hm
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at hm

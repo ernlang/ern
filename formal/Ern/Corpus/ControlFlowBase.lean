@@ -275,7 +275,11 @@ def AdmCheck (m : Mach) (r : Demand (capΘ at4 sat ends)) (S : SC) (V : Content)
       (q = true → e = v → b = true)
   | .observe _ _ _, .val v | .rmw _ _ _ _ _, .val v => m = .typed → v < 100
   | .readV _ _, _ | .follow _ _ _, _ | .cas _ _ _ _ _ _ _, _ | .observe _ _ _, _ | .rmw _ _ _ _ _, _ => False
+  | .transfer a x b y, o => Relays (Demand.relayed S (.transfer a x b y : Demand (capΘ at4 sat ends))) o
+  | .launch ps s vs, o => Relays (Demand.relayed S (.launch ps s vs : Demand (capΘ at4 sat ends))) o
   | _, o => o = .none
+
+instance (ls : List Nat) (o : Obs) : Decidable (Relays ls o) := by cases o <;> unfold Relays <;> infer_instance
 
 instance (m : Mach) (r : Demand (capΘ at4 sat ends)) (S : SC) (V : Content) (o : Obs) :
     Decidable (AdmCheck m r S V o) := by
@@ -304,6 +308,7 @@ theorem adm_of_check {m : Mach} {r : Demand (capΘ at4 sat ends)} {st : Shared} 
       | raw => trivial
       | typed => exact h rfl
     | _ => exact h.elim
+  | transfer | launch => exact ⟨h, trivial⟩
   | _ => cases h; exact ⟨rfl, trivial⟩
 
 instance {Θ : Contracts} (d : Demand Θ) (st : Shared) : Decidable (Enabled d st) := by

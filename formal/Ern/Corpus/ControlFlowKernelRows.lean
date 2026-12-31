@@ -125,7 +125,7 @@ theorem built_first {Θ : Contracts} {ρ : Realization Θ} {c : Nat} {st st' : S
     cases List.mem_singleton.1 this
   refine Nat.lt_of_lt_of_le hi (Nat.le_of_not_lt fun h => ?_)
   rw [List.getElem?_append_left h] at h₂
-  rcases List.mem_append.1 (show Trait.role (.spawn n) ∈ (opens st st' ++ vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.loss] from List.mem_of_getElem? h₂) with h | h
+  rcases List.mem_append.1 (show Trait.role (.spawn n) ∈ (opens st st' ++ vs.flatMap fun v => copies st'.S.P ((Demand.launch ps s vs : Demand Θ).conveyed st o) v.2.1 (st.S.P.length + v.2.2)) ++ [.loss] from List.mem_of_getElem? h₂) with h | h
   · rcases List.mem_append.1 h with h | h
     · obtain ⟨y, -, e⟩ := List.mem_map.1 h; cases e
     · obtain ⟨x, -, h⟩ := List.mem_flatMap.1 h

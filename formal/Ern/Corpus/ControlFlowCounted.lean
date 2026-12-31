@@ -183,12 +183,21 @@ def craft : Nat → Point
 
 theorem crafts_bound : ∀ k < 6, OptP (crafts[k]?) (fun d => Paths.Bound 0 d.1 (craft k).st) False ∧ (craft (k + 1)).st.S.C.length = 1 := by decide +kernel
 
+/-- No operation of the construction conveys a value that it would observe (B8.3). -/
+theorem crafts_dry {k : Nat} {d : Demand Θy} {x : Option Nat} (hd : crafts[k]? = some (d, x)) (S : SC) : d.relayed S = [] := by
+  match k with
+  | 0 | 1 | 2 | 3 | 4 | 5 => cases hd; rfl
+  | _ + 6 => cases hd
+
 /-- An operation that observes nothing has one success, that of its effect. -/
-theorem crafted {d : Demand Θy} {s s' : Shared} {o : Obs} {w : Edge × Option LVal} (hb : Paths.Blunt d ∧ (∀ a p, d ≠ .readV a p) ∧ ∀ a p sh, d ≠ .follow a p sh) (hs : Succ 0 d s o w s') : o = .none ∧ w = result s.S d .none ∧ s' = effect 0 d .none s := by
+theorem crafted {d : Demand Θy} {s s' : Shared} {o : Obs} {w : Edge × Option LVal} (hb : Paths.Blunt d ∧ (∀ a p, d ≠ .readV a p) ∧ ∀ a p sh, d ≠ .follow a p sh) (hq : d.relayed s.S = []) (hs : Succ 0 d s o w s') : o = .none ∧ w = result s.S d .none ∧ s' = effect 0 d .none s := by
   obtain ⟨hb, hr, hf⟩ := hb
   have ho : o = .none := by
     have := hs.1
-    cases d <;> first | exact this | exact hb.elim | exact absurd rfl (hr _ _) | exact absurd rfl (hf _ _ _)
+    cases d <;> first | exact this | exact hb.elim | exact absurd rfl (hr _ _) | exact absurd rfl (hf _ _ _) | (cases o with
+      | none => rfl
+      | content => exact absurd hq this.1
+      | _ => exact this.elim)
   subst ho
   refine ⟨rfl, hs.2.2.2.2.2, ?_⟩
   obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
@@ -416,7 +425,7 @@ theorem craft_step {k : Nat} (hk : k < 6) {h : Head Θy Empty} {x : Option Nat} 
     show (match crafts[k]? with | some (d, x) => _ | none => craft k) = _
     rw [hd]
   refine ⟨d, hreq, Paths.legal_bound hbd, hfree, hcov, fun o w st' _ hs => ?_⟩
-  obtain ⟨-, hw, hst⟩ := crafted hb hs
+  obtain ⟨-, hw, hst⟩ := crafted hb (crafts_dry hd _) hs
   have hst' : st' = (craft (k + 1)).st := by rw [hnext]; exact hst
   have hF' : Firm (craft (k + 1)).st := hst' ▸ hF.next hs
   refine ⟨by rw [hw]; exact hres, .inl (by rw [hst']; exact hone), has, hpay, ?_⟩
@@ -807,12 +816,12 @@ theorem counter_accepted (m : Mach) : SafeConcurrent terms (fun ρ => weaving (d
       cases h
       obtain ⟨as, l, hL, ho, has, rfl, hF⟩ := hp
       refine ⟨Paths.legal_bound boot_bound.1, fun o w st' hs => ⟨as, l, hL, ho, has, ?_, hF.next hs⟩⟩
-      obtain ⟨-, -, e⟩ := crafted (d := .bootDerive 0 [1, 2] .modify) ⟨trivial, nofun, nofun⟩ hs
+      obtain ⟨-, -, e⟩ := crafted (d := .bootDerive 0 [1, 2] .modify) ⟨trivial, nofun, nofun⟩ rfl hs
       show (⟨_, _, st'⟩ : Point) = _; rw [e]; rfl
   have hstart : ∀ b ρ L pt, (B b ρ 1).1 L pt → Legal 0 (.bootEnter program.params program.locals : Demand Θy) pt.st ∧ ∀ o w st', Succ 0 (.bootEnter program.params program.locals : Demand Θy) pt.st o w st' → (A b ρ).1 L ⟨program.entryEnv, none, st'⟩ ∧ st'.S.C.length = 1 := fun b ρ L pt hp => by
     obtain ⟨as, l, hL, ho, has, rfl, hF⟩ := hp
     refine ⟨Paths.legal_bound boot_bound.2.1, fun o w st' hs => ?_⟩
-    obtain ⟨-, -, e⟩ := crafted (d := .bootEnter [2] []) ⟨trivial, nofun, nofun⟩ hs
+    obtain ⟨-, -, e⟩ := crafted (d := .bootEnter [2] []) ⟨trivial, nofun, nofun⟩ rfl hs
     have e : st' = (craft 0).st := e
     refine ⟨⟨as, l, hL, ho, has, rfl, (plot_low (by decide)).2 ⟨?_, hF.next hs⟩⟩, by rw [e]; exact craft_alone 0⟩
     rw [e]; rfl

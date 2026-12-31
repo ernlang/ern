@@ -327,7 +327,7 @@ theorem Errand.Enlisted.raw {Φ : List Nat} {V : Content} (h : K.flat.Enlisted [
 
 /-- A legal creation can succeed (S2 C4, C5): it neither waits nor fails. -/
 theorem launch_succ {c : Nat} {ps : List Nat} {sh : UnitShape} {vs : List (Nat × Nat × Nat)} (h : Legal c (.launch ps sh vs : Demand Θf) s) : ∃ w st, Succ c (.launch ps sh vs : Demand Θf) s .none w st :=
-  ⟨_, ⟨_, _, _⟩, rfl, h.2, ((launchStep_guarded (boards s.S vs) _).2 (.ok h.1)), rfl, rfl, rfl⟩
+  ⟨_, ⟨_, _, _⟩, show Relays (Demand.relayed s.S (.launch ps sh vs : Demand Θf)) .none from List.eq_nil_iff_forall_not_mem.2 fun l hl => relayed_unfollowed hl (ordinaryF l), h.2, ((launchStep_guarded (boards s.S vs) _).2 (.ok h.1)), rfl, rfl, rfl⟩
 
 /-- The places of the new frame that receive a value, as roles of the created context (B7.5; S1 §72). -/
 def Errand.docks (K : Errand) (F : Func (Θo Φ) Empty) : List Nat := ((List.range K.sig.params.length).filter K.sig.valued).map fun i => K.q.P.length + F.place (F.home i)

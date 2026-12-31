@@ -115,7 +115,8 @@ theorem Soundly.apart (h : Soundly Γ P B σ) {a c : Nat} {q : Ctl Θ Empty} {d 
     obtain ⟨w, s, hs⟩ := h.doable hq hr he hs
     exact foreign_apart h.kernel hs h.confined hac hc ho
   cases d with
-  | write | endV | transfer | install | store | launch => exact key .none trivial rfl
+  | write | endV | install | store => exact key .none trivial rfl
+  | transfer | launch => obtain ⟨o, ho⟩ := relays_inhabited _; exact key o trivial ho
   | rmw => exact key (.val 0) trivial trivial
   | cas => exact key (.cas 0 false) trivial trivial
   | _ => exact id

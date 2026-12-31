@@ -212,7 +212,20 @@ theorem assoc_key {l v : Nat} : ∀ {ls vs : List Nat}, assoc ls vs l = some v �
     · rename_i e; exact e ▸ .head _
     · exact .tail _ (assoc_key h)
 
-theorem dry_shape : Shape st.S d.down o ↔ Shape st.S d o := by cases d <;> cases o <;> exact .rfl
+/-- Such a request transfers ordinary leaves only (B8.3): it observes no value. -/
+theorem dry_relayed (hd : d.Dry F st c) : d.relayed st.S = [] := List.eq_nil_iff_forall_not_mem.2 fun l hl => by
+  cases d with
+  | transfer a x b y => exact relayed_unfollowed hl (ordinary_iff.2 (hd l (List.mem_filter.1 hl).1).1)
+  | launch ps s vs => obtain ⟨v, hv, h⟩ := List.mem_flatMap.1 hl; exact relayed_unfollowed hl (ordinary_iff.2 (hd.1.1 v hv l (List.mem_filter.1 h).1))
+  | _ => cases hl
+
+theorem down_relayed (S : SC) : d.down.relayed S = [] := List.eq_nil_iff_forall_not_mem.2 fun l hl => relayed_unfollowed hl (ordinaryF l)
+
+theorem dry_shape (hd : d.Dry F st c) : Shape st.S d.down o ↔ Shape st.S d o := by
+  cases d with
+  | transfer a x b y => exact iff_of_eq (congrArg (Relays · o) ((down_relayed (d := (.transfer a x b y : Demand (Θo F))) st.S).trans (dry_relayed hd).symm))
+  | launch ps s vs => exact iff_of_eq (congrArg (Relays · o) ((down_relayed (d := (.launch ps s vs : Demand (Θo F))) st.S).trans (dry_relayed hd).symm))
+  | _ => cases o <;> exact .rfl
 
 theorem dry_effS (hd : d.Dry F st c) : effS st.S c d.down o = effS st.S c d o ∧ result st.S d.down o = result st.S d o := by
   cases d <;> first | exact hd.elim | exact ⟨rfl, rfl⟩ | (cases o <;> exact ⟨rfl, rfl⟩)
@@ -317,7 +330,7 @@ theorem dry_legal (hd : d.Dry F st c) (hV : Overlay F st V) (hs : StoredInv (Θo
 theorem dry_succ (hd : d.Dry F st c) (hV : Overlay F st V) (hw : ∀ a p vs, d = .write a p vs → Contract c d.down (st.over V)) (hs : Succ c d st o w st') : Succ c d.down (st.over V) o w (st'.over (effV st.S c V d.down o)) := by
   obtain ⟨hk, he, -, hS⟩ := kout_ok hs.1 hs.2.2.1
   have hk' : KPre c d.down (st.over V) := (dry_kpre hd).2 hk
-  refine ⟨dry_shape.2 hs.1, ⟨encap_of_no_entry rfl hk', ?_⟩, ?_, rfl, ?_, by rw [hs.2.2.2.2.2]; exact (dry_effS hd).2.symm⟩
+  refine ⟨(dry_shape hd).2 hs.1, ⟨encap_of_no_entry rfl hk', ?_⟩, ?_, rfl, ?_, by rw [hs.2.2.2.2.2]; exact (dry_effS hd).2.symm⟩
   · obtain ⟨-, -, h⟩ := hs.legal
     have ends : ∀ {d : Demand (Θo F)} {k : Boundary}, (∀ q, Ended st.S c d.down q → Ended st.S c d q) → EndsOK c d st k → EndsOK c d.down (st.over V) k := fun {d k} hq h q hq' he' => by
       have h : dueF ⟨c, st⟩ (partAt st q) k := h q hq' (hq q he')
@@ -356,7 +369,7 @@ theorem dry_succ (hd : d.Dry F st c) (hV : Overlay F st V) (hw : ∀ a p vs, d =
     | depend a q x => exact h
     | bootDerive | bootEnter | join | enter => trivial
     | _ => exact hd.elim
-  · have := (((kout_agrees (st := st.over V) (dry_shape.2 hs.1) ((dry_enabled (V := V) hd).2 he)).1 hk' (dry_fails hd).2) (.ok st'.S)).2
+  · have := (((kout_agrees (st := st.over V) ((dry_shape hd).2 hs.1) ((dry_enabled (V := V) hd).2 he)).1 hk' (dry_fails hd).2) (.ok st'.S)).2
     refine this ?_
     rw [hS]; exact congrArg _ (dry_effS hd).1.symm
   · show _ = effL (st.over V) d.down
@@ -439,7 +452,7 @@ theorem Sane.next (h : Sane F st) (hk : KInvCA st.S) (hs : Succ c d st o w st') 
 
 /-- An admissible observation is one of the ordinary reading (B1.4.6–8). -/
 theorem dry_adm {m : Mach} (hd : d.Dry F st c) (hV : Overlay F st V) (h : Adm m d st o) : Adm m d.down (st.over V) o := by
-  refine ⟨dry_shape.2 h.1, ?_⟩
+  refine ⟨(dry_shape hd).2 h.1, ?_⟩
   obtain ⟨-, h⟩ := h
   cases d with
   | readV a p | follow a p s =>

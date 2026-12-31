@@ -244,10 +244,9 @@ made. The result may depend on it. -/
 def IF01 (m : Mach) : Prop := ∀ c r st o o', I.Adm m c r st o → I.Adm m c r st o' →
   ((∃ w st', I.Succ c r st o w st') ↔ ∃ w st', I.Succ c r st o' w st')
 
-/-- `IF-02` (B1.1.6): every structurally admissible observation of an enabled legal request has a
-successor in the declared success relation. A request in its declared failure class has the contract
-`FailTo` and no success; the premise on `Fails` states this distinction and is vacuous for an
-interface without declared failure. -/
+/-- `IF-02` (B1.1.6): every structurally admissible observation of an enabled legal request in the class `ok`
+has a successor in the declared success relation. The class `ok` is the negation of `Fails`; the class `fail` has its
+own contract, `FailTo` (B1.2). -/
 def IF02 (m : Mach) : Prop := ∀ c r st o, I.Legal c r st → I.Enabled c r st → ¬ I.Fails c r st →
   I.Adm m c r st o → ∃ w st', I.Succ c r st o w st'
 

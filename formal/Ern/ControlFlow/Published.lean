@@ -105,7 +105,7 @@ theorem transmitted (h : Unfolding H s) {i c n : Nat} {ps : List Nat} {sh : Unit
     omega
   -- the events of the entry
   obtain ⟨L, hL⟩ : ∃ L : List Trait, ρ.events (.done c (.launch ps sh vs) o (s i) (s (i + 1))) = L.map (c, ·) ++ [(c, .role (.spawn n)), (n, .role (.start n))] :=
-    ⟨opens (s i) (s (i + 1)) ++ (vs.flatMap fun v => copies (s (i + 1)).S.P (s i).V v.2.1 ((s i).S.P.length + v.2.2)) ++ [.loss], by
+    ⟨opens (s i) (s (i + 1)) ++ (vs.flatMap fun v => copies (s (i + 1)).S.P ((Demand.launch ps sh vs : Demand Θ).conveyed (s i) o) v.2.1 ((s i).S.P.length + v.2.2)) ++ [.loss], by
       rw [hn]
       show ((_ ++ _ : List Trait) ++ [Trait.role (.spawn (s i).S.C.length)]).map (c, ·) ++ [((s i).S.C.length, Trait.role (.start (s i).S.C.length))] = _
       rw [List.map_append, List.append_assoc]; rfl⟩

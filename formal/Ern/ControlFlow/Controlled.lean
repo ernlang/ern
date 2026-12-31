@@ -58,7 +58,8 @@ theorem controller_kept {st : Shared} {c e u : Nat} {d : Demand Θ} {y : SyncEnt
         exact ⟨_, rfl, za⟩
       · rw [ite_eq_right he]; exact ⟨z, hz, za⟩
   | transfer a src a' dst =>
-    refine key (o := .none) trivial rfl (.head _) ht (fun _ => id) (fun h => hsrc _ _ _ _ rfl ?_) ?_
+    obtain ⟨o, ho⟩ := relays_inhabited (Demand.relayed st.S (.transfer a src a' dst : Demand Θ))
+    refine key (o := o) trivial ho (.head _) ht (fun _ => id) (fun h => hsrc _ _ _ _ rfl ?_) ?_
     · -- the controller is a part of the value that moves
       obtain ⟨-, hm⟩ := h
       have hleaf : isLeaf st.S.P u := ht.elim (fun h => (mem_footprint.1 h).2.1) fun h => (mem_footprint.1 h).2.1

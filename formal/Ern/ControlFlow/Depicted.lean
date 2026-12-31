@@ -255,7 +255,7 @@ theorem role_position {c : Nat} {st st' : Shared} {d : Demand Θ} {o : Obs} {k :
     · rw [List.getElem_append_left hlt, hb _ (List.getElem_mem hlt)] at h; cases h
     · simp at hk; omega
   rcases Realization.beat_role (List.getElem_mem hk) hr with ⟨-, ps, sh, vs, rfl⟩ | ⟨-, rfl⟩ | ⟨e, -, rfl⟩
-  · exact .inl (main (b := opens st st' ++ (vs.flatMap fun v => copies st'.S.P st.V v.2.1 (st.S.P.length + v.2.2)) ++ [.loss]) (x := .role (.spawn st.S.C.length)) hk (fun y hy => by
+  · exact .inl (main (b := opens st st' ++ (vs.flatMap fun v => copies st'.S.P ((Demand.launch ps sh vs : Demand Θ).conveyed st o) v.2.1 (st.S.P.length + v.2.2)) ++ [.loss]) (x := .role (.spawn st.S.C.length)) hk (fun y hy => by
       by_cases hx : y = .loss
       · rw [hx]; rfl
       replace hy := (List.mem_append.1 hy).resolve_right fun h => hx (List.mem_singleton.1 h)

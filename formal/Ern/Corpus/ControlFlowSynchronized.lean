@@ -123,7 +123,11 @@ theorem ready_goes (x : Nat × Demand (Θs pr) × Obs) (st : Shared) (h : Ready�
   have hl := h.legal
   have hsh : Shape st.S d .none := by
     obtain ⟨⟨hb, -⟩, h⟩ := h
-    cases d <;> first | exact hb.elim | exact h.elim | rfl
+    cases d with
+    | launch ps s vs => cases vs with
+      | nil => exact show Relays [] .none from rfl
+      | cons => exact h.elim
+    | _ => first | exact hb.elim | exact h.elim | rfl
   have hn : ¬ Fails c d st := by
     obtain ⟨-, h⟩ := h
     cases d <;> first | exact h.elim | exact id

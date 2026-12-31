@@ -54,6 +54,15 @@ theorem Leads.op {d : Demand Θa} {o : Obs} (hreq : request PR q = some (.core d
   obtain ⟨h₂, σ₂, q₂, hr₂, hq₂, hΦ⟩ := h σ.st.S _ _ (hr.append (.cons hs (.nil _))) (by simp [Config.next, CtlChange.apply, setAt])
   exact ⟨_, σ₂, q₂, .cons hs hr₂, hq₂, hΦ⟩
 
+/-- A transfer goes on, whatever the values that it conveys (B8.3): the control receives none of them. -/
+theorem Leads.transfers {a p r d : Nat} (hreq : request PR q = some (.core (.transfer a p r d)))
+    (h : ∀ S, Leads m (resumeDone PR q (result S (.transfer a p r d : Demand Θa) .none).1 (result S (.transfer a p r d : Demand Θa) .none).2) Φ) : Leads m q Φ := fun k σ hr hq => by
+  obtain ⟨hl, hf⟩ := (accepted_run (probe_accepted m) hr (accepted_unlaunched (probe_accepted m) (fun _ => rfl) hr)).2 q _ hq hreq
+  obtain ⟨o, ho⟩ := relays_inhabited (Demand.relayed σ.st.S (.transfer a p r d : Demand Θa))
+  have hs := step_core (m := m) (E := Ext.empty Θa) (show Demand.Stays (.transfer a p r d : Demand Θa) from trivial) hq hreq hl (show Enabled (.transfer a p r d : Demand Θa) σ.st from trivial) hf ⟨ho, trivial⟩
+  obtain ⟨h₂, σ₂, q₂, hr₂, hq₂, hΦ⟩ := h σ.st.S _ _ (hr.append (.cons hs (.nil _))) (by simp [Config.next, CtlChange.apply, setAt]; rfl)
+  exact ⟨_, σ₂, q₂, .cons hs hr₂, hq₂, hΦ⟩
+
 end
 
 theorem call_request {env : Env} {k : List (Kont Θa Empty)} {nx : Nat} {cl : Call} {t : Func Θa Empty × Entering} (h : PR.entering env cl = some t) :
@@ -128,7 +137,7 @@ theorem ends_back {q : CtlA} {I : Invocation} {v : Delivery} (hI : I.due = some 
   obtain ⟨env, pay, nx, rfl⟩ := hq
   obtain ⟨f, site, fn, ceded, env', pay', due, sent⟩ := I
   simp only at hI hs; subst hI; subst hs
-  refine .op (d := .transfer v.a v.p v.r v.d) (o := .none) rfl (fun _ => trivial) (fun _ => ⟨rfl, trivial⟩) fun S₁ => ?_
+  refine .transfers (a := v.a) (p := v.p) (r := v.r) (d := v.d) rfl fun S₁ => ?_
   refine .op (d := .exit) (o := .none) rfl (fun _ => trivial) (fun _ => ⟨rfl, trivial⟩) fun S₂ => ?_
   exact .here ⟨_, _, _, rfl⟩
 
