@@ -3,7 +3,7 @@ import Ern.ControlFlow.Realized
 /-!
 # The validity intervals of the storage in a history (B7.28–29; S2 C50, C51)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.26–29, last row of the table, and `specs/ERN_Concurrency_Model_Specification_v0.md`, C27, C50, C51.
+`specs/ERN_Control_Flow_Specification_v0.md`, B7.26–29, last row of the table, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C27, C50, C51.
 
 * `trait_usable`: an operation accesses leaves that are usable in the state where it starts, but for the constructions of a creation, in the frame that it has just made;
 * `within_life`: in the order of the history, each access comes after the birth of its leaf and before its end, the constructions being after the births of the same step, and the ends that a C7 causes before its `complete`;

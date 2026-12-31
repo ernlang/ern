@@ -4,7 +4,7 @@ import Ern.ControlFlow.Resumed
 /-!
 # The withdrawals under interference (B4.4.3, B5.5, B7.2.5, B7.7)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B4.4.3, B5.5.1–4, B7.2.5, B7.3, B7.7, and `specs/ERN_Concurrency_Model_Specification_v0.md`, C22.
+`specs/ERN_Control_Flow_Specification_v0.md`, B4.4.3, B5.5.1–4, B7.2.5, B7.3, B7.7, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C22.
 
 * `release_encapsulated`: the O3 of an authority that the current frame holds satisfies the encapsulation, whatever mutexes are registered;
 * `Launch.guarded`: the protocol of a launch up to its boundary is one of those of B5.5; `launch_withdrawn`: its reservations on every execution;

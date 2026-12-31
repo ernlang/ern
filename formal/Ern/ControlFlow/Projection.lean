@@ -4,7 +4,7 @@ import Ern.ControlFlow.Shapes
 /-!
 # The structural projection of a creation (B7.3, R2)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.3 (R2), B7.5, B7.6; `specs/ERN_Concurrency_Model_Specification_v0.md`, C4, C5; `specs/ERN_Memory_Model_Specification_v0.md`, §43, §63.
+`specs/ERN_Control_Flow_Specification_v0.md`, B7.3 (R2), B7.5, B7.6; `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C4, C5; `specs/ERN_Memory_Model_Specification_v0.1.md`, §43, §63.
 
 * `Attained`: from the roles before the creation, what the new frame will reach: the yielded authorities, those that a transferred value carries, the root authorities of the storages that it owns, then what the places that they cover hold. The modes and the suspensions are not read, no legality is asked for, and no witness is an input. It is decided;
 * `Grasped`: the same closure from a frame, read on an actual state;

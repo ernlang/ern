@@ -3,7 +3,7 @@ import Ern.ControlFlow.Contested
 /-!
 # The capability of the creator on what it moves (B7.2.2; B7.5; B7.22; S2 C5, C22.6, C43)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.2.2, B7.5 and B7.22, and `specs/ERN_Concurrency_Model_Specification_v0.md`, C5, C22.6 and C43. A creation judges each transfer in the state that the earlier ones have left. Its right there was one before the creation: a transfer moves authorities into the new frame only, and the creator has no right on it.
+`specs/ERN_Control_Flow_Specification_v0.md`, B7.2.2, B7.5 and B7.22, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C5, C22.6 and C43. A creation judges each transfer in the state that the earlier ones have left. Its right there was one before the creation: a transfer moves authorities into the new frame only, and the creator has no right on it.
 
 * `lends_holds`: before a creation, its context has the capability `Modify` on each leaf of the sources;
 * `Soundly.holds`: so each pending request has a capability, for the mode that it uses, on each existing leaf that it accesses, a creation included.

@@ -4,7 +4,7 @@ import Ern.ConcurrencyModel.SafeTrace
 /-!
 # Graphs from a chronicle of events (B7.23–25; S2 C26–C34)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.23–25, and `specs/ERN_Concurrency_Model_Specification_v0.md`, C26–C34. A chronicle gives, for each entry of a history, finite or infinite, the events that its phases produce, in their order. It does not mention the graph.
+`specs/ERN_Control_Flow_Specification_v0.md`, B7.23–25, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C26–C34. A chronicle gives, for each entry of a history, finite or infinite, the events that its phases produce, in their order. It does not mention the graph.
 
 * `Chronicle.graph`: a candidate graph on these events: `po` is the order of the events of each context, and `rf` and `mo` are data. The interleaving is in no relation;
 * `Chronicle.last`: one choice of these data, where each read takes the last modification before it;

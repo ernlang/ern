@@ -3,7 +3,7 @@ import Ern.ControlFlow.Traced
 /-!
 # Nothing else modifies the controller of a registered lock (B7.19–21; B7.28; S2 C13, C16–C18, C22.4, C48)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.19–21 and B7.28, and `specs/ERN_Concurrency_Model_Specification_v0.md`, C22.4 and C48.
+`specs/ERN_Control_Flow_Specification_v0.md`, B7.19–21 and B7.28, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C22.4 and C48.
 
 * `controller_kept`: a legal request that is no operation of a mutex writes no controller of a live lock: C22.4 accepts only a move of the whole value, that the fragment excludes, or the end of the lock, and no write ends it;
 * `Soundly.apart_control`: so two contexts have not both a pending request, one on a lock and the other one that writes its controller outside the protocol.

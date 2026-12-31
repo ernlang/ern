@@ -3,7 +3,7 @@ import Ern.ControlFlow.Likeness
 /-!
 # The locks do not move in a program of the fragment (B7.19–21; S2 C12, C13, C22.3; S1 §63)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.19–21, and `specs/ERN_Concurrency_Model_Specification_v0.md`, C12, C13 and C22.3. A mutex value can be moved as a whole, with its controller. The fragment has no move of an `Atomic` leaf, so the slot and the controller of each registered lock stay where they are, from the registration on.
+`specs/ERN_Control_Flow_Specification_v0.md`, B7.19–21, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C12, C13 and C22.3. A mutex value can be moved as a whole, with its controller. The fragment has no move of an `Atomic` leaf, so the slot and the controller of each registered lock stay where they are, from the registration on.
 
 * `sources_ordinary`: no source of a transfer of the fragment has a leaf of the classes `Atomic` or `Synchronized`;
 * `Moored`: the controller of each registered lock is of the class `Atomic`; `moored_step`: each request keeps it;

@@ -3,7 +3,7 @@ import Ern.ControlFlow.Conveyed
 /-!
 # The conditions of S2 C51 that one entry of the history gives (B8.4, point 4; S2 C22, C35–C42, C51.1, C51.2(a, b, e))
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.22–25 and B8.4, and `specs/ERN_Concurrency_Model_Specification_v0.md`, C35–C42 and C51. The conditions on the atomic events, on their orders and on their units, and those on the public steps, come from the legality of the request of each producer.
+`specs/ERN_Control_Flow_Specification_v0.md`, B7.22–25 and B8.4, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C35–C42 and C51. The conditions on the atomic events, on their orders and on their units, and those on the public steps, come from the legality of the request of each producer.
 
 * `Trait.Ruled`, `beat_ruled`: each atomic event has an order of the row of its kind;
 * `before_plain`: the private phases of an operation, before its main event, have no atomic event: so an interrupted operation has none.

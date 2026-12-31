@@ -3,7 +3,7 @@ import Ern.ControlFlow.Projected
 /-!
 # The absence of races on the graphs of an accepted program (B7.28; B8.4; S2 C30, C33, C50–C52)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.28 and B8.4, and `specs/ERN_Concurrency_Model_Specification_v0.md`, C30, C33 and C50–C52. These are statements on the graphs that correspond to the executions of the machine. They say nothing of the accesses of a target, which need their own correspondence (OB-C12, OB-C19, OB-C20).
+`specs/ERN_Control_Flow_Specification_v0.md`, B7.28 and B8.4, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C30, C33 and C50–C52. These are statements on the graphs that correspond to the executions of the machine. They say nothing of the accesses of a target, which need their own correspondence (OB-C12, OB-C19, OB-C20).
 
 * `race_free`: at the grain of the phases, no two events of an element of `Exec_type(P)` are a race: each pair in conflict has a producer on both sides, those of an O4, of an O8, of a C5, of an attempt and of an interrupted phase included. The disposition of the storage is a premise (`Realization.Lawful.apart`): two distinct leaves have no byte in common, so a pair in conflict is on one leaf, and there is no reuse to order;
 * `Pictured`: a history where each access event is the one of a step that the classification of S2 covers; `projected_race_free`: there, and only there, the premises of the conditional theorem of S2 C52 hold of the projection, and give the same conclusion. With a transfer, an O8, a creation that moves values or an attempt, `CorrQ1` fails, and this theorem does not apply.

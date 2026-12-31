@@ -3,7 +3,7 @@ import Ern.ControlFlow.Restitution
 /-!
 # The end of a context, and what waits for it (B7.9–15; B5.9; S2 C6–C8)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.9–15, B5.9, and `specs/ERN_Concurrency_Model_Specification_v0.md`, C6–C8, C16.
+`specs/ERN_Control_Flow_Specification_v0.md`, B7.9–15, B5.9, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C6–C8, C16.
 
 * `finish_effect`: what a C7 changes: the completion of its own context, and the parent of the live contexts that its frame had created directly; `concurrent_finish`: in an accepted program it is the request of an initial frame, alone;
 * `life_by_finish`: no other operation records a completion;

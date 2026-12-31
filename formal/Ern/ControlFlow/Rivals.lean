@@ -3,7 +3,7 @@ import Ern.ControlFlow.Echoes
 /-!
 # What a legal request holds, and what it excludes (B7.22; S2 C22.6, C43–C46)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.22, and `specs/ERN_Concurrency_Model_Specification_v0.md`, C22.6 and C43–C46. A legal request exercises its rights without a live `guarded`, so its context has a capability on each leaf that it reaches.
+`specs/ERN_Control_Flow_Specification_v0.md`, B7.22, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C22.6 and C43–C46. A legal request exercises its rights without a live `guarded`, so its context has a capability on each leaf that it reaches.
 
 * `Demand.Grasps`: the leaves that a request reaches, each one with the mode in which it reaches it; `grasps_cap`: the capability of its context;
 * `Rival`, `no_rival`: two capabilities that no state gives to two contexts; `Rival.grow`: a capability that does not decrease stays a rival.
