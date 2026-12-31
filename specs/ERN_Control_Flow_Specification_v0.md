@@ -1,10 +1,10 @@
 # ERN — Control Flow Specification v0
 
-**Edition v0 — December 23, 2026. Status: English candidate validated by the owner. Freeze pending.**
+**Edition v0 — Proposed freeze text, December 31, 2026. Pending owner approval. This text is not frozen.**
 
 **Higher normative authority:** ERN Charter v0. The Memory Model Specification v0.1 (S1) and the Concurrency Model Specification v0.1 (S2) govern their respective domains. S2 governs C34, C41, C53 and both of its obligation registers. This specification changes neither frozen text.
 
-**Basis of this edition.** The owner validated the complete English text of `ERN_Spec_3_Control_Flow_Specification_Candidate_v0.5.2.md` (SHA-256 `94ab19b94d4a4492e194f384f0dfca08ce10a244fc17fa36c7c16c2e55b357d9`). This edition arranges that text by subject. The validated source controls any discrepancy. The French edition is informative.
+**Basis of this edition.** The owner validated the complete English text of `ERN_Spec_3_Control_Flow_Specification_Candidate_v0.5.2.md` (SHA-256 `94ab19b94d4a4492e194f384f0dfca08ce10a244fc17fa36c7c16c2e55b357d9`). The reference reconstruction used edition v0 of December 23, 2026 (SHA-256 `5f80440fc8df680f1f9bb932b7608cc934afd7e7cc003e596c4933f313aa6f04`). The amendments in this proposed text have no effect pending the owner’s decision. The French edition is informative.
 
 ## Validation and Revision Procedure
 
@@ -22,7 +22,7 @@ This specification governs resolved operations, their evaluation and their compo
 
 **Force of the text.** B1–B8 contain the reference rules, the conditions on their use and the separate validation requirements. Rule identifiers preserve the original numbering so a particular obligation can be compared with the same clause of the v1.1 design record. The word “must” and imperative forms prescribe requirements within the stated domain. A declared choice binds all clients of that contract. A choice of representation requires correspondence. No choice of favorable execution, observation, provider or implementation can discharge a universal obligation.
 
-The identifiers B1–B8 remain stable in Parts I–VIII. Inherited conditions retain their original scope. The agreed decisions marked [D] and the rules marked [P] in the validated source bind equally. Explicit alternatives, proposed extensions, tests and open designs grant no permissions. The qualified passages distinguish modeling assumptions, outstanding obligations and evidence. A combination applies to the corresponding parts of the passage. The scopes defined by the validated source remain unchanged.
+The identifiers B1–B8 remain stable in Parts I–VIII. Inherited conditions retain their original scope. The agreed decisions marked [D] and the rules marked [P] in the validated source bind equally. Explicit alternatives, proposed extensions, tests and open designs grant no permissions. The qualified passages distinguish modeling assumptions, outstanding obligations and evidence. A combination applies to the corresponding parts of the passage. Those status conventions apply throughout this edition.
 
 The following table lists all status labels. Marks in the first column identify the corresponding passages in the validated source.
 
@@ -53,7 +53,7 @@ This convention applies to the rules and obligations within the scope defined he
 
 Establish the premises of a modeling assumption or proof formulation before relying on it. A required check remains mandatory while its general proof is open. An unresolved language extension cannot justify acceptance. Evidence applies only to its stated model and scope, including for a refutation.
 
-Descriptions of proof artifacts, alternatives, development history and examples are informative. A rule that refers to an internal obligation by identifier incorporates the stated requirement and its assigned responsibility, subject to the corrections and scope of that rule. The relevant records are B1-R01–10, B2-R01–09, B3.12.1, B4-O01–20, the obligations in B5.11–12 and B6.15–18, and the F8–F11 tasks in B7.47. Part IX collects the applicable obligations. Appendix D of the validated source preserves their context and the evidence ledgers. Where that appendix carries an identifier in several tables, the incorporated statement is the one in the table that introduces it: the D.1 table headed Duty, Receiver and Required demonstration for B1-R01–10, the responsibility ledger of §9.3 for B2-R01–09, B3.12.1 for its fifteen rows, and B4.9 for B4-O01–20. Later tables carry an obligation forward and record contributions only. Only the applicable obligations and assignments are incorporated. Historical formulations, status counts, results, witnesses and suggested extensions remain informative. A refuted conjecture does not become a requirement. An obligation grants no permission and establishes no proof.
+Descriptions of proof artifacts, alternatives, development history and examples are informative. A rule that refers to an internal obligation by identifier incorporates the stated requirement and its assigned responsibility, subject to the corrections and scope of that rule. The relevant records are B1-R01–10, B2-R01–09, B3.12.1, B4-O01–20, the obligations in B5.11–12 and B6.15, B6.17 and B6.18, and the F8–F11 tasks in B7.47. Where Part IX carries an identifier in several tables, use the statement and receiver in the introducing table. In particular use the B1-R01–10 and B2-R01–09 tables, B3.12.1 for its fifteen rows and B4.9 for B4-O01–20. Read the contributions and limits of later tables with the original obligations, subject to the express corrections in this edition. Only the applicable obligations and assignments are incorporated. Historical formulations, status counts, results, witnesses and suggested extensions remain informative. A refuted conjecture does not become a requirement. An obligation grants no permission and establishes no proof.
 
 **Open obligations and questions.** **Reference validation.** For global step 6, Part X incorporates the three validation duties and their assignment in [D.8.1](#spec3-D8). The case pairs in [C.1](#spec3-C1), the checks in D.8.2–4 and the declaration list in D.8.5 identify the scope of that work. The rules in B1–B8 govern all verdicts. The examples, reports and evidence classifications remain informative. This requirement concerns reconstruction after validation and changes no program acceptance condition.
 
@@ -91,7 +91,7 @@ A proof target in a rule states a conformance burden, never a premise that the p
 
 - [Appendix C. Examples and Counterexamples](#spec3-C)
 
-References to Appendices D and E, their tables, historical reports and the design record use the numbering of the validated source. References to D.8 also resolve in Part X. The original source preserves all qualifications, contributors, evidence, historical cross-references and procedural records.
+Part IX gives the obligations and their assignments. Part X contains D.8, including the corrected sites and the replay ledger. Historical evidence identifiers identify the cited results only. The requirements are stated here and in the governing specifications.
 
 <a id="spec3-B1"></a>
 
@@ -119,7 +119,9 @@ A local control step changes only the acting control. An operation step may chan
 
 A control-local value must be admissible under its type contract and carry no hidden resource. It need not be copyable. A passive designation records identity, projection and any evidence needed for its later use. The actual authority remains in `S_C` with the actual holder. Keep resource-bearing contents in an authorized place. Completion without a value creates no result binding. Distinguish logical contents, usability, intrinsic validity of a value of type τ, initialization of its leaves, and contextual validity of each use.
 
-The reference content representation assigns `V` to usable, initialized ordinary leaves outside the Atomic and Synchronized observation classes. Represent passive data even where the place holds an active authority. The corresponding active resource is governed by the machine. No encoding, read or residual bit pattern reactivates an authority. In the B1 fragment `StoredInv` requires `VInvO`, `StoredRepr`, `StoredUnique` and `HolderInit`. Establish the representation of every held authority, its uniqueness and its initialization relation. Removing an authority may leave passive contents. Neither O3 nor a subsequent matching bit pattern authorizes exercise of the former right. A representation outside this fragment must account for the same resources and observations. No general type-level exclusion of authority-bearing leaves follows from the fragment.
+**Requirement.** When a program receives a designation of a fresh context (C4 or C5) or dynamic pinning obligation (O15), the identity is opaque within its sort. Subject to the applicable type, resource and operation contracts, a program may retain or pass the designation, use it where that identity is required and test equality within the same sort. It may not inspect the allocation number or order, convert the identity to a number or synthesize an identity from its representation. The designation alone confers no authority, copying permission or synchronization. The type and its duties belong to Specification 4.
+
+The reference content representation assigns `V` to usable, initialized ordinary leaves outside the Atomic and Synchronized observation classes. Represent passive data even where the place holds an active authority. The corresponding active resource is governed by the machine. No encoding, read or residual bit pattern reactivates an authority. In the B1 fragment `StoredInv` requires `VInvO`, `StoredRepr`, `StoredUnique` and `HolderInit`. For every active authority held by a place as a stored value, establish its representation, uniqueness and initialization relation. Removing an authority may leave passive contents. Neither O3 nor a subsequent matching bit pattern authorizes exercise of the former right. A representation outside this fragment must account for the same resources and observations. No general type-level exclusion of authority-bearing leaves follows from the fragment.
 
 Distinguish kernel preconditions, safe-interface requirements and realization obligations. Apply the full safe interface including C22, C35–42, controller restrictions and the applicable `ProviderMeta` contract. Kernel success does not waive an interface condition. A safe client may rely on a separately established implementation contract, including that of an unsafe abstraction, within its actual domain. Validate that contract at the providing boundary. Unchecked code does not add a safe inference rule.
 
@@ -128,7 +130,7 @@ Distinguish kernel preconditions, safe-interface requirements and realization ob
 | Law | Requirement |
 |---|---|
 | IF-01 | Classification of a formed request is independent of its observation. A conditional result may depend on the observation. |
-| IF-02 | For every structurally admissible observation of an enabled legal request, its declared success relation has a successor. |
+| IF-02 | For every structurally admissible observation of an enabled legal request in class `ok`, the declared success relation has a successor. Class `fail` has its own outcome contract under B1.2. |
 | IF-03 | Neither frame exit nor context termination has class `fail`, even at the realization boundary. |
 | IF-04 | A new context identity is globally fresh. |
 | IF-05 | The observation domain required for success is inhabited. Use a singleton for a nonobserving operation when appropriate. |
@@ -217,9 +219,11 @@ Fresh-name transport must be bijective on corresponding identities by sort with 
 
 **Inherited conditions and requirements.** Start with S1 §47 and C1–3. Frame 0 is the sole base in the initial live context. Construct the declared acyclic statics, their actual root holders, modes and initialization states. Do not add a frame right to a root held by a place. No dynamic allocation, undeclared authority, implicit anchor or preconstructed reference arena or mutex. Establish the initial invariants and sources under the actual static, library and host contracts. Only the initial context has boot control. A host value or designation needs its declared representation, validity, transmission and provenance evidence.
 
-The boot control prepares inputs, derives and yields lawful rights, enters declared user code in a child frame by O6, receives its result under B4 and records completion. User code, including evaluated module initializers, does not execute in frame 0. No user entry name is prescribed. A declared initial content must have an initial source. Later initialization is a real evaluation and requires publication before use. An initial graph field is not a later construction write. No implicit global constructor or static cleanup. Module ordering and external activities require the contracts of Specs 9 and 11.
+The boot control prepares inputs, derives and yields lawful rights, enters declared user code in a child frame by O6, receives its result under B4 and records completion. User code, including evaluated module initializers, does not execute in frame 0. No user entry name is prescribed. Every static leaf that is `Init` at the start has a declared initial content valid for its type and an explicit source. The initial ordinary contents supply `V`. On an Atomic unit, represent the initial modification in `mo` and account for its value under C31 and C34. A non-atomic initialization remains non-atomic. For Synchronized content, account for the admissible initial origin under B1.4.6–8 without introducing non-Atomic `rf`. Distinguish the source at the start from every subsequent fixing effect. Later initialization is a real evaluation and requires publication before use. An initial graph field is not a later construction write. No implicit global constructor or static cleanup. Module ordering and external activities require the contracts of Specs 9 and 11.
 
-**Requirements and modeling assumptions.** After the ordinary entry epilogue the base resumes. It never exits. In the closed fragment establish `EndedCoherent` on reachable configurations and use
+**Modeling assumption.** In a closed reference representation the initial context can produce a finite ordered sequence of non-atomic initial writes before subsequent program events, outside the public steps. A Synchronized initial content can instead have a covered logical origin. Establish the provenance and the required order for the representation used. A logical value alone implies no physical access.
+
+**Requirements and modeling assumptions.** After the ordinary entry epilogue the base resumes. It never exits. In the closed fragment establish `EndedCoherent` (Appendix A, P36) on reachable configurations and use
 
 ~~~text
 NormalTerminal(σ) ⇔ BootCompleted(σ) ∧ ∀ c ≠ c_init, ¬Live(σ,c).
@@ -417,7 +421,7 @@ where `T` is the declared type/obligation contract, `Γ` denotes established fac
 
 B2 identifies at least: implicit end of use (including early O12), scope/evaluation exit and O13 (all value-ending parts and transitive owned contents affected), invocation/context exit via O7/C6/C7, replacement of live content, and iteration re-entry/reuse. A failed operation does not discharge an obligation merely by failing. On ordinary paths a live mandatory-termination obligation must follow a legal transfer or be discharged by a verified termination contract, rather than disappear by implicit lifetime ending. A `move self` call can hand responsibility onward; consuming a binding is not by itself discharging the obligation. A verified `end self` may discharge it as its contract establishes; no inferred automatic call to a terminator. A returned/owned value may survive its original activation through a legal transfer; its obligation survives with it.
 
-Design Note 001 §2.3, T3/T4 and F04/F06/F11 identify the gap: the kernel may accept implicit release of an authority whose external use continues. The safe-language acceptance layer must exclude such abandonment under the eventual type contract. F06/F11 are not newly proven counterexamples here. Ordinary writes, replacement and structural transfers must distinguish changing content without abandonment from ending/replacing an obligated value; Spec 4 defines that distinction, composition/encapsulation and the admissible generic constraints. B3 must check all affected paths, including partially initialized values. B4/B6 verify contracts for transfer through calls and captured values. B5/B7 govern recoverable and abnormal exits; B1-D01's global trap does not run cleanup or manufacture successful obligation discharge. No new leak-freedom, universal join or deadlock-freedom guarantee is introduced. C18's legal abandoned grant and C8's repeatable completion observation remain inherited semantics, not silently converted into type-level consuming operations.
+The kernel may accept implicit release of an authority whose external use continues. The safe-language acceptance layer must exclude such abandonment under the eventual type contract. The earlier examples F06 and F11 are informative. Ordinary writes, replacement and structural transfers must distinguish changing content without abandonment from ending/replacing an obligated value; Spec 4 defines that distinction, composition/encapsulation and the admissible generic constraints. B3 must check all affected paths, including partially initialized values. B4/B6 verify contracts for transfer through calls and captured values. B5/B7 govern recoverable and abnormal exits; B1-D01's global trap does not run cleanup or manufacture successful obligation discharge. No new leak-freedom, universal join or deadlock-freedom guarantee is introduced. C18's legal abandoned grant and C8's repeatable completion observation remain inherited semantics, not silently converted into type-level consuming operations.
 
 **Evidence.** E46/A182–A186 model an independent `TermContract` (`obl`, `ends`) and `EndOK`. `termInterface` reclassifies a successful underlying request that violates `EndOK` as `reject`; A183 holds by construction, not by a type or path-analysis proof. The carrier witness treats active held carrier authorities as obligations. `carrierEnds` uses actual ending effects for O12/O13; for O7 it includes every previously usable place that loses usability with `F.tail`, including transitively owned storage, not merely directly named locals. The witness is not the final `EndAdmissible` or an instantiation of Spec 4. The already stated broader replacement/partial-value boundaries remain required.
 
@@ -493,7 +497,7 @@ TransferTarget = {
 }
 ```
 
-A label, if provided, may resolve to an enclosing loop for `break`/`continue`; its syntax and exact naming rules remain for Spec 12. The structural domain is a loop body lexically enclosing the transfer site; the loop's own condition/progression is not automatically a valid self-target. Transfers within such evaluations may target an outer enclosing body when legal. This rule avoids ambiguous restart of an incomplete loop protocol. The ordinary transfer forms are:
+A label, if provided, may resolve to an enclosing loop for `break`/`continue`; its syntax and exact naming rules remain for Spec 12. The structural domain is a loop body lexically enclosing the transfer site; a transfer in a loop's own condition or progression cannot target that loop. Transfers within such evaluations may target an outer enclosing body when legal. This rule avoids ambiguous restart of an incomplete loop protocol. The ordinary transfer forms are:
 
 | Form | Target | Structural exit | Resume |
 |---|---|---|---|
@@ -508,7 +512,7 @@ A return inside a called function belongs to that function. It is not a return f
 
 For a result-producing transfer, evaluate and prepare the contracted result before the exited scopes' ordinary deferred actions run. This preserves B1-P23 and the common proposal P-B2-07. Preparation includes the actual effects of any required move/transfer; a deferred action may not use a consumed source simply because it was in scope when registered. Preparing a result is not a promise that underlying data or permissions are immutable during cleanup. The prepared representation and all dependencies necessary for the result must survive each intervening operation under the destination contract.
 
-A local payload in `q_c` is limited by B1-P10. A storage-bearing result is kept in a valid destination; an escaping passive designation cannot prolong the storage it designates. For block/conditional/loop expressions, each normally completing path must establish the same declared result contract; `break` can supply a result to a value-producing loop, `continue` cannot supply a loop result. If a loop can end on a false test, that path also needs a legal result where one is required. No fabricated result for a path transferring elsewhere. The exact syntax of block/loop result expressions is provisional; Design Note 002 already uses value-producing `if` and `match`.
+A local payload in `q_c` is limited by B1-P10. A storage-bearing result is kept in a valid destination; an escaping passive designation cannot prolong the storage it designates. For block/conditional/loop expressions, each normally completing path must establish the same declared result contract; `break` can supply a result to a value-producing loop, `continue` cannot supply a loop result. If a loop can end on a false test, that path also needs a legal result where one is required. No fabricated result for a path transferring elsewhere. The exact syntax of block/loop result expressions is provisional, including examples of value-producing `if` and `match`.
 
 **Requirement.** For an invocation, prepare P in frame storage before closure and use B4.6 for transfer to D and exit. B5.1–6 govern errors, partial preparations and action outcomes. The caller destination must survive the exit plan. Neither elision nor construction in D removes the abstract transfer required by S1 §45. Prove any physical elision by correspondence. Explicit move notation for named noncopyable returns or assignments remains open.
 
@@ -526,7 +530,7 @@ DeferredAction = {
 }
 ```
 
-The default interpretation follows Design Note 002 §6: the delayed body is evaluated when selected for execution; it takes its access rights at that point. It refers to the lexically resolved bindings, not a new name lookup at exit. Registration does not by itself read, copy, move, derive or freeze a value. Example: with a reassignable `x`, `x = 1; defer print(x); x = 2` observes the later value if the eventual read is legal. A delayed reference does not itself hold a right; B3 must keep the actual values/rights valid or prove the relevant later derivation legal at the action's use.
+Under the default interpretation the delayed body is evaluated when selected for execution; it takes its access rights at that point. It refers to the lexically resolved bindings, not a new name lookup at exit. Registration does not by itself read, copy, move, derive or freeze a value. Example: with a reassignable `x`, `x = 1; defer print(x); x = 2` observes the later value if the eventual read is legal. A delayed reference does not itself hold a right; B3 must keep the actual values/rights valid or prove the relevant later derivation legal at the action's use.
 
 The design also retains the initial proposal's explicit immediate preparation as an abstract capability: an explicitly evaluated argument/capture is evaluated at registration, in P23 order, and its result is held in an admissible local representation or legal destination with sufficient duration. It is not the default behavior of `defer`, does not select capture syntax, and does not settle general closure capture (B6). No authority or owned resource may live unaccounted for in Q. If preparation fails partway, there is no registration for that action but partial content and previous effects still need legal treatment. The prepared destinations normally belong to the owning activation (or a legal longer-lived destination); their lifetimes are not the short registration expression alone. They require legal treatment even on exit paths that do not execute the delayed body.
 
@@ -541,7 +545,7 @@ A single registration order is used for both `defer` and `errdefer`. For an ordi
 
 **Requirement.** The applicable reason is stable once selected under B5. Preserve every completed, skipped, pending and running status. B1-D01 preempts the remaining ordinary continuation and actions, including during a deferred body. Waiting preserves the cursor. Divergence supplies no completion. Selection removes demands of skipped bodies under B5.6.1 independently of the cursor.
 
-Example (Design Note 002 §6, conditional on the eventual error and type contracts):
+Example (conditional on the eventual error and type contracts)
 
 ```text
 let logo = try Texture::load(mut gpu, "logo.ktx");
@@ -632,7 +636,7 @@ ScopeClosed(α, before, after, plan) :=
 
 **Open obligations and questions.** A162 refutes general acyclicity of holding relations; A163 refutes the sufficiency of H1–H4 for a legal closing sequence. `ScopeClosed` is still the desired success postcondition, not a false claim that every kernel-reachable state admits closing. H20 remains an open composition obligation, without the refuted lemma. R03 exports path legality to B3; no hidden `Ready`/`ScopeClosed` filter removes rejected executions.
 
-`Quiescent(p)` is a candidate predicate for a reusable **usable** place: all leaves `Uninit`, no active authority over its leaves outside its root, no blocking dependency on its root or retained authorities, no pin, no live owned storage or retained active authority inconsistent with reuse. The explored `Quiescent` E39 additionally specifies usability; all leaves `Uninit`; no active derived authority covering a leaf; no usable place anchored in `D` to an authority satisfying `IsRootOf` for the place or held within it; no dynamic/static pin on leaves; no usable transitively owned storage; no active authority held within it. `QuiescentStrong` additionally excludes active descendants of its roots irrespective of footprint. These are candidate predicates with exact explored signatures, not adopted language judgments. A160(a) establishes `QuiescentStrong` for each new place under `WF3`, `I3`, `PinsExisting` and `hstat`: **no static `K.Pinned` on any newly created index** (`s.P.length ≤ l < s.P.length + ls.length`), not just new leaves. F3 confirms that the stronger premise excludes a case with only a composite root statically pinned in which all tested predicates still hold. Its necessity on non-leaves is not proved; the weaker leaf-only generalization remains open. A160(b) gives `Quiescent` after successful O12 under `WF3`, `I1` and a root (origin-free) grounding of `Modify`; A160(c) refutes restoration of `QuiescentStrong` by O12 with an empty descendant. General preservation/restoration and relation to `LogicalFreshness` remain obligations. It is not a predicate of an already dead O13 root. An initialized provider need not be `Quiescent`. O12 through an exercisable derivative has its exact origin-chain exception and need not establish this stronger predicate. Even O12 through a root need not rule out every empty-footprint descendant if its actual preconditions do not do so. State facts and proper release of authorities must be proved; no global idempotence claim. `LogicalFreshness` in Design Note 001 §2.2 is distinct (non-`Init`, no held active authority; `Moved` can qualify for arena issuance). An implication under a common domain is a candidate, not an identification or strengthening of that note. Quiescence does not establish physical deallocation.
+`Quiescent(p)` is a candidate predicate for a reusable **usable** place: all leaves `Uninit`, no active authority over its leaves outside its root, no blocking dependency on its root or retained authorities, no pin, no live owned storage or retained active authority inconsistent with reuse. The explored `Quiescent` E39 additionally specifies usability; all leaves `Uninit`; no active derived authority covering a leaf; no usable place anchored in `D` to an authority satisfying `IsRootOf` for the place or held within it; no dynamic/static pin on leaves; no usable transitively owned storage; no active authority held within it. `QuiescentStrong` additionally excludes active descendants of its roots irrespective of footprint. These are candidate predicates with exact explored signatures, not adopted language judgments. A160(a) establishes `QuiescentStrong` for each new place under `WF3`, `I3`, `PinsExisting` and `hstat`: **no static `K.Pinned` on any newly created index** (`s.P.length ≤ l < s.P.length + ls.length`), not just new leaves. F3 confirms that the stronger premise excludes a case with only a composite root statically pinned in which all tested predicates still hold. Its necessity on non-leaves is not proved; the weaker leaf-only generalization remains open. A160(b) gives `Quiescent` after successful O12 under `WF3`, `I1` and a root (origin-free) grounding of `Modify`; A160(c) refutes restoration of `QuiescentStrong` by O12 with an empty descendant. General preservation/restoration and relation to `LogicalFreshness` remain obligations. It is not a predicate of an already dead O13 root. An initialized provider need not be `Quiescent`. O12 through an exercisable derivative has its exact origin-chain exception and need not establish this stronger predicate. Even O12 through a root need not rule out every empty-footprint descendant if its actual preconditions do not do so. State facts and proper release of authorities must be proved; no global idempotence claim. `LogicalFreshness(p)` means that no leaf in the footprint of `p` is `Init` and no active authority is held in `p` or its parts. A `Moved` leaf can qualify for arena issuance. An implication on a common domain would leave the two predicates distinct. Quiescence does not establish physical deallocation.
 
 ### B2.8.4. Concurrent guarantee: `depend` (Requirements, assumptions and obligations)
 
@@ -696,7 +700,7 @@ Proposed `ControlFrameCoherence`: active `q_c` frames correspond to live context
 
 # III. Path-Sensitive Validity and End of Use
 
-DS-B3-1/2 determine a single plan. **Open obligations and questions.** The complete realization of the static judgment and its soundness remain obligations, including all fifteen lines of B3.12.1 (Appendix D). Preserve the legality of each prefix independently of the existence of another legal schedule.
+DS-B3-1/2 determine a single plan. **Open obligations and questions.** The complete realization of the static judgment and its soundness remain obligations, including all fifteen lines of B3.12.1 (Part IX). Preserve the legality of each prefix independently of the existence of another legal schedule.
 
 **Requirement.** **DS-B3-1 — Designated plan and explicit control.** 
 
@@ -853,7 +857,7 @@ An assignment whose declaration denotes an ordinary preserving write does not ac
 
 ### B3.3.3. Reuse and quiescence
 
-**Evidence and outstanding obligations.** Consume B2-H17, A150 and A160 exactly. `Quiescent` is a candidate predicate on a usable place, not on a dead O13 root. `QuiescentStrong` additionally accounts for empty-footprint descendants. `LogicalFreshness` of Note 001 §2.2 is distinct (including its conditions on non-Init and absence of held active authority). `Moved` does not become `Uninit` merely because an abstraction may reissue it.
+**Evidence and outstanding obligations.** Consume B2-H17, A150 and A160 exactly. `Quiescent` is a candidate predicate on a usable place, not on a dead O13 root. `QuiescentStrong` additionally accounts for empty-footprint descendants. `LogicalFreshness` (B2.8.3) remains distinct. `Moved` does not become `Uninit` merely because an abstraction may reissue it.
 
 - A150: effect idempotence; not unconditional repeat legality. The reported conditional `endUse_repeat_of_right` requires `WF3 s`, `I1 s'`, `HasRight s' .modify p` as well as its operation premises.
 
@@ -904,7 +908,7 @@ Compute `Flow0` on the base graph, before individual ends are inserted. This is 
 
 A `store` is a use of the authority installed and of its target witness; a `transfer` uses its source/destination witnesses and the actual content/resources transported. The latter are not ended at the source's last lexical reference, because the role follows the content. Explicit ending requests are uses of their operands until that request; their declared ending effects cut their roles afterwards. Their placement is unchanged. For explicit/structural joint effects, the set of members is derived from the declared ownership/holder/shape relation; unknown membership cannot be used to suppress an otherwise required end. Remote holder and opaque resources are described by declared interface effects, not guessed from local syntax.
 
-For branch-specific definitions, keep incoming role bindings and their declared correspondences distinct until a common binding/route is available. If an edge carries a role only possibly present and the plan needs to perform an individual end on that edge, it must already have a control distinction or common guaranteed binding that designates the operation. In the initial discipline, an otherwise unresolved conditional end is a formation error. No implicit runtime drop flag, probe for an active authority, or hidden dynamic repair is introduced. This is a conservative limit to be exercised with positive twins. Pure control flow may retain different roles when no common designation is needed.
+For branch-specific definitions, keep incoming role bindings and their declared correspondences distinct until a common binding/route is available. If an edge carries a role only possibly present and the plan needs to perform an individual end on that edge, it must already have a control distinction or common guaranteed binding that designates the operation. In the initial discipline, an otherwise unresolved conditional end is a formation error. No implicit runtime drop flag, probe for an active authority, or hidden dynamic repair is introduced. This is a conservative limit to be exercised with positive twins. Pure control flow may retain different roles when no common designation is needed. When several names are guaranteed on all the relevant incoming paths to designate the same role by an equivalent exercise route for the same end, use the first such name in declared order. This choice changes neither the request nor its rank. It cannot resolve a difference of role or an incompatible route.
 
 ### B3.5.3. Ordinary demands and support demands
 
@@ -964,6 +968,8 @@ Normalize each base edge into a sequence with explicit pre/post boundaries for i
 
    An O4 that moves a unit carries its open occurrence to the corresponding destination position, where the destination-side template applies (step 2): for the unit so carried the O4 opens no occurrence, and no end of it is placed at the source. For each unit that is not itself moved, decide by structural containment of the source and destination positions, before any occurrence is updated. An intersection of footprints is not containment. If the unit contains the destination and not the source, whether it strictly encloses the destination or corresponds to no source unit, the O4 is an establishing operation, and the transported value becomes one of its constituents (step 4). If the unit contains the source and not the destination, the O4 is a demand (S1 §63.3 requires the source leaves to be Init); the moved constituent leaves the unit and no longer contributes to its frontier; the occurrence of the unit stays open while something its end would end remains in the unit, and otherwise closes without an individual end. Such a closure is an occurrence-flow effect only: it is not O12, does not change `Moved` into `Uninit`, and does not discharge any surviving obligation. If the unit contains both, the O4 is a single demand of that unit: the constituent moves from the source position to the destination position inside it, the occurrence of the unit stays open with its creation rank, and the constituent keeps contributing to its frontier. Storage owned at the container level is not moved by a field transfer (S1 §63) and does not change the class of the unit. **Requirement.** If the unit at the exactly corresponding destination position already has an open occurrence when the O4 is requested, the role map is ambiguous and formation fails under step 5. For example (HC-04), take two single-leaf units with individual ends, an initialized source and a fresh destination. Of the establishing operations above, only O5 can open the destination occurrence while leaving the leaf uninitialized. If that occurrence is still required when O4 carries the source occurrence to it, formation fails. If the contract permits, attaching the dependency to the source before the transfer or to the destination after it avoids this collision.
 
+   An occurrence still open on a backedge remains open under the role correspondence into the next iteration. If the flow would require two simultaneous instances of a role where the mapping must be unique, formation fails under step 5. A further demand of the same open unit does not by itself create a second instance. No end is inserted merely because an iteration finishes.
+
    This rule concerns the individual value end only, not the storage's identity or its structural closing or termination obligations. Duties carried by an uninitialized or empty place remain subject to `EndAdmissible` and the actual structural operations. The rule introduces no legality-directed insertion and replaces no declared explicit end. **Open obligations and questions.** The adequacy of this occurrence mapping, including zero-size content, replacement and reuse, remains to be established in the reference reconstruction.
 
 2. For each transition from a required segment (including a definition and a use in the just-completed node) to an edge where the role is not required in the future, designate its eligible end at that edge's earliest post-action insertion boundary. A role live before a branch because one successor requires it, but not live along another successor, ends on the latter edge. A transferred role uses the destination-side template, unless the interface consumes it out of the local end discipline. This rule uses the full support-closed demand sets.
@@ -992,7 +998,7 @@ At one insertion boundary, use a directed precedence graph on the actual pending
 
 These edges come from the declared resource roles/effects and templates, not by testing the kernel for legal permutations. Compute them conservatively from may-dependencies within the cohort. Do not add a self-edge for a dependency removed by a single indivisible O12/O7/O13; such a joint effect is checked against its actual preconditions. For an original explicit or structural operation following an inserted cohort, its relative position is fixed by the base plan, not a competing candidate. The rule does not imply that every prerequisite of an operation can be expressed by these edges; the forward check remains necessary (effective rights, external descendants, pinning and surviving anchors among others).
 
-Among currently unconstrained requests choose the greatest canonical creation rank. For an ordinary role use the ordinal of its creation site in P23 structural elaboration. Break ties by result position and then structural projection. For roles of different activations use their canonical structural interface or activation slots. Slots are not an extra tie after projection. In straight-line code this selects the newest otherwise unrelated creation first. A transfer carries the creation rank of the transported role while changing its end template.
+Among currently unconstrained requests choose the greatest canonical creation rank. For an ordinary role use the ordinal of its creation site in P23 structural elaboration. At equal creation ranks select the greatest result position and then the greatest structural projection in the canonical structural order of the elaboration. For roles of different activations use their canonical structural interface or activation slots. Slots are not an extra tie after projection. In straight-line code this selects the newest otherwise unrelated creation first. A transfer carries the creation rank of the transported role while changing its end template.
 
 Where distinct incoming identities are represented by one explicit common interface position under B3.2, the common role has the rank of that position after the join. Stop using predecessor creation ranks to break ties there. The common position belongs to the structural order fixed before forward verification. A passage of the same role without a merge does not renumber it. A later actual merge applies this rule even to transported roles. Create no authority at the join. Preserve separate slots or justified summaries for simultaneous instances. Neither iteration count nor runtime identity breaks a tie.
 
@@ -1002,7 +1008,7 @@ Where distinct incoming identities are represented by one explicit common interf
 
 ### B3.5.7. Explicit control, limits and diagnostics
 
-Explicit source control is obtained through the admissible operations, transfer/consumption, scoped execution, declared termination protocols and deferred actions. A legal `transfer` can change the holder-entry route and thereby remove a dependency on an old handle. Its source expression and invocation contract remain B4/Spec 4 work. No new source `end` or `release` syntax is specified; Note 002's `end self` remains its limited terminator notation, not a generic new statement. If a concrete source case cannot be expressed with the existing constructions, report it as an interface design question rather than silently adding syntax or letting the compiler choose a different plan.
+Explicit source control is obtained through the admissible operations, transfer/consumption, scoped execution, declared termination protocols and deferred actions. A legal `transfer` can change the holder-entry route and thereby remove a dependency on an old handle. Its source expression and invocation contract remain B4/Spec 4 work. No new source `end` or `release` syntax is specified; `end self` remains limited to its use as terminator notation. If a concrete source case cannot be expressed with the existing constructions, report it as an interface design question rather than silently adding syntax or letting the compiler choose a different plan.
 
 Diagnostics distinguish ambiguous designation, unsupported role multiplicity, unschedulable individual ends, unavailable witness, missing Init/content fact, pin or surviving anchor, failure of a declared termination duty, and provider/capacity obligation. A diagnostic may point to a preceding `store` or end that caused loss of a route, without turning its suggested source rewrite into compiler repair. The first failing request in source order is not a semantic placement input.
 
@@ -1010,7 +1016,7 @@ Diagnostics distinguish ambiguous designation, unsupported role multiplicity, un
 
 ### B3.5.8. Placement results and refinement
 
-**Evidence.** A162/A163, `cy`, the twins and the new witness statements show that legal placement matters, even with no automatic destructor. They do not prove that the selected discipline is complete or that all construction-only states are closable. §B3.10 (Appendix D) exercises the rule on all seven scenarios using fixed contracts and rederives the candidate schedules; the delivered designation reproduces the nineteen O3-oriented annex plans, but C03/C04 show that the full end-class and activation rules are not realized by the exploratory functions. See §B3.11 (Appendix D).
+**Evidence.** A162/A163, `cy`, the twins and the new witness statements show that legal placement matters, even with no automatic destructor. They do not prove that the selected discipline is complete or that all construction-only states are closable. The exploratory study exercises the rule on all seven scenarios using fixed contracts and rederives the candidate schedules; the delivered designation reproduces the nineteen O3-oriented annex plans, but C03/C04 show that the full end-class and activation rules are not realized by the exploratory functions.
 
 **Inherited obligations.** CF-T50 and F3 remain intact. Even a release without an `acc` or `validity` event can change exercise, future legality, dependencies or allowed outcomes. O12 without owned death can change content validity and Init. A legal early end does not imply its physical realization may be freely moved. A pure authority marker may be erased only under C29 and the required correspondence/ordering obligations. Alternative placements require proof preserving the behavior and legality of the designated semantic plan, including actual validity/access/lifecycle/handoff events and observable content. The absence of one event class is not a general equivalence lemma.
 
@@ -1079,7 +1085,7 @@ A local scope created on each iteration has fresh semantic identities; its requi
 
 ### B3.6.6. Acceptability and scope of determinability
 
-The static judgment requires all local formation/route obligations, every reachable request's readiness and effect/content obligations, all contract/closing duties on their applicable edges, and independent interface guarantees needed for allowed rely. In the finite local fragment the above rules are intended to give a deterministic conservative calculation with a fixed vocabulary and queries. A conforming implementation must preserve that result. The general shape/contract/summary interface, exact local transfer/query instantiation and proof of finite-domain adequacy are open obligations of B3 and its receiving blocks, not evidence that the whole-language judgment is already decidable. No arbitrary SMT timeout or compiler-dependent proof search may define acceptance. Complexity is discussed after the formal targets (§B3.11 (Appendix D)).
+The static judgment requires all local formation/route obligations, every reachable request's readiness and effect/content obligations, all contract/closing duties on their applicable edges, and independent interface guarantees needed for allowed rely. In the finite local fragment the above rules are intended to give a deterministic conservative calculation with a fixed vocabulary and queries. A conforming implementation must preserve that result. The general shape/contract/summary interface, exact local transfer/query instantiation and proof of finite-domain adequacy are open obligations of B3 and its receiving blocks, not evidence that the whole-language judgment is already decidable. No arbitrary SMT timeout or compiler-dependent proof search may define acceptance.
 
 ## B3.7. Exits, deferred uses, mandatory termination and provider
 
@@ -1195,7 +1201,7 @@ The caller establishes the public conditions for the actual roles and represente
 
 Designate the callable, then evaluate the receiver, if present, and the written arguments in textual order. Named association never permutes subevaluations. Each expression performs its own reads, conversions, transfers and nested calls at its position. Predesignating a destination acquires no implicit `Modify`. The operand modes below are design names. They do not fix surface syntax.
 
-**Inherited conditions and requirements.** **Relation to Design Note 002.** For ordinary calls, DS-B4-2 supersedes the provisional order in §3 of the note, “Value arguments first, in argument order, then accesses.” Section 18 assigns this question to Spec 3. The order falls outside the owner decisions in §16.1. The note itself and the S2 C5 reference transition for `spawn` remain unchanged.
+**Inherited conditions and requirements.** For ordinary calls, DS-B4-2 supersedes the provisional order “Value arguments first, in argument order, then accesses.” The S2 C5 reference transition for `spawn` remains unchanged.
 
 **Inherited conditions and requirements.** **Ergonomic trade-off under rule 5 (§1).** Both orders allow `list.push(list.len())` under the usual contracts. The note gives that example. Applying its provisional order to a nested call that produces a value would let `v.pop()` run before the outer access in `v.push(v.pop())`. Likewise, in `f(i, bump(mut i))` with a read parameter, `f` could see the updated `i`. In B4 the earlier reservation blocks the nested ordinary `Modify` on overlapping leaves. To request the updated state, the programmer can compute the mutating argument in a preceding statement. B4 accepts this extra step to keep subevaluations in textual order independently of parameter modes (P23) and to protect the earlier access from that ordinary mutation. A permitted copy captures the earlier value. The same rule rejects `f(mut x, x.part)` when `x.part` goes to a read parameter: its reservation is the yielded authority and overlaps the `Modify` right taken on `x`. With a permitted `CopyValue`, the copy is read at its position and leaves no reservation, so this conflict does not arise. With `MoveValue` the conflict remains, since the replacement protocol takes a `Modify` right on `x.part` as well. The default mode of an unmarked parameter of primitive type is left to Spec 4 (implicit copy). Shared and external effects retain the limits in B4.4.4.
 
@@ -1235,7 +1241,7 @@ Before the boundary, the only temporary **argument authorities of this outer res
 
 ### B4.4.4. Stability, support and examples
 
-**Inherited conditions and requirements.** An active reservation bars incompatible ordinary modifications on its covered leaves. It supplies no general snapshot of distinct owned storage, shared mutation or declared external effects. For example, an independently exercisable right may reach owned storage even while its owner is reserved. A permitted O11 can change initialization under its own contract. P08 requires the same logical designation, route, exercise, effective modes, anchors and all other preconditions at use, justified directly or by a stability proof. Never reevaluate an index implicitly or retarget reused bytes.
+**Inherited conditions and requirements.** An active reservation bars incompatible ordinary modifications on its covered leaves. It supplies no general snapshot of distinct owned storage, shared mutation or declared external effects. For example, an independently exercisable right may reach owned storage even while its owner is reserved. A permitted O11 can change the content or initialization of a covered leaf under the O11 contract. P08 requires the same logical designation, route, exercise, effective modes, anchors and all other preconditions at use, justified directly or by a stability proof. Never reevaluate an index implicitly or retarget reused bytes.
 
 **Requirement.** In `Flow0`, demand each reservation through its yield, protocol O3 or selected interrupted-edge handling. Include required routes and anchors in `Support`. Prove every end. Releasing a reservation cannot force a later acquisition to succeed if a nested call left another observer alive.
 
@@ -1301,7 +1307,7 @@ For a result, the caller provides a suitable destination `D` and the fresh deriv
 
 3. On a delivering edge, establish and execute the final O4 from `P` to `D`. Check B4.5.2 and `HXfer` in the B1 fragment. Only actually transported obligations leave with the value.
 
-4. The next local protocol step is O7/C6. No local user action, cleanup or separate O3 intervenes. Other contexts can step between delivery and exit.
+4. The next local protocol step is O7/C6. No local user action, cleanup or separate O3 intervenes. Other contexts can step between delivery and exit. Check the applicable preconditions of O7/C6 at that point, including S1 §73.4 (B8.2.2).
 
 5. After legal exit, apply the outcome's role correspondences. Resume the caller with the promised result and surviving obligations.
 
@@ -1359,7 +1365,7 @@ Follow the current holder recursively with a finite unique designation. A moved 
 
 ### B4.7.2. Dependency bounds
 
-**Inherited conditions and requirements.** S1 §79 permits a result dependent on a caller resource while forbidding artificial extension of a local origin. Each outcome's bound must cover actual dependencies of results, receivers, other accessible `Modify` places, owned contents and surviving contexts. Distinguish origins, direct and indirect leaves, holding, ownership, explicit anchors and duties. Alternative sources in a bound create neither simultaneous authorities nor fictitious O5 requests. The notation `in` remains provisional. Defaulting, typing and expression of bounds remain with the receiving specifications.
+**Inherited conditions and requirements.** S1 §79 permits a result dependent on a caller resource while forbidding artificial extension of a local origin. Each outcome's bound must cover actual dependencies of results, receivers, other accessible `Modify` places, owned contents and surviving contexts. Distinguish origins, direct and indirect leaves, holding, ownership, explicit anchors and termination duties (B2.3.2). Alternative sources in a bound create neither simultaneous authorities nor fictitious O5 requests. The notation `in` remains provisional. Defaulting, typing and expression of bounds remain with the receiving specifications.
 
 **Inherited.** For O5 check exercisable `Modify` on the usable receiver, an active valid anchor representing a real dependency, preservation of existing anchors, and transitive obligations. The effective anchor's frame must be that of the receiver or an ancestor. The source holder's age alone cannot decide O5.3. A summary cannot circumvent O5.3, O8.4 or O4.7.
 
@@ -1398,7 +1404,7 @@ Check the ordinary call against its declared interface. Compile-time evaluation,
 
 # V. Errors, Cleanup and Abnormal Termination
 
-**Inherited.** B1-D01. A2 is a framing assumption about automatic type destructors. This specification uses explicit operations and registered actions. It establishes no general leak-freedom requirement or frozen ban on future design work. **Open obligations and questions.** Prefix completeness, actions under interference, effect correspondence and B5.11–12 (Appendix D).
+**Inherited.** B1-D01. A2 is a framing assumption about automatic type destructors. This specification uses explicit operations and registered actions. It establishes no general leak-freedom requirement or frozen ban on future design work. **Open obligations and questions.** Prefix completeness, actions under interference, effect correspondence and B5.11–12 (Part IX).
 
 ### B5.0.2. Decision index
 
@@ -1417,15 +1423,15 @@ Check the ordinary call against its declared interface. Compile-time evaluation,
 
 A2 is retained for B5. No automatic type destructor, implicit rollback, recovery from `reject` or implicit multi-frame unwinding is introduced. D15 leaves the closed explorations intact. B3 soundness, B4 modularity and result isolation remain open.
 
-### B5.0.3. Relation to Design Note 002
+### B5.0.3. Error domains and cleanup
 
-**Inherited conditions and requirements.** DS-B5-3 answers the first question of §17.8 of the note: when the error domains differ, `try` requires one declared direct injection and is otherwise ill-formed. B5 defines no `catch` form and no fallback form, so that part of §17.8 stays open. The preference of B5.2.2 for an attribute keeps `from` withdrawn, as §16.1 item 10 and §16.3 record. DS-B5-7 and B1-D01 answer §17.9: a registered `defer` runs under both closure reasons, and no action is implied after a global `trap`, on divergence or at a cut. This narrows the last sentence of §6, which asks Spec 3 to guarantee `defer` on every exit, abnormal ones included: B5.9.3 implies no `unlock` or `join` after a `trap`. The rule of §6 that `errdefer` runs only on an error exit is retained, with `Error` as the reason selected by a return of the outer error alternative. T2 adds no discard form to the notation. Section 18 assigns these questions to Spec 3. They fall outside the owner decisions in §16.1. The note itself remains unchanged.
+**Inherited conditions and requirements.** Under DS-B5-3, when the error domains differ, `try` requires one declared direct injection and is otherwise ill-formed. B5 defines no `catch` form and no fallback form. These questions remain open. The preference of B5.2.2 for an attribute keeps `from` withdrawn. Under DS-B5-7 and B1-D01 a registered `defer` runs under both closure reasons. No action is implied after a global `trap`, on divergence or at a cut. In particular B5.9.3 implies no `unlock` or `join` after a `trap`. A registered `errdefer` runs only on an error exit, with `Error` as the reason selected by a return of the outer error alternative. T2 adds no discard form to the notation.
 
 ## B5.1. DS-B5-1 · Single recoverable result channel
 
 ### B5.1.1. Result and completion
 
-An ordinary fallible invocation declares an outer discriminated result with success and error alternatives. Its interface specifies discrimination, projections, construction, surviving effects, resources and dependencies per alternative, including the effects of nonreturning prefixes where applicable. An error payload can own storage or hold authorities. An ordinary call returning an error delivers a value under B4.6 and S1 §45. The caller observes `normal(result)` after legal exit. Neither a handler lookup nor a hidden caller exit follows from delivery.
+An ordinary fallible invocation declares an outer discriminated result with success and error alternatives. Its interface specifies discrimination, projections, construction, surviving effects, resources and dependencies per alternative, including the effects of nonreturning prefixes where applicable. An error payload can own storage or hold authorities. An ordinary call returning an error delivers a value under B4.6 and S1 §45. The caller observes `normal(result)` after legal exit. Neither a handler lookup nor a hidden caller exit follows from delivery. A discriminant outside the declared alternatives selects none and cannot denote success. Establish its exclusion for a valid result on the typed machine from the result type contract. This creates no additional outcome.
 
 **Inherited.** Keep B1.2's distinction between the requested operation, its outcome, the completion of a computation and the behavior of an execution. A local propagation is a `transfer` to the current invocation's epilogue. A closure reason is control information. It adds no kernel outcome or independent completion. Passive control data cannot own a right (B1-P10).
 
@@ -1600,7 +1606,7 @@ let file = try File::create(path);
 try file.close();
 ```
 
-Assume `discard` legally ends the still-available file and `close` consumes it. The block ends the registration before `close`. Without this block, a failed consuming close selects an action on a moved source. This extra block is an accepted ergonomic cost under Design Note 002 §1 rule 5. No implicit disarming of `errdefer`.
+Assume `discard` legally ends the still-available file and `close` consumes it. The block ends the registration before `close`. Without this block, a failed consuming close selects an action on a moved source. This extra block is an accepted ergonomic cost. No implicit disarming of `errdefer`.
 
 ### B5.6.4. T1 and A2
 
@@ -1683,7 +1689,7 @@ Internal normal termination does not imply external quiescence. `NoActiveDynamic
 
 # VI. Callable Values and Captures
 
-DS-B6-1–10. **Open obligations and questions.** Representation, eligibility, repeated invocation, actual restoration, B6.15–18 and the general termination property. Retain the six independent landing conclusions in B2.8.3 and B6.17.5 (Appendix D).
+DS-B6-1–10. **Open obligations and questions.** Representation, eligibility, repeated invocation, actual restoration, B6.15, B6.17–18 and the general termination property. Retain the six independent landing conclusions in B2.8.3 and B6.17.5 (Part IX).
 
 ### B6.0.2. Decision index
 
@@ -1702,7 +1708,7 @@ DS-B6-1–10. **Open obligations and questions.** Representation, eligibility, r
 
 ### B6.0.3. Relationship to the design notes
 
-**Inherited obligations.** Design Note 002 §4 and §16.1 items 2–3 motivate the same pointer fields and literal initializers as in a named aggregate (`*T`, `*mut T`, `&x`, `&mut x`). B6 supplies the semantic treatment of a stored authority. It leaves the dependency notation of Design Note 001 §8 question 9 open, including a receiver retaining an argument. It preserves the withdrawal in Note 002 §16.3, the distinction concerning `body_of` in §16.1 item 9, and the open work of §§17–18, including §17 item 6. No notation for `spawn`, callable interfaces or retention is frozen. A body available for metaprogramming cannot stand in for public evidence required at a separate boundary.
+**Inherited obligations.** The pointer fields and literal initializers follow the named aggregate examples (`*T`, `*mut T`, `&x`, `&mut x`). B6 supplies the semantic treatment of a stored authority. Dependency notation remains open, including a receiver retaining an argument. No notation for `spawn`, callable interfaces or retention is frozen. A body available for metaprogramming through `body_of` cannot stand in for public evidence required at a separate boundary.
 
 ## Callable values and capture determination
 
@@ -1751,7 +1757,7 @@ An occurrence of `items[next()]` in the body causes no implicit creation-time ca
 
 ### B6.2.4. Syntax
 
-**Inherited obligations.** `|x|` remains withdrawn under Design Note 002 §16.3. All examples below are semantic sketches. Closure expressions, capture lists and retention constraints await a surface specification.
+**Inherited obligations.** `|x|` remains withdrawn. All examples below are semantic sketches. Closure expressions, capture lists and retention constraints await a surface specification.
 
 ## Environment construction, movement and end
 
@@ -1963,7 +1969,7 @@ Abandoning a duty-bearing closure at scope exit fails. A legal transfer to anoth
 
 ## Escape, results and cleanup
 
-**Applicable decisions.** DS-B6-8 and the B5 composition part of DS-B6-10. **Open dependencies.** O7, B4-O10–12, B5.10 (Appendix D), B2 landing, result isolation and concurrency.
+**Applicable decisions.** DS-B6-8 and the B5 composition part of DS-B6-10. **Open dependencies.** O7, B4-O10–12, the B5.11/F1 composition target and B5.11/F2 carry-over, B2 landing, result isolation and concurrency.
 
 ## B6.9. Escape
 
@@ -2411,9 +2417,9 @@ Generate ordered typed events from their producing phases and chosen realization
 
 **Inherited conditions and requirements.** Keep three obligations distinct. `HandoffOrdered` requires `hb(r(e1,e2,l),e2)` for each exclusive C44 pair, even when the loss occurs at the first access step. `SyncOrdered` names the separate requirement to establish actual synchronization order for nonexclusive conflicting non-atomic accesses on Synchronized storage under C51.2(d). `LifetimeOrdered` places accesses between the applicable validity boundaries, with program or declared intra-step order locally and `hb` across contexts. It includes the constraints on reuse for a distinct identity. Neither validity onset nor a loss of rights alone publishes the constructed bytes.
 
-**Requirement.** Under C44 consider different-context conflicting ranges on the same logical leaf with at least one non-atomic access. Compare the earlier context’s capability at the access step with the mode used for the later access. Apply the distinct `Confined` criterion. Identify the end of the C45 incompatible period and prove `hb(r,e2)` under C46. L1 gives locality and state L2 gives exclusion. Establish existence, location and order of the actual loss marker separately. Nonexclusive synchronized conflicts require `SyncOrdered`. Cover effects on `V` through `EffectHandoff`, eligible fixing steps, `VSource` and obligations generated by `PC`. Include O8, `issue` and construction without equating their effects to a write label. Establish value, right and event correspondence separately.
+**Requirement.** Under C44 consider different-context conflicting ranges on the same logical leaf with at least one non-atomic access. Compare the earlier context’s capability at the access step with the mode used for the later access. Apply the distinct `Confined` criterion. Identify the end of the C45 incompatible period and prove `hb(r,e2)` under C46. L1 gives locality and state L2 gives exclusion. Establish existence, location and order of the actual loss marker separately. Nonexclusive synchronized conflicts require `SyncOrdered`. Cover effects on `V` through `EffectHandoff`, eligible fixing steps, `VSource` and generated protocol obligations checked under `PC` (Appendix A, P36). Include O8, `issue` and construction without equating their effects to a write label. Establish value, right and event correspondence separately.
 
-**Evidence and outstanding obligations.** The four diagnostics from `B7W1.cross_context_runs_are_encapsulated_traces` and the B7-T85 delegate have generated negative instances in B7.48 (Appendix D). A hand-supplied graph alone would not demonstrate generation. Separate kernel diagnostics from generated events of admitted plans. Establish C51 on the entire image of admitted programs before applying C52 under its premises. Preserve C53 projection boundaries. Encapsulation and simultaneous exclusion leave OB-C24 open.
+**Evidence and outstanding obligations.** The four diagnostics from `B7W1.cross_context_runs_are_encapsulated_traces` and the B7-T85 delegate have generated negative instances in the exploratory evidence. A hand-supplied graph alone would not demonstrate generation. Separate kernel diagnostics from generated events of admitted plans. Establish C51 on the entire image of admitted programs before applying C52 under its premises. Preserve C53 projection boundaries. Encapsulation and simultaneous exclusion leave OB-C24 open.
 
 ## Ancestry and movement
 
@@ -2586,7 +2592,7 @@ In `f(move x, closure(move y), try g())` a nested construction may already have 
 
 **Requirements and evidence.** Apply P4 separately to each attachment. In the two-withdrawal kernel contrast an attachment to 5 blocks the first withdrawal. An attachment to 4 allows the withdrawal of 5 and blocks the next one. Without them both withdrawals succeed. If the only basis for the foreign attachment is a guessed private identity, P4 rejects that request earlier. Do not extrapolate to every attachment in the same configuration. In B, root 4 and witness 7 need separate analysis. In C the accessible stored provider 5 can be used as an anchor in the tested case without blocking withdrawal of 8.
 
-| B7.49 (Appendix D) case | Discriminant under the combined discipline |
+| Application case | Discriminant under the combined discipline |
 |---|---|
 | E | A chain through whole holders can remain structurally available while a descendant prevents effective access. The isolated plan succeeds. Exercise alone would miss this possible anchor. |
 | F | The third party reads, writes and records `depend 3 4` before giving up access. Final anchor order already fails in the admission projection despite R1-M. Merely deleting a required O5 is no lawful twin. |
@@ -2617,7 +2623,9 @@ In `f(move x, closure(move y), try g())` a nested construction may already have 
 
 **Requirement.** A legal wait or failed attempt can include reads, queue accesses or metadata effects without public progress. Attribute these to real attempts in the requesting context’s live interval. A recoverable pre-commit failure has no published child. Preserve its earlier actions, withdrawals and compensations. A global trap after a construction write and before publication retains the write and the actual validity events. It invents no child start or ordinary cleanup. On the success counterpart establish construction-before-publication and the order to every required remote access. The production record gives no local cancellation point inside the indivisible public action.
 
-**Inherited obligations.** OB-C09 requires S3’s by-value protocol and refinement, including failures and abnormal prefixes. OB-C14 concerns S2 preservation of the four-phase reference transition. OB-C24 requires trace soundness for admitted programs under the actual type and safe-library contracts. Keep all three obligations separate. OB-C19 and OB-C20 require the corresponding marker and physical coverage arguments. Establish `ValidityCorr`, `CtlAtomic` and the B1 correspondence conditions Q1–Q4 separately from the framing questions with the same labels.
+**Requirement.** For O4 and the transfer phases of C5, relate each value conveyed to its source content and the corresponding destination effect. Account for each actual read and write at its producing phase, including accesses absent from a public step classification. On an Atomic unit account for each read component by `rf` and each modification in `mo`, even under exclusive ordinary access. For Synchronized contents justify the value by an eligible source under B1.4.6–8. Account for any observation determining `V′`. A transfer alone requires neither a physical copy nor a separate observation in the private control. Preserve the correspondence for logical effects without a classified write, including O8.
+
+**Inherited obligations.** Under OB-C09 this specification owes refinement of the by-value creation protocol of B7.3–8 to C5, including success, pre-commit refusals, cancellation, cleanup, interrupted prefixes and abnormal termination. B7.14–15 specifies conditions for interruptible waiting without supplying a general interruptible wait. Any additional passing convention or interruptible wait requires its own declared protocol and justification from the specification or realization introducing it. These assignments leave the S2 obligation in force. OB-C14 concerns S2 preservation of the four-phase reference transition. OB-C24 requires trace soundness for admitted programs under the actual type and safe-library contracts. Keep all three obligations separate. OB-C19 and OB-C20 require the corresponding marker and physical coverage arguments. Establish `ValidityCorr`, `CtlAtomic` and the B1 correspondence conditions Q1–Q4 separately from the framing questions with the same labels.
 
 **Evidence and outstanding obligations.** In `ungated_transfer` at step 6 the read 10 precedes loss 12 and construction write 11 precedes publication 13, with child write 15. The explored `stepAcc` is empty for that C5. Its projection retains a single representative per step apart from separately handled markers. `corrQ1_fails_on_ungated` rules out `CorrQ1` for all access data **at that fixed projection**. `corrQ4_gen` does not repair it. A more general impossibility result would have to exclude reassignment to other steps. Require genuine provenance for each such assignment. In R7-04, a purported read 5 after `complete` 4 passes weak checks. Contrast an actual attempt during the requester’s lifetime. `Corresponds` and `StepOrders` alone establish no full value correspondence.
 
@@ -2633,7 +2641,7 @@ SafeAccepted(Γ,P) ∧ EstablishedContracts(Θ,Γ,P)
    ∧ (∀ (t,G,ρ) ∈ Exec_type(P), SafeConcurrentTrace(public(t),G,ρ))
 ~~~
 
-Here `LocalObligations` abbreviates the prefix-specific formation, preservation and next-demand claims below. `public(t)` denotes the inherited history with the producing correspondence retained for event obligations. The formula abbreviates a proof target and does not add a predicate to acceptance. Prove coverage of actual executions separately. Include every activation, typed observation, permitted branch, wait, schedule, interruption, nonreturning behavior and relevant prefix. Establish reachability or non-vacuity of each claimed distinguishing case.
+Here `LocalObligations` abbreviates the prefix-specific formation, preservation and next-demand claims below. `public(t)` denotes the inherited history with the producing correspondence retained for event obligations. Apply C51 to the events of that history. A successful transition can have several events (C26). Preserve each relevant access, its unit where applicable, its order and its producer. A projection to one representative per step requires a separate adequacy argument on its stated domain. The formula abbreviates a proof target and does not add a predicate to acceptance. Prove coverage of actual executions separately. Include every activation, typed observation, permitted branch, wait, schedule, interruption, nonreturning behavior and relevant prefix. Establish reachability or non-vacuity of each claimed distinguishing case.
 
 **Requirements and modeling assumptions.** **Independence of rights.** No access right, termination fact, target validity or authority transfer may be inferred solely from an observed value. A tag can select a branch carrying independently justified resources. A grant or actual transfer can establish rights through its checked effect. `done` can end polling without establishing C7 or all obligations of C8. The local proof must work for all admitted typed observations without invoking future content coherence. Any contract that requires that coherence to justify these rights reopens the dependency argument.
 
@@ -2645,7 +2653,7 @@ Here `LocalObligations` abbreviates the prefix-specific formation, preservation 
 
 4. **EventSafe for all of `Exec_type`.** Derive C51.1 by encapsulation and C22.6. For C51.2 establish (a) the graph conditions with the independent realization burden, (b) legal atomics, (c) the Confined capacity bound and handoff, (d) ordering of Synchronized non-atomic conflicts by the applicable handoff or a verified protocol, (e) every additional O11 requirement and (f) the required handoff, lifetime, lifecycle and lock-order conditions. Preserve `HandoffOrdered`, `SyncOrdered` and `LifetimeOrdered` as distinct obligations. Exclusion follows from the machine. Order follows from justified graph edges linked to actual producers. No restriction to `Exec_val`, `R` or premise of `VCoherent`.
 
-5. **VCoherent after C51.** Prove the relation of ordinary content to the actual fixing history under the exact correspondence and continuity premises, including `VEffectCorr`, `EffectHandoff`, `ValidityOnce`, `OrdAt` and coverage of fixing steps. Discharge `NoUncoveredAt`, `ObservedEffectsCovered` and the obligations generated by `PC`. Include O8, `issue` and constructions. Do not equate every logical effect with a physical write. Prove `ValidityOnce.ends` from the machine and freshness. A fragmentary restriction on `birth` cannot replace the construction, publication and use proof.
+5. **VCoherent after C51.** Prove the relation of ordinary content to the actual fixing history under the exact correspondence and continuity premises, including `VEffectCorr`, `EffectHandoff`, `ValidityOnce`, `OrdAt` and coverage of fixing steps. Discharge `NoUncoveredAt`, `ObservedEffectsCovered` and the protocol obligations checked under `PC` (Appendix A, P36). Include O8, `issue` and constructions. Do not equate every logical effect with a physical write. Prove `ValidityOnce.ends` from the machine and freshness. A fragmentary restriction on `birth` cannot replace the construction, publication and use proof.
 
 6. **Realize and first danger.** For every defined concrete behavior construct its representation in `Exec_val`. For each candidate prefix up to a first danger, including within encapsulated unsafe code, preserve the raw image or establish its impossibility independently. In particular prove that abstracting an observed result retains the relevant events. Do not suppress a racy prefix or an incoherent realization for want of a matching admissible graph. Use C52 for DRF only with its full C51, graph and physical correspondence premises. Establish the separate spatial, temporal, initialization, type and race guarantees at their actual operations.
 
@@ -2676,11 +2684,15 @@ For `writeShared` under the additional concurrent contract prove `ok_concurrent 
 
 **Open obligations and questions.** Keep arena administration distinct from an ordinary borrow dependency. A handle used for tensor dispatch supplies neither access nor `MetaRight`. Assignment or return spelling for named noncopyable values, capture notation, `in`, injection-attribute syntax and placement, unreachable-filter diagnostics and possible fallback or `catch` forms remain open at the relevant S3/4/6 and Spec 12 boundaries. The reference rules require resolved effects and support explicit matching. EX-22 remains a decision for the owner if adoption is sought. It is not a universal linear-type rule. No hidden runtime recycling, automatic destructor, unconditional fairness, progress, leak freedom, deadlock freedom or stack bound is inferred. Any GAI argument remains conditional on equal authorized observations and the other nondeterminism being fixed.
 
+**Evidence.** The reference reconstruction at `39cd9b39a2de01adaeb1ef5afabe37a7af8ab580` concerns the December 23 text. Its local result concerns accepted programs of the modeled machine under the stated premises. The concurrent result uses `EventSafe` on `Fragment` under established contracts. The inherited single-representative projection additionally uses `Single`. Coverage of the C51 obligations and of initial sources must be checked independently of these names. In particular the cited model lacks the initial value source for a static Atomic read with no other modification.
+
+**Evidence and outstanding obligations.** The event proof restricts fresh identities and operations of created contexts, including nested creation, pinning, storage of authorities, lock registration and pointer-field reads. It also restricts storage of authorities and lock registration after creation, the locations and transport of Atomic and Synchronized leaves, and the Synchronized protocols covered by its exclusion contract. Numeric exposure of fresh identities in the model limits its renaming argument. These proof restrictions do not reject programs. Acceptance with calls or creation is derived. The computed judgment does not decide those cases. `Realize`, physical correspondence including prefixes before danger and the application of C52 under its full premises remain separate obligations.
+
 <a id="spec3-D"></a>
 
 # IX. Conformance Obligations
 
-The following requirements and assignments apply as specified in the rules. Where a table omits evidence or a status column, the validated source retains the full record under the same identifiers. Instructions to establish, prove or reconstruct a property impose a burden on the indicated receiver. Statements describing the scope of existing evidence remain informative. No proof status determines a program verdict.
+The following requirements and assignments apply as specified in the rules. Where a table omits evidence or a status column, the validated source retains the full record under the same identifiers. Instructions to establish, prove or reconstruct a property impose a burden on the indicated receiver. Statements describing the scope of existing evidence remain informative. No proof status determines a program verdict. A short label such as A1, B1 or C1 is local to its table. Cite it with the section and, where needed, the table, as in B5.11/A1. Preserve hyphens in identifiers.
 
 ## B1-R01–10. Execution and correspondence
 
@@ -2693,7 +2705,7 @@ The following requirements and assignments apply as specified in the rules. Wher
 | B1-R05 | B5 | Outcomes, deferred actions, realization failures and legal cleanup under B1-D01. Cover attempts and effects. |
 | B1-R06 | B7 | Rely and guarantee for V and registers including issue. Separate availability, validity and exact value. O11 under Observe and Confined exclusivity. Stability, compat and ends relative to independent invariants. Derive guarantees by family. |
 | B1-R07 | B7 | Spawn including by value, terminate, join, C5, publication, ordered handoff and return, cancellation and EndedCoherent. StoredInv under spawnVal. Construction–publication–use in place of birth. Exercise accepted movement and V reads under all relevant schedules. |
-| B1-R08 | B7 | Derive EffectHandoff and SyncOrdered from checked contracts, connect PC to obligations, include O8, issue and unclassified logical effects and construction. Handle own marker without circularity. Synchronized fixing history and eligibility after return to Init. No non-Atomic rf. Concurrent and creation NoUncoveredAt and ObservedEffectsCovered. |
+| B1-R08 | B7 | Derive EffectHandoff and SyncOrdered from checked contracts, connect `PC` to generated protocol obligations, include O8, issue and unclassified logical effects and construction. Handle own marker without circularity. Synchronized fixing history and eligibility after return to Init. No non-Atomic rf. Concurrent and creation NoUncoveredAt and ObservedEffectsCovered. |
 | B1-R09 | B8 | Compose LocalPres, H3-Cover, GraphCover, EventSafe, VCoherent with accepted V movement. Generic NoUncoveredAt, prefixes, checks, inhabitation, IdsBound and EndedCoherent. Transport A111 to typed instance and discharge P26 refinement and alpha duties where used. No completeness, universal progress or Realize inference. |
 | B1-R10 | B8 and realization in Specs 4, 8, 10, 11, 13 by contract | Access, content, identity, storage history, graph-only and multi-events, intra-step phases, initial values, observations and physical order under C27–29, C50, OB-C19/20/22/27. Separate ValidityCorr, EffectHandoff, coverage, CtlAtomic and Q1–Q4. Realize including prefixes before danger. No invented event or removal of dangerous paths. |
 
@@ -2705,13 +2717,13 @@ The following requirements and assignments apply as specified in the rules. Wher
 | B2-R02 | B3, B4, B8 and realization | Use exact `ProviderOK`/`Hyg` and static O14 conditions; A165(b) requires isolated slots, A180 proves a static place-count capacity fragment, É-3 leaves `H-dealloc` on allocated identities. Establish installation, shape/part adequacy, physical capacity and truthful allocation/deallocation; no hidden parameter or dynamic stack discipline inferred from `K`. |
 | B2-R03 | B3 | Path legality of the termination/release plan under the semantic discipline to be chosen in B3 (§9.2), including O3/O12/O13/O7, reset for reuse, earlier placement, actual uses and actions, partial paths, binding identity and `EndAdmissible`; integrate B1-R02/R03 without narrowing execution domains. A162/A163 refute local sufficiency; no blanket per-local O12 or acyclicity assumption. Acceptance criterion open. |
 | B2-R04 | B4 | Invocation/result preparation and final transfer; argument evaluation and access timing consistent with P23, protection under §45/O6/O7; implicit parameters, constants, declared result dependencies (`in`), as applicable. Preserve B1-R04. |
-| B2-R05 | B5 | Issue classification, `try`/error composition, `errdefer` and changing classification during cleanup, partial captures/results, abnormal exits and pre-entry realization exhaustion, OB-C09. Respect B1-D01 and B1-R05. |
+| B2-R05 | B5 | Issue classification, `try`/error composition, `errdefer` and a failure during cleanup that does not change the closure reason (B5.6.2), partial captures/results, abnormal exits and pre-entry realization exhaustion, OB-C09. Respect B1-D01 and B1-R05. |
 | B2-R06 | B6 | General callable/capture contracts, binding and resource escape, modular transfer of obligations, OB-C07; deferred action body interface does not settle closure types. |
 | B2-R07 | B7 | Verify `depend` guarantee and rely with the result-frame test of É-1; reformulate A189 under justified invariant/exercise conditions, address `Avail`/`Touches` limits and all remaining operations and inventory corrections (§B2.8.4). Actual `hb`, concurrent provider effects, cancellation and C6/C7 completion. Preserve B1-R06–R08, C22 and C51. |
 | B2-R08 | Spec 4 (and Specs 5/9/10 as needed) | Instantiate `EndAdmissible`, type-level implicit-end permission, propagation/partial values/zero-size/generic constraints/terminator verification/encapsulation; actual value-ending effects including transitive deaths under O7, not the carrier example as a type rule; pattern binding/copy/move contracts; container recycling and safe library interfaces. |
 | B2-R09 | B8 and realization Specs 8/10/11/13 | Composition with B1-R09/R10, C27–C29/C50/C51, EX-17/19; missing `ScopeClosed`/A179 postconditions and independent event/acceptance composition, physical provider/stack realization, identity/validity/event correspondence and `ObsBeh` refinement, including failures and address observations. |
 
-B1-R01–R10 keep their original owners and complete wording in B1 v1.1. B2 does not replace them with this ledger. EX-01–EX-24 and CF-T01–CF-T61 remain intact. B1's proposed EX-25/26 remain candidates, not adopted by this document. The automatic-storage realization and provider obligations specialize EX-17/19 and B1-R10; termination and pattern/type contracts specialize EX-20 and related library/type obligations. If the unique permanent registry needs a new entry or extension, prepare it at the authorized integration step under A4/A6/A10; no competing registry or new permanent identifier is created here. Spec 3 retains its own soundness obligations even when a contract is supplied by another spec.
+B1-R01–R10 retain the owners and requirements of the B1-R01–10 table above. B2 does not replace them with this ledger. EX-01–EX-24 and CF-T01–CF-T61 remain intact. B1's proposed EX-25/26 remain candidates, not adopted by this document. The automatic-storage realization and provider obligations specialize EX-17/19 and B1-R10; termination and pattern/type contracts specialize EX-20 and related library/type obligations. If the unique permanent registry needs a new entry or extension, prepare it at the authorized integration step under A4/A6/A10; no competing registry or new permanent identifier is created here. Spec 3 retains its own soundness obligations even when a contract is supplied by another spec.
 
 ## B3.12.1. Reference reconstruction obligations and receivers
 
@@ -2920,8 +2932,8 @@ B1-R01–R10 keep their original owners and complete wording in B1 v1.1. B2 does
 | E1 | B5.7, A689–692. Abstract admission, explicit failures, installation phases and tail structure. Physical guard and diagnostic paths remain with realization. |
 | E2 | B5.8, A693–697. Observed cancellation and an abstract creation machine. B7 retains OB-C09, C4/C5, publication, races and event order. |
 | E3 | B5.9, A698–703. Base frame, local and static pins, attestation and entry status. B7 and Spec 9 retain live children and global termination. The host supplies external quiescence. |
-| F1 | B5.10.1. A618 and A625 settle the withdrawal subproblem. No Lean theorem establishes the requested conditional composition. B8 retains the target with the B6 and B7 interfaces. |
-| F2 | B5.10.2–3. The inherited rows stand. B5.12 corrects the attribution of the examples and records missing contrasts. |
+| F1 | **Assumptions and outstanding obligations.** For every raw prefix of independently constructed `D(P)`, derive absence of `PendingReject` for requested closure operations from plan coverage, operand and witness adequacy, effect transport, body simulation on prefixes and outcomes, and independent interference stability. At any reached landing derive `StorageEnded`, `NoInvalidSurvivor`, `TerminationObligationsSatisfied`, `DeferredActionsResolved`, `BindingsClosed` and `ContinuationReady`. Their conjunction supplies `ScopeClosed`. Separately justify O7/C6 or C7 and event order. Do not select only executions already known to close or assume a successful epilogue. No liveness conclusion. This is the closure component of B8.4, with the B6 and B7 interfaces. **Evidence.** A618 and A625 settle the withdrawal subproblem only. They do not prove this conditional composition. |
+| F2 | Preserve the fifteen rows of B3.12.1 through B4.12, all twenty B4.9 rows and the B4.10–11 limits with their original premises and receivers (B5.12.3–4). **Modeling assumptions.** The witness index states expected distinctions only. Each negative requires a reachable positive contrast at the discriminating point. Keep raw kernel, formation, protocol, contract and realization verdicts distinct. B5.12 corrects the attribution of the examples and records missing contrasts. |
 
 ### B5.11.3. What the withdrawal proof uses
 
@@ -3070,7 +3082,7 @@ B1-R01–R10 keep their original owners and complete wording in B1 v1.1. B2 does
 
 ### B6.17.1. B1 and B2
 
-**Inherited obligations.** Incorporate B1-R01–R10 and B2-R01–R09 from v1.1 in full, including their original statuses, hypotheses, receivers and limits. Retain P03–15, P23–26 and P31–38. Keep the requested next step distinct from the behavior, including a cut prefix, waiting or divergence. Preserve `PendingReject`, designation versus content and exercise, `PreExec_0`, `Exec_0`, `D(P)`, `Exec_type` and `Exec_val`. A list of successful transitions alone cannot delimit the domain. Do not remove rejected or diverging paths by assuming success.
+**Inherited obligations.** Retain all B1-R01–R10 and B2-R01–R09 obligations from the introducing tables of Part IX with their original hypotheses, receivers and limits. Historical statuses remain informative. Retain P03–15, P23–26 and P31–38. Keep the requested next step distinct from the behavior, including a cut prefix, waiting or divergence. Preserve `PendingReject`, designation versus content and exercise, `PreExec_0`, `Exec_0`, `D(P)`, `Exec_type` and `Exec_val`. A list of successful transitions alone cannot delimit the domain. Do not remove rejected or diverging paths by assuming success.
 
 **Inherited obligations.** Keep `FrameStorage`, `ScopeStorage` and `EvaluationStorage`, actual creation, fresh activations and occurrences, active suffixes, selected actions, partial entry and disposition of the parts created. `ScopeClosed` must follow from the effective operations. Retain `ProviderOK`, `Hyg`, isolation, capacity and restitution. Keep the original conditions and counterexamples A117, A120–A124 and A145–A147 and the limits of A179, A180 and A193. A767–A769 and A821 do not generally connect the machines.
 
@@ -3085,11 +3097,11 @@ B1-R01–R10 keep their original owners and complete wording in B1 v1.1. B2 does
 | B1-R05 | B5 | Compose outcomes, deferred actions, realization failures and lawful cleanup. Preserve B1-D01 and cover attempts and effects. |
 | B1-R06 | B7 | Guarantee and rely for V and registers including issue. Separate availability, validity and exact value. Cover O11 under Observe and Confined exclusivity. Relativize stability, compat and ends to an independent invariant. Prove guarantees by family. |
 | B1-R07 | B7 | Spawn including by value, terminate, join, C5, publication, ordered transmission and restitution, cancellation and EndedCoherent. Preserve StoredInv under spawnVal. Replace birth restrictions by construction–publication–use reasoning. Exercise V movement and reading under relevant schedules. |
-| B1-R08 | B7 | Prove EffectHandoff and SyncOrdered by verified contracts and relate PC to generated obligations. Include O8, issue, unclassified logical effects and constructions, own markers without circularity, Synchronized fixation history and eligibility after return to Init. Exclude non-Atomic rf. Cover NoUncoveredAt and ObservedEffectsCovered for concurrent operations and creation. |
+| B1-R08 | B7 | Prove EffectHandoff and SyncOrdered by verified contracts and relate `PC` to generated protocol obligations. Include O8, issue, unclassified logical effects and constructions, own markers without circularity, Synchronized fixation history and eligibility after return to Init. Exclude non-Atomic rf. Cover NoUncoveredAt and ObservedEffectsCovered for concurrent operations and creation. |
 | B1-R09 | B8 | Compose LocalPres, H3-Cover, GraphCover, EventSafe and then VCoherent with accepted V movement. Discharge generic coverage, prefixes, checks, non-vacuity and IdsBound/EndedCoherent. Transport A111 where required and complete P26 refinement and renaming where used. No completeness, universal progress or Realize follows. |
 | B1-R10 | Realization, Specs 4/8/10/11/13 and B8 per contract | Correspondence of accesses, contents, identities, storage histories, graph-only and multiple events, intra-step phase, initial values, observations and physical order under C27–C29, C50 and OB-C19/20/22/27. Distinguish ValidityCorr, EffectHandoff, coverage, CtlAtomic and Q1–Q4. Prove Realize for realizations and prefixes before danger without fictitious events or omitted hazards. |
 
-**Inherited obligations.** **B2 register.** The following rows reproduce B2 v1.1. Relative references inside them belong to B2.
+**Inherited obligations.** **B2 register.** The following rows carry the B2 obligations forward with the fixed closure reason of B5.6.2. Relative references inside them belong to B2.
 
 | Local ID | Destination | Obligation / criterion |
 |---|---|---|
@@ -3097,7 +3109,7 @@ B1-R01–R10 keep their original owners and complete wording in B1 v1.1. B2 does
 | B2-R02 | B3, B4, B8 and realization | Use exact `ProviderOK`/`Hyg` and static O14 conditions; A165(b) requires isolated slots, A180 proves a static place-count capacity fragment, É-3 leaves `H-dealloc` on allocated identities. Establish installation, shape/part adequacy, physical capacity and truthful allocation/deallocation; no hidden parameter or dynamic stack discipline inferred from `K`. |
 | B2-R03 | B3 | Path legality of the termination/release plan under the semantic discipline to be chosen in B3 (§9.2), including O3/O12/O13/O7, reset for reuse, earlier placement, actual uses and actions, partial paths, binding identity and `EndAdmissible`; integrate B1-R02/R03 without narrowing execution domains. A162/A163 refute local sufficiency; no blanket per-local O12 or acyclicity assumption. Acceptance criterion open. |
 | B2-R04 | B4 | Invocation/result preparation and final transfer; argument evaluation and access timing consistent with P23, protection under §45/O6/O7; implicit parameters, constants, declared result dependencies (`in`), as applicable. Preserve B1-R04. |
-| B2-R05 | B5 | Issue classification, `try`/error composition, `errdefer` and changing classification during cleanup, partial captures/results, abnormal exits and pre-entry realization exhaustion, OB-C09. Respect B1-D01 and B1-R05. |
+| B2-R05 | B5 | Issue classification, `try`/error composition, `errdefer` and a failure during cleanup that does not change the closure reason (B5.6.2), partial captures/results, abnormal exits and pre-entry realization exhaustion, OB-C09. Respect B1-D01 and B1-R05. |
 | B2-R06 | B6 | General callable/capture contracts, binding and resource escape, modular transfer of obligations, OB-C07; deferred action body interface does not settle closure types. |
 | B2-R07 | B7 | Verify `depend` guarantee and rely with the result-frame test of É-1; reformulate A189 under justified invariant/exercise conditions, address `Avail`/`Touches` limits and all remaining operations and inventory corrections (§B2.8.4). Actual `hb`, concurrent provider effects, cancellation and C6/C7 completion. Preserve B1-R06–R08, C22 and C51. |
 | B2-R08 | Spec 4 (and Specs 5/9/10 as needed) | Instantiate `EndAdmissible`, type-level implicit-end permission, propagation/partial values/zero-size/generic constraints/terminator verification/encapsulation; actual value-ending effects including transitive deaths under O7, not the carrier example as a type rule; pattern binding/copy/move contracts; container recycling and safe library interfaces. |
@@ -3162,7 +3174,7 @@ B1-R01–R10 keep their original owners and complete wording in B1 v1.1. B2 does
 
 ### B6.17.4. B5.11 and its evidence boundaries
 
-Read the B5.11.2–4 extract in D.5 once. B6 carries these same limits forward.
+B6 carries forward the limits of the B5.11 task table, the withdrawal proof (B5.11.3) and the external witnesses (B5.11.4). Count the evidence only once.
 
 **Evidence and outstanding obligations.** Keep the covered-leaf and write premises of A608, the `DDSound`, `KInv`, `HeldAnchored`, `AnchorsExist`, `desigDisc`, accepted-prefix, depth and frame-position conditions of A618 and `edgeOrder` for A625. A749 does not extend withdrawal to a general own-store proof. A766 addresses numbering, A760 the destination, and A806–A807 actual delivery examples. The O13 token collision, false roles and delivery labels, missing exercise witnesses and ordering obligations still matter.
 
@@ -3181,7 +3193,7 @@ Read the B5.11.2–4 extract in D.5 once. B6 carries these same limits forward.
 
 ## B6.18. Callable values and correspondence
 
-The tasks below retain their original scope, receivers and limits. B6.18.1–2 and B6.18.5 in the validated source identify the corresponding witnesses and A8 cases.
+The task table below retains the original scope, receivers and limits. Earlier witnesses and A8 cases are evidence only.
 
 | Task | Evidence, limit and receiver |
 | --- | --- |
@@ -3236,7 +3248,7 @@ The tasks below retain their original scope, receivers and limits. B6.18.1–2 a
 
 ### B6.18.6. Original obligation index
 
-**Inherited obligations.** These 28 entries map the original questions to the executed tasks. They inherit the qualifications of B6.18.3. They do not form another scored ledger.
+**Inherited obligations.** These 28 entries map the original questions to the executed tasks. They inherit the qualifications of the task table at the start of B6.18. They do not form another scored ledger.
 
 | ID | Topic | Tasks |
 |---|---|---|
@@ -3275,7 +3287,7 @@ The superseded alternatives remain excluded from coverage demands. They were a s
 
 ## B7.41. Contributions to earlier obligations
 
-**Evidence and outstanding obligations.** Appendix D preserves the inherited columns and their original scopes. Read the following as the additional B7 column linked by source ID. The table records delivered work only. Earlier statuses remain unchanged, including B5 at 6 proved and 12 partial and B6 at 6 proved and 24 partial. Each remaining B7 proof goes to the named task in Spec 3 reference reconstruction. External evidence stays in B7.49.
+**Evidence and outstanding obligations.** The preceding tables preserve the inherited obligations and their scopes. Read the following as the additional B7 column linked by source ID. The table records delivered work only. Earlier statuses remain unchanged, including B5 at 6 proved and 12 partial and B6 at 6 proved and 24 partial. Each remaining B7 proof goes to the named task in Spec 3 reference reconstruction. External evidence is separate.
 
 | Inherited rows | Required contribution | Delivered B7 evidence and limit | Remaining receiver |
 |---|---|---|---|
@@ -3284,7 +3296,7 @@ The superseded alternatives remain excluded from coverage demands. They were a s
 | B3.12.1 | Prefix legality under interference, actual holder and support, historical rights, effective end and duties, rejection during waiting and resumption | Concrete interleavings and `run_nF_mono` on identities only | F8.4–6, F9.2–4 and F11.1–4 |
 | B4.9–11 | Complete summaries of surviving effects, transmission, order and C5 coverage, preparation interference, direct and indirect conformance | `entry_summary_and_promised_ends_read_from_the_site` and limited `EnvAt` checks. R7-03 and R7-06 delimit them | F8.1–4, F8.6–8, F10.3 and EX-21 |
 | B5.11 | Withdrawal per occurrence, committed effects, actual error, request handling, actions, pins and terminality | `abortPlan_spec` establishes list shape only | F8.6, F8.8 and F11.1–3 |
-| B6.15–18 | Real plans, captures, own storage, `ContractUse`, integrity, retention, duties, prefix effects, correspondence, exercise, restitution and effective closure | No contribution discharging these contracts | F8.1, F9.5–6, F11.2–4. B8 audits temporary replacement end in B6.3.2 against B3.5 and B5.4.1 |
+| B6.15, B6.17–18 | Real plans, captures, own storage, `ContractUse`, integrity, retention, duties, prefix effects, correspondence, exercise, restitution and effective closure | No contribution discharging these contracts | F8.1, F9.5–6, F11.2–4. B8 audits temporary replacement end in B6.3.2 against B3.5 and B5.4.1 |
 
 ## B7.46. Assignment of outstanding work
 
@@ -3314,7 +3326,7 @@ The superseded alternatives remain excluded from coverage demands. They were a s
 | F10.4 | C12–18, C21–22, CF-T36, inactive grants, controller and release sequence instances. OB-C04–05 for order and realization, OB-C08 and EX-16 for the interface |
 | F10.5 | C40 table and CAS branches, C42, composite and empty stores, zero-size units, `Confined`, values and finite causality. OB-C23 for the atomic model, OB-C28 for authority and exposure, EX-23 for the safe CAS interface |
 | F11.1 | Request and continuation preservation and resumption. C8 for join, B7 and OB-C09 for cancellation, OB-C05, OB-C08 and EX-16 for mutex |
-| F11.2 | Request, observation and handling on all paths. B5.11, B6.15–18 and OB-C09 |
+| F11.2 | Request, observation and handling on all paths. B5.11, B6.15, B6.17–18 and OB-C09 |
 | F11.3 | Outstanding uses, duties and exit guards. B5.11 and the six separate B6.17.5 conclusions below |
 | F11.4 | Independent domain, rely and composition. B1-R06–08, B8/F12 and OB-C24 for overall composition |
 | F11.5 | Maintain evidence limits and discharge untested contrasts. B7.41 and B8 consistency audit |
@@ -3381,7 +3393,7 @@ The superseded alternatives remain excluded from coverage demands. They were a s
 
 **Evidence.** Nine rows have direct external theorem evidence, one has evaluation evidence only and 23 have clause analysis without direct kernel evidence. This classification counts rows. T11 serves two rows and is replayed once. T14 and T15 cover two projections of one reduced batch. HC-13 and B-14 share an ordering issue but have distinct fixtures. Burn is exercised within B-11 and B-12. Neither variants nor twins increase the row count.
 
-**Evidence.** The file `volet-a-sondes.lean` supplies evaluations. The reported 21 probes, nine `#eval` groups and 29 calls to `obs` count different things. They add no theorem or case row. The same-context observation in E.4 for v0.4.1 is supplemental evaluation evidence.
+**Evidence.** The file `volet-a-sondes.lean` supplies evaluations. The reported 21 probes, nine `#eval` groups and 29 calls to `obs` count different things. They add no theorem or case row. The same-context observation reported for v0.4.1 is supplemental evaluation evidence.
 
 ## D.8.3 · Composite controls for C-NNE and C-ECS
 
@@ -3412,7 +3424,7 @@ The superseded alternatives remain excluded from coverage demands. They were a s
 
 ## D.8.5 · External replay ledger
 
-**Evidence and outstanding obligations.** The local keys T01–T15 below belong only to D.8. They identify declarations, not new CF or B7 test numbers. The input digests from E.4 follow the ledger. T01–T05 come from `hc01-mutex-empreinte-vide.lean`, T06–T07 from `hc02-destination-epinglee.lean`, T08–T09 from `hc04-dependance-avant-transfert.lean` and T10–T15 from `passe2-temoins-noyau.lean`. The original statements, including all conjuncts, are the replay targets. The descriptions delimit their scope.
+**Evidence and outstanding obligations.** The local keys T01–T15 below belong only to D.8. They identify declarations, not new CF or B7 test numbers. The input digests follow the ledger. T01–T05 come from `hc01-mutex-empreinte-vide.lean`, T06–T07 from `hc02-destination-epinglee.lean`, T08–T09 from `hc04-dependance-avant-transfert.lean` and T10–T15 from `passe2-temoins-noyau.lean`. The original statements, including all conjuncts, are the replay targets. The descriptions delimit their scope.
 
 | Key | Case | External declaration | Reported scope |
 |---|---|---|---|
@@ -3434,7 +3446,7 @@ The superseded alternatives remain excluded from coverage demands. They were a s
 
 **Open obligations and questions.** T11 contains a successful test of `keptEmpty` on the earlier R1-M predicate. In the reference, retain that predicate as a versioned comparison for the replay and reconstruct the kernel outcomes independently. Under the extended B7.33 creator filter the corresponding plan must fail. Report both results. Substituting the extended predicate into the historical success claim would change the statement. T01–T05 likewise preserve S2 outcomes while B7.21 governs S3 acceptance. The reference work must respect A7. No exploratory branch is merged.
 
-**Replay inputs from E.4.** SHA-256 over the source file bytes.
+**Replay inputs.** SHA-256 over the source file bytes.
 
 | Source file | SHA-256 |
 |---|---|
@@ -3550,7 +3562,7 @@ The detailed index in A.4 of the validated source maps each cited Charter, S1 an
 
 ## Execution domains and proof formulations
 
-The following formulations from D.1 explain the vocabulary of B1.8 and B8.4. They remain conditional. The rules in Parts I–VIII govern, including their corrections. No target, representation or local witness below adds a condition for program acceptance.
+The following formulations explain the vocabulary of B1.8 and B8.4. They remain conditional. The rules in Parts I–VIII govern, including their corrections. No target, representation or local witness below adds a condition for program acceptance.
 
 ### P35 — Behavior domains and non-circular correspondence
 
@@ -3573,6 +3585,18 @@ Exec_val(P)  := { (t,G,ρ) ∈ Exec_0(P) | ContentJustified(t,G,ρ) }
 DS-1/B-2 removes standalone `BaseBeh`, `Rep`, `VRepresentable` and general renaming as foundations of safety. Realize, coverage and target preservation of values and effects remain. A79/A80 replay A65(b) on one trace with 1 unjustified and 0 justified. A143/A145 exercise acceptance and event safety on the central graph. No derivation of value justification from acceptance. Safety domains unchanged.
 
 ### P36 — Proof contracts and adequacy
+
+**Assumptions and outstanding obligations.** For the following proof contracts fix the declarations, plan, applicable interfaces and, for correspondence and order, the actual producing history. These names do not add a test of program safety to acceptance.
+
+- **`PC` (protocol obligations).** For a derivation in context `c` let `O` be the protocol obligations generated for its operations, phases and boundaries. `PC(c,ob)` means that the independently justified protocol contract responsible for `ob` discharges that obligation at its declared scope, with its premises established at the site. Require `∀ ob ∈ O, PC(c,ob)`. Separately prove that generation covers all applicable obligations, including effects of O8, `issue` and construction even without a classified access. Derive the actual loss positions and orders under C44–46 and the applicable synchronization under C51.2(d) on the producing history. Checking an obligation supplies no assumed `SyncOrdered` or event-safety conclusion.
+
+- **`ObservedEffectsCovered`.** Account for every content effect relevant to a possible observation of a leaf, including an ordinary `V` leaf, by its actual producer, position, storage identity and occurrence, including establishment, replacement, transfer and loss of usable content. Relate each value fixed to the effect that fixes it and each actual access to its graph event. Cover logical effects even when no physical write occurs. Account for admissible initial origins separately.
+
+- **`EffectHandoff`.** For every ordinary `V` fixing or invalidating effect and conflicting access by another context on the same storage occurrence, establish the order of their actual positions in the direction required by the producing history. Where the earlier capability is incompatible with the mode used later, locate the relevant loss and prove the required order through the corresponding positions, including within a phase. Account also for effects with no classified write. Prove the applicable event orders for actual accesses under C44–46, and justify construction and publication separately. This does not impose an order on every pair of events.
+
+- **`ValidityCorr`.** Relate each actual storage identity and validity interval to its producers and each access to the identity and interval it uses. Account in both directions for the required begin- and end-validity events at their actual positions, including initial storage and interrupted phases. `Moved` and `Uninit` alone do not end validity. Establish uniqueness where required by `ValidityOnce` and order under `LifetimeOrdered` separately.
+
+- **`EndedCoherent`.** In a running configuration of the closed fragment, each live context has its corresponding control and frame stack. A terminated context has no live control, pending request or live frame and retains its required identity and completion record. Completion of the entry epilogue leaves the initial base live (B1.6).
 
 **Modeling assumptions.** These names denote local targets, without normative EX/OB status or established proof. Quantify over all pertinent programs, prefixes, observations, graphs and parameters under established assumptions. Inventory every frozen, type, library or realization contract used and require discharge by its owner. Never assume `SafeConcurrentTrace` to conclude it.
 
@@ -3683,7 +3707,7 @@ This appendix is an informative view of the single EX register at the date of th
 
 # Appendix C. Examples and Counterexamples
 
-These permanent cases illustrate the rules. Identify the first failing condition at the indicated level. Positive controls assume all other requirements. CF-T28–30 test compatibility only. The B7 index in D.7 separately records what was exercised.
+These permanent cases illustrate the rules. Identify the first failing condition at the indicated level. Positive controls assume all other requirements. CF-T28–30 test compatibility only.
 
 | Case | Source | Receiver and family | First discriminator | Positive control or contrast |
 | --- | --- | --- | --- | --- |
@@ -3734,7 +3758,7 @@ These permanent cases illustrate the rules. Identify the first failing condition
 | CF-T45 | S1 §§28,36,37,90,C19. | B1/B4, EX-10/12/13 · F5 | A handle operator assumes context or administrative rights. | Pass them legally or form a passive expression with no such access. |
 | CF-T46 | C8,C16,C26–C29. | B1/B7 · F11 | A live join target or lock contention is misclassified or polls disappear. | Preserve the legal wait and cover every attempt. |
 | CF-T47 | S1 §43, O1/O3/O8/O6.3. | B4 · F4 | The original Q7 example fails O6.3 at entry. | In the corrected example release the partial blocker. Disjoint use succeeds while covered use fails. |
-| CF-T48 | O12.2–O12.3 and other preconditions, C27. | B2/B3 · F2 | Loop reuse meets a blocking descendant or surviving anchor. | End blockers legally and check actual reset or structural close. |
+| CF-T48 | O12.1–O12.3 and other preconditions, C27. | B2/B3 · F2 | Loop reuse meets a blocking descendant or surviving anchor. | End blockers legally and check actual reset or structural close. |
 | CF-T49 | C6,C46,C51. | B3/B4/B7, EX-22 · F9 | Abandon a dependent task handle without completion evidence. | Use scoped observation or the conditional H1–H5 protocol. EX-22 remains pending. |
 | CF-T50 | S1 §25,O12,C27–C29,C51. | B3 · F3 | Equate two placements despite changed legality or validity events. | Use the designated one or establish a permitted refinement. |
 | CF-T51 | C39–C42,C22. | B7, EX-23 · F10 | A failed CAS writes or carries release or acq_rel failure order. | Use legal C37 failure and separately valid RMW success. |
@@ -3755,7 +3779,7 @@ These permanent cases illustrate the rules. Identify the first failing condition
 
 **Inherited obligations.** Under A8 and framing §§7.1, 7.4 and 9.2, retain these 33 cases as a separate permanent family. The original identifiers are local to the two passes, with HC-01–14 in the first and A-1–3, B-01–14, C-NNE and C-ECS in the second. The controls assume the other preconditions of the cited clauses. For a positive, waiting or terminal case the contrast identifies which different outcome would be wrong. Check the first discriminator at the stated layer. Treat additional variants in the same row as contrasts within that case.
 
-**Evidence and outstanding obligations.** Read each row with the matching scope in [D.8](#spec3-D8). T01–T15 identify external theorem projections, Eval a kernel evaluation, and Read a review of the clauses with any local finite calculations. None certifies the complete S3 judgment. This family leaves CF-T01–61 and the 133-entry index in D.7 unchanged.
+**Evidence and outstanding obligations.** Read each row with the matching scope in [D.8](#spec3-D8). T01–T15 identify external theorem projections, Eval a kernel evaluation, and Read a review of the clauses with any local finite calculations. None certifies the complete S3 judgment. This family leaves CF-T01–61 and the historical 133-entry B7 index unchanged.
 
 | Case | Source clauses | Setup and first discriminator | Positive control or required contrast | Evidence |
 |---|---|---|---|---|
@@ -3787,7 +3811,7 @@ These permanent cases illustrate the rules. Identify the first failing condition
 | B-09 | B3.2,B3.5.5–6 | At a real join with justified common ranks x < y < z and only x before z required, predecessor-dependent selection violates placement. Opposite dependencies between distinct end requests cause formation failure. | With simultaneous demands and only x preceding z, select y, then x, then z from available roles on both incoming histories. Keep an unmerged role’s rank on mere traversal. | Read |
 | B-10 | B5.4–6,B6.3–4,B6.8 | A nested production has already moved a duty into preparation storage. A reservation remains when the next operand fails. The unfinished defer is unavailable and passive closure fails EndAdmissible. | Establish a cleanup carrier before commitment. Keep the nested consumption, prepare the outcome, withdraw exactly the outstanding reservations in reverse acquisition order and end or lawfully transfer the residue. | Read |
 | B-11 | S1 §§56,76–78 · B4.4,B6.14 | Burn dispatch with a checked index and equal signatures can still pair GPU code with CPU state. Designation fails. A stale generation fails resolution. A valid handle alone cannot supply the administrative MetaRight. | Resolve a current CPU pair, preserve the binding through operand evaluation, provide the required access through every holder, check O6, administration and delivery by O4 then O7. | Read |
-| B-12 | S1 §§62,64,69,76–78,86 · B4.7,B5.6.1,B5.6.5,B6.14 | With valid O17, issue nonempty storage by O18 into distinct B and attach diagnostic D to g by O5. Early O19 fails §78.2. Trying O3(g) first with Modify on B still fails §§62.3–4 because D survives. | Produce an autonomous diagnostic, end the old D, legally end B by O12 and check MetaRight and nested entries before O19. Register deferred actions in reverse execution order with live supports. | Read |
+| B-12 | S1 §§62,64,69,76–78,86 · B4.7,B5.6.1,B5.6.5,B6.14 | With valid O17, issue nonempty storage by O18 into distinct B and attach diagnostic D to g by O5. Early O19 fails §78.2. Trying O3(g) first with Modify on B still fails because D remains usable and requires the anchor (§62.3). The holding-place exception of §62.4 does not extend to D. | Produce an autonomous diagnostic, end the old D, legally end B by O12 and check MetaRight and nested entries before O19. Register deferred actions in reverse execution order with live supports. | Read |
 | B-13 | S1 I5, §§69–70,73–78,86 · B5.6 | Pin an owned storage leaf before deriving internal. Assume address stability only, no conflicting use and no covering issuance. The pin alone does not block an otherwise legal O19 and survives it. After real administrative closure O13 fails §70.4. | Establish K.ExternalDone and obtain exercise for each O16, remove all pins, then free legally. Do not assume direct exercise of a root suspended by internal. | Read |
 | B-14 | S1 §§70–71,83 · C27–29,C46–47,C50–51 · B2.1,B2.8,B7.26–29 | After legal O13 in A, O14 in B gives a fresh identity over the same bytes. Disjoint abstract lives and valid provider contracts alone do not establish LifetimeOrdered across contexts. | Order the effective end before complete(A), successful C8 by B, fresh birth, construction and access via the new provenance. Do not reuse the former typed route. | Read |
 | C-NNE | S1 O1–3 · C4,C7–8,C46–47,C50–51 · B7.3–12,B7.26–29,B7.34–35 · framing §7.4 | Split five output leaves into blocks [0,2), [2,4), [4,5). An overlapping ordinary accumulator fails at split or preparation. A third failed admission after two successes leaves two actual children to drain, never three. | Use separate output, sum and status slots. Observe X=[1,2,3,4,5], write twice each input, complete and observe every success, release retained derivatives, then reduce only on three complete successes. Expect Y=[2,4,6,8,10] and sums 6,14,10 giving 30. | T14–T15 |
