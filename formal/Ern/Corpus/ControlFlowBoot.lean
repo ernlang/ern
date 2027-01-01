@@ -4,7 +4,7 @@ import Ern.Corpus.ControlFlowBase
 /-!
 # Control flow corpus: boot, completion and global stop (test module)
 
-Witnesses of B1.6 and B1-D01 (`specs/ERN_Control_Flow_Specification_v0.md`) on executions from the
+Witnesses of B1.6 and B1-D01 (`specs/ERN_Control_Flow_Specification_v0.1.md`) on executions from the
 initial configuration of a program:
 
 * `wExt`: an extension with two forms, the kernel creation C4 without parameter and the kernel

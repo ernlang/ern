@@ -3,7 +3,7 @@ import Ern.ControlFlow.Phases
 /-!
 # What a creation, a completion and an observation order (B7.26–29; S2 C28, C32, C33, C47)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.26–29, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C28, C32, C33, C46, C47. The graph is any one on the events of the history: nothing here depends on `rf` nor on `mo`.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.26–29, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C28, C32, C33, C46, C47. The graph is any one on the events of the history: nothing here depends on `rf` nor on `mo`.
 
 * `event_context`: an event belongs to the context that acts, which is live, or is the first one of the created context;
 * `transmitted`: the events of the creator up to the publication, its losses and constructions included, precede `spawn`, which synchronizes with `start`, which precedes each event of the created context. A later event of the creator is not published by this creation;

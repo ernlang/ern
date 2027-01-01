@@ -4,7 +4,7 @@ import Ern.ControlFlow.Observed
 /-!
 # The order of the history in the graphs of a program (B7.26–29; B8.4, point 4; S2 C28, C32, C48, C49)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.26–29 and B8.4.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.26–29 and B8.4.
 
 * `Ordering`: what the correspondence says of `mo` on the controllers, read on the data of a triple;
 * `Enacted.of`: an element of `Exec_type(P)`, for an accepted program of the fragment and the contracts of others, is an execution in the sense of `Enacted`;

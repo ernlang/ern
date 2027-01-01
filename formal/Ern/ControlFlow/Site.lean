@@ -3,7 +3,7 @@ import Ern.ControlFlow.Ways
 /-!
 # The site of a call (B4.4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B4.4.1–4 and B4.5.1:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B4.4.1–4 and B4.5.1:
 
 * `Site` is a call whose operands are resolved: the function, then the written operands in the textual order, the receiver
   first, each with its parameter, its own evaluation and the internal names of its authorities; the implicit accesses in the
@@ -479,7 +479,7 @@ def yielded (w : Written Θ X) : Opd := match Site.modeOf g w with
   | some .move => if w.param ∈ L.kept then .var w.taken else w.opd
   | _ => w.opd
 
-/-- The launch, once it is prepared (B7.3, step 4). -/
+/-- The launch, once it is prepared (B7.5). -/
 def call : Call where
   site := L.site.site
   fn := L.site.fn
@@ -491,7 +491,7 @@ def protocol : List (Head Θ X × Option Nat) :=
   (L.site.replaced g).map (fun w => (.release (.var w.held), none)) ++
     ((L.site.args.filter (L.renews g)).map (fun w => (.derive w.opd .modify, some w.taken)) ++ (L.site.implicit.zip g.implicit).map fun t => (.derive t.1.opd t.2, some t.1.name))
 
-/-- The ends of the witnesses that the creator has kept, after the creation (B7.3, step 5; B3.5.5–6). -/
+/-- The ends of the witnesses that the creator has kept, after the creation (B7.3, R2; B7.5; B3.5.5–6). -/
 def witnesses : List (Head Θ X × Option Nat) := (L.site.args.filter (L.keeps g)).map fun w => (.release (.var w.taken), none)
 
 /-- What follows the preparation (B7.3–4): the boundary, present even if no reservation is replaced; the protocol; the single request that creates the context; the ends of the kept witnesses. -/

@@ -3,7 +3,7 @@ import Ern.ControlFlow.Sourcing
 /-!
 # The ordinary contents and their sources (B1.4.2–8; B3.9.2; B7.28–30; B8.4, point 5; P36, `VCoherent`; S2 C27, C36, C44–C46)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.4.2–8, B3.9.2, B7.28–30, B8.4 and Appendix A, P36. After the safety of the events, and without the justification of any value, the content that the machine gives to an ordinary read is the one that the graph gives.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.4.2–8, B3.9.2, B7.28–30, B8.4 and Appendix A, P36. After the safety of the events, and without the justification of any value, the content that the machine gives to an ordinary read is the one that the graph gives.
 
 * `Records.content_earlier`: two operations of two contexts that concern the content of one leaf, one of which uses `Modify`, are in the order of the history: the source of a transfer and an O12 are among them, that no conflict of S2 C30 shows;
 * `read_present`, `write_content`, `empties_none`: the content of each component of an O4 and of a C5 is there; a write leaves its value; a source has no content after;

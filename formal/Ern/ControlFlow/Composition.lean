@@ -5,7 +5,7 @@ import Ern.ControlFlow.Raceless
 /-!
 # The composition (B8.4; B8.7; Appendix A, P31, P35–P37)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B8.4, B8.7 and Appendix A, P31, P35–P37. One theorem, for each judgment, each program of the fragment, each plan that it has, each realization and each choice of the scheduler and of the observations.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B8.4, B8.7 and Appendix A, P31, P35–P37. One theorem, for each judgment, each program of the fragment, each plan that it has, each realization and each choice of the scheduler and of the observations.
 
 The steps of B8.4, with what each one uses:
 

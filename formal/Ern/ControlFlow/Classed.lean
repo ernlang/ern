@@ -3,7 +3,7 @@ import Ern.ControlFlow.Depicted
 /-!
 # The accesses of the phases and the inherited classification (B7.23–25; B8.3; S2 C36–C39, C48, C52)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.23–25 and B8.3; `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C36–C39, C48, C52. The inherited classification gives accesses to the labels of O9–O11, of the compare-and-exchange and of the mutex operations. The transfers O4 and C5 and the store O8 have accesses in the graph and none in the classification.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.23–25 and B8.3; `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C36–C39, C48, C52. The inherited classification gives accesses to the labels of O9–O11, of the compare-and-exchange and of the mutex operations. The transfers O4 and C5 and the store O8 have accesses in the graph and none in the classification.
 
 * `classed`: each access of an operation, other than an O4, an O8 or a C5, is one that the classification gives to its label, with its leaf, its kind and its order; `covered`: each access of the classification has its event in the operation;
 * `depicts_present`, `depicts_orders`, `depicts_typed`: what these give to the projection, that is Q4, the orders of C37–C40, and Q2 outside O4, O8 and C5;

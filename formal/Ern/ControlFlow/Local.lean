@@ -4,7 +4,7 @@ import Ern.ConcurrencyModel.RefinementPinnedLive
 /-!
 # The local obligations of an accepted program (B8.4, point 1; B1.6–8; B5.9; B7.1)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B8.4, point 1: `InitOK`, `ElabOK`, `ContentPres` and `LocalPres`, on every prefix of `D(P)`, finite or infinite, ended, waiting, stopped or cut. No graph of events is there.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B8.4, point 1: `InitOK`, `ElabOK`, `ContentPres` and `LocalPres`, on every prefix of `D(P)`, finite or infinite, ended, waiting, stopped or cut. No graph of events is there.
 
 * `EndedCoherent`: a context whose life is over has neither control, nor frame, nor request, and each live one has a control (B1.6; B5.9);
 * `LocalObligations`: what holds at a prefix: the inherited invariants, the contents, the relation of the state with the facts of the judgment, the provenance of the identities, and the obligations of each pending request;

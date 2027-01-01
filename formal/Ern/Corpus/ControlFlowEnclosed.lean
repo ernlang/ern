@@ -4,7 +4,7 @@ import Ern.Corpus.ControlFlowScenes
 /-!
 # Control flow corpus: the supports of an environment and its duties (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, on both machines:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, on both machines:
 * `signalled_runs`, `plain_refused` (B6.6.1–3): a receiver in observation, whose capture is an observation of the shared cell 2: an O11 through it, under its own contract, and an O10;
 * `enclosed_refused`, `enclosed_ended` (B6.9.3): an environment of an outer scope that observes a unit of an inner one: the O13 of the unit, and the same after the end of the capture;
 * `turning_runs` (B6.9.3): an environment that captures the activation of each turn of a loop: the two units are distinct;

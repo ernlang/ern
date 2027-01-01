@@ -5,7 +5,7 @@ import Ern.ControlFlow.Sourcing
 /-!
 # Each access and each event of validity has its producer and its obligation (B7.28; B8.3; Appendix A, P36)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.4.6–8, B7.28, B8.3 and P36, `PC` and `ValidityCorr`.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.4.6–8, B7.28, B8.3 and P36, `PC` and `ValidityCorr`.
 
 * `protocol_due`: an event that accesses a leaf of the class `Synchronized` is one of a request whose contract has the obligation of the named protocol on this very leaf: the obligations that `Contract` generates cover the accesses, those of an O4, of an O8 and of the sources of a C5 included, which the inherited classification leaves out;
 * `Unfolding.protocol_covered`: the same on a history, for an operation that the program stops in its phases too; `Enacted.protocol_covered`: for an accepted program of the fragment;

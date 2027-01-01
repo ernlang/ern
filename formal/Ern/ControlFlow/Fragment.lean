@@ -6,7 +6,7 @@ import Ern.ControlFlow.Departure
 /-!
 # The programs of the composition, and the contracts that it relies on (B8.4; B8.7; B1.5; B1.7)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5, B1.7, B4.5.1, B5.9.1, B7.1, B8.4 and B8.7. Three things are kept apart.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5, B1.7, B4.5.1, B5.9.1, B7.1, B8.4 and B8.7. Three things are kept apart.
 
 1. **The acceptance** (`Accepted`): the third judgment for the concurrent program on the typed machine, with the terms and the domains of the judgment explicit (`Judging`), and the conditions of formation on the identities that the text names.
 2. **The contracts of others**: `Blind`, for the pure and the modifying operations (Specs 4, 5 and 7); `Represents`, for the types (Specs 4 and 8); `Excludes`, for the named protocols of the `Synchronized` leaves (Specs 4 and 10); `Realization.Lawful`, for a realization (Spec 10 and the realization, under OB-C04, OB-C05, OB-C19, OB-C20). Each one is a law of its own interface: none is on a program, an execution, a graph or a safety property. The premise `DDSound` is in the entry contract.

@@ -4,7 +4,7 @@ import Ern.ControlFlow.Substitution
 /-!
 # Control flow corpus: an adapter that does not conform, and a declared eligibility (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.12.1–3 and B6.13.1–3 (CF-T20), on both machines.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.12.1–3 and B6.13.1–3 (CF-T20), on both machines.
 
 * `relayed_runs`: an adapter with a silent interface forwards its operand to a function whose effect is declared; the kernel accepts the whole execution;
 * `relayed_silent`: whatever the contract of this function is, no table that keeps the interface of the adapter silent accepts the program: the effect of a nested call is one of the adapter. The conforming adapter is `adapted` in `ControlFlowTables`;

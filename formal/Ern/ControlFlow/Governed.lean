@@ -5,7 +5,7 @@ import Ern.ConcurrencyModel.Capability
 /-!
 # The discipline of the requests (B7.2, B7.21, B7.22, B7.33)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.2.1–3, B7.21, B7.22 and B7.33. These checks are not preconditions of the kernel: a request that fails one of them can be legal, and is not a rejection (`Legal`). The judgment asks for them apart, in every context.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.2.1–3, B7.21, B7.22 and B7.33. These checks are not preconditions of the kernel: a request that fails one of them can be legal, and is not a rejection (`Legal`). The judgment asks for them apart, in every context.
 
 * `Routed`, `Available`: the anchors that a context can attach (P4): the authorities that it reaches from its live frames, suspended or not, by one provider for each whole holder; and the origin that an O7 has actually put in the place of one of
   them, for an occurrence that the context keeps, with the actual substitutions that have followed;

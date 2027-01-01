@@ -3,7 +3,7 @@ import Ern.ControlFlow.Interrupt
 /-!
 # The withdrawal of the reservations of a site (B4.4.3, B5.5.1–4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B4.4.3, B5.5.1–4, B5.11.3–4. The results of `Interrupt` for the sites of calls, from the start of a program:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B4.4.3, B5.5.1–4, B5.11.3–4. The results of `Interrupt` for the sites of calls, from the start of a program:
 
 * `Site.guarded`: the site up to its boundary is a guarded protocol, and its sealed elaboration is that of the protocol;
 * `protocol_withdrawn`: on every prefix, the identities that the actual history leaves due, their withdrawal in the reverse order, and its completion when the region is left;

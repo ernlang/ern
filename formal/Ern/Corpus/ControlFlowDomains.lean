@@ -7,7 +7,7 @@ import Ern.Corpus.ControlFlowJudgment
 /-!
 # Control flow corpus: the execution domains and the case B-07 (test module)
 
-Witnesses for the domains (`specs/ERN_Control_Flow_Specification_v0.md`, B1.8), on executions from the initial
+Witnesses for the domains (`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.8), on executions from the initial
 configuration of a program:
 
 * `b07`: the case B-07 (C.1) on its two branches. On the branch that does not initialize `b`, a legal

@@ -3,7 +3,7 @@ import Ern.ControlFlow.Aftermath
 /-!
 # Two states that the same request makes evolve (B1.5; B1.1.5; B3.9.1; S1 §49, §63)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5. The same request, renamed, in two states: the second one has less storage, and has not seen some steps of others. What the two states say of one leaf agrees as long as no such step has touched it.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5. The same request, renamed, in two states: the second one has less storage, and has not seen some steps of others. What the two states say of one leaf agrees as long as no such step has touched it.
 
 * `Twin`: the relation: the places; the contents, on the leaves `C`; what is stored, on the leaves `H` where nothing else has been brought, and on the leaves `U` that nothing else has disturbed;
 * `Trees.brought`, `Trees.undrained`: where a content comes from is the same leaf in the two states;

@@ -3,7 +3,7 @@ import Ern.ControlFlow.Withdrawal
 /-!
 # The literal of an aggregate: its order (B5.4.1, B8.2.1)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B5.4.1–2 and B8.2.1.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B5.4.1–2 and B8.2.1.
 
 * `LiteralOrder` says, without the elaboration, which requests a literal can issue and in which order: the expressions in the textual order, each followed by the request of its field; then the ends of the reservations to replace, the replacements, and the
   establishments, each in the order of the fields. `literal_path`, `literal_order`: every prefix of every execution follows it, at any depth;

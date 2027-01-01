@@ -3,7 +3,7 @@ import Ern.ConcurrencyModel.WitnessMutex
 /-!
 # Control flow corpus: the external declarations T01 to T05 (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, D.8.4, D.8.5 (HC-01) and B7.21; S2 C12, C13, C15–C18, C21, C22. A mutex whose protected authority has an empty footprint, on the reference witnesses of the mutex of S2. The only difference with them is the region of the first derivation. One context, one frame.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, D.8.4, D.8.5 (HC-01) and B7.21; S2 C12, C13, C15–C18, C21, C22. A mutex whose protected authority has an empty footprint, on the reference witnesses of the mutex of S2. The only difference with them is the region of the first derivation. One context, one frame.
 
 These are verdicts of S2 (C18): the recovery succeeds while the recorded grant is still active. The control flow model refuses it: B7.21 asks for a recorded grant that is not active, even if it covers nothing (`hollow_recovery`, `recovery_refused` in the other modules). Both results stay side by side.
 

@@ -4,7 +4,7 @@ import Ern.ControlFlow.Relabel
 /-!
 # The order that a history justifies between its steps (B7.21; B7.26–29; B8.4; S2 C28, C32, C48, C49)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.26–29 and B8.4. This order is read on the history of the producers, without any graph. It has four sources, and no other one:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.26–29 and B8.4. This order is read on the history of the producers, without any graph. It has four sources, and no other one:
 
 * `Tie.own`: the order of what one context does, its attempts and its interrupted phases included;
 * `Tie.created`: from the publication of a creation to what the created context does;

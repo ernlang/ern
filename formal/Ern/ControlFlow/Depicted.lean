@@ -3,7 +3,7 @@ import Ern.ControlFlow.Lifespan
 /-!
 # The link with the inherited correspondence (B7.23–25; B8.3; S2 C26–C28, C32)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.23–25 and B8.3. The inherited correspondence of Spec 2 gives one event to each step of a labelled run, and the two markers of each context. The events of the phases are finer: this is the projection.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.23–25 and B8.3. The inherited correspondence of Spec 2 gives one event to each step of a labelled run, and the two markers of each context. The events of the phases are finer: this is the projection.
 
 * `public_label`: an operation has one public label at most, of its own context, and which operations have a label of the lifecycle;
 * `publics`: the public steps of the first entries of a history, in their order; `publics_run`: they are a run of the inherited rules, encapsulated, through the states of the history;

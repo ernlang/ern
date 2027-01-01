@@ -4,7 +4,7 @@ import Ern.Corpus.ControlFlowScenes
 /-!
 # Control flow corpus: a site whose second operand is an environment (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B8.2.1, last paragraph, B6.11.1–3 and B5.4.1, on both machines, for `f(move x, closure(move y), try g())`. `x` is the local 40; `y`, the local 42, has a duty; the environment is the local 41, which the second operand builds.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B8.2.1, last paragraph, B6.11.1–3 and B5.4.1, on both machines, for `f(move x, closure(move y), try g())`. `x` is the local 40; `y`, the local 42, has a duty; the environment is the local 41, which the second operand builds.
 
 * `source_refused`: `g` fails. The direct move of `x` has only reserved it; the literal has consumed `y`. A deferred use of `y` is refused;
 * `moved_runs`: a deferred use of the environment, which has received the duty; the reservations are withdrawn after the preparation of the error and before the action, and `x` is read by another action;

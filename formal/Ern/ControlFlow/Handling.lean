@@ -3,7 +3,7 @@ import Ern.ControlFlow.Reasons
 /-!
 # The consuming match and `try` (B5.2, B5.3.1–3)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B5.2.1–2, B5.3.1–2, B5.6.3. The types, the domains and the declarations are resolved data (Specs 4 and 12).
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B5.2.1–2, B5.3.1–2, B5.6.3. The types, the domains and the declarations are resolved data (Specs 4 and 12).
 
 * `Domain`, `Variant`, `inject`: the injection of an error domain into another one: the identity, or the only variant that the target declares for this ordered pair of domains and that accepts the whole payload type. Nothing else is
   searched: neither a shape, nor a chain of declarations;

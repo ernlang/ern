@@ -4,7 +4,7 @@ import Ern.ControlFlow.Boot
 /-!
 # Independent execution domains (B1.8)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.8 and P35–P37:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.8 and P35–P37:
 
 * a pre-execution (`Trace`) keeps the enriched history at the grain of the producing phases of the
   machine, finite or infinite; its cuts are the finite prefixes. A phase is one indivisible

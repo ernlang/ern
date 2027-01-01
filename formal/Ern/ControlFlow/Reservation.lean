@@ -3,7 +3,7 @@ import Ern.ControlFlow.Invocations
 /-!
 # What a reservation keeps (B4.4.4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B4.4.4. An authority of own mode `Observe` that is active at both ends of an interval of an
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B4.4.4. An authority of own mode `Observe` that is active at both ends of an interval of an
 execution, whatever the contexts that act, was active in between, with the same footprint (`reservation_active`): no transition
 reactivates it, the O6 and the O8 only change its holder, and its end by an O3, by the O7 of its frame or by the death of its
 holder is final. On each leaf that it covers, during this interval:

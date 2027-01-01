@@ -4,7 +4,7 @@ import Ern.Corpus.ControlFlowDefer
 /-!
 # Control flow corpus: the state of a closed scope (test module)
 
-Witnesses of B2.8.3 and B2.9.1 (`specs/ERN_Control_Flow_Specification_v0.md`):
+Witnesses of B2.8.3 and B2.9.1 (`specs/ERN_Control_Flow_Specification_v0.1.md`):
 
 * a complete closing with a unit, a selected action, an unselected one and a payload, whose six components
   hold on the landing state (`sealed_closed`), and the state just before its landing, where the

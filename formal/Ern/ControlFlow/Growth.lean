@@ -3,7 +3,7 @@ import Ern.ControlFlow.Trees
 /-!
 # What each request creates (B1.5; S1 §60, §61, §71, §72; S2 C4, C5, C16)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5: the identities that an operation creates are the next ones, and their number is a function of the request alone. So the same request creates, in two states, blocks of the same size.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5: the identities that an operation creates are the next ones, and their number is a function of the request alone. So the same request creates, in two states, blocks of the same size.
 
 * `Demand.laid`, `Demand.mints`, `Demand.frames`: the shape of the storage, the authorities and the frames that a request creates;
 * `succ_grows`: what a success adds to the state; `Demand.laid_over` and the like: they are the same for a renamed request.

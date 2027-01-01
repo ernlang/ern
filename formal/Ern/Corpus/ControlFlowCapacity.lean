@@ -4,7 +4,7 @@ import Ern.Corpus.ControlFlowDefer
 /-!
 # Control flow corpus: the capacity of the local provider (test module)
 
-Witnesses of B2.1.4 (`specs/ERN_Control_Flow_Specification_v0.md`) on one plan, `nest`, under two capacities of
+Witnesses of B2.1.4 (`specs/ERN_Control_Flow_Specification_v0.1.md`) on one plan, `nest`, under two capacities of
 its provider. The plan repeats twice a body with a unit of three places, then opens a scope with such a unit,
 which registers an action whose body opens a scope with a unit, which registers an action whose body opens a
 scope with a unit.

@@ -4,7 +4,7 @@ import Ern.ControlFlow.Fragment
 /-!
 # The results of the same request in two states (B1.5; B1.4.1; B6.3.5; B7.21; S2 C12, C16)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5 and B1.4.1. What a context receives from its operation is, renamed, the same in the two states of a `Twin`, for the same observation.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5 and B1.4.1. What a context receives from its operation is, renamed, the same in the two states of a `Twin`, for the same observation.
 
 * `pointee_over`, `Twin.guard`, `Twin.lock`, `Twin.reads`: the place that a stored authority designates, the authority that a lock protects, its entry, and the read of a pointer field;
 * `Twin.result`: the result of each request but those of the calls and of the units, whose control is that of `called_over` and `opened_over`.

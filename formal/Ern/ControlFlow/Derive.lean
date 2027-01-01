@@ -242,7 +242,7 @@ def Tasked : Callee → Task Θ X → Prop
   | .code f, K => D.tasks f = some K
   | .held _ s, K => K.pact.sig = s
 
-/-- **The premise of a launch** (B7.3, step 4; B7.5; B7.8), against the contract `K` of its function only. On each represented point the operands are bound; the function that is named or selected has the contract `K`, and
+/-- **The premise of a launch** (B7.3; B7.5; B7.8), against the contract `K` of its function only. On each represented point the operands are bound; the function that is named or selected has the contract `K`, and
 its private association holds; the operands agree with the signature, and the precondition of the task holds, for the logical parameters that the creation fixes. For every function with this signature, whatever its frame and its body, the single
 request C4 or C5 is legal, and each success gives the fact of the continuation: the identity of the created context is bound, and it is this use of the contract. Nothing else is known of the created context: what
 it does is in the interference. -/
@@ -314,7 +314,7 @@ that also describe the layers and on exits with their reason and edge; `core` ha
 B3.9.1. The others are:
 
 * `edge`: outside a deferred body, a placement by edge has its second alternative (B3.5.5);
-* `intro`, `register`: B2.2.1, step 4; B2.7.1–2;
+* `intro`, `register`: B2.2.1, step 3; B2.7.1–2;
 * `scope`: B2.2.1–2, and the closing of B2.8.1 at each exit of the body, for each rest that the fact of this exit
   represents;
 * `call`: a call of a function that has a contract, against this contract only (B4.3). The O6 has no other rule: a call is not an operation head;

@@ -4,7 +4,7 @@ import Ern.ConcurrencyModel.SyncContract
 /-!
 # Locks: acquisition, release, abandonment and recovery (B7.19–21; S2 C12–C25)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.19–21, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C12–C25. The soundness of the synchronization contract is that of Spec 2 (`realizability`); this is its use by the requests of a plan.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.19–21, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C12–C25. The soundness of the synchronization contract is that of Spec 2 (`realizability`); this is its use by the requests of a plan.
 
 * `acquire_ready`: with a live entry, no recorded grant and a right on the controller, the acquisition is legal and enabled: the conditions of the derivation follow from the invariants, the own mode with an empty footprint included; `acquire_waits`: with a recorded grant, active or not, the legal request waits;
 * `acquire_gain`: what a success gives: the fresh grant, exercisable with its own mode on each protected leaf, where no other context has a capability;
@@ -422,7 +422,7 @@ theorem ordinary_atomic {l : Nat} (hl : l ∈ region st.S p) (hat : AtomicLeaf �
     ∀ vs, Legal c (.write a p vs : Demand Θ) st → (st.S.view c).ExercisableAt a .modify ∧ effective (st.S.view c) a l = some .modify :=
   ⟨fun h => h.2.2.2.2.1 l hl hat, fun _ h => ⟨(h.1 : Write3Pre _ _ _).exercisable, (h.1 : Write3Pre _ _ _).effectiveModify l hl⟩⟩
 
-/-- **The two orders of a CAS are checked apart, whatever the branch** (B7.22, second and third rows; S2 C39, C40): that of a read-modify-write for the success, that of a load for the failure. An order that is out of its row is a static refusal, on the branch that is not taken too. -/
+/-- **The two orders of a CAS are checked apart, whatever the branch** (B7.22, first and third rows; S2 C39, C40): that of a read-modify-write for the success, that of a load for the failure. An order that is out of its row is a static refusal, on the branch that is not taken too. -/
 theorem cas_orders {sc fl : MemOrder} {q : Θ.CmpOp} {e n : Nat} (h : Legal c (.cas a p sc fl q e n : Demand Θ) st) : RMWOrderOK sc ∧ LoadOrderOK fl ∧ ∃ l, region st.S p = [l] ∧ AtomicLeaf Θ.ks l := by
   obtain ⟨h₁, h₂⟩ : CasOrdersOK sc fl ∧ OptP (unitOf (region st.S p)) (fun l => ReadSharedPre Θ.ks st.S c a l fl) False := h.1
   cases hu : unitOf (region st.S p) with

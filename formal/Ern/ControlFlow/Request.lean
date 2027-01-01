@@ -967,7 +967,7 @@ parameter starts. -/
 def Func.moves (g : Func Θ X) (t : Entering) : List (Nat × Nat × Nat) := t.args.filterMap fun v =>
   (g.sig.params[v.1]?).bind fun q => if q.mode.byValue then v.2.desig?.map fun d => (d.1, d.2, g.place (g.home v.1)) else none
 
-/-- The request of a prepared launch (B7.3, step 4; S2 C4, C5). -/
+/-- The request of a prepared launch (B7.5; S2 C4, C5). -/
 def Func.departs (g : Func Θ X) (t : Entering) : Demand Θ := .launch (t.lent g.sig) g.frame (g.moves t)
 
 /-- The resolved launch of a prepared head under the bindings of its creator (B7.3), absent on a formation error, as `Program.entering`. -/

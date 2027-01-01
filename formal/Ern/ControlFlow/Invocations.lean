@@ -5,7 +5,7 @@ import Ern.ControlFlow.Identity
 /-!
 # The invocations of an execution (B2.9.1, B4.5.1, B4.6.1)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B2.8.2, B2.9.1, B3.9.2, B4.5.1 and B4.6.1, on the executions of the machine:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B2.8.2, B2.9.1, B3.9.2, B4.5.1 and B4.6.1, on the executions of the machine:
 
 * a caller is suspended as it was at the call, on every prefix, until the O7 of its callee resumes it (`call_suspended`), from
   any point of an invocation;

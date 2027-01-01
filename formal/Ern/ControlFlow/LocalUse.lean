@@ -3,7 +3,7 @@ import Ern.ControlFlow.Request
 /-!
 # The local use of a recoverable expression (B5.1.4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B5.1.4 and B5.6.3. The test is made when the use of an expression is formed, on its resolved outer type and on its actual context, before any plan. The types and the syntax belong to Specification 4: `Expression` keeps only what the
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B5.1.4 and B5.6.3. The test is made when the use of an expression is formed, on its resolved outer type and on its actual context, before any plan. The types and the syntax belong to Specification 4: `Expression` keeps only what the
 test reads.
 
 * `Expression`, `Statement`: an expression of a resolved outer type, alone or as the value of a block, and the contexts in which it stands;

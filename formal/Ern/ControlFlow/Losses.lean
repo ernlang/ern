@@ -3,7 +3,7 @@ import Ern.ControlFlow.Traced
 /-!
 # The loss of a capability has its own event (B7.21; B7.23–25; B7.29; S2 C5, C28, C43–C46, C48)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.21 and B7.23–29, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C28 and C43–C46. The capability of a context on a leaf is that of S2 C43, on the leaf that is asked for: the leaf that an operation accesses and the one whose capability it takes can be distinct.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.21 and B7.23–29, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C28 and C43–C46. The capability of a context on a leaf is that of S2 C43, on the leaf that is asked for: the leaf that an operation accesses and the one whose capability it takes can be distinct.
 
 * `loss_shown`: an operation that lowers a capability of some context on some leaf has the event `Trait.loss`; the operations that have none lower no capability;
 * `loss_once`: it has one such event;

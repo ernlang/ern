@@ -4,7 +4,7 @@ import Ern.ControlFlow.Lifetime
 /-!
 # Two configurations that one transition makes evolve (B1.5; B1.1.3; B7.3; B7.11; S1 §49; S2 C4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5 and B1.1.3. Two configurations, of which the second one has not seen some steps: some contexts have there, renamed, the same control and the same frames.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5 and B1.1.3. Two configurations, of which the second one has not seen some steps: some contexts have there, renamed, the same control and the same frames.
 
 * `succ_stacks`: what a request does of the frames of each context;
 * `Likeness`: the relation of two configurations;

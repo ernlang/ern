@@ -5,7 +5,7 @@ import Ern.ControlFlow.Housing
 /-!
 # A window without some of its steps, one step after the other (B1.5; B7.26–29; B8.4; S1 §49; S2 C4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5, B7.26–29 and B8.4. The kept steps of a window contain what precedes each of them. Their images are done again, one by one, beside the execution.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5, B7.26–29 and B8.4. The kept steps of a window contain what precedes each of them. Their images are done again, one by one, beside the execution.
 
 * `Retained`: the identities that existed before the window, and those that the kept steps have created; `Numbering`: their numbers;
 * `Omission`: a window with its kept steps, from its first step that is left out on;

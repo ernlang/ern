@@ -3,7 +3,7 @@ import Ern.Corpus.ControlFlowEnvironments
 /-!
 # Control flow corpus: the resolution of the captures (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.2.1–3. The names are resolved: `x` is the declaration 7, which two activations have introduced, `y` the declaration 5, `items` the declaration 9, and `g` a designation of code.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.2.1–3. The names are resolved: `x` is the declaration 7, which two activations have introduced, `y` the declaration 5, `items` the declaration 9, and `g` a designation of code.
 
 * `twice_*`: the two instances of `x` are two captures, one repeated reference is one capture, and a renaming that reverses the order of the identifiers keeps the order of the captures;
 * `repeated_*`: a catalogue with two entries for one instance is refused; its schema would acquire the instance twice;

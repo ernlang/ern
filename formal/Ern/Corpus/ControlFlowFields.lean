@@ -4,7 +4,7 @@ import Ern.Corpus.ControlFlowScenes
 /-!
 # Control flow corpus: the five kinds of fields of an environment (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.3.1–3, B6.5.2 and B8.2.1, on both machines, for the environment `{ a: &mut c, b: n, d: move f, e: &y, g: compute() }`.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.3.1–3, B6.5.2 and B8.2.1, on both machines, for the environment `{ a: &mut c, b: n, d: move f, e: &y, g: compute() }`.
 
 * `five_formed`, `five_runs`: its construction: both replacements in the order of the fields, one O3 for the temporary of the move only, the uses of both captures, their ends, and the write of `c` by its owner;
 * `moved_refused`, `captured_refused`: the source of the move is read after the construction; the owner writes `c` under the capture;

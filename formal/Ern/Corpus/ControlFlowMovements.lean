@@ -4,7 +4,7 @@ import Ern.ControlFlow.Movement
 /-!
 # Control flow corpus: the movement of an environment (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.5.1–4, on both machines: the O4 of values that hold authorities, own storage and have dependences, and the condition of S1 §63 that fails first in each other case.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.5.1–4, on both machines: the O4 of values that hold authorities, own storage and have dependences, and the condition of S1 §63 that fails first in each other case.
 
 * `carried_runs`, `carriedPart_runs`, `laden_runs`, `laden_after`: the O4 of values that hold a capture, have a dependence and own a storage; `laden_moves`: the conditions of `Movement` hold there;
 * `viewed_refused`, `viewing_*`: a view of the environment prevents its O4, a view of the external place only prevents the end of the capture (B-03);

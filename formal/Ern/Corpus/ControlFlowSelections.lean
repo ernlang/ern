@@ -4,7 +4,7 @@ import Ern.ControlFlow.Selection
 /-!
 # Control flow corpus: the calls through a table of functions (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.14.1, B6.6.2 and B6.12.4, on both machines. The entry checks an index, reads the entry of a table, prepares its operand, and calls the function that the entry has selected.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.14.1, B6.6.2 and B6.12.4, on both machines. The entry checks an index, reads the entry of a table, prepares its operand, and calls the function that the entry has selected.
 
 * `chosen_first`, `chosen_second`, `beyond_runs`: the two entries, and an index that is not below the length;
 * `replaced_runs`: the entry of the table is replaced during the preparation, and the call enters the function that was read first; `renewed_runs`: a new designation reads the new entry;

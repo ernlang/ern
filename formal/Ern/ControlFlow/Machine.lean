@@ -47,7 +47,7 @@ def onLexical (f : Activation Θ X → Activation Θ X) : List (Kont Θ X) → O
   | .block ℓ x :: k => (onLexical f k).map (.block ℓ x :: ·)
   | _ => none
 
-/-- The activation with one more binding (B2.2.1, step 4). -/
+/-- The activation with one more binding (B2.2.1, step 3). -/
 def Activation.introduce (x : Nat) (A : Activation Θ X) : Activation Θ X :=
   { A with binds := x :: A.binds }
 

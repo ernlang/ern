@@ -4,7 +4,7 @@ import Ern.ConcurrencyModel.SequentialConservativity
 /-!
 # The requests of a state with one live context (B8.5; S2 C24, C35, C39, C53)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B8.5, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C24, C35, C39 and C53. The statements are at the level of the kernel: they ask for no acceptance, and the state can record other contexts that have ended.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B8.5, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C24, C35, C39 and C53. The statements are at the level of the kernel: they ask for no acceptance, and the state can record other contexts that have ended.
 
 * `Demand.inherited`: the operation O1 to O10, or O12 to O16, that a request is, if any; `kernel_out`, `kernel_label`: its outcomes and its label are those of this operation;
 * `lone_kernel`: **both directions of C24**, for each outcome, with the preconditions; `lone_succ`: the effect of a success; `lone_state`: the exercise, the ancestry and the invariants;

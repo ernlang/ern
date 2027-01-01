@@ -3,7 +3,7 @@ import Ern.Corpus.ControlFlowWitnessed
 /-!
 # Control flow corpus: another context between the delivery of a result and the exit (test module)
 
-B8.2.2, last paragraph; B4.6; B3.12.4; S1 §64, §73.4. After the final O4 the frame makes no more local action before its O7. Another context still can act.
+B8.2.2, last paragraph; B4.6; S1 §64, §73.4. After the final O4 the frame makes no more local action before its O7. Another context still can act.
 
 * `remote_anchor`: just after the delivery the O7 is legal. An O5 of another context that anchors its own place on the root of the frame that ends makes it illegal; the same O5 on the right of the caller leaves it legal, and the O7 gives the anchor of the caller to this place.
 

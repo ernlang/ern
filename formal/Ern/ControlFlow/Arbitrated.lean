@@ -3,7 +3,7 @@ import Ern.ControlFlow.Contested
 /-!
 # What the history orders in an accepted program (B7.21–22; B7.26–30; B8.4; S2 C30, C33, C43–C49, C51.2)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.21–22, B7.26–30 and B8.4. The conclusions of the simultaneity, on the history of the producers alone: no graph is there, and no value is assumed to be justified.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.21–22, B7.26–30 and B8.4. The conclusions of the simultaneity, on the history of the producers alone: no graph is there, and no value is assumed to be justified.
 
 * `contest_earlier`: two accesses of two contexts to one leaf, if one can write and one is not atomic;
 * `loss_earlier`: where a capability of a context has excluded a later access of another one, the first loss that makes them compatible is a step of the first context, and precedes this access;

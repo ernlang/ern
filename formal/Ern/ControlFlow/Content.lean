@@ -127,7 +127,7 @@ theorem storedInv_drop {st st' : Shared} {ended : List Nat}
     rw [hI l]; simp only [hn l hl, ite_false]
     exact h.holderInit a q ha₀ l hl
 
-/-- A step that writes the leaves `ls` of usable places (B1.4.2–5, rows of O10 and O11), with contents
+/-- A step that writes the leaves `ls` of usable places (B1.4.2–5, row Ordinary or shared write), with contents
 that satisfy `WriteOK`. -/
 theorem storedInv_write {st st' : Shared} {c : Nat} {ls vs : List Nat}
     (hS : st'.S = st.S.set (write3Eff (st.S.view c) ls)) (hV : st'.V = setContents Θ st.V ls vs)
@@ -393,7 +393,7 @@ theorem transfer_facts {k : K} {S : SC} {c src dst : Nat} (hk : KInvCA S)
         ∃ r, HeldBy S a r ∧ partOf S.P r src ∧ corr S.P src dst r = some q :=
   conveyed_facts (PreservationAux.view_facts hk (SC.live_of_hasRight hp.srcRight)).1 (transferPre_conveys hp)
 
-/-- B3.9.1, row of O4: with `HXfer`, a transfer moves the entries of `V` with the value and keeps the four
+/-- B3.9.1, O4: with `HXfer`, a transfer moves the entries of `V` with the value and keeps the four
 components of `StoredInv`. -/
 theorem storedInv_conveyed {st st' : Shared} {c src dst : Nat} (hw : WF3 st.S.flat) (hwv : WF3 (st.S.view c))
     (hp : Conveys st.S c src dst) (hx : HXfer Θ st.S.P src dst)
@@ -549,7 +549,7 @@ theorem storedInv_transfers {k : K} {fin : S3} {c : Nat} : ∀ {vs : List (Nat �
 
 /-! ## The installation O8 (S1 §65; B3.9.1) -/
 
-/-- B3.9.1, row of O8: the installation of the authority `x` in the leaf `p` establishes its passive
+/-- B3.9.1, O8: the installation of the authority `x` in the leaf `p` establishes its passive
 representation there if the leaf is ordinary, and keeps the four components of `StoredInv`. -/
 theorem storedInv_install {st st' : Shared} {c x p : Nat} (hk : KInvCA st.S) (hp : StorePreC st.S c x p)
     (hS : st'.S = storeEffC st.S c x p) (hV : st'.V = setContents Θ st.V [p] [Θ.repr x])
@@ -1174,7 +1174,7 @@ theorem succ_quiet {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
 /-! ## Coverage of the observed contents (B3.9.1) -/
 
 variable (Θ) in
-/-- The check of the coverage of a request (B3.9.1; B1 E37): the target of an O8 and every leaf of the source and
+/-- The check of the coverage of a request (B3.9.1): the target of an O8 and every leaf of the source and
 of the destination of an O4, or of a transfer of a C5, are ordinary. An O4 or an O8 on an observed leaf would give it a content without
 an actual write observation, which `V` does not represent. The other represented operations need no check:
 `covered_effect` shows that they give no content to an observed leaf, except by an actual write. -/

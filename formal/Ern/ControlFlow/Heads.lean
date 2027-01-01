@@ -353,7 +353,7 @@ theorem ready_release (hd : ∀ pt q ls k, (∀ x ∈ ls, ∀ v, x.2 = some v �
     obtain ⟨m, og, fp, hd'', ac⟩ := y; simp only at hh; subst hh
     exact hp.may_end hd hpq this
 
-/-- **O13** (S1 §70; B2.1.5, B2.1.6): of the unit of the position `n`, whose first place is `r`, through its root authority. -/
+/-- **O13** (S1 §70; B2.1.5): of the unit of the position `n`, whose first place is `r`, through its root authority. -/
 theorem ready_free (hd : ∀ pt q ls k, (∀ x ∈ ls, ∀ v, x.2 = some v → G.owes (Θ.ty x.1) v = false) → Θ.EndAdmissible pt (.place q ls) k)
     (hf : G.freeable = true → ∀ p a, Θ.ks.toK.Deallocable p ∧ Θ.ks.toK.FreeCompat p a) {n r i : Nat} (hb : ρ.base (n + 1) = some r)
     (ha : ∀ k, ρ.aut ⟨n + 1, 0, false⟩ = some k → k = i) (h : ∀ c ∈ freeing Γ K G n, c.2.True t) :

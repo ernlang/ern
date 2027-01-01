@@ -3,7 +3,7 @@ import Ern.ControlFlow.Staged
 /-!
 # The prepared result and its reason (B4.6.1, B5.1.2–3, B5.2.2)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B5.1.2–3. `Renders` is what holds at each configuration of an activation of a function with a channel, from its O6 to the O4 of its delivery, at any depth and whatever the
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B5.1.2–3. `Renders` is what holds at each configuration of an activation of a function with a channel, from its O6 to the O4 of its delivery, at any depth and whatever the
 other contexts do:
 
 * before the boundary of its return, no request names the place `P` of the result (`InBody`);

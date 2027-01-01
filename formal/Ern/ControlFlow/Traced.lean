@@ -3,7 +3,7 @@ import Ern.ControlFlow.Perished
 /-!
 # The accesses of the events and those of the requests (B7.5; B7.22–25; S2 C27, C30, C36–C39, C42, C48)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.5 and B7.22–25. The orders of the history are stated on the leaves that a request accesses; the graph has the events that the producers make. This is the link.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.5 and B7.22–25. The orders of the history are stated on the leaves that a request accesses; the graph has the events that the producers make. This is the link.
 
 * `beat_touches`: each access event of an operation is on a leaf that its request accesses; it writes only where the request can write, and it is atomic exactly where the request accesses the leaf as an atomic unit;
 * `Unfolding.accesses`: the same for each event of a history, with its producer: a success, an attempt, or an interrupted phase.

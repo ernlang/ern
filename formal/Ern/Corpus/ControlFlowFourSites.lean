@@ -5,7 +5,7 @@ import Ern.Corpus.ControlFlowSalvaged
 /-!
 # Control flow corpus: the four sites of D.8.4, and the external declarations (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, D.8.4. Each site is exercised elsewhere, and the link with the declarations T01 to T15 is here.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, D.8.4. Each site is exercised elsewhere, and the link with the declarations T01 to T15 is here.
 
 * **B1.3**, a success of C8 does not use up the completion: an unknown target is refused, a live one is awaited, an ended one is observed by two contexts, and by the first one again, each time with its own edge (`observations`); nothing orders the observers (`observers_unordered`). At the kernel, `completion_kept`: the state does not change, so the same request stays possible. The receiver of a library that has been consumed is refused by its own contract before a second call: `twice_refused`. That is another layer.
 * **B3.5.5**, the two corrections: the collision of two open occurrences at the same exact position (`colliding_refused`, with `attached_apart` and `written_or_ended`; for the kernel, `External.HC04.both_orders_accepted`); and the common container that is not transported (`transfer_within`, `moved_inside`, `moved_outside`). The four classes of a unit before the update are there: with both positions, with the source only, with the destination only, with neither. The controls A-2, B-08 and B-09: `ControlFlowContrasts`, `ControlFlowTurns`, `ControlFlowRepeated`, `ControlFlowCommon` and `ControlFlowJoins`.

@@ -129,7 +129,7 @@ variable (u : TaskUse)
 /-- What can separate the operations of the created context (B7.1; B7.5): the interference of the table, and before the first one the creation itself, which its creator makes from the state `u.before`. -/
 def Gap (T : Table Θ X) (d : Demand Θ) (s s' : Shared) : Prop := T.rely u.ctx s s' ∨ s = u.before ∧ ∃ o w, Succ u.creator d u.before o w s'
 
-/-- The creation, for the function `F` (B7.3, step 4). -/
+/-- The creation, for the function `F` (B7.5). -/
 def depart (F : Func Θ X) : Demand Θ := F.departs u.args
 
 end TaskUse

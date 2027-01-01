@@ -4,7 +4,7 @@ import Ern.Corpus.ControlFlowExit
 /-!
 # Control flow corpus: deferred actions (test module)
 
-Witnesses of B2.7 and B5.6.1–3 (`specs/ERN_Control_Flow_Specification_v0.md`), with their positive twins.
+Witnesses of B2.7 and B5.6.1–3 (`specs/ERN_Control_Flow_Specification_v0.1.md`), with their positive twins.
 
 This is a test module: no model module imports it.
 -/

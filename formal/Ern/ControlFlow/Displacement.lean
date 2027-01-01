@@ -3,7 +3,7 @@ import Ern.ControlFlow.Shadowed
 /-!
 # A window without the steps on which nothing kept depends (B1.5; B7.26–29; B8.4; P26; S1 §49; S2 C4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5, B7.26–29, B8.4 and P26.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5, B7.26–29, B8.4 and P26.
 
 * `Shadow.displaced`: what the relation at the end of the window says;
 * `Omission.halted`: where the initial context is still alone and one of its steps is left out, no later step is kept;

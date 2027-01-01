@@ -5,7 +5,7 @@ import Ern.ControlFlow.Capture
 /-!
 # Control flow corpus: the construction of an environment (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.3.1–4 and B6.4, on both machines, for `{ a: &mut counter, b: move file, c: try prepare() }` in a function with an error channel.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.3.1–4 and B6.4, on both machines, for `{ a: &mut counter, b: move file, c: try prepare() }` in a function with an error channel.
 
 * `building_succeeds`, `building_counts`: the construction, then two calls that write the counter through the stored authority;
 * `building_fails`, `building_reports`: the error of `prepare`, with the withdrawal of both reservations and nothing transferred;

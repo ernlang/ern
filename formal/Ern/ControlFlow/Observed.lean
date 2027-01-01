@@ -3,7 +3,7 @@ import Ern.ControlFlow.Window
 /-!
 # From the raw machine to the typed one (B1.8; B8.4, points 2 and 3; P36, `H3-Cover`)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.4.6–8, B1.8, B8.4 and Appendix A, P36. Three statements that do not suppose one another.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.4.6–8, B1.8, B8.4 and Appendix A, P36. Three statements that do not suppose one another.
 
 * `stepped`: **`Aim.Stepped`**: a transition of the raw machine whose observation is typed is one of the typed machine, whatever the request, the outcome and the configuration;
 * `typed_covered`: **`Aim.Typed`**: the pre-execution of an element of `Exec_type(P)` is in `D(P)`, finite or infinite, with its local steps, its waits, its failures and its global stop.

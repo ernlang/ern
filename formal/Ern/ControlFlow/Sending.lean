@@ -3,7 +3,7 @@ import Ern.ControlFlow.Protection
 /-!
 # The public condition of a creation without transfer (B7.3–5; S2 C4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.3, B7.5; `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C4. The clauses of C4 are those of S1 §72 read again from the new context.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.3, B7.5; `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C4. The clauses of C4 are those of S1 §72 read again from the new context.
 
 * `spawn_anchored`: the order of the anchors holds in the state after the creation: the parent of the new frame is that of its creator;
 * `spawn_checks`: for each well-formed private frame, the creation is legal exactly when the public check `EnterCheck` of the yielded set holds. The creator reads neither the frame nor the body of the function.

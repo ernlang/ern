@@ -4,7 +4,7 @@ import Ern.MemoryModel.Access.Main
 # Reuse of a place after its value ends (B2.8.3, B3.3.3)
 
 * `Quiescent` and `QuiescentStrong`, the two candidate predicates on a usable place
-  (`specs/ERN_Control_Flow_Specification_v0.md`, B2.8.3, fourth paragraph), and `LogicalFreshness`, which is
+  (`specs/ERN_Control_Flow_Specification_v0.1.md`, B2.8.3, last paragraph), and `LogicalFreshness`, which is
   distinct (B3.3.3);
 * the effect of O12 is idempotent (`endUseEff_idem`), apart from the legality of its repetition
   (`endUse_repeat`);
@@ -41,7 +41,7 @@ structure QuiescentStrong (k : K) (s : S3) (p : Nat) : Prop extends Quiescent k 
   noDescendant : ∀ (r : Nat) (y : Authority), s.A[r]? = some y → IsRootOf s p y → ∀ j, r ∈ s.ancs j →
     ¬ s.Active j
 
-/-- `LogicalFreshness` (B2.8.3, last sentences of the fourth paragraph; B3.3.3): no leaf is `Init` and the
+/-- `LogicalFreshness` (B2.8.3, last paragraph; B3.3.3): no leaf is `Init` and the
 place holds no active authority. A `Moved` leaf qualifies. -/
 def LogicalFreshness (s : S3) (p : Nat) : Prop :=
   (∀ l ∈ footprint s.P p, s.I l ≠ .init) ∧

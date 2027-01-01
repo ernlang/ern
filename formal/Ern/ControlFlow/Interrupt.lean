@@ -4,7 +4,7 @@ import Ern.ControlFlow.Protocol
 /-!
 # A protocol before its engagement (B4.4.3, B5.5.1–3)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B4.4.3 and B5.5.1–3. The preparation of a call and that of an aggregate take their reservations in the same way: in the region of the protocol, evaluations, each
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B4.4.3 and B5.5.1–3. The preparation of a call and that of an aggregate take their reservations in the same way: in the region of the protocol, evaluations, each
 followed by the O1 `Observe` or by the read of its operand. `Guarded` is this common part, up to the boundary, with what follows it.
 
 * `reservedOf`: the identities that are still due, read on the actual history: those that the O1 of the protocol have bound to its internal names, without those that an O3, an O8 or an O6

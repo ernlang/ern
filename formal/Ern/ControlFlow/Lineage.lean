@@ -4,7 +4,7 @@ import Ern.ControlFlow.Withdrawal
 /-!
 # What a step of any context leaves of an authority (B7.2.2, B7.9–11; S1 §60–§75; S2 C2)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B4.7.2, B7.2.2, B7.9–11.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B4.7.2, B7.2.2, B7.9–11.
 
 * `succ_auth`: an authority that is active after a successful request was active before it, with the same own mode and the same footprint; its origin is the same one, or an O7 or a C7 has replaced it;
 * `succ_origin`: in every case its origin is the first authority of its previous chain that is active after the request: no surviving origin is skipped;

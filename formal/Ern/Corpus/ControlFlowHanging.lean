@@ -3,7 +3,7 @@ import Ern.Corpus.ControlFlowGlobal
 /-!
 # Control flow corpus: a permitted effect on a prefix without a return (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.13.3 and B4.3, on both machines.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.13.3 and B4.3, on both machines.
 
 * `hanging`: a function that writes 5 through a right that it has, then does not end; `hanging_verified`: it is verified against `sets`, whose relation on the prefixes permits the write. The relation on the returns says nothing here: no return is reached;
 * `hanging_accepted`: the program that calls it is accepted. Contrast: `hanging_silent` (`ControlFlowSilent`), where the interface does not permit the effect;

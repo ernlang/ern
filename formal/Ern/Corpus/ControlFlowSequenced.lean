@@ -72,7 +72,7 @@ theorem relay_order : Played Scripts.nested (fun st => ¬ Unkept 0 [3] [Scripts.
     Clears (reference Θf) (postedRun ++ [(2, .launch [] [] [], .none), (3, .finish, .none), (1, .join 3, .none), (1, .readV 7 4, .content [9])]) 8 15 :=
   ⟨played (by decide +kernel), races (by decide +kernel), clears_through 2 3 13 1 ⟨.inl rfl, .inl rfl⟩ (by decide +kernel)⟩
 
-/-! ## No attempt after the end (B7.23–25; B8.3, R7-04) -/
+/-! ## No attempt after the end (B7.23–25; B8.3) -/
 
 /-- **A context that has ended attempts nothing** (S2 C28; B7.11; B8.3): in each history of actual operations, an attempt of `c` comes before its C7. The attempts of `attempts` are such ones. -/
 theorem no_late_attempt {Θ : Contracts} {H : Nat → Option (Happening Θ)} {s : Nat → Shared} (h : Unfolding H s) {i j c v : Nat} {o : Obs} {d : Demand Θ} {st : Shared} (hi : H i = some (.done c .finish o (s i) (s (i + 1)))) (hj : H j = some (.tried c d v st)) : j < i := by

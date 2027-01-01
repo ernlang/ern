@@ -4,7 +4,7 @@ import Ern.ControlFlow.Abandonment
 /-!
 # The checks of a creation, from its criterion (B7.2.2–3; B7.3, R2; B7.33, R1-M; B7.4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.2.3, B7.3, B7.4 and B7.33. The criterion of the committed suffix (`Warranted`) gives the legality of the creation; here it gives the checks of the discipline too.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.2.3, B7.3, B7.4 and B7.33. The criterion of the committed suffix (`Warranted`) gives the legality of the creation; here it gives the checks of the discipline too.
 
 * `plain_phase`: a value that moves alone still does after the transfer of another one, and so does its destination;
 * `plain_untrailed`: no active derivative reaches the storage that follows a value that moves alone;

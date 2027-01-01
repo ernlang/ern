@@ -3,7 +3,7 @@ import Ern.ControlFlow.Handover
 /-!
 # What the initial contents give to the observations (B1.4.6–8; B1.6; B1.8; P35, P36; S2 C31, C34)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.6, Appendix A, P35 and P36; `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C31, C34, C38. For each producing history with a consistent graph, whatever `rf` and `mo` are:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.6, Appendix A, P35 and P36; `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C31, C34, C38. For each producing history with a consistent graph, whatever `rf` and `mo` are:
 
 * `founds_unit`: on an atomic unit, the initial write is the first modification;
 * `unit_source`: each read of a unit has one source, on this unit, with the value that is read;

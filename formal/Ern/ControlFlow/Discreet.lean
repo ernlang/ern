@@ -4,7 +4,7 @@ import Ern.ControlFlow.Lifetime
 /-!
 # The texts whose numbers tell nothing of the others (B1.5; B7.3; B8.4; S1 §49; S2 C4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5 and B8.4: a transition of another context can shift the numbers of the fresh identities, but what a context does must not depend on it. This module gives a sufficient condition of formation on the text of a program. It is a choice of this reconstruction, not a rule of the language: a program outside it is not refused.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5 and B8.4: a transition of another context can shift the numbers of the fresh identities, but what a context does must not depend on it. This module gives a sufficient condition of formation on the text of a program. It is a choice of this reconstruction, not a rule of the language: a program outside it is not refused.
 
 * Only the initial context creates contexts and pins storage: the numbers that C4 and O15 return, which are data, are then determined by its own operations.
 * The passive representation of an authority is put in storage (O8), and a lock is registered, before the first creation only: each content of this kind has then an authority that existed at that time.

@@ -4,7 +4,7 @@ import Ern.ControlFlow.Judgment
 /-!
 # The controls and the requests of one context (B1.6; B7.3; B7.11; B7.19–21)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.6, B7.3, B7.11 and B7.19–21. What the text of a program gives when it has no launch, nor operation of a mutex: each premise on one context, at each point of each execution.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.6, B7.3, B7.11 and B7.19–21. What the text of a program gives when it has no launch, nor operation of a mutex: each premise on one context, at each point of each execution.
 
 * `barred_controls`: each control of an execution keeps the property of the text;
 * `barred_requests`: only the initial context has a control; it is at no launch and in no body of a created context; its request neither creates nor ends a context, and it is no operation of a mutex.

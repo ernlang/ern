@@ -74,7 +74,7 @@ theorem Enrolled.left {ρ : Nat → Option TaskUse} {P : Program Θ Empty} {c : 
 theorem Enrolled.right {ρ : Nat → Option TaskUse} {P : Program Θ Empty} {c : Nat} {h₁ h₂ : List (Config (Ctl Θ Empty) × Act Θ Empty)} (h : Enrolled ρ P c (h₁ ++ h₂)) : Enrolled ρ P c h₂ :=
   fun x hx => h x (List.mem_append_right _ hx)
 
-/-- A context at a prepared launch does nothing but its creation (B7.3, step 4). -/
+/-- A context at a prepared launch does nothing but its creation (B7.5). -/
 theorem launches_only {P : Program Θ Empty} {m : Mach} {σ : Config (Ctl Θ Empty)} {a : Act Θ Empty} {s : RunState (Ctl Θ Empty)} (h : Step P (Ext.empty Θ) m σ a s) {q : Ctl Θ Empty} (hq : σ.Q a.ctx = some q)
     (hu : q.phase.User) {cl : Call} {y : Option Nat} (hc : q.cur = .run (.launch cl y)) : a.Launches := by
   obtain ⟨ph, env, pay, cur, k, nx⟩ := q

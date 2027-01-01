@@ -3,7 +3,7 @@ import Ern.ControlFlow.Ordered
 /-!
 # The source of a content and the order of its effects (B7.28–30; B8.3; S2 C44–C46)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.28–30 (row of the effects) and the entry `B1-R08`; Appendix A, P36, where the names `EffectHandoff` and `VCoherent` are, without a formula. The contents `V` are those of the ordinary leaves. The `VSource` of the specification is another object: the source of a `Synchronized` observation (P35, P36); it is not defined here.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.26–29 (`EffectHandoff`) and the entry `B1-R08`; Appendix A, P36 (`EffectHandoff` and `VCoherent`). The contents `V` are those of the ordinary leaves. The `VSource` of the specification is another object: the source of a `Synchronized` observation (P35, P36); it is not defined here.
 
 * `fix_event`: each change of a content by an operation has its event in this very operation: a write of the leaf, the read that a transfer makes of a leaf that it empties, or the end of its validity. The stores O8 and the constructions of a creation are among them;
 * `LastFixed`, `content_source`: each ordinary content comes from the last operation that has acted on it, or from the initial state;

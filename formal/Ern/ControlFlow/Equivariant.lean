@@ -3,7 +3,7 @@ import Ern.ControlFlow.Relabel
 /-!
 # A control reads no identity (B1.5; B1.1.3; B1.1.7)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5 and B1.1.7: the local steps of a control, its requests and its resumptions commute with a renaming of the authorities, of the places and of the frames that it names. No premise is on a state nor on an execution.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5 and B1.1.7: the local steps of a control, its requests and its resumptions commute with a renaming of the authorities, of the places and of the frames that it names. No premise is on a state nor on an execution.
 
 * `tauStep_over`: the local steps;
 * `request_over`: the requests of a control in the user code, for a status that the renaming fixes;

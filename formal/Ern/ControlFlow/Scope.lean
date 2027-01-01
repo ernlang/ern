@@ -4,7 +4,7 @@ import Ern.ControlFlow.Places
 /-!
 # Scope activations and automatic storage units (B2.1–B2.3)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B2.1.3–4, B2.2.2, B2.3.1:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B2.1.3–4, B2.2.2, B2.3.1:
 
 * the live activations of a control with their phase (`Ctl.live`, `Stage`), read on its active evaluation
   and its continuations;

@@ -3,7 +3,7 @@ import Ern.ControlFlow.Nursery
 /-!
 # The committed suffix of a launch, position by position (B7.3; B7.4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.3, B7.4, B7.6. The positions are those of the plan: the ends of the reservations to replace, the acquisitions, the creation, then the ends of the kept witnesses.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.3, B7.4, B7.6. The positions are those of the plan: the ends of the reservations to replace, the acquisitions, the creation, then the ends of the kept witnesses.
 
 * `Itinerary`: the position that is reached, with what is still to do and what is acquired;
 * `Warranted`: the invariant of the suffix, indexed by the position; the conditions say nothing of the success of a request;
@@ -17,7 +17,7 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel
 
 variable {Θ : Contracts}
 
-/-- The position in the committed suffix of a launch (B7.3, steps 3 to 5): before the creation, the ends and the acquisitions that remain, with what is acquired; after it, the kept witnesses that remain. -/
+/-- The position in the committed suffix of a launch (B7.3–5): before the creation, the ends and the acquisitions that remain, with what is acquired; after it, the kept witnesses that remain. -/
 inductive Itinerary where
   | before (ends : List (Nat × Nat)) (takes : List (Nat × Nat × Mode)) (got : List (Nat × Nat × Mode))
   | after (left : List (Nat × Nat × Mode))
@@ -109,7 +109,7 @@ theorem Warranted.steady (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c d 
 theorem _root_.Ern.ControlFlow.Lockless.steady (h : Lockless Θ st vs) (hdd : DDSound Θ.ks.toK) (hs : Succ a d st o w st') (hk : KInvCA st.S) (hL : st'.L = st.L) : Lockless Θ st' vs :=
   ⟨(trace_inv hdd (succ_trace hs).restricted hk h.1).2, h.2.imp hL.trans id⟩
 
-/-- **An O3 of the suffix** (B7.3, step 3; S1 §62): legal at its position, and it leads to the next one. -/
+/-- **An O3 of the suffix** (B7.3; B7.4; S1 §62): legal at its position, and it leads to the next one. -/
 theorem Warranted.release {x : Nat × Nat} (hdd : DDSound Θ.ks.toK) (hE : ReservationsEnd Θ) (hk : KInvCA st.S) (hB : Billed Θ st.S.P c s vs) (h : Warranted Θ st c f s vs kept (x :: ends) takes got) :
     Legal c (.release x.1 : Demand Θ) st ∧ (∀ {st' : Shared} {o : Obs} {w : Edge × Option LVal}, KInvCA st'.S → Succ c (.release x.1 : Demand Θ) st o w st' → Warranted Θ st' c f s vs kept ends takes got) := by
   obtain ⟨h₁, h₂⟩ := casting_release hE hk h.top h.casting
@@ -130,7 +130,7 @@ theorem Warranted.release {x : Nat × Nat} (hdd : DDSound Θ.ks.toK) (hE : Reser
     exact ⟨fun y hy => hap.2 (h₁ y hy), fun y hy => (h₂ y hy).imp id hap.2⟩
   · rw [hP]; exact h.apart
 
-/-- **An O1 of the suffix** (B7.3, step 3; S1 §60): legal at its position, and it leads to the next one. The witness of a source is from then on its provider. -/
+/-- **An O1 of the suffix** (B7.3; B7.4; S1 §60): legal at its position, and it leads to the next one. The witness of a source is from then on its provider. -/
 theorem Warranted.derive {y : Nat × Nat × Mode} (hdd : DDSound Θ.ks.toK) (hk : KInvCA st.S) (hb : IdsBound st.S) (hB : Billed Θ st.S.P c s vs) (h : Warranted Θ st c f s vs kept [] (y :: takes) got) :
     Legal c (.derive y.1 y.2.1 y.2.2 : Demand Θ) st ∧ (∀ {st' : Shared} {o : Obs} {w : Edge × Option LVal}, KInvCA st'.S → Succ c (.derive y.1 y.2.1 y.2.2 : Demand Θ) st o w st' → Warranted Θ st' c f s vs kept [] takes (got ++ [(st.S.A.length, y.2.1, y.2.2)])) := by
   obtain ⟨h₁, h₂⟩ := casting_derive hk h.quiet.1 hb h.top h.casting (h.usable y (.head _))
@@ -193,7 +193,7 @@ theorem Warranted.provider (h : Warranted Θ st c f s vs kept ends takes got) {v
       obtain ⟨g₁, g₂, g₃, g₄⟩ := this.swayed h.casting.frame
       exact ⟨x.1, g₁, fun l hl j z hz za hj hlz => absurd (g₂ l hl j z hz za hj hlz) List.not_mem_nil, g₃, g₄⟩
 
-/-- **The creation of the suffix** (B7.3, step 4; B7.5): the creator is ready once the ends and the acquisitions are done. -/
+/-- **The creation of the suffix** (B7.5): the creator is ready once the ends and the acquisitions are done. -/
 theorem Warranted.consigned {ps : List Nat} {left : List (Nat × Nat × Mode)} (h : Warranted Θ st c f s vs kept [] [] got) (hps : Cedes vs kept got ps left) : Consigned Θ st c f ps s vs kept got := by
   have hlt : ∀ x ∈ got, x.1 < st.S.A.length := fun x hx => (h.casting.acquired x hx).lt
   refine ⟨h.quiet, h.top, h.casting, fun p hp => ?_, fun v hv => ?_, h.shapes, h.apart⟩
@@ -259,7 +259,7 @@ def Itinerary.Holds (Θ : Contracts) (c f : Nat) (s : UnitShape) (vs : List (Nat
   | .before ends takes got => Warranted Θ st c f s vs kept ends takes got
   | .after left => (st.S.view c).top = f ∧ Casting st c f [] [] [] left
 
-/-- **The request that a position issues** (B7.3, steps 3 to 5): in the order of the plan, the ends, then the acquisitions, then one creation, then the ends of the kept witnesses. -/
+/-- **The request that a position issues** (B7.3–5): in the order of the plan, the ends, then the acquisitions, then one creation, then the ends of the kept witnesses. -/
 inductive Itinerary.Due (Θ : Contracts) (s : UnitShape) (vs : List (Nat × Nat × Nat)) (kept : List (Nat × Nat)) : Itinerary → Demand Θ → Prop
   | release (x : Nat × Nat) (ends : List (Nat × Nat)) (takes got : List (Nat × Nat × Mode)) : Due Θ s vs kept (.before (x :: ends) takes got) (.release x.1)
   | derive (y : Nat × Nat × Mode) (takes got : List (Nat × Nat × Mode)) : Due Θ s vs kept (.before [] (y :: takes) got) (.derive y.1 y.2.1 y.2.2)
@@ -300,7 +300,7 @@ theorem Itinerary.legal {st : Shared} {i : Itinerary} {d : Demand Θ} (hdd : DDS
   | launch got ps left hps => exact (Warranted.consigned h hps).legal hk hB
   | witness x left => exact (casting_witness hE hk h.1 h.2).1
 
-/-- **Each request of the committed suffix is legal where it is issued, on every interleaving** (B7.3; B7.4; B7.6, third consequence): from the invariant at the boundary, whatever the own steps and the steps of the others in between, up to the last O3 of a kept witness, which does not wait for the created context. No legality is assumed. -/
+/-- **Each request of the committed suffix is legal where it is issued, on every interleaving** (B7.3, R2; B7.4; B7.5): from the invariant at the boundary, whatever the own steps and the steps of the others in between, up to the last O3 of a kept witness, which does not wait for the created context. No legality is assumed. -/
 theorem suite_legal (hE : ReservationsEnd Θ) (hdd : DDSound Θ.ks.toK) (hB : Billed Θ σ.1.S.P c s vs) (hk : KInvCA σ.1.S) (hb : IdsBound σ.1.S) (h : σ.2.Holds Θ c f s vs kept σ.1) (hr : Paces (Forbears Θ vs kept) c s vs kept σ σ') :
     KInvCA σ'.1.S ∧ σ'.2.Holds Θ c f s vs kept σ'.1 ∧ ∀ d : Demand Θ, σ'.2.Due Θ s vs kept d → Legal c d σ'.1 := by
   have key : KInvCA σ'.1.S ∧ IdsBound σ'.1.S ∧ Extends σ.1.S.P σ'.1.S.P ∧ σ'.2.Holds Θ c f s vs kept σ'.1 := by

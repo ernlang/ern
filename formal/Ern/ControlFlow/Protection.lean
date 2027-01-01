@@ -3,7 +3,7 @@ import Ern.ControlFlow.Protocol
 /-!
 # The entry of a call and its protection (B4.3, B4.5.1, B4.5.4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B4.3 (`EntryLocalSchemaIndependence`), B4.5.1, B4.5.4 (Q7); S1 §43, §62, §72.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B4.3 (`EntryLocalSchemaIndependence`), B4.5.1, B4.5.4 (Q7); S1 §43, §62, §72.
 
 * `suppresses`: an active derivative of own mode `Modify` takes the effective mode of each of its ancestors on each leaf that it covers;
   `release_modes` and `release_restores`: what the effective modes are after a legal O3, from the chains that remain. The effective mode of

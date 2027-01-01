@@ -4,7 +4,7 @@ import Ern.ControlFlow.Escape
 /-!
 # Control flow corpus: the paths of a dependence to the caller (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.9.4, on both machines. A function receives an observation of the place 3 and gives a value to the place 4 of its caller. The seven paths of the specification:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.9.4, on both machines. A function receives an observation of the place 3 and gives a value to the place 4 of its caller. The seven paths of the specification:
 
 * a dependence that an O5 has attached to a local, which is then moved; an access that an O8 has stored in a local, which is moved at once, through another local, or through two; the same access, ended before the move; an O8 of a nested call in the received place, or in a local that is then moved;
 * `path_runs`: the kernel accepts each of them; `path_undeclared`: no table that declares nothing for this function accepts the program, for the six paths that leave a dependence; `path_accepted`: with a bound that names it, each is accepted;

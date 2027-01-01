@@ -3,7 +3,7 @@ import Ern.ControlFlow.Twins
 /-!
 # Who owns a storage, in two states that the same request makes evolve (B1.5; B2.1.4; B3.9.2; S1 §40, §63, §71)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5, B2.1.4 and B3.9.2. A unit belongs to the place that owns it, or to a frame; a transfer gives the units that its source owns to its destination. The end of a storage follows this chain.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5, B2.1.4 and B3.9.2. A unit belongs to the place that owns it, or to a frame; a transfer gives the units that its source owns to its destination. The end of a storage follows this chain.
 
 * `ownerAfter`, `succ_owners`: the owner of a place after a request;
 * `Housed`: the owners of the places of two states correspond, on the places that no other step has given to another owner; `Housed.step`, `Housed.left`;

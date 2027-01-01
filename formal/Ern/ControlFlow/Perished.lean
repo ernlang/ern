@@ -3,7 +3,7 @@ import Ern.ControlFlow.Arbitrated
 /-!
 # Each access to a storage precedes its end (B3.9.2; B7.11; B7.28–30; S1 §40, §69, §70, §73; S2 C7, C51.2(f))
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B3.9.2, B7.11 and B7.28–30. A storage ends with the frame, or with the unit or the value, that owns it, through a chain of owners that transfers can change.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B3.9.2, B7.11 and B7.28–30. A storage ends with the frame, or with the unit or the value, that owns it, through a chain of owners that transfers can change.
 
 * `Depth`: the length of this chain; `Dies.part`: the parts of a place end with it; `Under.over`: what a step ends, its image ends the image;
 * `claim_earlier`: an access precedes the O12 or the O13 of a later step on the same leaf;

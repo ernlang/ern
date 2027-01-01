@@ -4,7 +4,7 @@ import Ern.ControlFlow.Engagement
 /-!
 # Control flow corpus: the literal of an aggregate (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B8.2.1 and B5.4.1, on both machines, for the literal `{ a: move x, b: &y, c: move z, d: t }`:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B8.2.1 and B5.4.1, on both machines, for the literal `{ a: move x, b: &y, c: move z, d: t }`:
 
 * `built_requests`: its three observations in the textual order, then the ends of those of `x` and `z`, their two replacements, the O4 of `x` and its O3, the O8 of the observation of `y`, the O4 of `z` and its O3, and the O10 of what was read of `t`;
   then `x`, which is `Moved`, can be initialized again;

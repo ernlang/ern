@@ -5,7 +5,7 @@ import Ern.ControlFlow.Structured
 /-!
 # The state of a closed scope, and the frame of a control (B2.8.3, B2.9.1)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B2.8.3, B2.9.1 and B8.1:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B2.8.3, B2.9.1 and B8.1:
 
 * `Landing` is the first effective landing of a closing: the resumption of the control at the target, read on
   the control alone. `landing_or_path`: every prefix after a departure either has none, or has a first one;

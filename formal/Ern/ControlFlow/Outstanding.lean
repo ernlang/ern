@@ -4,7 +4,7 @@ import Ern.ControlFlow.Boot
 /-!
 # A reservation that is due (B4.4.3, B5.5.1–4, B5.11.3–4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B5.5.1–4.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B5.5.1–4.
 
 * `Demand.Designates`: the authorities that a request designates by their identity, an anchor of O5 included. The token of an O13 is not one (B5.11.4; S1 §70.2);
 * `Outstanding`: the reservation `h` over the place `p` is active, derived, of own mode `Observe`, held by the frame that has taken it; no authority derives from it, and no

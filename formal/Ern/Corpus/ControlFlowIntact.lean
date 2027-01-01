@@ -4,7 +4,7 @@ import Ern.ControlFlow.Callable
 /-!
 # Control flow corpus: the integrity of the environments of the patterns (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.7.1. A public contract on roles names the environment that a callable receives. Here a finite check on the pattern of a case gives the integrity of this environment in any state that contains the pattern, before the call and after it.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.7.1. A public contract on roles names the environment that a callable receives. Here a finite check on the pattern of a case gives the integrity of this environment in any state that contains the pattern, before the call and after it.
 
 * `Stock`, `Stock.schema`: a schema whose parts are scalars, pointer fields and resources with a duty; the only dependences that an instance has are those of its pointer fields and its duties;
 * `Pat.stocks`, `stocks_whole`: the check, and what it gives;

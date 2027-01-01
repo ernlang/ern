@@ -3,7 +3,7 @@ import Ern.ControlFlow.Solitary
 /-!
 # What the text of a program allows its controls (B1.1.3; B1.5; B7.3; B8.4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.1.3, B1.5, B2.7, B4.5.1 and B7.3. A condition on the text of the declarations, followed at each control of each execution: the alternatives, the bodies of the actions, the closings, the calls and the returns.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.1.3, B1.5, B2.7, B4.5.1 and B7.3. A condition on the text of the declarations, followed at each control of each execution: the alternatives, the bodies of the actions, the closings, the calls and the returns.
 
 * `Rule`: the heads, the calls, the launches and the automatic units that a part of the text can have; `Plan.Within`: the plan has nothing else, and the bodies of its actions follow their own rule, since they run at a closing;
 * `Advance`, `tau_advance`: what a local step does of the active evaluation and of the continuations, for every rule at once: it goes on and suspends parts of the same text; it takes the first continuation; or it changes the enclosing activation;

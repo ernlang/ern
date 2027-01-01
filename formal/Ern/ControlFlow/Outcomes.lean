@@ -6,7 +6,7 @@ import Ern.ControlFlow.Departure
 /-!
 # The outcomes of an accepted program (B4.3, B5.5.1–4, B5.6.4, B5.7.1, B5.9.1)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B5.5.1–4, B5.6.4, B5.7.1, B5.9.1 and B6.8.3. For a program that the third judgment accepts, on every prefix from its initial configuration:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B5.5.1–4, B5.6.4, B5.7.1, B5.9.1 and B6.8.3. For a program that the third judgment accepts, on every prefix from its initial configuration:
 
 * `accepted_relinquished`: at each resumption after a call of an `end self` function, on each outcome, the three requirements on the consumed receiver hold on the actual operations of this activation (`Residue.Relinquished`), and its bound covers what the
   call leaves;

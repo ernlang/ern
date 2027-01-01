@@ -4,7 +4,7 @@ import Ern.ConcurrencyModel.Administration
 /-!
 # Control flow corpus: the operations of the arenas as an extension (test module)
 
-`specs/ERN_Memory_Model_Specification_v0.1.md`, §76–§78, and `specs/ERN_Control_Flow_Specification_v0.md`, B1.7, last row, B4.7.3 and B5.6.5. The library of the arenas is no represented form of the plans: an instance of `Ext` provides it.
+`specs/ERN_Memory_Model_Specification_v0.1.md`, §76–§78, and `specs/ERN_Control_Flow_Specification_v0.1.md`, B1.7, last row, B4.7.3 and B5.6.5. The library of the arenas is no represented form of the plans: an instance of `Ext` provides it.
 
 * `AX`: the three requests O17, O18 and O19; `denotes`: the inherited label of each one, for its operands;
 * `Administers`: the inherited relation of this label (`NewArenaStepC`, `IssueStepC`, `ResetStepC`), which this instance does not restate;

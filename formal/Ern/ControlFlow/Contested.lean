@@ -3,7 +3,7 @@ import Ern.ControlFlow.Meeting
 /-!
 # What two pending requests cannot reach at once (B7.22; P37; S2 C30, C33, C35, C36, C38, C42–C46)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.22 and P37. The accesses of a request to a leaf are read on the request, whether it succeeds, is attempted, or is interrupted.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.22 and P37. The accesses of a request to a leaf are read on the request, whether it succeeds, is attempted, or is interrupted.
 
 * `Demand.Touches`, `Demand.Writes`, `Demand.Shares`: the leaves that a request accesses, those that it can write, and those that it accesses as an atomic unit;
 * `Soundly.reach`: the capability of its context there, for the mode that it uses (`Demand.exerts`);

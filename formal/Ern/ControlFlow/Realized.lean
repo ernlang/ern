@@ -3,7 +3,7 @@ import Ern.ControlFlow.Published
 /-!
 # The histories of the machine, and the orders of their events (B7.23–29; S2 C27–C34, C44–C49)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.23–29, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C27–C34, C44–C49.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.23–29, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C27–C34, C44–C49.
 
 * `happens`, `Proceeds`, `proceeds_unfolding`: the operations of an execution of the machine, finite or infinite, are a history in the sense of `Unfolding`; `run_unfolding`: for the finite ones;
 * `Attended`, `attended_unfolding`: the same with the attempts of the pending requests and with a construction that the program stops before its publication;

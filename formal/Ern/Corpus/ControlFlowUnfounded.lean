@@ -4,7 +4,7 @@ import Ern.Corpus.ControlFlowSources
 /-!
 # Control flow corpus: the move of a leaf that the contents do not have (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B8.3 (the transfers); B1.4.6–8; P35 (`ContentJustified`). `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C34.1.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B8.3 (the transfers); B1.4.6–8; P35 (`ContentJustified`). `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C34.1.
 
 The contents `V` are those of the ordinary leaves. A move of a leaf of the class `Synchronized` or `Atomic` observes the value that it conveys, and its two events have this value (`Demand.conveyed`). The correspondence of types accepts such a move (`HXfer`).
 

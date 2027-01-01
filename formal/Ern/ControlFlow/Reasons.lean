@@ -3,7 +3,7 @@ import Ern.ControlFlow.Rendered
 /-!
 # The reason of a return and the alternative that is delivered (B5.1.1–3, B4.6.1)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B5.1.2–3. For every activation of a function with a channel, on every prefix of every execution of a grounded program, on both machines, without verdict nor progress:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B5.1.2–3. For every activation of a function with a channel, on every prefix of every execution of a grounded program, on both machines, without verdict nor progress:
 
 * `renders_start`, `renders_run`: the O6 of its call starts an activation that `Renders` describes, up to its final O4;
 * `return_selected`: where a return is selected, its result is entirely prepared, its reason is `Error` exactly for the alternative `failure` that the discriminant of `P` carries, and this alternative is known by the

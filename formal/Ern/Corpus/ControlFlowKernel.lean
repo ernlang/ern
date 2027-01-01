@@ -4,7 +4,7 @@ import Ern.ConcurrencyModel.WitnessFrames
 /-!
 # Control flow corpus: classes and lifecycle at the kernel projection (test module)
 
-Kernel parts of B1.2 and B1.3 (`specs/ERN_Control_Flow_Specification_v0.md`) and of the cases
+Kernel parts of B1.2 and B1.3 (`specs/ERN_Control_Flow_Specification_v0.1.md`) and of the cases
 S3-REF-02 (site B1.3 of D.8.4), HC-03 and CF-T46. Every state is reached from the initial state of
 Spec 1 §47 by `ok` steps (`WitnessFrames`, `kernel_steps`). The adapters of `Waiting` are used: no
 allocation, creation or library protocol of the control flow specification is exercised here.
