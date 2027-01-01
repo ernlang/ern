@@ -204,7 +204,7 @@ theorem swayed_foreign {b : Nat} (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : S
         cases hz₀.symm.trans h₁
         rw [zh₀] at h₃; cases h₃
 
-/-- The own O3 of a due reservation leaves one obstacle less to each provider (B7.3, step 3). -/
+/-- The own O3 of a due reservation leaves one obstacle less to each provider (B7.3; B7.4). -/
 theorem swayed_release {r q : Nat} (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c (.release r : Demand Θ) st o w st') (hr : Outstanding st.S f r q) (h : Swayed st.S c f (r :: R) a p) : Swayed st'.S c f R a p := by
   obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
   obtain ⟨_, ⟨y, hy, ya, yo, yh, ym, -⟩, -⟩ := hr.held
@@ -222,7 +222,7 @@ theorem swayed_release {r q : Nat} (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs :
   · obtain ⟨y₁, hy₁, ya₁, -⟩ := h.get
     exact secluded_own hk hk' hs hsec id ⟨y₁, by show st'.S.A[a]? = _; rw [hA, List.getElem?_set_ne hne]; exact hy₁, ya₁⟩
 
-/-- The own fresh O1 on a place that has no common leaf keeps what another operand gives (B7.3, step 3). -/
+/-- The own fresh O1 on a place that has no common leaf keeps what another operand gives (B7.3; B7.4). -/
 theorem swayed_derive {b q : Nat} {m : Mode} (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hs : Succ c (.derive b q m : Demand Θ) st o w st') (hap : ∀ l ∈ region st.S p, l ∉ region st.S q) (h : Swayed st.S c f R a p) : Swayed st'.S c f R a p := by
   obtain ⟨-, -, -, hS⟩ := kout_ok hs.1 hs.2.2.1
   have hA : st'.S.A = st.S.A ++ [⟨m, some b, region st.S q, .frame (st.S.view c).top, true⟩] := by rw [hS]; rfl
@@ -258,7 +258,7 @@ theorem acquired_step {b t : Nat} {m : Mode} (hk : KInvCA st.S) (hs : Succ b d s
   obtain ⟨h₁, h₂⟩ := keeps_auth hk hs hh h.childless (Demand.Engages.of_names hn).1 (fun p a e _ ht _ => hfree ht p a e) hf
   exact ⟨⟨ls, h₁, fun l => (hls l).trans (succ_region hk hs h.place l).symm⟩, h₂, unanchored_step hs h.unanchored h.childless hn, Nat.lt_of_lt_of_le h.place (succ_extends hs).len⟩
 
-/-- The O3 of an acquired authority is legal when its frame is current (S1 §62.1–5; B7.3, step 5). -/
+/-- The O3 of an acquired authority is legal when its frame is current (S1 §62.1–5; B7.3, R2; B7.5). -/
 theorem acquired_admitted (hE : ReservationsEnd Θ) {t : Nat} {m : Mode} (r : Acquired st.S f t p m) (ht : (st.S.view c).top = f) : Legal c (.release t : Demand Θ) st := by
   obtain ⟨ls, ⟨y, hy, ya, yo, yh, -, -⟩, -⟩ := r.held
   have hy' : (st.S.view c).A[t]? = some y := hy
@@ -287,7 +287,7 @@ theorem acquired_fresh {b : Nat} {m : Mode} (hk : KInvCA st.S) (hk' : KInvCA st'
 
 end
 
-/-! ## The positions of the suffix (B7.3, steps 3 to 5) -/
+/-! ## The positions of the suffix (B7.3–5) -/
 
 /-! ## The encapsulation of the suffix, where locks are registered (S2 C22) -/
 
@@ -365,7 +365,7 @@ theorem suffix_stack {st' : Shared} {o : Obs} {w : Edge × Option LVal} (hk : KI
   have := succ_stk hk hs
   rcases hd with ⟨r, rfl⟩ | ⟨b, q, m, rfl⟩ <;> exact this c
 
-/-- **The next end is legal, and gives the next position** (B7.3, step 3; B7.4): the ends of all the reservations to replace come first, one after the other. -/
+/-- **The next end is legal, and gives the next position** (B7.3; B7.4): the ends of all the reservations to replace come first, one after the other. -/
 theorem casting_release {x : Nat × Nat} (hE : ReservationsEnd Θ) (hk : KInvCA st.S) (ht : (st.S.view c).top = f) (h : Casting st c f (x :: ends) takes kept got) :
     Legal c (.release x.1 : Demand Θ) st ∧ ∀ {st' : Shared} {o : Obs} {w : Edge × Option LVal}, KInvCA st'.S → Succ c (.release x.1 : Demand Θ) st o w st' → Casting st' c f ends takes kept got := by
   have hx := h.due x (.head _)
@@ -381,7 +381,7 @@ theorem casting_release {x : Nat × Nat} (hE : ReservationsEnd Θ) (hk : KInvCA 
     fun z hz => acquired_step hk hs (h.acquired z hz) (other (List.mem_append_right _ (List.mem_append_right _ (List.mem_map_of_mem hz)))) (fun _ _ _ => nofun) (SC.mem_frames_of hf'), ?_, h.given⟩
   exact h.apart.imp_of_mem fun {z z'} hz hz' hd => ⟨fun l hl hl' => hd.1 l ((hreg (h.providers z hz).place l).1 hl) ((hreg (h.providers z' hz').place l).1 hl'), fun l hl hl' => hd.2 l ((hreg (h.providers z' hz').place l).1 hl) ((hreg (h.providers z hz).place l).1 hl')⟩
 
-/-- **The next acquisition is legal once every end is done, and gives the next position** (B7.3, step 3; B7.4), on the state that the earlier acquisitions have left. -/
+/-- **The next acquisition is legal once every end is done, and gives the next position** (B7.3; B7.4), on the state that the earlier acquisitions have left. -/
 theorem casting_derive {y : Nat × Nat × Mode} (hk : KInvCA st.S) (hL : LibInv Θ.L st.kern) (hb : IdsBound st.S) (ht : (st.S.view c).top = f) (h : Casting st c f [] (y :: takes) kept got) (hu : st.S.flat.Usable y.2.1) :
     Legal c (.derive y.1 y.2.1 y.2.2 : Demand Θ) st ∧ ∀ {st' : Shared} {o : Obs} {w : Edge × Option LVal}, KInvCA st'.S → Succ c (.derive y.1 y.2.1 y.2.2 : Demand Θ) st o w st' → Casting st' c f [] takes kept (got ++ [(st.S.A.length, y.2.1, y.2.2)]) := by
   have hy := h.providers y (.head _)
@@ -455,7 +455,7 @@ theorem casting_foreign {a : Nat} {st' : Shared} {o : Obs} {w : Edge × Option L
     cases hy.symm.trans hy'; exact yh
   · exact h.apart.imp_of_mem fun {z z'} hz hz' hd => ⟨fun l hl hl' => hd.1 l ((hreg (h.providers z hz).place l).1 hl) ((hreg (h.providers z' hz').place l).1 hl'), fun l hl hl' => hd.2 l ((hreg (h.providers z' hz').place l).1 hl) ((hreg (h.providers z hz).place l).1 hl')⟩
 
-/-- **The publication keeps the witnesses** (B7.3, steps 4 and 5; S2 C4, C5): after the single request that creates the context, the position of the creator is that of the witnesses that it has not yielded. The frame of the creator stays the current one, and it does not wait. -/
+/-- **The publication keeps the witnesses** (B7.3, R2; B7.5; S2 C4, C5): after the single request that creates the context, the position of the creator is that of the witnesses that it has not yielded. The frame of the creator stays the current one, and it does not wait. -/
 theorem casting_launch {ps : List Nat} {s : UnitShape} {vs : List (Nat × Nat × Nat)} {st' : Shared} {o : Obs} {w : Edge × Option LVal} {W : List (Nat × Nat × Mode)} (hk : KInvCA st.S) (hs : Succ c (.launch ps s vs : Demand Θ) st o w st') (h : Casting st c f [] [] kept got)
     (hW : W.Sublist got) (hps : ∀ x ∈ W, x.1 ∉ ps) : Casting st' c f [] [] [] W := by
   have hpre := (kout_ok hs.1 hs.2.2.1).1
@@ -470,7 +470,7 @@ theorem Acquired.secluded {S : SC} {f t p : Nat} {m : Mode} (r : Acquired S f t 
   obtain ⟨_, ⟨y, hy, ya, -, yh, -⟩, -⟩ := r.held
   exact ⟨⟨y, f, hy, ya, yh, hf⟩, fun b z _ _ hb => absurd hb (r.childless.not_anc _ b (Nat.lt_succ_self b))⟩
 
-/-- **The O3 of each kept witness is legal at its place** (B7.3, step 5; B7.3, R2, third consequence), whatever the steps of the created context and of the others since the publication: `got` are the witnesses that are still due. The creator does not wait, and the created context has no route to them. -/
+/-- **The O3 of each kept witness is legal at its place** (B7.3, R2; B7.5), whatever the steps of the created context and of the others since the publication: `got` are the witnesses that are still due. The creator does not wait, and the created context has no route to them. -/
 theorem casting_witness {y : Nat × Nat × Mode} (hE : ReservationsEnd Θ) (hk : KInvCA st.S) (ht : (st.S.view c).top = f) (h : Casting st c f [] [] [] (y :: got)) :
     Legal c (.release y.1 : Demand Θ) st ∧ ∀ {st' : Shared} {o : Obs} {w : Edge × Option LVal}, Succ c (.release y.1 : Demand Θ) st o w st' → Casting st' c f [] [] [] got := by
   refine ⟨acquired_admitted hE (h.acquired y (.head _)) ht, fun {st' o w} hs => ?_⟩
@@ -534,7 +534,7 @@ theorem cargo_foreign {a p : Nat} {st' : Shared} {o : Obs} {w : Edge × Option L
   · obtain ⟨l, hl, hcl⟩ := hc'
     exact usable_of_part hk'.1.1.2 (mem_footprint.1 hl).2.2 (cap_usable hk' hcl)
 
-/-- **The creation is legal at its turn** (B7.3, step 4; B7.4; B7.5; S2 C4, C5), once every end and every acquisition is done: each yielded authority is a reservation that is kept or an access that has been acquired, whose provider a frame holds and is not yielded; no yielded access has a leaf of a source; the values move alone, from the ancestry of the frame, and no two of them have a
+/-- **The creation is legal at its turn** (B7.4; B7.5; S2 C4, C5), once every end and every acquisition is done: each yielded authority is a reservation that is kept or an access that has been acquired, whose provider a frame holds and is not yielded; no yielded access has a leaf of a source; the values move alone, from the ancestry of the frame, and no two of them have a
 common leaf. Each condition of C4 and of C5 follows, the final checks included: neither `SpawnPre`, nor `SpawnValPre`, nor their stability is a premise. -/
 theorem casting_creates {ps : List Nat} {s : UnitShape} {vs : List (Nat × Nat × Nat)} (hk : KInvCA st.S) (hL : Lockless Θ st vs) (ht : (st.S.view c).top = f) (h : Casting st c f [] [] kept got)
     (hps : ∀ p ∈ ps, (∃ x ∈ kept, x.1 = p ∧ ∀ v ∈ vs, ∀ l ∈ region st.S x.2, l ∉ region st.S v.2.1) ∨

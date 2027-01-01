@@ -20,7 +20,7 @@ variable {Θ : Contracts}
 /-- The place `p` is a part of a root that the frame `f` owns itself (S1 §40, §41). -/
 def AtHome (S : SC) (f p : Nat) : Prop := ∃ (r : Nat) (pl : Place), partOf S.P p r ∧ S.P[r]? = some pl ∧ pl.owner = .frame f
 
-/-- **The creator has finished its protocol and is ready for its C4 or C5** (B7.3, steps 1 to 3; B7.4). Each yielded authority is a reservation that it has kept, or a fresh O1 from a provider that is not yielded; it covers no leaf of a source. Each value is in the storage of the frame, moves alone, is ordinary, and a provider of the frame has its own mode on it. -/
+/-- **The creator has finished its protocol and is ready for its C4 or C5** (B7.3; B7.4). Each yielded authority is a reservation that it has kept, or a fresh O1 from a provider that is not yielded; it covers no leaf of a source. Each value is in the storage of the frame, moves alone, is ordinary, and a provider of the frame has its own mode on it. -/
 structure Consigned (Θ : Contracts) (st : Shared) (c f : Nat) (ps : List Nat) (s : UnitShape) (vs : List (Nat × Nat × Nat)) (kept : List (Nat × Nat)) (got : List (Nat × Nat × Mode)) : Prop where
   quiet : Lockless Θ st vs
   top : (st.S.view c).top = f
@@ -174,7 +174,7 @@ theorem consigned_foreign (hk : KInvCA st.S) (hk' : KInvCA st'.S) (hL' : Lockles
   · exact shapes_step hk hk' hs (List.ne_nil_of_mem hf) (List.ne_nil_of_mem hC.frame) hB hv (hlt v hv) (h.shapes v hv)
   · exact h.apart.imp_of_mem fun {v w} hv hw h' ⟨l, h₁, h₂⟩ => h' ⟨l, by have : l ∈ region st'.S w.2.1 := h₁; rwa [(key w hw).2.1] at this, by have : l ∈ region st'.S v.2.1 := h₂; rwa [(key v hv).2.1] at this⟩
 
-/-- **The creation is legal where the creator is ready** (B7.3, step 4; B7.4; S2 C4, C5). -/
+/-- **The creation is legal where the creator is ready** (B7.4; B7.5; S2 C4, C5). -/
 theorem Consigned.legal (hk : KInvCA st.S) (hB : Billed Θ st.S.P c s vs) (h : Consigned Θ st c f ps s vs kept got) : Legal c (.launch ps s vs : Demand Θ) st := by
   have hy : ∀ p ∈ ps, (∃ x ∈ kept, x.1 = p ∧ ∀ v ∈ vs, ∀ l ∈ region st.S x.2, l ∉ region st.S v.2.1) ∨
       ∃ x ∈ got, x.1 = p ∧ (∀ y o, st.S.A[p]? = some y → y.origin = some o → o ∉ ps ∧ ∃ z g, st.S.A[o]? = some z ∧ z.holder = .frame g) ∧ ∀ v ∈ vs, ∀ l ∈ region st.S x.2.1, l ∉ region st.S v.2.1 := fun p hp => (h.yields p hp).imp id fun ⟨x, hx, h₁, ⟨b, hb, h₂, h₃⟩, h₄⟩ =>

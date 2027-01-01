@@ -14,7 +14,7 @@ import Ern.ControlFlow.State
   `IF-03` and `IF-04` concern named operations and are stated in `Waiting`.
 
 **Which authorities `StoredInv` counts.** The stored ones (`HeldBy`): active, derived and held by a
-place. A root is never stored (S1 §65.1), and B3.9.1 (rows O8 and O3) speaks of the installed access.
+place. A root is never stored (S1 §65.1), and B3.9.1 (O8 and O3) speaks of the installed access.
 The roots of dynamic storage that a place owns (S1 §71) are not counted: O14 asks its owner neither
 to be `Init` nor to own a single root.
 -/

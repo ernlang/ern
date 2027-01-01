@@ -400,7 +400,7 @@ def Unreached (S : SC) (srcs ps : List Nat) (gifts : List (List Nat)) (src : Nat
 
 instance (S : SC) (srcs ps : List Nat) (gifts : List (List Nat)) (src : Nat) : Decidable (Unreached S srcs ps gifts src) := by unfold Unreached; infer_instance
 
-/-- **What a preparation leaves of the roles** (B7.3, steps 3 and 4), between the state `S₀` where the operands are resolved and the state `S₁` of the request: the places are the same, and so are the authorities that places hold; each yielded authority was already there, or covers one of the accesses `gifts` that were still to be acquired, and all of them are acquired. The
+/-- **What a preparation leaves of the roles** (B7.3, R2; B7.4; B7.5), between the state `S₀` where the operands are resolved and the state `S₁` of the request: the places are the same, and so are the authorities that places hold; each yielded authority was already there, or covers one of the accesses `gifts` that were still to be acquired, and all of them are acquired. The
 ends of the reservations and the fresh O1 change what frames hold only. -/
 structure Prepares (S₀ S₁ : SC) (ps₀ ps₁ : List Nat) (gifts : List (List Nat)) : Prop where
   places : S₁.P = S₀.P
@@ -478,7 +478,7 @@ end
 section
 variable {k : K} {S : SC} {c : Nat} {ps : List Nat} {ls : LocalShape} {vs : List (Nat × Nat)}
 
-/-- **Each old leaf that the created context reaches, by its frame and by the holders, the modes ignored, is in the projection** (B7.3, R2; first consequence): on the published state. -/
+/-- **Each old leaf that the created context reaches, by its frame and by the holders, the modes ignored, is in the projection** (B7.3, R2): on the published state. -/
 theorem reached_projected (hk : KInvCA S) (hp : LaunchPre k S c ps ls vs) {a l : Nat} (h : Grasped (launchEff S c ps ls vs) S.nF a) (hl : l ∈ (launchEff S c ps ls vs).flat.afp a) (hold : l < S.P.length) : Projected S (vs.map (·.1)) ps [] l := by
   unfold S3.afp at hl
   cases hz : (launchEff S c ps ls vs).flat.A[a]? with
@@ -493,7 +493,7 @@ theorem reached_projected (hk : KInvCA S) (hp : LaunchPre k S c ps ls vs) {a l :
       rw [← hu.footprint]; exact hl
     · have := hr.footprint l hl; omega
 
-/-- **A kept witness blocks no route of the created context** (B7.3, R2; second consequence), from the publication on: if its leaves are those of a source that the rule leaves without route, none of them is a leaf of what the new frame reaches. This compares footprints, and says nothing of the obstacles that were there before, of the exercise nor of the capability. -/
+/-- **A kept witness blocks no route of the created context** (B7.3, R2), from the publication on: if its leaves are those of a source that the rule leaves without route, none of them is a leaf of what the new frame reaches. This compares footprints, and says nothing of the obstacles that were there before, of the exercise nor of the capability. -/
 theorem witness_apart (hk : KInvCA S) (hp : LaunchPre k S c ps ls vs) {src : Nat} (hs : Unreached S (vs.map (·.1)) ps [] src) {a l : Nat} (h : Grasped (launchEff S c ps ls vs) S.nF a) (hl : l ∈ (launchEff S c ps ls vs).flat.afp a) : l ∉ region S src := fun hm =>
   hs l hm (reached_projected hk hp h hl (mem_footprint.1 hm).1)
 

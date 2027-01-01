@@ -129,7 +129,7 @@ inductive Path : Option Nat → Plan Θ X → List (Item Θ X) → List (Action 
       Path s (.register a p) [] [⟨a, vs, p⟩] .normal
   /-- What follows a call comes after it (B4.6.1, step 5). -/
   | call {s : Option Nat} {c : Call} : Path s (.call c) [.call s c] [] .normal
-  /-- What follows a launch comes after the creation (B7.3, step 5). -/
+  /-- What follows a launch comes after the creation (B7.5). -/
   | launch {s : Option Nat} {c : Call} {x : Option Nat} : Path s (.launch c x) [.launch s c] [] .normal
   | scopeCut {s : Option Nat} {d : ScopeDecl} {p : Plan Θ X} {is : List (Item Θ X)}
       {R : List (Action Θ X)} : Path (some d.id) p is R .cut →
