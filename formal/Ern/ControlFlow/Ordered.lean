@@ -3,7 +3,7 @@ import Ern.ControlFlow.Classed
 /-!
 # The order of the pairs in conflict (B7.26–30; S2 C44–C47, C51)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.26–30, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C44–C47, C51.2(c), (d), (f).
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.26–30, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C44–C47, C51.2(c), (d), (f).
 
 * `Unfolding.opens_first`: each initial write comes before each operation (B1.6);
 * `hb_launch`, `hb_complete`: the two orders that a program without lock and without synchronizing access has between contexts: from the creator, up to its creation, to the created context; from a context to what an observer of its completion does after the observation;

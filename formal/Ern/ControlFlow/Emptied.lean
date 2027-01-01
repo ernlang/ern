@@ -4,7 +4,7 @@ import Ern.ControlFlow.Losses
 /-!
 # Where an operation empties a leaf of the class `Synchronized` (B1.4.5–8; B8.3; Appendix A, P35, P36; S1 §§63, 69; S2 C5, C26–C28, C33)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.4.5–8, B8.3 and P36, `ObservedEffectsCovered` and `VSource`. `Unsettles` says of an event that it is an obstacle to the sources that come before it. Here are its positions in the entry of the operation, for every history (`Unfolding`), without acceptance and without fragment. Several events of one entry can be such obstacles, for one loss of content only: the first one is that of the loss.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.4.5–8, B8.3 and P36, `ObservedEffectsCovered` and `VSource`. `Unsettles` says of an event that it is an obstacle to the sources that come before it. Here are its positions in the entry of the operation, for every history (`Unfolding`), without acceptance and without fragment. Several events of one entry can be such obstacles, for one loss of content only: the first one is that of the loss.
 
 * `Unfolding.read_unobstructed`: no event of the entry of a read, up to this read, is an obstacle on its leaf: neither a birth, nor the copy of another leaf. `Unfolding.read_within`, `Unfolding.eligible_outside`, `Unfolding.original_outside`: in the clauses `last` of `Eligible` and `Original`, only the other entries are left. That a source exists is another obligation, and nothing here gives it;
 * `Unfolding.emptied_from`: the first obstacle of an operation that leaves a leaf without content, and its place among the copies; `Unfolding.emptied_last`: the last event of the producer is one in each case; `Unfolding.ended_alone`: for an O12, this event can be the only one;

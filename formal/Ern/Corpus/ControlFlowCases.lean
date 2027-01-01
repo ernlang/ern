@@ -3,7 +3,7 @@ import Ern.Corpus.ControlFlowSource
 /-!
 # Control flow corpus: cases of part X on structured constructions (test module)
 
-The parts of CF-T05, CF-T06, CF-T48, B-06 and B-07 (`specs/ERN_Control_Flow_Specification_v0.md`, part X) that the
+The parts of CF-T05, CF-T06, CF-T48, B-06 and B-07 (`specs/ERN_Control_Flow_Specification_v0.1.md`, part X) that the
 represented constructions express, each with its positive twin, on the programs of
 `ControlFlowSource`. The acceptance verdicts of these cases belong to the judgment of B3 and are not
 stated here.

@@ -4,7 +4,7 @@ import Ern.ControlFlow.Foreign
 /-!
 # The stored authorities after a request (B1.1.5; B3.9.1; B6.3.5; S1 §62–§65, §69–§73; S2 C4–C7)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.1.5 and B3.9.1. An authority that a place stores stays there, or moves with its place. Two readings of one leaf in two executions compare what it stores by the origin of its content.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.1.5 and B3.9.1. An authority that a place stores stays there, or moves with its place. Two readings of one leaf in two executions compare what it stores by the origin of its content.
 
 * `Demand.Frees`: the authority that the request ends by its own designation;
 * `succ_held`: what a leaf stores after a success was stored where its content comes from;

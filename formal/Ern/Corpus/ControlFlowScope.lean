@@ -5,7 +5,7 @@ import Ern.Corpus.ControlFlowForms
 /-!
 # Control flow corpus: activations and automatic units (test module)
 
-Witnesses of B1.1.5 and B2.1–B2.3 (`specs/ERN_Control_Flow_Specification_v0.md`), and the shared setup of
+Witnesses of B1.1.5 and B2.1–B2.3 (`specs/ERN_Control_Flow_Specification_v0.1.md`), and the shared setup of
 the witnesses of scopes:
 
 * `frame k p`: a program whose entry frame has `k` one-leaf places, the first one initialized before `p`;
@@ -231,8 +231,8 @@ abbrev noRoom : Contracts := capΘ [4] fun _ _ _ => False
 abbrev allocLeaf (Θ : Contracts) : Demand Θ := .alloc 3 1 [(none, 0)]
 
 /-- With an exhausted provider, the O14 is legal and enabled and admits its observation, and it has the class
-`fail` and no success: the premise `¬ Fails` of `Iface.IF02` cannot be dropped on this domain, and the
-wording of line 131 without this premise does not hold here. The state is unchanged (S1 §71). With an
+`fail` and no success: the premise `¬ Fails` of `Iface.IF02` cannot be dropped on this domain, and a
+variant of `IF-02` (B1.1.6) without this premise would not hold here. The state is unchanged (S1 §71). With an
 available provider the same O14 has the class `ok` and succeeds. -/
 theorem failed_alloc (m : Mach) :
     ((coreIface noRoom).HasClass 0 (allocLeaf _) st8 .fail ∧ Adm m (allocLeaf noRoom) st8 .none ∧

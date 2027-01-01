@@ -3,7 +3,7 @@ import Ern.Corpus.ControlFlowLiteral
 /-!
 # Control flow corpus: the literal of three fields of B8.2.1 (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B8.2.1, B5.4.1, B6.3.2 and B3.5.5, on both machines, for the literal `{ a: move x, b: &y, c: move z }` itself.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B8.2.1, B5.4.1, B6.3.2 and B3.5.5, on both machines, for the literal `{ a: move x, b: &y, c: move z }` itself.
 
 * `assembled_requests`: the observations of `x`, `y` and `z`; the O3 of those of `x`, then of `z`; the `Modify` of `x`, then of `z`; the O4 to `a`, and the O3 of the `Modify` of `x`; the O8 of the observation of `y` to `b`; the O4 to `c`, and the O3 of the `Modify` of `z`. The end of the authority of a replacement comes at the first boundary after its O4 (B6.3.2; B3.5.5, step 2), and B5.4.1 fixes the order of the withdrawals and of the acquisitions, and says nothing of this end: the two texts agree;
 * `assembled_state`: nothing ends the authority that the O8 has stored; the two sources are `Moved`: a read of `x` is refused, and a new initialization by its owner is legal;

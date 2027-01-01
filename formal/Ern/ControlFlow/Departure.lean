@@ -5,7 +5,7 @@ import Ern.ControlFlow.Verdict
 /-!
 # The closing of a selected return, up to the O7 (B5.3.3, B5.6.1–2)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B2.7.2, B2.8.1, B4.6.1, B5.3.3, B5.6.1–2. For a return that an activation of a function with a channel has selected (`Reasons`), on every prefix:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B2.7.2, B2.8.1, B4.6.1, B5.3.3, B5.6.1–2. For a return that an activation of a function with a channel has selected (`Reasons`), on every prefix:
 
 * `ClosingCursor`: the cursor of an activation that the return leaves (B5.6.2): nothing is started before its closing; then the completed occurrences are a prefix of those that the reason selects, the last registered first, and at most the next one is running;
 * `return_closed`: the activations left by the return are removed once, in order; at the landing each has completed the actions that its reason selects, all of them for `Error`; no local failure replaces this reason, nor what `P` contains;

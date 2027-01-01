@@ -4,7 +4,7 @@ import Ern.ConcurrencyModel.SyncContract
 /-!
 # Locks: acquisition, release, abandonment and recovery (B7.19–21; S2 C12–C25)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.19–21, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C12–C25. The soundness of the synchronization contract is that of Spec 2 (`realizability`); this is its use by the requests of a plan.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.19–21, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C12–C25. The soundness of the synchronization contract is that of Spec 2 (`realizability`); this is its use by the requests of a plan.
 
 * `acquire_ready`: with a live entry, no recorded grant and a right on the controller, the acquisition is legal and enabled: the conditions of the derivation follow from the invariants, the own mode with an empty footprint included; `acquire_waits`: with a recorded grant, active or not, the legal request waits;
 * `acquire_gain`: what a success gives: the fresh grant, exercisable with its own mode on each protected leaf, where no other context has a capability;

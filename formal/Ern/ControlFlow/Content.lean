@@ -1174,7 +1174,7 @@ theorem succ_quiet {c : Nat} {r : Demand Θ} {st st' : Shared} {o : Obs} {w : Ed
 /-! ## Coverage of the observed contents (B3.9.1) -/
 
 variable (Θ) in
-/-- The check of the coverage of a request (B3.9.1; B1 E37): the target of an O8 and every leaf of the source and
+/-- The check of the coverage of a request (B3.9.1): the target of an O8 and every leaf of the source and
 of the destination of an O4, or of a transfer of a C5, are ordinary. An O4 or an O8 on an observed leaf would give it a content without
 an actual write observation, which `V` does not represent. The other represented operations need no check:
 `covered_effect` shows that they give no content to an observed leaf, except by an actual write. -/

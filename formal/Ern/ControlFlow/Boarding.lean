@@ -6,7 +6,7 @@ import Ern.ControlFlow.Sending
 /-!
 # The conditions of a creation, before its success (B7.4, B7.5; S2 C4, C5)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.2.2, B7.3–5; `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C4, C5; `specs/ERN_Memory_Model_Specification_v0.1.md`, §63, §72.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.2.2, B7.3–5; `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C4, C5; `specs/ERN_Memory_Model_Specification_v0.1.md`, §63, §72.
 
 `SpawnValPre` reads its conditions partly on the final state, and asks for the anchor orders there. `Boarding` asks for the operands, for each transfer on the state that the earlier ones leave (a calculated state, whose legality is not supposed), and for the projection of the origins (`Attained`), and for nothing of the final state.
 

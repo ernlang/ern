@@ -5,7 +5,7 @@ import Ern.ControlFlow.Renumber
 /-!
 # An execution of an accepted program, step by step (B1.6; B1.8; B7.2; B8.4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.6, B1.8, B7.2 and B8.4. What holds in each configuration that the typed machine reaches from the start of an accepted program of the fragment, and what the history says of its successive steps.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.6, B1.8, B7.2 and B8.4. What holds in each configuration that the typed machine reaches from the start of an accepted program of the fragment, and what the history says of its successive steps.
 
 * `Arrives`: the machine reaches the configuration; `Arrives.facts` and the following ones: the obligations of B8.4, point 1, and what the condition of formation gives;
 * `Unrolled`: the configurations and the steps of a recorded execution, with those who act and the history.

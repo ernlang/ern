@@ -5,7 +5,7 @@ import Ern.ControlFlow.Selection
 /-!
 # Control flow corpus: the hidden requirement and the hidden effect (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.12.3 (CF-T44) and B6.13.3, on both machines. The global is the place 3, and the interface is fixed: one `Modify` parameter, and no other place.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.12.3 (CF-T44) and B6.13.3, on both machines. The global is the place 3, and the interface is fixed: one `Modify` parameter, and no other place.
 
 * `Silent`: a contract whose prefixes write, outside the frame of the function, only what the authorities of its operands cover;
 * `prefix_refused`: an actual prefix inside a function refutes the acceptance if it does not satisfy the relation of the contract. No return is needed, and the contracts of the table are any;

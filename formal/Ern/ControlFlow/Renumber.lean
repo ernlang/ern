@@ -3,7 +3,7 @@ import Ern.ControlFlow.Growth
 /-!
 # The numbers of a window without some of its steps (B1.5; S1 §49; S2 C4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5: each identity is the next one of its sort. Where some steps of a window are left out, an identity that another step creates has a smaller number. `renumber` gives the correspondence for one sort: it is the identity on what existed before the window, and it translates the block of each step.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5: each identity is the next one of its sort. Where some steps of a window are left out, an identity that another step creates has a smaller number. `renumber` gives the correspondence for one sort: it is the identity on what existed before the window, and it translates the block of each step.
 -/
 
 namespace Ern.ControlFlow

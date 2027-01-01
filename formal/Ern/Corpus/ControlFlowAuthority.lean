@@ -5,7 +5,7 @@ import Ern.Corpus.ControlFlowDefer
 
 Witnesses of the forms of O2, O4, O5, O8, O15 and O16 in user code
 (`specs/ERN_Memory_Model_Specification_v0.1.md`, §61, §63–§65, §74, §75; B3.3, B3.4 of
-`specs/ERN_Control_Flow_Specification_v0.md`): for each operation, a run up to the end of the program, on both
+`specs/ERN_Control_Flow_Specification_v0.1.md`): for each operation, a run up to the end of the program, on both
 machines, and a rejection with its first failing clause and its positive twin. A rejected request is reached by
 the machine from the initial configuration, and it stays pending.
 

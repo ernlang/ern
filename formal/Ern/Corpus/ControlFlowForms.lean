@@ -5,7 +5,7 @@ import Ern.Corpus.ControlFlowBase
 /-!
 # Control flow corpus: the represented operations (test module)
 
-Witnesses of B1.1.5–7, B1.4 and B1.5 (`specs/ERN_Control_Flow_Specification_v0.md`) on a state reached
+Witnesses of B1.1.5–7, B1.4 and B1.5 (`specs/ERN_Control_Flow_Specification_v0.1.md`) on a state reached
 from the initial state of Spec 1 §47 by inherited `ok` steps (`setup_steps`): determination with the
 two branches of a CAS, the interface laws on an enabled request, the order of two operands under
 positional and named association, a skipped alternative, the frames of a local and of an operation

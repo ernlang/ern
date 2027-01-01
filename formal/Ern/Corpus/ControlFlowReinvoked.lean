@@ -4,7 +4,7 @@ import Ern.ControlFlow.Callable
 /-!
 # Control flow corpus: the second invocation of a callable (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.7.1–4, B6.8.1 and B6.5.4, on both machines:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.7.1–4, B6.8.1 and B6.5.4, on both machines:
 
 * `argued_refused`, `argued_ended`: the view that a first call has given on another argument prevents the second call at the O1 of this argument. The environment has not changed. After the end of the view the second call is entered;
 * `viewed_twice`: two calls with the same mode on the receiver, whose views go to distinct places, with the first view still active;

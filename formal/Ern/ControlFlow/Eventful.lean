@@ -3,7 +3,7 @@ import Ern.ControlFlow.Fragment
 /-!
 # The executions with their events (B1.8; B7.23–29; B8.3; P35–P37; S2 C26–C34, C51)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.8, B7.23–29, B8.3–4 and Appendix A, P35–P37. The event side of the domains of B1.8, at the grain of the producing phases, for a program and a realization.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.8, B7.23–29, B8.3–4 and Appendix A, P35–P37. The event side of the domains of B1.8, at the grain of the producing phases, for a program and a realization.
 
 * `Produced`: the data of a triple: the history of the producers, on whose events the graph is; `Mirrors`: the graph is one of a recorded pre-execution, with any `rf` and `mo`, and `mo` agrees on each controller with the successes of the protocol (`Linear`);
 * `Eligible`, `Original`, `Justified`: the source of each observation of a `Synchronized` leaf (P35, P36, `VSource`), an initial write included, or the declaration itself for a content without byte (B1.6). The other observations are justified by the domain itself: that of an atomic unit by `rf` and its value (S2 C34.1), that of an ordinary leaf by the contents of the machine (O9.3), and the values that an operation writes by its request and its observation;

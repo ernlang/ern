@@ -4,7 +4,7 @@ import Ern.ControlFlow.Boarding
 /-!
 # The committed suffix of a launch, in the state (B7.3–5, B7.7; S1 §60, §62; S2 C4, C5)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.2.5, B7.3, B7.4; `specs/ERN_Memory_Model_Specification_v0.1.md`, §43, §60, §62.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.2.5, B7.3, B7.4; `specs/ERN_Memory_Model_Specification_v0.1.md`, §43, §60, §62.
 
 From the boundary of a launch, up to the last O3 that the creator owes for it:
 

@@ -4,7 +4,7 @@ import Ern.ControlFlow.Growth
 /-!
 # The births and the ends of a step have their events (B8.3; Appendix A, P36, `ValidityCorr`; S2 C27, C51)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B8.3 and P36. `trait_validity` gives the producer of each event of validity. Here is the other direction: `validity_shown`, each leaf that a success makes has its event of birth in the step, and each leaf that it ends has its event of end.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B8.3 and P36. `trait_validity` gives the producer of each event of validity. Here is the other direction: `validity_shown`, each leaf that a success makes has its event of birth in the step, and each leaf that it ends has its event of end.
 -/
 
 namespace Ern.ControlFlow

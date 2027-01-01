@@ -3,7 +3,7 @@ import Ern.ControlFlow.Contract
 /-!
 # What a call leaves to its caller, and the duties of a consumed receiver (B4.7.2, B5.6.4, B6.8.3, B6.9.4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B4.7.2, B5.6.4, B6.8.3 and B6.9.4; S1 §63, §64, §79.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B4.7.2, B5.6.4, B6.8.3 and B6.9.4; S1 §63, §64, §79.
 
 * `Belongs`, `OwnDep`: the part or the storage that bears a dependence, and the dependences that it bears itself; `Actual`: those of a survivor, on all that belongs to it;
 * `Outlives`: what survives a call: every place that existed before its O6 and is usable after its O7, whatever names it, and every context that the call has created;

@@ -3,7 +3,7 @@ import Ern.Corpus.ControlFlowAdministered
 /-!
 # Control flow corpus: programs with an arena (test module)
 
-`specs/ERN_Memory_Model_Specification_v0.1.md`, §62, §69, §70 and §74–§78, and `specs/ERN_Control_Flow_Specification_v0.md`, B4.7.3, B5.6.5 and B6.14.1, on both machines (B4-T16, B5-T12, CF-T45, B-11, B-12, B-13). What each result relies on is one of these:
+`specs/ERN_Memory_Model_Specification_v0.1.md`, §62, §69, §70 and §74–§78, and `specs/ERN_Control_Flow_Specification_v0.1.md`, B4.7.3, B5.6.5 and B6.14.1, on both machines (B4-T16, B5-T12, CF-T45, B-11, B-12, B-13). What each result relies on is one of these:
 * the kernel: the conditions of O3, O10, O13 (§62, §67, §70), with the authorities that an administration has given;
 * the administration: the registry, its uniqueness (§76.4) and the availability (§77.4);
 * the contract of the library: `MetaRight` (§36) and the conditions of §76–§78;

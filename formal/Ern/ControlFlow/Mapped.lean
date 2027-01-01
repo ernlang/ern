@@ -3,7 +3,7 @@ import Ern.ControlFlow.Assured
 /-!
 # `GraphCover`: the events and their producers, without any value (B7.23–25; B8.3; B8.4, point 3; P37)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.23–25, B8.3 and B8.4.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.23–25, B8.3 and B8.4.
 
 * `covered`: **`Aim.Covers`**, for each recorded pre-execution of the raw machine: each event has its producer and its position; each position of a producer has its event, and none has more; the contents of the start have theirs; the main event of an operation that changes a capability of its own context comes after the accesses of this operation, and before each role of the lifecycle that it makes; and each loss of a capability has its own event, at its place.
 -/

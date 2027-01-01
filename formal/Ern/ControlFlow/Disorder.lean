@@ -3,7 +3,7 @@ import Ern.ControlFlow.Perished
 /-!
 # A program with a disordered history has no accepted terms (B7.28–31; B8.1; B8.4; S2 C33, C43–C46, C51)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.28–31, B8.1 and B8.4. The converse reading of the orders of the history: where an execution of `P` lacks one of them, no contract and no invariant can be found for `P`. The other conditions are on the text of `P`, on its places and on the contracts of the operations; none of them is on the terms.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.28–31, B8.1 and B8.4. The converse reading of the orders of the history: where an execution of `P` lacks one of them, no contract and no invariant can be found for `P`. The other conditions are on the text of `P`, on its places and on the contracts of the operations; none of them is on the terms.
 
 * `Disorder`: two entries that the history does not order, and that the accesses, the losses or the validity of a leaf require in order;
 * `disorder_refused`: then no terms have `P` accepted.

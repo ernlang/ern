@@ -4,7 +4,7 @@ import Ern.ControlFlow.Provenance
 /-!
 # The routes and the ancestry (B7.33, F9.a–c)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.31–34; `specs/ERN_Memory_Model_Specification_v0.1.md`, §39, §40, §43, §44; `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C3.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.31–34; `specs/ERN_Memory_Model_Specification_v0.1.md`, §39, §40, §43, §44; `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C3.
 
 * `Under`: the place is of the frame `f`, or of one of its ancestors;
 * `anchor_leaf`: the effective anchor of an authority has the frame of each leaf that it covers; `route_link`: one link of an actual route; `route_ancestry`: the whole route, which leads to an authority that the current frame holds itself;

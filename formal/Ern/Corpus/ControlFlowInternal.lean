@@ -4,7 +4,7 @@ import Ern.Corpus.ControlFlowScenes
 /-!
 # Control flow corpus: references inside an environment, and the state of a selected function (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.5.1–3, B6.14.1–2 and B6.6.2 (B-11), on both machines.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.5.1–3, B6.14.1–2 and B6.6.2 (B-11), on both machines.
 
 * `internal_refused`, `internal_ended`: an environment whose part 4 holds an authority on its part 5, in either mode: the O12 of the whole is refused, and it is legal after the O3 of this authority;
 * `anchored_moves`: an O4 of the owner of a storage that is pinned: the storage does not move, and its pin remains;

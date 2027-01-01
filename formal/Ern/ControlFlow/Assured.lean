@@ -6,7 +6,7 @@ import Ern.ControlFlow.Lending
 /-!
 # The conditions of S2 C51 that relate two entries (B7.26–30; B8.4, point 4; S2 C33, C43–C49, C51.2(c, d, f))
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.26–30 and B8.4, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C43–C49 and C51.2. Each order comes from the meeting of the two steps in one configuration, then from the links of the history, then from `hb` at their exact ends.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.26–30 and B8.4, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C43–C49 and C51.2. Each order comes from the meeting of the two steps in one configuration, then from the links of the history, then from `hb` at their exact ends.
 
 * `Enacted.clashes`: two accesses in conflict, one of which is not atomic, are ordered;
 * `Enacted.hands`: the first loss of a capability that excludes a later access has its own event, of its context, strictly after the first access, that comes before the later one, whatever the step of the loss is;

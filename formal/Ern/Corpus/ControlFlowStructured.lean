@@ -3,7 +3,7 @@ import Ern.Corpus.ControlFlowSource
 /-!
 # Control flow corpus: structured constructions (test module)
 
-Witnesses of B2.2.1 and B2.4–B2.6 (`specs/ERN_Control_Flow_Specification_v0.md`) on elaborated source
+Witnesses of B2.2.1 and B2.4–B2.6 (`specs/ERN_Control_Flow_Specification_v0.1.md`) on elaborated source
 constructions, with their positive twins and the refused forms.
 
 This is a test module: no model module imports it.

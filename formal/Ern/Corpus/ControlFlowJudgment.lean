@@ -5,7 +5,7 @@ import Ern.Corpus.ControlFlowBoot
 /-!
 # Control flow corpus: the second judgment and its correctness (test module)
 
-Witnesses for the judgments (`specs/ERN_Control_Flow_Specification_v0.md`, B1.7):
+Witnesses for the judgments (`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.7):
 
 * `wD`: a finite fact domain, which is an instance for the tests and not the domain of B3. A fact lists
   the possible shared states, the known bindings, and the names bound to some scalar;

@@ -5,7 +5,7 @@ import Ern.ControlFlow.Callable
 /-!
 # The calls and the ends of an accepted program with several contexts (B4.3, B4.7, B5.6–7, B6.7, B7.1)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B4.3, B4.6.1, B4.7.2, B5.6.4, B5.7.1, B5.9.1, B6.7.1–3, B6.8, B6.12.4, B7.1. What a program with one context gives at each resumption holds in each context, on the actual operations of the invocation and under the interference that the terms allow, whatever the interleaving. No theorem has a premise
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B4.3, B4.6.1, B4.7.2, B5.6.4, B5.7.1, B5.9.1, B6.7.1–3, B6.8, B6.12.4, B7.1. What a program with one context gives at each resumption holds in each context, on the actual operations of the invocation and under the interference that the terms allow, whatever the interleaving. No theorem has a premise
 on the behavior of another context.
 
 * `Follower.resumes`: the end of a call, for the entry and for the code of a created context; `concurrent_follower`: each live context has such a follower;

@@ -3,7 +3,7 @@ import Ern.ControlFlow.Safe
 /-!
 # The global stops (B1-D01, B1.2, B5.7.1–2, B5.9.3)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B5.7.1. A call whose O6 is the next request and is legal can be stopped by the exhaustion of the stack instead of being entered. The model allows this at every
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B5.7.1. A call whose O6 is the next request and is legal can be stopped by the exhaustion of the stack instead of being entered. The model allows this at every
 such call, recursion and cleanup included: it is an over-approximation, and says nothing of a physical budget, of a guard nor of a diagnostic path.
 
 * `exhaustion_keeps`: the exhaustion keeps the state, the contents, the registers, the controls and the history; no O6 of the call that was to be entered is done, so nothing of its prologue is;

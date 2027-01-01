@@ -4,7 +4,7 @@ import Ern.Corpus.ControlFlowSource
 /-!
 # Control flow corpus: designations and assignments (test module)
 
-Witnesses of B1.4.2–5, B1.5 and B3.3.2 (`specs/ERN_Control_Flow_Specification_v0.md`) on elaborated source
+Witnesses of B1.4.2–5, B1.5 and B3.3.2 (`specs/ERN_Control_Flow_Specification_v0.1.md`) on elaborated source
 constructions, with their positive twins:
 
 * a target with a base, an index and a control: the order of the evaluations, the two outcomes of the control, and

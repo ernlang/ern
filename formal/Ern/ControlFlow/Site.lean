@@ -3,7 +3,7 @@ import Ern.ControlFlow.Ways
 /-!
 # The site of a call (B4.4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B4.4.1–4 and B4.5.1:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B4.4.1–4 and B4.5.1:
 
 * `Site` is a call whose operands are resolved: the function, then the written operands in the textual order, the receiver
   first, each with its parameter, its own evaluation and the internal names of its authorities; the implicit accesses in the

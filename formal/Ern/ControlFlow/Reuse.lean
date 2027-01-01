@@ -4,7 +4,7 @@ import Ern.MemoryModel.Access.Main
 # Reuse of a place after its value ends (B2.8.3, B3.3.3)
 
 * `Quiescent` and `QuiescentStrong`, the two candidate predicates on a usable place
-  (`specs/ERN_Control_Flow_Specification_v0.md`, B2.8.3, fourth paragraph), and `LogicalFreshness`, which is
+  (`specs/ERN_Control_Flow_Specification_v0.1.md`, B2.8.3, fourth paragraph), and `LogicalFreshness`, which is
   distinct (B3.3.3);
 * the effect of O12 is idempotent (`endUseEff_idem`), apart from the legality of its repetition
   (`endUse_repeat`);

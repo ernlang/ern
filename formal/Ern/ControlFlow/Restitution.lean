@@ -3,7 +3,7 @@ import Ern.ControlFlow.Screened
 /-!
 # The restitution of a yielded right (B7.11–12; B7.9–10; S1 §43; S2 C7, C8, C43)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.9–12, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C7, C8, C43, C45. The end of a use, the restitution of a right, the completion of a context, its observation and the order of the accesses are five things. Here are the first three; the order is a matter of the events.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.9–12, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C7, C8, C43, C45. The end of a use, the restitution of a right, the completion of a context, its observation and the order of the accesses are five things. Here are the first three; the order is a matter of the events.
 
 * `OutstandingUse`: an active derivative of `a` that still covers a leaf; `effective_iff`: `a` has its own mode there exactly when there is none, and what is left of it under an observation or under a `Modify`;
 * `Loaned`: which contexts the uses of a yielded derivative belong to, the delegated ones included; `loan_start`, `loan_step`: it is followed at each step of any other context, a delegation adds the context that it creates;

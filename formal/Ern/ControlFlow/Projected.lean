@@ -3,7 +3,7 @@ import Ern.ControlFlow.Assured
 /-!
 # The projection to one event for each public step (B8.3; B8.4, point 4; S2 C26–C28, C36–C39, C44–C51)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B8.3 and B8.4, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C51. The inherited `SafeConcurrentTrace` has one event for each public step. Its conditions follow from those of the producing history, on the complete graph.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B8.3 and B8.4, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C51. The inherited `SafeConcurrentTrace` has one event for each public step. Its conditions follow from those of the producing history, on the complete graph.
 
 * `step_access`: an access that the classification gives to a public step is one of its request, with the mode that it uses;
 * `Enacted.loss_edge`: the first loss that a pair asks for has its event before the later one;

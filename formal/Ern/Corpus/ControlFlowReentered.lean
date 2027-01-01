@@ -4,7 +4,7 @@ import Ern.Corpus.ControlFlowScenes
 /-!
 # Control flow corpus: a recursive use of an environment (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.6.4, B6.7.1 and B6.7.4 (B-01). `again(mut f, n)` takes a view of the environment and reads the step through it, ends this view, adds the step to the counter through the pointer, and calls itself with 0 if `n` is not 0. The kernel level, with the view that is
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.6.4, B6.7.1 and B6.7.4 (B-01). `again(mut f, n)` takes a view of the environment and reads the step through it, ends this view, adds the step to the counter through the pointer, and calls itself with 0 if `n` is not 0. The kernel level, with the view that is
 still active and the refusal that it causes, is in `ControlFlowReinvoked`.
 
 * `adding`: the contract, with one case for each value of `n`: the counter receives the step once, or twice;

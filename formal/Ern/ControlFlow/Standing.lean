@@ -4,7 +4,7 @@ import Ern.ControlFlow.Interrupt
 /-!
 # A control only knows identities that exist, and a renaming that fixes them changes nothing (B1.5; B1.1.1–3; S1 §49)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5 and B1.1.1–3. A control retains, besides the identities that it can designate, the owner of the unit of each activation, the frame of each invocation and what its call has yielded.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5 and B1.1.1–3. A control retains, besides the identities that it can designate, the owner of the unit of each activation, the frame of each invocation and what its call has yielded.
 
 * `Ctl.Stands`: these identities exist; `Ctl.Stands.tau`, `Ctl.Stands.resumed`: each step of the control keeps it; `stands_run`: on every execution;
 * `Ctl.over_fixed`: a renaming that fixes the identities of a control changes nothing to it; `Demand.over_fixed`: nor to a request.

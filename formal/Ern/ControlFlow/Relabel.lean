@@ -3,7 +3,7 @@ import Ern.ControlFlow.Nameable
 /-!
 # The action of a renaming of the fresh identities on a control (B1.5; S1 §49; S2 C4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5: the identities that an operation creates are the next ones, so a step of another context shifts them. A control carries passive designations only; a renaming acts on them, wherever they are: in its bindings, its payload, its code, its captured values, its units, its registered actions, its suspended closings and its suspended callers.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5: the identities that an operation creates are the next ones, so a step of another context shifts them. A control carries passive designations only; a renaming acts on them, wherever they are: in its bindings, its payload, its code, its captured values, its units, its registered actions, its suspended closings and its suspended callers.
 
 * `Relabel`: a renaming of the authorities, of the places and of the frames; `Relabel.val`, `Plan.over`, `Ctl.over`, `Demand.over`: its action. The data, the contexts and the identities of the obligations of O15 are not renamed.
 -/

@@ -3,7 +3,7 @@ import Ern.ControlFlow.Nursery
 /-!
 # The committed suffix of a launch, position by position (B7.3; B7.4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.3, B7.4, B7.6. The positions are those of the plan: the ends of the reservations to replace, the acquisitions, the creation, then the ends of the kept witnesses.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.3, B7.4, B7.6. The positions are those of the plan: the ends of the reservations to replace, the acquisitions, the creation, then the ends of the kept witnesses.
 
 * `Itinerary`: the position that is reached, with what is still to do and what is acquired;
 * `Warranted`: the invariant of the suffix, indexed by the position; the conditions say nothing of the success of a request;

@@ -3,7 +3,7 @@ import Ern.ControlFlow.Exit
 /-!
 # Deferred actions (B2.7, B5.6.1–3)
 
-`specs/ERN_Control_Flow_Specification_v0.md`:
+`specs/ERN_Control_Flow_Specification_v0.1.md`:
 
 * the registration of an occurrence is one step of the control, at the site and once the values of its
   immediate preparation are there (`enroll_step`; B2.7.1, B5.6.1);

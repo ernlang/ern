@@ -3,7 +3,7 @@ import Ern.ControlFlow.Hidden
 /-!
 # The authorities of the protocol of a site (B4.4.1–3, B4.5.1)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B4.4.1–4, B4.5.1. `SiteInv` is what holds at each configuration between the start of an
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B4.4.1–4, B4.5.1. `SiteInv` is what holds at each configuration between the start of an
 occurrence of a site and its O6: the stages done and the stages left, and, for each authority that the protocol has taken,
 its internal name, its designation, the frame that holds it, its mode and its leaves, that no authority derives from it, and
 that no control names it but through its internal name.

@@ -4,7 +4,7 @@ import Ern.ControlFlow.Locks
 /-!
 # The events of the operations, phase by phase (B7.5; B7.23–29; B8.3; S2 C27–C29, C47, C50)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.5, B7.23–25 and B8.3. The events of each operation are determined by the operation, its observation, the states before and after it, and the realization, without any graph. An operation can produce several accesses; its `main` event stands for it in the projection to one event per step.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.5, B7.23–25 and B8.3. The events of each operation are determined by the operation, its observation, the states before and after it, and the realization, without any graph. An operation can produce several accesses; its `main` event stands for it in the projection to one event per step.
 
 * `Realization`: the bytes of each leaf, the orders and the values of the controllers, and the physical accesses of an attempt; `reference`: one of them;
 * `beat`: the events of a successful operation: those before `main`, `main`, and those after it. The births come before the constructions, the constructions before the publication, the losses and the ends before the marker that publishes them. A transfer reads and writes the values that it conveys (`Demand.conveyed`; B8.3);

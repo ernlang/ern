@@ -5,7 +5,7 @@ import Ern.Corpus.ControlFlowUnfounded
 /-!
 # Control flow corpus: two leaves of one source, moved together (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.4.5–8; B8.3 (the transfers); P35 (`ContentJustified`); P36, `ObservedEffectsCovered`, `VSource`. `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C5, C26, C28, C52.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.4.5–8; B8.3 (the transfers); P35 (`ContentJustified`); P36, `ObservedEffectsCovered`, `VSource`. `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C5, C26, C28, C52.
 
 An O4 or a C5 reads and writes one leaf after the other, so that the copy of the first leaf, and the births of a creation, come before the read of the second one, in the same step. They take nothing from this second leaf (`Unsettles`).
 

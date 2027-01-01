@@ -3,7 +3,7 @@ import Ern.Corpus.ControlFlowArenas
 /-!
 # Control flow corpus: the executions of a program with arenas (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.1.7–9 and B1.3, for the programs whose compound forms are those of `arenas`.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.1.7–9 and B1.3, for the programs whose compound forms are those of `arenas`.
 
 * `move`: one transition of context 0, if its conditions hold: a represented operation beside the registry of the arenas, which its conditions do not read (`beside`), a success of the library, or its declared failure; `move_step`: it is one of the machine;
 * `Administered`: an execution of the machine from the start of a program, with its actual projection to the inherited transitions (`run_public`), the administrations of its public history in order, and its last configuration;

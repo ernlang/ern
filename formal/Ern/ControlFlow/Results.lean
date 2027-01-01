@@ -3,7 +3,7 @@ import Ern.ControlFlow.Resumed
 /-!
 # The result authorities in the accepted programs with several contexts (B4.6.1–3; B4-O18; B8.2.2)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B4.6, B7.1, B8.2.2. For each context of an accepted program, each open invocation, at any depth, and each interleaving:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B4.6, B7.1, B8.2.2. For each context of an accepted program, each open invocation, at any depth, and each interleaving:
 
 * `concurrent_results`: before its final O4, the destination is as before the O6; after it, as this O4 has left it;
 * `concurrent_spares`: the plan of the invocation makes no use of the result authority, explicit or implicit;

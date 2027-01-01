@@ -4,7 +4,7 @@ import Ern.ControlFlow.Pointer
 /-!
 # From a pre-execution to its history of events (B1.8; B7.23–25; B8.3)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.8, B7.23–25 and B8.3. A pre-execution is a finite or an infinite sequence of transitions; its events come from these transitions, and from what a realization adds between them: the attempts of the pending requests, and the private phases of an operation that the program stops.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.8, B7.23–25 and B8.3. A pre-execution is a finite or an infinite sequence of transitions; its events come from these transitions, and from what a realization adds between them: the attempts of the pending requests, and the private phases of an operation that the program stops.
 
 * `Timeline`: the transitions of the pre-execution, at some points of a time where other things can happen; a transition without event, a point where nothing happens and the end of the pre-execution stay distinct;
 * `Records`: a time of the pre-execution, with the additions of a realization; `Records.proceeds`, `Records.unfolding`: its operations are a history on its states, and the global stop leaves the last configuration;

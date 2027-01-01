@@ -4,7 +4,7 @@ import Ern.ControlFlow.Local
 /-!
 # What is stated of the composition (B1.5; B7.26–29; B8.3; B8.4; S2 C51)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5, B1.8, B7.23–29, B8.3 and B8.4. This module gives, before any proof, the meaning of each statement of the composition; it proves none of them.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5, B1.8, B7.23–29, B8.3 and B8.4. This module gives, before any proof, the meaning of each statement of the composition; it proves none of them.
 
 * `Act.Image`, `Replay`: in a window of a recorded pre-execution, the images of some steps, and of these only, from the configuration that starts the window; `Displaced`: what is kept: the controls of the contexts whose steps are all there, those of the contexts that have none, the places and the contents;
 * `SafePrefix`: the conditions of the inherited `SafeConcurrentTrace` on a finite part of the public steps, with the complete graph;

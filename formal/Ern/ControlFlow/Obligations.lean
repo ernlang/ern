@@ -1,7 +1,7 @@
 /-!
 # Obligations of the control flow model (`formal/DESIGN.md`, "Control flow milestone", "Obligations")
 
-Scope of this register: `specs/ERN_Control_Flow_Specification_v0.md`, whole. Parts I to VII (B1 to B7) and Part VIII (B8) have their obligations in Part IX, whose 393 rows are in the index at the end; Part X and Appendix C are in the module `Ledger` of the corpus.
+Scope of this register: `control-flow-v0:specs/ERN_Control_Flow_Specification_v0.md`, whole. Parts I to VII (B1 to B7) and Part VIII (B8) have their obligations in Part IX, whose 393 rows are in the index at the end; Part X and Appendix C are in the module `Ledger` of the corpus.
 It has one entry per duty `B1-R01` to `B1-R10` and `B2-R01` to `B2-R09` (Part IX), one per line of the table
 of B3.12.1, one per duty `B4-O01` to `B4-O20` (B4.9) with the lines of B4.12 attached to them, one per row `A1` to `F2` of the
 table of B5.11 with the rows of B5.12.3–4 attached to them, one per task `A1` to `F3` of B6.18 with the questions `B6-O01` to `B6-O28`,
@@ -1725,6 +1725,24 @@ The identifiers `A…`, `É-…` and `H…` name statements of that campaign. No
 * A111, at the typed instance: `Enacted.prefixes`, on `Single`. A117: `displaces`, for the steps of one window and nothing more. A120 to A124: `storedInv_preserved`, `contentInv_step`, with `KInvCA`, `HeldAtLeaf`, `DDSound` and `HXfer` for premises. A145 to A147: no composition is taken from them; the loss of the contents alone, on which A147 rests, is no step (`erased_excluded`).
 * A162, A163: no local rule is supposed sufficient, and a closing can be stuck (`never_lands`). A165: the slots are isolated by a premise (`Reserve`). A168 to A179, A193: `structured_order`, `closed_at_landing`, on their own domains. A180: `capacity_suffices`, a count of places.
 * A189: replaced by `foreign_leaf`, `foreign_anchors`, `foreign_depends`, from the right that the frame has. É-1: `remitted_at`, `concurrent_results`. É-3: `FreePre`.
+
+## Part IX cross-reference for v0.1
+
+The register and the index below use the historical keys of
+`control-flow-v0:specs/ERN_Control_Flow_Specification_v0.md`.
+For `specs/ERN_Control_Flow_Specification_v0.1.md`, Part IX, use the
+following cross-reference for the seven consolidated series.
+Within each series, match rows by rank and identifier.
+
+| v0 section | v0 table | Ranks | v0.1 destination | v0.1 table |
+|---|---:|---|---|---:|
+| B4.12 | 1 | 1–15 | B3.12.1 | 1 |
+| B5.12.3 | 1 | 1–15 | B3.12.1 | 1 |
+| B5.12.4 | 1 | 1–20 | B4.9 | 1 |
+| B6.17.1 | 1 | 1–10 | B1-R01–10 | 1 |
+| B6.17.1 | 2 | 1–9 | B2-R01–09 | 1 |
+| B6.17.2 | 1 | 1–15 | B3.12.1 | 1 |
+| B6.17.3 | 1 | 1–20 | B4.9 | 1 |
 
 ## Index of Part IX
 

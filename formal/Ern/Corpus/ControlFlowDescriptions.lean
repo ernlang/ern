@@ -4,7 +4,7 @@ import Ern.ControlFlow.Description
 /-!
 # Control flow corpus: the comparison of public descriptions (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.12.1–2 and B6.13.1:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.12.1–2 and B6.13.1:
 
 * `renamed_alike`: the description of a function whose roles have other names, with a private layout and a code that the description does not mention;
 * `each_group_counts`: one variant for each group, which differs from the first description by this group only, and is not alike;

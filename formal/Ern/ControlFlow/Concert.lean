@@ -3,7 +3,7 @@ import Ern.ControlFlow.Safe
 /-!
 # Composition of the contexts under interference (B7.1)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.1, B4.3 and B6.15.2. The judgment verifies each context alone, against public terms only; this module states these terms and the third judgment for a program with several contexts.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.1, B4.3 and B6.15.2. The judgment verifies each context alone, against public terms only; this module states these terms and the third judgment for a program with several contexts.
 
 * `Roster`: the created contexts, each with the use of its contract. It is a logical parameter: every judgment is asked for each value of it, and an execution gives its own (`Enrolled`);
 * `Concert`: the public terms: the contracts of the functions that a launch starts, the common invariant, and what each step of the entry guarantees and tolerates;

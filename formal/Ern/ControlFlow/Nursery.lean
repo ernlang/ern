@@ -3,7 +3,7 @@ import Ern.ControlFlow.Renaming
 /-!
 # The construction of a created context, before its publication (B7.4; B7.5; B7.7–8; B8.3; OB-C09)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.4, B7.5, B7.7–8, B8.3. A realization creates the frame, copies each value into it, then publishes. The other contexts step in between.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.4, B7.5, B7.7–8, B8.3. A realization creates the frame, copies each value into it, then publishes. The other contexts step in between.
 
 * `Consigned`: the state of the creator once its protocol is over: what it yields and what it transfers; `consigned_foreign`: a step of another context keeps it, with the contents of the sources;
 * `Nursery`: what the private side has physically written, leaf by leaf; `Raising`: its steps, silent for the public state, with those of the others in between;

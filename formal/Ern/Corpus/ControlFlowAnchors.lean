@@ -3,7 +3,7 @@ import Ern.Corpus.ControlFlowAuthority
 /-!
 # Control flow corpus: dependencies, transfers and ends of units at the requests (test module)
 
-Legality facts on requests that the machine reaches (`specs/ERN_Control_Flow_Specification_v0.md` B3.3.1, B3.4,
+Legality facts on requests that the machine reaches (`specs/ERN_Control_Flow_Specification_v0.1.md` B3.3.1, B3.4,
 B3.6.2; S1 §62, §63, §64, §70, §71). They say nothing of the designation of the ends.
 
 * `both_orders_accepted`, `anchor_is_held`: a dependency attached to a destination that is still `Uninit`, before or

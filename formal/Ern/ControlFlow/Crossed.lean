@@ -3,7 +3,7 @@ import Ern.ControlFlow.Unrolled
 /-!
 # Two steps that the history does not order do not interfere (B7.22; B7.26–29; B8.4; S2 C35, C43–C46)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.22, B7.26–29 and B8.4. Where the steps that do not precede a step `k` are left out, from the entry of an earlier step `x` on, the requests of the two contexts are pending in one configuration. Both are legal there, so what one takes or changes is not what the other one reads.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.22, B7.26–29 and B8.4. Where the steps that do not precede a step `k` are left out, from the entry of an earlier step `x` on, the requests of the two contexts are pending in one configuration. Both are legal there, so what one takes or changes is not what the other one reads.
 
 * `Demand.Draws`: the leaves whose content or whose stored authority a request receives;
 * `Facing`: the configuration where the two requests are pending, with what it has kept;

@@ -3,7 +3,7 @@ import Ern.ControlFlow.Assured
 /-!
 # Justified executions make typed observations (B1.4.6–8; B1.8; B8.4, point 2; P21; P35; P36, `SourceOK`, `ValueCover`)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.4.6–8, B1.8, B8.4 and Appendix A, P21, P35 and P36. The machine is the raw one, and nothing is said of its legality: a success has its own contract, which gives a valid value to each of its writes.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.4.6–8, B1.8, B8.4 and Appendix A, P21, P35 and P36. The machine is the raw one, and nothing is said of its legality: a success has its own contract, which gives a valid value to each of its writes.
 
 * `causal_induction`: a graph without cycle in `(po ∪ sw ∪ rf)⁺`, with a finite causal past, has the induction on this past (S2 C34);
 * `Rawly`: what a configuration of the raw machine keeps of the text of the program: the leaves of the classes `Atomic` and `Synchronized` exist, and no transfer moves one;

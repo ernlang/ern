@@ -4,7 +4,7 @@ import Ern.Corpus.ControlFlowAuthority
 /-!
 # Control flow corpus: reuse of a place (test module)
 
-Witnesses for `specs/ERN_Control_Flow_Specification_v0.md` B2.8.3 and B3.3.3, on the requests of the machine:
+Witnesses for `specs/ERN_Control_Flow_Specification_v0.1.md` B2.8.3 and B3.3.3, on the requests of the machine:
 
 * `reused`: an O12 repeated and a new write are legal; `dependency_between`, `pin_between`: the same second O12
   after a dependency or a pin attached to the place between the two;

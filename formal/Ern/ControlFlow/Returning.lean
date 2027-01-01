@@ -4,7 +4,7 @@ import Ern.ControlFlow.Relocate
 /-!
 # The return of a recoverable result (B4.6.1, B5.1.1–3, B5.2.2, B5.4.1)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B5.1.1–3, B5.2.2, B4.6.1. A function whose signature declares a channel returns by one construct only:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B5.1.1–3, B5.2.2, B4.6.1. A function whose signature declares a channel returns by one construct only:
 
 * `ResultSlot`: the place `P` where the result is prepared, as the body sees it: the target of the returns, its reserved name, the decoding of the channel, and the literals of its elements;
 * `Returning`: the evaluation of what is returned, in the region of its protocol (B5.5.3); then, after its boundary, the establishment in `P` of the active payload and of the discriminant, the filling

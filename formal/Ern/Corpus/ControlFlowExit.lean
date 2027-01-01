@@ -4,7 +4,7 @@ import Ern.Corpus.ControlFlowScope
 /-!
 # Control flow corpus: exits and closing of units (test module)
 
-Witnesses of B2.6 and B2.8.1–2 (`specs/ERN_Control_Flow_Specification_v0.md`), with their positive twins.
+Witnesses of B2.6 and B2.8.1–2 (`specs/ERN_Control_Flow_Specification_v0.1.md`), with their positive twins.
 
 This is a test module: no model module imports it.
 -/

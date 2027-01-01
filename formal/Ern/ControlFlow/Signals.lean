@@ -3,7 +3,7 @@ import Ern.ControlFlow.Lifetime
 /-!
 # Cooperative cancellation and interruptible waiting (B7.15–18; S2 C37, C38)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.15–18. The signal of the fragment is an O11 `store release` on an initialized `Atomic` leaf, the token of an activation; the target reads it by the shared observation C37, `acquire`, at the points of its plan.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.15–18. The signal of the fragment is an O11 `store release` on an initialized `Atomic` leaf, the token of an activation; the target reads it by the shared observation C37, `acquire`, at the points of its plan.
 
 * `signal_effect`: what the store changes: no right, no frame, no registry, no entry of the ordinary contents; with `waits_kept`, no control of another context either, so neither its reason, nor its cursor, nor its pins;
 * `observed_any`: the value read is not determined by the state: each value of the domain is possible, the older ones included. An observation follows neither from the store nor from a delay;

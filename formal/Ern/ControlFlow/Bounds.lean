@@ -5,7 +5,7 @@ import Ern.ControlFlow.Accepted
 
 * `Dependence` (`Contract`): what a survivor of a call can depend on: an authority that it holds, one of its origins, a leaf that such an authority covers, directly or through a storage that it
   owns, a storage that it owns, an explicit anchor, a duty, a pin, and the frame that a context has as its parent. They are kept apart. A duty is what the termination contract
-  refuses to abandon (B2.3.2, B4.12 line `B2-R08`), and not a pin (S1 §74), which is an obligation of the kernel;
+  refuses to abandon (B2.3.2; B3.12.1, rank 8, `B2-R08 / EX-22`, applied to B4 by B4.12), and not a pin (S1 §74), which is an obligation of the kernel;
 * `Outlives`, `OwnDep` (`Residue`): the survivors of a call, and the actual dependences of a place. They read the states, not a declaration;
 * `Pact.bound`, `Covers` (`Contract`, `Residue`): what a contract declares for an outcome, none if it declares nothing, and that it covers each actual dependence that is new;
 * `Pact.bounded`: a contract with another bound for each outcome. `modular_covered`: with a verified implementation, every resumption is covered; `modular_exposed`: what it says of the destination and of the places that the operands designate;

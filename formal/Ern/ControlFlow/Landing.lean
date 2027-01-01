@@ -4,7 +4,7 @@ import Ern.ControlFlow.Local
 /-!
 # The first landing in an accepted program with several contexts (B8.1; B2.8.3; B5.6.3)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B8.1. The six conclusions of the first landing are separate fields of `ClosedAt`: the ends of the storage; the absence of an invalid survivor; the obligations of the ends that have been made; the actions, with their selection; the names; and the continuation with its payload. `closed_at_landing` gives them for any context, from the start of its own code, whatever the other contexts do in the meantime: no premise of it isolates the context, nor supposes the legality of a request, a success, or a coherent end.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B8.1. The six conclusions of the first landing are separate fields of `ClosedAt`: the ends of the storage; the absence of an invalid survivor; the obligations of the ends that have been made; the actions, with their selection; the names; and the continuation with its payload. `closed_at_landing` gives them for any context, from the start of its own code, whatever the other contexts do in the meantime: no premise of it isolates the context, nor supposes the legality of a request, a success, or a coherent end.
 
 * `landing_before`: a run that goes beyond the target of a closing has landed on it first;
 * `Accepted.landed`: in an accepted program, for a context that the entry or a launch has started: the six conclusions, together with the local obligations of all the contexts at the landing, and no pending rejection there.

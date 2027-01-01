@@ -4,7 +4,7 @@ import Ern.ControlFlow.Channel
 /-!
 # The three judgments and the local correctness of the introduction rules (B1.7)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.7:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.7:
 
 * the first judgment, `construction ⇝ plan : mode/result, contract`, is `Order.Src.elab` for the
   represented source constructions;
@@ -43,7 +43,7 @@ structure Point where
   st : Shared
 
 /-- A fact domain with its interpretation (B1.7). It is a parameter: B3 owes the reference domain, its
-queries and its transfer rules (B3.2–B3.11). -/
+queries and its transfer rules (B3.2–B3.9). -/
 structure FactDom (Θ : Contracts) (X : Type) where
   Fact : Type
   /-- `γ(A)` at a point of context `c`. No condition restricts it to legal requests. -/

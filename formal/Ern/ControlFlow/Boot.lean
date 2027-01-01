@@ -4,7 +4,7 @@ import Ern.ControlFlow.Outcome
 /-!
 # Boot and program completion (B1.6), global stop (B1-D01)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.6 and B1.2:
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.6 and B1.2:
 
 * the initial configuration of a program (`Program.init`) under the contracts that B1.6 requires
   (`InitContract`), with the inherited invariants and the content invariant (`init_contentInv`);

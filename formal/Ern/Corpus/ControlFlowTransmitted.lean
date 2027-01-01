@@ -120,7 +120,7 @@ theorem promise_blocked : Played (apartXY ++ [(0, .derive 0 0 .modify, .none), (
 /-- The called frame has `Modify` on Z, the place 0 of its caller, as the authority 1; its local is the place 1. -/
 def beneath : List Move := [(0, .bootEnter [] [cell], .none), (0, .write 0 0 [5], .none), (0, .derive 0 0 .modify, .none), (0, .enter [1] [cell], .none), (0, .write 2 1 [9], .none)]
 
-/-- **É-1**: an O5 on Z, of an older frame, with an anchor of the called frame is refused by its height, although the dependence would be real and Z can be exercised; on a local of the called frame, with the access that the caller has transmitted, whose frame is an ancestor, it is legal; and it survives neither the frame nor its local. -/
+/-- **The frame test of an anchor** (B2.8.4): an O5 on Z, of an older frame, with an anchor of the called frame is refused by its height, although the dependence would be real and Z can be exercised; on a local of the called frame, with the access that the caller has transmitted, whose frame is an ancestor, it is legal; and it survives neither the frame nor its local. -/
 theorem anchor_height : Told (beneath ++ [(0, .derive 2 1 .observe, .none)]) (fun h st => (HasRight (st.S.view 0) .modify 0 ∧ Available 0 h st 3) ∧ ¬ EffAnchorOKC st.S 3 (st.S.flat.pframe 0) ∧ ¬ DependPreC st.S 0 0 3) ∧
     Told beneath (fun h st => Available 0 h st 1 ∧ EffAnchorOKC st.S 1 (st.S.flat.pframe 1) ∧ DependPreC st.S 0 1 1) ∧
     Played (beneath ++ [(0, .depend 2 1 1, .none), (0, .exit, .none), (0, .readV 0 0, .content [5])]) (fun st => ¬ st.S.flat.Usable 1) :=

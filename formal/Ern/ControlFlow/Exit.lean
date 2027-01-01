@@ -3,7 +3,7 @@ import Ern.ControlFlow.Scope
 /-!
 # Structured exits and the closing of the units (B2.6, B2.8.1–2)
 
-`specs/ERN_Control_Flow_Specification_v0.md`:
+`specs/ERN_Control_Flow_Specification_v0.1.md`:
 
 * the static formation of a plan (`Request.Plan.Formed`; B2.6.1, B2.7.1, B2.7.3): resolved targets, carriers of the
   registrations and of the bindings, one carrier for each turn of a repetition, no transfer out of a

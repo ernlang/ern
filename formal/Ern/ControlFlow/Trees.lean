@@ -5,7 +5,7 @@ import Ern.MemoryModel.Access.Rename.Places
 /-!
 # The places of two states under a renaming (B1.5; S1 §40, §49, §63.2, §71, §72)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5. Two executions create the same storage, one of them with less storage of others between: the places of the second one are, renamed, some of the places of the first one, with all their parents and all their parts.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5. Two executions create the same storage, one of them with less storage of others between: the places of the second one are, renamed, some of the places of the first one, with all their parents and all their parts.
 
 * `Trees`: this relation, on the parents only: the owners, the initialization and the contents are apart;
 * `Trees.partOf`, `Trees.leaf`, `Trees.region`, `Trees.kids`, `Trees.corr`, `Trees.shape`: the parts, the leaves, the regions, the children, the correspondences and the ordered shapes go with it;

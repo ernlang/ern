@@ -4,7 +4,7 @@ import Ern.ControlFlow.HeadLink
 /-!
 # The ancestry on the executions (B7.33, F9.b–c)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.33; `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C3, C4, C6, C7.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.33; `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C3, C4, C6, C7.
 
 * `Restack`: what a step does to the stacks of the contexts;
 * `later_never_above`: F9.b, on every prefix;

@@ -3,7 +3,7 @@ import Ern.ControlFlow.Displacement
 /-!
 # Two configurations that differ by the numbers of their identities (B1.5; P26; S1 §49; S2 C4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5 and P26. A bijection of the identities of two configurations is carried by each transition: the same transition is there in the second one, with the same observation, and what it creates corresponds.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5 and P26. A bijection of the identities of two configurations is carried by each transition: the same transition is there in the second one, with the same observation, and what it creates corresponds.
 
 * `Renamed`: the relation, for the bijection `φ` of the existing identities, that the next ones prolong; `Renamed.enabled`: a request is enabled in both, or waits in both;
 * `Renamed.step`, `Renamed.stops`, `Renamed.run`: the transitions, the global stops and the executions.

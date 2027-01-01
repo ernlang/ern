@@ -4,7 +4,7 @@ import Ern.Corpus.ControlFlowBase
 /-!
 # Control flow corpus: contents, observed leaves and storage identities (test module)
 
-Witnesses of B3.9.1 and B3.9.2 (`specs/ERN_Control_Flow_Specification_v0.md`) on executions from the initial
+Witnesses of B3.9.1 and B3.9.2 (`specs/ERN_Control_Flow_Specification_v0.1.md`) on executions from the initial
 configuration of programs without extension head, under contracts where the leaves `at4` are Atomic:
 
 * the regime of the leaves of an O4 or an O8: `HXfer` is a condition of the represented transfer, not of the

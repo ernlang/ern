@@ -3,7 +3,7 @@ import Ern.ControlFlow.Displacement
 /-!
 # Two steps that the history does not order meet in one configuration (B7.22; B7.26–29; B8.4; S2 C43–C46)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.22, B7.26–29 and B8.4. No graph is there.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.22, B7.26–29 and B8.4. No graph is there.
 
 * `meets`: **`Aim.Meet`**: the two contexts have their controls in one configuration that the machine reaches, and their requests are both legal there;
 * `Displaced.rank`: the capability of the first context on a leaf is there at least what it was.

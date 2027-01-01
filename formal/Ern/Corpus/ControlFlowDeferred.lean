@@ -5,7 +5,7 @@ import Ern.ControlFlow.Interrupt
 /-!
 # Control flow corpus: the environment of a deferred action (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.11.1–4 and B6.8.4, on both machines. An action of `defer` or `errdefer` uses an environment, the local 41, that the activation has built before. The content 99 of a value owes its end, and `drop` discharges it (`end self`).
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.11.1–4 and B6.8.4, on both machines. An action of `defer` or `errdefer` uses an environment, the local 41, that the activation has built before. The content 99 of a value owes its end, and `drop` discharges it (`end self`).
 
 * `built_*`: the environment receives a file, then the occurrence is registered; the action discharges the duty on the error, and the body does it on the success;
 * `consumed_refused`, `late_*`: the action reads the file after it has gone to the environment (B6.11.3); the same transfer after the last operation that can fail;

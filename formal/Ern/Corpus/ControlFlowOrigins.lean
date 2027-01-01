@@ -4,7 +4,7 @@ import Ern.Corpus.ControlFlowScenes
 /-!
 # Control flow corpus: the origin of a view that a call delivers (test module)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.10.1–3 (CF-T57) and B6.9.2, on both machines. A function receives an environment, the place 4, and delivers a view to the place 5. The source is the place 3.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.10.1–3 (CF-T57) and B6.9.2, on both machines. A function receives an environment, the place 4, and delivers a view to the place 5. The source is the place 3.
 
 * `retained_*`: the capture of a receiver in observation is the origin of the view, before the O7 and after it (i);
 * `leaf_*`: a view of a leaf of the environment: its origin is the parameter, then the owner of the environment (ii);

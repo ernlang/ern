@@ -3,7 +3,7 @@ import Ern.ControlFlow.Foreign
 /-!
 # The provenance of the anchors (B7.2.1, B7.2.5; P4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.2.1, B7.2.5 (first row), B5.5.3–4, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C43.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.2.1, B7.2.5 (first row), B5.5.3–4, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C43.
 
 * `Available.dec`: the availability of an anchor is decided on the state and on the represented operations of the context, the actual substitutions included;
 * `available_of_cap`: what gives a context its capability on a leaf is available to it; the availability asks for one provider of each whole holder, and not for its effective mode;

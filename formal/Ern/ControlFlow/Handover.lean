@@ -4,7 +4,7 @@ import Ern.ControlFlow.Eventful
 /-!
 # An acquisition reads the last disposal of its lock (B7.19–21; B7.28; P37; S2 C16–C18, C31, C34, C48, C49)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B7.19–21, B7.28 and P37, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C31, C34, C48 and C49. The graph has any `rf` and any `mo`, a source to come included; `mo` follows the protocol on each controller (`Linear`), and nothing is said of the other modifications.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B7.19–21, B7.28 and P37, and `specs/ERN_Concurrency_Model_Specification_v0.1.md`, C31, C34, C48 and C49. The graph has any `rf` and any `mo`, a source to come included; `mo` follows the protocol on each controller (`Linear`), and nothing is said of the other modifications.
 
 * `Enacted`: a recorded pre-execution of the typed machine, for an accepted program of the fragment, with such a graph, consistent and with a finite causal past;
 * `mod_access`: each modification of a unit is a write access of the request of its producer, or an initial write; `controller_event`: an operation of a lock has one access, on its controller;

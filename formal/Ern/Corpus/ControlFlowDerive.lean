@@ -4,7 +4,7 @@ import Ern.Corpus.ControlFlowAuthority
 /-!
 # Control flow corpus: the second judgment on scopes, actions and ends of rights (test module)
 
-Witnesses for `Derives` (`specs/ERN_Control_Flow_Specification_v0.md`, B1.7, B2.8.1, B3.6):
+Witnesses for `Derives` (`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.7, B2.8.1, B3.6):
 
 * `end_needed`: from one concrete start, a plan without a necessary end of rights has no derivation with discharged
   obligations, in any fact domain that represents this start; with the end, the plan runs to the end of the

@@ -3,7 +3,7 @@ import Ern.ControlFlow.Withdrawal
 /-!
 # Programs without launch nor mutex
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.2, B7.3, B7.19–21. A plan bars the operations of a mutex, the launches, or both. The property is on the text of the declarations; every control that an execution of such
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.2, B7.3, B7.19–21. A plan bars the operations of a mutex, the launches, or both. The property is on the text of the declarations; every control that an execution of such
 a program reaches has it, so no transition is one of the barred ones (`barred_run`). A program that bars the launches has the executions of one context (`Program.Bars.unlaunched`), and one that bars the operations of a mutex keeps the
 administration as it is (`Program.Bars.unlocked`).
 -/

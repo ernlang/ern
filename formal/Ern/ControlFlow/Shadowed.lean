@@ -3,7 +3,7 @@ import Ern.ControlFlow.Omitted
 /-!
 # The next step of a window without some of its steps (B1.5; B7.26–29; B8.4)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B1.5, B7.26–29 and B8.4. How the configuration of `Shadow` follows the execution over one entry: `Shadow.idle` where nothing happens; `Shadow.left` where the step is left out; `Shadow.tau` and `Shadow.done` where it is kept, and its image done.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B1.5, B7.26–29 and B8.4. How the configuration of `Shadow` follows the execution over one entry: `Shadow.idle` where nothing happens; `Shadow.left` where the step is left out; `Shadow.tau` and `Shadow.done` where it is kept, and its image done.
 -/
 
 namespace Ern.ControlFlow

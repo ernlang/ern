@@ -3,7 +3,7 @@ import Ern.ControlFlow.Correspondence
 /-!
 # The resolution of the captures of a function value (B6.2.1–3)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B6.2.1–3 and B6.3.1–2. The resolution reads resolved names: the catalogue of the names that the site can refer to, each data binding an instance (a declaration and an activation); the explicit initializers in the written
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B6.2.1–3 and B6.3.1–2. The resolution reads resolved names: the catalogue of the names that the site can refer to, each data binding an instance (a declaration and an activation); the explicit initializers in the written
 order; and the free occurrences of the body, each with what it asks for.
 
 * `captures`: the explicit initializers in the written order, then one observation for each outer data binding that has a reference left, in the order of the catalogue. No identifier is compared for its order, so that a renaming transports the schema (`captures_rename`);

@@ -3,7 +3,7 @@ import Ern.ControlFlow.Local
 /-!
 # The plans that the acceptance judges (B1.7; B4.4.1–2; B5.4.1; B7.3; B8.4, point 1, `ElabOK`)
 
-`specs/ERN_Control_Flow_Specification_v0.md`, B8.4, point 1: the designation of the plan and its correctness, for each plan that an acceptance judges: the entry, each function that has a public contract, and each function that a creation can start. The earlier results are on one part each; they are related here in one statement.
+`specs/ERN_Control_Flow_Specification_v0.1.md`, B8.4, point 1: the designation of the plan and its correctness, for each plan that an acceptance judges: the entry, each function that has a public contract, and each function that a creation can start. The earlier results are on one part each; they are related here in one statement.
 
 * `Follower.confined`: in its base activation, a control that the judgment follows has no transfer without a target;
 * `Accepted.headed`: at each configuration of `D(P)`, each user control has one next head: a local step, a request, or a `trap`;
