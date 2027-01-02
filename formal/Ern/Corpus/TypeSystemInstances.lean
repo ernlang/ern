@@ -8,7 +8,7 @@ import Ern.Corpus.TypeSystemLending
 
 `specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-031 and TS-050 to TS-056. One contract for each flavor, `stage.Θ m`, and the four designated plans of `Ern.Corpus.TypeSystemPlans`.
 
-* `inserted_default`: an end that the designation inserts has no position in the source, and the default entries (TS-051);
+* `inserted_entries`, `inserted_default`: an end that the designation inserts has no position in the source, and the default entries (TS-051);
 * `inherited_laws`: **the six inherited laws on the inherited flavor** (TS-051 to TS-054), jointly, for the four designated plans;
 * `mixed_laws`: **the five others, the typed condition and the precise bound on the mixed flavor** (TS-031, TS-056), which does not have the inherited condition (`mixed_not_byContents`, `typed_not_inherited`). The three guarantees of TS-055 are in `Ern.Corpus.TypeSystemFidelity`;
 * the neighbors: for each law, a contract or data close to these that violate it;
@@ -20,6 +20,11 @@ import Ern.Corpus.TypeSystemLending
 namespace Ern.Corpus.TypeSystem
 
 open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Ern.TypeSystem Ern.Corpus.ControlFlow Stage
+
+/-- **An inserted end has the default entries** (TS-051: "An inserted end has no original position"), for any contracts, plans and data: a false domain, no discharge, and empty lists of arguments and results. -/
+theorem inserted_entries {Θ : Contracts} {X : Type} (Γ : Decls) (G : Rules) {d : Plan Θ X} {i : Nat} (h : (d.trace 0)[i]? = some none) :
+    (G.on Γ d).domain i = false ∧ (G.on Γ d).settles i = none ∧ (G.on Γ d).args i = [] ∧ (G.on Γ d).out i = [] ∧ (G.on Γ d).route i = [] := by
+  simp [Rules.on, h]
 
 /-- **The ends that the designation inserts** (TS-051: "An inserted end has no original position"): the O3 of the residual in `lent`, and the O12 of the view in `counted`. Their entries are the defaults: a false domain, no discharge, and empty lists of arguments and results. -/
 theorem inserted_default : ∀ m, ((lent m).headAt 21).map Head.skel = some (.fin (.release (.var 20))) ∧ ((counted m).headAt 17).map Head.skel = some (.fin (.endV (.var 7))) ∧

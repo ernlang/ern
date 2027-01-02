@@ -10,7 +10,7 @@ Witnesses for `specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-002 to TS-
 * identity: `Meters` as a synonym and as a structure, two structures with one shape, two lengths, `*T` and `*mut T`, and a cycle of synonyms (`meters_alias`, `meters_struct`, `lengths_apart`, `modes_apart`, `cycle_none`);
 * forms: `Node` and a direct recursion, `?f32` and `?never`, the positions of the unit of TS-014 (`node_form`, `bad_formless`, `option_forms`, `unit_positions`, `consumed_z`);
 * sums: the absent value, the same filler at `::None` and `::Some(0)`, the whole O4 of a filled sum, and the exact refusal of a sum with a hole (`same_filler`, `sum_moves`, `hole_stops`);
-* operators: `Vec3 * f32`, `Vec3 * Vec3`, the reversed key and a duplicate by a synonym (`vec_table`, `vec_reversed`, `vec_duplicate`).
+* operators: `Vec3 * f32`, `Vec3 * Vec3`, the reversed key and a duplicate by a synonym (`vec_table`, `vec_duplicate`).
 
 The moves are executions under the contracts `Θk`, whose leaves have one declared type: what they show is the kernel condition of S1 §63.3, and no typed domain. This is a test module: no model module imports it.
 -/

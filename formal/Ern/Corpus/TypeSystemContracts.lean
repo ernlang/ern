@@ -16,7 +16,7 @@ no O10 closes. They are test contracts, and not those of the language.
 
 **Domain** (TS-050): one type for each leaf index, given by a list `ts`, and the scalar type beyond it; one provider, whose units can all be released; a designation stored by one place.
 
-* `valid_law`, `evenEnds`, `reservationsEnd`, `observed`, `observed_passive`: the laws that hold for both flavors;
+* `valid_law`, `evenEnds`, `reservationsEnd`, `observed`, `observed_not_passive`: the laws that hold for both flavors;
 * `byContents` for the inherited flavor, `byTyped` for both;
 * `declares_of`: the inherited declaration law `Declares` for each designated plan whose local operations are in their contract;
 * the neighbors: for each law, a contract close to these that violates it.

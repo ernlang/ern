@@ -8,7 +8,7 @@ import Ern.Corpus.TypeSystemInstances
 * `published`: what the types of the frame publish: `Selection { target, locked }` at 4 has no own protocol and no invariant, so the residual of its pointer 5 is derived; `View { at }` at 7, with its pointer 8, has an invariant on its pointer, which opposes the residual, and is declared independently endable as a whole; the boolean 6 has an invariant that stays required at both ends;
 * `faithful`: **the guarantees `settles`, `residual` and `valued` together**, for each of the four designated plans, each context, each represented state and each successful realization. A represented state has the content invariant and the ownership of the frame: nothing more is assumed;
 * `complete`: each permission that the types publish is in the declarations (TS-038);
-* `settles_used`, `represented`: the guarantees are about executions that exist: an accepted program reaches the closing write, whose carrier is due, and its states are represented.
+* `closing_reached`, `release_reached`, `end_reached`: the guarantees are about executions that exist: an accepted program reaches the closing write, whose carrier is due, and its states are represented.
 
 This is a test module: no model module imports it.
 -/

@@ -590,6 +590,7 @@ import Ern.Corpus.TypeSystemInstances
 import Ern.Corpus.TypeSystemLending
 import Ern.Corpus.TypeSystemPlans
 import Ern.Corpus.TypeSystemStage
+import Ern.Corpus.TypeSystemSummaries
 import Ern.Corpus.TypeSystemTypes
 import Ern.Lib.DataStack
 import Ern.Lib.HandlePool
@@ -623,6 +624,7 @@ import Ern.MemoryModel.Machine
 import Ern.MemoryModel.Refinement
 import Ern.MemoryModel.RefinementArena
 import Ern.MemoryModel.Stability
+import Ern.TypeSystem.Calculation
 import Ern.TypeSystem.Domains
 import Ern.TypeSystem.Fidelity
 import Ern.TypeSystem.Forms
@@ -630,7 +632,9 @@ import Ern.TypeSystem.Laws
 import Ern.TypeSystem.Layout
 import Ern.TypeSystem.Obligations
 import Ern.TypeSystem.Operators
+import Ern.TypeSystem.Possession
 import Ern.TypeSystem.Residual
+import Ern.TypeSystem.Summaries
 import Ern.TypeSystem.Types
 import Ern.TypeSystem.Values
 import Ern.TypeSystem.Variants

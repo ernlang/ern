@@ -68,7 +68,7 @@ structure Residue (Θ : Contracts) (st st' : Shared) (a l : Nat) : Prop where
   decodes : st'.S.I l = .init ∧ st'.V l = some (Θ.repr a) ∧ Θ.Valid l (Θ.repr a)
   passive : ∀ s vs, unitOf (region st'.S l) = some l → followed st'.S l s vs = .data vs
 
-/-- **The second guarantee of TS-055** (TS-036, TS-038): for each holder role that the declarations admit as a passive residual, the resolved path has the exact published permission in its enclosing contracts; and for each place that the role designates, each represented state and each successful O3 of the authority stored there, the residue is
+/-- **The second guarantee of TS-055** (TS-036, TS-038): for each holder role that the declarations allow as a passive residual, the resolved path has the exact published permission in its enclosing contracts; and for each place that the role designates, each represented state and each successful O3 of the authority stored there, the residue is
 passive and decodes, and each declared invariant still required holds. -/
 def ResidualFaithful (B : Published Θ) (Γ : Decls) : Prop := ∀ h, Γ.residual h = true → (∃ t p, B.role h = some (t, p) ∧ Residual B.ctx t p) ∧
   ∀ (l c a : Nat) (st st' : Shared) (o : Obs) (w : Edge × Option LVal), B.place h l → B.state st → HeldBy st.S a l → Succ c (.release a : Demand Θ) st o w st' → Residue Θ st st' a l ∧ ∀ J ∈ B.invs h, J st → J st'
