@@ -114,16 +114,16 @@ theorem observed_neighbor : ¬ ObsInhabited { stage.Θ true with Valid := fun _ 
 /-- A state with one place, the discriminant 3 of the frame, which is `Init` with the code `v`; its root authority is held by the current frame. -/
 def tagged (v : Nat) : Shared := ⟨{ C := [⟨[0], .live, none⟩], nF := 1, P := List.replicate 4 ⟨none, .frame 0, 1⟩, I := fun _ => .init, A := (List.range 4).map fun l => ⟨.modify, none, [l], .frame 0, true⟩, D := fun _ => [], dead := fun _ => false, pins := [] }, fun _ => some v, ⟨[], []⟩⟩
 
-/-- **With equal initialization and permissions, a valid code of the discriminant decodes, and an invalid one fails the typed formation** (TS-008, TS-006): the two states differ by the datum only, each condition of the O9 holds in both, and the raw decoding admits both codes. The typed read is legal for the code 1. For the code 7, the kernel
+/-- **With equal initialization and permissions, a valid code of the discriminant decodes, and an invalid one fails the typed formation** (TS-008, TS-006): under both flavors, the two states differ by the datum only, each condition of the O9 holds in both, and the raw decoding admits both codes. The typed read is legal for the code 1. For the code 7, the kernel
 conditions hold, and the typed contract is the condition that fails. -/
-theorem tags_apart : (tagged 1).S = (tagged 7).S ∧ (stage.Θ true).RawOK 3 7 ∧ Legal 0 (.readV 3 3 : Demand (stage.Θ true)) (tagged 1) ∧ KPre 0 (.readV 3 3 : Demand (stage.Θ true)) (tagged 7) ∧ ¬ Legal 0 (.readV 3 3 : Demand (stage.Θ true)) (tagged 7) := by
-  have hk : ∀ v, KPre 0 (.readV 3 3 : Demand (stage.Θ true)) (tagged v) := fun v => by show Read3Pre ((tagged 0).S.view 0) 3 (region (tagged 0).S 3); decide +kernel
+theorem tags_apart (m : Bool) : (tagged 1).S = (tagged 7).S ∧ (stage.Θ m).RawOK 3 7 ∧ Legal 0 (.readV 3 3 : Demand (stage.Θ m)) (tagged 1) ∧ KPre 0 (.readV 3 3 : Demand (stage.Θ m)) (tagged 7) ∧ ¬ Legal 0 (.readV 3 3 : Demand (stage.Θ m)) (tagged 7) := by
+  have hk : ∀ v, KPre 0 (.readV 3 3 : Demand (stage.Θ m)) (tagged v) := fun v => by show Read3Pre ((tagged 0).S.view 0) 3 (region (tagged 0).S 3); decide +kernel
   have hr : ∀ v, region (tagged v).S 3 = [3] := fun v => by show region (tagged 0).S 3 = [3]; decide +kernel
-  refine ⟨rfl, by decide, ⟨hk 1, encap_empty rfl (hk 1), by decide +kernel, fun l _ h => ?_, fun l hl ha => ?_, fun l hl _ => ?_⟩, hk 7, fun h => ?_⟩
+  refine ⟨rfl, by cases m <;> decide, ⟨hk 1, encap_empty rfl (hk 1), by decide +kernel, fun l _ h => ?_, fun l hl ha => ?_, fun l hl _ => ?_⟩, hk 7, fun h => ?_⟩
   · simp only [testKS] at h; split at h <;> cases h
-  · rw [hr, List.mem_singleton] at hl; subst hl; exact absurd ha (by decide)
-  · rw [hr, List.mem_singleton] at hl; subst hl; show validAt true 1 1 = true; decide
-  · have := h.2.2.2.2.2 3 (by rw [hr]; exact List.mem_singleton_self _) (by decide)
-    revert this; show ¬ validAt true 1 7 = true; decide
+  · rw [hr, List.mem_singleton] at hl; subst hl; exact absurd ha (by cases m <;> decide)
+  · rw [hr, List.mem_singleton] at hl; subst hl; show validAt m 1 1 = true; cases m <;> decide
+  · have := h.2.2.2.2.2 3 (by rw [hr]; exact List.mem_singleton_self _) (by cases m <;> decide)
+    revert this; show ¬ validAt m 1 7 = true; cases m <;> decide
 
 end Ern.Corpus.TypeSystem

@@ -9,7 +9,7 @@ import Ern.TypeSystem.Laws
 `specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-031 and TS-050 to TS-056. One family of contracts, `Θt`, with two flavors that are kept distinct (TS-056):
 
 * the **inherited** one (`false`): the code 99, outside of the ordinary and passive codes, is due on every leaf type, invalid combinations included, and every type may owe. It satisfies the inherited condition `ByContents`;
-* the **mixed** one (`true`): the code 1 is due at the phase types and neutral at the others, so a scalar 1 owes nothing. It satisfies the typed condition of TS-056, and not `ByContents`.
+* the **mixed** one (`true`): the code 1 is due at the phase types and neutral at the others, so a scalar 1 owes nothing. It satisfies the typed condition of TS-056. It does not satisfy `ByContents` on a frame that has a phase, by the dichotomy of TS-056.
 
 The leaf types, by their codes: 0 a scalar, with the codes below 30; 1 the discriminant of a sum with two alternatives; 2 a pointer, with the passive codes 50 to 98; 3 the phase of a protocol that an O10 of its neutral code 0 closes; 4 an Atomic counter, with the codes 30 to 39; 5 the phase of a protocol that
 no O10 closes. They are test contracts, and not those of the language.
@@ -241,6 +241,15 @@ theorem belongs_valid {G : Rules} (hG : G.valid = validAt m) {t v : Nat} (h : G.
   · rw [hG] at h; exact h
   · exact h
 
+/-- **The modification keeps each valid code of each leaf type** (TS-052: "an operation confined to disjoint tagged integer codes, preserving other domains"). -/
+theorem bump_valid {t n v : Nat} (hv : validAt m t v = true) : validAt m t (bump n v) = true := by
+  unfold bump
+  split
+  · -- a code of the counter is valid at the types 4 and 0 only, and the second one is below 30
+    unfold validAt at hv ⊢
+    split at hv <;> simp only [decide_eq_true_eq] at hv ⊢ <;> first | omega | (cases m <;> simp [δ] at hv <;> omega)
+  · exact hv
+
 /-- **The declaration law on a designated plan** (TS-051, TS-052): `Declares` for the rules by type of the flavor `m`, whatever their data by position are, if the local operations of the plan have the types of their contract (`Fitted`). The seven fields by type hold for every argument; the operations of the plan are `value`,
 `pure`, `rmw` and `cas`, each one for all the operands of its declared types, and the rmw for every valid leaf of every type. -/
 theorem declares_of {G : Rules} (h₁ : G.valid = validAt m) (h₂ : G.owes = dueAtType m) (h₃ : G.mayOwe = mayOweType m) (h₄ : G.stores = (· == 2)) (h₅ : G.quiet = (· == 2)) {d : Plan (Θt m ts at4 sat) Empty} (hf : Fitted G d) : G.Declares (Θt m ts at4 sat) d where
@@ -291,16 +300,7 @@ theorem declares_of {G : Rules} (h₁ : G.valid = validAt m) (h₂ : G.owes = du
     match vs, ha with
     | [n], _ =>
       refine ⟨⟨n, rfl⟩, fun l v hv => ⟨?_, ?_⟩⟩
-      · show validAt m (ts.getD l 0) (bump n v) = true
-        have hv : validAt m (ts.getD l 0) v = true := hv
-        unfold bump
-        split
-        · rename_i hb
-          -- a code of the counter is valid at the types 4 and 0 only, and the second one is below 30
-          generalize ts.getD l 0 = t at hv ⊢
-          unfold validAt at hv ⊢
-          split at hv <;> simp only [decide_eq_true_eq] at hv ⊢ <;> first | omega | (cases m <;> simp [δ] at hv <;> omega)
-        · exact hv
+      · exact bump_valid hv
       · refine ⟨[if 30 ≤ v ∧ v < 40 then v else 30], rfl, ?_⟩
         rw [ho]
         refine ⟨.inl ?_, trivial⟩

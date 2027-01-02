@@ -94,6 +94,10 @@ theorem shutting_reached : ∀ p ∈ [3, 5], ∃ env st st', PointAt (shutDecls 
   subst only
   exact ⟨env, st, st', h₁, h₂, h₅⟩
 
+/-- **Every configuration that the two programs reach is represented at its position, with its bindings** (TS-033): the guarantee of `sealed_twin` is about all of them. -/
+theorem shutting_covered {p : Nat} (hp : p ∈ [3, 5]) {σ : Config (Ctl (phases.Θ true) Empty)} (hr : Reached (shut p) σ) {q : Ctl (phases.Θ true) Empty} (hq : σ.Q 0 = some q) (hu : q.phase.User) {n : Node} {i : Nat} (hn : At (shut p) n q) (hi : n.cur = .run i) :
+    PointAt (shutDecls p) ((shutRules p).on (shutDecls p) (shut p)) (shut p) i q.env σ.st := (sealed_trusted p hp).point phases_sane hr hq hu hn hi
+
 /-- **The guarantee refuses the discharge that the resource denies** (TS-033): on a reached realization of the position 4, the phase 5 is overwritten while due by a write that the plan declares as a discharge, and the contract of this resource does not hold this operation for one. The neutral code is no evidence. -/
 theorem sealed_refused : ¬ SettlesFaithful (shutDecls 5) (shutRules 5) (shut 5) := fun h => by
   obtain ⟨env, st, st', hpt, hre, hr, hv, hu⟩ := shutting_reached 5 (by decide)

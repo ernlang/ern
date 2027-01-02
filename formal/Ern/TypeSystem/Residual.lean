@@ -12,7 +12,7 @@ import Ern.TypeSystem.Types
 * `Crosses`, `residual_iff`: the declarations that a path crosses, with the rest of the path in each one; the permission is a condition on them;
 * `residual_instance`: the permission is that of the definition at every instance;
 * `Endable`, `EndsAt`: the two relations of the independent ends. The first one finds the value to end for the class of a pointer; the second one tells that a crossed declaration designates exactly this part;
-* `endClass`: the class of S3 B3.5.1 from the published contracts, in its order; `endClass_instance`: it is the same at every instance; `classOf_published`: it is the class that the designation computes, when its declarations are those published.
+* `endClass`: the class of S3 B3.5.1 from the published contracts, in its order; `endClass_same`: it is the same at every instance; `classOf_published`: it is the class that the designation computes, when its declarations are those published.
 
 A special permission proved compatible at every enclosing level is not represented: the relation gives the ordinary one only.
 -/
@@ -223,13 +223,52 @@ theorem endClass_residual {t : Ty} {p : List Nat} (h : Residual Γ t p) : endCla
 theorem endClass_independent {t : Ty} {p : List Nat} (h : ¬ Residual Γ t p) (h' : Endable Γ t p) : endClass Γ t p = .independent := by unfold endClass; rw [ite_eq_right h, ite_eq_left h']
 theorem endClass_structural {t : Ty} {p : List Nat} (h : ¬ Residual Γ t p) (h' : ¬ Endable Γ t p) : endClass Γ t p = .structural := by unfold endClass; rw [ite_eq_right h, ite_eq_right h']
 
-/-- **One class for every instance** (TS-036, `Tagged[B]`): where the definition resolves the class to the passive residual, each instance has it, and where no contract of the definition permits the residual, no instance does. -/
+/-- **The class of the passive residual, at every instance** (TS-036, `Tagged[B]`): where the definition resolves the class to the passive residual, each instance has it, and where no contract of the definition permits the residual, no instance does. -/
 theorem endClass_instance {t : Ty} {p : List Nat} (h : Leads Γ t p) (σ : Args) : endClass Γ (t.subst σ) p = .storedAlias ↔ endClass Γ t p = .storedAlias := by
   have key : ∀ u, endClass Γ u p = .storedAlias ↔ Residual Γ u p := fun u => by
     unfold endClass; split
     · rename_i hr; exact ⟨fun _ => hr, fun _ => rfl⟩
     · rename_i hr; split <;> exact ⟨nofun, fun h => absurd h hr⟩
   rw [key, key]; exact residual_instance h σ
+
+/-- The value to end for the class of a pointer is found at the definition too: where the path leads to a pointer of the declaration's own syntax, no argument adds a designation. -/
+theorem endable_instance {t : Ty} {p : List Nat} (h : Leads Γ t p) (σ : Args) : Endable Γ (t.subst σ) p ↔ Endable Γ t p := by
+  induction h with
+  | here => exact ⟨fun h => (by simp only [Ty.subst] at h; cases h), fun h => (by cases h)⟩
+  | @part t u i p hc hl ih =>
+    constructor
+    · intro h
+      generalize hs : t.subst σ = s at h
+      cases h with
+      | @here d as D e _ hD he hp =>
+        cases hc with
+        | element => simp only [Ty.subst] at hs; cases hs
+        | field _ _ _ | payload _ _ _ => simp only [Ty.subst] at hs; cases hs; exact .here hD he hp
+      | part hc' h => subst hs; exact .part hc (ih.1 ((hc.subst σ).det hc' ▸ h))
+      | alias hD hb _ => exact absurd (hs ▸ hc.subst σ) (alias_no_component hD hb)
+    · intro h
+      cases h with
+      | here hD he hp => simp only [Ty.subst]; exact .here hD he hp
+      | part hc' h => exact .part (hc.subst σ) (ih.2 (hc.det hc' ▸ h))
+      | alias hD hb _ => exact absurd hc (alias_no_component hD hb)
+  | @alias d as D t p hD hb hl ih =>
+    rw [Ty.subst_subst] at ih
+    have key : ∀ as', (Endable Γ (.app d as') p ↔ (∃ e ∈ D.endable, e.path <+: p) ∨ Endable Γ (t.subst as') p) := fun as' => by
+      constructor
+      · intro h
+        cases h with
+        | here hD' he hp => rw [hD] at hD'; cases hD'; exact .inl ⟨_, he, hp⟩
+        | part hc _ => exact absurd hc (alias_no_component hD hb)
+        | alias hD' hb' h => rw [hD] at hD'; cases hD'; rw [hb] at hb'; cases hb'; exact .inr h
+      · rintro (⟨e, he, hp⟩ | h)
+        · exact .here hD he hp
+        · exact .alias hD hb h
+    exact (key (as.subst σ)).trans ((or_congr Iff.rfl ih).trans (key as).symm)
+
+/-- **One class for every instance, whichever it is** (TS-036: "resolve the class once"; S3 B3.5.1): where the path leads to a pointer of the declaration's own syntax, each instance has the class of the definition. -/
+theorem endClass_same {t : Ty} {p : List Nat} (h : Leads Γ t p) (σ : Args) : endClass Γ (t.subst σ) p = endClass Γ t p := by
+  unfold endClass
+  rw [propext (residual_instance h σ), propext (endable_instance h σ)]
 
 /-- **The class that the designation computes is the published one** (TS-037; S3 B3.5.1), for a stored ordinary authority whose holder is the pointer at the path `p` of a value of the type `t`, if the two entries that the designation reads are those of the published contracts. -/
 theorem classOf_published {Δ : Decls} {P : Skel} {y : SAuth} {o h : Ref} {t : Ty} {p : List Nat} (ho : y.org = some o) (hh : y.hold = some h) (hr : Δ.residual h = true ↔ Residual Γ t p) (hv : (Δ.over P h).isEmpty = false ↔ Endable Γ t p) :

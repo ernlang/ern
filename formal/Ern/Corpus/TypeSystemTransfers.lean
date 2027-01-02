@@ -9,7 +9,7 @@ import Ern.TypeSystem.Writes
 `specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-011 and TS-027 to TS-029.
 
 * `carried`: the O4 of a value with a stored derivative and a second field: the derivative, its code and its anchor follow;
-* `hole_refused`, `full_refused`, `observed_refused`, `shape_refused`, `pin_refused`: one cause of refusal is changed at a time, with the first condition that fails, and the twins;
+* `hole_refused`, `full_refused`, `observed_refused`, `shape_refused`, `permuted_refused`, `pin_refused`: one cause of refusal is changed at a time, with the first condition that fails, and the twins;
 * `class_apart`, `type_apart`: two corresponding leaves of distinct observation classes, or of distinct types: the contract refuses the O4;
 * `called_lent`, `suspended_lent`, `empty_lent`: the discipline of S3 B7.33 on the storage that follows a value, on scripts of requests: the frame of another context is active, suspended, or keeps a derivative without any leaf;
 * `second_file`, `closed_first`, `hidden_payload`, `counted`: the kinds of writes of TS-029, with the O10 of the kernel legal in each case;
@@ -42,6 +42,13 @@ theorem observed_refused (m : Mach) : Walked (carrying [takes 5 .observe 25, mov
 
 /-- **Another ordered shape**: S1 §63.2. -/
 theorem shape_refused (m : Mach) : Walked (carrying [moves 3 10]) m [.enter [] 11, .write 0 0 [0], .write 2 2 [0], .write 4 6 [1], .write 3 5 [2], .derive 4 6 .modify, .install 7 4] (Refuses (carrying [moves 3 10]) (.move 3 3 6 10) (63, 2, 1)) := walked 19 [] (by decide +kernel)
+
+/-- A value with a leaf, then a part that contains one; a place with the same two parts in the other order; and a place of the same shape as the value. -/
+def permuting (l : List PlanK) : Program Θk Empty := scene [[(none, 0), (some 0, 0), (some 0, 0), (some 2, 0)], [(none, 0), (some 0, 0), (some 1, 0), (some 0, 0)], [(none, 0), (some 0, 0), (some 0, 0), (some 2, 0)]] [] (steps ([sets 4 1, sets 6 2] ++ l))
+
+/-- **A representation that permutes unequal subtrees** (TS-002, TS-027): as many places and as many leaves, in another order, and the O4 fails at S1 §63.2. To the place with the same ordered subtrees it is legal. -/
+theorem permuted_refused (m : Mach) : Walked (permuting [moves 3 7]) m [.enter [] 15, .write 0 0 [0], .write 2 2 [0], .write 3 4 [1], .write 3 6 [2]] (Refuses (permuting [moves 3 7]) (.move 3 3 4 7) (63, 2, 1)) ∧ Walked (permuting [moves 3 11]) m [.enter [] 15, .write 0 0 [0], .write 2 2 [0], .write 3 4 [1], .write 3 6 [2], .move 3 3 5 11, .exit] Done :=
+  ⟨walked 13 [] (by decide +kernel), walked 16 [] (by decide +kernel)⟩
 
 /-- **A dynamic pin on a source leaf**: S1 §63.5. After the O16 the same O4 is legal. -/
 theorem pin_refused (m : Mach) : Walked (carrying [once (.pin (.var 5)) (some 25), moves 3 7]) m [.enter [] 11, .write 0 0 [0], .write 2 2 [0], .write 4 6 [1], .write 3 5 [2], .derive 4 6 .modify, .install 7 4, .pin 5] (Refuses (carrying [once (.pin (.var 5)) (some 25), moves 3 7]) (.move 3 3 5 7) (63, 5, 1)) ∧ Walked (carrying [once (.pin (.var 5)) (some 25), once (.unpin (.var 5) (.var 25)), moves 3 7]) m [.enter [] 11, .write 0 0 [0], .write 2 2 [0], .write 4 6 [1], .write 3 5 [2], .derive 4 6 .modify, .install 7 4, .pin 5, .unpin 5, .move 3 3 5 7, .exit] Done := ⟨walked 22 [] (by decide +kernel), walked 28 [] (by decide +kernel)⟩
