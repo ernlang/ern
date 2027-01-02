@@ -73,6 +73,26 @@ passive and decodes, and each declared invariant still required holds. -/
 def ResidualFaithful (B : Published Θ) (Γ : Decls) : Prop := ∀ h, Γ.residual h = true → (∃ t p, B.role h = some (t, p) ∧ Residual B.ctx t p) ∧
   ∀ (l c a : Nat) (st st' : Shared) (o : Obs) (w : Edge × Option LVal), B.place h l → B.state st → HeldBy st.S a l → Succ c (.release a : Demand Θ) st o w st' → Residue Θ st st' a l ∧ ∀ J ∈ B.invs h, J st → J st'
 
+/-- No authority is stored in the leaf exactly when the search finds none. -/
+theorem stored_none {S : SC} {l : Nat} : stored S l = none ↔ ∀ x, ¬ HeldBy S x l := by
+  unfold stored
+  rw [List.find?_eq_none]
+  refine ⟨fun h x hx => ?_, fun h x _ hx => h x (of_decide_eq_true hx)⟩
+  obtain ⟨y, hy, hx'⟩ := id hx
+  exact h x (List.mem_range.2 (lt_of_getElem? hy)) (decide_eq_true hx)
+
+/-- **After an O3 through the holder, no authority is stored in the leaf** (TS-038; S1 §62): the one that was there is over, and it was the only one. -/
+theorem released_empty {a l c : Nat} {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (hi : StoredInv Θ st) (hh : HeldBy st.S a l) (hs : Succ c (.release a : Demand Θ) st o w st') : ∀ x, ¬ HeldBy st'.S x l := by
+  rintro x ⟨z, hz, za, zo, zh⟩
+  obtain ⟨y, hy, ya, yo, yh⟩ := hh
+  have hS : st'.S = st.S.set (releaseEff (st.S.view c) a) := (kout_ok hs.1 hs.2.2.1).2.2.2
+  have hne : x ≠ a := fun e => (succ_release hs).2.2.2.1 l (e ▸ ⟨z, hz, za, zo, zh⟩)
+  rw [releaseEff_eq (show (st.S.view c).A[a]? = some y from hy)] at hS
+  rw [hS] at hz
+  have hz : ((st.S.view c).A.set a { y with active := false })[x]? = some z := hz
+  rw [List.getElem?_set_ne (Ne.symm hne)] at hz
+  exact hne (hi.storedUnique x a l ⟨z, hz, za, zo, zh⟩ ⟨y, hy, ya, yo, yh⟩)
+
 /-- The state part of the second guarantee comes from the effect of the O3 (S1 §62; `succ_release`), if the content invariant holds in the represented states and the designated leaf is ordinary, with a type that admits each passive representation. -/
 theorem residue_of {l c a : Nat} {st st' : Shared} {o : Obs} {w : Edge × Option LVal} (hi : StoredInv Θ st) (hl : ContentLeaf Θ st.S l) (hv : ∀ a, Θ.Valid l (Θ.repr a)) (hh : HeldBy st.S a l) (hs : Succ c (.release a : Demand Θ) st o w st') : Residue Θ st st' a l := by
   obtain ⟨h₁, h₂, -, h₄, h₅⟩ := succ_release hs
@@ -91,19 +111,7 @@ theorem residue_of {l c a : Nat} {st st' : Shared} {o : Obs} {w : Edge × Option
   · -- nothing else is stored in the leaf
     unfold followed
     rw [hu, Option.bind_some]
-    have : stored st'.S l = none := by
-      unfold stored
-      refine List.find?_eq_none.2 fun x _ hx => ?_
-      have hx : HeldBy st'.S x l := of_decide_eq_true hx
-      obtain ⟨z, hz, za, zo, zh⟩ := id hx
-      have hne : x ≠ a := fun e => h₄ l (e ▸ hx)
-      have hz' : st.S.A[x]? = some z := by
-        rw [releaseEff_eq (show (st.S.view c).A[a]? = some y from hy)] at hS
-        rw [hS] at hz
-        have hz : ((st.S.view c).A.set a { y with active := false })[x]? = some z := hz
-        rw [List.getElem?_set_ne (Ne.symm hne)] at hz; exact hz
-      exact hne (hi.storedUnique x a l ⟨z, hz', za, zo, zh⟩ ⟨y, hy, ya, yo, yh⟩)
-    rw [this]; rfl
+    rw [stored_none.2 (released_empty hi ⟨y, hy, ya, yo, yh⟩ hs)]; rfl
 
 /-- **An authority that has ended never comes back** (TS-038: "Conversion of bits, copying, O4 and address reuse cannot reactivate the right"): whatever the program runs from a state where it exists and is inactive, it stays inactive. A new installation has another identity. -/
 theorem never_again {P : Program Θ X} {E : Ext Θ X} {m : Mach} (hE : E.Lawful m) {σ σ' : Config (Ctl Θ X)} {h : List (Config (Ctl Θ X) × Act Θ X)} (hr : Run (Step P E m) (.running σ) h (.running σ')) {a : Nat} (hlt : a < σ.st.S.A.length) (hn : ¬ σ.st.S.flat.Active a) : ¬ σ'.st.S.flat.Active a :=
