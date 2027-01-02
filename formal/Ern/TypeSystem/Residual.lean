@@ -36,6 +36,24 @@ def Scope.Blocks : Scope → List Nat → Prop
 
 instance (s : Scope) (p : List Nat) : Decidable (s.Blocks p) := by cases s <;> unfold Scope.Blocks <;> infer_instance
 
+/-- **The contract engages the part at the path `p`** (TS-037: "abandon no duty, including one borne by a neighboring part"): one of its designated paths goes through this part, or ends above it. The end of a part that contains a designated one touches it too. -/
+def Scope.Meets : Scope → List Nat → Prop
+  | .whole, _ | .unknown, _ => True
+  | .paths ps, p => ∃ q ∈ ps, (inPlace q).1 <+: p ∨ p <+: (inPlace q).1
+
+instance (s : Scope) (p : List Nat) : Decidable (s.Meets p) := by cases s <;> unfold Scope.Meets <;> infer_instance
+
+/-- What covers a pointer engages it. -/
+theorem Scope.Blocks.meets {s : Scope} {p : List Nat} (h : s.Blocks p) : s.Meets p := by
+  cases s with
+  | paths ps =>
+    obtain ⟨q, hq, h⟩ := h
+    refine ⟨q, hq, .inl ?_⟩
+    split at h
+    · rw [h]; exact List.prefix_refl _
+    · exact h
+  | _ => trivial
+
 /-- The declared component of rank `i` of a type (TS-006): a field, a component of the payload of an alternative in the order of the declaration, or an element. An array has the elements that its resolved length gives and no other (TS-005: "Index N is outside the array"): a formal length guarantees no index, so it
 gives none here. The phase leaf and the discriminant are no declared components. -/
 inductive Component (Γ : TypeCtx) : Ty → Nat → Ty → Prop where

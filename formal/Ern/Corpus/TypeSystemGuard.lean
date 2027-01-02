@@ -8,7 +8,7 @@ import Ern.Corpus.TypeSystemFalse
 * `guard_trusted`, `guard_early`: the declarations say that the pointer may end by a residual. The calculation accepts the plan, and its program releases the pointer before the phase is neutral;
 * `guard_refused`: **the guarantee refuses this declaration**, if the protocol covers the pointer, and if the declaration does not say what its protocol covers: this is an unknown coverage, which permits nothing;
 * `guard_twin`: with a protocol confined to its phase, the same plan has the guarantee;
-* `neighbor_trusted`, `neighbor_refused`: the same with the entry `valued`, on a type that designates the pointer as independently endable: the end of this part would abandon the duty that the neighboring phase bears (TS-037).
+* `neighbor_trusted`, `neighbor_refused`: the same with the entry `valued`, on a type that designates the pointer as independently endable: the end of this part would abandon the duty that the neighboring phase bears (TS-037). `engaged_above`: the end of a part that contains what a protocol covers engages it too.
 
 Nothing here tells when the unlock has been performed: that is the history of the lock (`Ern.Corpus.TypeSystemBorrows`). This is a test module: no model module imports it.
 -/
@@ -142,5 +142,8 @@ theorem neighbor_refused : EndsAt guardCtx (.app 3 .nil) [0] ∧ ¬ ValuedFaithf
   obtain ⟨st, st', w, hs, hst, ⟨hu, hr, hv⟩, -⟩ := neighbor_early
   refine (((h ⟨0, 5, false⟩ (by decide)).2 _ _ _ (guard_role rfl (by decide))).2.2 0 st st' .none w hst hs).2.1 4 (.inl ?_) (owing_iff.2 ⟨hu, 4, by rw [hr]; exact List.mem_singleton_self _, 1, hv, by decide⟩)
   exact ⟨[], 3, .nil, [0], guards[3], .paths [[.part 0]], 3, .here (D := guards[3]) rfl nofun, rfl, rfl, rfl, by decide, ⟨⟨3, rfl, rfl⟩, 0, ⟨_, [], guard_form (by decide), .here, rfl⟩, rfl⟩, rfl⟩
+
+/-- **The end of a part that contains what a protocol covers engages this protocol** (TS-037): a path of the protocol goes through the part, though it covers no pointer at the part itself. An unrelated part is not engaged. -/
+theorem engaged_above : (Scope.paths [[.part 0, .part 1]]).Meets [0] ∧ ¬ (Scope.paths [[.part 0, .part 1]]).Blocks [0] ∧ ¬ (Scope.paths [[.part 0, .part 1]]).Meets [1] ∧ ¬ (Scope.paths []).Meets [0] := by decide
 
 end Ern.Corpus.TypeSystem

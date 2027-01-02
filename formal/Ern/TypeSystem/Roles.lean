@@ -315,8 +315,8 @@ def Binds (b : Nat) (t : Ty) (p : List Nat) (J : Inv) (v : Ty) (c n : Nat) (D : 
 /-- **The invariants that an independent end of the part at `p` has to keep** (TS-037: "every declared invariant still required"): each invariant of each crossed declaration, except those that the same declaration names as ceasing with the end of exactly this part. -/
 def Requires (b : Nat) (t : Ty) (p : List Nat) (J : Inv) (v : Ty) (c : Nat) : Prop := ∃ n D rest, B.Binds b t p J v c n D rest ∧ ¬ ∃ e ∈ D.endable, e.path = rest ∧ n ∈ e.ceases
 
-/-- **The carriers of a protocol that the part at `p` belongs to** (TS-037: "no duty, including one borne by a neighboring part"): the phase leaf, which is the first part (TS-031), of each crossed producer of duty whose protocol covers the rest of the path, or does not say what it covers. -/
-def Coupled (b : Nat) (t : Ty) (p : List Nat) (r : Nat) : Prop := ∃ pre d as rest D s c, Crosses B.ctx t p pre d as rest ∧ B.ctx.decls[d]? = some D ∧ D.duty = true ∧ D.protocol = some s ∧ s.Blocks rest ∧ B.Role b t pre c ∧ r = c + 1
+/-- **The carriers of a protocol that the part at `p` belongs to** (TS-037: "no duty, including one borne by a neighboring part"): the phase leaf, which is the first part (TS-031), of each crossed producer of duty whose protocol engages the rest of the path (`Scope.Meets`), or does not say what it covers. -/
+def Coupled (b : Nat) (t : Ty) (p : List Nat) (r : Nat) : Prop := ∃ pre d as rest D s c, Crosses B.ctx t p pre d as rest ∧ B.ctx.decls[d]? = some D ∧ D.duty = true ∧ D.protocol = some s ∧ s.Meets rest ∧ B.Role b t pre c ∧ r = c + 1
 
 /-- A pointer leaf of the frame: a leaf of this class in the form of a carrier, at its position. -/
 def Pointer (x : Nat) : Prop := ∃ j f q m r k, B.forms[j]? = some f ∧ f.at q = some (.leaf (.ptr m r)) ∧ f.pos q = some k ∧ x = Form.sizes (B.forms.take j) + k
