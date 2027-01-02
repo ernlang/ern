@@ -12,7 +12,8 @@ import Ern.TypeSystem.Arena
 * `live_block`, `survivor_refused`, `engine_refused`, `pin_refused`, `static_pin`: the variations of TS-048, one at a time, with their twins;
 * `loan_survives`, `inner_refused`: the external loan and the internal access of TS-049;
 * `byte_domain`: a fresh storage of bytes does not become one of another type;
-* `library_serves`, `library_breaks`, `library_ready`: one history with every rule of the protocol, which the general theorems of `Ern.TypeSystem.Arena` apply to, and the same without the O12;
+* `client_refused`, `issued_pin`: what the contract excludes of the client though the kernel admits it, and a pin that it admits;
+* `library_serves`, `library_bound`, `library_breaks`, `library_ready`: one history with every rule of the protocol, which the general theorems of `Ern.TypeSystem.Arena` apply to, and the same without the O12;
 * `inside_breaks`: a destination in the storage, outside the region: the O18 is legal and the invariant is lost, which is why the library excludes it (TS-045).
 
 This is a test module: no model module imports it.
@@ -143,17 +144,35 @@ def ended₁ : LState := ⟨endUseEff returned.kern 1, returned.arenas⟩
 def again₁ : LState := ⟨releaseEff (deriveEff ended₁.kern 3 (footprint ended₁.kern.P 1) .modify) ended₁.kern.A.length, ended₁.arenas.set 0 (resetMeta ended₁.kern rE)⟩
 def given₁ : LState := ⟨storeEff (splitEff again₁.kern 3 [[1]]) again₁.kern.A.length 2, again₁.arenas.set 0 (issueMeta again₁.kern rE' [1])⟩
 
-theorem served_start : Serves K0 0 started := .start (s := old.kern) (L := ended₀) (others := []) (.ok (by decide)) rfl (.ok (by decide))
+/-- The caller's state is one that the kernel reaches (S1 §47, §57). -/
+theorem old_reached : Reachable K0 st old.kern :=
+  .step (.step (.step .init (.derive (show DeriveStep 1 [1] .modify w0.kern (.ok w1.kern) from .ok (by decide)))) (.store (show StoreStep 3 0 w1.kern (.ok w2.kern) from .ok (by decide)))) (.write (show Write3Step 3 [1] w2.kern (.ok old.kern) from .ok (by decide)))
 
-theorem served_reset : Serves K0 0 again₁ := by
-  have h₁ : Serves K0 0 given := .issue (E := wE) (region := [1]) (dst := 2) served_start (by decide) (.ok (E := wE) (by decide) (by decide) (by decide) (.ok (by decide)) (.ok (by decide))) (by decide)
-  have h₂ : Serves K0 0 used := .client (E := rE) (op := .write 4 [1]) h₁ (by decide) (.ok (by decide)) (fun _ h => nomatch (show _ ∈ ([] : List Nat) from h)) fun _ _ => id
-  have h₃ : Serves K0 0 returned := .client (E := rE) (op := .endUse 2) h₂ (by decide) (.ok (by decide)) (fun _ _ => id) fun _ _ => id
-  exact .reset (E := rE) (s₁ := ended₁.kern) h₃ (by decide) (.ok (by decide)) (.ok (E := rE) (by decide) (.ok (by decide)) (.ok (by decide)) (by decide))
+theorem served_start : Serves K0 st 0 started := .start (s := old.kern) (L := ended₀) (others := []) old_reached (.ok (by decide)) rfl (.ok (by decide))
+
+theorem served_issue : Serves K0 st 0 given := .issue (E := wE) (region := [1]) (dst := 2) served_start (by decide) (.ok (E := wE) (by decide) (by decide) (by decide) (.ok (by decide)) (.ok (by decide))) (by decide)
+
+/-- **What the contract excludes of the client** (TS-045): from the start, a pin of the available leaf 1 and an O3 of `internal` are legal for the kernel, and the contract admits neither. -/
+theorem client_refused : ((KernelOp.pin 1).Step K0 started.kern (.ok (pinEff started.kern 1)) ∧ ¬ Admits started.kern wE (.pin 1)) ∧ ((KernelOp.release 3).Step K0 started.kern (.ok (releaseEff started.kern 3)) ∧ ¬ Admits started.kern wE (.release 3)) ∧ started.arenas[0]? = some wE :=
+  ⟨⟨.ok (by decide), fun h => h.pins 1 (by decide) (by decide)⟩, ⟨.ok (by decide), fun h => h.keeps 0 (by decide) rfl⟩, by decide⟩
+
+/-- **A pin of an issued leaf is a step of the client** (TS-045: the exclusion is about the available positions). The O12 of the storage is then refused until its end (S1 §69.4; TS-048). -/
+theorem issued_pin : Serves K0 st 0 ⟨pinEff given.kern 1, given.arenas⟩ ∧ (pinEff given.kern 1).pin 1 = true ∧ ¬ EndUsePre K0 (pinEff given.kern 1) 1 :=
+  ⟨.client (E := rE) (op := .pin 1) served_issue (by decide) (.ok (by decide)) ⟨fun _ _ => id, fun _ _ => id, fun _ h => (nomatch (show _ ∈ ([] : List Nat) from h)), fun _ _ => id⟩, by decide, by decide⟩
+
+/-- A write of the client through its block, then the end of the holder, which gives the block back. -/
+theorem served_return : Serves K0 st 0 returned := by
+  have h₂ : Serves K0 st 0 used := .client (E := rE) (op := .write 4 [1]) served_issue (by decide) (.ok (by decide)) ⟨fun _ h => (nomatch (show _ ∈ ([] : List Nat) from h)), fun _ _ => id, fun _ _ => id, fun _ _ => id⟩
+  exact .client (E := rE) (op := .endUse 2) h₂ (by decide) (.ok (by decide)) ⟨fun _ _ => id, fun _ _ => id, fun _ _ => id, fun v hv => by
+    obtain rfl : 0 = v := Option.some.inj ((show arenaValue used.kern rE = some 0 by decide).symm.trans hv)
+    decide⟩
+
+theorem served_reset : Serves K0 st 0 again₁ :=
+  .reset (E := rE) (s₁ := ended₁.kern) served_return (by decide) (.ok (by decide)) (.ok (E := rE) (by decide) (.ok (by decide)) (.ok (by decide)) (by decide))
 
 /-- **Every rule of the protocol, in one history** (TS-046, TS-047): the O12 of a storage that the caller had written, the O17, an issue, two operations of the client, the O12, the O19 and the next issue. The block had been written (`Init`), the invariant holds after the reset by the general theorem, and the place that the last issue emits is fresh. -/
-theorem library_serves : (old.kern.I 1 = .init ∧ returned.kern.I 1 = .init) ∧ Serves K0 0 again₁ ∧ (∃ E, again₁.arenas[0]? = some E ∧ E.available = [1] ∧ Fresh again₁.kern E) ∧
-    Serves K0 0 given₁ ∧ given₁.kern.I 1 ≠ .init ∧ ∀ (j : Nat) (y : Authority), given₁.kern.A[j]? = some y → y.active = true → y.holder ≠ .place 1 := by
+theorem library_serves : (old.kern.I 1 = .init ∧ returned.kern.I 1 = .init) ∧ Serves K0 st 0 again₁ ∧ (∃ E, again₁.arenas[0]? = some E ∧ E.available = [1] ∧ Fresh again₁.kern E) ∧
+    Serves K0 st 0 given₁ ∧ given₁.kern.I 1 ≠ .init ∧ ∀ (j : Nat) (y : Authority), given₁.kern.A[j]? = some y → y.active = true → y.holder ≠ .place 1 := by
   obtain ⟨E, hE, -, hin, hF⟩ := serves_fresh served_reset
   have he : again₁.arenas[0]? = some rE' := by decide
   rw [he] at hE; cases hE
@@ -166,8 +185,14 @@ theorem library_breaks : ResetD 0 r6 (.ok r7) ∧ ¬ Fresh r7.kern (resetMeta r6
   have h : ResetD 0 r6 (.ok r7) := .ok (E := rE) (by decide) (.ok (by decide)) (.ok (by decide)) (by decide)
   exact ⟨h, reset_keeps_content (L := r6) (by decide) h (l := 1) (by decide) (by decide)⟩
 
-/-- The conditions of the O19 hold in the result of this O12, by `reset_ready`: `internal` is still active, and the frame still modifies the arena value. -/
-theorem library_ready : ResetPre ended₁.kern rE := reset_ready (k := K0) (s := returned.kern) (by decide) (.ok (by decide)) (by decide) (by decide)
+/-- The kernel of these witnesses declares no separation. -/
+theorem K0_separated : DDSound K0 := fun _ _ h => h.elim
+
+/-- **The library keeps its access at each boundary of this history** (TS-045): by the general theorem, `internal` is active on the whole storage, its holder is outside it, and no available leaf is pinned. -/
+theorem library_bound : ∃ E, again₁.arenas[0]? = some E ∧ Fresh again₁.kern E ∧ Ern.TypeSystem.Access again₁.kern E ∧ ∀ l ∈ E.available, again₁.kern.pin l = false := (serves_bound K0_separated (by decide) served_reset).2
+
+/-- The conditions of the O19 hold in the result of this O12, by `reset_ready`: `internal` is still active by the contract, and the frame still modifies the arena value. -/
+theorem library_ready : ResetPre ended₁.kern rE := reset_ready K0_separated (by decide) served_return (by decide) (by decide) (by decide) (.ok (by decide)) (by decide)
 
 end
 

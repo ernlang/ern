@@ -10,7 +10,8 @@ import Ern.MemoryModel.Arena
 * `init_fresh`, `reset_fresh`: **an O17 or an O19 of a drained storage establishes the invariant**; `reset_keeps_content`, `register_keeps_content`: O17 and O19 alone do not;
 * `issue_fresh`: **a successful O18 keeps it, and gives it for the emitted places**, if its destination is outside the storage;
 * `Installs`, `installs_only`: the operations that put an authority at a place, and no other one does;
-* `Serves`, `serves_fresh`: the invariant at every boundary of the protocol. The exclusions of TS-045 and TS-047 are premises of its rules, on the requests: a destination outside the storage, no write of an available position, and no installation at a node of a promised place;
+* `Admits`, `Loses`: the exclusions of TS-045 and TS-047, on the request and the state before it: a client writes, pins and installs nothing at an available position, and does not lose the access through `internal`; `access_kept`, `pins_only`: no other operation loses this access, or pins a leaf;
+* `Serves`, `serves_fresh`, `serves_bound`: at every boundary of the protocol the invariant holds, `internal` is active with its access to the whole storage, its holder is outside the storage, and no available position is pinned;
 * `reset_ready`: the conditions of the O19 in the state after the O12.
 -/
 
@@ -265,39 +266,254 @@ theorem kstep_places (h : KStep k s s') : s.P.length ≤ s'.P.length := by
   | store hs => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hs; unfold storeEff; split <;> exact Nat.le_refl _
   | derive hs | split hs | depend hs | exit hs | read hs | write hs | writeShared hs | pin hs | unpin hs | endUse hs | free hs => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hs; exact Nat.le_refl _
 
+/-! ## The access of the library to its storage -/
+
+/-- The place `q` goes with the value at `p`: it is a part of it, or a part of a storage that it owns (S1 §40). -/
+def Inside (P : List Place) (p q : Nat) : Prop := partOf P q p ∨ OwnedIn P p q
+
+instance (P : List Place) (p q : Nat) : Decidable (Inside P p q) := by unfold Inside; infer_instance
+
+/-- The operation pins the leaf `l`: an O15 of a place that contains it (S1 §74). -/
+def Pins (s : S3) (l : Nat) : KernelOp → Prop
+  | .pin p => l ∈ footprint s.P p
+  | _ => False
+
+instance (s : S3) (l : Nat) (op : KernelOp) : Decidable (Pins s l op) := by unfold Pins; split <;> infer_instance
+
+/-- **The operation loses the access of the library to its storage** (TS-045: "Preserve the actual route through `internal` and all supports"), where `v` is the arena value, the place that holds `internal`. It reads the request and the state before it:
+
+* an O3 of `internal`;
+* an O12 or an O13 of a value that the arena value goes with; an O13 of a unit with a leaf of the storage;
+* the O7 of the frame of the arena value, which is not usable without this frame;
+* an O4 that takes the arena value along, to a place that overlaps the storage or that the storage owns (TS-045: "keeps the arena holder … outside the administered storage"). Another O4 of the arena value is no loss. -/
+def Loses (s : S3) (E : ArenaEntry) (v : Nat) : KernelOp → Prop
+  | .release a => a = E.internal
+  | .endUse p => Inside s.P p v
+  | .free p _ => Inside s.P p v ∨ ∃ l ∈ footprint s.P E.storage, Inside s.P p l
+  | .exit => ¬ ({ s with F := s.F.tail } : S3).Usable v
+  | .transfer src dst => Inside s.P src v ∧ (overlap s.P E.storage dst ∨ OwnedIn s.P E.storage dst)
+  | _ => False
+
+instance (s : S3) (E : ArenaEntry) (v : Nat) (op : KernelOp) : Decidable (Loses s E v op) := by unfold Loses; split <;> infer_instance
+
+/-- **What the library contract admits of the client** (TS-045, TS-047), on the request and the state before it: no write, no installation at a node of a promised place and no pin of an available position, and no loss of the access through `internal`. -/
+structure Admits (s : S3) (E : ArenaEntry) (op : KernelOp) : Prop where
+  writes : ∀ l ∈ E.available, ¬ op.Writes s l
+  installs : ∀ q, Promised s E q → ¬ Installs s q op
+  pins : ∀ l ∈ E.available, ¬ Pins s l op
+  keeps : ∀ v, arenaValue s E = some v → ¬ Loses s E v op
+
+/-- **The access of the library**: `internal` is active with its own mode `Modify` and exactly the footprint of the usable `storage` (S1 §55, `ArenaInv`), and the arena value that holds it does not go with the storage. -/
+structure Access (s : S3) (E : ArenaEntry) : Prop where
+  inv : EntryInv s E
+  outside : ∃ v, arenaValue s E = some v ∧ ¬ Inside s.P E.storage v
+
+theorem arenaValue_some {v : Nat} : arenaValue s E = some v ↔ ∃ y, s.A[E.internal]? = some y ∧ y.holder = .place v := by
+  unfold arenaValue
+  cases s.A[E.internal]? with
+  | none => simp
+  | some y => cases h : y.holder <;> simp [h]
+
+/-- Two places with a common part have a common leaf. -/
+theorem overlap_of_part (hw : WF3 s) {q a b : Nat} (h₁ : partOf s.P q a) (h₂ : partOf s.P q b) : overlap s.P a b := by
+  obtain ⟨l, hl⟩ := exists_mem_footprint hw _ q (Nat.lt_succ_self _) h₁.1
+  exact ⟨l, footprint_sub hw h₁ hl, footprint_sub hw h₂ hl⟩
+
+/-- The parts of a storage have one owner, so what owns one owns the other. -/
+theorem owned_part (hw : WF3 s) {p q r : Nat} (hq : partOf s.P q r) (h : OwnedIn s.P p q) : OwnedIn s.P p r := by
+  obtain ⟨pq, pr, h₁, h₂, h₃⟩ := hw.ownerOf hq
+  cases h with
+  | direct g₁ g₂ g₃ => rw [h₁] at g₁; cases g₁; exact .direct h₂ (h₃ ▸ g₂) g₃
+  | step g₁ g₂ g₃ => rw [h₁] at g₁; cases g₁; exact .step h₂ (h₃ ▸ g₂) g₃
+
+/-- **What a place owns after an O4**: it owned it before, or the value that moved owned it and its destination meets this place or goes with it (S1 §63, effect). -/
+theorem transfer_owned (hw : WF3 s) {src dst r q : Nat} (hd : dst < s.P.length) (h : OwnedIn (transferEff s src dst).P r q) : OwnedIn s.P r q ∨ (OwnedIn s.P src q ∧ (overlap s.P r dst ∨ OwnedIn s.P r dst)) := by
+  induction h with
+  | @direct q o pl hpl ho hp =>
+    rw [transfer_P_get] at hpl
+    obtain ⟨p₀, hp₀, rfl⟩ := Option.map_eq_some_iff.1 hpl
+    have hp := (transfer_partOf s src dst _ _).1 hp
+    by_cases hh : heldIn s.P src p₀.owner
+    · obtain ⟨o', e, hr⟩ := mvTo_part hw hd hh
+      rw [ite_eq_left hh] at ho
+      have ho : mvTo s.P src dst p₀.owner = .place o := ho
+      rw [e] at ho; cases ho
+      cases e' : p₀.owner with
+      | frame g => rw [e'] at hh; exact hh.elim
+      | place o₀ => rw [e'] at hh; exact .inr ⟨.direct hp₀ e' hh, .inl (overlap_of_part hw hp hr)⟩
+    · rw [ite_eq_right hh] at ho; exact .inl (.direct hp₀ ho hp)
+  | @step q o pl hpl ho _ ih =>
+    rw [transfer_P_get] at hpl
+    obtain ⟨p₀, hp₀, rfl⟩ := Option.map_eq_some_iff.1 hpl
+    by_cases hh : heldIn s.P src p₀.owner
+    · obtain ⟨o', e, hr⟩ := mvTo_part hw hd hh
+      rw [ite_eq_left hh] at ho
+      have ho : mvTo s.P src dst p₀.owner = .place o := ho
+      rw [e] at ho; cases ho
+      cases e' : p₀.owner with
+      | frame g => rw [e'] at hh; exact hh.elim
+      | place o₀ => rw [e'] at hh; exact .inr ⟨.direct hp₀ e' hh, ih.elim (fun h => .inr (owned_part hw hr h)) And.right⟩
+    · rw [ite_eq_right hh] at ho
+      exact ih.imp (.step hp₀ ho) fun h => ⟨.step hp₀ ho h.1, h.2⟩
+
+/-- Where the former places are the same, nothing new goes with a former place. -/
+theorem inside_back (hw : WF3 s) (hk : KStep k s s') (hP : ∀ q < s.P.length, s'.P[q]? = s.P[q]?) {r q : Nat} (hr : r < s.P.length) (hq : q < s.P.length) (h : Inside s'.P r q) : Inside s.P r q := by
+  rcases h with h | h
+  · exact .inl (kstep_part hk hr h)
+  refine .inr ?_
+  induction h with
+  | direct g₁ g₂ g₃ => rw [hP _ hq] at g₁; exact .direct g₁ g₂ (kstep_part hk hr g₃)
+  | step g₁ g₂ _ ih => rw [hP _ hq] at g₁; exact .step g₁ g₂ (ih (hw.owners.2.1 _ _ _ g₁ g₂))
+
+/-- **No other operation loses the access** (S1 §60–§75, effects): after a successful operation that `Loses` does not hold, `internal` is active, and the place that holds it does not go with the storage. -/
+theorem access_kept {op : KernelOp} (hw : WF3 s) (hA : Access s E) (h : op.Step k s (.ok s')) (hn : ∀ v, arenaValue s E = some v → ¬ Loses s E v op) : s'.Active E.internal ∧ ∃ v, arenaValue s' E = some v ∧ ¬ Inside s'.P E.storage v := by
+  obtain ⟨v, hv, hout⟩ := hA.outside
+  have hn := hn v hv
+  obtain ⟨y, hy, hh⟩ := arenaValue_some.1 hv
+  have ya : y.active = true := by obtain ⟨y', hy', ya⟩ := hA.inv.1.active; rw [hy] at hy'; cases hy'; exact ya
+  have hlt : E.internal < s.A.length := lt_of_getElem? hy
+  have hsu : E.storage < s.P.length := hA.inv.1.storageUsable.lt
+  have hvu : s.Usable v := by have := hw.holders _ y hy ya; rw [hh] at this; exact this
+  have hk : KStep k s s' := kstep_iff.2 ⟨op, h⟩
+  -- the same authority, with the same holder, on the same former places
+  have same : s'.A[E.internal]? = some y → (∀ q < s.P.length, s'.P[q]? = s.P[q]?) → s'.Active E.internal ∧ ∃ v, arenaValue s' E = some v ∧ ¬ Inside s'.P E.storage v := fun h₁ h₂ =>
+    ⟨⟨y, h₁, ya⟩, v, arenaValue_some.2 ⟨y, h₁, hh⟩, fun hi => hout (inside_back hw hk h₂ hsu hvu.lt hi)⟩
+  have app : ∀ {l : List Authority}, (s.A ++ l)[E.internal]? = some y := fun {l} => by rw [List.getElem?_append_left hlt]; exact hy
+  have shape : ∀ {hd : Holder} {ls : List (Option Nat × Option Nat × Nat)}, ∀ q < s.P.length, (shapeP s.P hd ls)[q]? = s.P[q]? := fun {hd ls} q hq => List.getElem?_append_left hq
+  cases op with
+  | derive | split => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h; exact same app fun _ _ => rfl
+  | depend | read | write | writeShared | pin | unpin => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h; exact same hy fun _ _ => rfl
+  | alloc => cases h with | ok => exact same app shape
+  | release a =>
+    obtain ⟨hp, rfl⟩ := Guarded.ok_iff.1 h
+    obtain ⟨x, hx, -⟩ := hp.active
+    rw [releaseEff_eq hx] at same ⊢
+    exact same (by show (s.A.set a _)[E.internal]? = _; rw [List.getElem?_set_ne hn]; exact hy) fun _ _ => rfl
+  | store a p =>
+    obtain ⟨hp, rfl⟩ := Guarded.ok_iff.1 h
+    have hd := hp.derivedHeld
+    cases hx : s.A[a]? with
+    | none => rw [hx] at hd; exact hd.elim
+    | some x =>
+      rw [hx] at hd
+      rw [storeEff_eq hx] at same ⊢
+      have hne : a ≠ E.internal := fun e => by subst e; rw [hy] at hx; cases hx; have := hd.2.2; rw [hh] at this; cases this
+      exact same (by show (s.A.set a _)[E.internal]? = _; rw [List.getElem?_set_ne hne]; exact hy) fun _ _ => rfl
+  | enter ps ls =>
+    obtain ⟨hp, rfl⟩ := Guarded.ok_iff.1 h
+    have hne : E.internal ∉ ps := fun hm => by have := hp.params _ hm; rw [hy] at this; have := this.2.1; rw [hh] at this; cases this
+    refine same ?_ shape
+    show (mapI _ 0 s.A ++ _)[E.internal]? = _
+    rw [List.getElem?_append_left (by rw [length_mapI]; exact hlt), getElem?_mapI, hy]
+    simp [hne]
+  | exit =>
+    obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h
+    have hsv : Survives s s.F.tail E.internal := by
+      unfold Survives; rw [hy]; refine ⟨ya, ?_⟩; rw [hh]; exact Classical.not_not.1 hn
+    have hg : ∃ y', (exitEff s).A[E.internal]? = some y' ∧ y'.active = true ∧ y'.holder = .place v := by
+      refine ⟨exitG s s.F.tail E.internal y, by show (mapI _ 0 s.A)[E.internal]? = _; rw [getElem?_mapI, hy, Nat.zero_add]; rfl, ?_⟩
+      unfold exitG; rw [ite_eq_left hsv]; split <;> exact ⟨ya, hh⟩
+    obtain ⟨y', h₁, h₂, h₃⟩ := hg
+    exact ⟨⟨y', h₁, h₂⟩, v, arenaValue_some.2 ⟨y', h₁, h₃⟩, hout⟩
+  | endUse p =>
+    obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h
+    refine same ?_ fun _ _ => rfl
+    have h₁ : ¬ heldIn s.P p y.holder := by rw [hh]; exact fun h => hn (.inl h)
+    have h₂ : HolderLive (endUseS s p) y.holder := by rw [hh]; exact Classical.byContradiction fun h => hn (.inr (EndFree.owned_of_endUseS hvu h))
+    rw [endUseEff, EndFree.cleanup_get, EndFree.endUseS_get, hy]; simp [h₁, h₂]
+  | free p a =>
+    obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h
+    refine same ?_ fun _ _ => rfl
+    have h₁ : ¬ ((∃ l ∈ y.footprint, FreedPlace s.P p l) ∨ heldIn s.P p y.holder) := by
+      rintro (⟨l, hl, hf⟩ | h)
+      · exact hn (.inr ⟨l, (hA.inv.1.fpEq l).1 (by unfold S3.afp; rw [hy]; exact hl), hf⟩)
+      · rw [hh] at h; exact hn (.inl (.inl h))
+    have h₂ : HolderLive (freeS s p) y.holder := by rw [hh]; exact Classical.byContradiction fun h => hn (.inl (EndFree.freed_of_freeS hvu h))
+    rw [freeEff, EndFree.cleanup_get, EndFree.freeS_get, hy]; simp only [Option.map_some]; rw [ite_eq_right h₁, ite_eq_left h₂]
+  | transfer src dst =>
+    obtain ⟨hp, rfl⟩ := Guarded.ok_iff.1 h
+    have hd : dst < s.P.length := hp.dstUsable.lt
+    have hg : (transferEff s src dst).A[E.internal]? = some (if heldIn s.P src y.holder then { y with holder := mvTo s.P src dst y.holder } else y) := by
+      show (s.A.map _)[E.internal]? = _; rw [List.getElem?_map, hy]; rfl
+    by_cases hs : heldIn s.P src y.holder
+    · -- the arena value moves: it is a part of the destination, which is apart from the storage
+      obtain ⟨v', e, hv'⟩ := mvTo_part hw hd hs
+      rw [ite_eq_left hs] at hg
+      refine ⟨⟨_, hg, ya⟩, v', arenaValue_some.2 ⟨_, hg, e⟩, fun hi => hn ?_⟩
+      have hs : Inside s.P src v := .inl (by rw [hh] at hs; exact hs)
+      refine ⟨hs, ?_⟩
+      rcases hi with hi | hi
+      · exact .inl (overlap_of_part hw ((transfer_partOf s src dst _ _).1 hi) hv')
+      · rcases transfer_owned hw hd hi with hi | ⟨-, hi⟩
+        · exact .inr (owned_part hw hv' hi)
+        · exact hi
+    · rw [ite_eq_right hs] at hg
+      refine ⟨⟨_, hg, ya⟩, v, arenaValue_some.2 ⟨_, hg, hh⟩, ?_⟩
+      rintro (hi | hi)
+      · exact hout (.inl ((transfer_partOf s src dst _ _).1 hi))
+      · rcases transfer_owned hw hd hi with hi | ⟨h₁, h₂⟩
+        · exact hout (.inr hi)
+        · exact hn ⟨.inr h₁, h₂⟩
+
+/-- **No other operation pins a leaf** (S1 §74, §75, effects). -/
+theorem pins_only {op : KernelOp} (h : op.Step k s (.ok s')) {l : Nat} (hl : s.pin l = false) (hn : ¬ Pins s l op) : s'.pin l = false := by
+  cases op with
+  | pin p =>
+    obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h
+    have hn : l ∉ footprint s.P p := hn
+    show (s.pins ++ [_]).any _ = false
+    rw [List.any_append, show s.pins.any _ = false from hl]; simpa using hn
+  | unpin o =>
+    obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h
+    refine List.any_eq_false.2 fun z hz => ?_
+    obtain ⟨j, hj⟩ := List.getElem?_of_mem hz
+    have hj : (s.pins.modify o fun ob => { ob with active := false })[j]? = some z := hj
+    rw [List.getElem?_modify] at hj
+    obtain ⟨z₀, hz₀, e⟩ := Option.map_eq_some_iff.1 hj
+    have := List.any_eq_false.1 (show s.pins.any _ = false from hl) z₀ (List.mem_of_getElem? hz₀)
+    split at e
+    · subst e; simp
+    · subst e; exact this
+  | release a => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h; unfold releaseEff; split <;> exact hl
+  | store a p => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h; unfold storeEff; split <;> exact hl
+  | alloc => cases h with | ok => exact hl
+  | _ => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h; exact hl
+
 /-! ## The boundaries of the protocol -/
 
-/-- **The states at the boundaries of the library contract** of the entry `i` (TS-045, TS-046, TS-047). The exclusions of the contract are the premises of the rules:
+/-- **The states at the boundaries of the library contract** of the entry `i` (TS-045, TS-046, TS-047), from a state that the kernel reaches. The exclusions of the contract are the premises of the rules, on the request and the state before it:
 
 * `start`: one O12 of the whole storage, then the O17;
-* `client`: an operation of the kernel that writes no available position (`KernelOp.Writes`), and that installs no authority at a node of a promised place (`Installs`): two conditions on the request and the state before it;
+* `client`: an operation of the kernel that the contract admits (`Admits`): it writes, pins and installs nothing at an available position, and it does not lose the access through `internal`;
 * `issue`: an O18 whose destination is outside the storage;
 * `reset`: one O12 of the whole storage, then the O19. -/
-inductive Serves (k : K) (i : Nat) : LState → Prop where
-  | start {s : S3} {L L' : LState} {others : List (List Nat)} {storage internal : Nat} : EndUseStep k storage s (.ok L.kern) → L.arenas.length = i → NewArenaStep others storage internal L (.ok L') → Serves k i L'
-  | client {L : LState} {E : ArenaEntry} {op : KernelOp} {s' : S3} : Serves k i L → L.arenas[i]? = some E → op.Step k L.kern (.ok s') → (∀ l ∈ E.available, ¬ op.Writes L.kern l) → (∀ q, Promised L.kern E q → ¬ Installs L.kern q op) → Serves k i ⟨s', L.arenas⟩
-  | issue {L L' : LState} {E : ArenaEntry} {region : List Nat} {dst : Nat} : Serves k i L → L.arenas[i]? = some E → IssueD k i region dst L (.ok L') → ¬ partOf L.kern.P dst E.storage → Serves k i L'
-  | reset {L L' : LState} {E : ArenaEntry} {s₁ : S3} : Serves k i L → L.arenas[i]? = some E → EndUseStep k E.storage L.kern (.ok s₁) → ResetD i ⟨s₁, L.arenas⟩ (.ok L') → Serves k i L'
+inductive Serves (k : K) (statics : Statics) (i : Nat) : LState → Prop where
+  | start {s : S3} {L L' : LState} {others : List (List Nat)} {storage internal : Nat} : Reachable k statics s → EndUseStep k storage s (.ok L.kern) → L.arenas.length = i → NewArenaStep others storage internal L (.ok L') → Serves k statics i L'
+  | client {L : LState} {E : ArenaEntry} {op : KernelOp} {s' : S3} : Serves k statics i L → L.arenas[i]? = some E → op.Step k L.kern (.ok s') → Admits L.kern E op → Serves k statics i ⟨s', L.arenas⟩
+  | issue {L L' : LState} {E : ArenaEntry} {region : List Nat} {dst : Nat} : Serves k statics i L → L.arenas[i]? = some E → IssueD k i region dst L (.ok L') → ¬ partOf L.kern.P dst E.storage → Serves k statics i L'
+  | reset {L L' : LState} {E : ArenaEntry} {s₁ : S3} : Serves k statics i L → L.arenas[i]? = some E → EndUseStep k E.storage L.kern (.ok s₁) → ResetD i ⟨s₁, L.arenas⟩ (.ok L') → Serves k statics i L'
+
+variable {statics : Statics}
 
 /-- **The invariant holds at every boundary** (TS-047: "Maintain this invariant at every exposed boundary"), for a storage that exists, whose available leaves are its own. -/
-theorem serves_fresh (h : Serves k i L) : ∃ E, L.arenas[i]? = some E ∧ E.storage < L.kern.P.length ∧ (∀ l ∈ E.available, l ∈ footprint L.kern.P E.storage) ∧ Fresh L.kern E := by
+theorem serves_fresh (h : Serves k statics i L) : ∃ E, L.arenas[i]? = some E ∧ E.storage < L.kern.P.length ∧ (∀ l ∈ E.available, l ∈ footprint L.kern.P E.storage) ∧ Fresh L.kern E := by
   induction h with
-  | @start s₀ L₀ L' others storage internal hU hi hN =>
+  | @start s₀ L₀ L' others storage internal _ hU hi hN =>
     subst hi
     obtain ⟨E, h₁, h₂, -, -, h₃, h₄⟩ := init_fresh hU hN
     refine ⟨E, h₁, ?_, fun l hl => by rw [h₂]; exact (h₃ l).1 hl, h₄⟩
     obtain ⟨hp, he⟩ := Guarded.ok_iff.1 hU
     obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hN
     rw [h₂]; show _ < L₀.kern.P.length; rw [he]; exact hp.usable.lt
-  | @client L E op s' _ hE hs hw hb ih =>
+  | @client L E op s' _ hE hs hc ih =>
     obtain ⟨E', hE', hlt, hin, hF⟩ := ih
     rw [hE] at hE'; cases hE'
     have hk : KStep k L.kern s' := kstep_iff.2 ⟨op, hs⟩
-    refine ⟨E, hE, ?_, fun l hl => (kstep_fp hk hlt l).2 (hin l hl), fun l hl hI => hw l hl (init_only_by_writes hs (hF.uninit l hl) hI), fun j y q hj ha hq hp => ?_⟩
+    refine ⟨E, hE, ?_, fun l hl => (kstep_fp hk hlt l).2 (hin l hl), fun l hl hI => hc.writes l hl (init_only_by_writes hs (hF.uninit l hl) hI), fun j y q hj ha hq hp => ?_⟩
     · exact Nat.lt_of_lt_of_le hlt (kstep_places hk)
     · have h₁ : partOf L.kern.P q E.storage := kstep_part hk hlt hp.1
       have h₂ : Promised L.kern E q := ⟨h₁, fun l hl => hp.2 l ((kstep_fp hk h₁.1 l).2 hl)⟩
-      obtain ⟨y', hy', ha', hq'⟩ := installs_only hs hj ha hq (hb q h₂)
+      obtain ⟨y', hy', ha', hq'⟩ := installs_only hs hj ha hq (hc.installs q h₂)
       exact hF.bare j y' q hy' ha' hq' h₂
   | issue _ hE hI hd ih =>
     obtain ⟨E', hE', hlt, hin, hF⟩ := ih
@@ -314,11 +530,125 @@ theorem serves_fresh (h : Serves k i L) : ∃ E, L.arenas[i]? = some E ∧ E.sto
     rw [hE] at hE'; cases hE'
     exact ⟨_, h₁, by rw [hP, show (⟨s₁, L.arenas⟩ : LState).kern = s₁ from rfl, he]; exact hlt, fun l hl => (h₂ l).1 hl, h₃⟩
 
+/-- The entry alone, as a library state: the invariants of S1 §55 are read entry by entry. -/
+theorem entry_alone (h : EntryInv s E) : LInv ⟨s, [E]⟩ := fun F hF => by
+  obtain rfl := List.mem_singleton.1 hF
+  obtain ⟨y, hy, -⟩ := h.1.active
+  exact ⟨lt_of_getElem? hy, fun _ => h⟩
+
+/-- One O12 of the whole storage keeps the access (S1 §69, effect): the arena value does not go with the storage. -/
+theorem access_after_end (hdd : DDSound k) (hst : StaticsOK statics) (hr : Reachable k statics s) (hA : Access s E) (hU : EndUseStep k E.storage s (.ok s')) : Access s' E := by
+  have hw := (reachable_kinv hdd hst hr).1
+  have hk : KStep k s s' := .endUse hU
+  obtain ⟨ha, hv⟩ := access_kept (op := .endUse E.storage) hw hA hU fun v hv h => by
+    obtain ⟨v', hv', hn⟩ := hA.outside; rw [hv] at hv'; cases hv'; exact hn h
+  exact ⟨((lInv_kernel (L := ⟨s, [E]⟩) hk hw (reachable_kinv hdd hst (hr.step hk)).2.1.2.2 (entry_alone hA.inv)) E (List.mem_singleton_self _)).2 ha, hv⟩
+
+/-- **At every boundary the library keeps its access** (TS-045, TS-046, TS-047): besides the freshness of the available positions (`serves_fresh`), `internal` is active, with its own mode `Modify` and exactly the footprint of the usable storage, its holder is outside the storage, and no available position is pinned. Domain: a kernel whose declared
+separation is sound and a well-formed initialization (S1 §47, §80). -/
+theorem serves_bound (hdd : DDSound k) (hst : StaticsOK statics) (h : Serves k statics i L) : Reachable k statics L.kern ∧ ∃ E, L.arenas[i]? = some E ∧ Fresh L.kern E ∧ Access L.kern E ∧ ∀ l ∈ E.available, L.kern.pin l = false := by
+  -- no leaf of a place that an O12 ends is pinned
+  have free : ∀ {s s' : S3} {p : Nat}, EndUseStep k p s (.ok s') → ∀ l ∈ footprint s.P p, s'.pin l = false := fun {s s' p} hU l hl => by
+    obtain ⟨hp, rfl⟩ := Guarded.ok_iff.1 hU
+    exact (hp.notPinned l (List.mem_range.2 (mem_footprint.1 hl).1) (.inl hl)).1
+  suffices h' : Reachable k statics L.kern ∧ ∃ E, L.arenas[i]? = some E ∧ Access L.kern E ∧ ∀ l ∈ E.available, L.kern.pin l = false by
+    obtain ⟨hr, E, hE, hA, hp⟩ := h'
+    obtain ⟨E', hE', -, -, hF⟩ := serves_fresh h
+    rw [hE] at hE'; cases hE'
+    exact ⟨hr, E, hE, hF, hA, hp⟩
+  induction h with
+  | @start s₀ L₀ L' others storage internal hr hU hi hN =>
+    subst hi
+    have hd := endUse_drained hU
+    have hr' : Reachable k statics L₀.kern := hr.step (.endUse hU)
+    obtain ⟨hp, rfl⟩ := Guarded.ok_iff.1 hN
+    refine ⟨hr', ⟨storage, internal, footprint L₀.kern.P storage, []⟩, by simp [newArenaEff], ⟨newEntry_inv hp.base, ?_⟩, fun l hl => ?_⟩
+    · have h₁ := hp.base.internalAuth
+      have h₂ := hp.base.heldByPlace
+      cases hy : L₀.kern.A[internal]? with
+      | none => rw [hy] at h₁; exact h₁.elim
+      | some y =>
+        rw [hy] at h₁ h₂
+        have h₂ : y.holder.isPlace = true := h₂
+        cases hh : y.holder with
+        | frame f => rw [hh] at h₂; cases h₂
+        | place v =>
+          refine ⟨v, arenaValue_some.2 ⟨y, hy, hh⟩, ?_⟩
+          rintro (hi | hi)
+          · exact hd.bare _ y v hy h₁.1 hh hi
+          · -- what the storage owned is dead after the O12
+            have hu : L₀.kern.Usable v := by have := hp.base.wf3.holders _ y hy h₁.1; rw [hh] at this; exact this
+            obtain ⟨-, he⟩ := Guarded.ok_iff.1 hU
+            have hdead : L₀.kern.dead v = false := by cases hu <;> assumption
+            have hi : OwnedIn L₀.kern.P storage v := hi
+            rw [he] at hdead hi
+            have : (s₀.dead v || decide (OwnedIn s₀.P storage v)) = false := hdead
+            simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at this
+            exact this.2 hi
+    · have hl : l ∈ footprint L₀.kern.P storage := hl
+      refine free hU l ?_
+      obtain ⟨-, he⟩ := Guarded.ok_iff.1 hU
+      rw [he] at hl; exact hl
+  | @client L E op s' _ hE hs hc ih =>
+    obtain ⟨hr, E', hE', hA, hp⟩ := ih
+    rw [hE] at hE'; cases hE'
+    have hk : KStep k L.kern s' := kstep_iff.2 ⟨op, hs⟩
+    have hw := (reachable_kinv hdd hst hr).1
+    obtain ⟨ha, hv⟩ := access_kept hw hA hs hc.keeps
+    exact ⟨hr.step hk, E, hE, ⟨((lInv_kernel (L := ⟨L.kern, [E]⟩) hk hw (reachable_kinv hdd hst (hr.step hk)).2.1.2.2 (entry_alone hA.inv)) E (List.mem_singleton_self _)).2 ha, hv⟩, fun l hl => pins_only hs (hp l hl) (hc.pins l hl)⟩
+  | @issue L L' E region dst _ hE hI _ ih =>
+    obtain ⟨hr, E', hE', hA, hp⟩ := ih
+    rw [hE] at hE'; cases hE'
+    obtain ⟨hk, hE₁, -, hA', -⟩ := issue_effect hE hI
+    obtain ⟨v, hv, hout⟩ := hA.outside
+    obtain ⟨y, hy, hh⟩ := arenaValue_some.1 hv
+    have hy' : L'.kern.A[E.internal]? = some y := (hA' _ (lt_of_getElem? hy)).trans hy
+    have ha : L'.kern.Active E.internal := by obtain ⟨y', hy₁, ya⟩ := hA.inv.1.active; rw [hy] at hy₁; cases hy₁; exact ⟨y, hy', ya⟩
+    have hP : L'.kern.P = L.kern.P := by rw [hk]; rfl
+    cases hI with
+    | @ok E₁ s₁ s₂ hE₂ hst' hav hsp hsto =>
+      rw [hE] at hE₂; cases hE₂
+      have hr' : Reachable k statics s₂ := (hr.step (.split hsp)).step (.store hsto)
+      have hone := lInv_issue (L := ⟨L.kern, [E]⟩) (L' := ⟨s₂, [issueMeta L.kern E region]⟩) (i := 0) (.ok (E := E) rfl hst' hav hsp hsto) (entry_alone hA.inv)
+      refine ⟨hr', _, hE₁, ⟨(hone _ (List.mem_singleton_self _)).2 ha, v, arenaValue_some.2 ⟨y, hy', hh⟩, by rw [hP]; exact hout⟩, fun l hl => ?_⟩
+      have hpin : s₂.pins = L.kern.pins := by rw [show s₂ = issueKEff L.kern E region dst from hk]; rfl
+      show s₂.pins.any _ = false
+      rw [hpin]; exact hp l (List.mem_filter.1 hl).1
+  | @reset L L' E s₁ _ hE hU hR ih =>
+    obtain ⟨hr, E', hE', hA, -⟩ := ih
+    rw [hE] at hE'; cases hE'
+    have hA₁ := access_after_end hdd hst hr hA hU
+    have hr₁ : Reachable k statics s₁ := hr.step (.endUse hU)
+    obtain ⟨hk, hE₁, hP, -, -, hA', -⟩ := reset_effect (L := ⟨s₁, L.arenas⟩) hE hR
+    obtain ⟨v, hv, hout⟩ := hA₁.outside
+    obtain ⟨y, hy, hh⟩ := arenaValue_some.1 hv
+    have hy' : L'.kern.A[E.internal]? = some y := (hA' _ (lt_of_getElem? hy)).trans hy
+    have ha : L'.kern.Active E.internal := by obtain ⟨y', hy₁, ya⟩ := hA₁.inv.1.active; rw [hy] at hy₁; cases hy₁; exact ⟨y, hy', ya⟩
+    cases hR with
+    | @ok E₁ s₂ s₃ hE₂ hdv hrl hno =>
+      rw [show (⟨s₁, L.arenas⟩ : LState).arenas[i]? = some E from hE] at hE₂; cases hE₂
+      have hr' : Reachable k statics s₃ := (hr₁.step (.derive hdv)).step (.release hrl)
+      have hone := lInv_reset (L := ⟨s₁, [E]⟩) (L' := ⟨s₃, [resetMeta s₁ E]⟩) (i := 0) (.ok (E := E) rfl hdv hrl hno) (entry_alone hA₁.inv)
+      refine ⟨hr', _, hE₁, ⟨(hone _ (List.mem_singleton_self _)).2 ha, v, arenaValue_some.2 ⟨y, hy', hh⟩, by rw [hP]; exact hout⟩, fun l hl => ?_⟩
+      have hpin : s₃.pins = s₁.pins := by rw [show s₃ = resetKEff s₁ E from hk]; rfl
+      show s₃.pins.any _ = false
+      rw [hpin]
+      have hl : l ∈ footprint s₁.P E.storage := hl
+      refine free hU l ?_
+      obtain ⟨-, he⟩ := Guarded.ok_iff.1 hU
+      rw [he] at hl; exact hl
+
 /-! ## The conditions of the O19 after the O12 (TS-046) -/
 
-/-- **What the O12 leaves of the conditions of the O19** (TS-046: "Before committing to the end establish both the O12 conditions and the ability to perform O19 in its result"). The O12 adds no covering derivative and no dependency; what has to be established in its result is that `internal` is still active, and that the frame still modifies the arena value. -/
-theorem reset_ready (h : ResetPre s E) (hU : EndUseStep k E.storage s (.ok s')) (ha : s'.Active E.internal) (hm : MetaRight s' E) : ResetPre s' E := by
+/-- **What the O12 leaves of the conditions of the O19**, at a boundary of the contract (TS-046: "Before committing to the end establish both the O12 conditions and the ability to perform O19 in its result"). `internal` stays active by the contract (`serves_bound`). The caller still has to establish, before the O12, that no active derivative of
+`internal` covers the storage and that no usable place depends on such an authority, and, in the result, that the current frame modifies the arena value: no rule of the contract gives it, since a client can be in another frame, or modify the arena value through an access that is stored in the storage and ends with it. -/
+theorem reset_ready (hdd : DDSound k) (hst : StaticsOK statics) (hS : Serves k statics i L) (hE : L.arenas[i]? = some E) (hc : ∀ j ∈ List.range L.kern.A.length, E.internal ∈ L.kern.ancs j → L.kern.Active j → ∀ l ∈ L.kern.afp j, l ∉ footprint L.kern.P E.storage) (hn : ResetNoDeps L.kern E)
+    (hU : EndUseStep k E.storage L.kern (.ok s')) (hm : MetaRight s' E) : ResetPre s' E := by
+  obtain ⟨hreach, E', hE', -, hA, -⟩ := serves_bound hdd hst hS
+  rw [hE] at hE'; cases hE'
+  have ha := (access_after_end hdd hst hreach hA hU).inv.1.active
   obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hU
+  generalize L.kern = s at *
   have hr : EndFree.OnlyReleases s (endUseEff s E.storage) := (EndFree.endUseS_releases s E.storage).trans (EndFree.cleanup_releases _)
   have hfp : ∀ j, (endUseEff s E.storage).afp j = s.afp j := fun j => by
     unfold S3.afp
@@ -331,9 +661,9 @@ theorem reset_ready (h : ResetPre s E) (hU : EndUseStep k E.storage s (.ok s')) 
   · obtain ⟨z, hz, za⟩ := hja
     obtain ⟨y, hy, -, -, -, -, hact⟩ := hr.2 j z hz
     rw [hfp] at hl; rw [hr.ancs] at hi
-    exact h.noCover j (by rw [← hr.1]; exact hj) hi ⟨y, hy, hact za⟩ l hl
+    exact hc j (by rw [← hr.1]; exact hj) hi ⟨y, hy, hact za⟩ l hl
   · rw [hfp] at hl; rw [hr.ancs] at hi
-    refine h.noDeps q hq (EndFree.endUseS_usable ((EndFree.cleanup_usable _ q).1 hu)) x ?_ hi l hl
+    refine hn q hq (EndFree.endUseS_usable ((EndFree.cleanup_usable _ q).1 hu)) x ?_ hi l hl
     have hx : x ∈ if partOf s.P q E.storage then [] else s.D q := hx
     split at hx
     · cases hx
