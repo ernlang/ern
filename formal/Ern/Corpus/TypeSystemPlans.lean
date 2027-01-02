@@ -1,5 +1,5 @@
 import Ern.Corpus.TypeSystemStage
-import Ern.TypeSystem.Forms
+import Ern.TypeSystem.Roles
 
 /-!
 # Type system corpus: the plans of the two contract instances (test module)
@@ -18,11 +18,11 @@ namespace Ern.Corpus.TypeSystem
 
 open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Ern.TypeSystem Ern.Corpus.ControlFlow Stage
 
-/-- The declarations of the frame: `Selection { target: *f32, locked: bool }`, without a contract of its own; `View { at: *f32 }`, whose declared invariant goes through its pointer and which is independently endable as a whole; `File { }` with its protocol of two phases; and an Atomic counter. -/
+/-- The declarations of the frame: `Selection { target: *f32, locked: bool }`, with an invariant confined to `locked`; `View { at: *f32 }`, whose invariant goes through its pointer and which is independently endable as a whole, this invariant ceasing with that end; `File { }` with its protocol of two phases; and an Atomic counter. -/
 def carriers : List Decl :=
-  [ { body := .struct [("target", .ptr .observe (.prim .f32)), ("locked", .prim .bool)] },
-    { body := .struct [("at", .ptr .observe (.prim .f32))], covers := [.paths [[.part 0, .deref]]], endable := [[]] },
-    { body := .struct [], duty := true },
+  [ { body := .struct [("target", .ptr .observe (.prim .f32)), ("locked", .prim .bool)], invs := [coded 1] },
+    { body := .struct [("at", .ptr .observe (.prim .f32))], invs := [nonneg 0], endable := [{ path := [], ceases := [0] }] },
+    { body := .struct [], duty := true, proto := some .whole },
     { body := .cell .atomic (.prim .u32) } ]
 
 def carrierCtx : TypeCtx := { decls := carriers, target := ⟨64, 64, fun _ => True, fun _ => True, fun _ => True⟩ }
@@ -51,14 +51,23 @@ def stage : Stage where
 
 theorem stage_sane : stage.Sane := by decide +kernel
 
+/-- The types of the carriers of the frame, in order, and their forms. -/
+def carrierTypes : List Ty := [.prim .f32, .prim .f32, .prim .f32, .prim .bool, selection, view, file, file, counter]
+def carrierForms : List Form :=
+  [.leaf (.scalar .f32), .leaf (.scalar .f32), .leaf (.scalar .f32), .leaf (.scalar .bool), .node [.leaf (.ptr .observe (.prim .f32)), .leaf (.scalar .bool)], .node [.leaf (.ptr .observe (.prim .f32))], .node [.leaf (.phase 2)], .node [.leaf (.phase 2)], .leaf (.cell .atomic (.prim .u32))]
+
+/-- No value of these witnesses has an intrinsic invariant of its own (TS-006). -/
+abbrev plain : Invariants := fun _ _ _ => True
+
+theorem scalar_form {Γ : TypeCtx} {I : Invariants} (p : Prim) (h : p ≠ .void := by decide) (h' : p ≠ .never := by decide) : FormOf Γ I (.prim p) (.leaf (.scalar p)) := .scalar h h'
+
 /-- **The frame is the sequence of the shapes of the forms of its types** (TS-007, TS-014): three scalars, a boolean, the four values and the counter, each form being that of its type. -/
-theorem frame_forms : ∃ fs : List Form, FormsOf carrierCtx (fun _ _ _ => True) [.prim .f32, .prim .f32, .prim .f32, .prim .bool, selection, view, file, file, counter] fs ∧ stage.frame = Func.joined 0 (fs.map (Form.shape kindCode)) := by
-  have hs : ∀ p : Prim, p ≠ .void → p ≠ .never → FormOf carrierCtx (fun _ _ _ => True) (.prim p) (.leaf (.scalar p)) := fun _ h h' => .scalar h h'
-  have hf := hs .f32 (by decide) (by decide)
-  have hb := hs .bool (by decide) (by decide)
-  have hp : FormOf carrierCtx (fun _ _ _ => True) (.ptr .observe (.prim .f32)) (.leaf (.ptr .observe (.prim .f32))) := .ptr (.prim _)
-  refine ⟨[_, _, _, _, _, _, _, _, _], .cons hf (.cons hf (.cons hf (.cons hb (.cons (.struct (D := carriers[0]) rfl rfl trivial (.cons hp (.cons hb .nil))) (.cons (.struct (D := carriers[1]) rfl rfl trivial (.cons hp .nil))
-    (.cons (.struct (D := carriers[2]) rfl rfl trivial .nil) (.cons (.struct (D := carriers[2]) rfl rfl trivial .nil) (.cons (.cell (D := carriers[3]) rfl rfl trivial (.prim _)) .nil)))))))), ?_⟩
+theorem frame_forms : FormsOf carrierCtx plain carrierTypes carrierForms ∧ stage.frame = Func.joined 0 (carrierForms.map (Form.shape kindCode)) := by
+  have hf := scalar_form (Γ := carrierCtx) (I := plain) .f32
+  have hb := scalar_form (Γ := carrierCtx) (I := plain) .bool
+  have hp : FormOf carrierCtx plain (.ptr .observe (.prim .f32)) (.leaf (.ptr .observe (.prim .f32))) := .ptr (.prim _)
+  refine ⟨.cons hf (.cons hf (.cons hf (.cons hb (.cons (.struct (as := .nil) (D := carriers[0]) rfl rfl trivial (.cons hp (.cons hb .nil))) (.cons (.struct (as := .nil) (D := carriers[1]) rfl rfl trivial (.cons hp .nil))
+    (.cons (.struct (as := .nil) (D := carriers[2]) rfl rfl trivial .nil) (.cons (.struct (as := .nil) (D := carriers[2]) rfl rfl trivial .nil) (.cons (.cell (as := .nil) (D := carriers[3]) rfl rfl trivial (.prim _)) .nil)))))))), ?_⟩
   decide
 
 section plans

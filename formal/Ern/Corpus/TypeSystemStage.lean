@@ -10,7 +10,8 @@ import Ern.Corpus.TypeSystemContracts
 * `Stage`: the frame of an entry, whose kinds are the leaf types (TS-050, "a type `ty(l)` for each leaf index"), and its end declarations; the provider is the place 0, and the owner slot of the units the place 1;
 * `Stage.decls`, `Stage.rules`: the declarations and the base rules of a plan: the data by type of the flavor, and for each position those of its head;
 * `Stage.Verdict`, with `contracted` and `accepted`: a plan that the computed verdict accepts is accepted as a program, under the contracts of its stage. Nothing here assumes the legality of a request;
-* `Stage.reaches`, `Stage.performs`: the executions of an accepted program, from its verdict: each request is legal by `verdict_run`, so only the observation has to be admissible.
+* `Stage.Verdict.point`, `Stage.Verdict.state`: every configuration that the program of an accepted plan reaches is represented, with the bindings of its names (TS-033); `Stage.unowned`: in a represented state, only the slot owns storage;
+* `Stage.reaches`, `Stage.performs`, `Stage.performs_at`: the executions of an accepted program, from its verdict: each request is legal by `verdict_run`, so only the observation has to be admissible.
 
 This is a test module: no model module imports it.
 -/
@@ -453,6 +454,101 @@ end
 theorem Reached.content {d : E.Body m} {σ : Config (Ctl (E.Θ m) Empty)} (hr : Reached d σ) : ContentInv (E.Θ m) σ.st :=
   hr.elim fun _ hr => (contentInv_run disjoint_sound Ext.empty_keepsContent hr (init_contentInv (init d)).1).2 σ (.inl rfl)
 
+/-! ## The represented states of an accepted plan (TS-033, TS-055) -/
+
+section
+variable (h : E.Sane) {b d : E.Body m} {s : Head (E.Θ m) Empty → Bool} (hv : Verdict b d s)
+include h hv
+
+/-- **Each configuration of an accepted plan at the position `i` is represented there, with its bindings.** The control is in the code of the plan. -/
+theorem Verdict.point {σ : Config (Ctl (E.Θ m) Empty)} (hr : Reached d σ) {q : Ctl (E.Θ m) Empty} (hq : σ.Q 0 = some q) (hu : q.phase.User) {n : Node} {i : Nat} (hn : At d n q) (hi : n.cur = .run i) :
+    PointAt (E.decls m b) ((E.rules m b s).on (E.decls m b) d) d i q.env σ.st :=
+  hr.elim fun _ hr => point_reached hv.judged hv.designated hv.formed (tidy_of hv.tidy) hv.peak (hv.contracted h) hr hq hu hn hi
+
+/-- **Each state of an accepted plan where an O3 or an O12 is asked is represented.** -/
+theorem Verdict.state {σ : Config (Ctl (E.Θ m) Empty)} (hr : Reached d σ) {q : Ctl (E.Θ m) Empty} (hq : σ.Q 0 = some q) {r : Demand (E.Θ m)} (hreq : request (prog d) q = some (.core r)) (hk : (∃ x, r = .release x) ∨ ∃ p, r = .endV p) :
+    StateOf (E.decls m b) ((E.rules m b s).on (E.decls m b) d) d σ.st :=
+  hr.elim fun _ hr => state_reached hv.judged hv.designated hv.formed (tidy_of hv.tidy) hv.peak (hv.contracted h) hr hq hreq hk
+
+end
+
+/-- The entry frame is at the first places (S1 §47, §72): its last leaf has a type that no place beyond it has. -/
+theorem base_zero {K : Skel} {G : Rules} (hG : G.ty = id) {b : E.Body m} {ρ : Naming} {s : S3} (hn : Names (E.decls m b) K (E.Θ m) G ρ s) (hl : E.types.getD (E.frame.length - 1) 0 ≠ 0) {c : Nat} (hc : ρ.base 0 = some c) : c = 0 := by
+  have hlen : 0 < E.frame.length := by
+    refine Nat.pos_of_ne_zero fun h => hl ?_
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simp only [types, List.length_map]; omega)]; rfl
+  have hk := (hn.kinds ⟨0, E.frame.length - 1, false⟩ (c + (E.frame.length - 1)) (Naming.plc_some.2 ⟨rfl, by show E.frame.length - 1 < E.frame.length; omega, c, hc, rfl⟩)).ty
+  rw [hG] at hk
+  have hk : E.types.getD (E.frame.length - 1) 0 = E.types.getD (c + (E.frame.length - 1)) 0 := by
+    rw [← show (Θ E m).ty (c + (E.frame.length - 1)) = E.types.getD (c + (E.frame.length - 1)) 0 from rfl, ← hk]
+    show E.types.getD (E.frame.length - 1) 0 = (((E.frame)[E.frame.length - 1]?).map (·.2)).getD 0
+    rw [List.getD_eq_getElem?_getD]; simp [types]
+  rw [hk] at hl
+  refine Classical.byContradiction fun hne => hl ?_
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simp only [types, List.length_map]; omega)]; rfl
+
+/-- What an operand designates in a represented state, if the solution says at each node that it is the leaf `x` of the frame: this leaf (TS-033: the bindings belong to the represented state). -/
+theorem named_leaf {b d : E.Body m} {G : Rules} (hG : G.ty = id) (hl : E.types.getD (E.frame.length - 1) 0 ≠ 0) {o : Opd} {x : Nat} (hx : x < E.frame.length) (hk : ((E.decls m b).kids d.skel ⟨0, x, false⟩).isEmpty = true)
+    (ho : ∀ n t, (d.flow (E.decls m b) G).Reached n → ((d.flow (E.decls m b) G).Flows n).Has t → (onPlace o ⟨0, x, false⟩).True t) {i : Nat} {env : Env} {st : Shared} (hst : PointAt (E.decls m b) G d i env st) :
+    (∃ a, (o.eval env).bind LVal.desig? = some (a, x)) ∧ region st.S x = [x] := by
+  obtain ⟨q, _, hc, -, -, rfl⟩ := hst
+  obtain ⟨n, ρ, val, t, hn, hf, hT⟩ := hc.here
+  have hN := hT.rep.names
+  obtain ⟨a, j, h₁, h₂⟩ := hT.rep.keys.onPlace hT.env.2 (ho n t hn hf)
+  rw [hT.env.eval] at h₁
+  obtain ⟨-, -, c, hc, rfl⟩ := Naming.plc_some.1 h₂
+  obtain rfl := base_zero hG hN hl hc
+  rw [Nat.zero_add] at h₁
+  refine ⟨⟨a, h₁⟩, ?_⟩
+  have hleaf := ((hN.laid 0 0 hc).leaf_iff (p := ⟨0, x, false⟩) rfl hx).2 hk
+  rw [Nat.zero_add] at hleaf
+  exact footprint_leaf hleaf (Nat.lt_of_lt_of_le (by show x < 0 + ((E.decls m b).shape d.skel 0).length; exact (Nat.zero_add _).symm ▸ hx) (hN.laid 0 0 hc).le)
+
+/-- **Only the slot owns storage** (TS-015): in a state that the plan represents, a usable place is owned by no other place of the frame, if the solution gives the slot 1 to each unit. -/
+theorem unowned (h : E.Sane) {b d : E.Body m} {G : Rules} (hG : G.ty = id) (hl : E.types.getD (E.frame.length - 1) 0 ≠ 0)
+    (hu : ∀ n t, (d.flow (E.decls m b) G).Reached n → ((d.flow (E.decls m b) G).Flows n).Has t → ∀ i ∈ unitSites d.skel, ∀ r ∈ store (E.decls m b) d.skel, t (.own i r) = true → r = ⟨0, 1, false⟩)
+    {st : Shared} (hst : StateOf (E.decls m b) G d st) {x : Nat} (hx : x ≠ 1) {q : Nat} (hq : st.S.flat.Usable q) : ¬ OwnedIn st.S.P x q := by
+  obtain ⟨_, hc⟩ := hst
+  obtain ⟨n, ρ, val, t, hn, hf, hT⟩ := hc.here
+  have hN := hT.rep.names
+  -- a usable place of the entry belongs to a frame
+  have entry : ∀ {c j y : Nat}, ρ.base 0 = some c → j < E.frame.length → st.S.flat.Usable (c + j) → ¬ OwnedIn st.S.P y (c + j) := fun hc hj hu => by
+    obtain ⟨pl, f, h₁, h₂, -⟩ := hN.entry _ hc _ hj hu
+    exact frame_owned_apart h₁ h₂
+  intro ho
+  obtain ⟨p, hp⟩ := hN.plcs q hq
+  obtain ⟨-, hlt, c, hc, rfl⟩ := Naming.plc_some.1 hp
+  cases hs : p.site with
+  | zero => rw [hs] at hc hlt; exact entry hc hlt hq ho
+  | succ i =>
+    rw [hs] at hc hlt
+    obtain ⟨hpos, hparts, o, hown⟩ := hN.unit i c hc
+    have hw : WF3 st.S.flat := hT.rep.wf
+    obtain ⟨pr, hpr, hor⟩ := hown 0 hpos
+    have hur : st.S.flat.Usable c := usable_of_part hw (hparts _ hlt) hq
+    obtain ⟨pq, hpq, hoq⟩ := hown _ hlt
+    have huo : st.S.flat.Usable o := by
+      cases hq with
+      | frame h₁ _ h₂ => rw [show st.S.flat.P[c + p.ix]? = some pq from hpq] at h₁; cases h₁; rw [hoq] at h₂; cases h₂
+      | place h₁ _ h₂ hu => rw [show st.S.flat.P[c + p.ix]? = some pq from hpq] at h₁; cases h₁; rw [hoq] at h₂; cases h₂; exact hu
+    obtain ⟨r, hr⟩ := hN.plcs o huo
+    have hrs := Naming.plc_store hr
+    have hsite : i ∈ unitSites d.skel := shape_unit hlt
+    have := hu n t hn hf i hsite r hrs ((hT.rep.roles (.own i r) ⟨hsite, hrs⟩).2 ⟨c, pr, o, hc, hur, by simpa using hpr, hr, hor⟩)
+    subst this
+    obtain ⟨-, h1, c₀, hc₀, rfl⟩ := Naming.plc_some.1 hr
+    have h1 : 1 < E.frame.length := h1
+    obtain rfl := base_zero hG hN hl hc₀
+    have root : partOf st.S.P (0 + 1) x → False := fun h' => by
+      refine hx (EndFree.eq_of_partOf_root ⟨h'.1, ?_⟩ h').symm
+      have := (hN.laid 0 0 hc₀).parent 1 h1
+      have hroot := List.mem_filter.1 (h.reserved 1 (by decide))
+      have e : ((E.frame[1]?).bind (·.1)) = none := Option.isNone_iff_eq_none.1 hroot.2
+      exact this.trans (show Option.map _ ((E.frame[1]?).bind (·.1)) = none by rw [e]; rfl)
+    cases ho with
+    | direct g₁ g₂ g₃ => rw [show st.S.P[c + p.ix]? = some pq from hpq] at g₁; cases g₁; rw [hoq] at g₂; cases g₂; exact root g₃
+    | step g₁ g₂ g₃ => rw [show st.S.P[c + p.ix]? = some pq from hpq] at g₁; cases g₁; rw [hoq] at g₂; cases g₂; exact entry (j := 1) hc₀ h1 huo g₃
+
 /-- The three requests that the declarations of TS-055 are about, in a decidable form. -/
 inductive Ask where
   | write (a p : Nat) (vs : List Nat)
@@ -472,10 +568,10 @@ def asked (d : E.Body m) (σ : Config (Ctl (E.Θ m) Empty)) : Option Ask := matc
   | some (.core (.endV p)) => some (.endV p)
   | _ => none
 
-/-- **A request of an accepted program, at the configuration that `n` transitions reach, with its success**: `φ` holds of the state before it, and `ψ` of the state after it. -/
-theorem performs (h : E.Sane) {b d : E.Body m} {s : Head (E.Θ m) Empty → Bool} (hv : Verdict b d s) (n : Nat) (k : Ask) {φ ψ : Shared → Prop} [DecidablePred φ] [DecidablePred ψ]
+/-- **A request of an accepted program, at the configuration that `n` transitions reach, with its success**: `φ` holds of the state before it, and `ψ` of the state after it. The control that asks for it is given. -/
+theorem performing (h : E.Sane) {b d : E.Body m} {s : Head (E.Θ m) Empty → Bool} (hv : Verdict b d s) (n : Nat) (k : Ask) {φ ψ : Shared → Prop} [DecidablePred φ] [DecidablePred ψ]
     (hp : (perform d n (prog d).init).any (fun σ => decide (asked d σ = some k ∧ φ σ.st ∧ ψ (effect 0 (k.demand : Demand (E.Θ m)) .none σ.st))) = true) :
-    ∃ st st' w, Succ 0 (k.demand : Demand (E.Θ m)) st .none w st' ∧ ContentInv (E.Θ m) st ∧ φ st ∧ ψ st' := by
+    ∃ (σ : Config (Ctl (E.Θ m) Empty)) (q : Ctl (E.Θ m) Empty) (st' : Shared) (w : Edge × Option LVal), Reached d σ ∧ σ.Q 0 = some q ∧ request (prog d) q = some (.core (k.demand : Demand (E.Θ m))) ∧ Succ 0 (k.demand : Demand (E.Θ m)) σ.st .none w st' ∧ φ σ.st ∧ ψ st' := by
   obtain ⟨σ, hr, hk, h₁, h₂⟩ := reaches h hv n hp
   have key : ∃ q, σ.Q 0 = some q ∧ request (prog d) q = some (.core (k.demand : Demand (E.Θ m))) := by
     unfold asked at hk
@@ -486,7 +582,45 @@ theorem performs (h : E.Sane) {b d : E.Body m} {s : Head (E.Θ m) Empty → Bool
       refine ⟨q, rfl, ?_⟩
       split at hk <;> cases hk <;> assumption
   obtain ⟨q, hq, hq'⟩ := key
-  exact ⟨σ.st, _, _, Reached.succ h hv hr hq hq' (by cases k <;> rfl) (by cases k <;> trivial), hr.content, h₁, h₂⟩
+  exact ⟨σ, q, _, _, hr, hq, hq', Reached.succ h hv hr hq hq' (by cases k <;> rfl) (by cases k <;> trivial), h₁, h₂⟩
+
+/-- The same for an O3 or an O12: the state before it is represented by the plan (TS-037, TS-038). -/
+theorem performs (h : E.Sane) {b d : E.Body m} {s : Head (E.Θ m) Empty → Bool} (hv : Verdict b d s) (n : Nat) (k : Ask) {φ ψ : Shared → Prop} [DecidablePred φ] [DecidablePred ψ] (hk : (∃ x, k = .release x) ∨ ∃ p, k = .endV p)
+    (hp : (perform d n (prog d).init).any (fun σ => decide (asked d σ = some k ∧ φ σ.st ∧ ψ (effect 0 (k.demand : Demand (E.Θ m)) .none σ.st))) = true) :
+    ∃ st st' w, Succ 0 (k.demand : Demand (E.Θ m)) st .none w st' ∧ StateOf (E.decls m b) ((E.rules m b s).on (E.decls m b) d) d st ∧ φ st ∧ ψ st' := by
+  obtain ⟨σ, q, st', w, hr, hq, hq', hs, h₁, h₂⟩ := performing h hv n k hp
+  exact ⟨σ.st, st', w, hs, hv.state h hr hq hq' (by rcases hk with ⟨x, rfl⟩ | ⟨p, rfl⟩; exact .inl ⟨x, rfl⟩; exact .inr ⟨p, rfl⟩), h₁, h₂⟩
+
+/-- **The same for an O10 that is not that of the prefix: it is the operation of a position of the plan, realized there with the bindings that the control has** (TS-033). -/
+theorem performs_at (h : E.Sane) {b d : E.Body m} {s : Head (E.Θ m) Empty → Bool} (hv : Verdict b d s) (n : Nat) {a p : Nat} {vs : List Nat} {φ ψ : Shared → Prop} [DecidablePred φ] [DecidablePred ψ] (hk : (a, p, vs) ≠ (0, 0, [1]))
+    (hp : (perform d n (prog d).init).any (fun σ => decide (asked d σ = some (.write a p vs) ∧ φ σ.st ∧ ψ (effect 0 ((Ask.write a p vs).demand : Demand (E.Θ m)) .none σ.st))) = true) :
+    ∃ i env st st', PointAt (E.decls m b) ((E.rules m b s).on (E.decls m b) d) d i env st ∧ Realizes d i env (Rec.of 0 (.write a p vs) .none st st' : Rec (E.Θ m) Empty) ∧ (∃ o, d.headAt i = some o ∧ o.request env = some (.core (.write a p vs))) ∧ φ st ∧ ψ st' := by
+  obtain ⟨σ, q, st', w, hr, hq, hq', hs, h₁, h₂⟩ := performing h hv n (.write a p vs) hp
+  have hne : ∀ {r : Demand (E.Θ m)}, (.write a p vs : Demand (E.Θ m)) = r → (∀ a p vs, r ≠ .write a p vs) → False := fun h h' => h' _ _ _ h.symm
+  have hq' : request (prog d) q = some (.core (.write a p vs)) := hq'
+  have hop : q.phase.User ∧ ∃ o x c c', q.cur = .run (.op o x c c') ∧ o.request q.env = some (.core (.write a p vs)) := by
+    by_cases hu : q.phase.User
+    · refine ⟨hu, ?_⟩
+      rcases request_user hu hq' with ⟨o, x, c, c', h₁, h₂⟩ | ⟨-, -, -, e⟩ | ⟨_, _, u, _, -, -, hr, e⟩ | ⟨_, _, e', _, _, -, hr, e⟩ | ⟨_, _, _, -, -, e⟩ | ⟨_, _, -, -, e⟩ | ⟨I, _, -, -, e⟩ | ⟨_, _, t, -, -, e⟩ | ⟨-, -, -, e⟩
+      · exact ⟨o, x, c, c', h₁, h₂⟩
+      · exact (hne (Req.core.inj e) nofun).elim
+      · cases e; unfold UnitDecl.request at hr; simp only [Option.bind_eq_some_iff] at hr; obtain ⟨_, -, hr⟩ := hr; obtain ⟨_, -, e⟩ := Option.map_eq_some_iff.1 hr; cases e
+      · cases e; cases e' <;> (simp only [EndOp.request, Option.map_eq_some_iff] at hr; obtain ⟨_, -, e⟩ := hr; cases e)
+      · cases e
+      · cases e
+      · unfold Invocation.request at e; split at e <;> cases e
+      · cases e
+      · cases e
+    · exfalso
+      rcases request_position hq' with ⟨n, -, ⟨-, _, _, _, h⟩ | ⟨-, h⟩⟩ | ⟨-, -, -, h⟩ | ⟨-, -, -, h⟩ | ⟨hu', -⟩
+      · cases h
+      · cases h
+      · cases h
+      · cases h
+      · exact hu hu'
+  obtain ⟨hu, o, x, c, c', hcur, ho⟩ := hop
+  obtain ⟨i, hpt, hi⟩ := hr.elim fun _ hr => operation_reached hv.judged hv.designated hv.formed (tidy_of hv.tidy) hv.peak (hv.contracted h) hr hq hu hcur (by rw [hq']; intro e; cases e; exact hk rfl)
+  exact ⟨i, q.env, σ.st, st', hpt, ⟨o, 0, _, .none, w, hi, ho, rfl, hs⟩, ⟨o, hi, ho⟩, h₁, h₂⟩
 
 end Stage
 

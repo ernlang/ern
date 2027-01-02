@@ -1,4 +1,4 @@
-import Ern.MemoryModel.Access.Basic
+import Ern.ControlFlow.State
 import Ern.TypeSystem.Domains
 
 /-!
@@ -8,6 +8,7 @@ import Ern.TypeSystem.Domains
 
 * `Ty`, `Args`, `Const`: type occurrences, with the parameters of the declaration in which they stand;
 * `Decl`, `Body`: a resolved declaration. Its position in the list is its identity (TS-002), and no name is compared;
+* `Inv`, `PartEnd`, `Decl.covers`: the contract of a declaration, each invariant with its property and its scope (TS-036, TS-037). What it covers is computed from them;
 * `Resolves`: the resolved type of an occurrence: arity, kinds and constant domains are checked, and transparent synonyms are expanded everywhere. An occurrence without resolved type is not formed;
 * `Same`: two occurrences have one resolved type. It is an equivalence on the formed occurrences (`same_refl`, `Same.symm`, `Same.trans`), decided on the resolved types (`same_iff`), and invariant by the expansion of a synonym at any position (`expands_resolves`);
 * `cycle_unformed`: synonyms that lead only to one another determine no type.
@@ -146,16 +147,38 @@ structure Permits where
   share : Bool := true
 deriving DecidableEq, Repr
 
-/-- A resolved declaration (TS-002): the ordered kinds of its parameters and its body, then its contract: whether it is a producer of duty, in which case its first position is the phase leaf of its protocol (TS-030, TS-031); what it permits; what its protocol and its invariants cover (TS-036); and the
-parts that it declares independently endable (TS-037). -/
+/-- Where the parts of a value are: `at_ p l` tells that the part at the component path `p` is the place `l`. -/
+abbrev Spots := List Nat → Nat → Prop
+
+/-- **A declared invariant** (TS-036): its property, on the places of the parts of the value and on the state, together with what it covers. That the property depends on this scope only is a proof obligation (`Inv.Justified`), and the scope alone is no evidence of it. -/
+structure Inv where
+  scope : Scope
+  holds : Spots → Ern.ControlFlow.Shared → Prop
+
+/-- A part that a declaration designates as independently endable (TS-037), with the ranks of its own invariants that stop being required with this end. By default, none does. -/
+structure PartEnd where
+  path : List Nat
+  ceases : List Nat := []
+deriving DecidableEq, Repr
+
+/-- A resolved declaration (TS-002): the ordered kinds of its parameters and its body, then its contract, which has no other source: whether it is a producer of duty, in which case its first position is the phase leaf of its protocol (TS-030, TS-031); what it permits; what its protocol covers, its declared
+invariants (TS-036) and the parts that it declares independently endable (TS-037). -/
 structure Decl where
   kinds : List Kind := []
   body : Body
   duty : Bool := false
   permits : Permits := {}
-  covers : List Scope := []
-  endable : List (List Nat) := []
-deriving DecidableEq, Repr
+  proto : Option Scope := none
+  invs : List Inv := []
+  endable : List PartEnd := []
+
+/-- What the protocol of a declaration covers. A producer of duty that does not say it has an unknown coverage (TS-036: "Unknown coverage is insufficient for permission"). -/
+def Decl.protocol (D : Decl) : Option Scope := match D.proto with
+  | some s => some s
+  | none => if D.duty then some .unknown else none
+
+/-- What the protocol and the invariants of a declaration cover (TS-036), read on the declaration itself. -/
+def Decl.covers (D : Decl) : List Scope := D.protocol.toList ++ D.invs.map (·.scope)
 
 /-- What the formation of a type reads: the declarations, the target, and the parameters of the declaration in which the occurrence stands. -/
 structure TypeCtx where

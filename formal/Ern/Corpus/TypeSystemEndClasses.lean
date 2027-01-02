@@ -1,3 +1,4 @@
+import Ern.Corpus.TypeSystemContracts
 import Ern.Corpus.TypeSystemScenes
 import Ern.Corpus.TypeSystemSummaries
 import Ern.TypeSystem.Uses
@@ -10,7 +11,8 @@ import Ern.TypeSystem.Uses
 * `class_of_field`: the class of a pointer field of a structure, from the contract of this structure;
 * `selection_class`, `tool_class`, `tagged_class`, `probe_class`: the cases of TS-036. The class of `Tagged[B]` is stated for every `B`, so for a file;
 * `priority`: a type that permits the residual and that also declares the part endable has the residual (TS-037; S3 B3.5.1);
-* `guard_class`: a pointer that a protocol covers, or whose coverage is unknown, has no ordinary residual (TS-041);
+* `guard_class`: a pointer that a protocol covers, or whose coverage is unknown or not declared, has no ordinary residual (TS-041);
+* `invariants_justified`: the declared invariants of these cases read what their scopes say;
 * `tool_released`: on both machines, the O3 of `sel.target` in a `Tool` leaves the duty of `log` where it is; `whole_ends`: the same O3 takes the whole use away, and the O4 of the kernel stays legal.
 
 This is a test module: no model module imports it.
@@ -23,27 +25,34 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
 abbrev transform : Ty := .app 0 .nil
 abbrev pointer : Ty := .ptr .modify transform
 
+/-- `self.target.x >= 0.0` (TS-036): an access is stored in the pointer field of rank 0, and the field `x` of what it designates has one of the codes that stand for the nonnegative data. -/
+def nonnegX : Inv := { scope := .paths [[.part 0, .deref, .part 0]], holds := fun at_ st => ∀ l, at_ [0] l → ∃ a r v, HeldBy st.S a l ∧ region st.S r = st.S.flat.afp a ∧ st.V (r + 1) = some v ∧ v < 15 }
+
+/-- An invariant that receives the whole value: the two fields are initialized together. -/
+def together : Inv := { scope := .whole, holds := fun at_ st => ∀ l l', at_ [0] l → at_ [1] l' → (st.S.I l = .init ↔ st.S.I l' = .init) }
+
 /-- The declarations of the cases, by their positions. -/
 def decls : List Decl :=
   [ { body := .struct [("x", .prim .f32), ("y", .prim .f32)] },                                                                        -- 0 `Transform`
     { body := .struct [("target", pointer), ("locked", .prim .bool)] },                                                                -- 1 `Selection`
-    { body := .struct [("fd", .prim .i32)], duty := true, covers := [.whole] },                                                        -- 2 `File`
+    { body := .struct [("fd", .prim .i32)], duty := true, proto := some .whole },                                                      -- 2 `File`
     { body := .struct [("sel", .app 1 .nil), ("log", .app 2 .nil)] },                                                                  -- 3 `Tool`
     { kinds := [.type], body := .struct [("view", pointer), ("extra", .param 0)] },                                                    -- 4 `Tagged[B]`
-    { kinds := [.type], body := .struct [("view", pointer), ("extra", .param 0)], covers := [.paths [[.part 1]]] },                    -- 5 with an invariant on `extra` alone
-    { kinds := [.type], body := .struct [("view", pointer), ("extra", .param 0)], covers := [.whole] },                                -- 6 with an invariant on the whole value
-    { body := .struct [("target", pointer), ("locked", .prim .bool)], covers := [.paths [[.part 0, .deref, .part 0]]] },               -- 7 `Probe`, whose invariant reads `self.target.x`
-    { body := .struct [("target", pointer), ("locked", .prim .bool)], covers := [.paths [[.part 1]]] },                                -- 8 `Probe`, with an invariant on `locked`
-    { body := .struct [("target", pointer), ("locked", .prim .bool)], covers := [.paths [[.part 0, .deref, .part 0]]], endable := [[0]] },  -- 9 as 7, with a part that is declared endable
-    { body := .struct [("target", pointer), ("locked", .prim .bool)], endable := [[0]] },                                              -- 10 as 1, with the same declaration
-    { body := .struct [("ptr", pointer), ("lock", .prim .u32)], duty := true, covers := [.paths [[.part 0]]] },                        -- 11 a guard, whose protocol covers its pointer
-    { body := .struct [("target", pointer), ("locked", .prim .bool)], covers := [.unknown] } ]                                         -- 12 a coverage that is not known
+    { kinds := [.type], body := .struct [("view", pointer), ("extra", .param 0)], invs := [coded 1] },                                 -- 5 with an invariant on `extra` alone
+    { kinds := [.type], body := .struct [("view", pointer), ("extra", .param 0)], invs := [together] },                                -- 6 with an invariant on the whole value
+    { body := .struct [("target", pointer), ("locked", .prim .bool)], invs := [nonnegX] },                                             -- 7 `Probe`, whose invariant reads `self.target.x`
+    { body := .struct [("target", pointer), ("locked", .prim .bool)], invs := [coded 1] },                                             -- 8 `Probe`, with an invariant on `locked`
+    { body := .struct [("target", pointer), ("locked", .prim .bool)], invs := [nonnegX], endable := [{ path := [0], ceases := [0] }] }, -- 9 as 7, with a part that is declared endable
+    { body := .struct [("target", pointer), ("locked", .prim .bool)], endable := [{ path := [0] }] },                                  -- 10 as 1, with the same part
+    { body := .struct [("ptr", pointer), ("lock", .prim .u32)], duty := true, proto := some (.paths [[.part 0]]) },                    -- 11 a guard, whose protocol covers its pointer
+    { body := .struct [("target", pointer), ("locked", .prim .bool)], invs := [{ scope := .unknown, holds := nonnegX.holds }] },       -- 12 a coverage that is not known
+    { body := .struct [("ptr", pointer), ("lock", .prim .u32)], duty := true } ]                                                       -- 13 a guard that does not say what its protocol covers
 
 abbrev Δ : TypeCtx := { decls := decls, target := target }
 
 /-- **The class of a pointer field of a structure** comes from the contract of this structure alone (TS-036, TS-037): the residual if no scope covers the field; otherwise the independent end if the declaration designates it; otherwise none. -/
 theorem class_of_field {d i : Nat} {as : Args} {D : Decl} {fs : List (String × Ty)} {n : String} {m : Mode} {t : Ty} (hD : Δ.decls[d]? = some D) (hb : D.body = .struct fs) (hf : fs[i]? = some (n, .ptr m t)) :
-    endClass Δ (.app d as) [i] = if ∀ s ∈ D.covers, ¬ s.Blocks [i] then .storedAlias else if ∃ q ∈ D.endable, q <+: [i] then .independent else .structural := by
+    endClass Δ (.app d as) [i] = if ∀ s ∈ D.covers, ¬ s.Blocks [i] then .storedAlias else if ∃ e ∈ D.endable, e.path <+: [i] then .independent else .structural := by
   have hcov : coversOf Δ (.app d as) = D.covers := by simp only [coversOf]; rw [hD]; rfl
   have h₁ : Residual Δ (.app d as) [i] ↔ ∀ s ∈ D.covers, ¬ s.Blocks [i] := by
     constructor
@@ -52,7 +61,7 @@ theorem class_of_field {d i : Nat} {as : Args} {D : Decl} {fs : List (String × 
       | part hn _ _ => rw [hcov] at hn; exact hn
       | alias hD' hb' _ => rw [hD] at hD'; cases hD'; rw [hb] at hb'; cases hb'
     · exact fun h => .part (by rw [hcov]; exact h) (.field hD hb hf) .here
-  have h₂ : Endable Δ (.app d as) [i] ↔ ∃ q ∈ D.endable, q <+: [i] := by
+  have h₂ : Endable Δ (.app d as) [i] ↔ ∃ e ∈ D.endable, e.path <+: [i] := by
     constructor
     · intro h
       cases h with
@@ -89,11 +98,25 @@ theorem probe_class : endClass Δ (.app 7 .nil) [0] = .structural ∧ endClass �
 
 /-- **The priority of S3 B3.5.1** (TS-037): a type that permits the residual and declares the same part endable has the residual first. -/
 theorem priority : endClass Δ (.app 10 .nil) [0] = .storedAlias ∧ Endable Δ (.app 10 .nil) [0] :=
-  ⟨(class_of_field rfl rfl rfl).trans (by decide), .here (D := decls[10]) rfl (List.mem_singleton_self _) (List.prefix_refl _)⟩
+  ⟨(class_of_field rfl rfl rfl).trans (by decide), .here (D := decls[10]) (e := { path := [0] }) rfl (List.mem_singleton_self _) (List.prefix_refl _)⟩
 
-/-- **The pointer of a guard has no ordinary automatic residual** (TS-041), even if the phase of its protocol is another leaf; and an unknown coverage is not enough for a permission (TS-036). -/
-theorem guard_class : endClass Δ (.app 11 .nil) [0] = .structural ∧ endClass Δ (.app 12 .nil) [0] = .structural :=
-  ⟨(class_of_field rfl rfl rfl).trans (by decide), (class_of_field rfl rfl rfl).trans (by decide)⟩
+/-- **The pointer of a guard has no ordinary automatic residual** (TS-041), even if the phase of its protocol is another leaf; an unknown coverage is not enough for a permission (TS-036), and the coverage of a protocol that the declaration does not give is unknown. -/
+theorem guard_class : endClass Δ (.app 11 .nil) [0] = .structural ∧ endClass Δ (.app 12 .nil) [0] = .structural ∧ endClass Δ (.app 13 .nil) [0] = .structural :=
+  ⟨(class_of_field rfl rfl rfl).trans (by decide), (class_of_field rfl rfl rfl).trans (by decide), (class_of_field rfl rfl rfl).trans (by decide)⟩
+
+/-- **Each declared invariant of these cases is justified by its scope** (TS-036): the one on `extra` for each argument that has a form, the one on the whole value, the one on `self.target.x`, and the one on `locked`. -/
+theorem invariants_justified {I : Invariants} : (∀ B f, FormOf Δ I B f → (coded 1).Justified Δ I (.app 5 (.ty B .nil))) ∧ (∀ B, together.Justified Δ I (.app 6 (.ty B .nil))) ∧ nonnegX.Justified Δ I (.app 7 .nil) ∧ (coded 1).Justified Δ I (.app 8 .nil) := by
+  have hx : FormOf Δ I transform (.node [.leaf (.scalar .f32), .leaf (.scalar .f32)]) := .struct (as := .nil) (D := decls[0]) rfl rfl trivial (.cons (.scalar (by decide) (by decide)) (.cons (.scalar (by decide) (by decide)) .nil))
+  have hc : Component Δ (.app 7 .nil) 0 pointer := .field (D := decls[7]) (i := 0) rfl rfl rfl
+  refine ⟨fun B f hf => coded_justified (.field (D := decls[5]) (i := 1) rfl rfl rfl) hf, fun B b st st' ha hj l l' hl hl' => ?_, fun b st st' ha hj l hl => ?_, coded_justified (.field (D := decls[8]) (i := 1) rfl rfl rfl) (.scalar (p := .bool) (by decide) (by decide))⟩
+  · rw [(ha l (spots_inside hl)).init, (ha l' (spots_inside hl')).init]; exact hj l l' hl hl'
+  · obtain ⟨a, r, v, h₁, h₂, h₃, h₄⟩ := hj l hl
+    have s₁ := ha l ⟨_, List.mem_singleton_self _, by obtain ⟨k, hk, rfl⟩ := hl; exact .part hc hk .held⟩
+    have s₂ := ha r ⟨_, List.mem_singleton_self _, by obtain ⟨k, hk, rfl⟩ := hl; exact .part hc hk (.aim h₁ h₂)⟩
+    have s₃ := ha (r + 1) ⟨_, List.mem_singleton_self _, by
+      obtain ⟨k, hk, rfl⟩ := hl
+      exact .part hc hk (.target h₁ h₂ (.part (.field (D := decls[0]) (i := 0) rfl rfl rfl) ((spot_field (D := decls[0]) (i := 0) rfl rfl rfl hx).2 rfl) (.sub (k := 0) (.scalar (by decide) (by decide)) (Form.size_pos _))))⟩
+    exact ⟨a, r, v, (s₁.held a).2 h₁, by rw [s₂.parts, s₁.extent a h₁]; exact h₂, by rw [s₃.content]; exact h₃, h₄⟩
 
 /-! ## The release on the machines (TS-036, TS-038) -/
 

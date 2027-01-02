@@ -16,6 +16,7 @@ no O10 closes. They are test contracts, and not those of the language.
 
 **Domain** (TS-050): one type for each leaf index, given by a list `ts`, and the scalar type beyond it; one provider, whose units can all be released; a designation stored by one place.
 
+* `coded`, `nonneg`: two declared invariants, one confined to a field and one that goes through a pointer; `coded_justified`, `nonneg_justified`: each one reads what its scope says, and nothing else;
 * `valid_law`, `evenEnds`, `reservationsEnd`, `observed`, `observed_not_passive`: the laws that hold for both flavors;
 * `byContents` for the inherited flavor, `byTyped` for both;
 * `declares_of`: the inherited declaration law `Declares` for each designated plan whose local operations are in their contract;
@@ -27,6 +28,25 @@ This is a test module: no model module imports it.
 namespace Ern.Corpus.TypeSystem
 
 open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow Ern.TypeSystem Ern.Corpus.ControlFlow
+
+/-! ## Two declared invariants (TS-036) -/
+
+/-- A declared invariant on the field of rank `i`, which reads this field only: its content, if there is one, is a boolean code. -/
+def coded (i : Nat) : Inv := { scope := .paths [[.part i]], holds := fun at_ st => ∀ l, at_ [i] l → ∀ v, st.V l = some v → v < 2 }
+
+/-- A declared invariant that goes through the pointer field of rank `i`, as `self.target.x >= 0.0` (TS-036): an access is stored there, and what it designates has a content of the codes that stand here for the nonnegative data, those below 15. -/
+def nonneg (i : Nat) : Inv := { scope := .paths [[.part i, .deref]], holds := fun at_ st => ∀ l, at_ [i] l → ∃ a r v, HeldBy st.S a l ∧ region st.S r = st.S.flat.afp a ∧ st.V r = some v ∧ v < 15 }
+
+/-- The invariant confined to a field reads this field only. -/
+theorem coded_justified {Γ : TypeCtx} {I : Invariants} {t u : Ty} {i : Nat} {f : Form} (hc : Component Γ t i u) (hf : FormOf Γ I u f) : (coded i).Justified Γ I t := fun _ _ _ ha hj l hl v hv =>
+  hj l hl v (by rw [← (ha l ⟨_, List.mem_singleton_self _, spots_read hc hf hl⟩).content]; exact hv)
+
+/-- The invariant that goes through a pointer field reads the access stored there and what it designates, as its scope says. -/
+theorem nonneg_justified {Γ : TypeCtx} {I : Invariants} {t u : Ty} {k : Mode} {i : Nat} {f : Form} (hc : Component Γ t i (.ptr k u)) (hf : FormOf Γ I u f) : (nonneg i).Justified Γ I t := fun _ _ _ ha hj l hl => by
+  obtain ⟨a, r, v, h₁, h₂, h₃, h₄⟩ := hj l hl
+  have s₁ := ha l ⟨_, List.mem_singleton_self _, spots_held hc hl⟩
+  have s₂ := ha r ⟨_, List.mem_singleton_self _, spots_target hc hf hl h₁ h₂⟩
+  exact ⟨a, r, v, (s₁.held a).2 h₁, by rw [s₂.parts, s₁.extent a h₁]; exact h₂, by rw [s₂.content]; exact h₃, h₄⟩
 
 /-! ## The codes -/
 
@@ -316,8 +336,8 @@ theorem bearer_leaf {st : Shared} (hw : WF3 st.S.flat) {r : Nat} (h : Bearer (Θ
   have : l = r := Classical.byContradiction fun hne => hm l h₃ hne (owing_iff.2 ⟨usable_of_partOf hw _ _ _ (Nat.lt_succ_self _) h₃ hu, l, by rw [hr]; exact List.mem_singleton_self _, v, hv, hd⟩)
   subst this; exact ⟨hr, v, hv, hd⟩
 
-/-- **The O10 of the neutral code discharges the carrier that it overwrites** (TS-033), for every context, every place and every state with the content invariant, if no leaf has the type 5: the resource has declared this operation, the operation moves nothing, and nothing is due there after it. -/
-theorem closing_discharges {X : Type} (h5 : ∀ l, ts.getD l 0 ≠ 5) {c a p : Nat} {o : Obs} {w : Edge × Option LVal} {st st' : Shared} (hi : ContentInv (Θt m ts at4 sat) st) (hs : Succ c (.write a p [0] : Demand (Θt m ts at4 sat)) st o w st') {r : Nat}
+/-- **The O10 of the neutral code discharges the carrier that it overwrites** (TS-033), for every context, every place and every state with the content invariant, if no leaf of this place has the type 5: the resource has declared this operation, the operation moves nothing, and nothing is due there after it. -/
+theorem closing_discharges {X : Type} {c a p : Nat} {o : Obs} {w : Edge × Option LVal} {st st' : Shared} (h5 : ∀ l ∈ region st.S p, ts.getD l 0 ≠ 5) (hi : ContentInv (Θt m ts at4 sat) st) (hs : Succ c (.write a p [0] : Demand (Θt m ts at4 sat)) st o w st') {r : Nat}
     (hr : Overwritten (Rec.of c (.write a p [0]) o st st' : Rec (Θt m ts at4 sat) X) r) : (Rec.of c (.write a p [0]) o st st' : Rec (Θt m ts at4 sat) X).Discharges r := by
   obtain ⟨hb, l, hl, hw⟩ := hr
   obtain ⟨hreg, v, hv, hd⟩ := bearer_leaf hi.kernel.1.1.2 hb
@@ -335,7 +355,7 @@ theorem closing_discharges {X : Type} (h5 : ∀ l, ts.getD l 0 ≠ 5) {c a p : N
       subst this; simp at hw; rw [hw]
   have hP : st'.S.P = st.S.P := by rw [(kout_ok hs.1 hs.2.2.1).2.2.2]; rfl
   have hlt : l < st.S.P.length := hb.1.1.lt
-  refine ⟨id, ⟨l, List.mem_range.2 hlt, hreg, h5 l, ?_⟩, fun ho => ?_⟩
+  refine ⟨id, ⟨l, List.mem_range.2 hlt, hreg, h5 l (by rw [hp]; exact List.mem_singleton_self _), ?_⟩, fun ho => ?_⟩
   · show (l, 0) ∈ (region st.S p).zip [0]; rw [hp]; exact List.mem_singleton_self _
   · obtain ⟨-, l', hl', v', hv', hd'⟩ := owing_iff.1 ho
     have hl' : l' ∈ footprint st'.S.P l := hl'

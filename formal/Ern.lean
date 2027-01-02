@@ -588,6 +588,7 @@ import Ern.Corpus.TypeSystemCounting
 import Ern.Corpus.TypeSystemEndClasses
 import Ern.Corpus.TypeSystemFalse
 import Ern.Corpus.TypeSystemFidelity
+import Ern.Corpus.TypeSystemGuard
 import Ern.Corpus.TypeSystemHalf
 import Ern.Corpus.TypeSystemHanding
 import Ern.Corpus.TypeSystemInstances
@@ -642,8 +643,10 @@ import Ern.TypeSystem.Laws
 import Ern.TypeSystem.Layout
 import Ern.TypeSystem.Obligations
 import Ern.TypeSystem.Operators
+import Ern.TypeSystem.Points
 import Ern.TypeSystem.Possession
 import Ern.TypeSystem.Residual
+import Ern.TypeSystem.Roles
 import Ern.TypeSystem.Separation
 import Ern.TypeSystem.Summaries
 import Ern.TypeSystem.Types

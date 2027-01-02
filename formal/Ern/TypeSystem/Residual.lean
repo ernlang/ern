@@ -9,7 +9,9 @@ import Ern.TypeSystem.Types
 * `Scope.Blocks`: a protocol or an invariant covers a pointer leaf: a designated path, its subparts and each pointer traversed to reach it; the whole value; or an unknown part, which is no permission;
 * `Component`: a declared component of a type, by its rank among the declared ones;
 * `Residual`: the permission of the ordinary pointer at a path, derived without annotation: no contract of an enclosing declaration on the path opposes it. `Leads`: the path leads to a pointer of the type's own syntax;
+* `Crosses`, `residual_iff`: the declarations that a path crosses, with the rest of the path in each one; the permission is a condition on them;
 * `residual_instance`: the permission is that of the definition at every instance;
+* `Endable`, `EndsAt`: the two relations of the independent ends. The first one finds the value to end for the class of a pointer; the second one tells that a crossed declaration designates exactly this part;
 * `endClass`: the class of S3 B3.5.1 from the published contracts, in its order; `endClass_instance`: it is the same at every instance; `classOf_published`: it is the class that the designation computes, when its declarations are those published.
 
 A special permission proved compatible at every enclosing level is not represented: the relation gives the ordinary one only.
@@ -34,9 +36,10 @@ def Scope.Blocks : Scope → List Nat → Prop
 
 instance (s : Scope) (p : List Nat) : Decidable (s.Blocks p) := by cases s <;> unfold Scope.Blocks <;> infer_instance
 
-/-- The declared component of rank `i` of a type (TS-006): a field, a component of the payload of an alternative in the order of the declaration, or an element. The phase leaf and the discriminant are no declared components. -/
+/-- The declared component of rank `i` of a type (TS-006): a field, a component of the payload of an alternative in the order of the declaration, or an element. An array has the elements that its resolved length gives and no other (TS-005: "Index N is outside the array"): a formal length guarantees no index, so it
+gives none here. The phase leaf and the discriminant are no declared components. -/
 inductive Component (Γ : TypeCtx) : Ty → Nat → Ty → Prop where
-  | element {n : Const} {t : Ty} (k : Nat) : Component Γ (.array n t) k t
+  | element {n k : Nat} {t : Ty} : k < n → Component Γ (.array (.val .usize (.int (n : Nat))) t) k t
   | field {d i : Nat} {as : Args} {D : Decl} {fs : List (String × Ty)} {f : String × Ty} : Γ.decls[d]? = some D → D.body = .struct fs → fs[i]? = some f → Component Γ (.app d as) i (f.2.subst as)
   | payload {d i : Nat} {as : Args} {D : Decl} {alts : List (String × List Ty)} {u : Ty} : Γ.decls[d]? = some D → D.body = .enum alts → (alts.flatMap (·.2))[i]? = some u → Component Γ (.app d as) i (u.subst as)
 
@@ -64,12 +67,10 @@ theorem Residual.leads {t : Ty} {p : List Nat} (h : Residual Γ t p) : Leads Γ 
   | part _ hc _ ih => exact .part hc ih
   | alias hD hb _ ih => exact .alias hD hb ih
 
-/-! ## The instances -/
-
 /-- A component of an instance is the instance of the component. -/
 theorem Component.subst {t u : Ty} {i : Nat} (h : Component Γ t i u) (σ : Args) : Component Γ (t.subst σ) i (u.subst σ) := by
   cases h with
-  | element => exact .element _
+  | element hk => exact .element hk
   | field hD hb hf => rw [Ty.subst_subst]; exact .field hD hb hf
   | payload hD hb hu => rw [Ty.subst_subst]; exact .payload hD hb hu
 
@@ -89,6 +90,70 @@ theorem coversOf_subst {t u : Ty} {i : Nat} (h : Component Γ t i u) (σ : Args)
 theorem alias_no_component {d i : Nat} {as : Args} {D : Decl} {t u : Ty} (hD : Γ.decls[d]? = some D) (hb : D.body = .alias t) : ¬ Component Γ (.app d as) i u := fun h => by
   cases h with
   | field hD' hb' _ | payload hD' hb' _ => rw [hD] at hD'; cases hD'; rw [hb] at hb'; cases hb'
+
+/-! ## The declarations that a path crosses -/
+
+/-- **The path `p` of the type `t` crosses the application `.app d as`**, whose value is at the path `pre`, and goes on in it along `rest` (TS-036: "the type declaring the carrier and every enclosing protocol"). A synonym is its body, and has no contract of its own. Everything that an end or a release has to respect is
+read on these declarations. -/
+inductive Crosses (Γ : TypeCtx) : Ty → List Nat → List Nat → Nat → Args → List Nat → Prop where
+  | here {d : Nat} {as : Args} {D : Decl} {p : List Nat} : Γ.decls[d]? = some D → (∀ t, D.body ≠ .alias t) → Crosses Γ (.app d as) p [] d as p
+  | part {t u : Ty} {i d : Nat} {as : Args} {p pre rest : List Nat} : Component Γ t i u → Crosses Γ u p pre d as rest → Crosses Γ t (i :: p) (i :: pre) d as rest
+  | alias {e d : Nat} {bs as : Args} {D : Decl} {t : Ty} {p pre rest : List Nat} : Γ.decls[e]? = some D → D.body = .alias t → Crosses Γ (t.subst bs) p pre d as rest → Crosses Γ (.app e bs) p pre d as rest
+
+theorem Crosses.path {t : Ty} {p pre rest : List Nat} {d : Nat} {as : Args} (h : Crosses Γ t p pre d as rest) : p = pre ++ rest := by
+  induction h with
+  | here => rfl
+  | part _ _ ih => rw [ih]; rfl
+  | alias _ _ _ ih => exact ih
+
+/-- **The permission, read on the crossed declarations** (TS-036): the path leads to an ordinary pointer, and nothing that a crossed declaration covers, its protocol included, blocks the rest of the path. -/
+theorem residual_iff {t : Ty} {p : List Nat} : Residual Γ t p ↔ Leads Γ t p ∧ ∀ pre d as rest D, Crosses Γ t p pre d as rest → Γ.decls[d]? = some D → ∀ s ∈ D.covers, ¬ s.Blocks rest := by
+  constructor
+  · intro h
+    refine ⟨h.leads, ?_⟩
+    induction h with
+    | here => intro _ _ _ _ _ hc; cases hc
+    | @part t u i p hn hc _ ih =>
+      intro pre d as rest D h hD s hs
+      cases h with
+      | here hD' _ => exact hn s (by simp only [coversOf]; rw [hD]; exact hs)
+      | part hc' h => exact ih _ _ _ _ _ (hc.det hc' ▸ h) hD s hs
+      | alias hD' hb _ => exact absurd hc (alias_no_component hD' hb)
+    | alias hD hb _ ih =>
+      intro pre d as rest D' h hD' s hs
+      cases h with
+      | here hD₂ hn => rw [hD] at hD₂; cases hD₂; exact absurd hb (hn _)
+      | part hc _ => exact absurd hc (alias_no_component hD hb)
+      | alias hD₂ hb₂ h => rw [hD] at hD₂; cases hD₂; rw [hb] at hb₂; cases hb₂; exact ih _ _ _ _ _ h hD' s hs
+  · rintro ⟨hl, h⟩
+    induction hl with
+    | here => exact .here
+    | @part t u i p hc hl ih =>
+      refine .part (fun s hs => ?_) hc (ih fun pre d as rest D hx => h _ _ _ _ _ (.part hc hx))
+      cases hc with
+      | element => cases hs
+      | field hD hb _ | payload hD hb _ =>
+        simp only [coversOf] at hs; rw [hD] at hs
+        exact h _ _ _ _ _ (.here hD (by rw [hb]; nofun)) hD s hs
+    | alias hD hb _ ih => exact .alias hD hb (ih fun pre d as rest D' hx => h _ _ _ _ _ (.alias hD hb hx))
+
+/-- **The permission of an element** (TS-005, TS-036): the pointer at the index `k` of an array of length `n` has it exactly when `k < n`. So `[0]*f32` gives none, the index `n` of `[n]*f32` has none, and the index `n - 1` has it if there is one. -/
+theorem element_permission {n k : Nat} {m : Mode} {t : Ty} : Residual Γ (.array (.val .usize (.int ((n : Nat) : Int))) (.ptr m t)) [k] ↔ k < n := by
+  constructor
+  · intro h
+    generalize hc : Ty.array (.val .usize (.int ((n : Nat) : Int))) (.ptr m t) = c at h
+    cases h with
+    | part _ hx _ => cases hx with
+      | element hk => cases hc; exact hk
+      | field | payload => cases hc
+    | alias => cases hc
+  · exact fun hk => .part (fun _ hs => nomatch hs) (.element hk) .here
+
+/-- A formal length permits nothing on any index: the definition does not guarantee it (TS-005, TS-036). -/
+theorem formal_permission {j k : Nat} {t : Ty} {p : List Nat} : ¬ Residual Γ (.array (.param j) t) (k :: p) := fun h => by
+  cases h with | part _ hx _ => cases hx
+
+/-! ## The instances -/
 
 /-- **The permission is resolved at the definition** (TS-036: "resolve the class once"): where the path leads to a pointer of the declaration's own syntax, an instance has the permission exactly when the definition has it, whatever the arguments are. -/
 theorem residual_instance {t : Ty} {p : List Nat} (h : Leads Γ t p) (σ : Args) : Residual Γ (t.subst σ) p ↔ Residual Γ t p := by
@@ -119,11 +184,36 @@ theorem residual_instance {t : Ty} {p : List Nat} (h : Leads Γ t p) (σ : Args)
 
 /-! ## The independent ends and the class (TS-037; S3 B3.5.1) -/
 
-/-- A declaration on the path designates a part that contains the pointer as independently endable (TS-037). A phase leaf that the part shares with a protocol is a matter of the justification of this declaration, and not of this relation. -/
+/-- A declaration on the path designates a part that contains the pointer as independently endable (TS-037; S3 B3.5.1). It finds the value to end for the class of a stored pointer; it does not tell that the path itself is designated, which is `EndsAt`. -/
 inductive Endable (Γ : TypeCtx) : Ty → List Nat → Prop where
-  | here {d : Nat} {as : Args} {D : Decl} {q p : List Nat} : Γ.decls[d]? = some D → q ∈ D.endable → q <+: p → Endable Γ (.app d as) p
+  | here {d : Nat} {as : Args} {D : Decl} {e : PartEnd} {p : List Nat} : Γ.decls[d]? = some D → e ∈ D.endable → e.path <+: p → Endable Γ (.app d as) p
   | part {t u : Ty} {i : Nat} {p : List Nat} : Component Γ t i u → Endable Γ u p → Endable Γ t (i :: p)
   | alias {d : Nat} {as : Args} {D : Decl} {t : Ty} {p : List Nat} : Γ.decls[d]? = some D → D.body = .alias t → Endable Γ (t.subst as) p → Endable Γ (.app d as) p
+
+/-- **A crossed declaration designates exactly the part at the path `p` as independently endable** (TS-037: "prove that the published enclosing contract designates p as independently endable"). A part of a designated part is not designated by it. -/
+def EndsAt (Γ : TypeCtx) (t : Ty) (p : List Nat) : Prop := ∃ pre d as rest D, Crosses Γ t p pre d as rest ∧ Γ.decls[d]? = some D ∧ ∃ e ∈ D.endable, e.path = rest
+
+/-- The value that the class of a pointer ends is the part that contains it and that a declaration on the path designates exactly. -/
+theorem endable_iff {t : Ty} {p : List Nat} (hs : ∀ (d : Nat) (D : Decl) (u : Ty), Γ.decls[d]? = some D → D.body = .alias u → D.endable = []) : Endable Γ t p ↔ ∃ q, q <+: p ∧ EndsAt Γ t q := by
+  constructor
+  · intro h
+    induction h with
+    | @here d as D e p hD he hp =>
+      refine ⟨e.path, hp, [], d, as, e.path, D, .here hD fun u hb => ?_, hD, e, he, rfl⟩
+      rw [hs d D u hD hb] at he; cases he
+    | part hc _ ih =>
+      obtain ⟨q, hq, pre, d, as, rest, D, hx, hD, he⟩ := ih
+      exact ⟨_ :: q, List.cons_prefix_cons.2 ⟨rfl, hq⟩, _, d, as, rest, D, .part hc hx, hD, he⟩
+    | alias hD hb _ ih =>
+      obtain ⟨q, hq, pre, d, as, rest, D', hx, hD', he⟩ := ih
+      exact ⟨q, hq, pre, d, as, rest, D', .alias hD hb hx, hD', he⟩
+  · rintro ⟨q, hq, pre, d, as, rest, D, hx, hD, e, he, rfl⟩
+    clear hs
+    generalize hr : e.path = rest at hx
+    induction hx generalizing p with
+    | here => subst hr; exact .here hD he hq
+    | part hc _ ih => obtain ⟨z, rfl⟩ := hq; exact .part hc (ih ⟨z, rfl⟩ hD hr)
+    | alias hD' hb _ ih => exact .alias hD' hb (ih hq hD hr)
 
 open Classical in
 /-- **The end class of a stored ordinary pointer** (TS-037; S3 B3.5.1): the passive residual if the contracts permit it; otherwise an independent value that they declare; otherwise none. The class reads the declarations only, and no failure of a request chooses another one. -/
