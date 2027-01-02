@@ -6,7 +6,7 @@ import Ern.ControlFlow.Outstanding
 /-!
 # The termination contract by types, and the transports of a duty (TS-054, TS-056)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-054 and TS-056.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-054 and TS-056.
 
 * `ByTypedContents`: the condition of TS-056 on the termination contract, on the pairs of the type of a leaf and its optional content. It is a second condition beside the inherited `ByContents`, and replaces it nowhere;
 * `byContents_dichotomy`: under the inherited condition, either no end of a place is refused, or every type that a leaf has may owe;

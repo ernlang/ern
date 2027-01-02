@@ -4,7 +4,7 @@ import Ern.TypeSystem.Forms
 /-!
 # Type system corpus: the plans of the two contract instances (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-050 and TS-051. One stage, so one contract for each flavor of `Ern.Corpus.TypeSystemContracts`, and four source plans on it that cover together the list of TS-050:
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-050 and TS-051. One stage, so one contract for each flavor of `Ern.Corpus.TypeSystemContracts`, and four source plans on it that cover together the list of TS-050:
 
 * `lending`: a stored ordinary derivative in `Selection { target, locked }` with its passive residual, whose O3 the designation inserts; the origin is then written again, and the boolean of the same value read;
 * `handing`: a resource with two phases, whose duty an O4 moves with its carrier, and whose closing write is a declared discharge;

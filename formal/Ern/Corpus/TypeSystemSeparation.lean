@@ -4,7 +4,7 @@ import Ern.TypeSystem.Separation
 /-!
 # Type system corpus: the separation before a split (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-042 and TS-043, on both machines. The view is the name 20, a right on the whole array 3, whose elements are the leaves 4 to 7. The checks on the indices are defined tests that come before the O2.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-042 and TS-043, on both machines. The view is the name 20, a right on the whole array 3, whose elements are the leaves 4 to 7. The checks on the indices are defined tests that come before the O2.
 
 * `cut_apart`: the indices 1 and 3: the checks pass, the O2 gives two usable rights, the source is still active and has lost the modification of these two leaves only; `cut_restored`: after the restitution it has it again;
 * `checks`, `cut_same`: the indices 1 and 1 pass the bounds and fail the separation, and 4 fails the bounds: no O2 is asked for;

@@ -1,7 +1,7 @@
 /-!
 # The scalar domains (TS-003, TS-004)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-003 and the first paragraph of TS-004.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-003 and the first paragraph of TS-004.
 
 * `Prim`: the scalar constructors, with `void` and `never`, which have no scalar value;
 * `Target`: what the target contract supplies, the widths of `usize` and `isize` and the floating domains. They are parameters, and nothing here restricts them (Specifications 7 and 8);

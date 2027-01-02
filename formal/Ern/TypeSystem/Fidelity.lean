@@ -6,7 +6,7 @@ import Ern.TypeSystem.Residual
 /-!
 # The fidelity of the three declarations (TS-033, TS-037, TS-038, TS-055)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-030, TS-033, TS-037, TS-038 and TS-055. The judgment of the control flow reference trusts three declarations: `Rules.settles`, `Decls.residual` and `Decls.valued`. None of them is its own evidence. The guarantees below are asked beside `Declares`, for any designated plan.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-030, TS-033, TS-037, TS-038 and TS-055. The judgment of the control flow reference trusts three declarations: `Rules.settles`, `Decls.residual` and `Decls.valued`. None of them is its own evidence. The guarantees below are asked beside `Declares`, for any designated plan.
 
 * `Realizes`, `Overwritten`, `SettlesFaithful`: each discharge that is declared at a position of the designated plan is one by the contract of the resource, at each successful realization and for each carrier whose due content is overwritten;
 * `Published`: what the contracts of the types publish for the roles of a plan: the carrier of each holder role and its path, the places that it designates, the declared invariants still required, and the carriers of a protocol that a value is coupled to;

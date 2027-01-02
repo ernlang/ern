@@ -3,7 +3,7 @@ import Ern.MemoryModel.Arena
 /-!
 # The fresh typed arena (TS-044 to TS-047)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-044 to TS-047; S1 §69 and §76–§78. The contract of a library that promises fresh typed storage, on the relations of S1 for O12, O17, O18 and O19.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-044 to TS-047; S1 §69 and §76–§78. The contract of a library that promises fresh typed storage, on the relations of S1 for O12, O17, O18 and O19.
 
 * `Fresh`: the invariant of TS-047: no available leaf is `Init`, and no active authority is held at a node of a place that is promised as fresh;
 * `Drained`, `endUse_drained`: what one O12 of the whole `storage` place gives, whatever the initialization of its leaves was;

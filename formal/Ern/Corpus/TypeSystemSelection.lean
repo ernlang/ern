@@ -4,7 +4,7 @@ import Ern.Corpus.TypeSystemEndClasses
 /-!
 # Type system corpus: the selection at its last use (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-040, with TS-036 to TS-038, on both machines. The array `transforms` is the place 3, whose elements 4 and 7 have the fields 5, 6 and 8, 9; `selection` is the place 10, with `target` in 11 and `locked` in 12; 13 is the destination of `archive`. The residual permission of `target` is `Ern.Corpus.TypeSystem.EndClasses.selection_class`.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-040, with TS-036 to TS-038, on both machines. The array `transforms` is the place 3, whose elements 4 and 7 have the fields 5, 6 and 8, 9; `selection` is the place 10, with `target` in 11 and `locked` in 12; 13 is the destination of `archive`. The residual permission of `target` is `Ern.Corpus.TypeSystem.EndClasses.selection_class`.
 
 * `inside`: in the called frame, the direct origin of the parameter is not exercisable, and the write goes through the holder to the target;
 * `last_use`: points 1 to 3: two calls, the O3 through the holder after the second return, the direct write, and a later read of `locked`;

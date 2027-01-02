@@ -3,7 +3,7 @@ import Ern.TypeSystem.Forms
 /-!
 # The codes of a sum and its whole transfer (TS-009)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-009. The physical disposition of TS-010 is not represented: the positions are separate, and nothing here is a compact representation.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-009. The physical disposition of TS-010 is not represented: the positions are separate, and nothing here is a compact representation.
 
 * `Filled`: each leaf of a form has a code of the existing domain of its class. No code is added for a position that is not active: the domain is the one that the representation supplier gives to this class;
 * `filled_iff`: a form can be filled exactly when each of its leaf classes has a code. `no_filler`: without the filler of one position, the representation does not cover the instance; this is a limit of the representation, and no condition on a type parameter;

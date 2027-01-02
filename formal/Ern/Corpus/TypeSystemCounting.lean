@@ -3,7 +3,7 @@ import Ern.Corpus.TypeSystemPlans
 /-!
 # Type system corpus: the verdict of `counting` (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-050. An independent end and the four local operations of TS-052. The plan is accepted under both flavors, and runs to its normal end. This is a test module: no model module imports it.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-050. An independent end and the four local operations of TS-052. The plan is accepted under both flavors, and runs to its normal end. This is a test module: no model module imports it.
 -/
 
 namespace Ern.Corpus.TypeSystem

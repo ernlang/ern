@@ -5,7 +5,7 @@ import Ern.TypeSystem.Uses
 /-!
 # Type system corpus: the reborrow of a stored access, and the guard (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-039 and TS-041, on both machines.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-039 and TS-041, on both machines.
 
 * `reborrowed`: `let n = e.name`, by an O1 from the stored access and an O8 into the place of `n`: the field keeps its own access, and the end of the new one before the origin lets `e` end;
 * `origin_first`, `whole_first`: with the descendant alive, the O3 of the origin fails at S1 §62.3, and the O12 of `e` at S1 §69.2;

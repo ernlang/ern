@@ -6,7 +6,7 @@ import Ern.Corpus.TypeSystemLending
 /-!
 # Type system corpus: the two instances of the contract laws (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-031 and TS-050 to TS-056. One contract for each flavor, `stage.Θ m`, and the four designated plans of `Ern.Corpus.TypeSystemPlans`.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-031 and TS-050 to TS-056. One contract for each flavor, `stage.Θ m`, and the four designated plans of `Ern.Corpus.TypeSystemPlans`.
 
 * `inserted_entries`, `inserted_default`: an end that the designation inserts has no position in the source, and the default entries (TS-051);
 * `inherited_laws`: **the six inherited laws on the inherited flavor** (TS-051 to TS-054), jointly, for the four designated plans;

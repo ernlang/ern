@@ -4,7 +4,7 @@ import Ern.TypeSystem.Types
 /-!
 # The published residual permission and the end class of a stored pointer (TS-036, TS-037, TS-041)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-036, TS-037 (first paragraph) and TS-041; S3 B3.5.1.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-036, TS-037 (first paragraph) and TS-041; S3 B3.5.1.
 
 * `Scope.Blocks`: a protocol or an invariant covers a pointer leaf: a designated path, its subparts and each pointer traversed to reach it; the whole value; or an unknown part, which is no permission;
 * `Component`: a declared component of a type, by its rank among the declared ones;

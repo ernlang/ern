@@ -3,7 +3,7 @@ import Ern.Corpus.TypeSystemFidelity
 /-!
 # Type system corpus: three false declarations (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-033, TS-036, TS-037 and TS-055. The computed verdict trusts the declarations of TS-055, so it accepts each plan below; the guarantee refuses the false declaration, and a twin that reaches the same check has it.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-033, TS-036, TS-037 and TS-055. The computed verdict trusts the declarations of TS-055, so it accepts each plan below; the guarantee refuses the false declaration, and a twin that reaches the same check has it.
 
 * a discharge (`sealed_trusted`, `sealed_refused`, `sealed_twin`): the same write of the neutral code in two phases. The protocol of the first one declares this operation as its discharge, and that of the second one does not;
 * a residual (`probe_trusted`, `probe_refused`, `probe_twin`): `Probe { target, locked }` with the invariant `self.target.x >= 0.0`, which goes through the pointer, and the same type with an invariant confined to `locked`;

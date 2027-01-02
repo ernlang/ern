@@ -5,7 +5,7 @@ import Ern.TypeSystem.Uses
 /-!
 # Type system corpus: the end class of a stored access (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-036 to TS-038 and TS-041.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-036 to TS-038 and TS-041.
 
 * `class_of_field`: the class of a pointer field of a structure, from the contract of this structure;
 * `selection_class`, `tool_class`, `tagged_class`, `probe_class`: the cases of TS-036. The class of `Tagged[B]` is stated for every `B`, so for a file;

@@ -3,7 +3,7 @@ import Ern.ControlFlow.Residue
 /-!
 # The kinds of writes (TS-029)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-029; S3 B3.3.2–3. The content of a leaf does not say which resource it bears: the contracts of the types give it, by `ρ`, for every leaf of a state. So a write is classified on all the leaves, and not on those that it touches: a write of a discriminant can lose a payload.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-029; S3 B3.3.2–3. The content of a leaf does not say which resource it bears: the contracts of the types give it, by `ρ`, for every leaf of a state. So a write is classified on all the leaves, and not on those that it touches: a write of a discriminant can lose a payload.
 
 * `WriteKind`, `writeKind`: the kind of a write, from the state before it and the one that it would give: it takes a resource away from a leaf, or it preserves the resources of an initialized destination, or it establishes a content;
 * `kept_resources`: a write of the two last kinds loses no resource; `overwrites`: overwriting a resource by another content is of the first kind, whatever the legality of the O10 is;

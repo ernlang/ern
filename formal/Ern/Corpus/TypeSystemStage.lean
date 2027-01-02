@@ -5,7 +5,7 @@ import Ern.Corpus.TypeSystemContracts
 /-!
 # Type system corpus: accepted plans under the typed contracts (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-050 and TS-051. A harness for the plans of the two flavors.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-050 and TS-051. A harness for the plans of the two flavors.
 
 * `Stage`: the frame of an entry, whose kinds are the leaf types (TS-050, "a type `ty(l)` for each leaf index"), and its end declarations; the provider is the place 0, and the owner slot of the units the place 1;
 * `Stage.decls`, `Stage.rules`: the declarations and the base rules of a plan: the data by type of the flavor, and for each position those of its head;

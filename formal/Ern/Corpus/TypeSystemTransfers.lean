@@ -6,7 +6,7 @@ import Ern.TypeSystem.Writes
 /-!
 # Type system corpus: the transfers, the writes and the replacement (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-011 and TS-027 to TS-029.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-011 and TS-027 to TS-029.
 
 * `carried`: the O4 of a value with a stored derivative and a second field: the derivative, its code and its anchor follow;
 * `hole_refused`, `full_refused`, `observed_refused`, `shape_refused`, `pin_refused`: one cause of refusal is changed at a time, with the first condition that fails, and the twins;

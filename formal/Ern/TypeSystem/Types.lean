@@ -4,7 +4,7 @@ import Ern.TypeSystem.Domains
 /-!
 # Types, declarations and identity (TS-002, TS-005, TS-006)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-002, TS-004 (type parameters), TS-005 and TS-006.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-002, TS-004 (type parameters), TS-005 and TS-006.
 
 * `Ty`, `Args`, `Const`: type occurrences, with the parameters of the declaration in which they stand;
 * `Decl`, `Body`: a resolved declaration. Its position in the list is its identity (TS-002), and no name is compared;

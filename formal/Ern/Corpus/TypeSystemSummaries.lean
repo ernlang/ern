@@ -5,7 +5,7 @@ import Ern.TypeSystem.Possession
 /-!
 # Type system corpus: the published properties (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-018 to TS-023 and TS-025. The edges `edges` are one choice for the transfer and the sharing, whose rules belong to the concurrent part (TS-020): they only have to satisfy the laws that TS-018 and TS-019 fix (`edges_lawful`).
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-018 to TS-023 and TS-025. The edges `edges` are one choice for the transfer and the sharing, whose rules belong to the concurrent part (TS-020): they only have to satisfy the laws that TS-018 and TS-019 fix (`edges_lawful`).
 
 * `nest_transfer`, `closed_cycle`: the summary of `Nest` is conditional on `X(T)`; two declarations that own each other without a producer have no duty (TS-021);
 * `buffer_copy`: `Buf[f32, 8]`, `Buf[File, 0]` and a directly resolved `[0]File` (TS-022); `counter_copy`: `Counter` with a cell and with a number (TS-018); `exact_duty`: a possible duty is no actual one (TS-019);

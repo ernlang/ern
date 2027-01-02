@@ -3,7 +3,7 @@ import Ern.TypeSystem.Types
 /-!
 # Intrinsic values (TS-004, TS-006, TS-009, TS-023)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-004, TS-006, TS-009 and TS-023.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-004, TS-006, TS-009 and TS-023.
 
 * `Val`: finite values, as semantic contents (S1 §8): no place, no authority and no identity is in them;
 * `HasVal`: the intrinsic domain of a type. A product gives each ordered component, a sum selects one declared alternative with its ordered payload, and a declared invariant is asked beside the domain, which it does not enlarge. The content of an owner is a value of its own, so a complete value under strict

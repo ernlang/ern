@@ -5,7 +5,7 @@ import Ern.ControlFlow.Structured
 /-!
 # The units of the storage (TS-014)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-014, with TS-007; `specs/ERN_Control_Flow_Specification_v0.1.md` B2.1.3–5, B2.2.1 and B2.8.1.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-014, with TS-007; `specs/ERN_Control_Flow_Specification_v0.1.md` B2.1.3–5, B2.2.1 and B2.8.1.
 
 * `LaidOut`: the unit of a `Layout` has the shape of a form, and its `parts` are the positions of the paths that its names designate;
 * `LaidOut.valid`, `LaidOut.apart`: each name has one valid position, and two names of distinct paths have distinct ones: two bindings cannot be aliases by construction;

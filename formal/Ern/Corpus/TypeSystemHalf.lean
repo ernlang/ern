@@ -3,7 +3,7 @@ import Ern.Corpus.TypeSystemInstances
 /-!
 # Type system corpus: `half` under the two flavors (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-031 and TS-056. `fn half(dt: f32) -> f32 { let h = dt * 0.5; return h; }`, with an admitted computation, `h` materialized in a unit of its own, a copy of `h` for the result, and `h` still present at its end, the O13 of the unit.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-031 and TS-056. `fn half(dt: f32) -> f32 { let h = dt * 0.5; return h; }`, with an admitted computation, `h` materialized in a unit of its own, a copy of `h` for the result, and `h` still present at its end, the O13 of the unit.
 
 * `computed known`: the computation from an unknown operand, or the constant 2;
 * `precise_half`: **the mixed flavor accepts both**: the calculation passes the duty test as a known constant does (TS-031);

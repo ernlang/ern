@@ -3,7 +3,7 @@ import Ern.TypeSystem.Layout
 /-!
 # The separation before a split (TS-042, TS-043)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-011, TS-042 and TS-043; S1 §61, §23 and §80.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-011, TS-042 and TS-043; S1 §61, §23 and §80.
 
 * `verdict`: the defined checks on the evaluated indices, in the order of TS-042: the bounds of each one, then the separation of the leaves that the elements cover. An element can cover several leaves, one for each column of a realization by columns; and two distinct indices can cover one leaf;
 * `checked_split`: **if the checks pass, the O2 is legal** where the source is exercised and modifies each of these leaves. The conclusion is on the leaves, and the indices are not in it;

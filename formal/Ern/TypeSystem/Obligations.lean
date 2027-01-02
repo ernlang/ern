@@ -1,8 +1,10 @@
 /-!
 # Obligations of the type system, block 1 (`formal/DESIGN.md`, "Type System", "Traceability and change control")
 
-Source: `specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, SHA-256 `c493dd4bac617b0b81643d3c51ada187163ee2962913207ee413797ba6cde567`, a working candidate that is neither validated nor frozen.
+Source: `specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, SHA-256 `0a24384975aefbd3bce5f59e4a069b7f56d5fed9a65c842070bc33ff3f4e901f`, a working candidate that is neither validated nor frozen.
 Its 57 clauses are designated as stabilized for this work. Base revision of the repository: `9a063c99ea3f7ae711a563c9a4aa53f9beccbf32`. A digest is that of the bytes of the clause in this file, from its title to the next one.
+
+History of the source: `ERN_Type_System_Block_1_Candidate_v0.1.1.md`, introduced by `c4513a74838114be26c9fb823c1ca6a6a88d1583`, SHA-256 `c493dd4bac617b0b81643d3c51ada187163ee2962913207ee413797ba6cde567`; the present version, which changes one sentence of TS-051.
 
 One entry for each clause. Each conclusion has its domain and its premises, and two separate statuses:
 
@@ -478,10 +480,11 @@ Digest `9b1ab1ca28831c04d32a66d1c205b31a5d9ae17471f6cfa972d28c0ba563b076`.
 
 ### TS-051 · Rules.Declares on the designated plan
 
-Digest `868d06a990a0d10efcdeaf7114eea42a234de03cd31b97ca4c734db146498f0e`.
+Digest `bac2e021ef4e8033922595f8cb7f8318cf7c9b26fc2cf0c45fbe7f9d5346bf48`.
 
 * **`(G₀.on Γ d).Declares Θ d`**, with every field. Domain: on the instance, both flavors, the four designated plans, two of them with an inserted end. Premises: none beside the local operations of the plan. Representation: **stated** (`ControlFlow.Rules.Declares`, `ControlFlow.Rules.on`). Proof: on the instance: `C.declares_of`, in `C.inherited_laws` and `C.mixed_laws`.
 * **The positions**: a kept position has the entries of the base plan, an inserted one the defaults. Proof: general: `ControlFlow.Rules.on_kept`, `C.inserted_entries`; test: `C.inserted_default`.
+* **The route of a kept position is that of `Γ`, and every other entry that of `G₀`.** This is the sentence that the present version corrects. `ControlFlow.Rules.on` takes `route` from `Γ.route` and the other entries from `G₀`, and `ControlFlow.Rules.on_kept` says both: no definition and no proof changes for it.
 * **Neighbors that violate it.** Proof: `C.declares_neighbors`, `C.untagged_breaks`.
 * Rest: none in this block.
 

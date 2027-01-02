@@ -6,7 +6,7 @@ import Ern.TypeSystem.Laws
 /-!
 # Type system corpus: two contracts with several leaf types (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-031 and TS-050 to TS-056. One family of contracts, `Θt`, with two flavors that are kept distinct (TS-056):
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-031 and TS-050 to TS-056. One family of contracts, `Θt`, with two flavors that are kept distinct (TS-056):
 
 * the **inherited** one (`false`): the code 99, outside of the ordinary and passive codes, is due on every leaf type, invalid combinations included, and every type may owe. It satisfies the inherited condition `ByContents`;
 * the **mixed** one (`true`): the code 1 is due at the phase types and neutral at the others, so a scalar 1 owes nothing. It satisfies the typed condition of TS-056, and not `ByContents`.

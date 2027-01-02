@@ -5,7 +5,7 @@ import Ern.TypeSystem.Units
 /-!
 # Type system corpus: the units of the storage and the partial ends (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-014 to TS-016 and TS-032, on both machines.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-014 to TS-016 and TS-032, on both machines.
 
 * `numbered`: the unit of TS-014, with the parts `x`, `x.a`, `x.z` and `y` at the positions 1 to 4;
 * `duty_stays`, `duty_settled`: `x.a` is moved, and the duty of `x.z` stays at its place. The owner of the storage is `Uninit` and its other part is `Moved`; the O13 fails until the duty is discharged (TS-015, TS-032);

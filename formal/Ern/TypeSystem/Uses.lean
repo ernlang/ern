@@ -4,7 +4,7 @@ import Ern.TypeSystem.Laws
 /-!
 # The uses of a whole value (TS-035, TS-038)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-035 and TS-038; S3 B3.5.2; S1 §62, §63 and §65.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-035 and TS-038; S3 B3.5.2; S1 §62, §63 and §65.
 
 * `Whole`: the value at a place is complete for a use of the whole: its leaves are `Init`, and each leaf that the active alternative and phase require to carry an access has an active one. The contract of an O4 reads only the first part, and the inherited interface is not changed: this is the demand that the type system adds;
 * `installed`: what an O8 establishes: the access is stored, with its representation, in this leaf and nowhere else;

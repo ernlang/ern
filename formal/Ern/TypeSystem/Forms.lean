@@ -4,7 +4,7 @@ import Ern.TypeSystem.Values
 /-!
 # The form of a type (TS-007, TS-009, TS-031)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-005, TS-007, TS-009 and TS-031.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-005, TS-007, TS-009 and TS-031.
 
 * `FormOf`: the form of a resolved type, by the expansion of the components that it contains in place. The expansion must be finite: a derivation is. A pointer, a shared cell and the owner of a separate storage are one leaf in place and stop it;
 * the positions of a sum are fixed by its resolved form, arguments included, and not by a tag (TS-009): its discriminant, then the payload of each alternative that has a value. The payload of an alternative is left out only if one of its types has no value;

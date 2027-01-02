@@ -3,7 +3,7 @@ import Ern.TypeSystem.Types
 /-!
 # The published summaries (TS-017 to TS-022, TS-025)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-017 to TS-022 and TS-025. One summary for each parametric declaration, on a finite vocabulary: the pairs of a property and a formal parameter, and one atom that no argument satisfies.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-017 to TS-022 and TS-025. One summary for each parametric declaration, on a finite vocabulary: the pairs of a property and a formal parameter, and one atom that no argument satisfies.
 
 * `Property`, `Need`: the four universal guarantees and the possible duty; what one of them asks of a parameter, or `bad`. For a guarantee, `bad` is the impossible requirement; for the duty, it is an own producer;
 * `Edges`: what an access, a shared cell and an owner ask of their target. Their contents for the transfer and the sharing belong to the concurrent part (TS-020), so they are a parameter, with the laws that TS-018 and TS-019 fix (`Edges.Lawful`);

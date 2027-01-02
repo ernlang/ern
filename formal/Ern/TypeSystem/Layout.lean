@@ -4,7 +4,7 @@ import Ern.TypeSystem.Types
 /-!
 # Ordered forms and their positions (TS-007, TS-014)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-007 and TS-014 (second paragraph).
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-007 and TS-014 (second paragraph).
 
 * `Form`: the finite ordered tree of the in-place parts of a resolved form, with the class of each leaf. It holds no offset, no padding and no physical order;
 * `Form.shape`: the inherited `UnitShape` of a form: each node comes before its parts, which keep their order;

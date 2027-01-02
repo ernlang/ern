@@ -3,7 +3,7 @@ import Ern.MemoryModel.Access.Lemmas
 /-!
 # The induction on the possessions (TS-020, TS-023)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-020 and TS-023; S1 §38 (the state is finite), §40 and §49.2–3 (the ownership chains).
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-020 and TS-023; S1 §38 (the state is finite), §40 and §49.2–3 (the ownership chains).
 
 * `Owns s q r`: a part of the value at `q` owns the storage `r` directly (S1 §40);
 * `Depth`: the length of the chain of owners of a place, up to a frame. Each usable place has one, it is below the number of the places (`depth_lt`), and a storage is strictly deeper than the value that owns it;

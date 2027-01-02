@@ -3,7 +3,7 @@ import Ern.TypeSystem.Summaries
 /-!
 # The finite calculation of the summaries (TS-021)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-021.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-021.
 
 * `atomsOf`, `table`: the finite vocabulary of the declarations: for each declaration and each property, `bad` and the pairs of a property and a formal parameter;
 * `asksB`, `needsB`: the local rules on a set of entries, decided;

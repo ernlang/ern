@@ -3,7 +3,7 @@ import Ern.Corpus.TypeSystemScenes
 /-!
 # Type system corpus: the bindings, and the overlap at a call (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-024 and TS-026, on both machines; the sites are those of S3 B4.4.1–4, with resolved modes.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-024 and TS-026, on both machines; the sites are those of S3 B4.4.1–4, with resolved modes.
 
 * `modify_binding`, `observe_binding`: a binding to an access gives what this access permits, and a new access of a stronger mode is refused;
 * `consumed`: a place that is consumed by an O4 cannot be read, and the destination can; an observation is not enough to consume;

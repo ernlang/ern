@@ -1,6 +1,6 @@
 # ERN Type System · Block 1 · Types, values and operations on places
 
-**Working candidate v0.1.1 · 2 January 2027 · Awaiting owner validation.** This text is supplied for comparison. Only stabilized clauses expressly designated for authorized reference work may be used for encoding. Placement in `specs/` on the Specification 4 reference branch confers no validation, freeze or permission to merge.
+**Working candidate v0.1.2 · 2 January 2027 · Awaiting owner validation.** This text is supplied for comparison. Only stabilized clauses expressly designated for authorized reference work may be used for encoding. Placement in `specs/` on the Specification 4 reference branch confers no validation, freeze or permission to merge.
 
 The references in this text are to the ERN Language Charter v0, Memory Model v0.1 (S1), Concurrency Model v0.1 (S2) and Control Flow v0.1 (S3). Bare O-numbers denote S1 operations. C-numbers denote S2 rules or operations. B-numbers denote S3 clauses. TS-numbers identify clauses of this candidate. The examples use illustrative source notation. They specify judgments under the stated assumptions without prescribing a grammar.
 
@@ -395,7 +395,7 @@ These boundaries restrict the evidence that can be claimed, never the quantifier
 
 ### TS-051 · Rules.Declares on the designated plan
 
-Let `G = G₀.on Γ d`. Establish `(G₀.on Γ d).Declares Θ d`. For a position i of d that keeps the operation at position j of the base plan, every entry of G indexed by positions has at i the value of G₀ at j, and the route at i is that of Γ at j. An inserted end has no original position. Its entries are false domain, absent discharge, empty route and empty argument and result lists. Entries not indexed by positions are those of G₀. A position shift cannot confer permission. Include the operation clauses of TS-052 at the actual heads of d.
+Let `G = G₀.on Γ d`. Establish `(G₀.on Γ d).Declares Θ d`. For a position i of d that keeps the operation at position j of the base plan, every entry of G indexed by positions, except its route, has at i the value of G₀ at j, and its route at i is that of Γ at j. An inserted end has no original position. Its entries are false domain, absent discharge, empty route and empty argument and result lists. Entries not indexed by positions are those of G₀. A position shift cannot confer permission. Include the operation clauses of TS-052 at the actual heads of d.
 
 Leaf and place indices, type and content codes, contexts and authority identities in the following formulas range over natural numbers. A content list ls is any finite list of pairs of an index and an optional content code. A point pt is a context and shared pre-state. Boundaries k are value end, free, frame exit or release, with the corresponding argument where applicable. A place part records its place q and list ls. An authority part records a. In the table interpret semantic fields in Θ and checker fields in G. Each row is universally closed over all its free arguments with these contracts fixed.
 

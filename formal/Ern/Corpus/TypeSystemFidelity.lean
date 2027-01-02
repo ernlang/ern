@@ -3,7 +3,7 @@ import Ern.Corpus.TypeSystemInstances
 /-!
 # Type system corpus: the three guarantees on the instances (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-033, TS-036 to TS-038 and TS-055, on the contracts and the plans of `Ern.Corpus.TypeSystemInstances`, for both flavors.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-033, TS-036 to TS-038 and TS-055, on the contracts and the plans of `Ern.Corpus.TypeSystemInstances`, for both flavors.
 
 * `published`: what the types of the frame publish: `Selection { target, locked }` at 4 has no own protocol and no invariant, so the residual of its pointer 5 is derived; `View { at }` at 7, with its pointer 8, has an invariant on its pointer, which opposes the residual, and is declared independently endable as a whole; the boolean 6 has an invariant that stays required at both ends;
 * `faithful`: **the guarantees `settles`, `residual` and `valued` together**, for each of the four designated plans, each context, each represented state and each successful realization. A represented state has the content invariant and the ownership of the frame: nothing more is assumed;

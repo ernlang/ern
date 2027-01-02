@@ -4,7 +4,7 @@ import Ern.TypeSystem.Arena
 /-!
 # Type system corpus: an arena of fresh typed storage (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-044 to TS-049, on both machines. The storage is the pair 3 over the leaves 4 and 5; its value is the place 6, which holds `internal`; the blocks go to the places 7 to 9, and 10 is an ordinary place. These are executions of the machine, and no verdict of acceptance: the computed judgment covers neither the reads of stored accesses nor the administrations.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-044 to TS-049, on both machines. The storage is the pair 3 over the leaves 4 and 5; its value is the place 6, which holds `internal`; the blocks go to the places 7 to 9, and 10 is an ordinary place. These are executions of the machine, and no verdict of acceptance: the computed judgment covers neither the reads of stored accesses nor the administrations.
 
 * `prepared`: the O12 of the whole pair through `internal`, before the O17, from a storage that the caller has written: the old values are lost, the invariant `Fresh` holds, and nothing has been issued;
 * `reissued`, `reissued_read`, `other_read`: the same O12 after both restitutions and before the O19: the reissued leaf cannot be read before a new O10, and then gives the new value;

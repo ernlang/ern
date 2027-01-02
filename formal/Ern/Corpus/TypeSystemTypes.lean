@@ -5,7 +5,7 @@ import Ern.TypeSystem.Variants
 /-!
 # Type system corpus: types, forms and sums (test module)
 
-Witnesses for `specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-002 to TS-010 and TS-013. The names are those of the clauses; the declarations are illustrative.
+Witnesses for `specs/ERN_Type_System_Block_1_Candidate_v0.1.2.md`, TS-002 to TS-010 and TS-013. The names are those of the clauses; the declarations are illustrative.
 
 * identity: `Meters` as a synonym and as a structure, two structures with one shape, two lengths, `*T` and `*mut T`, and a cycle of synonyms (`meters_alias`, `meters_struct`, `lengths_apart`, `modes_apart`, `cycle_none`);
 * forms: `Node` and a direct recursion, `?f32` and `?never`, the positions of the unit of TS-014 (`node_form`, `bad_formless`, `option_forms`, `unit_positions`, `consumed_z`);
