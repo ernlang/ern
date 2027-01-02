@@ -3,7 +3,7 @@ import Ern.Corpus.TypeSystemPlans
 /-!
 # Type system corpus: the verdict of `lending` (test module)
 
-`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-050. A passive residual and a resource with two phases. The plan is accepted under both flavors, and runs to its normal end. This is a test module: no model module imports it.
+`specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-050. A passive residual, and the exercise that its origin recovers. The plan is accepted under both flavors, and runs to its normal end. This is a test module: no model module imports it.
 -/
 
 namespace Ern.Corpus.TypeSystem

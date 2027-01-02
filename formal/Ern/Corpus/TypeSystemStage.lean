@@ -440,7 +440,53 @@ theorem reaches (n : Nat) {φ : Config (Ctl (E.Θ m) Empty) → Prop} [Decidable
   | none => rw [hc] at hp; cases hp
   | some σ => rw [hc] at hp; exact ⟨σ, performed h hv ⟨_, .nil _⟩ hc, of_decide_eq_true hp⟩
 
+/-- A request of a reached configuration succeeds, for an admissible observation, if it is enabled. -/
+theorem Reached.succ {σ : Config (Ctl (E.Θ m) Empty)} (hr : Reached d σ) {q : Ctl (E.Θ m) Empty} {r : Demand (E.Θ m)} (hq : σ.Q 0 = some q) (hq' : request (prog d) q = some (.core r)) {o : Obs} (ho : Observes r σ.st o) (he : Enabled r σ.st) :
+    Succ 0 r σ.st o (result σ.st.S r o) (effect 0 r o σ.st) := by
+  obtain ⟨hl, hf⟩ := Reached.legal h hv hr hq hq'
+  have ho := observes_adm ho
+  exact ⟨ho.1, hl.2, ((kout_agrees ho.1 he).1 hl.1 hf _).2 rfl, rfl, rfl, rfl⟩
+
 end
+
+/-- The content invariant holds in each reached configuration (S3 B3.9.1). -/
+theorem Reached.content {d : E.Body m} {σ : Config (Ctl (E.Θ m) Empty)} (hr : Reached d σ) : ContentInv (E.Θ m) σ.st :=
+  hr.elim fun _ hr => (contentInv_run disjoint_sound Ext.empty_keepsContent hr (init_contentInv (init d)).1).2 σ (.inl rfl)
+
+/-- The three requests that the declarations of TS-055 are about, in a decidable form. -/
+inductive Ask where
+  | write (a p : Nat) (vs : List Nat)
+  | release (a : Nat)
+  | endV (p : Nat)
+deriving DecidableEq, Repr
+
+def Ask.demand : Ask → Demand (E.Θ m)
+  | .write a p vs => .write a p vs
+  | .release a => .release a
+  | .endV p => .endV p
+
+/-- The pending request of the context 0. -/
+def asked (d : E.Body m) (σ : Config (Ctl (E.Θ m) Empty)) : Option Ask := match (σ.Q 0).bind (request (prog d)) with
+  | some (.core (.write a p vs)) => some (.write a p vs)
+  | some (.core (.release a)) => some (.release a)
+  | some (.core (.endV p)) => some (.endV p)
+  | _ => none
+
+/-- **A request of an accepted program, at the configuration that `n` transitions reach, with its success**: `φ` holds of the state before it, and `ψ` of the state after it. -/
+theorem performs (h : E.Sane) {b d : E.Body m} {s : Head (E.Θ m) Empty → Bool} (hv : Verdict b d s) (n : Nat) (k : Ask) {φ ψ : Shared → Prop} [DecidablePred φ] [DecidablePred ψ]
+    (hp : (perform d n (prog d).init).any (fun σ => decide (asked d σ = some k ∧ φ σ.st ∧ ψ (effect 0 (k.demand : Demand (E.Θ m)) .none σ.st))) = true) :
+    ∃ st st' w, Succ 0 (k.demand : Demand (E.Θ m)) st .none w st' ∧ ContentInv (E.Θ m) st ∧ φ st ∧ ψ st' := by
+  obtain ⟨σ, hr, hk, h₁, h₂⟩ := reaches h hv n hp
+  have key : ∃ q, σ.Q 0 = some q ∧ request (prog d) q = some (.core (k.demand : Demand (E.Θ m))) := by
+    unfold asked at hk
+    cases hq : σ.Q 0 with
+    | none => rw [hq] at hk; cases hk
+    | some q =>
+      rw [hq, Option.bind_some] at hk
+      refine ⟨q, rfl, ?_⟩
+      split at hk <;> cases hk <;> assumption
+  obtain ⟨q, hq, hq'⟩ := key
+  exact ⟨σ.st, _, _, Reached.succ h hv hr hq hq' (by cases k <;> rfl) (by cases k <;> trivial), hr.content, h₁, h₂⟩
 
 end Stage
 

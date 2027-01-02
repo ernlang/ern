@@ -582,6 +582,10 @@ import Ern.Corpus.Stability
 import Ern.Corpus.TypeSystemChoosing
 import Ern.Corpus.TypeSystemContracts
 import Ern.Corpus.TypeSystemCounting
+import Ern.Corpus.TypeSystemFalse
+import Ern.Corpus.TypeSystemFidelity
+import Ern.Corpus.TypeSystemHalf
+import Ern.Corpus.TypeSystemHanding
 import Ern.Corpus.TypeSystemInstances
 import Ern.Corpus.TypeSystemLending
 import Ern.Corpus.TypeSystemPlans
