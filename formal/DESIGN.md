@@ -458,6 +458,62 @@ The control flow milestone is complete when:
 A rule that cannot be formalized or proven as written stops the work and is
 reported (Goal). It is never worked around.
 
+## Type System
+
+### Working source and scope
+
+Use one progressive reference for Specification 4. Keep the existing construction order and the requirements of the control flow milestone in force for their respective domains.
+
+Use the stabilized English candidate in `specs/` on the designated Specification 4 reference branch and the exact specifications it cites. The candidate header must identify the working version, its restricted use as the source for authorized reference work, and its status as a candidate awaiting owner validation. Placement in `specs/` on that branch does not confer validation, freeze or permission to merge. Record the source commit, clause digests and clauses stabilized for the assigned work. A brief identifies clauses and targets. It cannot supply missing semantics. Report a discrepancy with the source before encoding the affected rule. Keep the candidate off `main` until owner validation. Validation, freeze and merge remain separate owner decisions.
+
+Only work within the authorized block and brief. Before stabilization, a separately authorized probe may exercise a precise question against existing definitions. Record the source version, question, inputs, command and result. Keep probes separate from reference proofs. They introduce no replacement semantics or exploratory development line.
+
+### Semantic style
+
+Represent resolved declarations, their properties and the typing judgment independently of concrete syntax and physical layout. Use a relation for typing. If a checking procedure is provided, state and prove its connection to the relation for the claimed domain. Separate soundness from any completeness or decision claim. Keep a failure of the proof procedure distinct from a language verdict.
+
+Preserve the abstract and concrete memory models, their refinement, the operations of the concurrent model, the event graph and the control flow reference. Identify each interface used, the data it receives, the laws required of those data and the checks that remain at each use. Prove satisfaction from independently justified definitions and supplier contracts. Keep the quantifiers and exclusions of each inherited result. An inherited assumption cannot authorize a program.
+
+For each required extension of a layout or representation interface, identify the missing guarantee, its source clause and receiver. Give a proved instance and show how the extension relates to the old projection wherever it is used. Record target-wide realizability under Specifications 8 and 11 for their parts. Keep the correctness of a future compiler separate from the correctness of the reference.
+
+### Targets and proof domains
+
+Before attempting a proof, fix the exact conclusion, domain, quantifiers, independent premises, exclusions, dependencies and non-vacuity witnesses. Identify the suppliers and the representation for which the result is claimed. Exhibit compatible instances of the premises together. Where a claim concerns a program, exhibit a program that reaches the relevant operation under those premises. For a law on arbitrary arguments, supply arguments in that domain. Do not silently restrict the law to reachable arguments.
+
+For the first block, record each inherited satisfaction target separately. For a base plan, declarations `Γ`, base rules `G` and designated plan `d`, the declaration target is `(G.on Γ d).Declares Θ d`. Account for the correspondence of positions, including inserted ends. Keep the original quantifiers of `Contracts.ty_law`, `EvenEnds`, `ByContents`, `ReservationsEnd` and `ObsInhabited` for each machine in scope. Identify the uses of each field and the additional representation and use-site obligations. Report any mismatch before claiming the affected result.
+
+Require three additional declaration checks as proof targets. For every position whose reindexed `settles` entry is `some true`, justify the resource contract's `Θ.Discharges` on every represented successful operation for each outstanding responsibility whose overwrite relies on that declaration. Relate the claim to the actual operation, its pre-state, post-state and carrier. Establish the additional conditions of `Rec.Discharges` wherever that result is used. For each positive `Decls.residual` entry, prove that the resolved holder path has the published residual permission in its enclosing contracts. Establish the required representation and post-release properties at the corresponding uses. For each positive `Decls.valued` entry, prove that the enclosing type contract declares this place independently endable, that its end kills no owned storage and abandons no obligation, and that it preserves every declared invariant still required. No flag is its own justification.
+
+Cite the applicable Specification 4 clauses and the declarations used in the control flow reference. Record the scope for leaf indices, providers, stored designations and the chosen judgment. Keep examples of individual operation traces separate from accepted programs. Fix later blocks’ targets under their own authorized briefs.
+
+Do not assume the judgment to be established, the legality of all uses to be checked, a favorable execution, or a supplier guarantee whose derivation is itself the target. No execution generator may discard cases by the conclusion being proved. Record the precise dependency when a composition uses a conditional result. Keep an extension of the model distinct from a change of language semantics.
+
+### Traceability and change control
+
+Keep the English specification self-contained. Record evidence in `formal/Ern/TypeSystem/Obligations.lean`, in the build. Keep the single English EX register in `docs/` separate from the proof record. Preserve historical identifiers, owners, contributions and domains. Verify the source of the register before any authorized migration. A historical snapshot alone cannot establish current status.
+
+For each conclusion and receiver, record the source and clause digest, representation, definitions, target, fragment, assumptions, dependencies, witnesses, result and remaining work. Use the milestone 4 representation labels only for representation. Track proof results independently as general proof, conditional proof on a stated fragment, counterexample, test or open work. Name the missing object for an unrepresented part. Record its owner even when it remains internal. No evidence record may add a permission or remove a requirement.
+
+Preserve the exact bytes used for each encoded clause. Assemble from those bytes. Account for every difference, including editorial changes, moves, headings and cross-references. Review the encoding of every changed clause again. Re-encode affected content or give an explicit correspondence argument for an unchanged model. Mark dependent results for review, including indirect consumers of assumptions, interfaces and domain changes. Retain the former expected results and replay affected witnesses.
+
+If the source is ambiguous, contradictory or silent on a required verdict, cite the passage and a discriminating case and suspend that point. If a proof is stuck, preserve its statement and dependencies and report the exact goal. Distinguish a counterexample from an unfinished proof. Obtain the required decision before changing the source, target or representation in a way that changes behavior or acceptance.
+
+### Revision of an inherited premise
+
+A mismatch between an inherited proof premise and an independently required result must be recorded before any proposed revision. State the old and proposed formulas with their original domains and quantifiers, give a discriminating example and establish the implication directions or their failure. Identify every direct consumer and the dependent results. Obtain a specific mandate before changing or replacing a declaration. Prefer a separate result over the required interface when it leaves the inherited reference intact. No change to a frozen specification or an existing theorem follows from this procedure.
+
+Under an authorized revision, reconstruct each affected argument with the original conclusion, domain and independent assumptions other than the identified premise change. Establish every new intermediate fact from the available hypotheses. Check the original witnesses and the distinguishing cases. Retain the former results with their scopes. Report separately the satisfaction of the original premise and that of any proposed replacement. Never use a weaker premise as evidence that the stronger one was met. Never change a statement or dependency to clear a failing proof.
+
+### Validation and completion
+
+For each rejection, exhibit the successful prefix, the first discriminating check and a positive counterpart reaching the same check. A test of a proof condition needs a valid counterpart at that level. Record separately the source judgment, execution, contract law, representation and realization results that actually apply. Test runs, finite bounds and exhaustion of interpreter fuel do not establish an unbounded claim.
+
+For every authorized implementation increment, include all Lean files under `formal/` in the build target. From `formal/` run `lake build` and the forbidden-declarations check in `AGENTS.md`. Require a successful build and no output from the check. For every completed theorem inspect `#print axioms` and allow only `propext`, `Classical.choice` and `Quot.sound`. Retain the commands, toolchain, revision, assumptions, results and limits.
+
+Review each delivered block and every pull request independently in read-only mode. Compare the full diff and the announced scope against the source. List each applicable rule lacking a definition or theorem. Require the targets on their declared domains, non-vacuity, discriminating cases and explicit assignment of all remaining obligations. A missing proof within a claimed result prevents completion of that result.
+
+For the complete candidate, reconcile the validated English bytes with the reference and the synchronized French reading version. Rebuild affected modules and perform a clean build and full checks. In a fresh independent review, reconstruct the obligations from the validated English text and repository before reading proof statuses or prior review conclusions. Check both directions of correspondence for the entire specification. Report unresolved findings and scoped limits to the owner before any freeze or merge.
+
 ## Representation
 
 - **Abstract syntax** is built incrementally: only the constructs required by the rules being formalized. No concrete syntax.
