@@ -267,7 +267,7 @@ theorem mixed_instance : (EvenEnds (stage.Θ true) ∧ ByTypedContents (stage.Θ
 
 /-! ## The guarantees are about executions (TS-050) -/
 
-/-- **Every configuration that an accepted program of the four plans reaches is represented** (TS-033): at its position, with the bindings of the names there; and so is each state where an O3 or an O12 is asked. The states of the guarantees are not fewer than the reached ones. -/
+/-- **Every configuration that an accepted program of the four plans reaches in the code of the plan is represented** (TS-033): at its position, with the bindings of the names there; and so is each state where an O3 or an O12 is asked. The states of the guarantees are not fewer than the reached ones. -/
 theorem stage_covered {b d : stage.Body m} (hb : (b, d) ∈ [(lending m, lent m), (handing m, handed m), (counting m, counted m), (choosing m, chosen m)]) {σ : Config (Ctl (stage.Θ m) Empty)} (hr : Reached d σ) {q : Ctl (stage.Θ m) Empty} (hq : σ.Q 0 = some q) :
     (q.phase.User → ∀ n i, At d n q → n.cur = .run i → PointAt (Γs m b) ((Gs m b).on (Γs m b) d) d i q.env σ.st) ∧
       ∀ r, request (prog d) q = some (.core r) → ((∃ x, r = .release x) ∨ ∃ p, r = .endV p) → StateOf (Γs m b) ((Gs m b).on (Γs m b) d) d σ.st := by

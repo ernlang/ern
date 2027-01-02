@@ -7,7 +7,7 @@ import Ern.ControlFlow.Verdict
 
 * `StateOf`: a state that the plan represents, with some control;
 * `PointAt`: a state that the plan represents at its position `i`, **with the bindings of the names there**. A name of the frame has its own place, and another binding is no represented state;
-* `point_reached`, `state_reached`: **every configuration that the program of the plan reaches is among them**, from an accepted verdict. So the notion is not too narrow, and the guarantees are about each execution;
+* `point_reached`, `state_reached`: **every configuration that the program of the plan reaches in the code of the plan is among them**, from an accepted verdict. Before the plan there is the fixed prefix of the entry, and after it nothing is evaluated. So the notion is not too narrow, and the guarantees are about each execution;
 * `always_of`: a query that the computed solution guarantees at each node is true of each represented state.
 -/
 
@@ -130,7 +130,7 @@ theorem prefix_apart {q : Ctl Θ Empty} {m : Node} {i : Nat} (hm : At d m q) (hi
 variable (hv : judge Γ G n b = some (.ok [])) (hd : designate Γ n b = some (.ok d)) (hf : b.Formed [] false) (ht : b.Tidy R) (hp : b.peak ≤ cap) (hc : Contracted Γ G d R s env a v nm cap)
 include hv hd hf ht hp hc
 
-/-- **Every configuration that the program of an accepted plan reaches at the position `i` is represented there, with its bindings** (TS-033; S3 B3.6.5). -/
+/-- **Every configuration that the program of an accepted plan reaches at the position `i` is represented there, with its bindings** (TS-033; S3 B3.6.5). The control is in the user code: at the start and after its return, it evaluates no position. -/
 theorem point_reached {h : List (Config (Ctl Θ Empty) × Act Θ Empty)} {σ : Config (Ctl Θ Empty)} (hr : Run (Step (framed s env a R.prov v d) (.empty Θ) .typed) (.running (framed s env a R.prov v d).init) h (.running σ)) {q : Ctl Θ Empty} (hq : σ.Q 0 = some q) {m : Node} {i : Nat}
     (hu : q.phase.User) (hm : At d m q) (hi : m.cur = .run i) : PointAt Γ (G.on Γ d) d i q.env σ.st := by
   obtain ⟨hj, hb, h₀⟩ := hc.premises hv hd hf ht hp

@@ -288,8 +288,8 @@ def Inv.Justified (Γ : TypeCtx) (I : Invariants) (t : Ty) (J : Inv) : Prop := �
 
 /-! ## The published contracts of the carriers of a frame (TS-036, TS-037) -/
 
-/-- **What the contracts of the types publish for the frame of a plan**: the declarations, and the types of the carriers of the frame with their forms, in order. The frame that the plan declares is the sequence of the shapes of these forms, so the place of each part is determined. Nothing else is supplied: neither a role, nor a
-place, nor an invariant, nor a carrier of a protocol. -/
+/-- **What the contracts of the types publish for the frame of a plan**: the declarations, and the types of the carriers of the frame with their forms, in order. The frame that the plan declares is the sequence of the shapes of these forms, so the place of each part is determined. No role, no place, no invariant
+and no carrier of a protocol is supplied. `inv` has the intrinsic invariants of TS-006, which the forms read only to leave out a payload without value, and `kind` the number of each class of leaf in the frame. -/
 structure Published (Δ : Decls) where
   ctx : TypeCtx
   inv : Invariants
