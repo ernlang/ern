@@ -579,6 +579,7 @@ import Ern.Corpus.S1HCR
 import Ern.Corpus.S2HC
 import Ern.Corpus.S2HCE
 import Ern.Corpus.Stability
+import Ern.Corpus.TypeSystemArena
 import Ern.Corpus.TypeSystemBorrows
 import Ern.Corpus.TypeSystemCalls
 import Ern.Corpus.TypeSystemChoosing
@@ -632,6 +633,7 @@ import Ern.MemoryModel.Machine
 import Ern.MemoryModel.Refinement
 import Ern.MemoryModel.RefinementArena
 import Ern.MemoryModel.Stability
+import Ern.TypeSystem.Arena
 import Ern.TypeSystem.Calculation
 import Ern.TypeSystem.Domains
 import Ern.TypeSystem.Fidelity
