@@ -579,6 +579,13 @@ import Ern.Corpus.S1HCR
 import Ern.Corpus.S2HC
 import Ern.Corpus.S2HCE
 import Ern.Corpus.Stability
+import Ern.Corpus.TypeSystemChoosing
+import Ern.Corpus.TypeSystemContracts
+import Ern.Corpus.TypeSystemCounting
+import Ern.Corpus.TypeSystemInstances
+import Ern.Corpus.TypeSystemLending
+import Ern.Corpus.TypeSystemPlans
+import Ern.Corpus.TypeSystemStage
 import Ern.Corpus.TypeSystemTypes
 import Ern.Lib.DataStack
 import Ern.Lib.HandlePool
@@ -613,11 +620,13 @@ import Ern.MemoryModel.Refinement
 import Ern.MemoryModel.RefinementArena
 import Ern.MemoryModel.Stability
 import Ern.TypeSystem.Domains
+import Ern.TypeSystem.Fidelity
 import Ern.TypeSystem.Forms
 import Ern.TypeSystem.Laws
 import Ern.TypeSystem.Layout
 import Ern.TypeSystem.Obligations
 import Ern.TypeSystem.Operators
+import Ern.TypeSystem.Residual
 import Ern.TypeSystem.Types
 import Ern.TypeSystem.Values
 import Ern.TypeSystem.Variants
