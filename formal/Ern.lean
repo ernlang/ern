@@ -646,6 +646,7 @@ import Ern.TypeSystem.Operators
 import Ern.TypeSystem.Points
 import Ern.TypeSystem.Possession
 import Ern.TypeSystem.Residual
+import Ern.TypeSystem.Restitution
 import Ern.TypeSystem.Roles
 import Ern.TypeSystem.Separation
 import Ern.TypeSystem.Summaries
