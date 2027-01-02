@@ -579,6 +579,7 @@ import Ern.Corpus.S1HCR
 import Ern.Corpus.S2HC
 import Ern.Corpus.S2HCE
 import Ern.Corpus.Stability
+import Ern.Corpus.TypeSystemTypes
 import Ern.Lib.DataStack
 import Ern.Lib.HandlePool
 import Ern.MemoryModel.Access.Basic
@@ -611,5 +612,12 @@ import Ern.MemoryModel.Machine
 import Ern.MemoryModel.Refinement
 import Ern.MemoryModel.RefinementArena
 import Ern.MemoryModel.Stability
+import Ern.TypeSystem.Domains
+import Ern.TypeSystem.Forms
 import Ern.TypeSystem.Laws
+import Ern.TypeSystem.Layout
 import Ern.TypeSystem.Obligations
+import Ern.TypeSystem.Operators
+import Ern.TypeSystem.Types
+import Ern.TypeSystem.Values
+import Ern.TypeSystem.Variants
