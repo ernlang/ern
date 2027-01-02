@@ -85,4 +85,19 @@ theorem root_survivor (m : Mach) : Walked (inPair [takes 21 .observe 30, anchors
 /-- **The joint end erases no external survivor**: a dependency of the sibling 21 on the root dies with the unit, whose O13 is legal; the same dependency of the external place blocks it at S1 §70.3, and its end makes it legal. -/
 theorem joint_survivor (m : Mach) : Walked (inPair [anchors 21 20]) m [.enter [] 4, .write 0 0 [0], .write 2 2 [0], .open 3, .depend 5 4, .free 4, .exit] Done ∧ Walked (inPair [anchors 3 20]) m [.enter [] 4, .write 0 0 [0], .write 2 2 [0], .open 3, .depend 3 4] (Refuses (inPair [anchors 3 20]) (.free 4) (70, 3, 4)) ∧ Walked (inPair [anchors 3 20, ends 3]) m [.enter [] 4, .write 0 0 [0], .write 2 2 [0], .open 3, .depend 3 4, .endV 3, .free 4, .exit] Done := ⟨walked 15 [] (by decide +kernel), walked 11 [] (by decide +kernel), walked 18 [] (by decide +kernel)⟩
 
+/-! ## The general theorems on these cases -/
+
+/-- **The O13 of the settled unit accounts for the part `x.z`** (`free_accounts`): the request is legal, and the contents of this part are admissible at it, while the owner 1 is `Uninit`. -/
+theorem part_accounted (m : Mach) : Walked (carried 0) m [.enter [] 4, .write 0 0 [0], .write 2 2 [0], .open 5, .write 4 6 [7], .write 4 7 [99], .move 4 6 3 3, .write 4 7 [0]] (fun σ => σ.st.S.I 1 = .uninit ∧ Legal 0 (.free 4 0 : Demand Θk) σ.st ∧ Θk.EndAdmissible ⟨0, σ.st⟩ (partAt σ.st 7) (.free 4)) :=
+  walked_mono (φ := fun σ => σ.st.S.I 1 = .uninit ∧ (σ.st.L.reg.isEmpty = true ∧ σ.st.L.ar.isEmpty = true ∧ Check 0 (.free 4 0 : Demand Θk) σ.st.S σ.st.V ∧ EndsMet 0 (.free 4 0 : Demand Θk) σ.st) ∧ σ.st.S.flat.Usable 7 ∧ FreedPlace σ.st.S.P 4 7) (walked 20 [] (by decide +kernel))
+    fun σ h => have hl : Legal 0 (.free 4 0 : Demand Θk) σ.st := legal_of_checks (by rw [show σ.st.L = ⟨σ.st.L.reg, σ.st.L.ar⟩ from rfl, List.isEmpty_iff.1 h.2.1.1, List.isEmpty_iff.1 h.2.1.2.1]) h.2.1.2.2.1 h.2.1.2.2.2
+      ⟨h.1, hl, free_accounts hl h.2.2.1 h.2.2.2⟩
+
+/-- Two units of the form of the bindings, at 0 and 5. -/
+def two : List Place := (five ++ UnitShape.at five 5).map fun e : Option Nat × Nat => ⟨e.1, .frame 0, e.2⟩
+
+/-- **The part `x` of the first unit corresponds to that of the second one, path by path** (`unit_corr`): the position of `z` is kept, 3 to 8. -/
+theorem path_kept : corr two 1 6 3 = some 8 :=
+  unit_corr (κ := fun _ => 0) (f := bindings) (f' := bindings) (g := .node [.leaf (.scalar .i32), .leaf (.phase 0)]) (P := two) (b := 0) (b' := 5) (p := [0]) (p' := [0]) (j := 1) (j' := 1) (grafted_of (by decide)) (grafted_of (by decide)) (by decide) (by decide) rfl rfl [1] 2 (by decide)
+
 end Ern.Corpus.TypeSystem.Units

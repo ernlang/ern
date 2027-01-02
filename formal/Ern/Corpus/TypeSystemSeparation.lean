@@ -86,4 +86,22 @@ def columns (b i : Nat) : Option (List Nat) := if i < 2 then some [4 + i, b + i]
 /-- **Every column counts** (TS-043: "justify every affected column and any aliases"): with separate columns the elements 0 and 1 are separate; if the second column overlaps the first one by one leaf, they are not. -/
 theorem columns_checked : verdict (columns 6) [0, 1] = .separate [[4, 6], [5, 7]] ∧ verdict (columns 5) [0, 1] = .overlap := by decide
 
+/-! ## The general theorems on these cases -/
+
+/-- **The checks make the O2 legal** (`checked_split`), in the state of the view before the split of the elements 1 and 3: the three other premises are the rights of the view. -/
+theorem checked_legal (m : Mach) : Walked (viewing [splits 1 3]) m [.enter [] 8, .write 0 0 [0], .write 2 2 [0], .write 3 4 [1], .write 3 5 [2], .write 3 6 [3], .write 3 7 [4], .derive 3 3 .modify] (fun σ => SplitPre Θk.ks.toK (σ.st.S.view 0) 4 [[5], [7]]) :=
+  walked_mono (φ := fun σ => (σ.st.S.view 0).Active 4 ∧ (σ.st.S.view 0).ExercisableAt 4 .modify ∧ effective (σ.st.S.view 0) 4 5 = some .modify ∧ effective (σ.st.S.view 0) 4 7 = some .modify) (walked 22 [] (by decide +kernel)) fun _ h => checked_split checks.1 h.1 h.2.1 fun r hr p hp => by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl <;> cases List.mem_singleton.1 hp
+    · exact h.2.2.1
+    · exact h.2.2.2
+
+/-- The form of `[4]f32`, and the state of the initialization where it is placed at 0. -/
+def quad : Form := .node (List.replicate 4 (.leaf (.scalar .f32)))
+def laid : Statics := [((none, none, 0), true), ((some 0, none, 0), true), ((some 0, none, 0), true), ((some 0, none, 0), true), ((some 0, none, 0), true)]
+
+/-- **The elements 1 and 3 share no leaf by structure** (`elements_apart`): the premises hold of a state of S1, where the elements are the places 2 and 4. -/
+theorem structure_apart : Apart (region (SC.ofS3 (S3.init laid)) 2) (region (SC.ofS3 (S3.init laid)) 4) :=
+  elements_apart (κ := fun _ => 0) (f := quad) (b := 0) (i := 1) (j := 3) (k := 2) (l := 4) (p := []) (init_kinv (statics := laid) (by decide)).1.1 (grafted_of (by decide)) (by decide) (by decide) (by decide)
+
 end Ern.Corpus.TypeSystem.Separating

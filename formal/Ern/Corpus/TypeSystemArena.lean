@@ -12,6 +12,7 @@ import Ern.TypeSystem.Arena
 * `live_block`, `survivor_refused`, `engine_refused`, `pin_refused`, `static_pin`: the variations of TS-048, one at a time, with their twins;
 * `loan_survives`, `inner_refused`: the external loan and the internal access of TS-049;
 * `byte_domain`: a fresh storage of bytes does not become one of another type;
+* `library_serves`, `library_breaks`, `library_ready`: one history with every rule of the protocol, which the general theorems of `Ern.TypeSystem.Arena` apply to, and the same without the O12;
 * `inside_breaks`: a destination in the storage, outside the region: the O18 is legal and the invariant is lost, which is why the library excludes it (TS-045).
 
 This is a test module: no model module imports it.
@@ -122,5 +123,52 @@ theorem byte_domain (S : SC) : ¬ WriteOK (Θ := Θk) S [4] [200] ∧ (¬ WriteO
 
 /-- **A destination in the storage, outside the region**: S1 §77.2 admits it, and the leaf 5 is then available, `Init`, and holds an active authority. The invariant is lost: a premise of the library contract excludes this destination (`issue_fresh`). -/
 theorem inside_breaks (m : Mach) : Administered (fresh [issuing 5 4]) m [.created 3 9, .issued 0 [4] 5] (fun σ => entryAt σ 0 = some ([5], [[4]]) ∧ σ.st.S.I 5 = .init ∧ ¬ FreshAt σ) ∧ Administered (fresh [issuing 7 4]) m [.created 3 9, .issued 0 [4] 7] (fun σ => entryAt σ 0 = some ([5], [[4]]) ∧ FreshAt σ) := ⟨administered 29 (by decide +kernel), administered 29 (by decide +kernel)⟩
+
+/-! ## The premises of the library contract, together (TS-045 to TS-047) -/
+
+section
+open Ern.MemoryModel.Arena Ern.MemoryModel.Arena.Witness Ern.MemoryModel.Access.Examples
+
+/-- The state of `Ern.MemoryModel.Arena.Witness` where the value 0 holds `internal`, the authority 3, over the storage 1; the caller has written the storage. -/
+def old : LState := ⟨write3Eff w2.kern [1], []⟩
+/-- The O12 of the storage, then the O17. -/
+def ended₀ : LState := ⟨endUseEff old.kern 1, []⟩
+def started : LState := newArenaEff ended₀ 1 3
+/-- The issue of the leaf 1 to the place 2; a write of the client through the block; and the end of the holder, which gives the block back. -/
+def given : LState := ⟨storeEff (splitEff started.kern 3 [[1]]) started.kern.A.length 2, started.arenas.set 0 (issueMeta started.kern wE [1])⟩
+def used : LState := ⟨write3Eff given.kern [1], given.arenas⟩
+def returned : LState := ⟨endUseEff used.kern 2, used.arenas⟩
+/-- The O12 of the storage, then the O19; and the next issue. -/
+def ended₁ : LState := ⟨endUseEff returned.kern 1, returned.arenas⟩
+def again₁ : LState := ⟨releaseEff (deriveEff ended₁.kern 3 (footprint ended₁.kern.P 1) .modify) ended₁.kern.A.length, ended₁.arenas.set 0 (resetMeta ended₁.kern rE)⟩
+def given₁ : LState := ⟨storeEff (splitEff again₁.kern 3 [[1]]) again₁.kern.A.length 2, again₁.arenas.set 0 (issueMeta again₁.kern rE' [1])⟩
+
+theorem served_start : Serves K0 0 started := .start (s := old.kern) (L := ended₀) (others := []) (.ok (by decide)) rfl (.ok (by decide))
+
+theorem served_reset : Serves K0 0 again₁ := by
+  have h₁ : Serves K0 0 given := .issue (E := wE) (region := [1]) (dst := 2) served_start (by decide) (.ok (E := wE) (by decide) (by decide) (by decide) (.ok (by decide)) (.ok (by decide))) (by decide)
+  have h₂ : Serves K0 0 used := .client (E := rE) (op := .write 4 [1]) h₁ (by decide) (.ok (by decide)) (fun _ h => nomatch (show _ ∈ ([] : List Nat) from h)) fun _ _ => id
+  have h₃ : Serves K0 0 returned := .client (E := rE) (op := .endUse 2) h₂ (by decide) (.ok (by decide)) (fun _ _ => id) fun _ _ => id
+  exact .reset (E := rE) (s₁ := ended₁.kern) h₃ (by decide) (.ok (by decide)) (.ok (E := rE) (by decide) (.ok (by decide)) (.ok (by decide)) (by decide))
+
+/-- **Every rule of the protocol, in one history** (TS-046, TS-047): the O12 of a storage that the caller had written, the O17, an issue, two operations of the client, the O12, the O19 and the next issue. The block had been written (`Init`), the invariant holds after the reset by the general theorem, and the place that the last issue emits is fresh. -/
+theorem library_serves : (old.kern.I 1 = .init ∧ returned.kern.I 1 = .init) ∧ Serves K0 0 again₁ ∧ (∃ E, again₁.arenas[0]? = some E ∧ E.available = [1] ∧ Fresh again₁.kern E) ∧
+    Serves K0 0 given₁ ∧ given₁.kern.I 1 ≠ .init ∧ ∀ (j : Nat) (y : Authority), given₁.kern.A[j]? = some y → y.active = true → y.holder ≠ .place 1 := by
+  obtain ⟨E, hE, -, hin, hF⟩ := serves_fresh served_reset
+  have he : again₁.arenas[0]? = some rE' := by decide
+  rw [he] at hE; cases hE
+  have hI : IssueD K0 0 [1] 2 again₁ (.ok given₁) := .ok (E := rE') (by decide) (by decide) (by decide) (.ok (by decide)) (.ok (by decide))
+  obtain ⟨-, -, h₁, h₂⟩ := issue_fresh he hF hin hI (by decide)
+  exact ⟨⟨by decide, by decide⟩, served_reset, ⟨rE', he, rfl, hF⟩, .issue served_reset he hI (by decide), h₁ 1 (by decide), h₂ 1 ⟨by decide, by decide⟩⟩
+
+/-- **The same history without the O12 before the O19** is that of `Ern.MemoryModel.Arena.Witness`: the O19 is legal, and the invariant fails after it. -/
+theorem library_breaks : ResetD 0 r6 (.ok r7) ∧ ¬ Fresh r7.kern (resetMeta r6.kern rE) := by
+  have h : ResetD 0 r6 (.ok r7) := .ok (E := rE) (by decide) (.ok (by decide)) (.ok (by decide)) (by decide)
+  exact ⟨h, reset_keeps_content (L := r6) (by decide) h (l := 1) (by decide) (by decide)⟩
+
+/-- The conditions of the O19 hold in the result of this O12, by `reset_ready`: `internal` is still active, and the frame still modifies the arena value. -/
+theorem library_ready : ResetPre ended₁.kern rE := reset_ready (k := K0) (s := returned.kern) (by decide) (.ok (by decide)) (by decide) (by decide)
+
+end
 
 end Ern.Corpus.TypeSystem.Arenas

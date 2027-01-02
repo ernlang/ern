@@ -9,7 +9,8 @@ import Ern.MemoryModel.Arena
 * `Drained`, `endUse_drained`: what one O12 of the whole `storage` place gives, whatever the initialization of its leaves was;
 * `init_fresh`, `reset_fresh`: **an O17 or an O19 of a drained storage establishes the invariant**; `reset_keeps_content`, `register_keeps_content`: O17 and O19 alone do not;
 * `issue_fresh`: **a successful O18 keeps it, and gives it for the emitted places**, if its destination is outside the storage;
-* `Serves`, `serves_fresh`: the invariant at every boundary of the protocol. The exclusions of TS-045 and TS-047 are premises of its rules: a destination outside the storage, no write of an available position, and no installation there;
+* `Installs`, `installs_only`: the operations that put an authority at a place, and no other one does;
+* `Serves`, `serves_fresh`: the invariant at every boundary of the protocol. The exclusions of TS-045 and TS-047 are premises of its rules, on the requests: a destination outside the storage, no write of an available position, and no installation at a node of a promised place;
 * `reset_ready`: the conditions of the O19 in the state after the O12.
 -/
 
@@ -139,46 +140,179 @@ theorem issue_fresh {region : List Nat} {dst : Nat} (hE : L.arenas[i]? = some E)
   · have hp' : partOf L.kern.P q E.storage := by have := hq.1; rw [hP] at this; exact this
     exact hF.bare j y q (old hj hh hp') ha hh ⟨hp', fun l hl => hav l (hq.2 l (by rw [hP]; exact hl))⟩
 
+/-! ## What an operation of the client can install -/
+
+/-- The operation puts an authority at the place `q`: an O8 into it, an O4 whose destination has `q` at the place of a part of the source, or an O14 whose storage `q` owns (S1 §63, §65, §71, effects). -/
+def Installs (s : S3) (q : Nat) : KernelOp → Prop
+  | .store _ p => q = p
+  | .transfer src dst => ∃ p, partOf s.P p src ∧ mvTo s.P src dst (.place p) = .place q
+  | .alloc _ ow _ => q = ow
+  | _ => False
+
+/-- **No other operation puts an active authority at a place** (S1 §60–§75, effects): one that is active there after a successful operation was there before, or the operation has installed it. -/
+theorem installs_only {op : KernelOp} (h : op.Step k s (.ok s')) {j q : Nat} {y : Authority} (hj : s'.A[j]? = some y) (ha : y.active = true) (hq : y.holder = .place q) (hn : ¬ Installs s q op) : ∃ y', s.A[j]? = some y' ∧ y'.active = true ∧ y'.holder = .place q := by
+  -- an operation that appends authorities: an appended one is not held at `q`
+  have app : ∀ {l : List Authority}, (s.A ++ l)[j]? = some y → (∀ z ∈ l, z.holder ≠ .place q) → ∃ y', s.A[j]? = some y' ∧ y'.active = true ∧ y'.holder = .place q := fun {l} hj hl => by
+    by_cases hlt : j < s.A.length
+    · rw [List.getElem?_append_left hlt] at hj; exact ⟨y, hj, ha, hq⟩
+    · rw [List.getElem?_append_right (Nat.le_of_not_lt hlt)] at hj
+      exact absurd hq (hl y (List.mem_of_getElem? hj))
+  have same : s'.A = s.A → ∃ y', s.A[j]? = some y' ∧ y'.active = true ∧ y'.holder = .place q := fun e => ⟨y, by rw [← e]; exact hj, ha, hq⟩
+  -- the roots of a new shape are held by its owner
+  have roots : ∀ (ls : LocalShape) (hd : Holder) (i : Nat), shapeOwner ls.toShape hd i = hd := fun ls hd i => by
+    unfold shapeOwner LocalShape.toShape
+    rw [List.getElem?_map]; cases ls[i]? <;> rfl
+  cases op with
+  | derive => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h; exact app hj fun z hz => by cases List.mem_singleton.1 hz; nofun
+  | split => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h; exact app hj fun z hz => by obtain ⟨_, -, rfl⟩ := List.mem_map.1 hz; nofun
+  | release a =>
+    obtain ⟨hp, rfl⟩ := Guarded.ok_iff.1 h
+    obtain ⟨x, hx, -⟩ := hp.active
+    rw [releaseEff_eq hx] at hj
+    have hj : (s.A.set a { x with active := false })[j]? = some y := hj
+    by_cases e : a = j
+    · subst e; rw [List.getElem?_set_self (lt_of_getElem? hx)] at hj; cases hj; cases ha
+    · rw [List.getElem?_set_ne e] at hj; exact ⟨y, hj, ha, hq⟩
+  | transfer src dst =>
+    obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h
+    have hj : (s.A.map fun y => if heldIn s.P src y.holder then { y with holder := mvTo s.P src dst y.holder } else y)[j]? = some y := hj
+    rw [List.getElem?_map] at hj
+    obtain ⟨z, hz, e⟩ := Option.map_eq_some_iff.1 hj
+    split at e
+    · rename_i hh
+      subst e
+      cases hzh : z.holder with
+      | frame f => rw [hzh] at hh; exact absurd hh id
+      | place p => rw [hzh] at hh; exact absurd ⟨p, hh, by rw [← hzh]; exact hq⟩ hn
+    · subst e; exact ⟨z, hz, ha, hq⟩
+  | depend | read | write | writeShared | pin | unpin => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h; exact same rfl
+  | enter ps ls =>
+    obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h
+    have hj : (mapI (fun j y => if j ∈ ps then { y with holder := .frame s.nF } else y) 0 s.A ++ (rootIdx ls.toShape).map fun i => (⟨.modify, none, footprint (enterP s ls) (s.P.length + i), shapeOwner ls.toShape (.frame s.nF) i, true⟩ : Authority))[j]? = some y := hj
+    by_cases hlt : j < s.A.length
+    · rw [List.getElem?_append_left (by rw [length_mapI]; exact hlt), getElem?_mapI] at hj
+      obtain ⟨z, hz, e⟩ := Option.map_eq_some_iff.1 hj
+      split at e
+      · subst e; cases hq
+      · subst e; exact ⟨z, hz, ha, hq⟩
+    · rw [List.getElem?_append_right (by rw [length_mapI]; exact Nat.le_of_not_lt hlt)] at hj
+      obtain ⟨i, -, rfl⟩ := List.mem_map.1 (List.mem_of_getElem? hj)
+      rw [show (shapeOwner ls.toShape (.frame s.nF) i) = .frame s.nF from roots ls _ i] at hq; cases hq
+  | exit =>
+    obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h
+    have hj : (mapI (exitG s s.F.tail) 0 s.A)[j]? = some y := hj
+    rw [getElem?_mapI] at hj
+    obtain ⟨z, hz, e⟩ := Option.map_eq_some_iff.1 hj
+    unfold exitG at e
+    split at e
+    · split at e <;> subst e <;> exact ⟨z, hz, ha, hq⟩
+    · subst e; cases ha
+  | endUse p => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h; exact ⟨y, (EndFree.endUse_active hj ha).1, ha, hq⟩
+  | free p a => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 h; exact ⟨y, (EndFree.free_active hj ha).1, ha, hq⟩
+  | alloc pr ow ls =>
+    cases h with
+    | ok =>
+      refine app hj fun z hz => ?_
+      obtain ⟨i, -, rfl⟩ := List.mem_map.1 hz
+      show shapeOwner _ _ _ ≠ _
+      rw [roots]; exact fun e => hn (Holder.place.inj e).symm
+  | store a p =>
+    obtain ⟨hp, rfl⟩ := Guarded.ok_iff.1 h
+    have hd := hp.derivedHeld
+    cases hx : s.A[a]? with
+    | none => rw [hx] at hd; exact hd.elim
+    | some x =>
+      rw [storeEff_eq hx] at hj
+      have hj : (s.A.set a { x with holder := .place p })[j]? = some y := hj
+      by_cases e : a = j
+      · subst e; rw [List.getElem?_set_self (lt_of_getElem? hx)] at hj; cases hj; exact absurd (Holder.place.inj hq).symm hn
+      · rw [List.getElem?_set_ne e] at hj; exact ⟨y, hj, ha, hq⟩
+
+/-- No operation makes a place a part of a former one: a part of the storage after it was one before (S1 §40; §71, §72, effects). -/
+theorem kstep_part (h : KStep k s s') {p q : Nat} (hp : p < s.P.length) (hq : partOf s'.P q p) : partOf s.P q p := by
+  have shape : ∀ {hd : Holder} {ls : List (Option Nat × Option Nat × Nat)}, ShapeOK s.P.length ls → partOf (shapeP s.P hd ls) q p → partOf s.P q p := fun {hd ls} hok hq => by
+    by_cases hlt : q < s.P.length
+    · refine ⟨hlt, hq.2.imp id fun hc => ?_⟩
+      rwa [chain_congr fun j hj => parentOf_shapeP_lt (Nat.lt_of_le_of_lt hj hlt)] at hc
+    · rcases hq.2 with rfl | hc
+      · exact absurd hp hlt
+      · have := chainF_shapeP_ge hok _ _ (Nat.le_of_not_lt hlt) _ hc; omega
+  cases h with
+  | transfer hs => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hs; exact (transfer_partOf s _ _ q p).1 hq
+  | enter hs => obtain ⟨hp', rfl⟩ := Guarded.ok_iff.1 hs; exact shape hp'.localsOK hq
+  | alloc hs => cases hs with | ok hst _ => exact shape hst.shapeOK hq
+  | release hs =>
+    obtain ⟨hp', rfl⟩ := Guarded.ok_iff.1 hs
+    obtain ⟨x, hx, -⟩ := hp'.active
+    rw [releaseEff_eq hx] at hq; exact hq
+  | store hs =>
+    obtain ⟨hp', rfl⟩ := Guarded.ok_iff.1 hs
+    have hd := hp'.derivedHeld
+    rename_i a d
+    cases hx : s.A[a]? with
+    | none => rw [hx] at hd; exact hd.elim
+    | some x => rw [storeEff_eq hx] at hq; exact hq
+  | derive hs | split hs | depend hs | exit hs | read hs | write hs | writeShared hs | pin hs | unpin hs | endUse hs | free hs => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hs; exact hq
+
+/-- No operation removes a place (S1 §60–§75, effects). -/
+theorem kstep_places (h : KStep k s s') : s.P.length ≤ s'.P.length := by
+  have shape : ∀ (hd : Holder) (ls : List (Option Nat × Option Nat × Nat)), s.P.length ≤ (shapeP s.P hd ls).length := fun hd ls => by simp [shapeP]
+  cases h with
+  | transfer hs => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hs; simp [transferEff]
+  | enter hs => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hs; exact shape _ _
+  | alloc hs => cases hs with | ok => exact shape _ _
+  | release hs => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hs; unfold releaseEff; split <;> exact Nat.le_refl _
+  | store hs => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hs; unfold storeEff; split <;> exact Nat.le_refl _
+  | derive hs | split hs | depend hs | exit hs | read hs | write hs | writeShared hs | pin hs | unpin hs | endUse hs | free hs => obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hs; exact Nat.le_refl _
+
 /-! ## The boundaries of the protocol -/
 
 /-- **The states at the boundaries of the library contract** of the entry `i` (TS-045, TS-046, TS-047). The exclusions of the contract are the premises of the rules:
 
 * `start`: one O12 of the whole storage, then the O17;
-* `client`: an operation of the kernel that writes no available position, and that installs no authority at a node of a promised place: one that is active there was there before;
+* `client`: an operation of the kernel that writes no available position (`KernelOp.Writes`), and that installs no authority at a node of a promised place (`Installs`): two conditions on the request and the state before it;
 * `issue`: an O18 whose destination is outside the storage;
 * `reset`: one O12 of the whole storage, then the O19. -/
 inductive Serves (k : K) (i : Nat) : LState → Prop where
   | start {s : S3} {L L' : LState} {others : List (List Nat)} {storage internal : Nat} : EndUseStep k storage s (.ok L.kern) → L.arenas.length = i → NewArenaStep others storage internal L (.ok L') → Serves k i L'
-  | client {L : LState} {E : ArenaEntry} {op : KernelOp} {s' : S3} : Serves k i L → L.arenas[i]? = some E → op.Step k L.kern (.ok s') → (∀ l ∈ E.available, ¬ op.Writes L.kern l) →
-      (∀ (j : Nat) (y : Authority) (q : Nat), s'.A[j]? = some y → y.active = true → y.holder = .place q → Promised s' E q → ∃ (j' : Nat) (y' : Authority), L.kern.A[j']? = some y' ∧ y'.active = true ∧ y'.holder = .place q ∧ Promised L.kern E q) → Serves k i ⟨s', L.arenas⟩
+  | client {L : LState} {E : ArenaEntry} {op : KernelOp} {s' : S3} : Serves k i L → L.arenas[i]? = some E → op.Step k L.kern (.ok s') → (∀ l ∈ E.available, ¬ op.Writes L.kern l) → (∀ q, Promised L.kern E q → ¬ Installs L.kern q op) → Serves k i ⟨s', L.arenas⟩
   | issue {L L' : LState} {E : ArenaEntry} {region : List Nat} {dst : Nat} : Serves k i L → L.arenas[i]? = some E → IssueD k i region dst L (.ok L') → ¬ partOf L.kern.P dst E.storage → Serves k i L'
   | reset {L L' : LState} {E : ArenaEntry} {s₁ : S3} : Serves k i L → L.arenas[i]? = some E → EndUseStep k E.storage L.kern (.ok s₁) → ResetD i ⟨s₁, L.arenas⟩ (.ok L') → Serves k i L'
 
-/-- **The invariant holds at every boundary** (TS-047: "Maintain this invariant at every exposed boundary"). -/
-theorem serves_fresh (h : Serves k i L) : ∃ E, L.arenas[i]? = some E ∧ (∀ l ∈ E.available, l ∈ footprint L.kern.P E.storage) ∧ Fresh L.kern E := by
+/-- **The invariant holds at every boundary** (TS-047: "Maintain this invariant at every exposed boundary"), for a storage that exists, whose available leaves are its own. -/
+theorem serves_fresh (h : Serves k i L) : ∃ E, L.arenas[i]? = some E ∧ E.storage < L.kern.P.length ∧ (∀ l ∈ E.available, l ∈ footprint L.kern.P E.storage) ∧ Fresh L.kern E := by
   induction h with
-  | start hU hi hN =>
+  | @start s₀ L₀ L' others storage internal hU hi hN =>
     subst hi
     obtain ⟨E, h₁, h₂, -, -, h₃, h₄⟩ := init_fresh hU hN
-    exact ⟨E, h₁, fun l hl => by rw [h₂]; exact (h₃ l).1 hl, h₄⟩
+    refine ⟨E, h₁, ?_, fun l hl => by rw [h₂]; exact (h₃ l).1 hl, h₄⟩
+    obtain ⟨hp, he⟩ := Guarded.ok_iff.1 hU
+    obtain ⟨-, rfl⟩ := Guarded.ok_iff.1 hN
+    rw [h₂]; show _ < L₀.kern.P.length; rw [he]; exact hp.usable.lt
   | @client L E op s' _ hE hs hw hb ih =>
-    have hk : KStep k L.kern s' := kstep_iff.2 ⟨op, hs⟩
-    obtain ⟨E', hE', hin, hF⟩ := ih
+    obtain ⟨E', hE', hlt, hin, hF⟩ := ih
     rw [hE] at hE'; cases hE'
-    refine ⟨E, hE, fun l hl => ?_, fun l hl hI => hw l hl (init_only_by_writes hs (hF.uninit l hl) hI), fun j y q hj ha hq hp => ?_⟩
-    · exact (kstep_fp hk (footprint_lt (hin l hl)) l).2 (hin l hl)
-    · obtain ⟨j', y', h₁, h₂, h₃, h₄⟩ := hb j y q hj ha hq hp
-      exact hF.bare j' y' q h₁ h₂ h₃ h₄
+    have hk : KStep k L.kern s' := kstep_iff.2 ⟨op, hs⟩
+    refine ⟨E, hE, ?_, fun l hl => (kstep_fp hk hlt l).2 (hin l hl), fun l hl hI => hw l hl (init_only_by_writes hs (hF.uninit l hl) hI), fun j y q hj ha hq hp => ?_⟩
+    · exact Nat.lt_of_lt_of_le hlt (kstep_places hk)
+    · have h₁ : partOf L.kern.P q E.storage := kstep_part hk hlt hp.1
+      have h₂ : Promised L.kern E q := ⟨h₁, fun l hl => hp.2 l ((kstep_fp hk h₁.1 l).2 hl)⟩
+      obtain ⟨y', hy', ha', hq'⟩ := installs_only hs hj ha hq (hb q h₂)
+      exact hF.bare j y' q hy' ha' hq' h₂
   | issue _ hE hI hd ih =>
-    obtain ⟨E', hE', hin, hF⟩ := ih
+    obtain ⟨E', hE', hlt, hin, hF⟩ := ih
     rw [hE] at hE'; cases hE'
     obtain ⟨h₁, h₂, -⟩ := issue_fresh hE hF hin hI hd
     obtain ⟨hk, -⟩ := issue_effect hE hI
-    refine ⟨_, h₁, fun l hl => ?_, h₂⟩
+    refine ⟨_, h₁, by rw [hk]; exact hlt, fun l hl => ?_, h₂⟩
     rw [hk]; exact hin l (List.mem_filter.1 hl).1
-  | @reset L L' E s₁ _ hE hU hR _ =>
+  | @reset L L' E s₁ _ hE hU hR ih =>
     obtain ⟨h₁, h₂, h₃⟩ := reset_fresh (L := ⟨s₁, L.arenas⟩) (s := L.kern) hE hU hR
-    exact ⟨_, h₁, fun l hl => (h₂ l).1 hl, h₃⟩
+    obtain ⟨-, he⟩ := Guarded.ok_iff.1 hU
+    obtain ⟨-, -, hP, -⟩ := reset_effect (L := ⟨s₁, L.arenas⟩) hE hR
+    obtain ⟨E', hE', hlt, -, -⟩ := ih
+    rw [hE] at hE'; cases hE'
+    exact ⟨_, h₁, by rw [hP, show (⟨s₁, L.arenas⟩ : LState).kern = s₁ from rfl, he]; exact hlt, fun l hl => (h₂ l).1 hl, h₃⟩
 
 /-! ## The conditions of the O19 after the O12 (TS-046) -/
 

@@ -22,8 +22,8 @@ open Ern.MemoryModel Ern.MemoryModel.Access Ern.ConcurrencyModel Ern.ControlFlow
 /-- `p` is the name 20, an access to the place 3 of the mode `m`. -/
 def bound (m : Mode) (l : List PlanK) : Program Θk Empty := scene [leaf, leaf] [] (steps ([sets 3 1, takes 3 m 20] ++ l))
 
-/-- `let p = &mut x` permits the write through `p`. -/
-theorem modify_binding (m : Mach) : Walked (bound .modify [sets 20 2]) m [.enter [] 5, .write 0 0 [0], .write 2 2 [0], .write 3 3 [1], .derive 3 3 .modify, .write 5 3 [2], .exit] Done := walked 16 [] (by decide +kernel)
+/-- `let p = &mut x` permits the write through `p`, and a new access of the mode `Modify` from it. -/
+theorem modify_binding (m : Mach) : Walked (bound .modify [sets 20 2]) m [.enter [] 5, .write 0 0 [0], .write 2 2 [0], .write 3 3 [1], .derive 3 3 .modify, .write 5 3 [2], .exit] Done ∧ Walked (bound .modify [takes 20 .modify 21, sets 21 2]) m [.enter [] 5, .write 0 0 [0], .write 2 2 [0], .write 3 3 [1], .derive 3 3 .modify, .derive 5 3 .modify, .write 6 3 [2], .exit] Done := ⟨walked 16 [] (by decide +kernel), walked 19 [] (by decide +kernel)⟩
 
 /-- **A binding upgrades no `Observe`** (TS-024): neither the write through it, nor a derivation of `Modify` from it. -/
 theorem observe_binding (m : Mach) : Walked (bound .observe [sets 20 2]) m [.enter [] 5, .write 0 0 [0], .write 2 2 [0], .write 3 3 [1], .derive 3 3 .observe] (Refuses (bound .observe [sets 20 2]) (.write 5 3 [2]) (67, 1, 2)) ∧ Walked (bound .observe [takes 20 .modify 21]) m [.enter [] 5, .write 0 0 [0], .write 2 2 [0], .write 3 3 [1], .derive 3 3 .observe] (Refuses (bound .observe [takes 20 .modify 21]) (.derive 5 3 .modify) (60, 1, 2)) := ⟨walked 13 [] (by decide +kernel), walked 13 [] (by decide +kernel)⟩

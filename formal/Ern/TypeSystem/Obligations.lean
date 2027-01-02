@@ -15,6 +15,8 @@ An entry adds no permission and removes no requirement. A limit of the model or 
 
 **Names.** `T.x` is `Ern.TypeSystem.x` and `C.x` is `Ern.Corpus.TypeSystem.x`; the other names of the evidence are complete after the prefix `Ern`. "General" is a theorem on the domain that the entry gives; "on the instance" has the domain of TS-050; "on both machines" is an execution of a named program up to the request that it shows; "inherited" is a result of the references of Specifications 1 to 3, unchanged.
 
+**Names.** `T.x` is `Ern.TypeSystem.x` and `C.x` is `Ern.Corpus.TypeSystem.x`; the other names of the evidence are complete after the prefix `Ern`. "General" is a theorem on the domain that the entry gives; "on the instance" has the domain of TS-050; "on both machines" is an execution of a named program up to the request that it shows; "inherited" is a result of the references of Specifications 1 to 3, unchanged.
+
 This module contains no declaration.
 
 ## Clauses
@@ -141,7 +143,7 @@ Digest `6e7eac96abaa7300421ca4b6bebabe46de160b8e6e5c34d9a5ad31602a858e09`.
 Digest `f51dddb5645e4c5932aaea83a8a7052789f15e031eeb1c3994b1840180148622`.
 
 * **The unit of a layout realizes a form**: root at index zero, earlier parents, declared order of the siblings, one valid position for each internal name. Domain: each form, each list of names with one path each. Representation: **stated**: `T.LaidOut`. Proof: general: `T.LaidOut.valid`, `T.LaidOut.apart`, `T.LaidOut.decl` (identity, unit and ends of the scope of the plan), `T.Form.shape_oneRoot`; test: `C.Units.numbered`.
-* **The bijection of positions and paths**, along the children and along the correspondence of a transfer. Premises: both shapes are placed in the state. Proof: general: `T.grafted_kids`, `T.unit_corr`, `T.corr_leaves`.
+* **The bijection of positions and paths**, along the children and along the correspondence of a transfer. Premises: both shapes are placed in the state. Proof: general: `T.grafted_kids`, `T.unit_corr`, `T.corr_leaves`; inhabited: `C.Units.path_kept`.
 * **The duty of `x.z` stays at `b + 3`.** Proof: on both machines: `C.Units.duty_stays`, `C.Units.duty_settled`.
 * **One unit for each materialized scope or region; fresh bases.** Representation: **stated** by the inherited reference (S3 B2.1.3–5). Proof: inherited.
 * Rest: the typing of the names and the placement of the ends are not concluded from the number of roots.
@@ -150,7 +152,7 @@ Digest `f51dddb5645e4c5932aaea83a8a7052789f15e031eeb1c3994b1840180148622`.
 
 Digest `4f9ec8e88d10fe591cc0fb430bab3ac248e40b4be248b19179adec562adea28a`.
 
-* **Each storage that dies is accounted for, whatever the initialization of its owner is.** Domain: each contract, each legal O12 or O13. Premises: none on the owner. Representation: **stated**. Proof: general: `T.end_accounts`, `T.free_accounts`; on both machines: `C.Units.duty_stays` (the owner is `Uninit`, another part is `Moved`), with its twin.
+* **Each storage that dies is accounted for, whatever the initialization of its owner is.** Domain: each contract, each legal O12 or O13. Premises: none on the owner. Representation: **stated**. Proof: general: `T.end_accounts`, `T.free_accounts`; on both machines: `C.Units.duty_stays` (the owner is `Uninit`, another part is `Moved`), with its twin `C.Units.part_accounted`.
 * **An O14 with an initialized provider and a usable owner.** Representation: **stated** (S1 §71). Proof: inherited; the plan `choosing` opens a unit under both flavors.
 * **Universal obligation of the provider for the initial allocation.** Representation: **stated**: the field `freeable` of `Declares`. Proof: on the instance, for the one provider of the stage.
 * Rest: the capacity and the physical effects of a provider (Specifications 8 and 10); two providers that exclude the roots of each other give no such entry (TS-050).
@@ -293,14 +295,14 @@ Digest `d568290033f69c9ed6c4585dadea3cd2aa39d945a4c5e533b77d6e5057a0ded8`.
 
 * **Each protocol has its own phase type, and the bound is exact.** Domain: the mixed flavor of the instance, for every list of leaf types. Representation: **stated**: `T.LeafTy` (class `phase`), `C.mayOweType`. Proof: on the instance: `C.mayOwe_precise`, `C.mixed_laws`.
 * **The computed `f32` owes nothing.** Domain: the plan of `half` on the mixed contracts of the stage, both machines. Proof: an acceptance: `C.precise_half`, `C.half_completes`; contrast: `C.coarse_half`.
-* **Initially and through every transition.** Proof: general for a transfer and a creation: `T.moved_duty_typed`, `T.launch_duty_typed`; for an O3: `T.release_keeps_duty`.
-* Rest: none in this block.
+* **Initially and through every transition.** Representation: **stated** for three transitions, with the typed condition. Proof: general for an O4, for each transfer of a C5 and for an O3: `T.moved_duty_typed`, `T.launch_duty_typed`, `T.release_keeps_duty`.
+* Rest: the initial state, and the typed account of the other operations: the writes (O10, O11), the O8, the ends (O7, O12, O13), the openings (O6, O14) and the operations of a mutex. No theorem here states it for them; on the plans of the instance it is checked by the verdicts, and the inherited results that take `ByContents` do not apply to the mixed flavor (this part, or the interface part).
 
 ### TS-032 · Path accounting and partial effects
 
 Digest `d028c540805e5336ae5a9c121baff17a8cb4d90bc142efb8d35764f2cb32e4b1`.
 
-* **Every end accounts for all that dies**: partial structures, byte-free carriers, storages of an `Uninit` owner. Domain: each legal O12 and O13. Representation: **stated** (S3 B2.3.2). Proof: general: `T.end_accounts`, `T.free_accounts`; on both machines: `C.Units.partial_end`, `C.Units.duty_stays`.
+* **Every end accounts for all that dies**: partial structures, byte-free carriers, storages of an `Uninit` owner. Domain: each legal O12 and O13. Representation: **stated** (S3 B2.3.2). Proof: general: `T.end_accounts`, `T.free_accounts`, the second one applied in `C.Units.part_accounted`; on both machines: `C.Units.partial_end`, `C.Units.duty_stays`.
 * **A container receives a resource and cannot drop it.** Proof: `C.Units.contained`.
 * **The first end succeeds and the second one fails**: the remainder stays due, and an error that transports it is enough. Proof: `C.Units.half_closed`.
 * **The facts of each path, with the refinement by a discriminant.** Representation: **stated** by the inherited judgment (S3 B3.6). Proof: inherited; the plan `choosing` tests a discriminant.
@@ -393,8 +395,8 @@ Digest `61c112e4bfb8784a3f88ce9dd34c82be3bd2d17386551aa693b81a68ac662407`.
 
 Digest `82d01f924f653c3950582ba230ae6b04b34785e4f558064461cfdd7a93ff069c`.
 
-* **Bounds, then separation, then the O2.** Domain: every map from the indices to the leaves of the elements. Premises: the source is active, exercised in `Modify`, and modifies each leaf of the regions. Representation: **stated**: `T.verdict`. Proof: general: `T.checked_split`, whose conclusion is on the leaves.
-* **Separation by structural composition.** Domain: each form placed in a state of S1 §49. Proof: general: `T.elements_apart`.
+* **Bounds, then separation, then the O2.** Domain: every map from the indices to the leaves of the elements. Premises: the source is active, exercised in `Modify`, and modifies each leaf of the regions. Representation: **stated**: `T.verdict`. Proof: general: `T.checked_split`, whose conclusion is on the leaves; inhabited: `C.Separating.checked_legal`.
+* **Separation by structural composition.** Domain: each form placed in a state of S1 §49. Proof: general: `T.elements_apart`; inhabited: `C.Separating.structure_apart`.
 * **A false declaration of separation fails the soundness obligation.** Proof: general: `T.false_declaration`; also `MemoryModel.Access.split_unsound_without_DD`.
 * **The effect: the source stays active, and loses the modification of the distributed leaves only.** Proof: inherited, general: `MemoryModel.Access.split_keeps_undistributed`; on both machines: `C.Separating.cut_apart`, `C.Separating.cut_restored`.
 * Rest: the stability of the facts between the checks and the O2, where other contexts run (concurrent part); the arithmetic of the indices (Specification 7); a place for a right on several places (TS-050).
@@ -421,7 +423,7 @@ Digest `2d16f786122a93869490b3eab73e174cc6ba616d86afc709e159c144e0a8d381`.
 
 Digest `15afaa7afc3e077c6fdbe6961868969181d7dc1a2ce5b21b9727994d9d91fd3c`.
 
-* **The exclusions of the library contract.** Representation: **stated**, as the premises of `T.Serves`: a destination outside the storage, no write of an available position, no installation at a node of a promised place. Proof: their use: `T.serves_fresh`; the destination cannot be left out: `C.Arenas.inside_breaks`.
+* **The exclusions of the library contract.** Representation: **stated**, as the premises of the rules of `T.Serves`, on the request and the state before it: a destination outside the storage, no write of an available position, no installation at a node of a promised place (`T.Installs`). Proof: general: `T.installs_only` (no other operation installs an authority), `T.serves_fresh`; the destination cannot be left out: `C.Arenas.inside_breaks`.
 * **Exclusive control, no blocking dependency, no pin, at `init` and at each `reset`.** Representation: **stated** as the conditions of the O12 and of the O19 (S1 §69, §78). Proof: inherited; tests: TS-048.
 * **The domain of the protocol**: a stable place, copyable elements of the requested type, partition, alignment. Representation: **documented**: the elements are leaves of one kind; the copy of the element type (TS-018) is no premise of `T.Serves`.
 * Rest: the public bound of the producer of dependencies and the external callers (interface part); a library that keeps these premises (Specification 10); the alignment (Specification 8).
@@ -430,8 +432,8 @@ Digest `15afaa7afc3e077c6fdbe6961868969181d7dc1a2ce5b21b9727994d9d91fd3c`.
 
 Digest `a2e7002ec0019fe50c65b9173c0b27702093acf96f2a41d98ae396c652ba013a`.
 
-* **One O12 of the whole storage, then the O17, or the O19, establishes the invariant.** Domain: each state of S1, each contract of the kernel, any initialization before. Premises: the two operations succeed, one directly after the other. Representation: **stated**: `T.Drained`. Proof: general: `T.endUse_drained`, `T.init_fresh`, `T.reset_fresh`; on both machines: `C.Arenas.prepared`, `C.Arenas.reissued`.
-* **The conditions of the O19 in the result of the O12.** Premises: `internal` is still active, and the frame still modifies the arena value, both in the result. Proof: conditional: `T.reset_ready`.
+* **One O12 of the whole storage, then the O17, or the O19, establishes the invariant.** Domain: each state of S1, each contract of the kernel, any initialization before. Premises: the two operations succeed, one directly after the other. Representation: **stated**: `T.Drained`. Proof: general: `T.endUse_drained`, `T.init_fresh`, `T.reset_fresh`; inhabited: `C.Arenas.library_serves`; on both machines: `C.Arenas.prepared`, `C.Arenas.reissued`.
+* **The conditions of the O19 in the result of the O12.** Premises: `internal` is still active, and the frame still modifies the arena value, both in the result. Proof: conditional: `T.reset_ready`; inhabited: `C.Arenas.library_ready`.
 * **The preparation of `internal`.** Representation: **stated** (S1 §76). Proof: inherited; the traces install it by an O8.
 * Rest: the resource contract of the elements that die has no object in the relations of S1: it is the check of S3 B2.3.2 (`T.end_accounts`).
 
@@ -439,9 +441,9 @@ Digest `a2e7002ec0019fe50c65b9173c0b27702093acf96f2a41d98ae396c652ba013a`.
 
 Digest `469b2942b45e05802e3509681d06e64a51b4a6672b148b67f89ede010d9eb36c`.
 
-* **The invariant at every boundary.** Domain: each library state that the rules of `T.Serves` reach: start, operations of the client, issues, resets. Premises: the exclusions of TS-045 and TS-047, in the rules. Representation: **stated**: `T.Fresh`. Proof: general: `T.serves_fresh`.
+* **The invariant at every boundary.** Domain: each library state that the rules of `T.Serves` reach: start, operations of the client, issues, resets, for one administration. Premises: the exclusions of TS-045 and TS-047, in the rules. Representation: **stated**: `T.Fresh`. Proof: general: `T.serves_fresh`; every rule together in one history: `C.Arenas.library_serves`.
 * **A successful O18 keeps it, and gives it for the emitted places.** Premises: the invariant before, available leaves in the storage, a destination outside the storage. Proof: general: `T.issue_fresh`; on both machines: `C.Arenas.reissued_read`, `C.Arenas.inside_breaks`.
-* **O17 and O19 alone do not prove it.** Proof: general: `T.register_keeps_content`, `T.reset_keeps_content`; test: `C.Arenas.stale_read`.
+* **O17 and O19 alone do not prove it.** Proof: general: `T.register_keeps_content`, `T.reset_keeps_content`; tests: `C.Arenas.stale_read`, `C.Arenas.library_breaks`.
 * **The order of the checks of an issue.** Representation: **stated** (S1 §77). Proof: inherited: `MemoryModel.Arena.issue_as_kernel`; tests: `Corpus.ControlFlow.Arenas.destination_refused`, `Corpus.ControlFlow.Arenas.exceeding_fails`, `Corpus.ControlFlow.Arenas.inside_refused`.
 * Rest: `alloc_filled`, and the transport of a block after its construction (Specification 10).
 
@@ -540,6 +542,16 @@ Digest `bbd7d469612c3e831b2959216d7143f6093a0124d50f8a490e8189d8585769d5`.
 ## The targets of the brief, in order
 
 Identity `TS-002`; forms `TS-007`, `TS-014`; domains `TS-003` to `TS-006`, `TS-008`; variants `TS-009`; operators `TS-013`; the six inherited laws `TS-051` to `TS-054`; the mixed instance `TS-031`, `TS-056`; the scope of `ByContents` and the typed transports `TS-056`; the fidelity `TS-033`, `TS-037`, `TS-038`, `TS-055`; `half` `TS-031`, `TS-056`; the calculation `TS-021`; its correctness `TS-018` to `TS-022`; `Node` and `Loop` `TS-020`, `TS-023`; the mode `TS-025`; units and ends `TS-014` to `TS-016`, `TS-032`; the call `TS-024`, `TS-026`; evaluation and transfers `TS-011`, `TS-027` to `TS-029`; the end class `TS-035` to `TS-038`; the selection `TS-040`; the reborrow and the guard `TS-039`, `TS-041`; the separation `TS-042`, `TS-043`; the arena `TS-045` to `TS-047`; its traces `TS-044`, `TS-048`, `TS-049`.
+
+## Choices of representation proposed here
+
+`formal/DESIGN.md` does not settle them. They change no accepted program, and the owner can revise them.
+
+* `T.writeKind` (TS-029) is read on the states before and after the write; `establishes` covers an initialized destination that bears nothing and receives a resource, after the protocol of the old one.
+* `T.Whole` (TS-038) takes the leaves that the active alternative and phase require as a parameter.
+* `T.Edges` (TS-020) takes what an access, a cell and a box ask for the transfer and the sharing as a parameter.
+* `T.Promised` (TS-047) reads "a place promised as fresh" as a part of the storage whose leaves are all available.
+* `C.Borrows.Returned` (TS-041) reads "a performed unlock" as the absence of the grant in the entry of the lock.
 
 ## Limits of this evidence
 

@@ -32,4 +32,16 @@ def inUnit (s : UnitShape) (ns : List (Nat × Nat)) (l : List PlanK) : PlanK := 
 /-- The entry has ended, in its own frame, with no open call. -/
 abbrev Done (σ : Config (Ctl Θk Empty)) : Prop := standing σ = some (.completed, [0], 0)
 
+/-- What the last configuration satisfies can be weakened: a general theorem applies to it. -/
+theorem walked_mono {P : Program Θk Empty} {m : Mach} {l : List Event} {φ ψ : Config (Ctl Θk Empty) → Prop} (h : Walked P m l φ) (hi : ∀ σ, φ σ → ψ σ) : Walked P m l ψ :=
+  h.elim fun h h' => h'.elim fun σ h' => ⟨h, σ, h'.1, h'.2.1, hi σ h'.2.2⟩
+
+/-- A shape is placed at `b` in the places `P`, from a finite check. -/
+theorem grafted_of {P : List Place} {b : Nat} {s : UnitShape} (h : b + s.length ≤ P.length ∧ (∀ i ∈ List.range s.length, parentOf P (b + i) = (s.up i).map (b + ·)) ∧ ∀ q ∈ List.range P.length, OptP (parentOf P q) (fun r => b ≤ r → r < b + s.length → b ≤ q ∧ q < b + s.length) True) : Grafted P b s :=
+  ⟨h.1, fun i hi => h.2.1 i (List.mem_range.2 hi), fun q r hr => by
+    have hq : q < P.length := by
+      refine Nat.lt_of_not_le fun hle => ?_
+      unfold parentOf at hr; rw [List.getElem?_eq_none_iff.2 hle] at hr; cases hr
+    have := h.2.2 q (List.mem_range.2 hq); rw [hr] at this; exact this⟩
+
 end Ern.Corpus.TypeSystem.Scenes
