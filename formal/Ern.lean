@@ -611,4 +611,5 @@ import Ern.MemoryModel.Machine
 import Ern.MemoryModel.Refinement
 import Ern.MemoryModel.RefinementArena
 import Ern.MemoryModel.Stability
+import Ern.TypeSystem.Laws
 import Ern.TypeSystem.Obligations
