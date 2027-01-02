@@ -10,7 +10,7 @@ import Ern.TypeSystem.Arena
 * `reissued`, `reissued_read`, `other_read`: the same O12 after both restitutions and before the O19: the reissued leaf cannot be read before a new O10, and then gives the new value;
 * `stale_read`, `never_written`: the trace of TS-044 without this O12: the former content is read, and the other leaf was never written. They are `Ern.Corpus.ControlFlow.Arenas.cleared_runs` and `cleared_uninit`, with the invariant that fails;
 * `live_block`, `survivor_refused`, `engine_refused`, `pin_refused`, `static_pin`: the variations of TS-048, one at a time, with their twins;
-* `loan_survives`, `loan_ended`, `inner_refused`, `inner_restored`: the external loan and the internal access of TS-049;
+* `loan_survives`, `inner_refused`: the external loan and the internal access of TS-049;
 * `byte_domain`: a fresh storage of bytes does not become one of another type;
 * `inside_breaks`: a destination in the storage, outside the region: the O18 is legal and the invariant is lost, which is why the library excludes it (TS-045).
 

@@ -8,9 +8,9 @@ import Ern.Corpus.TypeSystemContracts
 `specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-050 and TS-051. A harness for the plans of the two flavors.
 
 * `Stage`: the frame of an entry, whose kinds are the leaf types (TS-050, "a type `ty(l)` for each leaf index"), and its end declarations; the provider is the place 0, and the owner slot of the units the place 1;
-* `decls`, `rules`: the declarations and the base rules of a plan: the data by type of the flavor, and for each position those of its head;
-* `contracted`, `accepted`: a plan that the computed verdict accepts is accepted as a program, under the contracts of its stage. Nothing here assumes the legality of a request;
-* `proceed`, `performs`: the executions of an accepted program, from its verdict: each request is legal by `verdict_run`, so only the observation has to be admissible.
+* `Stage.decls`, `Stage.rules`: the declarations and the base rules of a plan: the data by type of the flavor, and for each position those of its head;
+* `Stage.Verdict`, with `contracted` and `accepted`: a plan that the computed verdict accepts is accepted as a program, under the contracts of its stage. Nothing here assumes the legality of a request;
+* `Stage.reaches`, `Stage.performs`: the executions of an accepted program, from its verdict: each request is legal by `verdict_run`, so only the observation has to be admissible.
 
 This is a test module: no model module imports it.
 -/

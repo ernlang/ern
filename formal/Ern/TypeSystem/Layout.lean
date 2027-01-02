@@ -8,7 +8,7 @@ import Ern.TypeSystem.Types
 
 * `Form`: the finite ordered tree of the in-place parts of a resolved form, with the class of each leaf. It holds no offset, no padding and no physical order;
 * `Form.shape`: the inherited `UnitShape` of a form: each node comes before its parts, which keep their order;
-* `Form.pos`: the position of a path of parts. It is a bijection between the paths of the form and the positions of its shape (`pos_lt`, `pos_surj`, `pos_inj`), the root is at 0, and it goes along the traversal of the children (`shape_up`, `shape_kids`), in the shape and in every state where this shape is
+* `Form.pos`: the position of a path of parts. It is a bijection between the paths of the form and the positions of its shape (`Form.pos_lt`, `Form.pos_surj`, `Form.pos_inj`), the root is at 0, and it goes along the traversal of the children (`Form.shape_up`, `Form.shape_kids`), in the shape and in every state where this shape is
   placed (`grafted_kids`);
 * `consumed_keeps`: an O4 moves no position: the children of every place are the same after it.
 -/

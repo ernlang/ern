@@ -9,7 +9,7 @@ import Ern.TypeSystem.Writes
 `specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-011 and TS-027 to TS-029.
 
 * `carried`: the O4 of a value with a stored derivative and a second field: the derivative, its code and its anchor follow;
-* `hole_refused`, `full_refused`, `observed_refused`, `shape_refused`, `pin_refused`: one cause of refusal is changed at a time, with the first condition that fails; `hole_field`, `unpinned`: their twins;
+* `hole_refused`, `full_refused`, `observed_refused`, `shape_refused`, `pin_refused`: one cause of refusal is changed at a time, with the first condition that fails, and the twins;
 * `class_apart`, `type_apart`: two corresponding leaves of distinct observation classes, or of distinct types: the contract refuses the O4;
 * `called_lent`, `suspended_lent`, `empty_lent`: the discipline of S3 B7.33 on the storage that follows a value, on scripts of requests: the frame of another context is active, suspended, or keeps a derivative without any leaf;
 * `second_file`, `closed_first`, `hidden_payload`, `counted`: the kinds of writes of TS-029, with the O10 of the kernel legal in each case;

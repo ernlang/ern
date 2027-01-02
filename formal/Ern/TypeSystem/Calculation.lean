@@ -6,7 +6,7 @@ import Ern.TypeSystem.Summaries
 `specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-021.
 
 * `atomsOf`, `table`: the finite vocabulary of the declarations: for each declaration and each property, `bad` and the pairs of a property and a formal parameter;
-* `asksB`, `partsB`: the local rules on a set of entries, decided;
+* `asksB`, `needsB`: the local rules on a set of entries, decided;
 * `rounds`, `summary`: the entries established after `n` rounds from none, and the summary, after as many rounds as the vocabulary has entries. No concrete instantiation is enumerated;
 * `closure_stable`: a monotone rule on a finite list is stable after as many rounds as the list has elements. So the calculation ends, and its bound decides nothing by itself: it is proved to be a fixed point;
 * `Certificate`, `certified_iff`: a list of entries that one pass checks is the summary;

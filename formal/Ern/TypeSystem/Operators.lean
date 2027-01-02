@@ -6,8 +6,8 @@ import Ern.TypeSystem.Types
 `specs/ERN_Type_System_Block_1_Candidate_v0.1.1.md`, TS-013. Nothing here composes the declarations of several modules, and no conversion is introduced: both belong to the interface rules.
 
 * `Key`: an operator with the exact ordered pair of the resolved types of its operands;
-* `Table.Coherent`: at most one entry for each key. `Table.find`: the entry of a use, by its key alone;
-* `coherent_unique`, `alias_conflict`, `reversed_key`: an entry is the only one of its key; two entries whose written types resolve to one pair conflict, whatever synonyms write them; the reversed pair is another key when its two types are different.
+* `Coherent`: at most one entry of a table for each key;
+* `coherent_unique`, `key_conflict`, `reversed_key`: an entry is the only one of its key; two entries whose written types resolve to one pair conflict, whatever synonyms write them; the reversed pair is another key when its two types are different.
 -/
 
 namespace Ern.TypeSystem
